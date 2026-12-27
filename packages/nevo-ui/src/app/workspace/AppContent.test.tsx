@@ -31,6 +31,7 @@ describe('AppContentContainer', () => {
 
 describe('AppWorkspaceBody inline padding variable', () => {
   it.each([
+    ['page', '--spacing(4)'],
     ['md', '--spacing(4)'],
     ['sm', '--spacing(3)'],
     ['none', '0px'],

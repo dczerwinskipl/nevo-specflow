@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
-import { Button, CheckboxField, Icon, Spinner, Typography } from '@nevo/ui';
+import { Button, CheckboxField, Icon, InlineNote, Spinner, Typography } from '@nevo/ui';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
 import { FullPath, PathList } from './paths';
 import { ConflictFiles, ConflictHeadline } from './ConflictFiles';
-import { Actions, Lead, Note } from './StatusParts';
+import { Actions, Lead } from './StatusParts';
 import type { BranchStatusActions, MergeView, ResolverView } from './statusView';
 
 type ResolverStatus = 'working' | 'stopping' | 'stopped' | 'finished' | 'unknown';
@@ -322,9 +322,9 @@ export function MergeInProgress({
     body = (
       <>
         {merge.stop === 'failed' ? (
-          <Note tone="danger" title={t('git.branchUpdate.stopFailed')}>
+          <InlineNote tone="danger" title={t('git.branchUpdate.stopFailed')}>
             {t('git.branchUpdate.stopFailedBody')}
-          </Note>
+          </InlineNote>
         ) : null}
         {merge.resolver ? (
           <ResolverLine
@@ -373,13 +373,13 @@ export function MergeInProgress({
     body = (
       <>
         {merge.stoppedByOwner ? (
-          <Note tone="info" title={t('git.branchUpdate.agentStoppedByYou')}>
+          <InlineNote tone="info" title={t('git.branchUpdate.agentStoppedByYou')}>
             {t('git.branchUpdate.mergeKept')}
-          </Note>
+          </InlineNote>
         ) : merge.agentStopped ? (
-          <Note tone="attention" title={t('git.branchUpdate.agentStopped')}>
+          <InlineNote tone="attention" title={t('git.branchUpdate.agentStopped')}>
             {merge.agentStopped} {t('git.branchUpdate.mergeKept')}
-          </Note>
+          </InlineNote>
         ) : null}
         {merge.resolver ? (
           <ResolverLine

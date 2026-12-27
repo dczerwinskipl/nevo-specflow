@@ -338,7 +338,7 @@ Use one dialog at every width, with scrollable body and fixed header/footer. Cre
 
 **Remove registration** confirms removal of the dangling entry without deleting a file; close its missing tab.
 
-**Refusals:** keep dialog, selected type and full path; show an attention Alert above the footer and reenable the action. Existing error-specific behavior:
+**Refusals:** keep dialog, selected type and full path; say why in an attention note under the title and reenable the action. Existing error-specific behavior:
 
 | Error                                                                       | Extra                                                 |
 | --------------------------------------------------------------------------- | ----------------------------------------------------- |

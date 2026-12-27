@@ -7,6 +7,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -100,8 +101,8 @@ export function RunDecisionDialog({
           <DialogDescription className="[overflow-wrap:anywhere]">{title}</DialogDescription>
         </DialogHeader>
         <DialogBody className="-mx-1.5 px-1.5">
-          <div className="grid min-w-0 gap-4 pb-4">
-            {error ? <StartFailure error={error} /> : null}
+          <div className="grid min-w-0 gap-4">
+            {error ? <StartFailure inDialog error={error} /> : null}
             <AgentSession
               mode="fresh"
               dense
@@ -114,9 +115,9 @@ export function RunDecisionDialog({
           </div>
         </DialogBody>
         <DialogFooter>
-          <Button variant="secondary" disabled={pending} onClick={onClose}>
+          <DialogDismiss disabled={pending} onClick={onClose}>
             {t('common.cancel')}
-          </Button>
+          </DialogDismiss>
           <Button
             variant={ready ? 'primary' : 'secondary'}
             leadingIcon="circle-play"

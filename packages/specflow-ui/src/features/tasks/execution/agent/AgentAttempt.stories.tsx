@@ -230,7 +230,8 @@ export const TakeOver: Story = {
     await expect(
       await within(dialog).findByText('The agent’s work stays: 5 files', {}, wait),
     ).toBeVisible();
-    await expect(within(dialog).getByText('src/auth/refresh.ts')).toBeVisible();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'View 5 files' }));
+    await waitFor(() => expect(within(dialog).getByText('src/auth/refresh.ts')).toBeVisible());
     await expect(dialog).not.toHaveTextContent('.execution/');
     const footer = within(dialog).getByRole('button', { name: 'Cancel' }).parentElement!;
     await expect(

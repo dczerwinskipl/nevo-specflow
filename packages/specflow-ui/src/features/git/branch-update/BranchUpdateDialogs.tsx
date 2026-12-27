@@ -9,11 +9,11 @@ import {
   AlertDialogTitle,
   Button,
   CheckboxField,
-  Collapsible,
   Dialog,
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -23,114 +23,122 @@ import {
 } from '@nevo/ui';
 import type { BranchUpdateConsequence, BranchUpdatePreview } from '@nevo/specflow-contracts/specs';
 import { useTranslation } from 'react-i18next';
-import { TextAction } from '../../../shared/actions';
+import { Details, TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
-import { Note } from './StatusParts';
 import { CopyableIdentifier } from '../../../shared/clipboard/CopyableIdentifier';
 import { FullPath, PathList } from './paths';
 import { sourceName } from './source';
 
 type StartPoint = Extract<NonNullable<BranchUpdatePreview['startPoint']>, { status: 'available' }>;
 
-/** The warnings an update carries, the same in Update branch and Update from start point. */
+/** What the owner should not miss before the update; the others are plain facts about it. */
+const isWarning = ({ kind }: BranchUpdateConsequence) =>
+  kind === 'secured-work-restore' || kind === 'project-home';
+
+/**
+ * What an update also does, the same in Update branch and Update from start point. A dialog has one
+ * status: the first warning is it, unless the dialog already says one (`plain`); the rest are lines
+ * without an icon.
+ */
 function ConsequenceNotes({
   consequences,
   integration,
+  plain,
 }: {
   readonly consequences: readonly BranchUpdateConsequence[];
   readonly integration: string;
+  readonly plain: boolean;
 }) {
   const { t } = useTranslation();
+  const status = plain ? undefined : consequences.find(isWarning);
+  const rows = consequences.filter((consequence) => consequence !== status);
 
   return (
     <>
-      {consequences.map((consequence) => {
+      {[...(status ? [status] : []), ...rows].map((consequence) => {
+        const main = consequence === status;
         switch (consequence.kind) {
           case 'documents-pending':
             return (
-              <InlineNote key={consequence.kind} tone="info" data-branch-update-documents="">
+              <InlineNote key={consequence.kind} icon={null} data-branch-update-documents="">
                 {t('git.branchUpdate.documentsPending', { count: consequence.count })}
               </InlineNote>
             );
           case 'shared-checkout':
             return (
-              <InlineNote key={consequence.kind} tone="info">
+              <InlineNote key={consequence.kind} icon={null}>
                 {t('git.branchUpdate.otherSpecsCount', { count: consequence.specIds.length })}
               </InlineNote>
             );
-          case 'secured-work-restore':
-            return (
-              <div
-                key={consequence.kind}
-                className="grid gap-1"
-                data-branch-update-stash-warning=""
-              >
-                <InlineNote tone="attention" icon="archive">
-                  <span className="grid gap-0.5">
-                    <span className="font-medium text-content-primary">
-                      {t('git.branchUpdate.stashWarning', { count: consequence.work.length })}
-                    </span>
-                    <span>{t('git.branchUpdate.stashWarningBody', { integration })}</span>
-                  </span>
-                </InlineNote>
-                <div className="pl-6">
-                  <Collapsible density="inline" className="text-content-secondary">
-                    <Collapsible.Trigger>{t('git.branchUpdate.viewStashes')}</Collapsible.Trigger>
-                    <Collapsible.Content>
-                      <div className="grid gap-2">
-                        {consequence.work.map((work) => (
-                          <div key={work.ref} className="grid gap-0.5">
-                            <span className="text-content-primary">{work.stepTitle}</span>
-                            <PathList paths={work.paths} />
-                          </div>
-                        ))}
-                      </div>
-                    </Collapsible.Content>
-                  </Collapsible>
-                </div>
-              </div>
-            );
-          case 'project-home': {
-            const runs = consequence.pinnedRuns ?? [];
+          case 'secured-work-restore': {
+            const says = t('git.branchUpdate.stashWarning', { count: consequence.work.length });
 
             return (
-              <div key={consequence.kind} className="grid gap-1" data-branch-update-project-home="">
-                <Note
-                  tone="attention"
-                  title={t('git.branchUpdate.projectHomeWarning', { count: consequence.count })}
-                >
-                  {runs.length > 0 ? t('git.branchUpdate.runsStop', { count: runs.length }) : null}
-                </Note>
-                <div className="pl-6">
-                  <Collapsible density="inline" className="text-content-secondary">
-                    <Collapsible.Trigger>{t('git.branchUpdate.viewDetails')}</Collapsible.Trigger>
-                    <Collapsible.Content>
-                      <div className="grid gap-2">
+              <InlineNote
+                key={consequence.kind}
+                {...(main
+                  ? { tone: 'attention' as const, icon: 'archive' as const, title: says }
+                  : { icon: null })}
+                details={
+                  <Details label={t('git.branchUpdate.viewStashes')}>
+                    <div className="grid gap-2">
+                      <p>{t('git.branchUpdate.stashWarningBody', { integration })}</p>
+                      {consequence.work.map((work) => (
+                        <div key={work.ref} className="grid gap-0.5">
+                          <span className="text-content-primary">{work.stepTitle}</span>
+                          <PathList paths={work.paths} />
+                        </div>
+                      ))}
+                    </div>
+                  </Details>
+                }
+                data-branch-update-stash-warning=""
+              >
+                {main ? null : says}
+              </InlineNote>
+            );
+          }
+
+          case 'project-home': {
+            const runs = consequence.pinnedRuns ?? [];
+            const says = t('git.branchUpdate.projectHomeWarning', { count: consequence.count });
+            const stops =
+              runs.length > 0 ? t('git.branchUpdate.runsStop', { count: runs.length }) : null;
+
+            return (
+              <InlineNote
+                key={consequence.kind}
+                {...(main ? { tone: 'attention' as const, title: says } : { icon: null })}
+                details={
+                  <Details label={t('git.branchUpdate.viewDetails')}>
+                    <div className="grid gap-2">
+                      <div className="grid gap-0.5">
+                        <Typography as="p" variant="label-sm">
+                          {t('git.branchUpdate.filesHeading')}
+                        </Typography>
+                        <PathList paths={consequence.paths} />
+                      </div>
+                      {runs.length > 0 ? (
                         <div className="grid gap-0.5">
                           <Typography as="p" variant="label-sm">
-                            {t('git.branchUpdate.filesHeading')}
+                            {t('git.branchUpdate.runsHeading')}
                           </Typography>
-                          <PathList paths={consequence.paths} />
+                          <ul className="grid gap-0.5">
+                            {runs.map((run) => (
+                              <li key={`${run.specId}-${run.taskId ?? ''}-${run.workflowId}`}>
+                                {[run.workflowId, run.step].filter(Boolean).join(' · ')}
+                              </li>
+                            ))}
+                          </ul>
                         </div>
-                        {runs.length > 0 ? (
-                          <div className="grid gap-0.5">
-                            <Typography as="p" variant="label-sm">
-                              {t('git.branchUpdate.runsHeading')}
-                            </Typography>
-                            <ul className="grid gap-0.5">
-                              {runs.map((run) => (
-                                <li key={`${run.specId}-${run.taskId ?? ''}-${run.workflowId}`}>
-                                  {[run.workflowId, run.step].filter(Boolean).join(' · ')}
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        ) : null}
-                      </div>
-                    </Collapsible.Content>
-                  </Collapsible>
-                </div>
-              </div>
+                      ) : null}
+                    </div>
+                  </Details>
+                }
+                data-branch-update-project-home=""
+              >
+                {main ? stops : [says, stops].filter(Boolean).join(' ')}
+              </InlineNote>
             );
           }
 
@@ -170,7 +178,7 @@ export function LongDialog({
           {description === undefined ? null : <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         {/* A long dialog on a low screen: a clear edge while more content is below. */}
-        <DialogBody className="grid gap-3 text-body-sm data-[more=true]:border-b-border-strong">
+        <DialogBody className="grid gap-4 text-body-sm data-[more=true]:border-b-border-strong">
           {children}
         </DialogBody>
         <DialogFooter>{footer}</DialogFooter>
@@ -184,14 +192,51 @@ function StaleNote({ onRefresh }: { readonly onRefresh: () => void }) {
   const { t } = useTranslation();
 
   return (
-    <InlineNote tone="attention" data-branch-update-stale="">
-      <span className="flex flex-wrap items-center gap-x-2">
-        <span className="font-medium text-content-primary">
-          {t('git.branchUpdate.previewStale')}
-        </span>
-        <TextAction onClick={onRefresh}>{t('git.branchUpdate.refresh')}</TextAction>
-      </span>
-    </InlineNote>
+    <InlineNote
+      tone="attention"
+      title={t('git.branchUpdate.previewStale')}
+      actions={<TextAction onClick={onRefresh}>{t('git.branchUpdate.refresh')}</TextAction>}
+      data-branch-update-stale=""
+    />
+  );
+}
+
+/**
+ * The one status of an update dialog: the preview is out of date (Refresh reads everything again),
+ * the branch could not be read again (what is shown is the last state fetched), or the update is
+ * held. Under an unread branch the reasons that hold the update are lines without an icon.
+ */
+function statusOf({
+  stale,
+  onRefresh,
+  preview,
+  blockers,
+  refreshing,
+  notice,
+}: {
+  readonly stale: boolean;
+  readonly onRefresh: () => void;
+  readonly preview: BranchUpdatePreview;
+  readonly blockers: ReactNode;
+  readonly refreshing: string | undefined;
+  readonly notice: ReactNode;
+}): ReactNode {
+  if (stale) {
+    return <StaleNote onRefresh={onRefresh} />;
+  }
+
+  const unread = refreshing ? undefined : notice;
+  if (preview.blockers.length === 0) {
+    return unread;
+  }
+
+  return unread ? (
+    <>
+      {unread}
+      <div className="grid gap-1.5 pl-5.5">{blockers}</div>
+    </>
+  ) : (
+    blockers
   );
 }
 
@@ -248,6 +293,19 @@ export function BranchUpdatePreviewDialog({
   const bothSides = preview.relation?.bothSides.count ?? 0;
   const summaryId = useId();
   const blocked = pending || stale || refreshing !== undefined || preview.blockers.length > 0;
+  const status = statusOf({ stale, onRefresh, preview, blockers, refreshing, notice });
+  const warnings = preview.consequences.filter(isWarning);
+  const documents = preview.consequences.find(({ kind }) => kind === 'documents-pending');
+  // A merge of the branch's own upstream says only what comes.
+  const commits = !upstream;
+  const commitIsStatus = commits && !status && warnings.length === 0;
+  const details = [
+    commits && !commitIsStatus ? t('git.branchUpdate.previewCommit') : undefined,
+    commits && bothSides > 0 ? t('git.branchUpdate.previewConflicts') : undefined,
+    documents?.kind === 'documents-pending'
+      ? t('git.branchUpdate.documentsPending', { count: documents.count })
+      : undefined,
+  ].filter((line) => line !== undefined);
 
   return (
     <LongDialog
@@ -264,9 +322,9 @@ export function BranchUpdatePreviewDialog({
           })}
       footer={
         <>
-          <Button variant="secondary" disabled={pending} onClick={onCancel}>
+          <DialogDismiss disabled={pending} onClick={onCancel}>
             {t('common.cancel')}
-          </Button>
+          </DialogDismiss>
           <Button
             variant={blocked ? 'secondary' : 'primary'}
             disabled={blocked}
@@ -279,11 +337,14 @@ export function BranchUpdatePreviewDialog({
       }
     >
       {pending ? progress : null}
-      {refreshing ? <Refreshing label={refreshing} /> : notice}
-      {stale ? <StaleNote onRefresh={onRefresh} /> : null}
-      {preview.blockers.length > 0 ? blockers : null}
-      {upstream ? (
-        <>
+      {refreshing ? <Refreshing label={refreshing} /> : null}
+      {status}
+      <ConsequenceNotes consequences={warnings} integration={integration} plain={Boolean(status)} />
+      {commitIsStatus ? (
+        <InlineNote icon={productIcons.commit} title={t('git.branchUpdate.previewCommit')} />
+      ) : null}
+      <div className="grid gap-2" data-branch-update-facts="">
+        {upstream ? (
           <p id={summaryId} className="text-content-primary">
             {t('git.remote.commitsFrom', {
               count: preview.relation?.behind ?? 0,
@@ -291,12 +352,7 @@ export function BranchUpdatePreviewDialog({
             })}
             {bothSides > 0 ? ` · ${t('git.branchUpdate.bothSides', { count: bothSides })}` : null}
           </p>
-          {bothSides > 0 ? (
-            <p className="text-content-secondary">{t('git.remote.mergeConflicts')}</p>
-          ) : null}
-        </>
-      ) : (
-        <>
+        ) : (
           <p className="text-content-secondary">
             {t('git.branchUpdate.newCommits', {
               count: preview.relation?.behind ?? 0,
@@ -304,17 +360,25 @@ export function BranchUpdatePreviewDialog({
             })}{' '}
             · {t('git.branchUpdate.bothSides', { count: bothSides })}
           </p>
-          <InlineNote tone="info" icon={productIcons.commit}>
-            <span className="grid gap-0.5">
-              <span className="font-medium text-content-primary">
-                {t('git.branchUpdate.previewCommit')}
-              </span>
-              <span>{t('git.branchUpdate.previewConflicts')}</span>
-            </span>
-          </InlineNote>
-        </>
-      )}
-      <ConsequenceNotes consequences={preview.consequences} integration={integration} />
+        )}
+        {upstream && bothSides > 0 ? (
+          <p className="text-content-secondary">{t('git.remote.mergeConflicts')}</p>
+        ) : null}
+        <ConsequenceNotes
+          consequences={preview.consequences.filter(({ kind }) => kind === 'shared-checkout')}
+          integration={integration}
+          plain
+        />
+      </div>
+      {details.length > 0 ? (
+        <Details label={t('git.branchUpdate.details')}>
+          <div className="grid gap-1" data-branch-update-details="">
+            {details.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </div>
+        </Details>
+      ) : null}
     </LongDialog>
   );
 }
@@ -414,6 +478,7 @@ export function StartPointDialog({
     consent.startCommit === startPoint.startCommit;
   const blocked =
     !consented || pending || stale || refreshing !== undefined || preview.blockers.length > 0;
+  const status = statusOf({ stale, onRefresh, preview, blockers, refreshing, notice });
   const integration = preview.integration ? sourceName(preview.integration) : '';
   const localIntegration = preview.integration?.branch ?? '';
   const commit = startPoint.startCommit.slice(0, 7);
@@ -434,9 +499,9 @@ export function StartPointDialog({
       })}
       footer={
         <>
-          <Button variant="secondary" disabled={pending} onClick={onCancel}>
+          <DialogDismiss disabled={pending} onClick={onCancel}>
             {t('common.cancel')}
-          </Button>
+          </DialogDismiss>
           <Button
             variant={blocked ? 'secondary' : 'destructive'}
             disabled={blocked}
@@ -449,88 +514,90 @@ export function StartPointDialog({
       }
     >
       {pending ? progress : null}
-      {refreshing ? <Refreshing label={refreshing} /> : notice}
-      {stale ? <StaleNote onRefresh={onRefresh} /> : null}
-      {preview.blockers.length > 0 ? blockers : null}
+      {refreshing ? <Refreshing label={refreshing} /> : null}
+      {status}
       <BothSidesFigures
         normal={preview.relation?.bothSides.count ?? 0}
         startPoint={startPoint.bothSides.count}
       />
-      <div className="grid gap-1" data-branch-update-skipped="">
-        <Note
-          tone={lost > 0 ? 'danger' : 'attention'}
-          title={
-            lost > 0
-              ? t('git.branchUpdate.workLost', { count: lost })
-              : t('git.branchUpdate.startPointSkips', { count: files.length, integration, commit })
+      <InlineNote
+        tone={lost > 0 ? 'danger' : 'attention'}
+        {...(status ? { icon: null } : {})}
+        title={
+          lost > 0
+            ? t('git.branchUpdate.workLost', { count: lost })
+            : t('git.branchUpdate.startPointSkips', { count: files.length, integration, commit })
+        }
+        details={
+          <Details label={t('git.branchUpdate.viewFiles', { count: files.length })}>
+            <div className="grid gap-2">
+              <p>
+                {lost > 0
+                  ? t('git.branchUpdate.startPointSkipsBody', { integration })
+                  : t('git.branchUpdate.startPointReplaced', { integration })}
+              </p>
+              <ul className="grid gap-1" data-branch-update-skipped-files="">
+                {files.map((file) => (
+                  <li key={file.path} className="grid min-w-0 gap-0.5">
+                    <FullPath path={file.path} />
+                    <span
+                      className={
+                        file.integrationUnchanged ? 'text-status-danger' : 'text-content-muted'
+                      }
+                    >
+                      {file.integrationUnchanged
+                        ? t('git.branchUpdate.skippedDropped', { integration })
+                        : t('git.branchUpdate.skippedReplaced', { integration })}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {preview.integration?.commit ? (
+                // How to see a file's differences locally (diffs in the app come with Changes).
+                <div className="grid gap-0.5">
+                  <p>{t('git.branchUpdate.diffLocally')}</p>
+                  <CopyableIdentifier
+                    value={`git diff ${startPoint.startCommit} ${preview.integration.commit} -- <path>`}
+                    copyLabel={t('git.branchUpdate.copyDiff')}
+                    copiedLabel={t('workflowExecution.close.repository.copied')}
+                    failedLabel={t('workflowExecution.close.repository.copyFailed')}
+                  />
+                </div>
+              ) : null}
+              {startPoint.startedFrom ? (
+                <p>
+                  {t('git.branchUpdate.startedFrom', {
+                    startedFrom: startPoint.startedFrom,
+                    commit,
+                  })}
+                </p>
+              ) : null}
+            </div>
+          </Details>
+        }
+        data-branch-update-skipped=""
+      >
+        {lost > 0
+          ? t('git.branchUpdate.startPointSkips', { count: files.length, integration, commit })
+          : null}
+      </InlineNote>
+      <ConsequenceNotes consequences={startPoint.consequences} integration={integration} plain />
+      {startPoint.inLocalIntegration ? (
+        <InlineNote
+          icon={null}
+          details={
+            <Details label={t('git.branchUpdate.details')}>
+              <p>
+                {t('git.branchUpdate.startPointUnpushedBody', {
+                  remote: preview.integration?.remote ?? '',
+                  integration: localIntegration,
+                })}
+              </p>
+            </Details>
           }
         >
-          {lost > 0
-            ? `${t('git.branchUpdate.startPointSkips', { count: files.length, integration, commit })} ${t('git.branchUpdate.startPointSkipsBody', { integration })}`
-            : t('git.branchUpdate.startPointReplaced', { integration })}
-        </Note>
-        <div className="pl-6">
-          <Collapsible density="inline" className="text-content-secondary">
-            <Collapsible.Trigger>
-              {t('git.branchUpdate.viewFiles', { count: files.length })}
-            </Collapsible.Trigger>
-            <Collapsible.Content>
-              <div className="grid gap-2">
-                <ul className="grid gap-1" data-branch-update-skipped-files="">
-                  {files.map((file) => (
-                    <li key={file.path} className="grid min-w-0 gap-0.5">
-                      <FullPath path={file.path} />
-                      <span
-                        className={
-                          file.integrationUnchanged ? 'text-status-danger' : 'text-content-muted'
-                        }
-                      >
-                        {file.integrationUnchanged
-                          ? t('git.branchUpdate.skippedDropped', { integration })
-                          : t('git.branchUpdate.skippedReplaced', { integration })}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                {preview.integration?.commit ? (
-                  // How to see a file's differences locally (diffs in the app come with Changes).
-                  <div className="grid gap-0.5">
-                    <p>{t('git.branchUpdate.diffLocally')}</p>
-                    <CopyableIdentifier
-                      value={`git diff ${startPoint.startCommit} ${preview.integration.commit} -- <path>`}
-                      copyLabel={t('git.branchUpdate.copyDiff')}
-                      copiedLabel={t('workflowExecution.close.repository.copied')}
-                      failedLabel={t('workflowExecution.close.repository.copyFailed')}
-                    />
-                  </div>
-                ) : null}
-                {startPoint.startedFrom ? (
-                  <p>
-                    {t('git.branchUpdate.startedFrom', {
-                      startedFrom: startPoint.startedFrom,
-                      commit,
-                    })}
-                  </p>
-                ) : null}
-              </div>
-            </Collapsible.Content>
-          </Collapsible>
-        </div>
-      </div>
-      <ConsequenceNotes consequences={startPoint.consequences} integration={integration} />
-      {startPoint.inLocalIntegration ? (
-        <Note
-          tone="attention"
-          title={t('git.branchUpdate.startPointUnpushed', {
-            integration: localIntegration,
-            commit,
-          })}
-        >
-          {t('git.branchUpdate.startPointUnpushedBody', {
-            remote: preview.integration?.remote ?? '',
-            integration: localIntegration,
-          })}
-        </Note>
+          {t('git.branchUpdate.startPointUnpushed', { integration: localIntegration, commit })}
+        </InlineNote>
       ) : null}
       <CheckboxField
         label={t('git.branchUpdate.consent', { commit, integration })}
@@ -645,9 +712,7 @@ export function ConfirmDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
-            <Button variant="secondary" disabled={pending}>
-              {t('common.cancel')}
-            </Button>
+            <DialogDismiss disabled={pending}>{t('common.cancel')}</DialogDismiss>
           </AlertDialogCancel>
           <Button
             variant="destructive"

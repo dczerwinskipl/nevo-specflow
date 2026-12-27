@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { DescriptionList } from './DescriptionList';
 
-const list = (layout?: 'aligned' | 'inline') =>
+const list = (layout?: 'aligned' | 'inline' | 'stacked') =>
   renderToStaticMarkup(
     <DescriptionList layout={layout} aria-label="Facts">
       <DescriptionList.Item>
@@ -35,6 +35,14 @@ describe('DescriptionList', () => {
     const markup = list('inline');
     expect(markup).toContain('flex min-w-0 flex-wrap');
     expect(markup).not.toContain('grid-cols-[');
+  });
+
+  it('puts each value under its term in the stacked layout', () => {
+    const markup = list('stacked');
+    expect(markup).toMatch(/<dl class="[^"]*\bgrid gap-x-6 gap-y-2"/u);
+    expect(markup).not.toContain('grid-cols-[');
+    expect(markup).not.toContain('class="contents"');
+    expect(markup).not.toContain('max-w-48');
   });
 
   it('puts the note under the value and uses the emphasis text role', () => {

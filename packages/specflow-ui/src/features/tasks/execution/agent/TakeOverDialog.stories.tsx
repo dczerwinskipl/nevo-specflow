@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fn, within } from 'storybook/test';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { StoryLocalization } from '../../../../i18n/StoryLocalization';
 import { TakeOverDialog } from './TakeOverDialog';
 
@@ -45,9 +45,11 @@ export const WithoutSpecFlowRecords: Story = {
   play: async () => {
     const dialog = await within(document.body).findByRole('dialog');
     await expect(within(dialog).getByText('The agent’s work stays: 2 files')).toBeVisible();
-    await expect(
-      within(dialog).getByText('packages/identity/src/return-to-project.ts'),
-    ).toBeVisible();
+    // The files are listed on request.
+    await userEvent.click(within(dialog).getByRole('button', { name: 'View 2 files' }));
+    await waitFor(() =>
+      expect(within(dialog).getByText('packages/identity/src/return-to-project.ts')).toBeVisible(),
+    );
     await expect(dialog).not.toHaveTextContent('.execution/');
   },
 };

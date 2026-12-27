@@ -3,7 +3,8 @@ import { tv } from 'tailwind-variants/lite';
 import { designSlot, useDesignMetadata } from '@nevo/figma-capture/metadata';
 import type { StatusTone } from '../../../design-system/statusTone';
 import { cn } from '../../../lib';
-import { Icon, type IconGlyph, type IconName } from '../../foundations/Icon';
+import { Icon, type IconGlyph } from '../../foundations/Icon';
+import { toneIconClasses, toneIcons } from '../toneIcons';
 
 export const alertVariants = tv({
   // A size container: the actions sit beside the text only where the Alert itself is wide enough.
@@ -27,21 +28,6 @@ export interface AlertProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'
   icon?: IconGlyph | null;
   tone?: StatusTone;
 }
-const toneIcons = {
-  neutral: null,
-  info: 'info',
-  success: 'circle-check',
-  attention: 'triangle-alert',
-  danger: 'circle-alert',
-} as const satisfies Record<StatusTone, IconName | null>;
-
-const toneIconClasses = {
-  neutral: 'text-content-muted',
-  info: 'text-status-info',
-  success: 'text-status-success',
-  attention: 'text-status-attention',
-  danger: 'text-status-danger',
-} as const satisfies Record<StatusTone, string>;
 
 export const Alert = forwardRef<HTMLDivElement, AlertProps>(function Alert(
   { actions, children, className, icon, title, tone = 'neutral', role, ...props },
@@ -58,7 +44,7 @@ export const Alert = forwardRef<HTMLDivElement, AlertProps>(function Alert(
       {...props}
       {...capture}
     >
-      <div className="flex items-start gap-3">
+      <div className="flex items-start gap-2">
         {resolvedIcon ? (
           // One line box of the first text line (title, else body): centred on that line.
           <span
@@ -69,7 +55,7 @@ export const Alert = forwardRef<HTMLDivElement, AlertProps>(function Alert(
             )}
             {...designSlot('Alert', 'icon')}
           >
-            <Icon name={resolvedIcon} size="md" />
+            <Icon name={resolvedIcon} size="sm" />
           </span>
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col gap-3 @2xl/alert:flex-row @2xl/alert:items-start">

@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Alert, Button } from '@nevo/ui';
+import { Alert, Button, InlineNote } from '@nevo/ui';
 import { RefusalAlert } from './RefusalAlert';
 import { isRevisionConflict } from './refusal';
 
@@ -13,19 +13,24 @@ export function SectionEditError({
   error,
   onLoadLatest,
   entryName,
+  inDialog = false,
 }: {
   readonly taskId: string;
   readonly error: unknown;
   readonly onLoadLatest: () => void;
   readonly entryName?: (index: number) => string;
+  /** Shown in the dialog of the edit, not in the section. */
+  readonly inDialog?: boolean;
 }) {
   const { t } = useTranslation();
   if (!isRevisionConflict(error)) {
-    return <RefusalAlert error={error} entryName={entryName} />;
+    return <RefusalAlert error={error} entryName={entryName} inDialog={inDialog} />;
   }
 
+  const Message = inDialog ? InlineNote : Alert;
+
   return (
-    <Alert
+    <Message
       role="alert"
       tone="danger"
       title={t('taskAuthoring.edit.conflictTitle', { id: taskId })}
@@ -36,6 +41,6 @@ export function SectionEditError({
       }
     >
       {t('taskAuthoring.edit.sectionConflictBody')}
-    </Alert>
+    </Message>
   );
 }

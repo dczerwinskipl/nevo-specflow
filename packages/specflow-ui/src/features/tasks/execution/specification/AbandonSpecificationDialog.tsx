@@ -7,10 +7,12 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   Field,
+  InlineNote,
   TextArea,
   Typography,
 } from '@nevo/ui';
@@ -89,11 +91,13 @@ function AbandonBody({
       <>
         <DialogHeader>
           <DialogTitle>{t('workflowExecution.abandon.title', { title: specTitle })}</DialogTitle>
-          <DialogDescription>
-            {t('workflowExecution.abandon.blocked', { title: specTitle })}
-          </DialogDescription>
         </DialogHeader>
-        <DialogBody>
+        <DialogBody className="grid gap-4">
+          <DialogDescription asChild className="text-content-secondary">
+            <InlineNote tone="attention">
+              {t('workflowExecution.abandon.blocked', { title: specTitle })}
+            </InlineNote>
+          </DialogDescription>
           <BlockerGroups
             blockers={blockers}
             tasks={tasks}
@@ -138,8 +142,8 @@ function AbandonBody({
         <DialogDescription>{t('workflowExecution.abandon.description')}</DialogDescription>
       </DialogHeader>
       <DialogBody>
-        <form id={formId} noValidate onSubmit={submit} className="grid gap-5">
-          {abandon.isError ? <WorkflowRefusalAlert error={abandon.error} /> : null}
+        <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
+          {abandon.isError ? <WorkflowRefusalAlert inDialog error={abandon.error} /> : null}
           <div className="grid gap-1.5">
             <Typography as="h3" variant="label-sm">
               {t('workflowExecution.abandon.whatHappens')}
@@ -192,9 +196,7 @@ function AbandonBody({
         </form>
       </DialogBody>
       <DialogFooter>
-        <Button variant="secondary" onClick={dismiss}>
-          {t('common.cancel')}
-        </Button>
+        <DialogDismiss onClick={dismiss}>{t('common.cancel')}</DialogDismiss>
         <Button
           type="submit"
           form={formId}

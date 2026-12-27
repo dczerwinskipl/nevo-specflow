@@ -10,7 +10,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'Terms and their details for the facts of one thing. Aligned (shared term column) or inline (one wrapping line per pair).',
+          'Terms and their details for the facts of one thing. Aligned (shared term column), inline (one wrapping line per pair) or stacked (the detail under its term).',
       },
     },
   },
@@ -55,6 +55,25 @@ export const Inline: Story = {
         <DescriptionList.Item>
           <DescriptionList.Term>Document</DescriptionList.Term>
           <DescriptionList.Detail>Payment limits</DescriptionList.Detail>
+        </DescriptionList.Item>
+      </DescriptionList>
+    </div>
+  ),
+};
+
+export const Stacked: Story = {
+  render: () => (
+    <div className="w-[20rem] max-w-full">
+      <DescriptionList layout="stacked" aria-label="Branch">
+        <DescriptionList.Item>
+          <DescriptionList.Term>Branch</DescriptionList.Term>
+          <DescriptionList.Detail className="text-body-md">
+            feature/orders-12-a-long-branch-name-that-needs-the-whole-line
+          </DescriptionList.Detail>
+        </DescriptionList.Item>
+        <DescriptionList.Item>
+          <DescriptionList.Term>Remote repository</DescriptionList.Term>
+          <DescriptionList.Detail className="text-body-md">origin</DescriptionList.Detail>
         </DescriptionList.Item>
       </DescriptionList>
     </div>

@@ -17,6 +17,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
+  DialogDismiss,
+  InlineNote,
   IconButton,
   Menu,
   MenuContent,
@@ -327,7 +329,7 @@ function FailedCommitAlert({
           <TextAction onClick={onReadAgain}>{t('documents.commitRecovery.readAgain')}</TextAction>
         </p>
       ) : null}
-      {error}
+      {error ? <div className="mt-2">{error}</div> : null}
       <AbandonCommitDialog
         open={confirming !== undefined}
         commit={commit}
@@ -418,9 +420,7 @@ function AbandonCommitDialog({
         {error}
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
-            <Button variant="secondary" disabled={busy}>
-              {t('common.cancel')}
-            </Button>
+            <DialogDismiss disabled={busy}>{t('common.cancel')}</DialogDismiss>
           </AlertDialogCancel>
           <Button
             variant="destructive"
@@ -451,13 +451,13 @@ function ActionError({
   // or a record SpecFlow cannot use (`journal-corrupt`, ...): only the first is resolved here.
   if (code === 'DOCUMENT_RECOVERY_REQUIRED' && cause !== 'recovery-unresolved') {
     return (
-      <p role="alert" className="mt-2 text-body-sm text-content-error">
+      <InlineNote role="alert" tone="danger">
         <Trans
           i18nKey="documents.commitRecovery.error.record"
           values={{ cause: cause ?? code, operationId: commit.operationId }}
           components={{ code: CODE }}
         />
-      </p>
+      </InlineNote>
     );
   }
 
@@ -471,7 +471,7 @@ function ActionError({
   const kind = code !== undefined && code in known ? known[code as keyof typeof known] : undefined;
 
   return (
-    <p role="alert" className="mt-2 text-body-sm text-content-error">
+    <InlineNote role="alert" tone="danger">
       {kind ? (
         t(`documents.commitRecovery.error.${kind}`)
       ) : (
@@ -481,7 +481,7 @@ function ActionError({
           components={{ code: CODE }}
         />
       )}
-    </p>
+    </InlineNote>
   );
 }
 

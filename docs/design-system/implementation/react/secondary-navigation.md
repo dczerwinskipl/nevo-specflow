@@ -428,8 +428,9 @@ Use `AppWorkspaceBody scroll="area"` for the shared `ScrollArea` edge indicators
 viewport on a desktop surface. On stacked layouts the host already owns `ScrollArea`;
 the body then contributes content and padding without nesting another scroll viewport.
 In `scroll="area"` mode `className` styles the ScrollArea root; refine the padded content box with
-`contentClassName` (merged after the `padding` preset, for example `padding="md" contentClassName="py-6"`)
-instead of wrapping the content in an extra padding element.
+`contentClassName` (merged after the `padding` preset) instead of wrapping the content in an extra
+padding element. A page uses `padding="page"`: 16 px at the sides, and above and below 16 px on a
+phone and 24 px from `md` up.
 
 ### Workspace width fit
 

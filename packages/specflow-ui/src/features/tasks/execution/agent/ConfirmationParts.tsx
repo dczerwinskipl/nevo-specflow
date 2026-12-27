@@ -7,6 +7,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -203,8 +204,8 @@ function RejectForm({
         </DialogDescription>
       </DialogHeader>
       <DialogBody>
-        <form id={formId} noValidate onSubmit={submit} className="grid gap-6">
-          {error ? <WorkflowRefusalAlert error={error} /> : null}
+        <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
+          {error ? <WorkflowRefusalAlert inDialog error={error} /> : null}
           <Field>
             <Field.Label>{t('workflowExecution.confirmation.feedbackLabel')}</Field.Label>
             <TextArea
@@ -222,9 +223,9 @@ function RejectForm({
         </form>
       </DialogBody>
       <DialogFooter>
-        <Button data-initial-focus="" variant="secondary" onClick={() => onOpenChange(false)}>
+        <DialogDismiss data-initial-focus="" onClick={() => onOpenChange(false)}>
           {t('common.cancel')}
-        </Button>
+        </DialogDismiss>
         {suspension ? (
           <>
             <Button

@@ -6,6 +6,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -86,8 +87,8 @@ function ReturnForm({
         </DialogDescription>
       </DialogHeader>
       <DialogBody>
-        <form id={formId} noValidate onSubmit={submit} className="grid gap-6">
-          {error ? <WorkflowRefusalAlert error={error} /> : null}
+        <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
+          {error ? <WorkflowRefusalAlert inDialog error={error} /> : null}
           <div className="grid gap-2">
             <Typography as="p" variant="label-sm" id={labelId}>
               {t('workflowExecution.return.to')}
@@ -144,9 +145,9 @@ function ReturnForm({
         </form>
       </DialogBody>
       <DialogFooter>
-        <Button data-initial-focus="" variant="secondary" onClick={() => onOpenChange(false)}>
+        <DialogDismiss data-initial-focus="" onClick={() => onOpenChange(false)}>
           {t('common.cancel')}
-        </Button>
+        </DialogDismiss>
         <Button type="submit" form={formId} disabled={blocked || pending}>
           {t('workflowExecution.return.submit')}
         </Button>

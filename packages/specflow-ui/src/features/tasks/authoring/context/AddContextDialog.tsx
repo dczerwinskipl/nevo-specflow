@@ -7,6 +7,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -150,10 +151,10 @@ function AddContextForm({
         </DialogDescription>
       </DialogHeader>
       <DialogBody>
-        <form id={formId} noValidate onSubmit={submit} className="grid gap-6">
+        <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
           {/* First, under the description: a long picker scrolls, the confirm does not. */}
           {firstChange ? (
-            <InlineNote icon="info">{t('taskAuthoring.context.firstChangeAddNote')}</InlineNote>
+            <InlineNote icon={null}>{t('taskAuthoring.context.firstChangeAddNote')}</InlineNote>
           ) : null}
           {error}
           {kind !== 'instructions' ? (
@@ -278,9 +279,7 @@ function AddContextForm({
         </form>
       </DialogBody>
       <DialogFooter>
-        <Button variant="secondary" onClick={onClose}>
-          {t('common.cancel')}
-        </Button>
+        <DialogDismiss onClick={onClose}>{t('common.cancel')}</DialogDismiss>
         <Button type="submit" form={formId} disabled={pending}>
           {named || adding.length === 0
             ? t('taskAuthoring.context.confirm')

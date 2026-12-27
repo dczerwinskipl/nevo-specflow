@@ -1,7 +1,6 @@
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert,
   AlertDialog,
   AlertDialogCancel,
   AlertDialogContent,
@@ -13,6 +12,7 @@ import {
   Dialog,
   DialogBody,
   DialogContent,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -55,8 +55,8 @@ function isLocked(view: SessionCommandView, turnNote?: TurnBlockNote) {
   return view.pending || (view.failure === 'unconfirmed' && !turnNote);
 }
 
-/** A refusal or an unconfirmed request, shown as an `Alert` with `role="alert"`. */
-function FailureAlert({ view, className }: { view: SessionCommandView; className?: string }) {
+/** A refusal or an unconfirmed request: the status of its dialog (`role="alert"`). */
+function FailureNote({ view }: { view: SessionCommandView }) {
   const { t } = useTranslation();
   const alert =
     view.failure === 'unconfirmed'
@@ -69,7 +69,7 @@ function FailureAlert({ view, className }: { view: SessionCommandView; className
             ? t(`apiErrors.kind.${view.errorKind ?? 'server'}.title`)
             : undefined;
 
-  return alert ? <Alert role="alert" tone="attention" title={alert} className={className} /> : null;
+  return alert ? <InlineNote role="alert" tone="attention" title={alert} /> : null;
 }
 
 /** Mounted only while open, so the draft always starts from the current title. */
@@ -110,7 +110,8 @@ function RenameSessionDialog({
         <DialogHeader>
           <DialogTitle>{t('managedSession.sessionActions.renameTitle')}</DialogTitle>
         </DialogHeader>
-        <DialogBody>
+        <DialogBody className="grid gap-4">
+          <FailureNote view={view} />
           <Field invalid={showError && Boolean(error)}>
             <Field.Label>{t('managedSession.sessionActions.renameLabel')}</Field.Label>
             <TextInput
@@ -137,7 +138,6 @@ function RenameSessionDialog({
               </Field.Error>
             ) : null}
           </Field>
-          <FailureAlert view={view} className="mt-3" />
         </DialogBody>
         <DialogFooter>
           <Button variant="ghost" disabled={locked} onClick={onClose}>
@@ -209,12 +209,10 @@ function ConfirmSessionDialog({
             </div>
           </div>
         </AlertDialogHeader>
-        <FailureAlert view={view} />
+        {note ? null : <FailureNote view={view} />}
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
-            <Button variant="secondary" disabled={locked}>
-              {t('common.cancel')}
-            </Button>
+            <DialogDismiss disabled={locked}>{t('common.cancel')}</DialogDismiss>
           </AlertDialogCancel>
           <Button
             {...(destructive ? { variant: 'destructive' as const } : {})}

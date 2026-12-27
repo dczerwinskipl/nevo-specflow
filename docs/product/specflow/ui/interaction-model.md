@@ -421,7 +421,8 @@ header carries its title and state.
 Tasks, Sessions, Documents on the Overview; the same sections on the Task page) is headed by
 `WorkspaceSection.Header` (`section-title`, with the section's icon at `sm` in `content-secondary`)
 and, after the first, opens with the shared section divider (`workspaceSectionDivider`:
-`divider-section`, 16 px on each side, so 32 px between sections). Inside a section the rhythm is
+`divider-section`, 16 px on each side, 12 px on a phone). Content starts 8 px under the heading.
+Inside a section the rhythm is
 8-12 px and a divider between its groups or rows is the quieter `divider`. The Overview stays flat:
 no section gets a card, background or border. Every section has its title and icon, Now
 (`productIcons.now`) and Documentation included; Documentation's one row is the workspace's name.
@@ -430,6 +431,10 @@ labels groups of links, not page sections. A section without content says so in 
 (`EmptyState variant="inline"` without a description: `body-sm`, `content-muted`), never in
 primary text. In Tasks every group starts open except Done, on the Overview and the Tasks page;
 a group the user toggles stays so for the visit.
+
+**Page title on a phone.** The top bar names the page there, so a page title that repeats it is
+hidden visually; the `<h1>` stays for screen readers and focus (`ViewPageTitle`). A title that says
+something else stays visible: a Specification's or a Task's name, a section name in Settings.
 
 **Specifications list rows.** The Specification's name (`title-sm`, `content-primary`) is the one
 strong line of a row; its key is metadata (`content-muted`). The workflow and Task progress support
@@ -524,6 +529,7 @@ the Composer's height under its last entry, and scroll-to-latest floats above th
 | ------------------------------- | ------------------------------- | -------------------------- |
 | Text action, navigating chevron | `TextAction`                    | `shared/actions`           |
 | Expand in place                 | `DisclosureToggle`              | `shared/actions`           |
+| More about a status, on request | `Details`                       | `shared/actions`           |
 | Identifier with copy            | `CopyableIdentifier`            | `shared/clipboard`         |
 | Agent name                      | `AgentName`, `agentDisplayName` | `shared/agents`            |
 | Who works on the step           | `NowExecutor`                   | `features/tasks/execution` |

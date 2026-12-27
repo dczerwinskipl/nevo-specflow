@@ -847,9 +847,9 @@ function RoutedSessionsShell({
         }
       >
         <AppContent className="w-content-xwide max-w-full">
-          <AppWorkspaceBody scroll="area" contentClassName="py-6">
+          <AppWorkspaceBody scroll="area" padding="page">
             <AppContentContainer align="start" size="full">
-              <ViewPageTitle className="sr-only md:not-sr-only md:mb-6">Sessions</ViewPageTitle>
+              <ViewPageTitle>Sessions</ViewPageTitle>
               <SpecificationSessionsList
                 state={state}
                 collection={collection}

@@ -45,6 +45,22 @@ export const Pushing: Story = { tags: ['visual'], args: { remote: 'pushing' } };
 
 export const Offline: Story = { tags: ['visual'], args: { remote: 'offline' } };
 
+/** What Git printed opens in a row of its own: Update branch stays where it is. */
+export const OfflineDetails: Story = {
+  tags: ['contract'],
+  args: { remote: 'offline' },
+  play: async ({ canvasElement }) => {
+    const screen = within(canvasElement);
+    const update = await screen.findByRole('button', { name: 'Update branch' });
+    const details = await screen.findByRole('button', { name: 'Details' });
+    const top = update.getBoundingClientRect().top;
+    await userEvent.click(details);
+    await waitFor(() => expect(details).toHaveAttribute('aria-expanded', 'true'));
+    await waitFor(() => expect(screen.getByText(/Could not resolve host/)).toBeVisible());
+    await expect(update.getBoundingClientRect().top).toBe(top);
+  },
+};
+
 export const NoAccess: Story = { tags: ['visual'], args: { remote: 'no-access' } };
 
 export const LocalMainBehind: Story = { tags: ['visual'], args: { remote: 'local-main-behind' } };
@@ -64,10 +80,11 @@ export const FirstPush: Story = {
   play: async ({ canvasElement }) => {
     await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Push' }));
     const dialog = within(await within(document.body).findByRole('dialog'));
-    await expect(dialog.getByText('Publish the branch to github.com?')).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Publish branch' })).toBeVisible();
     await expect(await within(document.body).findByRole('dialog')).toHaveAccessibleDescription(
-      'feature/nevo-3-single-sign-on is not on origin yet. The push sends 5\u00a0commits.',
+      expect.stringContaining('origin · github.com'),
     );
+    await expect(dialog.getByText('5 commits to push')).toBeVisible();
     await userEvent.click(dialog.getByRole('button', { name: 'Show commits' }));
     await expect(dialog.getByText('feat(identity): enterprise SAML sign-in')).toBeVisible();
   },

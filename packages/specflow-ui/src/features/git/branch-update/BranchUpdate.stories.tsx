@@ -106,9 +106,10 @@ export const PreviewWithWarnings: Story = {
     await userEvent.click(block.getByRole('button', { name: 'Update branch' }));
     const confirm = await dialog();
     await expect(confirm.querySelector('[data-branch-update-project-home]')).not.toBeNull();
-    await expect(
-      within(confirm).getByText('2 saved document changes are committed first.'),
-    ).toBeVisible();
+    const documents = within(confirm).getByText('2 saved document changes are committed first.');
+    await expect(documents).not.toBeVisible();
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Details' }));
+    await waitFor(() => expect(documents).toBeVisible());
   },
 };
 

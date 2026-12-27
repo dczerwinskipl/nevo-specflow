@@ -6,12 +6,14 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   InlineNote,
   Typography,
 } from '@nevo/ui';
+import { Details } from '../../../../shared/actions';
 import { focusInitial } from '../focusInitial';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 
@@ -78,47 +80,55 @@ export function TakeOverDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
-          <div className="grid gap-6">
-            {error ? <WorkflowRefusalAlert error={error} /> : null}
+          <div className="grid gap-4">
+            {error ? <WorkflowRefusalAlert inDialog error={error} /> : null}
             {mayRunElsewhere ? (
-              <InlineNote tone="attention">
+              <InlineNote tone="attention" {...(error ? { icon: null } : {})}>
                 {t('workflowExecution.agentAttempt.takeOverDialog.elsewhere')}
               </InlineNote>
             ) : null}
-            <section className="grid min-w-0 gap-2">
-              <div className="grid gap-0.5">
-                <Typography as="h3" variant="label-sm">
-                  {paths !== undefined && paths.length > 0
-                    ? t('workflowExecution.agentAttempt.takeOverDialog.staysFiles', {
-                        count: paths.length,
-                      })
-                    : t('workflowExecution.agentAttempt.takeOverDialog.stays')}
-                </Typography>
-                <Typography as="p" variant="body-sm" className="text-content-secondary">
-                  {paths === undefined
-                    ? t('workflowExecution.agentAttempt.takeOverDialog.staysBodyUnlisted')
-                    : t('workflowExecution.agentAttempt.takeOverDialog.staysBody')}
-                </Typography>
-              </div>
-              {shown.length > 0 ? (
-                <ul className="grid list-disc gap-0.5 pl-5 text-body-sm marker:text-content-muted">
-                  {shown.map((path) => (
-                    <li key={path} className={MONO}>
-                      {path}
-                    </li>
-                  ))}
-                  {more > 0 ? (
-                    <li className="list-none text-content-muted">
-                      {t('workflowExecution.agent.blocker.dirty.more', { count: more })}
-                    </li>
-                  ) : null}
-                </ul>
-              ) : paths !== undefined ? (
-                <Typography as="p" variant="body-sm" className="text-content-secondary">
-                  {t('workflowExecution.agentAttempt.takeOverDialog.noFiles')}
-                </Typography>
-              ) : null}
-            </section>
+            {shown.length > 0 ? (
+              <InlineNote
+                icon={null}
+                title={t('workflowExecution.agentAttempt.takeOverDialog.staysFiles', {
+                  count: shown.length + more,
+                })}
+                details={
+                  <Details
+                    label={t('switchAgent.dialog.detailsSummary', {
+                      parts: t('switchAgent.dialog.detailsFiles', {
+                        count: shown.length + more,
+                      }),
+                    })}
+                  >
+                    <div className="grid gap-2">
+                      <p>{t('workflowExecution.agentAttempt.takeOverDialog.staysBody')}</p>
+                      <ul className="grid list-disc gap-0.5 pl-5 marker:text-content-muted">
+                        {shown.map((path) => (
+                          <li key={path} className={MONO}>
+                            {path}
+                          </li>
+                        ))}
+                        {more > 0 ? (
+                          <li className="list-none text-content-muted">
+                            {t('workflowExecution.agent.blocker.dirty.more', { count: more })}
+                          </li>
+                        ) : null}
+                      </ul>
+                    </div>
+                  </Details>
+                }
+              />
+            ) : (
+              <InlineNote
+                icon={null}
+                title={t('workflowExecution.agentAttempt.takeOverDialog.stays')}
+              >
+                {paths === undefined
+                  ? t('workflowExecution.agentAttempt.takeOverDialog.staysBodyUnlisted')
+                  : t('workflowExecution.agentAttempt.takeOverDialog.noFiles')}
+              </InlineNote>
+            )}
             <Typography as="p" variant="body-sm" className="text-content-secondary [&_a]:underline">
               <Trans
                 i18nKey={`workflowExecution.agentAttempt.takeOverDialog.${
@@ -136,9 +146,9 @@ export function TakeOverDialog({
           </div>
         </DialogBody>
         <DialogFooter>
-          <Button data-initial-focus="" variant="secondary" onClick={() => onOpenChange(false)}>
+          <DialogDismiss data-initial-focus="" onClick={() => onOpenChange(false)}>
             {t('common.cancel')}
-          </Button>
+          </DialogDismiss>
           <Button onClick={onConfirm} disabled={pending} aria-busy={pending}>
             {pending
               ? t('workflowExecution.agentAttempt.takingOver')

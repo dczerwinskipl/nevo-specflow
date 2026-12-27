@@ -6,6 +6,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -136,8 +137,8 @@ function DocumentForm({
         ) : null}
       </DialogHeader>
       <DialogBody>
-        <form id={formId} noValidate onSubmit={submit} className="grid gap-6">
-          {mutation.isError ? <RefusalAlert error={mutation.error} /> : null}
+        <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
+          {mutation.isError ? <RefusalAlert inDialog error={mutation.error} /> : null}
           {request.mode !== 'delete' ? (
             <Field>
               <Field.Label>
@@ -177,14 +178,12 @@ function DocumentForm({
           ) : null}
           {/* With the default context the new document joins it by itself: nothing to say. */}
           {request.mode === 'new' && ownContext ? (
-            <InlineNote icon="info">{t('taskAuthoring.documents.newOwnContext')}</InlineNote>
+            <InlineNote icon={null}>{t('taskAuthoring.documents.newOwnContext')}</InlineNote>
           ) : null}
         </form>
       </DialogBody>
       <DialogFooter>
-        <Button variant="secondary" onClick={onClose}>
-          {t('common.cancel')}
-        </Button>
+        <DialogDismiss onClick={onClose}>{t('common.cancel')}</DialogDismiss>
         <Button
           type="submit"
           form={formId}

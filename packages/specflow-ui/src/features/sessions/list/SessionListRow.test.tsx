@@ -98,7 +98,7 @@ describe('SpecificationSessionsList header integration (#287)', () => {
 
       return (
         <div>
-          <ViewPageTitle className="sr-only md:not-sr-only md:mb-6">Sessions</ViewPageTitle>
+          <ViewPageTitle>Sessions</ViewPageTitle>
           <SpecificationSessionsList
             state={state}
             collection="current"

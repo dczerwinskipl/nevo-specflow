@@ -39,7 +39,7 @@ export const AlertDialogContent = forwardRef<
             {...scope.attributes}
             ref={scope.ref}
             className={cn(
-              'material-dense fixed left-1/2 top-1/2 z-50 grid w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 gap-5 rounded-surface border border-border-default p-5 text-content-primary outline-none',
+              'material-dense fixed left-1/2 top-1/2 z-50 grid w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-surface border border-border-default p-5 text-content-primary outline-none',
               className,
             )}
             style={{ ...scope.style, ...style, ...keyboard.style }}
@@ -92,7 +92,7 @@ export const AlertDialogFooter = forwardRef<HTMLDivElement, HTMLAttributes<HTMLD
       <div
         ref={ref}
         className={cn(
-          'flex flex-col-reverse gap-2 *:min-w-0 *:w-full sm:flex-row sm:flex-wrap sm:justify-end sm:*:w-auto',
+          'mt-1 flex flex-col-reverse gap-2 *:min-w-0 *:w-full sm:flex-row sm:flex-wrap sm:justify-end sm:*:w-auto',
           className,
         )}
         {...designSlot('AlertDialog', 'footer')}

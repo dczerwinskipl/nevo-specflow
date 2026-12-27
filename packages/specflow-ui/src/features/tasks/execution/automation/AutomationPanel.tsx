@@ -1,7 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert,
   Button,
   Checkbox,
   CheckboxField,
@@ -168,11 +167,16 @@ export function AutomationPanel(props: AutomationPanelProps) {
       ) : (
         <DrawerBody className="px-5 py-4">
           {options === 'failed' ? (
-            <Alert tone="attention" role="alert" title={t('automation.panel.unreadable')}>
-              <Button variant="secondary" size="sm" onClick={onRetry}>
-                {t('common.retry')}
-              </Button>
-            </Alert>
+            <InlineNote
+              tone="attention"
+              role="alert"
+              title={t('automation.panel.unreadable')}
+              actions={
+                <Button variant="secondary" size="sm" className="mt-1" onClick={onRetry}>
+                  {t('common.retry')}
+                </Button>
+              }
+            />
           ) : (
             <LoadingPresentation shape="list" label={t('automation.panel.loading')} />
           )}
@@ -310,8 +314,35 @@ function AutomationChoice({
       .join(' · ');
   };
 
+  const status =
+    listBehind && !rereading ? (
+      <InlineNote
+        tone="danger"
+        role="alert"
+        actions={<TextAction onClick={onRetry}>{t('common.retry')}</TextAction>}
+      >
+        {t('automation.panel.listBehind')}
+      </InlineNote>
+    ) : noneChosen || failure ? (
+      <InlineNote tone="danger" role="alert">
+        {noneChosen ? t('automation.panel.noneChosen') : failure}
+      </InlineNote>
+    ) : request ? (
+      <InlineNote
+        tone="attention"
+        icon={productIcons.decisionRequest}
+        actions={
+          <TextAction onClick={request.onOpen}>{t('automation.panel.openRequest')}</TextAction>
+        }
+      >
+        {t('automation.panel.request', { title: request.title })}
+      </InlineNote>
+    ) : undefined;
+
   return (
     <>
+      {/* Above the scrolling list, so it stays in view. */}
+      {open.length > 0 && status ? <div className="shrink-0 px-5 pt-4">{status}</div> : null}
       <DrawerBody className="grid content-start gap-6 px-5 py-4 [overflow-wrap:anywhere]">
         <PanelSection label={t('automation.panel.tasks')}>
           {open.length > 0 ? (
@@ -372,21 +403,6 @@ function AutomationChoice({
       </DrawerBody>
       {open.length > 0 ? (
         <div className="grid shrink-0 gap-3 border-t border-divider px-5 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-          {listBehind && !rereading ? (
-            <InlineNote tone="danger" icon="circle-alert" role="alert">
-              {t('automation.panel.listBehind')}{' '}
-              <TextAction onClick={onRetry}>{t('common.retry')}</TextAction>
-            </InlineNote>
-          ) : noneChosen || failure ? (
-            <InlineNote tone="danger" icon="circle-alert" role="alert">
-              {noneChosen ? t('automation.panel.noneChosen') : failure}
-            </InlineNote>
-          ) : request ? (
-            <InlineNote tone="attention" icon={productIcons.decisionRequest}>
-              {t('automation.panel.request', { title: request.title })}{' '}
-              <TextAction onClick={request.onOpen}>{t('automation.panel.openRequest')}</TextAction>
-            </InlineNote>
-          ) : null}
           <div className="flex flex-wrap items-center justify-end gap-2">
             {/* A full-screen panel has Back; Cancel beside it would be the same action twice. */}
             <span className="hidden lg:contents">

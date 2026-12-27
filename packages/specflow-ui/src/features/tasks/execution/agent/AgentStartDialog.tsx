@@ -3,12 +3,12 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert,
   Button,
   Dialog,
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -56,6 +56,7 @@ import type { WorkflowSubjectRef } from '../api';
 import type { AnswerSummary } from '../findings/answersModel';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 import { AgentBlocker } from './AgentBlocker';
+import { CheckAgainButton } from './CheckAgainButton';
 import { HoldSessionLine } from './CheckoutHoldNote';
 import {
   AgentSession,
@@ -887,6 +888,14 @@ export function AgentStartDialog({
   const startRefused =
     (checkoutRefused && (checkoutHold !== undefined || canStart)) ||
     (sessionRefused && (continued !== undefined || !refusedOption));
+  // One status in the dialog: a switch says what happens to the work as a fact under any other.
+  const switchHasStatus =
+    blocked ||
+    successorGates.length > 0 ||
+    change !== undefined ||
+    noDefault ||
+    spent !== undefined ||
+    (fresh && recommendation?.insteadOfSession !== undefined);
   // The holder's Session under the name its card has.
   const holderListed = sessions.find(
     (entry) => entry.sessionId === checkoutHold?.session?.sessionId,
@@ -1137,12 +1146,9 @@ export function AgentStartDialog({
         sizeRevision={`${selection?.kind}:${selection?.kind === 'reuse' ? selection.sessionId : ''}:${choice.providerId}`}
       >
         <DialogHeader>
-          <DialogTitle>
-            {launching
-              ? t('workflowExecution.agent.startingTitle', { step: step.title || step.id })
-              : (switchCopy?.title ?? copy.title)}
-          </DialogTitle>
-          {launching || !description ? null : <DialogDescription>{description}</DialogDescription>}
+          {/* It keeps naming the operation while the agent starts; the progress below is the status. */}
+          <DialogTitle>{switchCopy?.title ?? copy.title}</DialogTitle>
+          {description ? <DialogDescription>{description}</DialogDescription> : null}
         </DialogHeader>
         {/* The scroll area reaches past the cards, so it does not cut their focus ring. */}
         <DialogBody className="-mx-1.5 px-1.5">
@@ -1173,7 +1179,7 @@ export function AgentStartDialog({
                   {switchFrom.agent}
                 </Typography>
                 {switchCopy?.why ? (
-                  <Typography as="p" variant="body-sm" className="text-status-attention">
+                  <Typography as="p" variant="body-sm" className="text-content-secondary">
                     {switchCopy.why}
                   </Typography>
                 ) : null}
@@ -1197,30 +1203,19 @@ export function AgentStartDialog({
               </p>
             ) : null}
             {check.isError && !option ? (
-              <Alert
-                role="alert"
+              <InlineNote
+                announce="alert"
                 tone="attention"
                 title={t('workflowExecution.agent.checkFailedTitle')}
+                actions={<CheckAgainButton checking={check.isFetching} onCheckAgain={checkAgain} />}
               >
-                <div className="grid gap-2">
-                  <p>{t('workflowExecution.agent.checkFailedBody')}</p>
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      leadingIcon="refresh"
-                      onClick={checkAgain}
-                      disabled={check.isFetching}
-                    >
-                      {t('workflowExecution.agent.checkAgain')}
-                    </Button>
-                  </div>
-                </div>
-              </Alert>
+                {t('workflowExecution.agent.checkFailedBody')}
+              </InlineNote>
             ) : null}
             {blocked ? (
               <div ref={blockerRef} tabIndex={-1} className="outline-none">
                 <AgentBlocker
+                  inDialog
                   option={option}
                   specId={subject.specId}
                   step={step.title || step.id}
@@ -1242,7 +1237,7 @@ export function AgentStartDialog({
             ) : null}
             {startRefused ? (
               <div ref={blockerRef} tabIndex={-1} className="outline-none">
-                <Alert
+                <InlineNote
                   role="alert"
                   tone="attention"
                   title={t('workflowExecution.agent.session.refusedTitle')}
@@ -1251,10 +1246,10 @@ export function AgentStartDialog({
                     (checkoutRefused
                       ? t('workflowExecution.agent.session.checkout.freed')
                       : t('workflowExecution.agent.session.refusedBody'))}
-                </Alert>
+                </InlineNote>
               </div>
             ) : null}
-            {otherRefusal ? <WorkflowRefusalAlert error={start.error} /> : null}
+            {otherRefusal ? <WorkflowRefusalAlert inDialog error={start.error} /> : null}
             {launching ? (
               <div
                 className="grid gap-0.5 text-body-sm text-content-secondary [overflow-wrap:anywhere]"
@@ -1318,6 +1313,7 @@ export function AgentStartDialog({
                 attempt={switchFrom.attempt}
                 agent={switchFrom.agent}
                 secure={securing}
+                plain={switchHasStatus}
                 details={
                   <SwitchDetails option={interruptOption} notes={resolvedNotes} secure={securing} />
                 }
@@ -1343,6 +1339,7 @@ export function AgentStartDialog({
                 {!blocked && !checkoutHold && !startRefused ? (
                   <div ref={noteRef} tabIndex={-1} className="outline-none empty:hidden">
                     <StartNote
+                      plain={successorGates.length > 0 || interrupted || otherRefusal}
                       changed={
                         change && {
                           before: change.before && defaultLabel(change.before),
@@ -1461,15 +1458,14 @@ export function AgentStartDialog({
           </div>
         </DialogBody>
         <DialogFooter>
-          <Button
+          <DialogDismiss
             data-initial-focus=""
-            variant="secondary"
             onClick={() => close(false)}
             // The interrupt runs to its end: its work is committed whatever the dialog does.
             disabled={interrupt.isPending}
           >
             {interrupted || launching ? t('common.close') : t('common.cancel')}
-          </Button>
+          </DialogDismiss>
           {switchFrom && !interrupted && interruptOption?.kind === 'available' ? (
             <Button
               variant="secondary"

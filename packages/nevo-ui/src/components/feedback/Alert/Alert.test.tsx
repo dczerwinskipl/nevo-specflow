@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { InlineNote } from '../InlineNote';
 import { Alert } from './Alert';
 
 describe('Alert', () => {
@@ -48,6 +49,15 @@ describe('Alert', () => {
         </Alert>,
       ),
     ).not.toContain('data-design-slot="icon"');
+  });
+
+  it('has the icon size and gap of an inline note', () => {
+    const icon = /<svg[^>]*class="([^"]*)"/u;
+    const alert = renderToStaticMarkup(<Alert tone="danger">Failed</Alert>);
+    const note = renderToStaticMarkup(<InlineNote tone="danger">Failed</InlineNote>);
+    expect(alert).toContain('flex items-start gap-2');
+    expect(icon.exec(alert)?.[1]).toContain('size-icon-sm');
+    expect(icon.exec(note)?.[1]).toContain('size-icon-sm');
   });
 
   it('centres the icon on the first line: the title line, else the body line', () => {

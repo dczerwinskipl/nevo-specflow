@@ -6,6 +6,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -62,9 +63,9 @@ export function UseDefaultContextDialog({
         </DialogHeader>
         {error ? <DialogBody>{error}</DialogBody> : null}
         <DialogFooter>
-          <Button variant="secondary" disabled={pending} onClick={onClose}>
+          <DialogDismiss disabled={pending} onClick={onClose}>
             {t('common.cancel')}
-          </Button>
+          </DialogDismiss>
           <Button variant="primary" disabled={pending} onClick={onConfirm}>
             {t('taskAuthoring.context.useDefault')}
           </Button>

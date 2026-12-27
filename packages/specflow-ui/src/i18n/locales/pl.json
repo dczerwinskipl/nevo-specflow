@@ -2906,7 +2906,6 @@
       "submitContinue": "Kontynuuj z agentem",
       "submitting": "Uruchamianie…",
       "submittingContinue": "Kontynuowanie sesji…",
-      "startingTitle": "Uruchamianie: {{step}}",
       "progress": {
         "label": "Co robi uruchamianie",
         "checking": "Sprawdzanie agenta i kopii roboczej",
@@ -2918,6 +2917,7 @@
       "role": "Agent: {{name}}",
       "roleFallback": "agenta",
       "blocker": {
+        "uncommittedHint": "Zacommituj je lub cofnij i sprawdź ponownie.",
         "dirty": {
           "title": "Najpierw zacommituj lub cofnij te zmiany",
           "body": "Te pliki zmieniono poza SpecFlow i nie są zacommitowane. Agent startuje z zacommitowanego checkoutu, żeby wszystko, co zmieni się potem, było jego pracą. (Dokumenty i zadania zapisane przez SpecFlow nie blokują startu.)",
@@ -2929,7 +2929,8 @@
         "ownerWork": {
           "title": "Najpierw zacommituj lub cofnij swoje zmiany",
           "body": "Te pliki mają niezacommitowane zmiany. Gdyby agent przejął teraz krok, jego próba uznałaby je za własną pracę i zacommitowała jako pracę agenta.",
-          "hint": "Zacommituj swoją pracę albo cofnij to, czego nie potrzebujesz, i sprawdź ponownie. Agent prowadzi wtedy krok dalej od tego, co zacommitowałeś. Repozytorium może liczyć więcej plików: pliki przepływu tego kroku SpecFlow commituje sam przy przekazaniu kroku."
+          "hint": "Zacommituj swoją pracę albo cofnij to, czego nie potrzebujesz, i sprawdź ponownie.",
+          "hintMore": "Agent prowadzi wtedy krok dalej od tego, co zacommitowałeś. Repozytorium może liczyć więcej plików: pliki przepływu tego kroku SpecFlow commituje sam przy przekazaniu kroku."
         },
         "ownerState": {
           "title": "Najpierw zacommituj pozostałe zmiany przepływu",
@@ -3395,7 +3396,6 @@
     "start": {
       "title": "Rozpocznij {{id}}",
       "description": "Rozpoczęcie ustala przepływ, którego zadanie trzyma się do końca. Potwierdzasz wersję {{version}}; jeśli zmieni się przed potwierdzeniem, nic się nie rozpocznie, a to okno pokaże nową wersję.",
-      "cannotStart": "To zadanie nie może się rozpocząć.",
       "changedTitle": "Nie rozpoczęto: przepływ właśnie się zmienił",
       "changedBody": "Potwierdzono wersję {{confirmed}}, ale {{title}} ma teraz wersję {{version}}. Przejrzyj ją i potwierdź ponownie.",
       "typeNotAllowedTitle": "{{type}} nie jest już dozwolony",
@@ -5724,11 +5724,14 @@
       "protected": "Gałąź {{branch}} jest chroniona. Zrób push w Gicie.",
       "pushTargetDiffers": "{{remote}} ma inny adres do pushu. Zrób push w Gicie.",
       "pushNeedsIntegration": "Żeby zrobić push, ustaw git.integrationTargetBranch.",
-      "publishTitle": "Opublikować gałąź na {{host}}?",
-      "publishText_one": "Gałęzi <code>{{branch}}</code> nie ma jeszcze na {{remote}}. Push wyśle {{count}} commit.",
-      "publishText_few": "Gałęzi <code>{{branch}}</code> nie ma jeszcze na {{remote}}. Push wyśle {{count}} commity.",
-      "publishText_many": "Gałęzi <code>{{branch}}</code> nie ma jeszcze na {{remote}}. Push wyśle {{count}} commitów.",
-      "publishText_other": "Gałęzi <code>{{branch}}</code> nie ma jeszcze na {{remote}}. Push wyśle {{count}} commita.",
+      "publishTitle": "Opublikuj gałąź",
+      "publish": "Opublikuj gałąź",
+      "publishBranch": "Gałąź",
+      "publishRemote": "Repozytorium zdalne",
+      "publishCommits_one": "{{count}} commit do wysłania",
+      "publishCommits_few": "{{count}} commity do wysłania",
+      "publishCommits_many": "{{count}} commitów do wysłania",
+      "publishCommits_other": "{{count}} commita do wysłania",
       "showCommits": "Pokaż commity",
       "moreCommits_one": "i jeszcze {{count}}",
       "moreCommits_few": "i jeszcze {{count}}",

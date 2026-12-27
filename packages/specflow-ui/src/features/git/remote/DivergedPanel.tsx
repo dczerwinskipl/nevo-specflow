@@ -107,12 +107,17 @@ export function DivergedPanel({
     );
   };
 
-  const held = (
+  /** Why the merge is held; under a status that stands above, lines without an icon. */
+  const heldUnder = (status: boolean) => (
     <>
       {records ? (
-        <InlineNote tone="attention">{t('git.remote.recordsChanged', { ref: source })}</InlineNote>
+        <InlineNote tone="attention" {...(status ? { icon: null } : {})}>
+          {t('git.remote.recordsChanged', { ref: source })}
+        </InlineNote>
       ) : null}
-      {others.length > 0 ? <BlockerLines blockers={others} actions={actions} /> : null}
+      {others.length > 0 ? (
+        <BlockerLines blockers={others} actions={actions} plain={status || records} />
+      ) : null}
     </>
   );
 
@@ -141,7 +146,7 @@ export function DivergedPanel({
               })}
             </p>
           </div>
-          {held}
+          {heldUnder(true)}
           {failure ? <GitNotice tone="danger" text={failure} /> : null}
           {upstream.isError ? (
             <GitNotice tone="danger" text={t('git.branchUpdate.requestFailed')} />
@@ -181,7 +186,7 @@ export function DivergedPanel({
           stale={stale}
           refreshing={refreshing}
           notice={fetchNotice}
-          blockers={held}
+          blockers={heldUnder(fetchNotice !== undefined && refreshing === undefined)}
           onCancel={() => onOpenChange(false)}
           onConfirm={merge}
           onRefresh={() => {

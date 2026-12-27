@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AccentBlock, Button, Icon, Typography } from '@nevo/ui';
+import { AccentBlock, Button, InlineNote, Typography, type IconGlyph } from '@nevo/ui';
 import { useRuntimeMode } from '../../../../../app/useRuntimeMode';
 import { DisclosureToggle } from '../../../../../shared/actions';
 import { productIcons } from '../../../../../shared/product-icons';
@@ -41,7 +41,7 @@ function Band({
   note,
   actions,
 }: {
-  readonly icon: ReactNode;
+  readonly icon: IconGlyph;
   readonly title: string;
   readonly detail?: ReactNode;
   readonly how?: ReactNode;
@@ -51,25 +51,21 @@ function Band({
   return (
     <AccentBlock bleed="narrow" className="border-status-attention" data-close-pending="">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <div className="flex min-w-0 flex-1 basis-72 items-start gap-2">
-          <span className="flex h-[1lh] shrink-0 items-center text-label-md text-status-attention">
-            {icon}
-          </span>
-          <div className="grid min-w-0 gap-0.5 [overflow-wrap:anywhere]">
-            <div className="grid min-w-0 gap-0.5" role="status">
-              <Typography as="h2" variant="label-md">
-                {title}
-              </Typography>
-              {detail ? (
-                <Typography as="p" variant="body-sm" className="text-content-secondary">
-                  {detail}
-                </Typography>
-              ) : null}
-              {note}
-            </div>
-            {how ? <WhatToDo>{how}</WhatToDo> : null}
-          </div>
-        </div>
+        <InlineNote
+          announce="status"
+          tone="attention"
+          icon={icon}
+          className="flex-1 basis-72"
+          title={
+            <Typography as="h2" variant="label-md">
+              {title}
+            </Typography>
+          }
+          actions={note}
+          details={how ? <WhatToDo>{how}</WhatToDo> : undefined}
+        >
+          {detail}
+        </InlineNote>
         <div className="flex flex-wrap gap-2 @max-[40rem]/app-content:w-full @max-[40rem]/app-content:flex-row-reverse @max-[40rem]/app-content:justify-end">
           {actions}
         </div>
@@ -99,14 +95,14 @@ export function PendingCloseNotice(subject: Subject) {
   return useRuntimeMode() === 'project' ? <UnfinishedClose {...subject} /> : null;
 }
 
-function iconOf(state: PendingState) {
+function iconOf(state: PendingState): IconGlyph {
   switch (state) {
     case 'not-merged':
-      return <productIcons.repository aria-hidden="true" className="size-3.5" />;
+      return productIcons.repository;
     case 'interrupted':
-      return <Icon name="circle-alert" size="sm" aria-hidden="true" />;
+      return 'circle-alert';
     default:
-      return <Icon name="folder" size="sm" aria-hidden="true" />;
+      return 'folder';
   }
 }
 

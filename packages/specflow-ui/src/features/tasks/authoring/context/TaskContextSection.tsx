@@ -118,6 +118,8 @@ export function TaskContextSection(props: TaskContextSectionProps) {
   const canRestore = editable && view.explicit && view.defaultEntries !== undefined;
   const editError = edit.isError ? (
     <SectionEditError
+      // The dialog of the edit shows it while it is open, the section after that.
+      inDialog={adding !== undefined || restoring}
       taskId={props.taskId}
       error={edit.error}
       onLoadLatest={props.onLoadLatest}

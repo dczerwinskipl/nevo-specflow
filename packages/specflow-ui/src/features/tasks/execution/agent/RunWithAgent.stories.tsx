@@ -157,16 +157,16 @@ export const PreferredSessionBusy: Story = {
   },
 };
 
-/** Changes SpecFlow cannot attribute: the paths, and Check again inside the alert. */
+/** Changes SpecFlow cannot attribute: Check again in the note, the files on request. */
 export const UncommittedChanges: Story = {
   args: { scenario: 'agent-dirty' },
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
-    const alert = within(dialog)
-      .getByText('Commit or undo these changes first')
-      .closest<HTMLElement>('[role=status]')!;
-    await expect(within(alert).getByText('scratch-notes.txt')).toBeVisible();
-    await expect(within(alert).getByRole('button', { name: 'Check again' })).toBeVisible();
+    await expect(within(dialog).getByText('Some files are not committed')).toBeVisible();
+    await expect(within(dialog).getByRole('button', { name: 'Check again' })).toBeVisible();
+    await expect(within(dialog).getByText('scratch-notes.txt')).not.toBeVisible();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'View 3 files' }));
+    await waitFor(() => expect(within(dialog).getByText('scratch-notes.txt')).toBeVisible());
     await expectFooter(dialog, false);
   },
 };
@@ -257,8 +257,11 @@ export const DirtyTakenOver: Story = {
   args: { scenario: 'agent-dirty-taken-over' },
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
-    await expect(within(dialog).getByText('Commit or undo these changes first')).toBeVisible();
-    await expect(within(dialog).getByText(/before you took its step over/)).toBeVisible();
+    await expect(within(dialog).getByText('Some files are not committed')).toBeVisible();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'View 2 files' }));
+    await waitFor(() =>
+      expect(within(dialog).getByText(/before you took its step over/)).toBeVisible(),
+    );
     await expect(within(dialog).queryByText(/changed outside SpecFlow/)).toBeNull();
     await expect(
       within(dialog).getByRole('link', { name: 'Rate-limit session refresh' }),
@@ -312,10 +315,10 @@ export const RefusedOnSubmit: Story = {
     const dialog = await openDialog(canvasElement);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Run with agent' }));
     const alert = await within(dialog).findByRole('alert', {}, wait);
-    await expect(within(alert).getByText('Commit or undo these changes first')).toBeVisible();
-    // Focus moves to the alert's Check again: it never drops to the page behind the dialog.
+    await expect(within(alert).getByText('Some files are not committed')).toBeVisible();
+    // Focus moves to Check again under the alert: it never drops to the page behind the dialog.
     await waitFor(
-      () => expect(within(alert).getByRole('button', { name: 'Check again' })).toHaveFocus(),
+      () => expect(within(dialog).getByRole('button', { name: 'Check again' })).toHaveFocus(),
       wait,
     );
     await expectFooter(dialog, false);

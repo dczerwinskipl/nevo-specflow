@@ -4,10 +4,10 @@ import { SectionAddButton } from './SectionAddButton';
 
 /**
  * A page section after the first one (Overview, Task page): the section divider, clearly stronger
- * than any divider inside a section, with 16 px on each side, so 32 px separate two sections.
- * Inside a section the rhythm is 8-12 px (`WorkspaceSection`'s 10 px gap).
+ * than any divider inside a section, with 12 px on each side on a phone and 16 px from `md` up.
+ * Inside a section: 8 px (`WorkspaceSection`'s gap).
  */
-export const workspaceSectionDivider = 'border-t border-divider-section py-4';
+export const workspaceSectionDivider = 'border-t border-divider-section py-3 md:py-4';
 
 /**
  * The page section title (owner review 2026-12-01): `section-title` in sentence case, the level above
@@ -84,7 +84,8 @@ export function WorkspaceSectionHeader({
         </div>
       </div>
       {hasControls ? (
-        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
+        // The controls stand beside the title and never make its line taller.
+        <div className="-my-1 flex max-w-full shrink-0 flex-wrap items-center gap-2">
           {actions}
           {viewAll ? (
             <Button variant="ghost" size="sm" onClick={viewAll.onPress}>
@@ -123,7 +124,7 @@ export function WorkspaceSection({
     <section
       id={id}
       aria-labelledby={ariaLabelledby}
-      className={cn('grid gap-2.5', className)}
+      className={cn('grid gap-2', className)}
       {...rest}
     >
       {children}

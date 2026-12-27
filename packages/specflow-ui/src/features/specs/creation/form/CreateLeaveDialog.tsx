@@ -9,6 +9,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
+  DialogDismiss,
 } from '@nevo/ui';
 import type { CreateLeaveGuard } from './useCreateLeaveGuard';
 
@@ -38,9 +39,9 @@ export function CreateLeaveDialog({ guard }: { guard: CreateLeaveGuard }) {
         <AlertDialogDescription>{t('create.leave.description')}</AlertDialogDescription>
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
-            <Button ref={guard.safeLeave} variant="secondary" onClick={guard.stay}>
+            <DialogDismiss ref={guard.safeLeave} onClick={guard.stay}>
               {t('create.leave.stay')}
-            </Button>
+            </DialogDismiss>
           </AlertDialogCancel>
           <AlertDialogAction asChild>
             <Button variant="destructive" onClick={guard.discard}>

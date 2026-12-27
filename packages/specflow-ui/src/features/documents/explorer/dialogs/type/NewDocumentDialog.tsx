@@ -95,7 +95,7 @@ export function NewDocumentDialog({
       submitLabel={t('documents.newDocument.create')}
       onSubmit={() => void submit()}
       onClose={onClose}
-      footerError={<OperationError error={error} busy={busy} onResume={() => void submit()} />}
+      status={<OperationError error={error} busy={busy} onResume={() => void submit()} />}
       body={
         <>
           <CatalogueStatus catalogue={catalogue} />

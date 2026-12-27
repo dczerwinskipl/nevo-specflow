@@ -1,7 +1,6 @@
 import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert,
   AlertDialog,
   AlertDialogCancel,
   AlertDialogContent,
@@ -10,6 +9,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
+  DialogDismiss,
+  InlineNote,
 } from '@nevo/ui';
 
 /**
@@ -62,18 +63,19 @@ export function UnsavedChangesDialog({
           <AlertDialogTitle>{t('documents.unsaved')}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
-        {details}
         {saveFailed && (
-          <Alert
+          <InlineNote
+            role="alert"
             tone="attention"
             title={failureTitle ?? t('documents.dialogs.unsaved.saveFailed')}
           />
         )}
+        {details}
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
-            <Button variant="secondary" disabled={pending}>
+            <DialogDismiss disabled={pending}>
               {t('documents.dialogs.unsaved.continue')}
-            </Button>
+            </DialogDismiss>
           </AlertDialogCancel>
           <Button variant="destructive" disabled={pending} onClick={onDiscard}>
             {discardLabel ?? t('documents.dialogs.unsaved.discard')}

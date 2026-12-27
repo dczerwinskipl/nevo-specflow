@@ -44,7 +44,7 @@ export function DocumentPathDialog({
         <DialogHeader>
           <DialogTitle>{t('documents.dialogs.path.title')}</DialogTitle>
         </DialogHeader>
-        <DialogBody className="grid gap-3">
+        <DialogBody className="grid gap-4">
           <Typography
             as="p"
             variant="code-md"

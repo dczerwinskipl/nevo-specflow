@@ -74,7 +74,7 @@ export const DialogContent = forwardRef<
             {...scope.attributes}
             ref={scope.ref}
             className={cn(
-              'material-dense fixed left-1/2 top-1/2 z-50 flex flex-col max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 gap-5 overflow-hidden rounded-surface border border-border-default p-5 text-content-primary outline-none',
+              'material-dense fixed left-1/2 top-1/2 z-50 flex flex-col max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-hidden rounded-surface border border-border-default p-5 text-content-primary outline-none',
               className,
             )}
             style={{ ...scope.style, ...stable.style, ...style, ...keyboard.style }}
@@ -136,17 +136,36 @@ export const DialogDescription = forwardRef<
 });
 
 /**
+ * Where the content of a body ends on the screen: its children's boxes, not `scrollHeight`. The
+ * touch area of a last text action reaches below its line and is not content that is cut off.
+ */
+function contentEnd(body: HTMLElement): number {
+  if (body.childElementCount === 0) {
+    // Text alone has no box to measure and no touch area either.
+    return body.getBoundingClientRect().top - body.scrollTop + body.scrollHeight;
+  }
+
+  return Math.max(...Array.from(body.children, (child) => child.getBoundingClientRect().bottom));
+}
+
+/**
  * The scrolling body between the fixed header and footer. While more content is below the visible
  * part, its bottom edge shows a quiet separator (`data-more`), so a cut-off list reads as
  * scrollable; the edge is always laid out, so the cue never moves the footer.
  *
  * It reaches the side edges of the panel and keeps the panel's padding inside (the negative margin
  * matches `p-5` of `DialogContent`), so the scrollbar runs along the edge and not beside the content.
+ *
+ * A body that fits (`data-fits`) reaches 12 px (14 px on touch) into the space above the footer,
+ * without moving anything: the touch area of a last text action ends there instead of making the
+ * dialog scroll by a few pixels. The body stays the scroll container either way (consumers look for
+ * it).
  */
 export const DialogBody = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(
   function DialogBody({ className, ...props }, ref) {
     const [node, setNode] = useState<HTMLDivElement | null>(null);
     const [more, setMore] = useState(false);
+    const [fits, setFits] = useState(false);
     const setRefs = useCallback(
       (element: HTMLDivElement | null) => {
         setNode(element);
@@ -163,7 +182,14 @@ export const DialogBody = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
         return;
       }
 
-      const measure = () => setMore(node.scrollTop + node.clientHeight < node.scrollHeight - 1);
+      const measure = () => {
+        // The margin takes back what a fitting body reaches into the footer's space.
+        const reach = Number.parseFloat(getComputedStyle(node).marginBottom) || 0;
+        const cut = contentEnd(node) > node.getBoundingClientRect().bottom + reach + 1;
+        setMore(cut);
+        setFits(!cut && node.scrollTop === 0);
+      };
+
       measure();
       node.addEventListener('scroll', measure, { passive: true });
       // Size changes of the body and of its children (re-observed when the content is replaced);
@@ -202,8 +228,9 @@ export const DialogBody = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
       <div
         ref={setRefs}
         data-more={more || undefined}
+        data-fits={fits || undefined}
         className={cn(
-          'scrollbar-subtle -mx-5 min-h-0 overflow-y-auto px-5 border-b border-b-transparent data-[more=true]:border-b-border-subtle',
+          'scrollbar-subtle -mx-5 min-h-0 overflow-y-auto px-5 border-b border-b-transparent data-[more=true]:border-b-border-subtle data-[fits=true]:-mb-3 data-[fits=true]:pb-3 pointer-coarse:data-[fits=true]:-mb-3.5 pointer-coarse:data-[fits=true]:pb-3.5',
           className,
         )}
         {...designSlot('Dialog', 'body')}
@@ -219,7 +246,8 @@ export const DialogFooter = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEle
       <div
         ref={ref}
         className={cn(
-          'flex flex-col-reverse gap-2 *:min-w-0 *:w-full sm:flex-row sm:flex-wrap sm:justify-end sm:*:w-auto',
+          // Content to buttons: 20 px with the panel's 16 px gap.
+          'mt-1 flex flex-col-reverse gap-2 *:min-w-0 *:w-full sm:flex-row sm:flex-wrap sm:justify-end sm:*:w-auto',
           className,
         )}
         {...designSlot('Dialog', 'footer')}

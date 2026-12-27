@@ -1,16 +1,17 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert,
   Button,
   Dialog,
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   Field,
+  InlineNote,
   TextArea,
 } from '@nevo/ui';
 import type { SecuredWork } from '@nevo/specflow-contracts/workflow';
@@ -96,17 +97,18 @@ function DecisionForm({
         <DialogDescription>{copy.description}</DialogDescription>
       </DialogHeader>
       <DialogBody className="grid gap-4">
-        {error ? <RefusalAlert error={error} /> : null}
+        {error ? <RefusalAlert inDialog error={error} /> : null}
         {decision === 'approve' && missingContext.length > 0 ? (
-          <Alert
+          <InlineNote
             tone="attention"
+            {...(error ? { icon: null } : {})}
             title={t('taskAuthoring.lifecycle.approveMissing', {
               count: missingContext.length,
               names: missingContext.join(', '),
             })}
           >
             {t('taskAuthoring.lifecycle.approveMissingBody')}
-          </Alert>
+          </InlineNote>
         ) : null}
         {decision === 'cancel' ? (
           <CancelKeepsSetAside
@@ -125,9 +127,9 @@ function DecisionForm({
         ) : null}
       </DialogBody>
       <DialogFooter>
-        <Button variant="secondary" onClick={onClose} disabled={pending}>
+        <DialogDismiss onClick={onClose} disabled={pending}>
           {destructive ? t('taskAuthoring.lifecycle.keep') : t('common.cancel')}
-        </Button>
+        </DialogDismiss>
         <Button
           variant={destructive ? 'destructive' : 'primary'}
           disabled={pending}

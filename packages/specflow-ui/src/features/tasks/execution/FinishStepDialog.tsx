@@ -9,6 +9,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -341,9 +342,9 @@ export function FinishStepDialog({
   };
 
   const cancel = (
-    <Button key="cancel" variant="secondary" onClick={() => changeOpen(false)}>
+    <DialogDismiss key="cancel" onClick={() => changeOpen(false)}>
       {t('common.cancel')}
-    </Button>
+    </DialogDismiss>
   );
   const submitButton = (
     <Button
@@ -377,7 +378,9 @@ export function FinishStepDialog({
         </DialogHeader>
         <DialogBody>
           <form ref={formRef} id={formId} noValidate onSubmit={submit} className="grid gap-6">
-            {error ? <WorkflowRefusalAlert error={error} retrySafe specId={specId} /> : null}
+            {error ? (
+              <WorkflowRefusalAlert inDialog error={error} retrySafe specId={specId} />
+            ) : null}
             <div className="grid gap-2">
               <Typography as="p" variant="label-sm" id={resultLabelId}>
                 {t('workflowExecution.finish.result')}
@@ -521,7 +524,11 @@ export function FinishStepDialog({
                 </Typography>
               )}
               {uncommitted.length > 0 ? (
-                <InlineNote tone="attention" data-finish-uncommitted="">
+                <InlineNote
+                  tone="attention"
+                  {...(error ? { icon: null } : {})}
+                  data-finish-uncommitted=""
+                >
                   {t('git.finish.uncommitted', {
                     count: uncommitted.length,
                     names: uncommitted
@@ -647,7 +654,9 @@ export function FinishStepDialog({
                 </Typography>
               ) : null}
               {blockedReason && !pending ? (
-                <InlineNote id={blockedReasonId}>{blockedReason}</InlineNote>
+                <InlineNote id={blockedReasonId} icon={null}>
+                  {blockedReason}
+                </InlineNote>
               ) : null}
             </div>
           ) : null}

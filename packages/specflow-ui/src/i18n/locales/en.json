@@ -2906,7 +2906,6 @@
       "submitContinue": "Continue with agent",
       "submitting": "Starting…",
       "submittingContinue": "Continuing session…",
-      "startingTitle": "Starting {{step}}",
       "progress": {
         "label": "What the start is doing",
         "checking": "Checking the agent and the checkout",
@@ -2918,6 +2917,7 @@
       "role": "{{name}} agent",
       "roleFallback": "agent",
       "blocker": {
+        "uncommittedHint": "Commit or undo them, then check again.",
         "dirty": {
           "title": "Commit or undo these changes first",
           "body": "These files changed outside SpecFlow and are not committed. The agent starts from a committed checkout, so that everything that changes afterwards is its own work. (Documents and tasks SpecFlow saved itself do not block it.)",
@@ -2929,7 +2929,8 @@
         "ownerWork": {
           "title": "Commit or undo your changes first",
           "body": "These files have changes that are not committed. If the agent took the step over now, its attempt would count them as its own work and commit them as the agent’s.",
-          "hint": "Commit your work, or undo what you do not need, then check again. The agent then goes on from what you committed. Repository may count more files: SpecFlow commits the step’s own workflow files itself when it hands the step over."
+          "hint": "Commit your work, or undo what you do not need, then check again.",
+          "hintMore": "The agent then goes on from what you committed. Repository may count more files: SpecFlow commits the step’s own workflow files itself when it hands the step over."
         },
         "ownerState": {
           "title": "Commit the other workflow changes first",
@@ -3395,7 +3396,6 @@
     "start": {
       "title": "Start {{id}}",
       "description": "Starting fixes the workflow this task follows until it ends. You confirm rev {{version}}; if it changes before you confirm, nothing starts and this dialog shows the new revision.",
-      "cannotStart": "This task cannot start.",
       "changedTitle": "Not started: the workflow changed just now",
       "changedBody": "You confirmed rev {{confirmed}}, but {{title}} is now rev {{version}}. Review it and confirm again.",
       "typeNotAllowedTitle": "{{type}} is no longer allowed",
@@ -5724,11 +5724,14 @@
       "protected": "{{branch}} is protected. Push it with Git.",
       "pushTargetDiffers": "{{remote}} has a different push URL. Push with Git.",
       "pushNeedsIntegration": "To push, set git.integrationTargetBranch.",
-      "publishTitle": "Publish the branch to {{host}}?",
-      "publishText_one": "<code>{{branch}}</code> is not on {{remote}} yet. The push sends {{count}} commit.",
-      "publishText_few": "<code>{{branch}}</code> is not on {{remote}} yet. The push sends {{count}} commits.",
-      "publishText_many": "<code>{{branch}}</code> is not on {{remote}} yet. The push sends {{count}} commits.",
-      "publishText_other": "<code>{{branch}}</code> is not on {{remote}} yet. The push sends {{count}} commits.",
+      "publishTitle": "Publish branch",
+      "publish": "Publish branch",
+      "publishBranch": "Branch",
+      "publishRemote": "Remote repository",
+      "publishCommits_one": "{{count}} commit to push",
+      "publishCommits_few": "{{count}} commits to push",
+      "publishCommits_many": "{{count}} commits to push",
+      "publishCommits_other": "{{count}} commits to push",
       "showCommits": "Show commits",
       "moreCommits_one": "and {{count}} more",
       "moreCommits_few": "and {{count}} more",

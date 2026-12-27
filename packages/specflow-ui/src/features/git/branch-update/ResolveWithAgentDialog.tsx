@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react';
 import { focusManager, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, RadioGroup, RadioGroupOption, SegmentedControl, Typography } from '@nevo/ui';
+import {
+  Button,
+  DialogDismiss,
+  InlineNote,
+  RadioGroup,
+  RadioGroupOption,
+  SegmentedControl,
+  Typography,
+} from '@nevo/ui';
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import type { SessionReuseOption, SessionSelection } from '@nevo/specflow-contracts/workflow';
 import { useTranslation } from 'react-i18next';
@@ -232,9 +240,9 @@ export function ResolveWithAgentDialog({
       description={t('git.branchUpdate.resolveDialogBody', { count })}
       footer={
         <>
-          <Button variant="secondary" disabled={pending} onClick={onCancel}>
+          <DialogDismiss disabled={pending} onClick={onCancel}>
             {t('common.cancel')}
-          </Button>
+          </DialogDismiss>
           <Button
             leadingIcon={productIcons.agent}
             disabled={!ready || pending}
@@ -258,6 +266,11 @@ export function ResolveWithAgentDialog({
       }
     >
       <div className="grid min-w-0 gap-4">
+        {refusal ? (
+          <InlineNote tone="danger" role="alert">
+            {refusal}
+          </InlineNote>
+        ) : null}
         {offered.length > 0 ? (
           <div className="grid min-w-0 gap-2" data-branch-update-session-choice="">
             {/* Which kind of Session; the names of the existing ones are said under it. */}
@@ -336,11 +349,6 @@ export function ResolveWithAgentDialog({
             onChoice={(next) => setChoice(providerDrafts.select(choice, next))}
           />
         )}
-        {refusal ? (
-          <p className="text-status-danger" role="alert">
-            {refusal}
-          </p>
-        ) : null}
       </div>
     </LongDialog>
   );

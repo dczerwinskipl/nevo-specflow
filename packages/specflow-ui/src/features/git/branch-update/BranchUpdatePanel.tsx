@@ -4,6 +4,7 @@ import type {
   BranchUpdateStatusView,
   ContinueReadiness,
 } from '@nevo/specflow-contracts/specs';
+import { InlineNote } from '@nevo/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useAppServices } from '../../../app/useAppServices';
@@ -17,7 +18,6 @@ import { branchUpdateRefusal, type BranchUpdateAbortReport } from './api';
 import { shortSha } from '../changes/identity/identity';
 import { BlockerLines, BranchStatus, type BranchComparisons } from './BranchStatus';
 import type { OpenBranchCommitChanges } from './CommitHistory';
-import { Note } from './StatusParts';
 import { EndedNote } from './StatusResults';
 import type {
   BranchUpdateEnded,
@@ -663,17 +663,27 @@ export function BranchUpdatePanel({
       <>
         {heading}
         <div className="grid gap-2" data-branch-status="unread" role="alert">
-          <Note tone="attention" title={t('git.branchUpdate.statusFailed')}>
-            {body?.message ?? body?.error}{' '}
-            <TextAction onClick={() => void status.refetch()}>
-              {t('git.branchUpdate.checkAgain')}
-            </TextAction>
-          </Note>
+          <InlineNote
+            tone="attention"
+            title={t('git.branchUpdate.statusFailed')}
+            actions={
+              <TextAction onClick={() => void status.refetch()}>
+                {t('git.branchUpdate.checkAgain')}
+              </TextAction>
+            }
+          >
+            {body?.message ?? body?.error}
+          </InlineNote>
         </div>
       </>
     );
   }
 
+  // In a dialog, under what could not be read again: the reasons are lines of that status.
+  const unread = remote?.fetchNotice !== undefined && remote.refreshing === undefined;
+  const heldBy = preview ? (
+    <BlockerLines blockers={preview.blockers} actions={actions} plain={unread} />
+  ) : null;
   const endedShown = ended !== undefined && data?.kind !== 'operation' ? ended : undefined;
   // What was just answered comes under the heading, before the branch as it is now.
   const answered = refusal !== undefined || endedShown !== undefined;
@@ -683,7 +693,7 @@ export function BranchUpdatePanel({
       {answered ? heading : null}
       {refusal ? (
         <div className="pb-3" role="alert">
-          <Note tone="danger" title={refusal} />
+          <InlineNote tone="danger" title={refusal} />
         </div>
       ) : null}
       {endedShown ? (
@@ -720,7 +730,7 @@ export function BranchUpdatePanel({
           stale={stale}
           refreshing={remote?.refreshing}
           notice={remote?.fetchNotice}
-          blockers={<BlockerLines blockers={preview.blockers} actions={actions} />}
+          blockers={heldBy}
           onCancel={() => setDialog(undefined)}
           onConfirm={() => update('git')}
           onRefresh={refreshPreview}
@@ -736,7 +746,7 @@ export function BranchUpdatePanel({
           stale={stale}
           refreshing={remote?.refreshing}
           notice={remote?.fetchNotice}
-          blockers={<BlockerLines blockers={preview.blockers} actions={actions} />}
+          blockers={heldBy}
           onCancel={() => setDialog(undefined)}
           onConfirm={(consent) => update('start-point', consent)}
           onRefresh={refreshPreview}

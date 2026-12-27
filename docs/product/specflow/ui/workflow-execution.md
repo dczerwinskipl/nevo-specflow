@@ -553,15 +553,18 @@ only what the person needs to act.
 - **Title:** the operation as plain text, without an icon and without the Specification's name: **Close
   specification**, **Finish closing** once the Specification is archived or a Close stopped on its way,
   **Remove the worktree** when only that is left, **Keep the worktree** when it cannot be removed.
-- **Status:** first under the title, an icon, what is going on, and at most one line about it (`Fact`).
+- **Status:** first under the title, an icon, what is going on, and at most one line about it (`InlineNote`
+  with a title). Files or an instruction about it are behind a disclosure at its end, as at a row
+  (`StatusFact`).
 - **One status, one line per row:** the dialog has exactly one status icon, on the status; below it are only
   rows of one line without an icon (`Row`), and files, commands, ids, reasons and instructions are closed
   until the person opens them. The one exception is the warning that files will be deleted.
 - **Rows:** a short name on the left, one action or one disclosure on the right (**Show files**, **What to
   do**, **Pull**). A row with both has the action on the right and opens at its name. When only one
   thing stops the Close it is the status itself, not a row under "Cannot close yet".
-- **Announced:** the status is in one `aria-live` region that stays mounted, the check included, so a change
-  that comes by itself is announced.
+- **Announced:** the title and the line of the status are one live region that stays mounted, the check
+  included, so a change that comes by itself is announced. Rows, disclosures and what they open are
+  outside it.
 
 The outcomes:
 
@@ -725,8 +728,8 @@ centred. On a narrow screen the action goes under the text. A person who may not
 does not see it. It is never red: a Specification whose merge succeeded does not look like a failed Close
 ([ADR 0045](../../../architecture/decisions/0045-close-ends-before-its-worktree-is-removed.md)).
 
-At 390 px the footer buttons are full width and stacked, the primary on top, and long paths and
-branch names wrap.
+At 390 px the footer buttons are full width and stacked, the primary on top and **Cancel** or
+**Dismiss** last without an outline (`DialogDismiss`), and long paths and branch names wrap.
 
 ## Abandon (close without realization)
 
@@ -737,7 +740,8 @@ allows it. **It is final**: there is no reopen.
   consequences: the Specification workflow ends as abandoned at its step, every active attempt is
   listed and ends as abandoned with its work kept, every open Task is cancelled (listed by id), and
   documents, Tasks and history stay readable. A reason is required.
-- **Blocked** uses the same grouped layout with only **Dismiss** when something is still running
+- **Blocked** says so in an attention note under the title, then lists the blockers in the same
+  grouped layout, with only **Dismiss**, when something is still running
   (pending writes, broken Tasks, another operation).
 - Afterwards the Now block reads **Abandoned** with the reason and offers **Close specification**; New
   task is gone, and Close lists every cancelled Task as not delivered.
@@ -835,25 +839,28 @@ Title "Run with agent: <step title>", with the Task's title under it; a Specific
 second line. The dialog checks
 the start when it opens ("Checking whether an agent can run this step…"); a check that did not
 finish says so ("SpecFlow could not check the agent. The check did not finish, so nothing was
-started.") with **Check again** inside the alert.
+started.") with **Check again** under it, in the same note.
 
 On a short viewport the provider set scrolls inside the existing dialog body; it must not push the
 footer outside the viewport. The compact Model/Effort menus remain reachable without clipping, and
 Escape closes an open menu before the dialog. This changes neither admission nor the dialog's
 action order. Then, in order:
 
-1. **What blocks the start**, only when something does: one attention alert per precondition with
-   what, why and what to do, and **Check again** at the bottom of the alert. The footer stays
+1. **What blocks the start**, only when something does: one attention note under the title with
+   what, why and what to do, and **Check again** under its text. The footer stays
    **Cancel** and **Run with agent** (primary, disabled while anything blocks; "Starting…" while it
    is sent; in the secondary look while it only waits, for the checkout or the selected session, below,
    and while no agent or model is chosen). A refusal of the start that names the agent or the dirty checkout is shown as the same
    blocker (announced as an alert); any other refusal is explained in its own words and code.
+   Uncommitted files read as in the Close dialog: "Some files are not committed", one line and
+   **Check again**; the explanation, the paths and the checkout's folder are behind **View 3 files**,
+   closed at first. On a page the same blocker has its own title (below) and shows everything.
    - **Commit or undo these changes first** (uncommitted changes): the files changed outside
      SpecFlow and are not committed; the agent starts from a committed checkout so that everything
      that changes afterwards is its own work; documents and tasks SpecFlow saved itself do not
      block it. The paths as the Close dialog lists them (five, then "and N more"), the checkout's
-     folder with **Copy path** where the workspace is registered, "Commit them, or undo the ones you
-     do not need, then check again." There is no discard action.
+     folder with **Copy path** where the workspace is registered, "Commit or undo them, then check
+     again." There is no discard action.
    - **Commit the other workflow changes first** (`owner-state-uncommitted`): SpecFlow's workflow
      files of the specification hold changes that are not committed yet and are not this step's own
      (another task's take-over or edit, a change a commit held back). Before an agent starts, SpecFlow
@@ -1836,18 +1843,17 @@ Specification's NOW and the Session's workflow notice (no navigation through the
 - **The dialog** "Switch agent · ‹step› · Attempt 2 → Attempt 3", its description the stopped
   agent and why it stopped, in the shared stop-cause sentence ("Claude Code · Claude reached its
   usage limit."). It reads the interrupt's check when it opens ("Reading attempt 2's work…"), then,
-  in this order: what happens to the work ("Commit 5 changed files." and "Unfinished, not
-  verified. Original attribution preserved: ‹agent› stays the author."; without work "Attempt 2
-  left no changed files." and nothing about a commit); the agent for the next attempt, the agent
+  in this order: what happens to the work ("Commit 5 files" and "Unfinished, not verified. ‹agent›
+  stays the author.", with the files and the notes attempt 2 resolved behind **View 5 files · 2
+  resolved notes**, at most 50 files named; without work "Attempt 2 left no changed files." and
+  nothing about a commit), without an icon when the dialog shows a status; the agent for the next attempt, the agent
   start picker of Run with agent, in a new Session only (Session reuse is not offered to a
   continuation), with the same default, marks and notes as there: an agent its provider stopped on
   a limit is disabled until the reset; a line that the new Session
-  gets a brief of attempt 2; then **Details** folded ("Details: 5 files · 2 resolved notes": the
-  files committed as work in progress, at most 50 named, and the notes attempt 2 resolved, which
-  stay resolved and are marked in Notes). The footer: Cancel, **Commit without starting** (**End
+  gets a brief of attempt 2. The resolved notes stay resolved and are marked in Notes. The footer: Cancel, **Commit without starting** (**End
   attempt 2 without starting** without work) and the primary **Switch to ‹agent›**. A check that
-  answers unavailable says why (its reason, or the files that cannot be attributed, with Check
-  again); a next agent that cannot start says so ("The new agent will not start:" and each gate
+  answers unavailable says why (its reason, with Check again and, on request, the files that cannot
+  be attributed); a next agent that cannot start says so ("The new agent will not start:" and each gate
   that blocks it, before anything is sent), **Switch to ‹agent›** is disabled, Commit without
   starting stays available, and Check again reads the interrupt's check once more.
 - **Two operations.** The dialog interrupts attempt 2 (committing its work), then starts the next
@@ -1889,9 +1895,9 @@ Specification's NOW and the Session's workflow notice (no navigation through the
 
 - **Take over** is offered once the agent's process is proven ended. Its dialog "Take over <step>":
   "The agent's attempt ends as taken over, and your own attempt N starts. You then finish the step
-  yourself." **The agent's work stays: N files** lists its paths (the first five, then "and N
-  more"): nothing is undone; the agent's files stay uncommitted until you commit them, and finishing
-  the step does not commit them
+  yourself." **The agent's work stays: N files** has a disclosure, closed at first, with what that
+  means (nothing is undone; the agent's files stay uncommitted until you commit them, and finishing
+  the step does not commit them) and the paths (the first five, then "and N more")
   ("The agent left no uncommitted files." when there are none). The list is the attempt's work as
   the checkout's Git state names it now (ADR 0029), the files the Repository block counts as "by the
   agent", never SpecFlow's own records. Opening the dialog reads that state again; until a read
@@ -1924,13 +1930,13 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   blockers, the Session and the commit note. No reason is asked. When findings have answers of the
   owner, it says that the agent gets them, how many are marked as fixed and disputed, and how many are
   left for the agent.
-- **Commit or undo your changes first**: the checkout has uncommitted changes besides SpecFlow's own
+- **Some files are not committed**: the checkout has uncommitted changes besides SpecFlow's own
   workflow state (the owner's work in the step, a document not committed yet). The agent's attempt
-  would count them as its own work, so they are named before anything is sent (five paths, then "and
-  N more", the checkout's folder with **Copy path**), "Commit your work, or undo what you do not
-  need, then check again. The agent then goes on from what you committed. Repository may count
-  more files: SpecFlow commits the step's own workflow files itself when it hands the step over.",
-  and the primary is disabled.
+  would count them as its own work, so the dialog says "Commit or undo them, then check again." with
+  **Check again** before anything is sent, and the primary is disabled. Behind **View 3 files**, closed
+  at first, are why, the paths (five, then "and N more"), the checkout's folder with **Copy path**, and
+  "The agent then goes on from what you committed. Repository may count more files: SpecFlow commits
+  the step's own workflow files itself when it hands the step over."
 - After the hand, the agent's Session opens and Now is the agent's attempt, as for Run with agent.
   The Task history shows the owner's attempt with the line "Handed to the agent"; the agent's attempt lists "Handed to the
   agent" as its first event instead of "Started".

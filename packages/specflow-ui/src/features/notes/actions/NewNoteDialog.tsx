@@ -7,6 +7,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -133,11 +134,14 @@ function NewNoteBody({
           id={formId}
           noValidate
           onSubmit={submit}
-          className="grid gap-5"
+          className="grid gap-4"
           data-new-note-dialog=""
         >
-          {busy ? <CheckoutBusyNote busy={busy} /> : null}
-          {error ? <ChangeFailure error={error} /> : null}
+          {busy ? (
+            <CheckoutBusyNote busy={busy} />
+          ) : error ? (
+            <ChangeFailure inDialog error={error} />
+          ) : null}
           <Field controlId={`${formId}-kind-group`}>
             <Typography as="p" variant="label-md" id={`${formId}-kind`}>
               {t('agentNotes.decision.newNote.kindLabel')}
@@ -226,9 +230,9 @@ function NewNoteBody({
         </form>
       </DialogBody>
       <DialogFooter>
-        <Button variant="secondary" disabled={pending} onClick={onCancel}>
+        <DialogDismiss disabled={pending} onClick={onCancel}>
           {t('common.cancel')}
-        </Button>
+        </DialogDismiss>
         <Button
           type="submit"
           form={formId}

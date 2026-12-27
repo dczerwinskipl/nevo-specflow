@@ -108,7 +108,7 @@ export interface BranchStatusRemote {
   readonly comparison: (source: ComparedWith | undefined) => ReactNode;
   /** Under it: a fetch that failed, the local integration branch behind the remote's. */
   readonly notices?: ReactNode;
-  /** What Git said of the last notice, right after it: opening it moves nothing beside the text. */
+  /** What Git printed about the last notice: a row of its own, so opening it moves no action. */
   readonly noticeDetails?: ReactNode;
 }
 

@@ -172,7 +172,10 @@ describe('the default of the start dialog', () => {
     const { dialog } = await opened(noneAvailable);
     const alert = await within(dialog).findByRole('alert');
     expect(within(alert).getByText('No agent can start now')).toBeTruthy();
-    expect(within(alert).getByRole('button', { name: 'Check again' })).toBeTruthy();
+    // Outside the live region, so that "Checking…" does not repeat the refusal.
+    expect(
+      within(dialog).getByRole('button', { name: 'Check again' }).closest('[role="alert"]'),
+    ).toBeNull();
     expect(within(dialog).getAllByRole('alert')).toHaveLength(1);
   });
 

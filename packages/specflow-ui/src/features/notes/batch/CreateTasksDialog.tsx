@@ -1,16 +1,17 @@
 import { useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert,
   Button,
   Dialog,
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   Field,
+  InlineNote,
   TextArea,
 } from '@nevo/ui';
 import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
@@ -111,16 +112,16 @@ export function CreateTasksDialog({
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
-            <form id={formId} noValidate onSubmit={submit} className="grid gap-5">
+            <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
               {create.error ? (
                 create.error instanceof TasksStepGoneError ? (
-                  <Alert role="alert" tone="attention">
+                  <InlineNote role="alert" tone="attention">
                     {t('workflowExecution.refusal.stateChanged')}
-                  </Alert>
+                  </InlineNote>
                 ) : starting ? (
-                  <StartFailure error={create.error} />
+                  <StartFailure inDialog error={create.error} />
                 ) : (
-                  <WorkflowRefusalAlert error={create.error} />
+                  <WorkflowRefusalAlert inDialog error={create.error} />
                 )
               ) : null}
               <Field>
@@ -136,9 +137,9 @@ export function CreateTasksDialog({
             </form>
           </DialogBody>
           <DialogFooter>
-            <Button variant="secondary" disabled={create.isPending} onClick={close}>
+            <DialogDismiss disabled={create.isPending} onClick={close}>
               {t('common.cancel')}
-            </Button>
+            </DialogDismiss>
             <Button
               type="submit"
               form={formId}

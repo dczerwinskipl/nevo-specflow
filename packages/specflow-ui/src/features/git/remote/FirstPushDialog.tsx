@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
-import { Button } from '@nevo/ui';
-import { Trans, useTranslation } from 'react-i18next';
+import { Button, DescriptionList, DialogDismiss } from '@nevo/ui';
+import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../i18n/message';
 import { DisclosureToggle } from '../../../shared/actions';
 import { LongDialog } from '../branch-update/BranchUpdateDialogs';
@@ -31,31 +31,36 @@ export function FirstPushDialog({
     <LongDialog
       open={open}
       onOpenChange={(next) => (next ? undefined : onCancel())}
-      title={t('git.remote.publishTitle', { host: host ?? name })}
+      title={t('git.remote.publishTitle')}
       describedBy={textId}
       footer={
         <>
-          <Button variant="secondary" onClick={onCancel}>
-            {t('common.cancel')}
-          </Button>
-          <Button onClick={onConfirm}>{t('git.remote.push')}</Button>
+          <DialogDismiss onClick={onCancel}>{t('common.cancel')}</DialogDismiss>
+          <Button onClick={onConfirm}>{t('git.remote.publish')}</Button>
         </>
       }
     >
-      <p id={textId} className="[overflow-wrap:anywhere]">
-        {state.branch && count > 0 ? (
-          <Trans
-            i18nKey="git.remote.publishText"
-            count={count}
-            values={{ branch: state.branch.name, remote: name }}
-            components={{ code: <span className="font-mono" /> }}
-          />
-        ) : row ? (
-          // A branch without commits of its own: there is nothing to count.
-          say(row.text)
-        ) : null}
-      </p>
-      <OutgoingCommits commits={state.branch?.outgoing.commits ?? []} count={count} />
+      <DescriptionList id={textId} layout="stacked">
+        <DescriptionList.Item>
+          <DescriptionList.Term>{t('git.remote.publishBranch')}</DescriptionList.Term>
+          <DescriptionList.Detail className="text-body-md">
+            {state.branch?.name}
+          </DescriptionList.Detail>
+        </DescriptionList.Item>
+        <DescriptionList.Item>
+          <DescriptionList.Term>{t('git.remote.publishRemote')}</DescriptionList.Term>
+          <DescriptionList.Detail className="text-body-md">
+            {host === undefined ? name : `${name} · ${host}`}
+          </DescriptionList.Detail>
+        </DescriptionList.Item>
+      </DescriptionList>
+      <div className="grid gap-1">
+        <p className="text-body-md text-content-primary">
+          {/* A branch without commits of its own: there is nothing to count. */}
+          {count > 0 ? t('git.remote.publishCommits', { count }) : row ? say(row.text) : null}
+        </p>
+        <OutgoingCommits commits={state.branch?.outgoing.commits ?? []} count={count} />
+      </div>
     </LongDialog>
   );
 }
@@ -73,8 +78,7 @@ function OutgoingCommits({
   const more = count - commits.length;
 
   return commits.length === 0 ? null : (
-    // The toggle's touch area reaches below it: with room for it the dialog does not seem cut off.
-    <div className="grid gap-1.5 pointer-coarse:pb-2.5">
+    <div className="grid gap-1.5">
       <DisclosureToggle expanded={listed} onClick={() => setListed((open) => !open)}>
         {t('git.remote.showCommits')}
       </DisclosureToggle>

@@ -7,6 +7,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -212,10 +213,10 @@ function DecideBody({
           id={formId}
           noValidate
           onSubmit={submit}
-          className="grid gap-5 pb-4"
+          className="grid gap-4"
           data-decide-dialog=""
         >
-          {error ? <ChangeFailure error={error} /> : null}
+          {error ? <ChangeFailure inDialog error={error} /> : null}
 
           <div className="grid gap-3">
             {recommendation ? (
@@ -340,9 +341,9 @@ function DecideBody({
         </form>
       </DialogBody>
       <DialogFooter>
-        <Button variant="secondary" disabled={pending} onClick={() => onOpenChange(false)}>
+        <DialogDismiss disabled={pending} onClick={() => onOpenChange(false)}>
           {t('common.cancel')}
-        </Button>
+        </DialogDismiss>
         <Button type="submit" form={formId} disabled={pending}>
           {returning
             ? t('agentNotes.decision.dialog.submitReturn')
@@ -429,11 +430,11 @@ function EscalateBody({
         <DialogDescription>{t('agentNotes.decision.escalate.description')}</DialogDescription>
       </DialogHeader>
       <DialogBody>
-        <form id={formId} noValidate onSubmit={submit} className="grid gap-5">
+        <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
+          {error ? <ChangeFailure inDialog error={error} /> : null}
           <Typography variant="body-sm" className="text-content-secondary [overflow-wrap:anywhere]">
             {t('agentNotes.dialog.note', { title: entry.note.title })}
           </Typography>
-          {error ? <ChangeFailure error={error} /> : null}
           <Field invalid={submitted && invalid}>
             <Field.Label>{t('agentNotes.decision.escalate.reasonLabel')}</Field.Label>
             <TextArea
@@ -451,9 +452,9 @@ function EscalateBody({
         </form>
       </DialogBody>
       <DialogFooter>
-        <Button variant="secondary" disabled={pending} onClick={onCancel}>
+        <DialogDismiss disabled={pending} onClick={onCancel}>
           {t('common.cancel')}
-        </Button>
+        </DialogDismiss>
         <Button type="submit" form={formId} disabled={pending}>
           {t('agentNotes.decision.escalate.submit')}
         </Button>

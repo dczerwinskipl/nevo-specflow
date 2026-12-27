@@ -101,7 +101,11 @@ export function SpecsOverview({
             as wide as the title track. */}
         <AppContent className="w-full">
           {/* A flex column down to the list, so an empty collection can centre in the free height. */}
-          <AppWorkspaceBody scroll="area" contentClassName="flex min-h-full flex-col py-6">
+          <AppWorkspaceBody
+            scroll="area"
+            padding="page"
+            contentClassName="flex min-h-full flex-col"
+          >
             <AppContentContainer align="start" className="flex flex-1 flex-col gap-4" size="full">
               {/* The application header names the screen with its icon at every width
                   (`ApplicationLocationIdentity`), so the page heading stays for assistive technology

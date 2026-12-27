@@ -6,6 +6,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -101,9 +102,7 @@ function Checklist({
         )}
       </DialogBody>
       <DialogFooter>
-        <Button variant="secondary" onClick={() => onOpenChange(false)}>
-          {t('common.cancel')}
-        </Button>
+        <DialogDismiss onClick={() => onOpenChange(false)}>{t('common.cancel')}</DialogDismiss>
         <Button disabled={chosen.length === 0 || pending} onClick={() => onAdd(chosen)}>
           {chosen.length === 0
             ? t('taskAuthoring.dependencies.confirmNone')

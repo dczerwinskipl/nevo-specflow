@@ -10,6 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
+  DialogDismiss,
   Typography,
 } from '@nevo/ui';
 import type { SecuredWork } from '@nevo/specflow-contracts/workflow';
@@ -87,12 +88,10 @@ export function SecuredWorkNote({ subject }: { readonly subject: WorkflowSubject
               {t('workflowExecution.work.dropDialog.body', { count: dropping?.count ?? 0 })}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {drop.isError ? <WorkflowRefusalAlert error={drop.error} /> : null}
+          {drop.isError ? <WorkflowRefusalAlert inDialog error={drop.error} /> : null}
           <AlertDialogFooter>
             <AlertDialogCancel asChild>
-              <Button variant="secondary" disabled={drop.isPending}>
-                {t('common.cancel')}
-              </Button>
+              <DialogDismiss disabled={drop.isPending}>{t('common.cancel')}</DialogDismiss>
             </AlertDialogCancel>
             <Button
               variant="destructive"

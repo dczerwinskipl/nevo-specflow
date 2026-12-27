@@ -594,7 +594,7 @@ export function SpecificationWorkGroups({
         </NowGroup>
       ) : null}
       {next === 'failed' ? (
-        <InlineNote tone="attention" icon="circle-alert" data-now-next-unreadable="">
+        <InlineNote tone="attention" data-now-next-unreadable="">
           {t('workflowExecution.nowGrammar.nextUnreadable')}
         </InlineNote>
       ) : null}

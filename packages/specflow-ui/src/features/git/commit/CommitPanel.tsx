@@ -2,7 +2,6 @@ import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { CheckoutFile } from '@nevo/specflow-contracts/documents';
 import {
-  Alert,
   Button,
   Checkbox,
   Drawer,
@@ -250,6 +249,11 @@ function CommitPanelContent({
         ) : (
           <DrawerDescription className="sr-only">{t('git.commit.title')}</DrawerDescription>
         )}
+        {commit.isError ? (
+          <InlineNote tone="danger" role="alert" title={t('git.commit.failedTitle')}>
+            {failureText(t, commit.error)} {t('git.commit.kept')}
+          </InlineNote>
+        ) : null}
         <TreeSearchField
           inputRef={searchRef}
           label={t('git.commit.find')}
@@ -275,7 +279,7 @@ function CommitPanelContent({
         </div>
         <div role="status" aria-live="polite" className="empty:hidden">
           {follow ? (
-            <InlineNote data-commit-follow-note="">
+            <InlineNote icon={null} data-commit-follow-note="">
               {t(follow.chosen ? 'git.commit.followedOn' : 'git.commit.followedOff', {
                 names: follow.paths.map(nameOf).join(', '),
               })}
@@ -305,11 +309,6 @@ function CommitPanelContent({
         </fieldset>
       </DrawerBody>
       <div className="grid shrink-0 gap-3 border-t border-divider px-5 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-        {commit.isError ? (
-          <Alert tone="danger" role="alert" title={t('git.commit.failedTitle')}>
-            {failureText(t, commit.error)} {t('git.commit.kept')}
-          </Alert>
-        ) : null}
         <Field>
           <Field.Label>{t('git.commit.message')}</Field.Label>
           <TextArea

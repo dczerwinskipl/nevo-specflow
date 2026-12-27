@@ -1,11 +1,11 @@
 import { useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert,
   Button,
   Dialog,
   DialogBody,
   DialogContent,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -106,14 +106,14 @@ function EditForm({
         <DialogTitle>{t('taskAuthoring.edit.title', { id: taskId })}</DialogTitle>
       </DialogHeader>
       <DialogBody>
-        <form id={formId} noValidate onSubmit={submit} className="grid gap-6">
+        <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
           {conflict ? (
-            <Alert
+            <InlineNote
               role="alert"
               tone="danger"
               title={t('taskAuthoring.edit.conflictTitle', { id: taskId })}
               actions={
-                <div className="flex flex-wrap gap-2">
+                <div className="mt-1 flex flex-wrap gap-2">
                   <Button size="sm" variant="secondary" onClick={copyMine}>
                     {t('taskAuthoring.edit.copyMine')}
                   </Button>
@@ -124,11 +124,15 @@ function EditForm({
               }
             >
               {t('taskAuthoring.edit.conflictBody')}
-            </Alert>
+            </InlineNote>
           ) : edit.isError ? (
-            <RefusalAlert error={edit.error} />
+            <RefusalAlert inDialog error={edit.error} />
           ) : null}
-          {copied ? <InlineNote role="status">{t('taskAuthoring.edit.copied')}</InlineNote> : null}
+          {copied ? (
+            <InlineNote role="status" icon={null}>
+              {t('taskAuthoring.edit.copied')}
+            </InlineNote>
+          ) : null}
           <Field invalid={titleInvalid}>
             <Field.Label>{t('taskAuthoring.newTask.titleLabel')}</Field.Label>
             <TextInput value={title} onChange={(event) => setTitle(event.target.value)} />
@@ -143,14 +147,12 @@ function EditForm({
                 <DescriptionList.Detail>{typeTitle}</DescriptionList.Detail>
               </DescriptionList.Item>
             </DescriptionList>
-            <InlineNote>{t('taskAuthoring.edit.typeHint')}</InlineNote>
+            <InlineNote icon={null}>{t('taskAuthoring.edit.typeHint')}</InlineNote>
           </div>
         </form>
       </DialogBody>
       <DialogFooter>
-        <Button variant="secondary" onClick={() => onOpenChange(false)}>
-          {t('common.cancel')}
-        </Button>
+        <DialogDismiss onClick={() => onOpenChange(false)}>{t('common.cancel')}</DialogDismiss>
         <Button type="submit" form={formId} disabled={conflict || titleInvalid || edit.isPending}>
           {t('taskAuthoring.edit.save')}
         </Button>

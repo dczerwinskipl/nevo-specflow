@@ -99,7 +99,12 @@ export function TaskDependenciesSection({
             pending={edit.isPending}
             error={
               edit.isError ? (
-                <SectionEditError taskId={taskId} error={edit.error} onLoadLatest={onLoadLatest} />
+                <SectionEditError
+                  inDialog
+                  taskId={taskId}
+                  error={edit.error}
+                  onLoadLatest={onLoadLatest}
+                />
               ) : undefined
             }
             onAdd={(ids) => save([...dependsOn, ...ids], () => setAdding(false))}

@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, InlineNote } from '@nevo/ui';
+import { InlineNote } from '@nevo/ui';
 import type { AgentRecommendation } from '@nevo/specflow-contracts/workflow';
 import { formatResetTime } from '../../../sessions';
+import { CheckAgainButton } from './CheckAgainButton';
 
 /** The default of the start changed while the dialog was open. */
 export interface ChangedDefault {
@@ -35,7 +36,10 @@ export function StartNote({
   now,
   checking,
   onCheckAgain,
+  plain = false,
 }: {
+  /** The dialog shows another status: the text alone. */
+  readonly plain?: boolean;
   readonly changed: ChangedDefault | undefined;
   /** No agent is selected by default, and the owner chose none yet. */
   readonly none: AgentRecommendation | undefined;
@@ -117,6 +121,7 @@ export function StartNote({
     lines.push(t('workflowExecution.agent.recommendation.contextLost'));
   }
 
+  const iconless = plain ? { icon: null } : {};
   const body: ReactNode = lines.map((line) => (
     <span key={line} className="block">
       {line}
@@ -125,44 +130,35 @@ export function StartNote({
 
   if (none?.cause === 'none-available' && !othersOnly) {
     return (
-      <Alert
-        role="alert"
+      <InlineNote
+        {...iconless}
+        announce="alert"
         tone="attention"
         title={t('workflowExecution.agent.recommendation.noneAvailable')}
+        actions={<CheckAgainButton checking={checking} onCheckAgain={onCheckAgain} />}
       >
-        <div className="grid gap-2">
-          {lines.length > 0 ? <div>{body}</div> : null}
-          <div className="flex flex-wrap gap-2 pt-1">
-            <Button
-              size="sm"
-              variant="secondary"
-              leadingIcon="refresh"
-              onClick={onCheckAgain}
-              disabled={checking}
-            >
-              {t('workflowExecution.agent.checkAgain')}
-            </Button>
-          </div>
-        </div>
-      </Alert>
+        {lines.length > 0 ? body : null}
+      </InlineNote>
     );
   }
 
   if (changed?.refused) {
     return (
-      <Alert
+      <InlineNote
+        {...iconless}
         role="alert"
         tone="attention"
         title={t('workflowExecution.agent.session.refusedTitle')}
       >
         {body}
         {t('workflowExecution.agent.recommendation.startAgain')}
-      </Alert>
+      </InlineNote>
     );
   }
 
   return lines.length > 0 ? (
     <InlineNote
+      {...iconless}
       tone={changed || none || spentLimit ? 'attention' : 'info'}
       role="status"
       data-start-note=""

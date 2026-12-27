@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@nevo/ui';
+import { Button, DialogDismiss } from '@nevo/ui';
 import type { RepositoryBlocker } from '@nevo/specflow-contracts/specs';
 import type { IntegrationPull } from '../../../../git';
 import type { RowAction } from './Row';
@@ -93,9 +93,9 @@ export function RepositoryActions({
     </>
   ) : (
     <>
-      <Button data-initial-focus="" variant="secondary" onClick={onDismiss}>
+      <DialogDismiss data-initial-focus="" onClick={onDismiss}>
         {t('workflowExecution.exit.dismiss')}
-      </Button>
+      </DialogDismiss>
       <Button onClick={onCheckAgain}>{t('workflowExecution.close.checkAgain')}</Button>
     </>
   );

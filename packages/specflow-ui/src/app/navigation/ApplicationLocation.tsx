@@ -376,19 +376,28 @@ export function FlowParentBack({
   );
 }
 
+/**
+ * The page's level-1 heading and focus target. On a phone the top bar names the page in the same
+ * words, so the heading stays there for assistive technology and the outline only. A page whose top
+ * bar says something else passes `repeatsTopBar={false}` and keeps it visible.
+ */
 export function ViewPageTitle({
   children,
   className = 'mb-6',
+  repeatsTopBar = true,
 }: {
   children: string;
   className?: string;
+  repeatsTopBar?: boolean;
 }) {
+  const { supportsSplit } = useWorkspaceCapabilities();
+
   return (
     <Typography
       as="h1"
       variant="title-lg"
       tabIndex={-1}
-      className={`${className} text-content-primary outline-none [overflow-wrap:anywhere]`}
+      className={`${supportsSplit || !repeatsTopBar ? className : 'sr-only'} text-content-primary outline-none [overflow-wrap:anywhere]`}
       data-page-title
     >
       {children}

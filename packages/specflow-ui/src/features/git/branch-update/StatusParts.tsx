@@ -1,5 +1,5 @@
 import { createContext, useContext, type ComponentProps, type ReactNode } from 'react';
-import { Button, InlineNote } from '@nevo/ui';
+import { Button } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 
 /** The actions, with the one reason a disabled Continue gives right above them. */
@@ -48,26 +48,6 @@ export function Lead({
     <Button variant={enabled ? 'primary' : 'secondary'} disabled={!enabled} onClick={onClick}>
       {children}
     </Button>
-  );
-}
-
-/** A note with its title line and what it means. */
-export function Note({
-  tone,
-  title,
-  children,
-}: {
-  readonly tone: 'attention' | 'danger' | 'info';
-  readonly title: string;
-  readonly children?: ReactNode;
-}) {
-  return (
-    <InlineNote tone={tone}>
-      <span className="grid gap-0.5">
-        <span className="font-medium text-content-primary">{title}</span>
-        {children ? <span>{children}</span> : null}
-      </span>
-    </InlineNote>
   );
 }
 

@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { Trans, useTranslation } from 'react-i18next';
 import type { CloseMerge, WorktreeFiles } from '@nevo/specflow-contracts/specs';
 import type { SecuredWorkSummary } from '@nevo/specflow-contracts/workflow';
@@ -10,7 +11,7 @@ import { PathList } from './PathList';
 import { pullAction } from './RepositoryActions';
 import { Row, Rows } from './Row';
 import { SecuredWorkDeleted } from './SecuredWork';
-import { StatusFact } from './StatusFact';
+import type { DialogStatus } from './StatusFact';
 import { WorktreeFileLists } from './WorktreeFileLists';
 
 const CODE = <span className="font-mono" />;
@@ -60,40 +61,34 @@ export const mergesNothing = (merge: CloseMerge) =>
   effectOf(merge, false).key === 'workflowExecution.close.effect.merged';
 
 /** The Close is planned, and what it does. */
-export function ReadyStatus({
-  merge,
-  archives,
-  removes,
-}: {
-  readonly merge: CloseMerge;
-  /** False when the Specification is archived. */
-  readonly archives: boolean;
-  /** The files of the worktree, when all that is planned is to remove it. */
-  readonly removes?: WorktreeFiles | undefined;
-}) {
-  const { t } = useTranslation();
+export function readyStatus(
+  t: TFunction,
+  {
+    merge,
+    archives,
+    removes,
+  }: {
+    readonly merge: CloseMerge;
+    /** False when the Specification is archived. */
+    readonly archives: boolean;
+    /** The files of the worktree, when all that is planned is to remove it. */
+    readonly removes?: WorktreeFiles | undefined;
+  },
+): DialogStatus {
   const effect = effectOf(merge, archives);
 
-  return (
-    <StatusFact
-      tone="success"
-      title={
-        !archives && mergesNothing(merge)
-          ? t('workflowExecution.close.pending.ready')
-          : t('workflowExecution.close.ready')
-      }
-      detail={
-        <Trans
-          i18nKey={effect.key}
-          values={{ branch: effect.branch }}
-          components={{ code: CODE }}
-        />
-      }
-      show={t('workflowExecution.close.showFiles')}
-    >
-      {removes ? filesOf(removes) : null}
-    </StatusFact>
-  );
+  return {
+    tone: 'success',
+    title:
+      !archives && mergesNothing(merge)
+        ? t('workflowExecution.close.pending.ready')
+        : t('workflowExecution.close.ready'),
+    detail: (
+      <Trans i18nKey={effect.key} values={{ branch: effect.branch }} components={{ code: CODE }} />
+    ),
+    show: t('workflowExecution.close.showFiles'),
+    behind: removes ? filesOf(removes) : null,
+  };
 }
 
 /**

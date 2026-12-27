@@ -112,11 +112,11 @@ describe('transitionManualCommit', () => {
     expect(() => parseManualCommitJournal(PROJECT, committing, ID)).not.toThrow();
   });
 
-  it('records the start of the commit without losing the parent or the executor', () => {
+  it('records the prepared commit without losing the parent or the executor', () => {
     const started = transitionManualCommit(
       committing,
       'committing',
-      { commitStartedAt: LATER },
+      { commitStartedAt: LATER, preparedCommit: 'c'.repeat(40) },
       LATER,
     );
     expect(started).toMatchObject({ commitStartedAt: LATER, parentHead: SHA, executor: EXECUTOR });
@@ -126,7 +126,11 @@ describe('transitionManualCommit', () => {
       { parentHead: 'e'.repeat(40) },
       LATER,
     );
-    expect(again.commitStartedAt).toBe(LATER);
+    expect(again).toMatchObject({ commitStartedAt: LATER, preparedCommit: 'c'.repeat(40) });
+    expect(parseManualCommitJournal(PROJECT, again, ID)).toEqual(again);
+    expect(() =>
+      parseManualCommitJournal(PROJECT, { ...again, preparedCommit: 'HEAD' }, ID),
+    ).toThrow();
   });
 
   it('completes with the commit and drops the executor', () => {

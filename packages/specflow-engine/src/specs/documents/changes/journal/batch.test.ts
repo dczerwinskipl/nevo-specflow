@@ -103,9 +103,12 @@ describe('batch record', () => {
     expect(parseDocumentBatchRecord(TEST_CONTEXT, JSON.parse(text), TEST_BATCH_ID)).toEqual(value);
   });
 
-  it('records when the commit was started, once the batch is claimed', () => {
+  it('records the prepared commit and when it was started, once the batch is claimed', () => {
     for (const batchState of ['committing', 'committed', 'failed', 'recovery-required'] as const) {
-      const value = record(batchState, { commitStartedAt: TEST_NOW });
+      const value = record(batchState, {
+        commitStartedAt: TEST_NOW,
+        preparedCommit: TEST_HEAD,
+      });
       const text = encodeDocumentBatchRecord(TEST_CONTEXT, value);
       expect(parseDocumentBatchRecord(TEST_CONTEXT, JSON.parse(text), TEST_BATCH_ID)).toEqual(
         value,
@@ -123,6 +126,8 @@ describe('batch record', () => {
       { ...record('failed'), executor: TEST_EXECUTOR },
       { ...record('committed'), sha: undefined },
       { ...record('formed'), commitStartedAt: TEST_NOW },
+      { ...record('formed'), preparedCommit: TEST_HEAD },
+      { ...record('committing'), preparedCommit: 'HEAD' },
       { ...record('committing'), commitStartedAt: 'yesterday-ish' },
       { ...record('failed'), reason: undefined },
       { ...record('committing'), memberIds: [] },

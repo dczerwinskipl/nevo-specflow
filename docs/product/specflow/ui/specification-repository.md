@@ -199,11 +199,16 @@ the host turned off. Two things are said even before any pull request is known: 
 sign in, and that the host has never answered ("Cannot reach GitHub." with Refresh), as there may be
 pull requests then.
 The page reads them again as the CI/CD page does. It also does so after Update branch, its Continue and
-Abort, Pull, Push, a fetch, a commit, a workflow or Task command and Close, whatever the answer, and
-when an update or a Git operation begins or ends elsewhere. Saving a document or a change in the
-document tree does not: it commits only SpecFlow's records. The action does not wait for that read. The
-Runtime repeats the host's answer for 15 seconds, so an action by itself sends no request to the host
-in that time.
+Abort, Pull, Push, a fetch, a commit, a workflow or Task command and Close, whatever the answer. Saving
+a document or a change in the document tree does not: it commits only SpecFlow's records. The action
+does not wait for that read. The Runtime repeats the host's answer for 15 seconds, so an action by
+itself sends no request to the host in that time.
+
+What another window, an agent or a terminal does has no event. The page reads the checkout every 20
+seconds and on focus. When the commit of `HEAD`, the unfinished Git operation or what holds the checkout
+(an operation of SpecFlow, an agent) is not what it was, or contradicts what the page shows, the page
+reads the branch, its remote and the pull requests again. A changed file alone does not cause that, and
+the page's own update leaves the branch as it is until the update answers.
 
 ### Creating a pull request
 

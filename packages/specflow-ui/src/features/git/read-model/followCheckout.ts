@@ -1,0 +1,123 @@
+import type { QueryClient } from '@tanstack/react-query';
+import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
+import type {
+  BranchRemoteState,
+  BranchUpdateStatusView,
+  SpecChangeRequests,
+} from '@nevo/specflow-contracts/specs';
+import { branchUpdateKeys, changeRequestKeys } from './keys';
+import { readBranchAgain } from './readAgain';
+
+export const operationOf = (state: CheckoutGitState | undefined): string | undefined =>
+  state?.git === 'on' && state.operation
+    ? `${state.operation.kind}:${state.operation.startedBy}`
+    : undefined;
+
+/** What the branch, Push and a new pull request follow from. Its files are not: they change often. */
+const basisOf = (state: CheckoutGitState): string =>
+  state.git === 'on' ? JSON.stringify([state.head, state.holder, operationOf(state)]) : 'off';
+
+/** What the page shows that contradicts the checkout; `undefined` when nothing does. */
+function contradictionOf(
+  client: QueryClient,
+  specId: string,
+  state: CheckoutGitState,
+): string | undefined {
+  if (state.git === 'off') {
+    return undefined;
+  }
+
+  const status = client.getQueryData<BranchUpdateStatusView>(branchUpdateKeys.status(specId));
+  const remote = client.getQueryData<BranchRemoteState>(branchUpdateKeys.remote(specId));
+  const list = client.getQueryData<SpecChangeRequests>(changeRequestKeys.list(specId));
+  const preview = status?.kind === 'preview' ? status.preview : undefined;
+  const against = remote?.remote ? remote : undefined;
+  const { head, holder, operation } = state;
+
+  const heads = [preview?.head, against?.branch?.head].filter(
+    // During a rebase HEAD is not the branch's commit.
+    (shown) =>
+      shown !== undefined && head !== undefined && operation?.kind !== 'rebase' && shown !== head,
+  );
+  const ended = [...(preview?.blockers ?? []), ...(against?.blockers ?? [])]
+    .map(({ kind }) => kind)
+    .filter(
+      (kind) =>
+        (kind === 'agent-turn' && holder !== 'agent') ||
+        (kind === 'operation-in-progress' && holder !== 'operation') ||
+        (kind === 'git-operation-in-progress' && operation === undefined),
+    );
+  if (status?.kind === 'operation' && holder === undefined && operation === undefined) {
+    ended.push('operation-in-progress');
+  }
+
+  if (list?.status === 'available' && list.create === 'agent-working' && holder !== 'agent') {
+    ended.push('agent-turn');
+  }
+
+  return heads.length + ended.length > 0
+    ? JSON.stringify([basisOf(state), heads, ended])
+    : undefined;
+}
+
+/** The Specifications whose branch this page updates now. */
+const updating = new WeakMap<QueryClient, Set<string>>();
+
+/**
+ * Runs this page's own update. Until it answers, its dialog shows the preview that was confirmed, so
+ * the rule below leaves the branch alone; the command itself reads it at its end.
+ */
+export async function whileUpdatingBranch<T>(
+  client: QueryClient,
+  specId: string,
+  update: () => Promise<T>,
+): Promise<T> {
+  const running = updating.get(client) ?? new Set<string>();
+  updating.set(client, running.add(specId));
+  try {
+    return await update();
+  } finally {
+    running.delete(specId);
+  }
+}
+
+/** The contradiction that was last answered by a read, by Specification: it is not read for twice. */
+const answered = new WeakMap<QueryClient, Map<string, string>>();
+
+/**
+ * The one rule for what happened in the checkout without this page: in a terminal, in another window
+ * or before a reload. No event says so. Each read of the checkout is compared with the one `before`
+ * and, as those reads are not one snapshot, with what the page shows of the branch. When it differs,
+ * the branch is read again.
+ */
+export function followCheckout(
+  client: QueryClient,
+  specId: string,
+  before: CheckoutGitState | undefined,
+  state: CheckoutGitState,
+): void {
+  // An unfinished operation also decides what the workflow offers.
+  if (before !== undefined && operationOf(before) !== operationOf(state)) {
+    void client.invalidateQueries({ queryKey: ['workflow'] });
+    void client.invalidateQueries({ queryKey: ['specifications', specId] });
+  }
+
+  if (updating.get(client)?.has(specId)) {
+    return;
+  }
+
+  const seen = answered.get(client) ?? new Map<string, string>();
+  answered.set(client, seen);
+  const contradiction = contradictionOf(client, specId, state);
+  const changed = before !== undefined && basisOf(before) !== basisOf(state);
+  if (changed || (contradiction !== undefined && contradiction !== seen.get(specId))) {
+    void readBranchAgain(client, specId);
+  }
+
+  // After a change, a contradiction that is left is worth one more read.
+  if (changed || contradiction === undefined) {
+    seen.delete(specId);
+  } else {
+    seen.set(specId, contradiction);
+  }
+}

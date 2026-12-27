@@ -10,7 +10,12 @@ import { useRef } from 'react';
 import type { BranchUpdateStatusView } from '@nevo/specflow-contracts/specs';
 import { useAppServices } from '../../../app/useAppServices';
 import { specificationKeys } from '../../specs/read-model';
-import { branchUpdateKeys, changeRequestKeys, readCheckoutAgain } from '../read-model';
+import {
+  branchUpdateKeys,
+  checkoutGitKey,
+  readCheckoutAgain,
+  whileUpdatingBranch,
+} from '../read-model';
 import type { BranchUpdateApi, ContinueChoice } from './api';
 
 /** While an update runs or an agent resolves, how often a visible screen reads it again. */
@@ -56,9 +61,13 @@ export function useBranchUpdateStatus(specId: string) {
     queryFn: async ({ signal, client }) => {
       const before = client.getQueryData<BranchUpdateStatusView>(branchUpdateKeys.status(specId));
       const status = await api.status(specId, signal);
-      // One of another window, or from before a reload, ended: no command of this page follows it.
+      // One of another window, or from before a reload, ended: what follows is the checkout's rule.
+      // That rule reads this status again, so a read of the checkout that runs is left to finish.
       if (isActive(before) && !isActive(status)) {
-        void client.invalidateQueries({ queryKey: changeRequestKeys.list(specId) });
+        void client.invalidateQueries(
+          { queryKey: checkoutGitKey(specId) },
+          { cancelRefetch: false },
+        );
       }
 
       return status;
@@ -191,7 +200,8 @@ export function useBranchUpdateCommands(specId: string) {
 
   const commands = {
     update: useMutation({
-      mutationFn: (input: Parameters<BranchUpdateApi['update']>[1]) => api.update(specId, input),
+      mutationFn: (input: Parameters<BranchUpdateApi['update']>[1]) =>
+        whileUpdatingBranch(queryClient, specId, () => api.update(specId, input)),
       onSettled,
     }),
     continue: useMutation({

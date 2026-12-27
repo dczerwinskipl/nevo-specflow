@@ -202,6 +202,15 @@ describe('a merge', () => {
     }
   });
 
+  it('names the commit when another one was merged', async () => {
+    const other = change('none', { state: 'merged', headCommit: 'b'.repeat(40) });
+    const result = { result: 'merged', headCommit: 'b'.repeat(40) };
+    expect(await setUp({ looks: [other] }).run()).toEqual(result);
+    // Merged by somebody between the look and the request, or after a lost answer.
+    expect(await setUp({ looks: [change(), other] }).run()).toEqual(result);
+    expect(await setUp({ looks: [change(), other], sent: unknown }).run()).toEqual(result);
+  });
+
   it('is merged only when the host says so', async () => {
     const { run, mergeResult } = setUp({
       looks: [change()],

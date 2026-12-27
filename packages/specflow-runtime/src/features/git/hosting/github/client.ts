@@ -113,7 +113,7 @@ export interface GitHubReply {
 
 /**
  * Sends one REST request to `path` below the repository, once. `no-answer`: a write may have happened.
- * A failure is certain: GitHub refused the login, or said to wait.
+ * A failure is certain: GitHub refused the login, said to wait, or has the repository elsewhere.
  */
 export async function sendToGitHub(
   { repository, token }: HostingRequest,
@@ -136,6 +136,11 @@ export async function sendToGitHub(
   // With 404 GitHub hides that the login may not write: what it is about could be read.
   if (status === 403 || status === 404) {
     return failed({ kind: 'forbidden' });
+  }
+
+  // The old address of a renamed repository. The redirect is not followed: the token is for this one.
+  if (status >= 300 && status < 400 && content.method !== 'GET') {
+    return failed({ kind: 'moved' });
   }
 
   return { ok: true, value: status >= 500 ? 'no-answer' : { status, body: answer } };

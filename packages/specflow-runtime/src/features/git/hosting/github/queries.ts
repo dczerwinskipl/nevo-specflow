@@ -5,7 +5,7 @@ export const PAGE = 100;
 const ABOUT = `
   viewer { login }
   about: repository(owner: $owner, name: $name) {
-    isFork viewerPermission viewerDefaultMergeMethod
+    isFork nameWithOwner viewerPermission viewerDefaultMergeMethod
     squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed
     workflows: object(expression: "HEAD:.github/workflows") { __typename }
   }`;
@@ -83,7 +83,10 @@ export function listQuery(count: number, limit: number, stacks: boolean): string
   const each = (text: (index: number) => string) =>
     Array.from({ length: count }, (_, index) => text(index)).join(' ');
 
-  return `query(${each((i) => `$b${String(i)}: String!`)} $owner: String!, $name: String!) {${ABOUT}
+  return `query(${each((i) => `$b${String(i)}: String!, $h${String(i)}: String!`)} $owner: String!, $name: String!) {${ABOUT}
+  heads: repository(owner: $owner, name: $name) {
+    ${each((i) => `h${String(i)}: ref(qualifiedName: $h${String(i)}) { target { oid } }`)}
+  }
   repository(owner: $owner, name: $name) {
     ${each(
       (

@@ -85,6 +85,15 @@ describe('merging in the background', () => {
     expect(await merge()).toEqual(expected);
   });
 
+  it('is certain not to have happened in a repository that has moved', async () => {
+    for (const host of ['github.com', 'git.example.com']) {
+      answers({ message: 'Moved Permanently' }, 307);
+      expect(await merge(squash, host)).toEqual({ ok: false, failure: { kind: 'moved' } });
+    }
+
+    expect(fetched).toHaveBeenCalledTimes(2);
+  });
+
   it('is certain not to have happened without the permission, and unknown without an answer', async () => {
     answers({}, 403);
     expect(await merge()).toEqual({ ok: false, failure: { kind: 'forbidden' } });
@@ -132,6 +141,12 @@ describe('merging in the background', () => {
     expect(await result()).toEqual(done({ state: 'merged' }));
     answers({ status: 'failed', details: { message: 'Required review is missing.' } });
     expect(await result()).toEqual(refused);
+    // Of the question and not of the merge.
+    for (const status of [307, 400, 410, 422, 502]) {
+      answers({ status: 'failed', message: 'Gone' }, status);
+      expect(await result()).toEqual(unknown);
+    }
+
     // After a day GitHub forgets it.
     answers({}, 404);
     expect(await result()).toMatchObject({ ok: false });

@@ -23,7 +23,9 @@ const listed = (
   ...branches: readonly (readonly [string, readonly HostedChangeRequest[]])[]
 ): HostedList => ({
   fork: false,
+  moved: false,
   branches: new Map(branches),
+  heads: new Map(),
 });
 
 function setUp(options: HostingReadsOptions = {}) {

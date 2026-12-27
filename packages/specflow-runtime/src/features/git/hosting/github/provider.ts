@@ -173,6 +173,8 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
       }
 
       let fork = false;
+      let moved = false;
+      const heads = new Map<string, string>();
       const found = new Map<string, readonly HostedChangeRequest[]>();
       for (let start = 0; start < branches.length; start += PAGE) {
         const asked = branches.slice(start, start + PAGE);
@@ -181,7 +183,12 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
           listQuery(asked.length, limit, isOnGitHubServers(request)),
           {
             ...repository,
-            ...Object.fromEntries(asked.map((branch, index) => [`b${String(index)}`, branch])),
+            ...Object.fromEntries(
+              asked.flatMap((branch, index) => [
+                [`b${String(index)}`, branch],
+                [`h${String(index)}`, `refs/heads/${branch}`],
+              ]),
+            ),
           },
           ListAnswerSchema,
           now,
@@ -196,8 +203,15 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
         }
 
         fork = data.about?.isFork === true;
+        const path = data.about?.nameWithOwner ?? request.repository.path;
+        moved = path.toLowerCase() !== request.repository.path.toLowerCase();
         for (const [index, branch] of asked.entries()) {
           const alias = `b${String(index)}`;
+          const head = data.heads?.[`h${String(index)}`]?.target?.oid;
+          if (head !== undefined) {
+            heads.set(branch, head);
+          }
+
           const nodes = data.repository[alias]?.nodes ?? [];
           // Which one is the newest cannot be said; the other branches can.
           if (nodes.includes(null)) {
@@ -235,7 +249,7 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
         }
       }
 
-      return { ok: true, value: { fork, branches: found } };
+      return { ok: true, value: { fork, moved, branches: found, heads } };
     },
   };
 }

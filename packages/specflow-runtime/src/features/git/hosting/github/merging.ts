@@ -72,6 +72,7 @@ function pendingMerge({ body }: GitHubReply, { headCommit, via, method }: MergeI
   return done({ state: 'other', ...(other ? { method: other } : {}) });
 }
 
+/** Only a result says that it was refused; any other answer is about the question, not the merge. */
 export async function readMergeResult(
   request: HostingRequest,
   number: number,
@@ -85,7 +86,13 @@ export async function readMergeResult(
     now,
   );
 
-  return answer.ok ? mergeOf(answer.value) : answer;
+  if (!answer.ok) {
+    return answer;
+  }
+
+  return answer.value !== 'no-answer' && answer.value.status === 200
+    ? mergeOf(answer.value)
+    : unknown;
 }
 
 function mergeOf(reply: GitHubReply | 'no-answer'): Merging {

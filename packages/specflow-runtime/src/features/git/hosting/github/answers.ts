@@ -155,6 +155,8 @@ const about = {
   about: Maybe(
     Type.Object({
       isFork: Flag,
+      /** GraphQL follows a renamed repository, so it can be another one than was asked for. */
+      nameWithOwner: MaybeText,
       viewerPermission: MaybeText,
       viewerDefaultMergeMethod: MaybeText,
       squashMergeAllowed: Flag,
@@ -169,6 +171,13 @@ export type About = Static<Type.TObject<typeof about>>;
 
 export const ListAnswerSchema = Type.Object({
   ...about,
+  /** `null` for a branch the repository does not have. */
+  heads: Maybe(
+    Type.Record(
+      Type.String(),
+      Maybe(Type.Object({ target: Maybe(Type.Object({ oid: Type.String() })) })),
+    ),
+  ),
   repository: Type.Union([
     Type.Null(),
     Type.Record(

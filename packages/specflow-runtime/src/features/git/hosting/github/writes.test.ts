@@ -96,20 +96,20 @@ describe('creating a pull request', () => {
   });
 
   it('says of an answer it cannot read that it was refused or, after 201, that it is unknown', async () => {
-    answers({ message: 'Moved' }, { status: 301 });
-    expect(await create()).toMatchObject({ value: { outcome: 'refused', reason: 'refused' } });
     answers({ errors: 'no list' }, { status: 422 });
     expect(await create()).toMatchObject({ value: { outcome: 'refused', reason: 'refused' } });
     answers({}, { status: 201 });
     expect(await create()).toEqual({ ok: true, value: { outcome: 'unknown' } });
   });
 
-  it('is certain not to have happened when the login or a limit stopped it', async () => {
+  it('is certain not to have happened when the login, a limit or a new address stopped it', async () => {
     const failures: unknown[] = [];
     for (const [status, headers] of [
       [401, {}],
       [403, {}],
       [404, {}],
+      [301, { location: 'https://api.github.com/repositories/1/pulls' }],
+      [307, {}],
       [429, { 'retry-after': '30' }],
     ] as const) {
       answers({ message: `with ${TOKEN}` }, { status, headers });
@@ -121,6 +121,8 @@ describe('creating a pull request', () => {
         { kind: 'auth' },
         { kind: 'forbidden' },
         { kind: 'forbidden' },
+        { kind: 'moved' },
+        { kind: 'moved' },
         { kind: 'rate-limited', retryAt: NOW + 30_000 },
       ].map((failure) => ({ ok: false, failure })),
     );

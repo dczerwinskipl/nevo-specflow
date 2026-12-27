@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { BlockerLines } from './BranchStatus';
 import { BranchUpdatePreviewDialog } from './BranchUpdateDialogs';
-import { previewOf } from './BranchUpdate.stories-support';
+import { branchUpdateScenarios, previewOf } from './BranchUpdate.stories-support';
 
 afterEach(cleanup);
 
@@ -19,6 +19,12 @@ const actions = {
   onViewChanges: undefined,
   onOpenSession: () => undefined,
   onOpenDocuments: () => undefined,
+};
+
+const mergedOf = (scenario: 'taken-back' | 'taken-back-several') => {
+  const status = branchUpdateScenarios[scenario]();
+
+  return status.kind === 'preview' ? status.preview.merged : undefined;
 };
 
 /** The icons that say a status: a disclosure's chevron and the close mark are not one. */
@@ -90,6 +96,27 @@ describe('one status with an icon in Update branch', () => {
     ] as unknown as BranchUpdatePreview['blockers'];
 
     expect(statusIcons({ consequences: CONSEQUENCES, blockers })).toHaveLength(1);
+  });
+
+  it('is the work main took back, asked for only when the update can run', () => {
+    const merged = mergedOf('taken-back');
+    const question = 'main no longer has some of the changes from #82';
+
+    expect(statusIcons({ consequences: CONSEQUENCES, merged })).toHaveLength(1);
+    expect(screen.getByText(question)).toBeTruthy();
+    expect(screen.getByRole('dialog', { description: new RegExp(question) })).toBeTruthy();
+    cleanup();
+    expect(statusIcons({ merged }, true)).toHaveLength(1);
+    expect(screen.queryByText(question)).toBeNull();
+  });
+
+  it('names every pull request whose work is gone, and how many files are not listed', () => {
+    const merged = mergedOf('taken-back-several');
+    statusIcons({ merged });
+
+    expect(screen.getByText(/some of the changes from #80 and #82/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+    expect(screen.getByText('and 200 more files')).toBeTruthy();
   });
 
   it('is the outdated preview before everything else', () => {

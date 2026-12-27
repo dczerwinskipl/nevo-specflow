@@ -5319,6 +5319,60 @@
       "none": {
         "pull-request": "Brak pull requestów.",
         "merge-request": "Brak merge requestów."
+      },
+      "headline": {
+        "queued": "W kolejce merge",
+        "conflict": "Konflikt z {{base}}",
+        "changes-requested": "Review wymaga zmian",
+        "behind": "Gałąź w tyle za {{base}}",
+        "review": "Czeka na review",
+        "conversations": "Nierozwiązane rozmowy",
+        "blocked": "{{provider}} blokuje merge",
+        "ready": "Gotowy do merge"
+      },
+      "merge": {
+        "blocked": "Nie można jeszcze zmergować",
+        "checking": "{{provider}} sprawdza, czy można zmergować…",
+        "allowed": "{{provider}} pozwala na merge",
+        "allowedCi": {
+          "unfinished": "Sprawdzenia jeszcze się nie skończyły.",
+          "failed": "Część sprawdzeń nie przeszła.",
+          "unknown": "Wyniku CI nie da się odczytać."
+        },
+        "position": "Pozycja {{position}}",
+        "auto": "Auto-merge włączony",
+        "autoAfterCi": "{{provider}} zmerguje, gdy przejdzie CI.",
+        "notPermitted": "Konto {{account}} nie może mergować",
+        "notPermittedUnnamed": "To konto nie może mergować",
+        "stacked": "Część stosu",
+        "stackedMerge": {
+          "github": "Zmerguj go na GitHubie.",
+          "gitlab": "Zmerguj go w GitLabie."
+        },
+        "behind": "Gałąź jest w tyle za {{base}}",
+        "behindRule": "{{provider}} wymaga aktualnej gałęzi.",
+        "approvals_one": "{{given}} z {{count}} zatwierdzenia",
+        "approvals_few": "{{given}} z {{count}} zatwierdzeń",
+        "approvals_many": "{{given}} z {{count}} zatwierdzeń",
+        "approvals_other": "{{given}} z {{count}} zatwierdzeń",
+        "conversations_one": "{{count}} nierozwiązana rozmowa",
+        "conversations_few": "{{count}} nierozwiązane rozmowy",
+        "conversations_many": "{{count}} nierozwiązanych rozmów",
+        "conversations_other": "{{count}} nierozwiązanych rozmów",
+        "viewReview": "Zobacz review",
+        "viewConversations": "Zobacz rozmowy",
+        "viewStack": "Zobacz stos",
+        "view": "Zobacz"
+      },
+      "create": {
+        "update-first": {
+          "pull-request": "Nowy pull request po aktualizacji gałęzi.",
+          "merge-request": "Nowy merge request po aktualizacji gałęzi."
+        },
+        "agent-working": {
+          "pull-request": "Nowy pull request po zakończeniu pracy agenta.",
+          "merge-request": "Nowy merge request po zakończeniu pracy agenta."
+        }
       }
     },
     "repository": {
@@ -5655,7 +5709,22 @@
       "noPermission": "Widzisz stan tej gałęzi, ale jej aktualizacja wymaga uprawnienia do aktualizacji gałęzi tej Specyfikacji. Poproś o nie właściciela projektu.",
       "continueChoiceStale": "Część Twoich wyborów już nie obowiązuje. Sprawdź pliki ponownie.",
       "diffLocally": "Aby zobaczyć różnice w pliku lokalnie, uruchom to polecenie z jego ścieżką:",
-      "copyDiff": "Kopiuj polecenie git diff"
+      "copyDiff": "Kopiuj polecenie git diff",
+      "takenBack": {
+        "title": "{{integration}} nie ma już części zmian z {{changes}}",
+        "body": "Usunięto je po merge'u.",
+        "onlyRemove": "Aktualizacja usunie je też z gałęzi.",
+        "show": "Pokaż",
+        "choice": "Zmiany z {{changes}}",
+        "keep": "Zostaw je na gałęzi",
+        "remove": "Usuń je też z gałęzi",
+        "keepInGit": "Te same miejsca zmieniły się później w {{integration}}. Żeby zostawić zmiany, zmerguj {{integration}} w Git.",
+        "confirmRemove": "Aktualizuj i usuń",
+        "more_one": "i jeszcze {{count}} plik",
+        "more_few": "i jeszcze {{count}} pliki",
+        "more_many": "i jeszcze {{count}} plików",
+        "more_other": "i jeszcze {{count}} pliku"
+      }
     },
     "panel": {
       "dedicatedWorktree": "Dedykowane worktree",
@@ -5803,7 +5872,6 @@
       "toPushBoth": "{{code}} z kodem, {{records}} z zapisami",
       "toPushCode": "{{count}} z kodem",
       "toPushRecords": "{{count}} z zapisami",
-      "unpublished": "Gałęzi nie ma na {{remote}}.",
       "remoteOlder": "Gałąź na {{remote}} jest w tyle.",
       "push": "Push",
       "pushing": "Trwa push…",

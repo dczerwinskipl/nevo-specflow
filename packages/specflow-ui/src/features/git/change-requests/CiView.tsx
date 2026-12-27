@@ -20,6 +20,8 @@ export interface CiViewProps {
   readonly onRefresh: () => void;
   readonly refreshing: boolean;
   readonly onOpenRepository: () => void;
+  /** Update branch, where the Repository page has it. */
+  readonly onUpdateBranch: () => void;
 }
 
 /** The CI/CD page: one pull request, its result and its checks. */
@@ -30,6 +32,7 @@ export function CiView({
   onRefresh,
   refreshing,
   onOpenRepository,
+  onUpdateBranch,
 }: CiViewProps) {
   const { t, i18n } = useTranslation();
   const now = useNow();
@@ -84,9 +87,15 @@ export function CiView({
       const loading = content.checks === 'loading';
       const checks = content.checks === 'loading' ? undefined : content.checks;
       const stale = failure !== undefined || content.unread;
+      const unpushed =
+        selected.state === 'open' && unpushedCode > 0
+          ? t('git.changeRequests.unpushed', { count: unpushedCode })
+          : undefined;
+      // Beside "ready" it says what a merge now leaves out; else it is a line of its own.
+      const withMerge = !stale && selected.merge?.state === 'ready';
 
       return (
-        <div className="grid max-w-content-narrow min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+        <div className="grid max-w-content-narrow min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
           <ChangeRequestSelect
             provider={provider}
             changeRequests={content.changeRequests}
@@ -94,26 +103,30 @@ export function CiView({
             integration={integration}
             onSelect={onSelect}
           />
-          {failure ? (
-            <HostNotice
-              failure={failure}
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
+            {failure ? (
+              <HostNotice
+                failure={failure}
+                provider={provider}
+                readAt={readAt}
+                onRefresh={onRefresh}
+                refreshing={refreshing}
+              />
+            ) : content.unread ? (
+              unread(readAt)
+            ) : null}
+            <CiResult
               provider={provider}
-              readAt={readAt}
-              onRefresh={onRefresh}
-              refreshing={refreshing}
+              changeRequest={selected}
+              checks={checks}
+              loading={loading}
+              integration={integration}
+              stale={stale}
+              mergeNote={withMerge ? unpushed : undefined}
+              onUpdateBranch={onUpdateBranch}
             />
-          ) : content.unread ? (
-            unread(readAt)
-          ) : null}
-          <CiResult
-            provider={provider}
-            changeRequest={selected}
-            checks={checks}
-            loading={loading}
-            integration={integration}
-            stale={stale}
-          />
-          {selected.state === 'open' && unpushedCode > 0 ? (
+          </div>
+          {unpushed && !withMerge ? (
             <InlineNote
               data-unpushed-code=""
               actions={
@@ -122,7 +135,7 @@ export function CiView({
                 </TextAction>
               }
             >
-              {t('git.changeRequests.unpushed', { count: unpushedCode })}
+              {unpushed}
             </InlineNote>
           ) : null}
           {skipHint ? <SkipHint hint={skipHint} /> : null}

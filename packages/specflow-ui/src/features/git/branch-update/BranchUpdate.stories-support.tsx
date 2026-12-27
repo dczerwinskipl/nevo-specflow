@@ -144,6 +144,38 @@ export function previewOf(overrides: Partial<BranchUpdatePreview> = {}): BranchU
   };
 }
 
+type Merged = NonNullable<BranchUpdatePreview['merged']>;
+type TakenBack = NonNullable<Merged['takenBack']>;
+
+/** The branch when `main` has its merged pull requests and it does not have them back yet. */
+const afterMerge = (takenBack?: TakenBack): BranchUpdatePreview =>
+  previewOf({
+    relation: {
+      ahead: 12,
+      behind: 1,
+      upToDate: false,
+      mergeBase: MERGE_BASE,
+      bothSides: { count: 0, paths: [] },
+    },
+    merged: {
+      references: takenBack?.references ?? ['#82'],
+      ...(takenBack ? { takenBack } : {}),
+    },
+  });
+
+const takenBackOf = (overrides: Partial<TakenBack> = {}): TakenBack => ({
+  references: ['#82'],
+  count: 3,
+  paths: [
+    'src/booking/ReservationForm.tsx',
+    'src/booking/availability.ts',
+    'src/booking/availability.test.ts',
+  ],
+  canKeep: true,
+  remove: { bothSides: { count: 0, paths: [] }, consequences: [] },
+  ...overrides,
+});
+
 export function operationOf(overrides: Partial<BranchUpdateOperation> = {}): BranchUpdateOperation {
   return {
     operationId: '0f9e1c2d-3b4a-4c5d-8e6f-7a8b9c0d1e2f',
@@ -354,6 +386,35 @@ export const branchUpdateScenarios = {
       }),
     ),
   behind: () => statusOf(previewOf()),
+  /** After the branch's pull request was merged on the host. */
+  'behind-merged': () => statusOf(afterMerge()),
+  /** `main` no longer has a part of the merged work, for example after a revert. */
+  'taken-back': () => statusOf(afterMerge(takenBackOf())),
+  'taken-back-several': () =>
+    statusOf(afterMerge(takenBackOf({ references: ['#80', '#82'], count: 203 }))),
+  /** `main` changed the same places since, so only removing them is offered. */
+  'taken-back-only-remove': () => statusOf(afterMerge(takenBackOf({ canKeep: false }))),
+  /** Removing them also changes Project Home. */
+  'taken-back-warning': () =>
+    statusOf(
+      afterMerge(
+        takenBackOf({
+          remove: {
+            bothSides: { count: 0, paths: [] },
+            consequences: [
+              {
+                kind: 'project-home',
+                requiresConfirmation: true,
+                summary: 'Project Home changes',
+                paths: ['.nevo/config.yaml'],
+                count: 1,
+                definitionsChanged: false,
+              },
+            ],
+          },
+        }),
+      ),
+    ),
   /** The caller may read the branch but not change it (no `spec.update-branch`). */
   'read-only': () => ({ ...statusOf(previewOf()), canUpdate: false }),
   'behind-advanced': () =>

@@ -20,8 +20,13 @@ import { specificationKeys } from '../../specs/read-model';
 import {
   branchUpdateScenarios,
   fakeBranchUpdateApi,
+  type BranchUpdateScenario,
 } from '../branch-update/BranchUpdate.stories-support';
-import { fakeBranchRemoteApi, remoteScenarios } from '../remote/remote.stories-support';
+import {
+  fakeBranchRemoteApi,
+  remoteScenarios,
+  type RemoteScenario,
+} from '../remote/remote.stories-support';
 import {
   fakeChangeRequestsApi,
   listedChangeRequests,
@@ -50,8 +55,10 @@ const CLEAN: CheckoutGitState = {
 export interface ChangeRequestPageProps {
   readonly page: 'ci' | 'repository' | 'specifications';
   readonly scenario?: ChangeRequestScenario;
-  /** Commits with code wait for a push. */
-  readonly unpushed?: boolean;
+  /** The branch against its remote one; `to-push`: commits with code wait for a push. */
+  readonly remote?: RemoteScenario;
+  /** The branch against `main`. */
+  readonly update?: BranchUpdateScenario;
   /** The pull request the address names. */
   readonly number?: number;
   readonly locale?: AppLocale;
@@ -83,7 +90,13 @@ const LISTED = {
   ],
 };
 
-function createApplication({ page, scenario, unpushed = false, number }: ChangeRequestPageProps) {
+function createApplication({
+  page,
+  scenario,
+  remote = 'in-sync',
+  update = 'up-to-date',
+  number,
+}: ChangeRequestPageProps) {
   const queryClient = createSpecFlowQueryClient();
   queryClient.setQueryDefaults(specificationKeys.all, { staleTime: Infinity });
   // The listed ones too: the list leads to their pages.
@@ -117,8 +130,8 @@ function createApplication({ page, scenario, unpushed = false, number }: ChangeR
       state: () => Promise.resolve(CLEAN),
       commit: () => Promise.reject(new Error('Nothing to commit in this story')),
     },
-    branchUpdateApi: fakeBranchUpdateApi(branchUpdateScenarios['up-to-date']()),
-    branchRemoteApi: fakeBranchRemoteApi(remoteScenarios[unpushed ? 'to-push' : 'in-sync']()),
+    branchUpdateApi: fakeBranchUpdateApi(branchUpdateScenarios[update]()),
+    branchRemoteApi: fakeBranchRemoteApi(remoteScenarios[remote]()),
     changeRequestsApi: fakeChangeRequestsApi(
       scenario,
       listedChangeRequests({

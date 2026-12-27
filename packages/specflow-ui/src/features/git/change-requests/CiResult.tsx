@@ -10,6 +10,7 @@ import { useNow } from '../../../shared/operations/panel/relativeTime';
 import { ciResult, duration, endedText, openText } from './changeRequestView';
 import { resultParts } from './checkRows';
 import { ExternalLink } from './ExternalLink';
+import { MergeLine } from './MergeLine';
 
 const accents = {
   running: 'border-action-primary',
@@ -20,7 +21,7 @@ const accents = {
   none: 'border-border-strong',
 } as const;
 
-/** What the chosen pull request came to: the result of CI, or how it ended. */
+/** What the chosen pull request came to: the result of CI and whether it can be merged, or how it ended. */
 export function CiResult({
   provider,
   changeRequest,
@@ -28,6 +29,8 @@ export function CiResult({
   loading,
   integration,
   stale,
+  mergeNote,
+  onUpdateBranch,
 }: {
   readonly provider: HostingProvider;
   readonly changeRequest: ChangeRequest;
@@ -37,11 +40,14 @@ export function CiResult({
   readonly integration: string | undefined;
   /** What is shown is old: how long something has been running is not known. */
   readonly stale: boolean;
+  /** Said under a merge line that has nothing else to say. */
+  readonly mergeNote: string | undefined;
+  readonly onUpdateBranch: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const say = useMessage();
   const now = useNow();
-  const { state, ci, url } = changeRequest;
+  const { state, ci, url, merge } = changeRequest;
   const open = state === 'open';
   const title = open
     ? ci
@@ -88,6 +94,18 @@ export function CiResult({
             {[counts, time].filter(Boolean).join(' · ')}
           </p>
         </>
+      ) : null}
+      {/* An old answer must not say that it can be merged. */}
+      {merge && !stale ? (
+        <div className="mt-4">
+          <MergeLine
+            provider={provider}
+            changeRequest={changeRequest}
+            merge={merge}
+            note={mergeNote}
+            onUpdateBranch={merge.base === integration ? onUpdateBranch : undefined}
+          />
+        </div>
       ) : null}
     </AccentBlock>
   );

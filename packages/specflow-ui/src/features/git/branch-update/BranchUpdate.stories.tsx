@@ -119,6 +119,50 @@ export const PreviewPhone: Story = {
   globals: phone,
 };
 
+/** `main` no longer has a part of the merged pull request: what the update does with it here. */
+export const TakenBack: Story = {
+  tags: ['contract', 'visual'],
+  parameters: { chromatic: { disableSnapshot: false } },
+  args: { scenario: 'taken-back', locale: 'pl' },
+  globals: phone,
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await userEvent.click(block.getByRole('button', { name: 'Aktualizuj gałąź' }));
+    const confirm = within(await dialog());
+    await waitFor(() =>
+      expect(confirm.getByText('main nie ma już części zmian z #82')).toBeVisible(),
+    );
+    await expect(confirm.getByRole('radio', { name: 'Zostaw je na gałęzi' })).toBeChecked();
+  },
+};
+
+/** Of two pull requests, with more files than are listed. */
+export const TakenBackFiles: Story = {
+  tags: ['contract'],
+  args: { scenario: 'taken-back-several' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await userEvent.click(block.getByRole('button', { name: 'Update branch' }));
+    const confirm = within(await dialog());
+    await userEvent.click(confirm.getByRole('button', { name: 'Show' }));
+    await waitFor(() => expect(confirm.getByText('and 200 more files')).toBeVisible());
+  },
+};
+
+/** `main` changed the same places since: SpecFlow can only remove them. */
+export const TakenBackOnlyRemove: Story = {
+  tags: ['contract'],
+  args: { scenario: 'taken-back-only-remove' },
+  globals: phone,
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await userEvent.click(block.getByRole('button', { name: 'Update branch' }));
+    const confirm = within(await dialog());
+    await expect(confirm.queryByRole('radio')).toBeNull();
+    await expect(confirm.getByRole('button', { name: 'Update and remove' })).toBeEnabled();
+  },
+};
+
 export const StartPoint: Story = {
   tags: ['contract'],
   args: { scenario: 'behind-advanced' },

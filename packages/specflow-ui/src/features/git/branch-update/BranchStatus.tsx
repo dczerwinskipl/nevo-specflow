@@ -103,15 +103,21 @@ function Counts({ ahead, behind }: { readonly ahead: number; readonly behind: nu
   );
 }
 
+/** The section's text actions, in one wrapping row. */
+const LINKS = 'flex flex-wrap items-center gap-x-5 gap-y-2 text-body-sm';
+
 /** Behind: what is incoming and Advanced, each its own disclosure. */
 function BehindDetails({
   view,
   integration,
   actions,
+  links,
 }: {
   readonly view: Extract<BranchStatusView, { kind: 'behind' }>;
   readonly integration: string;
   readonly actions: BranchStatusActions;
+  /** The comparisons, in one group with the incoming commits. */
+  readonly links: ReactNode;
 }) {
   const readOnly = useContext(ReadOnly);
   const { t } = useTranslation();
@@ -122,9 +128,12 @@ function BehindDetails({
   return (
     <>
       {blocked ? <BlockerLines blockers={view.blockers} actions={actions} /> : null}
-      <div className="grid gap-1.5">
-        <div>
+      <div className="grid gap-2">
+        <div className={LINKS} data-branch-comparisons="">
+          {links}
           <DisclosureToggle
+            // As high as a line: the hit area alone is taller.
+            className="-my-1"
             expanded={incoming}
             onClick={() => {
               if (!incoming) {
@@ -316,14 +325,30 @@ function BranchStatusBody({
           ? `${t('git.branchUpdate.upToDate', { integration })} · ${t('git.branchUpdate.comparedLocalShort', { integration })}`
           : t('git.branchUpdate.comparedLocalShort', { integration });
 
+  // Two separate diffs from the merge base, never one (#428 B4): reads, kept read-only too.
+  const links = (
+    <>
+      {comparisons?.onViewBranchChanges ? (
+        <TextAction chevron="navigate" onClick={comparisons.onViewBranchChanges}>
+          {t('git.branchUpdate.viewBranchChanges')}
+        </TextAction>
+      ) : null}
+      {comparisons?.onViewIncomingChanges ? (
+        <TextAction chevron="navigate" onClick={comparisons.onViewIncomingChanges}>
+          {t('git.branchUpdate.viewIncomingChanges')}
+        </TextAction>
+      ) : null}
+    </>
+  );
+
   return (
-    <div className="grid gap-3" data-branch-status={view.kind}>
+    <div className="grid gap-2" data-branch-status={view.kind}>
       <div className="grid min-w-0 gap-2">
         <div className="@container min-w-0">
           <div className={TEXT_AND_ACTION}>
             <div className="grid min-w-0 gap-2">
               {heading}
-              <div className="grid min-w-0 gap-2">
+              <div className="grid min-w-0 gap-1">
                 {counts ? <Counts ahead={counts.ahead} behind={counts.behind} /> : null}
                 {remote && !merging ? (
                   remote.comparison({ name: integration, local })
@@ -338,7 +363,7 @@ function BranchStatusBody({
             ) : null}
             {view.kind === 'behind' && !readOnly ? (
               <Button
-                className="mt-4 justify-self-start @xl:col-start-2 @xl:row-start-1 @xl:mt-0"
+                className="mt-3 mb-1 justify-self-start @xl:col-start-2 @xl:row-start-1 @xl:my-0"
                 variant={blocked || secondary ? 'secondary' : 'primary'}
                 disabled={blocked}
                 onClick={actions.onUpdate}
@@ -348,22 +373,9 @@ function BranchStatusBody({
             ) : null}
           </div>
         </div>
-        {comparisons?.onViewBranchChanges || comparisons?.onViewIncomingChanges ? (
-          // Two separate diffs from the merge base, never one (#428 B4): reads, kept read-only too.
-          <div
-            className="flex flex-wrap items-center gap-x-5 gap-y-2 text-body-sm"
-            data-branch-comparisons=""
-          >
-            {comparisons.onViewBranchChanges ? (
-              <TextAction chevron="navigate" onClick={comparisons.onViewBranchChanges}>
-                {t('git.branchUpdate.viewBranchChanges')}
-              </TextAction>
-            ) : null}
-            {comparisons.onViewIncomingChanges ? (
-              <TextAction chevron="navigate" onClick={comparisons.onViewIncomingChanges}>
-                {t('git.branchUpdate.viewIncomingChanges')}
-              </TextAction>
-            ) : null}
+        {view.kind !== 'behind' && comparisons?.onViewBranchChanges ? (
+          <div className={LINKS} data-branch-comparisons="">
+            {links}
           </div>
         ) : null}
       </div>
@@ -373,7 +385,7 @@ function BranchStatusBody({
         </p>
       ) : null}
       {view.kind === 'behind' ? (
-        <BehindDetails view={view} integration={integration} actions={actions} />
+        <BehindDetails view={view} integration={integration} actions={actions} links={links} />
       ) : null}
       {view.kind === 'working' ? (
         <p className="flex items-center gap-2 text-body-sm text-content-secondary">

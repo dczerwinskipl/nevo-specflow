@@ -64,11 +64,25 @@ describe('pull requests of the Repository page', () => {
   it.each([
     ['draft', /Draft, CI passed$/],
     ['no-checks', /availability check$/],
+    ['passed', /Ready to merge$/],
+    ['review', /Waiting for review$/],
+    ['conflict', /Conflict with main$/],
+    ['behind', /Branch behind main$/],
+    ['queued', /In the merge queue$/],
     ['closed', /Closed today$/],
     ['other-base', /Merged into release\/1\.4$/],
   ] as const)('%s', async (scenario, text) => {
     show(scenario);
     expect(await rows()).toEqual(expect.arrayContaining([expect.stringMatching(text)]));
+  });
+
+  it.each([
+    ['update-first', 'New pull request after the branch is updated.'],
+    ['first-after-agent', 'New pull request after the agent finishes.'],
+  ] as const)('says what a new one waits for: %s', async (scenario, text) => {
+    show(scenario);
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('uses the words of the provider', async () => {

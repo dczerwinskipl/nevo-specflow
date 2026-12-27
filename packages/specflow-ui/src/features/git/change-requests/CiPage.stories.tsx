@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, waitFor } from 'storybook/test';
+import { expect, waitFor, within } from 'storybook/test';
+import { branchUpdateScenarios } from '../branch-update/BranchUpdate.stories-support';
+import { remoteScenarios } from '../remote/remote.stories-support';
 import { changeRequestScenarios } from './changeRequests.stories-support';
 import { ChangeRequestPage } from './ChangeRequestPage.stories-support';
 
@@ -7,10 +9,11 @@ const meta = {
   title: 'SpecFlow/Screens/CI CD',
   component: ChangeRequestPage,
   parameters: { layout: 'fullscreen' },
-  args: { page: 'ci', scenario: 'failed', unpushed: false, locale: 'pl' },
+  args: { page: 'ci', scenario: 'failed', remote: 'in-sync', locale: 'pl' },
   argTypes: {
     scenario: { control: 'select', options: Object.keys(changeRequestScenarios) },
-    unpushed: { control: 'boolean' },
+    remote: { control: 'select', options: Object.keys(remoteScenarios) },
+    update: { control: 'select', options: Object.keys(branchUpdateScenarios) },
     locale: { control: 'inline-radio', options: ['pl', 'en'] },
   },
   // The scenario is chosen when the application starts.
@@ -69,7 +72,46 @@ export const Draft: Story = { args: { scenario: 'draft' } };
 export const Merged: Story = { args: { scenario: 'merged' } };
 export const MergedIntoAnotherBranch: Story = { args: { scenario: 'other-base', number: 81 } };
 export const Closed: Story = { args: { scenario: 'closed', number: 81 } };
-export const UnpushedCode: Story = { args: { scenario: 'passed', unpushed: true } };
+export const UnpushedCode: Story = { args: { scenario: 'passed', remote: 'to-push' } };
+
+/*
+ * Whether it can be merged, in the band with the result of CI. `Passed` is ready; `NoneRequired` and
+ * `SameNames` may be merged although CI is not finished or failed.
+ */
+export const Review: Story = { args: { scenario: 'review' } };
+export const ChangesRequested: Story = { args: { scenario: 'changes-requested' } };
+export const Conversations: Story = { args: { scenario: 'conversations' } };
+export const Conflict: Story = { ...visual, args: { scenario: 'conflict' }, globals: phone };
+export const BehindBase: Story = { args: { scenario: 'behind' } };
+export const BlockedByHost: Story = { args: { scenario: 'blocked' } };
+export const SeveralReasons: Story = { ...visual, args: { scenario: 'several' } };
+export const SeveralReasonsOnPhone: Story = { ...SeveralReasons, globals: phone };
+export const EveryReasonInEnglish: Story = {
+  args: { scenario: 'all-reasons', locale: 'en' },
+  globals: phone,
+};
+export const CheckingMerge: Story = { args: { scenario: 'checking' } };
+export const MergeQueue: Story = { args: { scenario: 'queued' } };
+export const AutoMerge: Story = { args: { scenario: 'auto' } };
+export const NotPermitted: Story = { args: { scenario: 'not-permitted' } };
+export const Stacked: Story = { args: { scenario: 'stacked' } };
+export const WithoutChecks: Story = { args: { scenario: 'without-ci' }, globals: phone };
+
+/** Leads to the Repository page with the update's dialog open; its address does not open it again. */
+export const UpdateBranch: Story = {
+  tags: ['contract'],
+  args: { scenario: 'conflict', update: 'behind', locale: 'en' },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Update branch' }));
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog');
+    await waitFor(() => expect(within(dialog).getByText('Update branch?')).toBeVisible());
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() =>
+      expect(within(canvasElement.ownerDocument.body).queryByRole('dialog')).toBeNull(),
+    );
+    await expect(await canvas.findByRole('heading', { name: 'Branch status' })).toBeVisible();
+  },
+};
 
 /** Dismissed once, the hint is gone for the project. */
 export const SkipHint: Story = { args: { scenario: 'hint' } };

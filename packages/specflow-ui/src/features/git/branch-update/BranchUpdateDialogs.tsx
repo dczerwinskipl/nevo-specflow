@@ -18,17 +18,26 @@ import {
   DialogHeader,
   DialogTitle,
   InlineNote,
+  RadioGroup,
+  RadioGroupOption,
   Spinner,
   Typography,
 } from '@nevo/ui';
-import type { BranchUpdateConsequence, BranchUpdatePreview } from '@nevo/specflow-contracts/specs';
+import type {
+  BranchUpdateConsequence,
+  BranchUpdatePreview,
+  TakenBackChoice,
+} from '@nevo/specflow-contracts/specs';
 import { useTranslation } from 'react-i18next';
+import { formatList } from '../../../i18n/formatList';
 import { Details, TextAction } from '../../../shared/actions';
+import { StatusFact } from '../../../shared/dialog-status';
 import { productIcons } from '../../../shared/product-icons';
 import { CopyableIdentifier } from '../../../shared/clipboard/CopyableIdentifier';
 import { FullPath, PathList } from './paths';
 import { sourceName } from './source';
 
+type TakenBack = NonNullable<NonNullable<BranchUpdatePreview['merged']>['takenBack']>;
 type StartPoint = Extract<NonNullable<BranchUpdatePreview['startPoint']>, { status: 'available' }>;
 
 /** What the owner should not miss before the update; the others are plain facts about it. */
@@ -256,6 +265,63 @@ function Refreshing({ label }: { readonly label: string }) {
 }
 
 /**
+ * The integration branch no longer has work of the branch's merged pull requests: which, and what the
+ * update does with it here. Without `canKeep` removing it is the only way SpecFlow has.
+ */
+function TakenBackQuestion({
+  takenBack: { references, count, paths, canKeep },
+  integration,
+  plain,
+  choice,
+  disabled,
+  onChoice,
+}: {
+  readonly takenBack: TakenBack;
+  readonly integration: string;
+  /** Another status has the icon. */
+  readonly plain: boolean;
+  readonly choice: TakenBackChoice;
+  readonly disabled: boolean;
+  readonly onChoice: (choice: TakenBackChoice) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const changes = formatList(references, i18n.language);
+
+  return (
+    <>
+      <StatusFact
+        tone={plain ? 'plain' : 'attention'}
+        title={t('git.branchUpdate.takenBack.title', { integration, changes })}
+        detail={t(`git.branchUpdate.takenBack.${canKeep ? 'body' : 'onlyRemove'}`)}
+        show={t('git.branchUpdate.takenBack.show')}
+        behind={
+          <>
+            {canKeep ? null : <p>{t('git.branchUpdate.takenBack.keepInGit', { integration })}</p>}
+            <div className="grid gap-0.5">
+              <PathList paths={paths} />
+              {count > paths.length ? (
+                <p>{t('git.branchUpdate.takenBack.more', { count: count - paths.length })}</p>
+              ) : null}
+            </div>
+          </>
+        }
+      />
+      {canKeep ? (
+        <RadioGroup
+          aria-label={t('git.branchUpdate.takenBack.choice', { changes })}
+          value={choice}
+          disabled={disabled}
+          onValueChange={(value) => onChoice(value === 'remove' ? 'remove' : 'keep')}
+        >
+          <RadioGroupOption value="keep" label={t('git.branchUpdate.takenBack.keep')} />
+          <RadioGroupOption value="remove" label={t('git.branchUpdate.takenBack.remove')} />
+        </RadioGroup>
+      ) : null}
+    </>
+  );
+}
+
+/**
  * The confirmation of Update branch, and of Pull and merge (its own `title` and `confirm`): what
  * merges into what, and its consequences. A merge of the branch's own upstream says only what comes.
  */
@@ -290,24 +356,49 @@ export function BranchUpdatePreviewDialog({
   /** The preview's blockers, one line each: a preview read under the open dialog may bring them. */
   readonly blockers: ReactNode;
   readonly onCancel: () => void;
-  readonly onConfirm: () => void;
+  /** With what to do with work the integration branch took back, when the preview asks. */
+  readonly onConfirm: (takenBack: TakenBackChoice | undefined) => void;
   readonly onRefresh: () => void;
 }) {
   const { t } = useTranslation();
+  // Asked only about an update that can run: what holds it, or a newer preview, comes first.
+  const takenBack = stale || preview.blockers.length > 0 ? undefined : preview.merged?.takenBack;
+  // An answer belongs to the preview it was given for: another one asks again, from "keep".
+  const [answer, setAnswer] = useState<{
+    readonly fingerprint: string;
+    readonly choice: TakenBackChoice;
+  }>();
+  const choice = !takenBack
+    ? undefined
+    : !takenBack.canKeep
+      ? 'remove'
+      : answer?.fingerprint === preview.fingerprint
+        ? answer.choice
+        : 'keep';
+  const cancel = () => {
+    setAnswer(undefined);
+    onCancel();
+  };
+
+  // The preview itself is the one of `keep`, or of `remove` when that is all there is.
+  const consequences =
+    takenBack && choice === 'remove' ? takenBack.remove.consequences : preview.consequences;
   const integration = preview.integration ? sourceName(preview.integration) : '';
+  const questionId = useId();
   const upstream = preview.integration?.source === 'upstream';
   const bothSides = preview.relation?.bothSides.count ?? 0;
   const summaryId = useId();
   const blocked = pending || stale || refreshing !== undefined || preview.blockers.length > 0;
   const status = statusOf({ stale, onRefresh, preview, blockers, refreshing, notice });
-  const warnings = preview.consequences.filter(isWarning);
-  const documents = preview.consequences.find(({ kind }) => kind === 'documents-pending');
+  const warnings = consequences.filter(isWarning);
+  const shared = consequences.filter(({ kind }) => kind === 'shared-checkout');
+  const documents = consequences.find(({ kind }) => kind === 'documents-pending');
   // A merge of the branch's own upstream says only what comes.
   const commits = !upstream;
   const commitIsStatus = commits && !status && warnings.length === 0;
   const details = [
-    commits && !commitIsStatus ? t('git.branchUpdate.previewCommit') : undefined,
-    commits && bothSides > 0 ? t('git.branchUpdate.previewConflicts') : undefined,
+    commits && !commitIsStatus && !takenBack ? t('git.branchUpdate.previewCommit') : undefined,
+    commits && bothSides > 0 && !takenBack ? t('git.branchUpdate.previewConflicts') : undefined,
     documents?.kind === 'documents-pending'
       ? t('git.branchUpdate.documentsPending', { count: documents.count })
       : undefined,
@@ -316,10 +407,10 @@ export function BranchUpdatePreviewDialog({
   return (
     <LongDialog
       open={open}
-      onOpenChange={(next) => (!next && !pending ? onCancel() : undefined)}
+      onOpenChange={(next) => (!next && !pending ? cancel() : undefined)}
       title={title ?? t('git.branchUpdate.previewTitle')}
-      {...(upstream
-        ? { describedBy: summaryId }
+      {...(upstream || takenBack
+        ? { describedBy: takenBack ? questionId : summaryId }
         : {
             description: t('git.branchUpdate.previewDescription', {
               integration,
@@ -328,16 +419,20 @@ export function BranchUpdatePreviewDialog({
           })}
       footer={
         <>
-          <DialogDismiss disabled={pending} onClick={onCancel}>
+          <DialogDismiss disabled={pending} onClick={cancel}>
             {t('common.cancel')}
           </DialogDismiss>
           <Button
             variant={blocked ? 'secondary' : 'primary'}
             disabled={blocked}
             aria-busy={pending}
-            onClick={onConfirm}
+            onClick={() => onConfirm(choice)}
           >
-            {pending ? t('git.branchUpdate.updating') : (confirm ?? t('git.branchUpdate.update'))}
+            {pending
+              ? t('git.branchUpdate.updating')
+              : takenBack && !takenBack.canKeep
+                ? t('git.branchUpdate.takenBack.confirmRemove')
+                : (confirm ?? t('git.branchUpdate.update'))}
           </Button>
         </>
       }
@@ -345,37 +440,61 @@ export function BranchUpdatePreviewDialog({
       {pending ? progress : null}
       {refreshing ? <Refreshing label={refreshing} /> : null}
       {status}
-      <ConsequenceNotes consequences={warnings} integration={integration} plain={Boolean(status)} />
-      {commitIsStatus ? (
-        <InlineNote icon={productIcons.commit} title={t('git.branchUpdate.previewCommit')} />
-      ) : null}
-      <div className="grid gap-2" data-branch-update-facts="">
-        {upstream ? (
-          <p id={summaryId} className="text-content-primary">
-            {t('git.remote.commitsFrom', {
-              count: preview.relation?.behind ?? 0,
-              remote: preview.integration?.remote ?? '',
-            })}
-            {bothSides > 0 ? ` · ${t('git.branchUpdate.bothSides', { count: bothSides })}` : null}
-          </p>
-        ) : (
-          <p className="text-content-secondary">
-            {t('git.branchUpdate.newCommits', {
-              count: preview.relation?.behind ?? 0,
-              integration,
-            })}{' '}
-            · {t('git.branchUpdate.bothSides', { count: bothSides })}
-          </p>
-        )}
-        {upstream && bothSides > 0 ? (
-          <p className="text-content-secondary">{t('git.remote.mergeConflicts')}</p>
-        ) : null}
-        <ConsequenceNotes
-          consequences={preview.consequences.filter(({ kind }) => kind === 'shared-checkout')}
-          integration={integration}
-          plain
-        />
-      </div>
+      {takenBack && choice ? (
+        <div className="grid min-w-0 gap-6 not-first:mt-2" id={questionId}>
+          <TakenBackQuestion
+            takenBack={takenBack}
+            integration={preview.integration?.branch ?? ''}
+            plain={Boolean(status)}
+            choice={choice}
+            disabled={pending}
+            onChoice={(next) => setAnswer({ fingerprint: preview.fingerprint, choice: next })}
+          />
+          <div className="grid gap-2 empty:hidden">
+            <ConsequenceNotes
+              consequences={[...warnings, ...shared]}
+              integration={integration}
+              plain
+            />
+          </div>
+        </div>
+      ) : (
+        <>
+          <ConsequenceNotes
+            consequences={warnings}
+            integration={integration}
+            plain={Boolean(status)}
+          />
+          {commitIsStatus ? (
+            <InlineNote icon={productIcons.commit} title={t('git.branchUpdate.previewCommit')} />
+          ) : null}
+          <div className="grid gap-2" data-branch-update-facts="">
+            {upstream ? (
+              <p id={summaryId} className="text-content-primary">
+                {t('git.remote.commitsFrom', {
+                  count: preview.relation?.behind ?? 0,
+                  remote: preview.integration?.remote ?? '',
+                })}
+                {bothSides > 0
+                  ? ` · ${t('git.branchUpdate.bothSides', { count: bothSides })}`
+                  : null}
+              </p>
+            ) : (
+              <p className="text-content-secondary">
+                {t('git.branchUpdate.newCommits', {
+                  count: preview.relation?.behind ?? 0,
+                  integration,
+                })}{' '}
+                · {t('git.branchUpdate.bothSides', { count: bothSides })}
+              </p>
+            )}
+            {upstream && bothSides > 0 ? (
+              <p className="text-content-secondary">{t('git.remote.mergeConflicts')}</p>
+            ) : null}
+            <ConsequenceNotes consequences={shared} integration={integration} plain />
+          </div>
+        </>
+      )}
       {details.length > 0 ? (
         <Details label={t('git.branchUpdate.details')}>
           <div className="grid gap-1" data-branch-update-details="">

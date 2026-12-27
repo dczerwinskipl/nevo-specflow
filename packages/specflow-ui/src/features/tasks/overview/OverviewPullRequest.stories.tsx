@@ -25,6 +25,8 @@ export const Working: Story = { args: { phase: 'working' } };
 export const ClosingRunning: Story = visual;
 export const ClosingFailed: Story = { args: { pullRequest: 'failed' } };
 export const ClosingPassed: Story = { args: { pullRequest: 'passed' } };
+/** CI passed, and this is what the merge waits for. */
+export const ClosingReview: Story = { args: { pullRequest: 'review' } };
 export const ClosingMerged: Story = { args: { pullRequest: 'merged' } };
 /** The host cannot be reached: the result it gave before is not repeated as if it were current. */
 export const ClosingUnreachable: Story = { args: { pullRequest: 'unreachable' } };

@@ -1,5 +1,10 @@
 import { Icon, Spinner, cn, type IconGlyph } from '@nevo/ui';
-import type { ChangeRequest, ChangeRequestCheck, CiSummary } from '@nevo/specflow-contracts/specs';
+import type {
+  ChangeRequest,
+  ChangeRequestCheck,
+  ChangeRequestHeadline,
+  CiSummary,
+} from '@nevo/specflow-contracts/specs';
 import {
   CircleDashed,
   CircleSlash,
@@ -9,6 +14,7 @@ import {
   GitPullRequestClosed,
   GitPullRequestDraft,
 } from 'lucide-react';
+import { CI_HEADLINES } from './changeRequestView';
 
 type State = CiSummary['result'] | ChangeRequestCheck['state'];
 
@@ -33,6 +39,22 @@ export function CiStateIcon({ state }: { readonly state: State }) {
   const { icon, className } = glyphs[state];
 
   return <Icon name={icon} size="sm" className={cn('shrink-0', className)} />;
+}
+
+/** What stands beside the headline of an open pull request. */
+export function HeadlineIcon({ headline }: { readonly headline: ChangeRequestHeadline }) {
+  const ci = CI_HEADLINES[headline];
+  if (ci) {
+    return <CiStateIcon state={ci} />;
+  }
+
+  return headline === 'ready' ? (
+    <CiStateIcon state="passed" />
+  ) : headline === 'queued' || headline === 'review' ? (
+    <CiStateIcon state="waiting" />
+  ) : (
+    <Icon name="triangle-alert" size="sm" className="shrink-0 text-status-attention" />
+  );
 }
 
 /** Whether a pull request is open, a draft, merged or closed. */

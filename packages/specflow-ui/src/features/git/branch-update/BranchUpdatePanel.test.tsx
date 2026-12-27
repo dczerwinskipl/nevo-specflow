@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClientProvider, focusManager } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   BranchUpdateErrorBody,
@@ -43,6 +44,10 @@ function renderPanel(
   control: { endTurn?: () => void; stage?: (path: string) => void } = {},
   changesAvailable = true,
   onOpenComparison?: OpenBranchCommitChanges,
+  request: Pick<
+    ComponentProps<typeof BranchUpdatePanel>,
+    'updateRequested' | 'onUpdateAnswered'
+  > = {},
 ) {
   stubLayoutApis();
   const calls: BranchUpdateCall[] = [];
@@ -78,6 +83,7 @@ function renderPanel(
             onViewChanges={changesAvailable ? () => undefined : undefined}
             onOpenDocuments={() => undefined}
             onOpenComparison={onOpenComparison}
+            {...request}
           />
         </LocalizationProvider>
       </TestServicesRouterContext>
@@ -101,6 +107,82 @@ describe('BranchUpdatePanel', () => {
     expect(calls[0]).toMatchObject({
       name: 'update',
       input: { base: 'git', previewFingerprint: '1'.repeat(64) },
+    });
+  });
+
+  it.each([
+    ['behind', true],
+    ['behind-blocked', false],
+    ['read-only', false],
+    ['conflicts', false],
+  ] as const)('answers a request to update a branch that is %s', async (scenario, opens) => {
+    const onUpdateAnswered = vi.fn();
+    renderPanel(
+      branchUpdateScenarios[scenario](),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { updateRequested: true, onUpdateAnswered },
+    );
+
+    await waitFor(() => expect(onUpdateAnswered).toHaveBeenCalledOnce());
+    expect(screen.queryByRole('dialog') !== null).toBe(opens);
+  });
+
+  describe('work of a merged pull request that main no longer has', () => {
+    const openDialog = async (scenario: Parameters<typeof renderPanelOf>[0]) => {
+      const calls = renderPanelOf(scenario);
+      fireEvent.click(await button('Update branch'));
+
+      return { calls, dialog: within(await screen.findByRole('dialog')) };
+    };
+
+    const renderPanelOf = (
+      scenario: 'behind-merged' | 'taken-back' | 'taken-back-only-remove' | 'taken-back-warning',
+    ) => renderPanel(branchUpdateScenarios[scenario]());
+
+    it('stays on the branch unless the owner removes it', async () => {
+      const { calls, dialog } = await openDialog('taken-back');
+      fireEvent.click(dialog.getByRole('button', { name: 'Update branch' }));
+
+      await waitFor(() => expect(calls).toHaveLength(1));
+      expect(calls[0]?.input).toMatchObject({ takenBack: 'keep' });
+      expect(calls[0]?.input).not.toHaveProperty('confirmConsequences');
+    });
+
+    it('is removed with the consequences that has', async () => {
+      const { calls, dialog } = await openDialog('taken-back-warning');
+      expect(dialog.queryByText(/Updates Project Home/)).toBeNull();
+      fireEvent.click(dialog.getByRole('radio', { name: 'Remove them from the branch too' }));
+      expect(dialog.getByText(/Updates Project Home/)).toBeTruthy();
+      fireEvent.click(dialog.getByRole('button', { name: 'Update branch' }));
+
+      await waitFor(() => expect(calls).toHaveLength(1));
+      expect(calls[0]?.input).toMatchObject({ takenBack: 'remove', confirmConsequences: true });
+    });
+
+    it('is only removed when it cannot be kept', async () => {
+      const { calls, dialog } = await openDialog('taken-back-only-remove');
+      expect(dialog.queryByRole('radio')).toBeNull();
+      fireEvent.click(dialog.getByRole('button', { name: 'Show' }));
+      expect(dialog.getByText(/To keep the changes, merge main in Git/)).toBeTruthy();
+      fireEvent.click(dialog.getByRole('button', { name: 'Update and remove' }));
+
+      await waitFor(() => expect(calls).toHaveLength(1));
+      expect(calls[0]?.input).toMatchObject({ takenBack: 'remove' });
+    });
+
+    it('is not asked about when main still has it', async () => {
+      const { calls, dialog } = await openDialog('behind-merged');
+      expect(dialog.queryByRole('radio')).toBeNull();
+      fireEvent.click(dialog.getByRole('button', { name: 'Update branch' }));
+
+      await waitFor(() => expect(calls).toHaveLength(1));
+      expect(calls[0]?.input).not.toHaveProperty('takenBack');
     });
   });
 

@@ -384,7 +384,7 @@ function SpecificationNowBlock({
   // where the work is and what to do next.
   const summary =
     terminalText || (pullRequest && position.kind !== 'waiting') ? (
-      <div className="grid gap-1 empty:hidden">
+      <div className="grid gap-2 empty:hidden">
         {terminalText ? (
           <Typography as="p" variant="body-sm" className="text-content-secondary">
             {terminalText}

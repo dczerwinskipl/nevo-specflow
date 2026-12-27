@@ -11,9 +11,9 @@ export interface CurrentPullRequest {
   readonly integration: string | undefined;
 }
 
-/** The result of CI is left out of an answer that is old: these places have no room to say when it was true. */
+/** What stands in the way is left out of an answer that is old: these places have no room to say when it was true. */
 export const withoutOldResult = (changeRequest: ChangeRequest, old: boolean): ChangeRequest => {
-  const { ci: _old, ...rest } = changeRequest;
+  const { ci: _ci, merge: _merge, headline: _headline, ...rest } = changeRequest;
 
   return old ? rest : changeRequest;
 };

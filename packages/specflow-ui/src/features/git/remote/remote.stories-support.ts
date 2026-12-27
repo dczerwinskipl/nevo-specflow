@@ -92,7 +92,20 @@ const offline = {
 export const remoteScenarios = {
   'in-sync': () => remoteOf('in-sync'),
   'to-push': () => remoteOf('to-push'),
+  /** One commit with code. */
+  'one-to-push': () =>
+    remoteOf('to-push', {
+      branch: remoteBranchOf('to-push', {
+        ahead: 1,
+        outgoing: { code: 1, records: 0, commits: OUTGOING.slice(0, 1) },
+      }),
+    }),
   'first-push': () => remoteOf('unpublished'),
+  /** The host deleted the branch after its pull request was merged, and nothing is new. */
+  'deleted-after-merge': () =>
+    remoteOf('unpublished', {
+      branch: remoteBranchOf('unpublished', { outgoing: { code: 0, records: 0, commits: [] } }),
+    }),
   'to-pull': () => remoteOf('to-pull'),
   diverged: () => remoteOf('diverged'),
   /** The fetch of the Pull and merge dialog fails. */

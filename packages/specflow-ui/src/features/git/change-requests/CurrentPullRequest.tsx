@@ -12,7 +12,7 @@ import { useCurrentPullRequest, type CurrentPullRequest } from './useCurrentPull
 /** `#82 · CI running`, the way to its checks. */
 function PullRequestLink({
   specId,
-  pullRequest: { changeRequest, integration },
+  pullRequest,
   before,
   className,
   chevronClassName,
@@ -27,6 +27,7 @@ function PullRequestLink({
   const say = useMessage();
   const now = useNow();
   const collection = useApplicationCollection();
+  const { changeRequest } = pullRequest;
 
   return (
     <Link
@@ -38,7 +39,7 @@ function PullRequestLink({
     >
       <span className="min-w-0 [overflow-wrap:anywhere]">
         {before}
-        {changeRequest.reference} · {say(stateText(changeRequest, integration, now, i18n.language))}
+        {changeRequest.reference} · {say(stateText(pullRequest, now, i18n.language))}
       </span>
       <Icon
         name="chevron-right"

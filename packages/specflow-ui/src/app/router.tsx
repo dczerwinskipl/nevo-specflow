@@ -138,6 +138,8 @@ declare module '@tanstack/react-router' {
     specflowTaskReturnIndex?: number;
     /** The dialog the Notes page opens with; the page drops it, so a reload or Back does not. */
     specflowNoteAction?: NoteAction;
+    /** The Repository page opens with Update branch; the page drops it, so a reload or Back does not. */
+    specflowUpdateBranch?: true;
     /** A Back reached this screen by navigating: its title takes the focus. */
     specflowFocusTitle?: boolean;
     /** The place of Settings a link was followed from, with the history index of that visit. */

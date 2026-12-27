@@ -1,4 +1,4 @@
-import type { ChangeRequestCheck, CiSummary } from '@nevo/specflow-contracts/specs';
+import type { ChangeRequestCheck, CiSummary, MergeState } from '@nevo/specflow-contracts/specs';
 import { describe, expect, it } from 'vitest';
 import {
   detailsActivity,
@@ -21,6 +21,18 @@ const request = (result: CiSummary['result'] | undefined, state: 'open' | 'merge
   base: 'main',
   openedAt: '2026-12-26T10:00:00.000Z',
   ...(result ? { ci: { result, required: true, passed: 0, total: 1 } } : {}),
+});
+const merging = (state: MergeState['state']) => ({
+  ...request('passed'),
+  merge: {
+    state,
+    blockers: [],
+    headCommit: 'a'.repeat(40),
+    base: 'main',
+    methods: [],
+    commits: 1,
+    via: 'merge' as const,
+  },
 });
 const check = (state: ChangeRequestCheck['state'], required = true): ChangeRequestCheck => ({
   id: `${state}/${required}`,
@@ -48,6 +60,12 @@ describe('what CI is doing', () => {
     expect(list(request('not-started'))).toBe('pending');
     expect(list(request('passed'), request('waiting'))).toBe('pending');
     expect(list(request('failed'))).toBe('settled');
+    for (const state of ['checking', 'queued', 'auto'] as const) {
+      expect(list(merging(state))).toBe('pending');
+      expect(details(merging(state), [check('passed')])).toBe('pending');
+    }
+
+    expect(list(merging('blocked'))).toBe('settled');
     expect(list(request('running', 'merged'))).toBe('settled');
     expect(list(request(undefined))).toBe('settled');
     expect(list()).toBe('settled');

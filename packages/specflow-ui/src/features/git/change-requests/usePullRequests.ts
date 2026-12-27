@@ -9,18 +9,20 @@ export interface PullRequests extends Available {
 }
 
 /**
- * Whether there is something to say about pull requests: there are some, somebody has to sign in, or
- * the host has never said whether there are any.
+ * Whether there is something to say about pull requests: there are some, a new one has to wait,
+ * somebody has to sign in, or the host has never said whether there are any.
  */
 export function hasPullRequestNews(answer: SpecChangeRequests | undefined): answer is Available {
   if (answer?.status !== 'available') {
     return false;
   }
 
-  const { changeRequests, failure, readAt } = answer;
+  const { changeRequests, failure, readAt, create } = answer;
 
   return (
     changeRequests.length > 0 ||
+    create === 'agent-working' ||
+    create === 'update-first' ||
     failure?.kind === 'no-credentials' ||
     failure?.kind === 'auth' ||
     (failure !== undefined && readAt === undefined)

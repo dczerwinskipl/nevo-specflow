@@ -199,6 +199,7 @@ export function useRepositoryRemote(
     branchUpdate: {
       diverged,
       refreshing,
+      fetchingOnOpen: remote.refreshing,
       fetchNotice,
       onReview: fetch,
       onDialogChange: setUpdateDialog,

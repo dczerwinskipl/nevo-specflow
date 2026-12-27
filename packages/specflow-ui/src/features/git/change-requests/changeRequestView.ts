@@ -1,4 +1,9 @@
-import type { ChangeRequest, CiSummary, HostingProvider } from '@nevo/specflow-contracts/specs';
+import type {
+  ChangeRequest,
+  ChangeRequestHeadline,
+  CiSummary,
+  HostingProvider,
+} from '@nevo/specflow-contracts/specs';
 import { message, type Message } from '../../../i18n/message';
 import { sameDay } from '../../../shared/operations/panel/historyDay';
 
@@ -7,6 +12,16 @@ export const nameOf = ({ reference, title }: ChangeRequest) => `${reference} ${t
 
 export const ciResult = (result: CiSummary['result']): Message =>
   message(`git.changeRequests.result.${result}`);
+
+/** The headlines that are the result of CI. */
+export const CI_HEADLINES: Partial<Record<ChangeRequestHeadline, CiSummary['result']>> = {
+  'ci-failed': 'failed',
+  'ci-running': 'running',
+  'ci-not-started': 'not-started',
+  'ci-waiting': 'waiting',
+  'ci-passed': 'passed',
+  'no-checks': 'none',
+};
 
 /** How long something took: `2 s`, `5 min`, `1 hr 31 min`. */
 export function duration(seconds: number, locale: string): string {
@@ -69,25 +84,51 @@ export function endedText(
 export const openText = ({ draft }: ChangeRequest): Message =>
   message(draft ? 'git.changeRequests.draft' : 'git.changeRequests.open');
 
-/** The state in one phrase: the result of CI of an open one, else how it stands or how it ended. */
+/** What the Runtime found most worth saying of an open one; the screen chooses only the words. */
+function headlineText(
+  headline: ChangeRequestHeadline,
+  { base }: ChangeRequest,
+  { name: provider }: HostingProvider,
+): Message {
+  switch (headline) {
+    case 'ci-failed':
+    case 'ci-running':
+    case 'ci-not-started':
+    case 'ci-waiting':
+    case 'ci-passed':
+    case 'no-checks':
+      return ciResult(CI_HEADLINES[headline] ?? 'none');
+    default:
+      return message(`git.changeRequests.headline.${headline}`, { base, provider });
+  }
+}
+
+/** The state in one phrase: the headline of an open one, else how it stands or how it ended. */
 export function stateText(
-  changeRequest: ChangeRequest,
-  integration: string | undefined,
+  {
+    changeRequest,
+    provider,
+    integration,
+  }: {
+    readonly changeRequest: ChangeRequest;
+    readonly provider: HostingProvider;
+    readonly integration?: string | undefined;
+  },
   now: number,
   locale: string,
 ): Message {
-  const { state, draft, ci } = changeRequest;
+  const { state, draft, headline } = changeRequest;
   if (state !== 'open') {
     return endedText(changeRequest, integration, now, locale);
   }
 
-  if (!ci) {
+  if (!headline) {
     return openText(changeRequest);
   }
 
-  const result = ciResult(ci.result);
+  const text = headlineText(headline, changeRequest, provider);
 
-  return draft ? message('git.changeRequests.draftWithResult', { result }) : result;
+  return draft ? message('git.changeRequests.draftWithResult', { result: text }) : text;
 }
 
 /** What the icon of a pull request says; `undefined` for an open one, the usual state. */

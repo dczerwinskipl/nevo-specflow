@@ -1,4 +1,4 @@
-import { createRoute } from '@tanstack/react-router';
+import { createRoute, useRouterState } from '@tanstack/react-router';
 import { AppWorkspaceProvider, useSecondaryNavigation } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { SpecificationAggregatePage, useCommitHistoryPanelChoice } from '../specs';
@@ -158,6 +158,9 @@ function RepositoryScreen({
     onOpenComparison,
   });
   const pullRequests = usePullRequests(specId);
+  const updateRequested = useRouterState({
+    select: (state) => state.location.state.specflowUpdateBranch === true,
+  });
   const integrationBranch = integrationBranchOf(status) ?? remote?.integrationBranch;
   const workingTree = useMergeWorkingTree(specId) ?? checkoutWorkingTree(git);
 
@@ -200,6 +203,10 @@ function RepositoryScreen({
           onOpenDocuments={onOpenDocuments}
           onOpenComparison={onOpenComparison}
           remote={remote?.branchUpdate}
+          updateRequested={updateRequested}
+          onUpdateAnswered={() =>
+            void navigate({ to: '.', search: true, replace: true, state: {} })
+          }
         />
       )}
       {...(workingTree ? { workingTree } : {})}
@@ -228,6 +235,13 @@ function CiScreen({ specId }: { readonly specId: string }) {
   const navigate = ciRoute.useNavigate();
   const { content, refresh, refreshing } = useCiPage(specId, number);
   const unpushedCode = useRemoteState(specId)?.branch?.outgoing.code ?? 0;
+  const openRepository = (state: { specflowUpdateBranch?: true } = {}) =>
+    void navigate({
+      to: '/specs/$specId/repository',
+      params: { specId },
+      search: { collection },
+      state,
+    });
 
   return (
     <CiView
@@ -236,13 +250,8 @@ function CiScreen({ specId }: { readonly specId: string }) {
       onSelect={(next) => void navigate({ search: { collection, number: next }, replace: true })}
       onRefresh={refresh}
       refreshing={refreshing}
-      onOpenRepository={() =>
-        void navigate({
-          to: '/specs/$specId/repository',
-          params: { specId },
-          search: { collection },
-        })
-      }
+      onOpenRepository={() => openRepository()}
+      onUpdateBranch={() => openRepository({ specflowUpdateBranch: true })}
     />
   );
 }

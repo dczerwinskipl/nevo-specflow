@@ -13,13 +13,20 @@ export const OVERVIEW_FOLLOW_MS = 60_000;
 /** How long a check that has not come yet is waited for; it may never come. */
 export const WAIT_FOR_CHECKS_MS = 2 * 60_000;
 
-/** `running`: a check runs or is queued; `pending`: nothing does, and one may still come. */
+/** `running`: a check runs or is queued; `pending`: nothing does, and one or the merge may still come. */
 export type CiActivity = 'running' | 'pending' | 'settled';
 
-const activityOfResult = ({ state, ci }: ChangeRequest): CiActivity =>
-  ci?.result === 'running'
+/** What the host does by itself next: work out whether it can be merged, or merge it. */
+const awaitsHost = ({ merge }: ChangeRequest): boolean =>
+  merge?.state === 'checking' || merge?.state === 'queued' || merge?.state === 'auto';
+
+const activityOfResult = (changeRequest: ChangeRequest): CiActivity =>
+  changeRequest.ci?.result === 'running'
     ? 'running'
-    : state === 'open' && (ci?.result === 'not-started' || ci?.result === 'waiting')
+    : changeRequest.state === 'open' &&
+        (changeRequest.ci?.result === 'not-started' ||
+          changeRequest.ci?.result === 'waiting' ||
+          awaitsHost(changeRequest))
       ? 'pending'
       : 'settled';
 
@@ -59,6 +66,7 @@ export function detailsActivity(answer: ChangeRequestDetails): CiActivity {
 
   return changeRequest.state === 'open' &&
     (changeRequest.ci?.result === 'not-started' ||
+      awaitsHost(changeRequest) ||
       checks.some(({ state, required }) => required && state === 'expected'))
     ? 'pending'
     : 'settled';

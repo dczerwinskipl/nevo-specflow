@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { focusManager, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
@@ -17,6 +17,7 @@ import { CiView } from './CiView';
 import { useCiPage } from './useCiPage';
 
 const onOpenRepository = vi.fn();
+const onUpdateBranch = vi.fn();
 
 beforeEach(() => {
   stubLayoutApis();
@@ -28,6 +29,7 @@ afterEach(() => {
   vi.useRealTimers();
   focusManager.setFocused(undefined);
   onOpenRepository.mockClear();
+  onUpdateBranch.mockClear();
 });
 
 /** The page without the application around it: the address is the state here. */
@@ -43,6 +45,7 @@ function Page({ unpushedCode }: { readonly unpushedCode: number }) {
       onRefresh={refresh}
       refreshing={refreshing}
       onOpenRepository={onOpenRepository}
+      onUpdateBranch={onUpdateBranch}
     />
   );
 }
@@ -76,6 +79,8 @@ const rows = () =>
   [...document.querySelectorAll('[data-check-list] > li[data-check-state]')].map(
     (row) => row.textContent,
   );
+
+const mergeLine = () => document.querySelector('[data-merge-state] [role="status"]');
 
 describe('CI/CD page', () => {
   it('opens the error of a failed check and links its log', async () => {
@@ -128,9 +133,15 @@ describe('CI/CD page', () => {
   });
 
   it('says how many commits with code CI has not seen', async () => {
-    await open({ scenario: 'passed', unpushed: 3 }, '3 commits with code are waiting for a push.');
+    await open({ scenario: 'review', unpushed: 3 }, '3 commits with code are waiting for a push.');
     fireEvent.click(screen.getByRole('button', { name: 'Repository' }));
     expect(onOpenRepository).toHaveBeenCalledOnce();
+  });
+
+  it('says it under a merge that is ready, not as a second line', async () => {
+    await open({ scenario: 'passed', unpushed: 3 }, 'Ready to merge');
+    expect(mergeLine()?.textContent).toMatch(/^Ready to merge3 commits with code/);
+    expect(screen.getAllByText(/waiting for a push/)).toHaveLength(1);
   });
 
   it('does not count commits for one that is merged', async () => {
@@ -195,6 +206,68 @@ describe('CI/CD page', () => {
     expect(await screen.findByText('cancelled, optional')).toBeTruthy();
     expect(document.querySelector('[data-check-list] .text-status-danger')).toBeNull();
   });
+
+  it.each<[ChangeRequestScenario, string]>([
+    ['passed', 'Ready to merge'],
+    ['without-ci', 'Ready to merge'],
+    ['none-required', 'GitHub allows the mergeThe checks have not finished.'],
+    ['same-names', 'GitHub allows the mergeSome checks failed.'],
+    ['draft', 'Draft'],
+    ['review', 'Waiting for review1 of 2 approvals'],
+    ['review-of-owners', 'Waiting for review'],
+    ['changes-requested', 'Changes requested'],
+    ['conversations', '2 unresolved conversations'],
+    ['conflict', 'Conflict with main'],
+    ['behind', 'The branch is behind mainGitHub requires an up-to-date branch.'],
+    ['blocked', 'GitHub blocks the merge'],
+    ['checking', 'GitHub is checking whether it can be merged…'],
+    ['queued', 'In the merge queuePosition 2'],
+    ['auto', 'Auto-merge is onGitHub merges once CI passes.'],
+    ['auto-review', 'Auto-merge is on'],
+    ['not-permitted', 'The account demo-dev cannot merge'],
+    ['stacked', 'Part of a stackMerge it on GitHub.'],
+  ])('says about the merge of %s: %s', async (scenario, line) => {
+    await open({ scenario }, /^#82/);
+
+    await waitFor(() => expect(mergeLine()?.textContent).toBe(line));
+    // The actions that do not exist yet are not promised.
+    expect(screen.queryByRole('button', { name: /^merge|ready/i })).toBeNull();
+  });
+
+  it('has a line for each of several reasons, with its own action', async () => {
+    await open({ scenario: 'several' }, 'Cannot be merged yet');
+
+    expect(
+      within(screen.getByRole('list', { name: 'Cannot be merged yet' }))
+        .getAllByRole('listitem')
+        .map((reason) => reason.textContent),
+    ).toEqual([
+      'Conflict with mainUpdate branch',
+      'Waiting for review, 1 of 2 approvals',
+      expect.stringMatching(/^2 unresolved conversationsView conversations/),
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Update branch' }));
+    expect(onUpdateBranch).toHaveBeenCalledOnce();
+  });
+
+  it('offers one update for a conflict and a branch that is behind', async () => {
+    await open({ scenario: 'all-reasons' }, 'Cannot be merged yet');
+    expect(screen.getAllByRole('button', { name: 'Update branch' })).toHaveLength(1);
+  });
+
+  it('does not offer an update that merges another branch than its base', async () => {
+    await open({ scenario: 'conflict-other-base' }, 'Conflict with release/1.4');
+    expect(screen.queryByRole('button', { name: 'Update branch' })).toBeNull();
+  });
+
+  it.each<ChangeRequestScenario>(['running', 'failed', 'waiting', 'signed-out-later', 'merged'])(
+    'says nothing about the merge of %s',
+    async (scenario) => {
+      await open({ scenario }, /^#8/);
+      await screen.findByRole('heading', { level: 2 });
+      expect(document.querySelector('[data-merge-state]')).toBeNull();
+    },
+  );
 
   it('gives the sign-in command only when asked for it', async () => {
     await open({ scenario: 'signed-out' }, 'Sign in to the GitHub CLI to see them.');

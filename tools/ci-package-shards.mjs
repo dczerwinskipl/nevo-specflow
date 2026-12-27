@@ -12,6 +12,10 @@ import { fileURLToPath } from 'node:url';
  * Usage: node tools/ci-package-shards.mjs --audit
  */
 export const packageShards = {
+  // 11-20 minutes in one job against a 20-minute limit; two parts measured about 1890 s / 1290 s
+  // of file time on a slow runner (run 52039753983). Pull requests run a few unit test files in
+  // one job (ci.yml).
+  '@nevo/specflow-engine': { directory: 'packages/specflow-engine', parts: 2 },
   // 14-19 minutes in one job against a 20-minute limit; two parts measured about 1190 s / 1110 s
   // of file time (run 48158892442).
   '@nevo/specflow-runtime': { directory: 'packages/specflow-runtime', parts: 2 },

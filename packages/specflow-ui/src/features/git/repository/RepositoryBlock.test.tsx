@@ -108,6 +108,27 @@ describe('RepositoryBlock', () => {
     expect(commit.className.split(' ').includes('bg-action-primary')).toBe(filled);
   });
 
+  it.each([undefined, 'Commit waits.'])(
+    'offers no commit while a merge is unfinished, and says so (held: %s)',
+    async (held) => {
+      const merge = {
+        ...state([{ path: 'src/a.ts', status: 'M', kind: 'outside' }]),
+        merging: 'git',
+      } as CheckoutGitState;
+      renderBlock(merge, undefined, held);
+
+      expect(await screen.findByText('Merge in progress')).toBeTruthy();
+      expect(screen.queryByText(/^Commit/)).toBeNull();
+    },
+  );
+
+  it('says a merge is unfinished even when it changes no file', async () => {
+    renderBlock({ ...state([]), merging: 'git' } as CheckoutGitState);
+
+    expect(await screen.findByText('Merge in progress')).toBeTruthy();
+    expect(screen.queryByText('All changes committed')).toBeNull();
+  });
+
   it('links to the Repository screen from its header where one is given', async () => {
     const open = vi.fn();
     renderBlock(state([]), open);

@@ -151,6 +151,9 @@ export function SpecificationWorkGroups({
       ? git.state.files.length
       : undefined;
 
+  // Git refuses a commit while a merge is unfinished; the Repository screen says how it ends.
+  const merging = git.state?.merging !== undefined;
+
   // Why Next's agent starts wait, said once above its rows (owner, 2026-12-11).
   const heldReason = unknown
     ? t('workflowExecution.nowGrammar.waitsForOutcome', { subject: unknown.taskTitle })
@@ -346,7 +349,7 @@ export function SpecificationWorkGroups({
           },
         ]
       : []),
-    ...(blockerFiles !== undefined
+    ...(blockerFiles !== undefined && !merging
       ? [{ key: 'blocker', group: 'blocker' as const, available: !stale }]
       : []),
     ...inProgress.map(({ key, commands }) => ({
@@ -532,16 +535,20 @@ export function SpecificationWorkGroups({
             <span>
               {t('workflowExecution.nowGrammar.checkoutBlocker')}
               {' · '}
-              {t('workflowExecution.nowGrammar.checkoutFiles', { count: blockerFiles })}
+              {merging
+                ? t('git.panel.mergeInProgress')
+                : t('workflowExecution.nowGrammar.checkoutFiles', { count: blockerFiles })}
             </span>
-            <Button
-              size="sm"
-              variant={primary === 'blocker' ? 'primary' : 'secondary'}
-              disabled={stale}
-              onClick={() => setCommitting(true)}
-            >
-              {t('workflowExecution.nowGrammar.commitChanges')}
-            </Button>
+            {merging ? null : (
+              <Button
+                size="sm"
+                variant={primary === 'blocker' ? 'primary' : 'secondary'}
+                disabled={stale}
+                onClick={() => setCommitting(true)}
+              >
+                {t('workflowExecution.nowGrammar.commitChanges')}
+              </Button>
+            )}
           </span>
         </InlineNote>
       ) : null}

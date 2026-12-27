@@ -50,12 +50,17 @@ those of the Git remote in [ADR 0044](../../../architecture/decisions/0044-git-r
 this page describes what the screen shows and offers.
 
 The page is reached from the Specification's navigation (**Repository**) and from the Overview's
-Repository block (**Open repository**) whenever the Specification has a Git checkout: the
+Repository block (**Open repository**; the Task page's block has it only while a merge is unfinished) whenever the Specification has a Git checkout: the
 workspace read's `checkout` (Git on), or a repository projection where a Runtime has one. Without a
 checkout (Git off) neither is offered. The page reads its own Git facts (the branch update status,
 the checkout's Git state and the history), so a Runtime without a repository projection does not
 hide it; a failed workspace read still shows its error with Retry. Where the Changes page is not
 available (no repository projection), the page offers no View changes or Open changes link.
+
+The checkout's Git state says whose merge is in progress (`git.merging`): `specflow`, an update that is
+open here, or `git`, one started outside SpecFlow. Working tree says "Finish or abort it in Git" only for
+`git`. For SpecFlow's own update it says only "Merge in progress", also while the branch update status is
+not read yet or is older than the update.
 
 ## Layout
 
@@ -66,7 +71,7 @@ One flat panel of sections with headings and separators, not cards:
 | Repository & checkout | The repository, the checkout (dedicated worktree or the main folder), the current branch, the integration branch and the Git remote. |
 | Branch status         | Ahead and behind with Update branch right after them, the comparison line, the comparisons and the branch update.                    |
 | Remote                | Only with a Git remote: what to push or to pull, with Push or Pull. "In sync with origin" alone when nothing waits.                  |
-| Working tree          | Clean, uncommitted changes (with View changes) or a merge in progress.                                                               |
+| Working tree          | Clean, uncommitted changes (with View changes) or a merge in progress; one started in Git says "Finish or abort it in Git".          |
 | Pull requests         | Linked pull requests, with neutral icons; no remote state is read (#419). Only where a source knows pull requests.                   |
 
 From 1 040 px of content width the page takes two columns, as the Overview does (the same
@@ -231,7 +236,8 @@ Full paths wrap and are readable on touch devices, not only in a tooltip.
 The owner chooses how to resolve:
 
 - **Resolve locally**: edit the files in an IDE or terminal (Git's own mid-merge state is kept, so
-  merge tools work), then Continue.
+  merge tools work), then Continue. Once a file is resolved the checks and Continue are shown, also
+  after a reload.
 - **Resolve with agent**: choose **New session** or **Existing session**. A new one takes the agent
   configuration of Run with agent, under the heading **Agent**. An existing one is named only after that choice: its
   agent and title, and with two to choose from a list where one that cannot be continued now says why. If the
@@ -252,7 +258,7 @@ actions wait.
 The Engine's checks are shown apart from the owner's judgement:
 
 - **Checks**: no conflict markers; files with no markers to show them resolved (binary,
-  delete/modify, rename), each with **Keep this version** or **Keep deletion**, or the owner stages
+  delete/modify, rename, or text Git does not merge, such as a lock file marked `-merge`), each with **Keep this version** or **Keep deletion**, or the owner stages
   the version to keep; resolved files are staged on Continue (shown as done on Continue, never as
   passed before it runs).
 - **Changes outside the conflicts**: each changed file can be included in the merge commit; staged

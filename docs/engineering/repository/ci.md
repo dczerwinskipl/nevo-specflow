@@ -39,8 +39,9 @@ Turbo test graph into independent package jobs; `verify tests` is their stable a
 A package listed in `tools/ci-package-shards.mjs` runs as several jobs, one per part
 (`vitest run --shard=<part>/<parts>`): the Runtime suite runs as `test (@nevo/specflow-runtime 1/2)`
 and `test (@nevo/specflow-runtime 2/2)`, since in one job it took 14-19 minutes against the
-20-minute limit, and the Storybook corpus as three (`test (tool/storybook 1/3)`), since in one job
-it took 13-19 minutes. Vitest assigns every test file to exactly one part, and
+20-minute limit, the Engine suite as two for the same reason (11-20 minutes), and the Storybook
+corpus as three (`test (tool/storybook 1/3)`), since in one job it took 13-19 minutes. A pull
+request runs only the Engine unit tests, in one job (`test (@nevo/specflow-engine)`). Vitest assigns every test file to exactly one part, and
 `node tools/ci-package-shards.mjs --audit` (run by `plan tests`) fails when the parts do not
 partition the package's test files. All parts are matrix entries of the same job, so
 `verify tests` fails when any part fails. Run one part locally with

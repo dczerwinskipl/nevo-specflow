@@ -628,6 +628,7 @@ function OpenCloseDialog({
               hold={uncommitted}
               specId={specId}
               onRetried={checkAgain}
+              {...openRepository}
               {...(outcome.ownersReasonKey ? { ownerLead: t(outcome.ownersReasonKey) } : {})}
               {...(onOpenSpecification
                 ? { onOpenSpecification: (id: string) => go(() => onOpenSpecification(id))() }

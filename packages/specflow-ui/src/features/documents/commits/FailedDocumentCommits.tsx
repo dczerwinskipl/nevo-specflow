@@ -33,6 +33,7 @@ import { apiErrorCode } from '../../../shared/http/apiErrorCode';
 import { reasonFragment } from '../catalogue/documentTypePolicy';
 import { TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
+import { CommitUnlessMerging } from '../../git';
 import { specificationActionsKey } from '../../tasks/read-model';
 import type { DocumentCommitsApi } from '../api';
 import { documentTreeKeys } from '../read-model/queries';
@@ -232,21 +233,26 @@ function FailedCommitAlert({
   const error =
     act.isError && !confirming ? <ActionError error={act.error} commit={commit} /> : null;
 
+  const lead = primary ? (
+    <Button
+      size="sm"
+      variant="secondary"
+      leadingIcon={ICONS[primary.id]}
+      disabled={act.isPending}
+      aria-busy={act.isPending ? true : undefined}
+      onClick={() => run(primary)}
+    >
+      {label(primary.id)}
+    </Button>
+  ) : null;
   const actions =
     commitsApi && (primary || menu.length > 0) ? (
       <>
-        {primary ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            leadingIcon={ICONS[primary.id]}
-            disabled={act.isPending}
-            aria-busy={act.isPending ? true : undefined}
-            onClick={() => run(primary)}
-          >
-            {label(primary.id)}
-          </Button>
-        ) : null}
+        {primary?.id === 'retry' ? (
+          <CommitUnlessMerging specId={specId}>{lead}</CommitUnlessMerging>
+        ) : (
+          lead
+        )}
         {menu.length > 0 ? (
           <Menu modal={false}>
             <MenuTrigger asChild>

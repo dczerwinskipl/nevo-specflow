@@ -6,7 +6,7 @@
 // a copy of one template (`../support/agent-attempt-project.ts`). An entry that forgot older operations
 // keeps the state readable and makes every saved file one group (#259).
 import { randomUUID } from 'node:crypto';
-import { symlink, writeFile } from 'node:fs/promises';
+import { rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { expect, it } from 'vitest';
@@ -121,6 +121,14 @@ it('reads the Git state: clean, each kind of file with what waits, and off', asy
   expect(outside.files.find((file) => file.path === 'src/new.ts')?.status).toBe('A');
   expect(outside.waits).toEqual({ runWithAgent: true, close: true, confirm: false });
   expect(outside.revision).not.toBe(saved.revision);
+  expect(outside.merging).toBeUndefined();
+
+  // An unfinished merge is named: it has its own way to finish, and nothing is committed meanwhile.
+  // No branch update is open here, so SpecFlow did not start it.
+  const mergeHead = join(root, '.git', 'MERGE_HEAD');
+  await writeFile(mergeHead, `${git(root, 'rev-parse', 'HEAD')}\n`);
+  expect(await stateOf(spec)).toMatchObject({ merging: 'git', files: outside.files });
+  await rm(mergeHead);
 
   // Git off: there is no Git state to show.
   await writeFile(join(root, '.nevo', 'config.yaml'), 'runtime: {}\ngit:\n  enabled: false\n');

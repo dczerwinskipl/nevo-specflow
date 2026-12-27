@@ -3,6 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { POLL_MS } from './usePolling';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
 import type { SessionChange } from '@nevo/specflow-contracts/sessions';
 import type {
   AgentOption,
@@ -23,7 +24,7 @@ import type { ManagedSessionsApi } from '../../../sessions';
 import type { WorkflowExecutionApi } from '../api';
 import { SPEC, TASK, taskWorkflowProjection } from '../projections.stories-support';
 import { INTERRUPTED_FAILED_GIT, refusal } from '../ProjectWorkflowExecution.stories-support';
-import type { CheckoutGitApi } from '../../../git/read-model';
+import { checkoutGitKey, type CheckoutGitApi } from '../../../git/read-model';
 import { ApiError } from '../../../../api';
 import { SESSION_WAIT_REFRESH_MS } from './useSessionWait';
 import {
@@ -2065,13 +2066,13 @@ describe('Switch agent…', () => {
 });
 
 describe('Commit as owner…', () => {
-  it('commits the interrupted attempt’s files through the owner’s commit after its own commit failed', async () => {
+  /** An interrupted attempt whose commit failed. */
+  const renderInterrupted = (git: Partial<CheckoutGitApi>) => {
     stubLayoutApis();
     const defaults = createSpecFlowAppServices();
-    const commit = vi.fn<CheckoutGitApi['commit']>(never);
     const services = createSpecFlowAppServices({
       taskAuthoringApi: fakeTaskAuthoringApi(),
-      checkoutGitApi: { ...INTERRUPTED_FAILED_GIT, commit },
+      checkoutGitApi: { ...INTERRUPTED_FAILED_GIT, ...git },
       workflowExecutionApi: { ...defaults.workflowExecutionApi, history: never },
     });
     const base = taskWorkflowProjection('ready-agent', { agent: agentOptions.fresh });
@@ -2096,9 +2097,10 @@ describe('Commit as owner…', () => {
         commit: { state: 'failed', code: 'COMMIT_BLOCKED' },
       },
     };
+    const client = createSpecFlowQueryClient();
     const { history } = pushedLocations();
     render(
-      <QueryClientProvider client={createSpecFlowQueryClient()}>
+      <QueryClientProvider client={client}>
         <TestServicesRouterContext services={services} history={history}>
           <LocalizationProvider instance={createSpecFlowI18n('en')}>
             <WorkflowNow
@@ -2113,9 +2115,45 @@ describe('Commit as owner…', () => {
       </QueryClientProvider>,
     );
 
+    return client;
+  };
+
+  /** Finds the ⋯ beside its Retry commit. */
+  const openMore = async (git: Partial<CheckoutGitApi>) => {
+    renderInterrupted(git);
     const retry = await screen.findByRole('button', { name: 'Retry commit' });
-    const more = retry.parentElement!.querySelector<HTMLElement>('button[aria-haspopup="menu"]')!;
-    fireEvent.pointerDown(more, { button: 0, pointerType: 'mouse' });
+
+    return () => retry.parentElement!.querySelector<HTMLElement>('button[aria-haspopup="menu"]');
+  };
+
+  it('gives way with Retry commit to the unfinished merge that refuses both, until it ends', async () => {
+    let merging = true;
+    const client = renderInterrupted({
+      state: async (...args) => {
+        const { merging: _none, ...state } = (await INTERRUPTED_FAILED_GIT.state(
+          ...args,
+        )) as Extract<CheckoutGitState, { git: 'on' }>;
+
+        return merging ? { ...state, merging: 'git' } : state;
+      },
+    });
+
+    expect(await screen.findByText(/Merge in progress/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open repository' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Retry commit' })).toBeNull();
+    expect(screen.queryByText(/Commit as owner/)).toBeNull();
+
+    // The merge ended; the next read of the checkout says so.
+    merging = false;
+    await act(() => client.invalidateQueries({ queryKey: checkoutGitKey(SPEC) }));
+    expect(await screen.findByRole('button', { name: 'Retry commit' })).toBeTruthy();
+    expect(screen.queryByText(/Merge in progress/)).toBeNull();
+  });
+
+  it('commits the interrupted attempt’s files through the owner’s commit after its own commit failed', async () => {
+    const commit = vi.fn<CheckoutGitApi['commit']>(never);
+    const more = await openMore({ commit });
+    fireEvent.pointerDown(more()!, { button: 0, pointerType: 'mouse' });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Commit as owner…' }));
 
     const submit = await screen.findByRole<HTMLButtonElement>('button', {

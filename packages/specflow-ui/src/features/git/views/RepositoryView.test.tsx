@@ -65,6 +65,20 @@ describe('RepositoryView working tree', () => {
     expect(screen.queryByText('View changes')).toBeNull();
   });
 
+  it('sends the owner to Git only for a merge started there', () => {
+    renderView({ workingTree: { state: 'merge', count: 2, startedInGit: true } });
+    expect(screen.getByText('Merge in progress')).toBeTruthy();
+    expect(screen.getByText('2 uncommitted files · Finish or abort it in Git')).toBeTruthy();
+    cleanup();
+
+    renderView({ workingTree: { state: 'merge', count: 0, startedInGit: true } });
+    expect(screen.getByText('Finish or abort it in Git')).toBeTruthy();
+    cleanup();
+
+    renderView({ workingTree: { state: 'merge', count: 2 } });
+    expect(screen.queryByText(/abort it in Git/)).toBeNull();
+  });
+
   it('says SpecFlow cannot tell the files apart instead of a truncated count', () => {
     renderView({ workingTree: { state: 'dirty', count: 0, incomplete: true } });
 

@@ -10,8 +10,8 @@ export type ConflictKind = BranchUpdateOperation['conflicts'][number]['kind'];
 
 /**
  * A conflicted file as the screen shows it, in the Engine's own readiness terms (`resolution`):
- * `open` (markers left), `resolved`, `choice-required` (a binary, delete/modify or rename conflict
- * as Git left it: no marker can show it resolved) and `accepted` (kept as Git left it).
+ * `open` (markers left), `resolved`, `choice-required` (a conflict without markers as Git left it:
+ * nothing shows it resolved) and `accepted` (kept as Git left it).
  */
 export interface ConflictFile {
   readonly path: string;

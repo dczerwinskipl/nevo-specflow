@@ -7,6 +7,7 @@ import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 import { POLL_MS } from './usePolling';
 import type { SecureDisposition } from './switchAgent';
 import { productIcons } from '../../../../shared/product-icons';
+import { CommitUnlessMerging } from '../../../git';
 
 const CODE = <span className="font-mono whitespace-nowrap text-content-primary" />;
 const STRONG = <span className="font-medium text-content-primary" />;
@@ -32,18 +33,19 @@ function useStalled(afterMs: number): boolean {
 }
 
 function RetryButton({
+  specId,
   retrying,
   onRetry,
   secure,
 }: {
+  readonly specId: string;
   readonly retrying: boolean;
   readonly onRetry: () => void;
   /** The set-aside's or discard's snapshot waits (ADR 0037): the retry secures again, never "commits". */
   readonly secure?: SecureDisposition | undefined;
 }) {
   const { t } = useTranslation();
-
-  return (
+  const button = (
     <Button
       size="sm"
       variant="secondary"
@@ -61,6 +63,13 @@ function RetryButton({
             ? t('workflowExecution.attemptCommit.retryDiscard')
             : t('workflowExecution.attemptCommit.retry')}
     </Button>
+  );
+
+  // A snapshot is no commit on the branch: a merge does not refuse it.
+  return secure === undefined ? (
+    <CommitUnlessMerging specId={specId}>{button}</CommitUnlessMerging>
+  ) : (
+    button
   );
 }
 
@@ -175,11 +184,13 @@ function Committed({
 }
 
 function Pending({
+  specId,
   commit,
   retrying,
   error,
   onRetry,
 }: {
+  readonly specId: string;
   readonly commit: Extract<AttemptCommitView, { state: 'pending' }>;
   readonly retrying: boolean;
   readonly error: unknown;
@@ -218,7 +229,12 @@ function Pending({
                   ? t('workflowExecution.attemptCommit.stalledWorkflow')
                   : t('workflowExecution.attemptCommit.stalled')}
             <div className="mt-2">
-              <RetryButton retrying={retrying} onRetry={onRetry} secure={commit.secure} />
+              <RetryButton
+                specId={specId}
+                retrying={retrying}
+                onRetry={onRetry}
+                secure={commit.secure}
+              />
             </div>
           </>
         ) : null}
@@ -229,11 +245,13 @@ function Pending({
 }
 
 function Failed({
+  specId,
   commit,
   retrying,
   error,
   onRetry,
 }: {
+  readonly specId: string;
   readonly commit: Extract<AttemptCommitView, { state: 'failed' }>;
   readonly retrying: boolean;
   readonly error: unknown;
@@ -329,7 +347,12 @@ function Failed({
               </Collapsible.Content>
             </Collapsible>
             <div>
-              <RetryButton retrying={retrying} onRetry={onRetry} secure={commit.secure} />
+              <RetryButton
+                specId={specId}
+                retrying={retrying}
+                onRetry={onRetry}
+                secure={commit.secure}
+              />
             </div>
           </div>
         </div>
@@ -415,7 +438,12 @@ function Failed({
             </Collapsible.Content>
           </Collapsible>
           <div>
-            <RetryButton retrying={retrying} onRetry={onRetry} secure={commit.secure} />
+            <RetryButton
+              specId={specId}
+              retrying={retrying}
+              onRetry={onRetry}
+              secure={commit.secure}
+            />
           </div>
         </div>
       </div>
@@ -429,11 +457,14 @@ function Failed({
  * once it stays pending past {@link COMMIT_STALLED_MS}), or why it was not and the way on.
  */
 export function AttemptCommitNote({
+  specId,
   commit,
   retrying,
   error,
   onRetry,
 }: {
+  /** The Specification whose checkout holds the attempt's work. */
+  readonly specId: string;
   readonly commit: AttemptCommitView;
   readonly retrying: boolean;
   readonly error: unknown;
@@ -442,8 +473,8 @@ export function AttemptCommitNote({
   return commit.state === 'committed' ? (
     <Committed commit={commit} />
   ) : commit.state === 'pending' ? (
-    <Pending commit={commit} retrying={retrying} error={error} onRetry={onRetry} />
+    <Pending specId={specId} commit={commit} retrying={retrying} error={error} onRetry={onRetry} />
   ) : (
-    <Failed commit={commit} retrying={retrying} error={error} onRetry={onRetry} />
+    <Failed specId={specId} commit={commit} retrying={retrying} error={error} onRetry={onRetry} />
   );
 }

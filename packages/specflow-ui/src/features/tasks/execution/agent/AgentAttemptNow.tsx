@@ -10,6 +10,7 @@ import type {
 } from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../../app/useAppServices';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
+import { CommitUnlessMerging } from '../../../git';
 import { useCheckoutGitState } from '../../../git/read-model';
 import type { WorkflowSubjectRef } from '../api';
 import { actorLabel, agentOfActor, formatWhen, humanizeId, transitionLabel } from '../presentation';
@@ -356,6 +357,7 @@ function useAgentAttemptNowParts({
   const holdCommands = useAgentAttemptCommands(holdTarget, headingId);
   const heldNote = held ? (
     <AttemptCommitNote
+      specId={holdTarget.specId}
       commit={held.view}
       retrying={holdCommands.retryCommit.isPending}
       error={holdCommands.retryCommit.error}
@@ -536,6 +538,7 @@ function useAgentAttemptNowParts({
           {heldElsewhere ? heldNote : null}
           {confirmationCommit && !committedLine ? (
             <AttemptCommitNote
+              specId={subject.specId}
               commit={confirmationCommit}
               retrying={commands.retryCommit.isPending}
               error={commands.retryCommit.error}
@@ -652,6 +655,47 @@ function useAgentAttemptNowParts({
       t('switchAgent.ready.none')
     );
 
+    // Retry commit leads; the owner's own commit (ADR 0029's recovery) is in the ⋯.
+    const retry = (
+      <div className="flex flex-wrap items-center gap-2" data-now-interrupted-actions="">
+        <RowCommands
+          commands={[
+            {
+              id: 'retry-commit',
+              label: secureWaits
+                ? setAside
+                  ? t('switchAgent.ready.retrySetAside')
+                  : t('switchAgent.ready.retryDiscard')
+                : t('switchAgent.ready.retryCommit'),
+              icon: productIcons.commit,
+              onPress: () =>
+                commands.retryCommit.mutate({
+                  step: interruptedAttempt.step,
+                  attempt: interruptedAttempt.attempt,
+                }),
+              act: true,
+              busy: commands.retryCommit.isPending,
+            },
+            // Committing the files yourself would contradict a set-aside or discard: only its retry.
+            ...(openCommit && secured === undefined
+              ? [
+                  {
+                    id: 'commit-as-owner',
+                    label: t('switchAgent.ready.commitAsOwner'),
+                    icon: productIcons.commit,
+                    onPress: openCommit,
+                    act: true,
+                    inMenu: true,
+                  } satisfies RowCommand,
+                ]
+              : []),
+          ]}
+          primary
+          stale={stale}
+        />
+      </div>
+    );
+
     return {
       note: (
         <div className="grid gap-2" data-now-interrupted={commit.state}>
@@ -671,49 +715,20 @@ function useAgentAttemptNowParts({
                   : t('switchAgent.ready.runWaitsDiscard', { attempt: interruptedAttempt.attempt })
                 : secured !== undefined
                   ? t('switchAgent.ready.runWaitsRecords', { attempt: interruptedAttempt.attempt })
-                  : t('switchAgent.ready.runWaits', { attempt: interruptedAttempt.attempt })
+                  : t(
+                      // Commit as owner… is named only where it is offered.
+                      openCommit ? 'switchAgent.ready.runWaits' : 'switchAgent.ready.runWaitsRetry',
+                      { attempt: interruptedAttempt.attempt },
+                    )
               : t('switchAgent.ready.next')}
           </InlineNote>
-          {/* Retry commit leads; the owner's own commit (ADR 0029's recovery) is in the ⋯. */}
-          {commit.state === 'failed' ? (
-            <div className="flex flex-wrap items-center gap-2" data-now-interrupted-actions="">
-              <RowCommands
-                commands={[
-                  {
-                    id: 'retry-commit',
-                    label: secureWaits
-                      ? setAside
-                        ? t('switchAgent.ready.retrySetAside')
-                        : t('switchAgent.ready.retryDiscard')
-                      : t('switchAgent.ready.retryCommit'),
-                    icon: productIcons.commit,
-                    onPress: () =>
-                      commands.retryCommit.mutate({
-                        step: interruptedAttempt.step,
-                        attempt: interruptedAttempt.attempt,
-                      }),
-                    act: true,
-                    busy: commands.retryCommit.isPending,
-                  },
-                  // Committing the files yourself would contradict a set-aside or discard: only its retry.
-                  ...(openCommit && secured === undefined
-                    ? [
-                        {
-                          id: 'commit-as-owner',
-                          label: t('switchAgent.ready.commitAsOwner'),
-                          icon: productIcons.commit,
-                          onPress: openCommit,
-                          act: true,
-                          inMenu: true,
-                        } satisfies RowCommand,
-                      ]
-                    : []),
-                ]}
-                primary
-                stale={stale}
-              />
-            </div>
-          ) : null}
+          {commit.state !== 'failed' ? null : secureWaits ? (
+            retry
+          ) : (
+            <CommitUnlessMerging specId={subject.specId} className="pl-5.5">
+              {retry}
+            </CommitUnlessMerging>
+          )}
           {commands.retryCommit.isError ? (
             <WorkflowRefusalAlert error={commands.retryCommit.error} />
           ) : null}
@@ -740,6 +755,7 @@ function useAgentAttemptNowParts({
       ? {
           note: (
             <AttemptCommitNote
+              specId={subject.specId}
               commit={attemptCommit}
               retrying={commands.retryCommit.isPending}
               error={commands.retryCommit.error}

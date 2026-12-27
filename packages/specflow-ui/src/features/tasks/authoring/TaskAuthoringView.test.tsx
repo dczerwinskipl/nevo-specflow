@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { builtInUiModuleRegistry } from '../../../app/ui-modules/builtInUiModules';
 import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import { pushedLocations } from '../../../../test-support/app/pushedLocations';
 import { taskResourceFixture } from '../../../../test-support/tasks/resource';
 import { agentAttemptProjection } from '../execution/agent/agentAttempt.stories-support';
 import type { TaskAuthoringApi } from './api';
@@ -22,10 +23,17 @@ vi.mock('@nevo/ui', async (importOriginal) => ({
 
 const commitHeld = vi.hoisted(() => vi.fn());
 vi.mock('../../git/repository/CheckoutRepository', () => ({
-  CheckoutRepository: (props: { readonly commitHeld?: string }) => {
+  CheckoutRepository: (props: {
+    readonly commitHeld?: string;
+    readonly onOpenRepository?: () => void;
+  }) => {
     commitHeld(props.commitHeld);
 
-    return null;
+    return props.onOpenRepository ? (
+      <button type="button" onClick={props.onOpenRepository}>
+        Open repository
+      </button>
+    ) : null;
   },
 }));
 
@@ -34,6 +42,7 @@ function renderTask(
   api: TaskAuthoringApi,
   projection?: WorkflowActionProjection,
   resource = taskResourceFixture(),
+  options?: Parameters<typeof renderWithAuthoring>[2],
 ) {
   return renderWithAuthoring(
     <UiModulesProvider modules={builtInUiModuleRegistry}>
@@ -78,6 +87,7 @@ function renderTask(
       />
     </UiModulesProvider>,
     api,
+    options,
   );
 }
 
@@ -98,6 +108,40 @@ describe('TaskAuthoringView layout', () => {
       held({ ...ready, checkoutHold: { kind: 'agent-outcome-unknown', redacted: true } }),
     ).toContain('Commit waits for the agent');
     expect(held(agentAttemptProjection('unrecorded'))).toBeUndefined();
+  });
+
+  it('links the Repository block to the Repository screen only while a merge is unfinished', async () => {
+    const { history } = pushedLocations();
+    const open = (merging: boolean) => {
+      const state = vi.fn(() =>
+        Promise.resolve({
+          git: 'on' as const,
+          branch: 'feature/sign-in',
+          revision: 'r1',
+          files: [],
+          incomplete: false,
+          attempts: [],
+          ...(merging ? { merging: 'git' as const } : {}),
+          waits: { runWithAgent: false, close: false, confirm: false },
+        }),
+      );
+      renderTask(fakeTaskAuthoringApi(), undefined, taskResourceFixture(), {
+        history,
+        checkoutGitApi: { state, commit: vi.fn() },
+      });
+
+      return state;
+    };
+
+    const clean = open(false);
+    await waitFor(() => expect(clean).toHaveBeenCalled());
+    await act(() => clean.mock.results[0]!.value as Promise<unknown>);
+    expect(screen.queryByRole('button', { name: 'Open repository' })).toBeNull();
+    cleanup();
+
+    open(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Open repository' }));
+    await waitFor(() => expect(history.location.pathname).toBe(`/specs/${SPEC}/repository`));
   });
 
   it('keeps only identity in the full-width header and places summary and task.md in Main', async () => {

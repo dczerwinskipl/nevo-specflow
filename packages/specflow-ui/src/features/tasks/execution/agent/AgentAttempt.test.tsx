@@ -1305,6 +1305,35 @@ describe('the commit of a finished attempt', () => {
     );
   });
 
+  it('names the unfinished merge in place of Retry commit, never of Retry discard', async () => {
+    const git: CheckoutGitState = {
+      git: 'on',
+      branch: 'feature/sign-in',
+      revision: 'r1',
+      files: [],
+      incomplete: false,
+      merging: 'git',
+      attempts: [],
+      waits: { runWithAgent: true, close: true, confirm: true },
+    };
+    const api = { history: history({ state: 'failed', code: 'COMMIT_BLOCKED' }) };
+    const hold = { reason: 'attempt-commit-failed', code: 'COMMIT_BLOCKED' } as const;
+    renderNow('working', api, { git, projection: finishedAttemptProjection(hold) });
+
+    const note = await screen.findByRole('alert');
+    expect(await within(note).findByText(/Merge in progress/)).toBeTruthy();
+    expect(within(note).getByRole('button', { name: 'Open repository' })).toBeTruthy();
+    expect(within(note).queryByRole('button', { name: 'Retry commit' })).toBeNull();
+    cleanup();
+
+    // A discard keeps its files in a snapshot, which a merge does not refuse.
+    renderNow('working', api, {
+      git,
+      projection: finishedAttemptProjection(hold, 'work-discard'),
+    });
+    expect(await screen.findByRole('button', { name: 'Retry discard' })).toBeTruthy();
+  });
+
   it('offers Retry discard, never Retry commit, while a discard of held work failed', async () => {
     const retry = vi.fn(never);
     renderNow(

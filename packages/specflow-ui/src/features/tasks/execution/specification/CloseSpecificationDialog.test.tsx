@@ -2,6 +2,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
 import type { CloseMerge, RepositoryBlocker } from '@nevo/specflow-contracts/specs';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { WorkspaceList } from '@nevo/specflow-contracts/workspaces';
@@ -82,6 +83,7 @@ function renderDialog({
   pendingClose = vi.fn(never),
   closeOperation = vi.fn(never),
   sessions = [],
+  git = never,
 }: {
   readonly closePreview: WorkflowExecutionApi['closePreview'];
   readonly close?: WorkflowExecutionApi['close'];
@@ -104,6 +106,7 @@ function renderDialog({
   readonly pendingClose?: WorkflowExecutionApi['pendingClose'];
   readonly closeOperation?: WorkflowExecutionApi['closeOperation'];
   readonly sessions?: CloseSpecificationDialogProps['sessions'];
+  readonly git?: () => Promise<CheckoutGitState>;
 }) {
   stubLayoutApis();
   const workflowExecutionApi: WorkflowExecutionApi = {
@@ -144,6 +147,7 @@ function renderDialog({
   const services = createSpecFlowAppServices({
     workflowExecutionApi,
     branchRemoteApi,
+    checkoutGitApi: { state: git, commit: vi.fn(never) },
     workspaceApi: { list: listWorkspaces },
     taskApi: { ...defaults.taskApi, getTaskList },
   });
@@ -550,6 +554,41 @@ describe('agent work whose commit failed', () => {
       within(row).getByText(/Commit them with Git, or finish the step in progress/),
     ).toBeTruthy();
     expect(within(row).getByText('Do not discard them, Git has no copy.')).toBeTruthy();
+  });
+
+  it('names the unfinished merge in place of the retry, and closes for the Repository screen', async () => {
+    const hold = refusal('DOCUMENT_COMMITS_PENDING', 409, {
+      cause: 'commit-uncommitted',
+      uncommitted: { reasons: [], owners: [], attempts: [attempt], unreadable: 0 },
+    });
+    const onOpenRepository = vi.fn();
+    const onOpenChange = vi.fn();
+    const dialog = renderDialog({
+      closePreview: vi.fn(() => Promise.reject(hold)),
+      onOpenRepository,
+      onOpenChange,
+      git: () =>
+        Promise.resolve({
+          git: 'on',
+          branch: 'feature/sign-in',
+          revision: 'r1',
+          files: [],
+          incomplete: false,
+          merging: 'git',
+          attempts: [],
+          waits: { runWithAgent: true, close: true, confirm: true },
+        }),
+    });
+
+    expect(await within(dialog).findByText(/Merge in progress/)).toBeTruthy();
+    expect(within(dialog).queryByRole('button', { name: 'Retry commit' })).toBeNull();
+    expectOneIcon(dialog);
+    open(rowOf(dialog, 'Agent work · 7 files'), 'Show files');
+    expect(within(dialog).getByText('Implementation of t-04, attempt 2')).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Open repository' }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onOpenRepository).toHaveBeenCalledTimes(1);
   });
 
   it('says the retry was refused and stays', async () => {

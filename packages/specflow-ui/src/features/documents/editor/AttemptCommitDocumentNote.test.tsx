@@ -38,11 +38,15 @@ function SaveState() {
   );
 }
 
-function renderHeld(held: DocumentAttemptCommit = hold) {
+function renderHeld(
+  held: DocumentAttemptCommit = hold,
+  git: Partial<ReturnType<typeof createSpecFlowAppServices>['checkoutGitApi']> = {},
+) {
   const base = createSpecFlowAppServices();
   const retryAttemptCommit = vi.fn(() => Promise.resolve({ postActions: [] }));
   const services = {
     ...base,
+    checkoutGitApi: { ...base.checkoutGitApi, ...git },
     workflowExecutionApi: { ...base.workflowExecutionApi, retryAttemptCommit },
   } as typeof base;
   render(
@@ -109,6 +113,26 @@ describe('a document an agent attempt commit holds', () => {
         { step: 'requirements', attempt: 1 },
       ),
     );
+  });
+
+  it('names the unfinished merge in place of Retry commit', async () => {
+    renderHeld(hold, {
+      state: () =>
+        Promise.resolve({
+          git: 'on',
+          branch: 'feature/sign-in',
+          revision: 'r1',
+          files: [],
+          incomplete: false,
+          merging: 'git',
+          attempts: [],
+          waits: { runWithAgent: true, close: true, confirm: true },
+        }),
+    });
+
+    expect(await screen.findByText(/Merge in progress/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open repository' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Retry commit' })).toBeNull();
   });
 
   it('offers Retry discard, never Retry commit, while the discard of that work waits', async () => {

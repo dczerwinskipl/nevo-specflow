@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import type { UncommittedAttempt } from '@nevo/specflow-contracts/documents';
 import { useAppServices } from '../../../../../app/useAppServices';
+import { MergeInProgressLine } from '../../../../git';
+import { useCheckoutGitState } from '../../../../git/read-model';
 import { useSpecificationWorkspace } from '../../../../specs/read-model';
 import { commitReason } from '../../agent/AttemptCommitNote';
 import { useAgentAttemptCommands } from '../../agent/useAgentAttemptCommands';
@@ -17,12 +19,15 @@ export function AgentCommitRow({
   attempt,
   namesTask,
   onRetried,
+  onOpenRepository,
 }: {
   readonly attempt: UncommittedAttempt;
   /** Beside other attempts: whose work it is. */
   readonly namesTask: boolean;
   /** The commit was made: the Close is checked again. */
   readonly onRetried: () => void;
+  /** Leaves the dialog for the Repository screen, where an unfinished merge ends. */
+  readonly onOpenRepository?: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
   const subject =
@@ -44,6 +49,8 @@ export function AgentCommitRow({
       : 'workflowExecution.close.agentCommit.stepTask',
     { step: attempt.stepTitle, task: taskName, attempt: attempt.attempt },
   );
+  // Git refuses every commit until the merge ends.
+  const merging = useCheckoutGitState(attempt.specId).state?.merging !== undefined;
   const refused = retryCommit.isError ? workflowRefusalOf(retryCommit.error) : undefined;
 
   return (
@@ -56,19 +63,26 @@ export function AgentCommitRow({
           : t('workflowExecution.close.agentCommit.name'),
         count: attempt.count,
       })}
-      action={{
-        label: retryCommit.isPending
-          ? t('workflowExecution.attemptCommit.retrying')
-          : t('workflowExecution.attemptCommit.retry'),
-        busy: retryCommit.isPending,
-        onSelect: () =>
-          retryCommit.mutate(
-            { step: attempt.step, attempt: attempt.attempt },
-            { onSuccess: onRetried },
-          ),
-      }}
+      show={t('workflowExecution.close.showFiles')}
+      action={
+        merging
+          ? undefined
+          : {
+              label: retryCommit.isPending
+                ? t('workflowExecution.attemptCommit.retrying')
+                : t('workflowExecution.attemptCommit.retry'),
+              busy: retryCommit.isPending,
+              onSelect: () =>
+                retryCommit.mutate(
+                  { step: attempt.step, attempt: attempt.attempt },
+                  { onSuccess: onRetried },
+                ),
+            }
+      }
       outcome={
-        refused ? (
+        merging ? (
+          <MergeInProgressLine specId={attempt.specId} onOpenRepository={onOpenRepository} />
+        ) : refused ? (
           <p role="alert" className="text-body-sm text-content-secondary">
             {t(workflowRefusalKey(refused), { tasks: openTasksText(t, refusedTasks(refused)) })}
           </p>

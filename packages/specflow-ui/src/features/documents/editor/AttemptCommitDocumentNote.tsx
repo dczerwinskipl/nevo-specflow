@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { Button, InlineNote } from '@nevo/ui';
 import { useAppServices } from '../../../app/useAppServices';
+import { CommitUnlessMerging } from '../../git';
 import { specificationActionsKey } from '../../tasks/read-model';
 import { documentTreeKeys } from '../read-model/queries';
 import { productIcons } from '../../../shared/product-icons';
@@ -60,6 +61,25 @@ export function AttemptCommitDocumentNote({
     );
   }
 
+  const button = (
+    <Button
+      size="sm"
+      variant="secondary"
+      leadingIcon={productIcons.commit}
+      onClick={() => retry.mutate()}
+      disabled={retry.isPending}
+      aria-busy={retry.isPending}
+    >
+      {retry.isPending
+        ? t('workflowExecution.attemptCommit.retrying')
+        : setAside
+          ? t('workflowExecution.attemptCommit.retrySetAside')
+          : discard
+            ? t('workflowExecution.attemptCommit.retryDiscard')
+            : t('workflowExecution.attemptCommit.retry')}
+    </Button>
+  );
+
   return (
     <InlineNote
       tone={failed ? 'attention' : 'info'}
@@ -106,22 +126,11 @@ export function AttemptCommitDocumentNote({
         </>
       ) : null}
       <div className="mt-2">
-        <Button
-          size="sm"
-          variant="secondary"
-          leadingIcon={productIcons.commit}
-          onClick={() => retry.mutate()}
-          disabled={retry.isPending}
-          aria-busy={retry.isPending}
-        >
-          {retry.isPending
-            ? t('workflowExecution.attemptCommit.retrying')
-            : setAside
-              ? t('workflowExecution.attemptCommit.retrySetAside')
-              : discard
-                ? t('workflowExecution.attemptCommit.retryDiscard')
-                : t('workflowExecution.attemptCommit.retry')}
-        </Button>
+        {setAside || discard ? (
+          button
+        ) : (
+          <CommitUnlessMerging specId={specId}>{button}</CommitUnlessMerging>
+        )}
       </div>
     </InlineNote>
   );

@@ -462,6 +462,16 @@ describe('SpecificationWorkGroups', () => {
     ).toEqual(asked);
   });
 
+  it('asks for no commit while a merge is unfinished, and says what agents wait for', () => {
+    git.state = { waits: { runWithAgent: true }, files: [{}, {}], attempts: [], merging: 'git' };
+    renderGroups({ activeWorks: [work('T-4', 'working')] });
+
+    expect(screen.getByText(/Agents wait for a clean checkout · Merge in progress/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Commit changes…' })).toBeNull();
+    // The one primary of the page is not left to the hidden command.
+    expect(filled()).toHaveLength(1);
+  });
+
   it('asks for no commit while it is not known whether an agent still works', () => {
     git.state = { waits: { runWithAgent: true }, files: [{}, {}], attempts: [] };
     renderGroups({ activeWorks: [work('T-4', 'outcome-unknown')] });

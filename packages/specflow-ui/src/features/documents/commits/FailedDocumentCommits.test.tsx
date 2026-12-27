@@ -2,9 +2,11 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
-import type { DocumentOperationStatus } from '@nevo/specflow-contracts/documents';
+import type { CheckoutGitState, DocumentOperationStatus } from '@nevo/specflow-contracts/documents';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
+import { createSpecFlowAppServices } from '../../../services';
+import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { refusal } from '../../tasks/authoring/authoring.test-support';
 import type { DocumentCommitsApi } from '../api';
@@ -28,7 +30,11 @@ type Calls = {
   readonly [Name in keyof DocumentCommitsApi]: Mock<DocumentCommitsApi[Name]>;
 };
 
-function renderCommits(status: DocumentOperationStatus, api: Partial<Calls> = {}): Calls {
+function renderCommits(
+  status: DocumentOperationStatus,
+  api: Partial<Calls> = {},
+  git: () => Promise<CheckoutGitState> = never,
+): Calls {
   stubLayoutApis();
   const calls: Calls = {
     failedOperations: vi.fn(() =>
@@ -49,13 +55,19 @@ function renderCommits(status: DocumentOperationStatus, api: Partial<Calls> = {}
   };
   render(
     <QueryClientProvider client={createSpecFlowQueryClient()}>
-      <LocalizationProvider instance={createSpecFlowI18n('en')}>
-        <FailedDocumentCommits
-          specId={SPEC}
-          tree={failedTree(status.commit.recoveryRequired === true)}
-          commitsApi={commitsApi}
-        />
-      </LocalizationProvider>
+      <TestServicesRouterContext
+        services={createSpecFlowAppServices({
+          checkoutGitApi: { state: git, commit: vi.fn(never) },
+        })}
+      >
+        <LocalizationProvider instance={createSpecFlowI18n('en')}>
+          <FailedDocumentCommits
+            specId={SPEC}
+            tree={failedTree(status.commit.recoveryRequired === true)}
+            commitsApi={commitsApi}
+          />
+        </LocalizationProvider>
+      </TestServicesRouterContext>
     </QueryClientProvider>,
   );
 
@@ -88,6 +100,26 @@ describe('FailedDocumentCommits', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Retry commit' }));
     await waitFor(() => expect(api.retry).toHaveBeenCalledWith(SPEC, OPERATION));
     // Retry is the button; the menu holds only the other action, never the primary again.
+    expect(items(openMenu())).toEqual(['Abandon commit…']);
+  });
+
+  it('names the unfinished merge in place of Retry commit; Abandon commit stays', async () => {
+    renderCommits(failedStatus(), {}, () =>
+      Promise.resolve({
+        git: 'on',
+        branch: 'feature/sign-in',
+        revision: 'r1',
+        files: [],
+        incomplete: false,
+        merging: 'git',
+        attempts: [],
+        waits: { runWithAgent: false, close: true, confirm: false },
+      }),
+    );
+
+    expect(await screen.findByText(/Merge in progress/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open repository' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Retry commit' })).toBeNull();
     expect(items(openMenu())).toEqual(['Abandon commit…']);
   });
 

@@ -40,8 +40,8 @@ export interface GitReadOptions extends GitProcessInput {
  * Engine-owned local Git process boundary for READ-ONLY commands. Never use shell interpolation, an
  * ambient Git context or provider/Runtime process adapters. A command that can hold the index lock
  * or move a ref goes through `executeGitMutation`, whose timeout is never a proof of "nothing
- * happened". When this reader has to end a process it sends SIGTERM first (so git releases the
- * locks it may hold, e.g. a probe that refreshes the index) and escalates to SIGKILL.
+ * happened". Every read runs with optional locks off, so `git status` never rewrites the index. When
+ * this reader has to end a process it sends SIGTERM first and escalates to SIGKILL.
  */
 export async function executeGit(
   cwd: string,
@@ -49,7 +49,10 @@ export async function executeGit(
   options: GitReadOptions = {},
 ): Promise<GitCommandResult> {
   return new Promise((resolve, reject) => {
-    const child = spawnLocalGit(cwd, args, options);
+    const child = spawnLocalGit(cwd, args, {
+      ...options,
+      env: { GIT_OPTIONAL_LOCKS: '0', ...options.env },
+    });
     let done = false;
     const output = new BoundedGitOutput(options.maxOutputBytes ?? MAX_OUTPUT_BYTES);
 

@@ -309,7 +309,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
         tags,
         summary: 'Continue a branch update after its conflicts are resolved',
         description:
-          'The owner confirms the reviewed result with its `reviewFingerprint`; the Engine stages exactly the conflicts and the included paths and commits the merge. Binary, delete/modify and rename conflicts Git left unresolved need their version staged, or `acceptedAsIs` (recorded in the commit). Refused (BRANCH_UPDATE_CONTINUE_BLOCKED) with `turn-running`, `markers-remaining`, `choice-required`, `outside-changes`, `index-changed`, `unmerged-remaining` or `review-stale`.' +
+          'The owner confirms the reviewed result with its `reviewFingerprint`; the Engine stages exactly the conflicts and the included paths and commits the merge. Conflicts without markers that Git left unresolved (binary, delete/modify, rename, text files Git does not merge) need their version staged, or `acceptedAsIs` (recorded in the commit). Refused (BRANCH_UPDATE_CONTINUE_BLOCKED) with `turn-running`, `markers-remaining`, `choice-required`, `outside-changes`, `index-changed`, `unmerged-remaining` or `review-stale`.' +
           REFUSALS,
         params: BranchUpdateOperationParamsSchema,
         body: BranchUpdateContinueRequestSchema,

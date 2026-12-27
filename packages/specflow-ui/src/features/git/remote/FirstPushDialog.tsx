@@ -13,11 +13,13 @@ export function FirstPushDialog({
   state,
   onCancel,
   onConfirm,
+  onCloseAutoFocus,
 }: {
   readonly open: boolean;
   readonly state: RemoteState;
   readonly onCancel: () => void;
   readonly onConfirm: () => void;
+  readonly onCloseAutoFocus: (event: Event) => void;
 }) {
   const { t } = useTranslation();
   const say = useMessage();
@@ -33,6 +35,7 @@ export function FirstPushDialog({
       onOpenChange={(next) => (next ? undefined : onCancel())}
       title={t('git.remote.publishTitle')}
       describedBy={textId}
+      onCloseAutoFocus={onCloseAutoFocus}
       footer={
         <>
           <DialogDismiss onClick={onCancel}>{t('common.cancel')}</DialogDismiss>

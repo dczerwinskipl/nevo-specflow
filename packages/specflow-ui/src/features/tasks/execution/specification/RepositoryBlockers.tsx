@@ -33,6 +33,7 @@ export function UncommittedOwners({
   specId,
   onOpenSpecification,
   onRetried,
+  onOpenRepository,
   ownerLead,
 }: {
   readonly ownerLead?: string;
@@ -43,6 +44,8 @@ export function UncommittedOwners({
   readonly onOpenSpecification?: (specId: string) => void;
   /** An agent attempt's failed commit was made: the Close is checked again. */
   readonly onRetried: () => void;
+  /** Leaves the dialog for the Repository screen, where an unfinished merge ends. */
+  readonly onOpenRepository?: () => void;
 }) {
   const { t } = useTranslation();
   const attempts = hold.attempts ?? [];
@@ -65,6 +68,7 @@ export function UncommittedOwners({
           attempt={attempt}
           namesTask={attempts.length > 1}
           onRetried={onRetried}
+          onOpenRepository={onOpenRepository}
         />
       ))}
       {hold.owners.map((owner, index) => (

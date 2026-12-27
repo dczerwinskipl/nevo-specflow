@@ -156,8 +156,6 @@ export async function publishGitFastForward(input: {
   }
 
   const status = await executeGit(root, [
-    '-c',
-    'core.optionalLocks=false',
     'status',
     '--porcelain=v1',
     '-z',
@@ -296,8 +294,6 @@ export async function verifyPublishedGitCheckout(input: {
   }
 
   const status = await executeGit(root, [
-    '-c',
-    'core.optionalLocks=false',
     'status',
     '--porcelain=v1',
     '-z',

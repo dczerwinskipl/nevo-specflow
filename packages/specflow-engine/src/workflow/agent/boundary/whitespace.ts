@@ -9,8 +9,6 @@ import type { AttributionFacts } from './attribution';
 
 /** The Git arguments of the two numstat diffs the classification compares (the checkout vs HEAD). */
 export const NUMSTAT_ARGS = [
-  '-c',
-  'core.optionalLocks=false',
   'diff',
   '--numstat',
   '-z',

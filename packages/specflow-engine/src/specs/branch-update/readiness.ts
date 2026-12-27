@@ -22,10 +22,11 @@ import { openJournal } from './operation-view';
 /**
  * Where one conflict stands for Continue, the one rule every client renders:
  * - `open`: a text file with a conflict marker line left;
- * - `resolved`: a text file without markers (Continue stages it), or a conflict whose resolution
- *   is in the index already (staged, or removed with `git rm`);
- * - `choice-required`: a binary, delete/modify or rename conflict as Git left it. No marker can show
- *   it resolved, so Continue refuses it until it is staged or the owner accepts it as it is;
+ * - `resolved`: a text file changed since the merge and without markers (Continue stages it), or a
+ *   conflict whose resolution is in the index already (staged, or removed with `git rm`);
+ * - `choice-required`: a binary, delete/modify or rename conflict, or a text file Git wrote no markers
+ *   into (`-merge` in `.gitattributes`), as Git left it. No marker can show it resolved, so Continue
+ *   refuses it until it is staged or the owner accepts it as it is;
  * - `accepted`: such a conflict the owner accepts as it is (`acceptedAsIs`), recorded in the commit.
  */
 export type ConflictResolution = 'open' | 'resolved' | 'choice-required' | 'accepted';
@@ -138,21 +139,22 @@ export async function assess(
     const hash = bytes !== undefined ? sha256Hex(bytes) : null;
     const unmerged = unmergedNow.has(entry.path);
     const markers = bytes !== undefined && hasConflictMarkers(bytes);
+    // A text file its markers, or an edit since the merge, speak for; any other needs a choice.
+    const text = entry.kind === 'content' && (markers || hash === null || hash !== entry.pinned);
     states.push({
       path: entry.path,
       kind: entry.kind,
-      resolution:
-        entry.kind === 'content'
-          ? markers
-            ? 'open'
+      resolution: text
+        ? markers
+          ? 'open'
+          : 'resolved'
+        : !unmerged
+          ? kept.has(entry.path) && kept.get(entry.path) === hash
+            ? 'accepted'
             : 'resolved'
-          : !unmerged
-            ? kept.has(entry.path) && kept.get(entry.path) === hash
-              ? 'accepted'
-              : 'resolved'
-            : acceptSet.has(entry.path)
-              ? 'accepted'
-              : 'choice-required',
+          : acceptSet.has(entry.path)
+            ? 'accepted'
+            : 'choice-required',
       markers,
       unmerged,
       present: bytes !== undefined,

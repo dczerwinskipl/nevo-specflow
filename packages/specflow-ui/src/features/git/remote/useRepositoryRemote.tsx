@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../shared/actions';
 import type { BranchUpdateRemote } from '../branch-update/BranchUpdatePanel';
@@ -50,6 +50,7 @@ export function useRepositoryRemote(
   const [updateDialog, setUpdateDialog] = useState(false);
   const [mergeDialog, setMergeDialog] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const pushRegion = useRef<HTMLDivElement>(null);
   const row = state && remoteRow(state);
   const diverged = state?.branch?.state === 'diverged' && !updateOpen;
   const publishes = row?.action === 'publish';
@@ -172,17 +173,24 @@ export function useRepositoryRemote(
                 : undefined,
           body: (
             <>
-              <RemoteSection
-                row={row}
-                running={push.isPending ? 'push' : pulls.branch.isPending ? 'pull' : undefined}
-                notice={notice}
-                onAction={act}
-              />
+              <div ref={pushRegion} tabIndex={-1} className="min-w-0 outline-none">
+                <RemoteSection
+                  row={row}
+                  running={push.isPending ? 'push' : pulls.branch.isPending ? 'pull' : undefined}
+                  notice={notice}
+                  onAction={act}
+                />
+              </div>
               <FirstPushDialog
                 open={publishing}
                 state={state}
                 onCancel={() => setPublishing(false)}
                 onConfirm={() => send(true)}
+                onCloseAutoFocus={(event) => {
+                  event.preventDefault();
+                  // Push, or the place it stood in: it is gone while the push runs and after it.
+                  (pushRegion.current?.querySelector('button') ?? pushRegion.current)?.focus();
+                }}
               />
             </>
           ),

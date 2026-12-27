@@ -262,8 +262,7 @@ export interface BranchUpdateJournal {
   readonly kept?: PayloadEvidence & { readonly count: number };
   /**
    * `commit-initiated`: the tree the merge commit takes, the paths the owner included, and the
-   * conflicts the owner accepted as Git left them (no marker can show a binary, delete/modify or
-   * rename conflict resolved).
+   * conflicts the owner accepted as Git left them (no marker can show them resolved).
    */
   readonly commit?: {
     readonly tree: string;

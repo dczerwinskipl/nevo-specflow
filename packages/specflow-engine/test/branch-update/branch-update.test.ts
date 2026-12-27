@@ -32,6 +32,8 @@ import {
   bootstrapProjectHome,
   createSpecificationForTesting,
   installDefinitionsForTesting,
+  openAgentAttempts,
+  readCheckoutGitState,
 } from '../../src/testing';
 import { commitStaged, createGitTestProject, git } from '../support/git-project';
 import { awaitProcessMarker, reapVitestWorker, spawnVitestWorker } from '../support/process-worker';
@@ -416,6 +418,41 @@ describe('branch update against real Git', () => {
     });
   }, 150000);
 
+  it('asks for a choice of a text file Git left without markers, until it is edited', async () => {
+    const f = await fixture({ '.gitattributes': '*.lock -merge\n', 'deps.lock': 'base\n' });
+    await put(f.work, { 'deps.lock': 'branch\n' });
+    await put(f.root, { 'deps.lock': 'main\n' });
+    const { operationId } = await start(f);
+    const id = { specId: f.specId, operationId };
+
+    const untouched = await readContinueReadiness(f.engine, id);
+    expect(untouched).toMatchObject({
+      ready: false,
+      choiceRequired: ['deps.lock'],
+      conflicts: [{ path: 'deps.lock', kind: 'content', markers: false, edited: false }],
+    });
+    await expect(
+      continueBranchUpdate(f.engine, { ...id, reviewFingerprint: untouched.reviewFingerprint }),
+    ).rejects.toMatchObject({ details: { reason: 'choice-required', paths: ['deps.lock'] } });
+
+    await writeFile(join(f.work, 'deps.lock'), 'regenerated\n');
+    expect(await readContinueReadiness(f.engine, id)).toMatchObject({
+      ready: true,
+      conflicts: [{ resolution: 'resolved', edited: true }],
+    });
+
+    await writeFile(join(f.work, 'deps.lock'), 'branch\n');
+    const kept = await readContinueReadiness(f.engine, { ...id, acceptedAsIs: ['deps.lock'] });
+    expect(kept).toMatchObject({ ready: true, acceptedAsIs: ['deps.lock'] });
+    await continueBranchUpdate(f.engine, {
+      ...id,
+      acceptedAsIs: ['deps.lock'],
+      reviewFingerprint: kept.reviewFingerprint,
+    });
+    expect(git(f.work, 'show', 'HEAD:deps.lock')).toBe('branch');
+    expect(git(f.work, 'log', '-1', '--format=%b')).toContain('deps.lock (content)');
+  }, 150000);
+
   it('keeps the pinned baseline and files across a recovery', async () => {
     const f = await fixture({ 'c.txt': 'line\n' });
     await put(f.work, { 'c.txt': 'branch\n' });
@@ -477,6 +514,18 @@ describe('branch update against real Git', () => {
     const head = git(f.work, 'rev-parse', 'HEAD');
     const { operationId } = await start(f);
     const id = { specId: f.specId, operationId };
+    const mergeOf = async () => {
+      const state = await readCheckoutGitState(
+        f.engine,
+        await openAgentAttempts(f.engine),
+        f.specId,
+      );
+
+      return state.git === 'on' ? state.merging : 'git off';
+    };
+
+    // The checkout's Git state names SpecFlow's own update, not a merge started in Git.
+    expect(await mergeOf()).toBe('specflow');
 
     await writeFile(join(f.work, 'c.txt'), 'resolved\n');
     await writeFile(join(f.work, 'scratch.txt'), 'notes\n');
@@ -494,6 +543,7 @@ describe('branch update against real Git', () => {
       modifiedLeft: [],
     });
     expect(git(f.work, 'rev-parse', 'HEAD')).toBe(head);
+    expect(await mergeOf()).toBeUndefined();
   }, 150000);
 
   it('recovers each crash cut from Git evidence', async () => {

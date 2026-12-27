@@ -14,9 +14,16 @@ export function checkoutWorkingTree(
   }
 
   return {
-    state: git.merging ? 'merge' : git.files.length > 0 || git.incomplete ? 'dirty' : 'clean',
+    state:
+      git.operation?.kind === 'merge'
+        ? 'merge'
+        : git.files.length > 0 || git.incomplete
+          ? 'dirty'
+          : 'clean',
     count: git.files.length,
-    ...(git.merging === 'git' ? { startedInGit: true } : {}),
+    ...(git.operation?.kind === 'merge' && git.operation.startedBy === 'git'
+      ? { startedInGit: true }
+      : {}),
     ...(git.incomplete ? { incomplete: true } : {}),
   };
 }

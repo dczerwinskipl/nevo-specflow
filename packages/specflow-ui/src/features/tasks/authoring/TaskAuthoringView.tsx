@@ -109,7 +109,7 @@ export function TaskAuthoringView({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const collection = useApplicationCollection();
-  const merging = useCheckoutGitState(specId).state?.merging !== undefined;
+  const merging = useCheckoutGitState(specId).state?.operation?.kind === 'merge';
   const lifecycle = projection?.task;
   // O5 (ADR 0036): while an interrupted attempt's work in progress waits for its own commit, the
   // Repository's Commit waits too, and says why. A failed one leaves it open: the owner's commit is

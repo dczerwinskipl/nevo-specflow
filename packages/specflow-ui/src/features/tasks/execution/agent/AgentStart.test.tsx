@@ -2130,11 +2130,11 @@ describe('Commit as owner…', () => {
     let merging = true;
     const client = renderInterrupted({
       state: async (...args) => {
-        const { merging: _none, ...state } = (await INTERRUPTED_FAILED_GIT.state(
+        const { operation: _none, ...state } = (await INTERRUPTED_FAILED_GIT.state(
           ...args,
         )) as Extract<CheckoutGitState, { git: 'on' }>;
 
-        return merging ? { ...state, merging: 'git' } : state;
+        return merging ? { ...state, operation: { kind: 'merge', startedBy: 'git' } } : state;
       },
     });
 

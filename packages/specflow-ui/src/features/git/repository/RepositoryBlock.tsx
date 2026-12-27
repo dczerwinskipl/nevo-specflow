@@ -29,7 +29,7 @@ export function blockerLine(t: TFunction, state: On): string | undefined {
     return undefined;
   }
 
-  if (state.merging) {
+  if (state.operation?.kind === 'merge') {
     return t('git.panel.mergeInProgress');
   }
 
@@ -121,7 +121,8 @@ export function RepositoryBlock({
   }
 
   const count = state?.files.length ?? 0;
-  const commitHeld = state?.merging ? undefined : heldReason;
+  const merging = state?.operation?.kind === 'merge';
+  const commitHeld = merging ? undefined : heldReason;
   const blocker = state && !commitHeld ? blockerLine(t, state) : undefined;
 
   return (
@@ -138,12 +139,12 @@ export function RepositoryBlock({
           state && count === 0 && !state.incomplete ? (
             <span className="flex items-center gap-1.5 text-body-sm text-content-secondary">
               <Icon
-                name={state.merging ? 'triangle-alert' : 'circle-check'}
+                name={merging ? 'triangle-alert' : 'circle-check'}
                 size="sm"
-                className={state.merging ? 'text-status-attention' : 'text-status-success'}
+                className={merging ? 'text-status-attention' : 'text-status-success'}
               />
               {/* Conflicts all resolved to the branch's own version change no file. */}
-              {state.merging ? t('git.panel.mergeInProgress') : t('git.repository.upToDate')}
+              {merging ? t('git.panel.mergeInProgress') : t('git.repository.upToDate')}
             </span>
           ) : undefined
         }
@@ -226,7 +227,7 @@ export function RepositoryBlock({
                   </InlineNote>
                 ) : null}
               </div>
-              {!state.incomplete && !state.merging && count > 0 ? (
+              {!state.incomplete && !merging && count > 0 ? (
                 <Button
                   size="sm"
                   // A disabled action is never the page's primary.

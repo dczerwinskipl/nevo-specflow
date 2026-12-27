@@ -145,14 +145,17 @@ export function SpecificationWorkGroups({
   const attentionCommands = useAttentionCommands();
   const git = useCheckoutGitState(specId);
   const unknown = holdingUnknownWork(activeWorks);
+  // Git refuses a commit while a merge is unfinished; the Repository screen says how it ends.
+  const merging = git.state?.operation?.kind === 'merge';
   // An attempt's own commit passes by itself: nothing is asked of the owner while it runs either.
   const blockerFiles =
-    git.state?.waits.runWithAgent && !checkoutInUse && !unknown && !isCommitRunning(git.state)
+    git.state?.waits.runWithAgent &&
+    (merging || git.state.files.length > 0) &&
+    !checkoutInUse &&
+    !unknown &&
+    !isCommitRunning(git.state)
       ? git.state.files.length
       : undefined;
-
-  // Git refuses a commit while a merge is unfinished; the Repository screen says how it ends.
-  const merging = git.state?.merging !== undefined;
 
   // Why Next's agent starts wait, said once above its rows (owner, 2026-12-11).
   const heldReason = unknown

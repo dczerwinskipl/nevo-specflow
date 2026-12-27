@@ -435,7 +435,7 @@ describe('SpecificationWorkGroups', () => {
   });
 
   it('leads with the checkout blocker, whose Commit changes… is the primary before In progress', () => {
-    git.state = { waits: { runWithAgent: true }, files: [{}, {}], attempts: [] };
+    git.state = { waits: { runWithAgent: 'uncommitted-files' }, files: [{}, {}], attempts: [] };
     renderGroups({ activeWorks: [work('T-4', 'working')] });
 
     expect(screen.getByText(/2 uncommitted files/)).toBeTruthy();
@@ -451,7 +451,7 @@ describe('SpecificationWorkGroups', () => {
     ],
   ])('%s', (_name, states, asked) => {
     git.state = {
-      waits: { runWithAgent: true },
+      waits: { runWithAgent: 'uncommitted-files' },
       files: [{}, {}],
       attempts: states.map((state) => ({ state })),
     };
@@ -463,7 +463,12 @@ describe('SpecificationWorkGroups', () => {
   });
 
   it('asks for no commit while a merge is unfinished, and says what agents wait for', () => {
-    git.state = { waits: { runWithAgent: true }, files: [{}, {}], attempts: [], merging: 'git' };
+    git.state = {
+      waits: { runWithAgent: 'git-operation-in-progress' },
+      files: [{}, {}],
+      attempts: [],
+      operation: { kind: 'merge', startedBy: 'git' },
+    };
     renderGroups({ activeWorks: [work('T-4', 'working')] });
 
     expect(screen.getByText(/Agents wait for a clean checkout · Merge in progress/)).toBeTruthy();
@@ -473,7 +478,7 @@ describe('SpecificationWorkGroups', () => {
   });
 
   it('asks for no commit while it is not known whether an agent still works', () => {
-    git.state = { waits: { runWithAgent: true }, files: [{}, {}], attempts: [] };
+    git.state = { waits: { runWithAgent: 'uncommitted-files' }, files: [{}, {}], attempts: [] };
     renderGroups({ activeWorks: [work('T-4', 'outcome-unknown')] });
     expect(screen.queryByRole('button', { name: 'Commit changes…' })).toBeNull();
     cleanup();
@@ -484,7 +489,7 @@ describe('SpecificationWorkGroups', () => {
   });
 
   it('asks for no commit while an agent works in the checkout: the files may be its work', () => {
-    git.state = { waits: { runWithAgent: true }, files: [{}, {}], attempts: [] };
+    git.state = { waits: { runWithAgent: 'uncommitted-files' }, files: [{}, {}], attempts: [] };
     renderGroups({ activeWorks: [work('T-4', 'working')], checkoutInUse: true });
 
     expect(screen.queryByText(/2 uncommitted files/)).toBeNull();

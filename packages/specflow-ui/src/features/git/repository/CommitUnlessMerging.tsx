@@ -21,7 +21,7 @@ export function CommitUnlessMerging({
   readonly className?: string;
   readonly children: ReactNode;
 }) {
-  const merging = useCheckoutGitState(specId).state?.merging !== undefined;
+  const merging = useCheckoutGitState(specId).state?.operation?.kind === 'merge';
 
   return merging ? <MergeInProgressLine specId={specId} className={className} /> : children;
 }

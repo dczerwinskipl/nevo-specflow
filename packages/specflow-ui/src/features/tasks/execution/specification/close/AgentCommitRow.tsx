@@ -50,7 +50,7 @@ export function AgentCommitRow({
     { step: attempt.stepTitle, task: taskName, attempt: attempt.attempt },
   );
   // Git refuses every commit until the merge ends.
-  const merging = useCheckoutGitState(attempt.specId).state?.merging !== undefined;
+  const merging = useCheckoutGitState(attempt.specId).state?.operation?.kind === 'merge';
   const refused = retryCommit.isError ? workflowRefusalOf(retryCommit.error) : undefined;
 
   return (

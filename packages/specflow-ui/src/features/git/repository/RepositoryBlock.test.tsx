@@ -20,7 +20,7 @@ const state = (files: readonly File[]): CheckoutGitState => ({
   files: [...files],
   incomplete: false,
   attempts: [],
-  waits: { runWithAgent: false, close: true, confirm: false },
+  waits: { close: 'uncommitted-files' },
 });
 
 function renderBlock(git: CheckoutGitState, onOpenRepository?: () => void, commitHeld?: string) {
@@ -90,7 +90,7 @@ describe('RepositoryBlock', () => {
           paths: ['src/a.ts'],
         },
       ],
-      waits: { runWithAgent: true, close: true, confirm: true },
+      waits: { runWithAgent: 'attempt-commit', close: 'attempt-commit', confirm: 'attempt-commit' },
     } as CheckoutGitState);
 
     expect(await screen.findByText('1 uncommitted file')).toBeTruthy();
@@ -113,7 +113,7 @@ describe('RepositoryBlock', () => {
     async (held) => {
       const merge = {
         ...state([{ path: 'src/a.ts', status: 'M', kind: 'outside' }]),
-        merging: 'git',
+        operation: { kind: 'merge', startedBy: 'git' },
       } as CheckoutGitState;
       renderBlock(merge, undefined, held);
 
@@ -123,7 +123,10 @@ describe('RepositoryBlock', () => {
   );
 
   it('says a merge is unfinished even when it changes no file', async () => {
-    renderBlock({ ...state([]), merging: 'git' } as CheckoutGitState);
+    renderBlock({
+      ...state([]),
+      operation: { kind: 'merge', startedBy: 'git' },
+    } as CheckoutGitState);
 
     expect(await screen.findByText('Merge in progress')).toBeTruthy();
     expect(screen.queryByText('All changes committed')).toBeNull();

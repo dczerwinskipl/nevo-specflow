@@ -20,7 +20,7 @@ const clean: Extract<CheckoutGitState, { git: 'on' }> = {
   files: [],
   incomplete: false,
   attempts: [],
-  waits: { runWithAgent: false, close: false, confirm: true },
+  waits: { confirm: 'attempt-commit' },
 };
 
 function renderRetry(first: Promise<CheckoutGitState>) {
@@ -55,8 +55,10 @@ const retry = () => screen.queryByRole('button', { name: 'Retry commit' });
 describe('CommitUnlessMerging', () => {
   it.each(['git', 'specflow'] as const)(
     'says a merge (%s) is in progress in place of the retry, which returns once it ended',
-    async (merging) => {
-      const { history, readAgain } = renderRetry(Promise.resolve({ ...clean, merging }));
+    async (startedBy) => {
+      const { history, readAgain } = renderRetry(
+        Promise.resolve({ ...clean, operation: { kind: 'merge' as const, startedBy } }),
+      );
 
       expect(await screen.findByText(/Merge in progress/)).toBeTruthy();
       expect(retry()).toBeNull();

@@ -93933,21 +93933,65 @@
                         "incomplete": {
                           "type": "boolean"
                         },
-                        "merging": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "enum": [
-                                "specflow"
+                        "operation": {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "startedBy"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "merge"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "rebase"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "cherry-pick"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "revert"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "other"
+                                  ]
+                                }
                               ]
                             },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "git"
+                            "startedBy": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "specflow"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "git"
+                                  ]
+                                }
                               ]
                             }
-                          ]
+                          },
+                          "additionalProperties": false
                         },
                         "attempts": {
                           "type": "array",
@@ -94026,20 +94070,118 @@
                         },
                         "waits": {
                           "type": "object",
-                          "required": [
-                            "runWithAgent",
-                            "close",
-                            "confirm"
-                          ],
                           "properties": {
                             "runWithAgent": {
-                              "type": "boolean"
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "git-operation-in-progress"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt-commit"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "held-suspension"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "uncommitted-files"
+                                  ]
+                                }
+                              ]
                             },
-                            "close": {
-                              "type": "boolean"
+                            "commit": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "git-operation-in-progress"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt-commit"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "held-suspension"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "uncommitted-files"
+                                  ]
+                                }
+                              ]
                             },
                             "confirm": {
-                              "type": "boolean"
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "git-operation-in-progress"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt-commit"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "held-suspension"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "uncommitted-files"
+                                  ]
+                                }
+                              ]
+                            },
+                            "close": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "git-operation-in-progress"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt-commit"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "held-suspension"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "uncommitted-files"
+                                  ]
+                                }
+                              ]
                             }
                           },
                           "additionalProperties": false

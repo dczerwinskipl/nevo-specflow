@@ -1312,9 +1312,9 @@ describe('the commit of a finished attempt', () => {
       revision: 'r1',
       files: [],
       incomplete: false,
-      merging: 'git',
+      operation: { kind: 'merge', startedBy: 'git' },
       attempts: [],
-      waits: { runWithAgent: true, close: true, confirm: true },
+      waits: { runWithAgent: 'attempt-commit', close: 'attempt-commit', confirm: 'attempt-commit' },
     };
     const api = { history: history({ state: 'failed', code: 'COMMIT_BLOCKED' }) };
     const hold = { reason: 'attempt-commit-failed', code: 'COMMIT_BLOCKED' } as const;
@@ -1594,7 +1594,7 @@ function gitState(paths: readonly string[]): CheckoutGitState {
             },
           ]
         : [],
-    waits: { runWithAgent: true, close: true, confirm: false },
+    waits: { runWithAgent: 'uncommitted-files', close: 'uncommitted-files' },
   };
 }
 

@@ -521,11 +521,11 @@ describe('branch update against real Git', () => {
         f.specId,
       );
 
-      return state.git === 'on' ? state.merging : 'git off';
+      return state.git === 'on' ? state.operation : 'git off';
     };
 
     // The checkout's Git state names SpecFlow's own update, not a merge started in Git.
-    expect(await mergeOf()).toBe('specflow');
+    expect(await mergeOf()).toEqual({ kind: 'merge', startedBy: 'specflow' });
 
     await writeFile(join(f.work, 'c.txt'), 'resolved\n');
     await writeFile(join(f.work, 'scratch.txt'), 'notes\n');

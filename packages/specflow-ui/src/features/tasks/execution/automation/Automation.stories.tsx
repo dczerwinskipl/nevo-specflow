@@ -52,7 +52,8 @@ const checkout = (files: readonly string[]): ControlCenterSource['git'] => ({
       files: files.map((path) => ({ path, status: 'M' as const, kind: 'outside' as const })),
       incomplete: false,
       attempts: [],
-      waits: { runWithAgent: files.length > 0, close: files.length > 0, confirm: false },
+      waits:
+        files.length > 0 ? { runWithAgent: 'uncommitted-files', close: 'uncommitted-files' } : {},
     }),
   commit: () => new Promise(() => undefined),
 });

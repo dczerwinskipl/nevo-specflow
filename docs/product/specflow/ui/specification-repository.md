@@ -57,9 +57,10 @@ the checkout's Git state and the history), so a Runtime without a repository pro
 hide it; a failed workspace read still shows its error with Retry. Where the Changes page is not
 available (no repository projection), the page offers no View changes or Open changes link.
 
-While a merge is in progress, Working tree says "Finish or abort it in Git" only once the branch
-update status, read again after the merge appeared, shows that SpecFlow has no update open. Until then,
-and when that read fails, it says only "Merge in progress".
+The checkout's Git state says whose merge is in progress (`git.merging`): `specflow`, an update that is
+open here, or `git`, one started outside SpecFlow. Working tree says "Finish or abort it in Git" only for
+`git`. For SpecFlow's own update it says only "Merge in progress", also while the branch update status is
+not read yet or is older than the update.
 
 ## Layout
 

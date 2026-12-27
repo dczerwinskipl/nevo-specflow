@@ -27,7 +27,11 @@ export {
   resolveCommit,
   statusEntries,
 } from './git';
-export { findBranchUpdateJournal, listBranchUpdateJournals } from './journal-store';
+export {
+  findBranchUpdateJournal,
+  listBranchUpdateJournals,
+  openBranchUpdateOf,
+} from './journal-store';
 export { parseSpecFlowTrailers, type SpecFlowTrailers, type TrailerAgent } from './message';
 export {
   BRANCH_UPDATE_STAGES,

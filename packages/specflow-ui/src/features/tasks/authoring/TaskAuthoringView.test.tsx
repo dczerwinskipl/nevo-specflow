@@ -121,7 +121,7 @@ describe('TaskAuthoringView layout', () => {
           files: [],
           incomplete: false,
           attempts: [],
-          ...(merging ? { merging: true as const } : {}),
+          ...(merging ? { merging: 'git' as const } : {}),
           waits: { runWithAgent: false, close: false, confirm: false },
         }),
       );

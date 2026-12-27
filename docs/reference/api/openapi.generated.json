@@ -91888,9 +91888,19 @@
                           "type": "boolean"
                         },
                         "merging": {
-                          "type": "boolean",
-                          "enum": [
-                            true
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "specflow"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "git"
+                              ]
+                            }
                           ]
                         },
                         "attempts": {

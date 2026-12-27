@@ -32,6 +32,8 @@ import {
   bootstrapProjectHome,
   createSpecificationForTesting,
   installDefinitionsForTesting,
+  openAgentAttempts,
+  readCheckoutGitState,
 } from '../../src/testing';
 import { commitStaged, createGitTestProject, git } from '../support/git-project';
 import { awaitProcessMarker, reapVitestWorker, spawnVitestWorker } from '../support/process-worker';
@@ -512,6 +514,18 @@ describe('branch update against real Git', () => {
     const head = git(f.work, 'rev-parse', 'HEAD');
     const { operationId } = await start(f);
     const id = { specId: f.specId, operationId };
+    const mergeOf = async () => {
+      const state = await readCheckoutGitState(
+        f.engine,
+        await openAgentAttempts(f.engine),
+        f.specId,
+      );
+
+      return state.git === 'on' ? state.merging : 'git off';
+    };
+
+    // The checkout's Git state names SpecFlow's own update, not a merge started in Git.
+    expect(await mergeOf()).toBe('specflow');
 
     await writeFile(join(f.work, 'c.txt'), 'resolved\n');
     await writeFile(join(f.work, 'scratch.txt'), 'notes\n');
@@ -529,6 +543,7 @@ describe('branch update against real Git', () => {
       modifiedLeft: [],
     });
     expect(git(f.work, 'rev-parse', 'HEAD')).toBe(head);
+    expect(await mergeOf()).toBeUndefined();
   }, 150000);
 
   it('recovers each crash cut from Git evidence', async () => {

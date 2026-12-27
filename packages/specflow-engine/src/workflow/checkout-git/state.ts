@@ -1,5 +1,6 @@
 import type { SpecFlowEngine } from '../../application';
 import { sha256Hex } from '../../hash';
+import { openBranchUpdateOf } from '../../specs/branch-update';
 import { resolveSpecificationForRead } from '../../specs/discovery';
 import { type LedgerRecord } from '../../specs/durable/ledger/model';
 import { listLedgerRecords } from '../../specs/durable';
@@ -99,6 +100,12 @@ export interface CheckoutWaits {
   readonly confirm: boolean;
 }
 
+/**
+ * Whose unfinished merge is in the checkout: `specflow`, an open branch update (#264), which is
+ * continued or aborted here; `git`, one SpecFlow did not start.
+ */
+export type CheckoutMerge = 'specflow' | 'git';
+
 export type CheckoutGitState =
   | { readonly git: 'off' }
   | {
@@ -111,8 +118,8 @@ export type CheckoutGitState =
       readonly files: readonly CheckoutFile[];
       /** More files are uncommitted than SpecFlow can tell apart: nothing can be committed here. */
       readonly incomplete: boolean;
-      /** A merge in the checkout is unfinished (`MERGE_HEAD`): Git refuses every commit here. */
-      readonly merging?: true;
+      /** A merge in the checkout is unfinished: Git refuses every commit here. */
+      readonly merging?: CheckoutMerge;
       readonly attempts: readonly CheckoutAttempt[];
       readonly waits: CheckoutWaits;
     };
@@ -372,6 +379,7 @@ export async function readCheckoutGitFacts(
       ...(holdsRead.readable ? { holds: holdsRead } : {}),
     },
   });
+  const merging = await mergeIn(engine, workspaceRoot, workspaceId);
   const state: CheckoutGitFacts['state'] = {
     git: 'on',
     branch,
@@ -386,12 +394,30 @@ export async function readCheckoutGitFacts(
     ),
     files,
     incomplete,
-    ...((await isMerging(workspaceRoot)) ? { merging: true as const } : {}),
+    ...(merging ? { merging } : {}),
     attempts,
     waits,
   };
 
   return { state, workspaceId, dirty, ledger, holds };
+}
+
+/** An update records itself before its merge starts and settles after it is gone. */
+async function mergeIn(
+  engine: SpecFlowEngine,
+  root: string,
+  workspaceId: string,
+): Promise<CheckoutMerge | undefined> {
+  if (!(await isMerging(root))) {
+    return undefined;
+  }
+
+  if (await openBranchUpdateOf(engine.context, workspaceId)) {
+    return 'specflow';
+  }
+
+  // Looked at again: an update that settled in between took its merge with it.
+  return (await isMerging(root)) ? 'git' : undefined;
 }
 
 async function isMerging(root: string): Promise<boolean> {

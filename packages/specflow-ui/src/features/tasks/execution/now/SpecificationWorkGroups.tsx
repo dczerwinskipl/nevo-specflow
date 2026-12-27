@@ -152,7 +152,7 @@ export function SpecificationWorkGroups({
       : undefined;
 
   // Git refuses a commit while a merge is unfinished; the Repository screen says how it ends.
-  const merging = git.state?.merging === true;
+  const merging = git.state?.merging !== undefined;
 
   // Why Next's agent starts wait, said once above its rows (owner, 2026-12-11).
   const heldReason = unknown

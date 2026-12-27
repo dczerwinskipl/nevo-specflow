@@ -189,7 +189,7 @@ export function WorkflowNow({
   // Neither is offered while a merge in the checkout is unfinished: Git refuses such a commit.
   const [committing, setCommitting] = useState(false);
   const git = useCheckoutGitState(subject.specId);
-  const canCommit = git.state?.merging !== true;
+  const canCommit = git.state?.merging === undefined;
   const agentNow = useAgentAttemptNow({
     subject,
     projection,

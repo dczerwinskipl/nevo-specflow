@@ -124,9 +124,10 @@ it('reads the Git state: clean, each kind of file with what waits, and off', asy
   expect(outside.merging).toBeUndefined();
 
   // An unfinished merge is named: it has its own way to finish, and nothing is committed meanwhile.
+  // No branch update is open here, so SpecFlow did not start it.
   const mergeHead = join(root, '.git', 'MERGE_HEAD');
   await writeFile(mergeHead, `${git(root, 'rev-parse', 'HEAD')}\n`);
-  expect(await stateOf(spec)).toMatchObject({ merging: true, files: outside.files });
+  expect(await stateOf(spec)).toMatchObject({ merging: 'git', files: outside.files });
   await rm(mergeHead);
 
   // Git off: there is no Git state to show.

@@ -18,7 +18,7 @@ import { useRepositoryRemote } from './remote/useRepositoryRemote';
 import { ChangesView } from './views/ChangesView';
 import { integrationBranchOf, liveCurrentBranch } from './views/currentBranch';
 import { RepositoryView } from './views/RepositoryView';
-import { useCheckoutWorkingTree } from './views/useCheckoutWorkingTree';
+import { checkoutWorkingTree } from './views/checkoutWorkingTree';
 import type { SpecificationWorkspaceData } from '../specs/read-model';
 
 function parseChangesSource(source: unknown): 'base' | 'uncommitted' | 'mr' {
@@ -114,8 +114,7 @@ function RepositoryScreen({
             search: { collection, source },
           });
   // Current Git facts come from reads this screen makes anyway, never from the registration.
-  const statusQuery = useBranchUpdateStatus(specId);
-  const status = statusQuery.data;
+  const status = useBranchUpdateStatus(specId).data;
   const git = useCheckoutGitState(specId).state;
   const currentBranch = liveCurrentBranch(status, git);
   const onOpenSession = (sessionId: string) =>
@@ -137,8 +136,7 @@ function RepositoryScreen({
     onOpenComparison,
   });
   const integrationBranch = integrationBranchOf(status) ?? remote?.integrationBranch;
-  const checkoutTree = useCheckoutWorkingTree(specId, git, statusQuery);
-  const workingTree = useMergeWorkingTree(specId) ?? checkoutTree;
+  const workingTree = useMergeWorkingTree(specId) ?? checkoutWorkingTree(git);
 
   return (
     <RepositoryView

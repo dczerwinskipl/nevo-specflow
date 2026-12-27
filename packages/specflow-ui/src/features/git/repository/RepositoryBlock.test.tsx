@@ -113,7 +113,7 @@ describe('RepositoryBlock', () => {
     async (held) => {
       const merge = {
         ...state([{ path: 'src/a.ts', status: 'M', kind: 'outside' }]),
-        merging: true,
+        merging: 'git',
       } as CheckoutGitState;
       renderBlock(merge, undefined, held);
 
@@ -123,7 +123,7 @@ describe('RepositoryBlock', () => {
   );
 
   it('says a merge is unfinished even when it changes no file', async () => {
-    renderBlock({ ...state([]), merging: true } as CheckoutGitState);
+    renderBlock({ ...state([]), merging: 'git' } as CheckoutGitState);
 
     expect(await screen.findByText('Merge in progress')).toBeTruthy();
     expect(screen.queryByText('All changes committed')).toBeNull();

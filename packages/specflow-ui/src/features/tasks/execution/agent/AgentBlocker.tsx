@@ -248,7 +248,7 @@ export function AgentBlocker({
   if (inDialog && uncommitted) {
     return (
       <InlineNote
-        role={liveRole}
+        announce={liveRole}
         tone="attention"
         title={t('workflowExecution.close.uncommitted.title')}
         actions={

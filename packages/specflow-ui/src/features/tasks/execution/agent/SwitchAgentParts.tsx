@@ -228,7 +228,7 @@ export function SwitchSecureRefusal({
 
   return (
     <InlineNote
-      role="alert"
+      announce="alert"
       tone="attention"
       title={
         secure === 'set-aside'
@@ -297,7 +297,7 @@ export function SwitchInterruptRefusal({
   if (unavailable) {
     return (
       <InlineNote
-        role="alert"
+        announce="alert"
         tone="attention"
         title={t('switchAgent.dialog.unavailableTitle', { attempt })}
         actions={checkAgain}

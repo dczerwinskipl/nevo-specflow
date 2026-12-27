@@ -41,6 +41,8 @@ import { agentAttemptProjection } from './agentAttempt.stories-support';
 
 afterEach(cleanup);
 
+/** Anything that announces its content. */
+const LIVE = '[role="status"], [role="alert"], [aria-live]';
 const never = () => new Promise<never>(() => undefined);
 const checkOf = (agent: AgentOption): AgentStepExecutionCheck => ({
   position: { step: 'implement' },
@@ -665,7 +667,7 @@ describe('Run with agent dialog', () => {
     expect(submitOf(dialog).disabled).toBe(true);
   });
 
-  it('lists the changed files, with Check again inside the alert and a disabled primary', async () => {
+  it('lists the changed files, with Check again under the announced text and a disabled primary', async () => {
     const check = vi
       .fn<WorkflowExecutionApi['checkAgentExecution']>()
       .mockResolvedValueOnce(checkOf(agentOptions.dirty))
@@ -673,15 +675,19 @@ describe('Run with agent dialog', () => {
     renderNow(agentOptions.fresh, { checkAgentExecution: check, startAgentExecution: never });
 
     const dialog = await openDialog();
-    const alert = within(dialog)
+    const announced = within(dialog)
       .getByText('Some files are not committed')
       .closest<HTMLElement>('[role=status]')!;
-    expect(within(alert).getByText('scratch-notes.txt')).toBeTruthy();
-    expect(within(alert).getByText('src/auth/refresh.ts')).toBeTruthy();
+    // Only the status is announced: the files and the button are outside the live region.
+    expect(announced.textContent).toBe(
+      'Some files are not committedCommit or undo them, then check again.',
+    );
+    expect(within(dialog).getByText('scratch-notes.txt').closest(LIVE)).toBeNull();
+    expect(within(dialog).getByText('src/auth/refresh.ts')).toBeTruthy();
     expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
     expect(footerOf(dialog)).toHaveLength(2);
 
-    fireEvent.click(within(alert).getByRole('button', { name: 'Check again' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Check again' }));
     await waitFor(() => expect(check).toHaveBeenCalledTimes(2));
     await waitFor(() =>
       expect(within(dialog).queryByText('Some files are not committed')).toBeNull(),
@@ -893,11 +899,11 @@ describe('Run with agent dialog', () => {
     fireEvent.click(footerOf(dialog)[1]!);
     const alert = await within(dialog).findByRole('alert');
     expect(within(alert).getByText('Some files are not committed')).toBeTruthy();
-    expect(within(alert).getByText('scratch-notes.txt')).toBeTruthy();
+    expect(within(dialog).getByText('scratch-notes.txt').closest(LIVE)).toBeNull();
     expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
     await waitFor(() =>
       expect(document.activeElement).toBe(
-        within(alert).getByRole('button', { name: 'Check again' }),
+        within(dialog).getByRole('button', { name: 'Check again' }),
       ),
     );
   });
@@ -1916,12 +1922,35 @@ describe('Switch agent…', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Switch agent' });
     const alert = await within(dialog).findByRole('alert');
     expect(alert.textContent).toContain('The work cannot be discarded now.');
-    expect(alert.textContent).toContain('assets/big.bin');
+    expect(within(dialog).getByText('assets/big.bin').closest(LIVE)).toBeNull();
     const button = await within(dialog).findByRole<HTMLButtonElement>('button', {
       name: 'Discard & switch',
     });
     expect(button.disabled).toBe(true);
     expect(interrupt).not.toHaveBeenCalled();
+  });
+
+  it('announces why the attempt cannot be switched, not its files', async () => {
+    const check = vi.fn<WorkflowExecutionApi['checkAgentInterrupt']>(async () => ({
+      ...(await interruptCheck()({ specId: SPEC }, { step: 'implement', attempt: 2 })),
+      interrupt: {
+        kind: 'unavailable',
+        code: 'WORKFLOW_INTERRUPT_WORK_CHANGED',
+        message: 'display only',
+        paths: ['src/auth/refresh.ts'],
+      },
+    }));
+    renderSwitchDialog({
+      checkAgentInterrupt: check,
+      interruptAgentExecution: interrupted(),
+      startAgentExecution: never,
+    });
+
+    const dialog = await screen.findByRole('dialog', { name: 'Switch agent' });
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert.textContent).toContain('Attempt 2 cannot be switched now.');
+    expect(within(dialog).getByText('src/auth/refresh.ts').closest(LIVE)).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Check again' }).closest(LIVE)).toBeNull();
   });
 
   it('interrupts the attempt it read, then starts the next one in a new Session', async () => {

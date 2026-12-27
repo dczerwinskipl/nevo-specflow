@@ -19,7 +19,8 @@ export interface MergedChanges {
   readonly read: (specId: string, options?: { readonly fresh?: boolean }) => Promise<MergedFacts>;
   /**
    * What the host said last, at once, and read anew behind it: for what is only shown. Before the
-   * first answer about the branch it is {@link read}, and none when that is `unknown`.
+   * first answer about the branch, and after something changed at the host, it waits as {@link read}
+   * does. None when that is `unknown`.
    */
   readonly last: (specId: string) => Promise<readonly MergedChange[]>;
 }
@@ -68,7 +69,7 @@ export function createMergedChanges(source: ChangeRequestSource, waitMs = WAIT_M
       const reading = host
         .ofBranch(branch, use === 'last' ? {} : use)
         .catch(() => host.lastOfBranch(branch));
-      if (use === 'last' && known !== undefined) {
+      if (use === 'last' && known !== undefined && known.expired !== true) {
         return factsOf(known.value);
       }
 

@@ -146,13 +146,14 @@ describe('reads of the Git host', () => {
     expect(list).toHaveBeenCalledTimes(2);
 
     reads.expire();
-    expect(reads.lastOfBranch(target, 'a')).toEqual(first);
+    expect(reads.lastOfBranch(target, 'a')).toEqual({ ...first, expired: true });
     list.mockResolvedValueOnce(failing({ kind: 'unreachable' }));
     expect(await reads.ofBranch(target, 'a')).toEqual({
       ...first,
       failure: { kind: 'unreachable' },
     });
     expect(list).toHaveBeenCalledTimes(3);
+    expect(reads.lastOfBranch(target, 'a')).not.toHaveProperty('expired');
   });
 
   it('that were sent before they expired replace no later answer', async () => {

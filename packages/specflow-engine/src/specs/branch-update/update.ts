@@ -36,7 +36,7 @@ import {
   type TakenBackChoice,
 } from './model';
 import { backfillCreatedFor } from './created-for';
-import { mergedOf, previewForTarget, type BranchUpdatePreview } from './preview';
+import { mergedOf, previewForTarget, upstreamOf, type BranchUpdatePreview } from './preview';
 import { nowIso, runMergeStep, type BranchUpdateHooks } from './steps';
 import { resolveBranchUpdateTarget, type BranchUpdateTarget } from './target';
 import { type BranchUpdateOperationView, inProcess, viewOf } from './operation-view';
@@ -135,12 +135,14 @@ export async function updateBranch(
     chosen !== undefined || (preview.mergedUnknown === true && request.base === 'git')
       ? await mergedOf(target, head, { ...integration, commit: integrationCommit }, facts)
       : undefined;
-  if (merged !== undefined) {
-    if (chosen === 'remove') {
-      consequences = preview.merged!.takenBack!.remove.consequences;
-    }
+  if (chosen === 'remove') {
+    consequences = preview.merged!.takenBack!.remove.consequences;
+  }
 
-    const update = chosen === 'keep' ? merged.takenBack!.keep! : merged.update;
+  const ofUpstream =
+    from === 'upstream' ? await upstreamOf(target, head, integrationCommit) : undefined;
+  const update = chosen === 'keep' ? merged!.takenBack!.keep! : (merged ?? ofUpstream)?.update;
+  if (update !== undefined) {
     bridge = await bridgeOf(engine, target.root, request.operationId, integration, update);
   }
 

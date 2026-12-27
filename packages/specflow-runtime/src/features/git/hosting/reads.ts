@@ -41,6 +41,9 @@ export interface HostingRead<T> {
   readonly failure?: HostingFailure;
 }
 
+/** What was read last. `expired`: something changed at the host since, and no newer read answered. */
+export type LastRead<T> = HostingRead<T> & { readonly expired?: true };
+
 /** The answer to one request, with a failure as the user reads it. */
 export type HostAnswer<T> =
   | { readonly ok: true; readonly value: T }
@@ -68,7 +71,7 @@ export interface HostingReads {
     options?: { readonly fresh?: boolean },
   ): Promise<HostingRead<HostedBranch>>;
   /** What `ofBranch` read last; `undefined` before its first answer. Sends nothing. */
-  lastOfBranch(target: HostingTarget, branch: string): HostingRead<HostedBranch> | undefined;
+  lastOfBranch(target: HostingTarget, branch: string): LastRead<HostedBranch> | undefined;
   /** `readAt` without a `value`: the branch has none with this number. */
   details(
     target: HostingTarget,
@@ -278,11 +281,15 @@ export function createHostingReads({
         fresh,
       ),
     lastOfBranch: (target, branch) => {
-      const last = entries.get(keyOf(target, ['branch', branch]))?.last;
+      const { last, sentAt } = entries.get(keyOf(target, ['branch', branch])) ?? {};
+      if (last === undefined || Object.keys(last).length === 0) {
+        return undefined;
+      }
 
-      return last === undefined || Object.keys(last).length === 0
-        ? undefined
-        : (last as HostingRead<HostedBranch>);
+      return {
+        ...(last as HostingRead<HostedBranch>),
+        ...(sentAt === undefined ? { expired: true } : {}),
+      };
     },
     details: (target, number, branch, { fresh } = {}) =>
       read(

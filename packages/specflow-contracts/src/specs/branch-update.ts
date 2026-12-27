@@ -510,8 +510,14 @@ export const BranchUpdatePreviewSchema = Type.Object(
      * It is not known which work of the branch was merged: the Git host was not read since the Runtime
      * started and does not answer, the commits it merged are not here, or a rebase replaced them. The
      * update works from Git alone and can lose work that was reverted after a merge. It is not blocked.
+     * With `merged`: that holds only for pull requests which `merged` does not name.
      */
     mergedUnknown: Type.Optional(Type.Literal(true)),
+    /**
+     * With `from: upstream`: this branch was at the remote's commit before, and a rebase, an amended
+     * commit or a reset took it off. The merge can bring back work that was left out then.
+     */
+    replacedHere: Type.Optional(Type.Literal(true)),
     blockers: Type.Array(BranchUpdateBlockerSchema),
     consequences: Type.Array(BranchUpdateConsequenceSchema),
     /** Send it back with the update: a change since makes the update refuse `BRANCH_UPDATE_STALE`. */

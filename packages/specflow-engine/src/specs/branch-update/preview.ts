@@ -33,8 +33,10 @@ import { sha256Hex } from '../../hash';
 import {
   isWithoutHead,
   readMergedChanges,
+  readUpstream,
   type MergedChanges,
   type MergedFacts,
+  type UpstreamChanges,
 } from './merged-changes';
 import {
   aheadBehind,
@@ -265,9 +267,14 @@ export interface BranchUpdatePreview {
   /**
    * The host never said whether the branch was merged, or the branch may have merged work in commits
    * that were rewritten since: the update works from Git alone, so it can lose work that was reverted
-   * after a merge, or merge squashed work again.
+   * after a merge, or merge squashed work again. With `merged`: only for the ones it does not name.
    */
   readonly mergedUnknown?: true;
+  /**
+   * With `from: 'upstream'`: this branch was at the remote's commit before, and a rebase, an amended
+   * commit or a reset took it off. The merge can bring back work that was left out then.
+   */
+  readonly replacedHere?: true;
   readonly blockers: readonly BranchUpdateBlocker[];
   /** Of the standard update. */
   readonly consequences: readonly BranchUpdateConsequence[];
@@ -454,6 +461,14 @@ export const mergedOf = (
     merged: merged === 'unknown' ? [] : merged,
     isRecord: isRecordOf(target),
   });
+
+/** What the update from the branch's counterpart on the remote makes of its commit there. */
+export const upstreamOf = (
+  target: BranchUpdateTarget,
+  head: string,
+  commit: string,
+): Promise<UpstreamChanges | undefined> =>
+  readUpstream(target.root, { head, commit, isRecord: isRecordOf(target) });
 
 async function mergedPreviewOf(
   engine: SpecFlowEngine,
@@ -879,6 +894,7 @@ export async function previewForTarget(
   let startPoint: BranchUpdateStartPoint | undefined;
   let mergedPreview: MergedPreview | undefined;
   let mergedUnknown = false;
+  let replacedHere = false;
   let consequences: BranchUpdateConsequence[] = [];
   // While a rebase of the branch stops, HEAD is on the commits the branch is moved to.
   const worked = branch === undefined ? await currentBranch(root) : undefined;
@@ -891,13 +907,16 @@ export async function previewForTarget(
       from === 'integration' && counts.behind > 0
         ? await mergedOf(target, tip, { ...integration, commit }, mergedChanges)
         : undefined;
+    const upstream =
+      from === 'upstream' && counts.behind > 0 ? await upstreamOf(target, tip, commit) : undefined;
+    replacedHere = upstream?.replacedHere === true;
     mergedUnknown =
       from === 'integration' &&
       counts.behind > 0 &&
       (mergedChanges === 'unknown' ||
-        merged?.changes.length === 0 ||
+        merged?.unsure === true ||
         (await isWithoutHead(root, tip, { ...integration, commit }, mergedChanges)));
-    const mode = merged?.takenBack?.keep ?? merged?.update;
+    const mode = merged?.takenBack?.keep ?? (merged ?? upstream)?.update;
     const base = mode?.base ?? mergeBaseOfHead;
     const incoming =
       mode?.incoming ?? (base !== undefined ? await changedPaths(root, base, commit) : []);
@@ -911,7 +930,7 @@ export async function previewForTarget(
           : { count: 0, paths: [] },
     };
     if (!relation.upToDate) {
-      const records = merged?.foreignRecords ?? specRecordsChanged(target, incoming);
+      const records = (merged ?? upstream)?.foreignRecords ?? specRecordsChanged(target, incoming);
       if (records.length > 0) {
         blockers.push(
           blocker(
@@ -965,6 +984,7 @@ export async function previewForTarget(
     ...(startPoint !== undefined ? { startPoint } : {}),
     ...(mergedPreview !== undefined ? { merged: mergedPreview } : {}),
     ...(mergedUnknown ? { mergedUnknown } : {}),
+    ...(replacedHere ? { replacedHere } : {}),
     blockers,
     consequences,
   };

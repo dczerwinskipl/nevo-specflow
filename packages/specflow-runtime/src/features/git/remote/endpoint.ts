@@ -83,7 +83,7 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
 ) => {
   const typed = app.withTypeProvider<TypeBoxTypeProvider>();
 
-  /** Only what the answer shows depends on it, so nobody waits for the host. */
+  /** Only what the answer shows depends on it, so the host is waited for only after a change there. */
   const mergedOf = async (specId: string) => (await mergedChanges?.last(specId)) ?? [];
 
   const projectScope = (): Scope => {

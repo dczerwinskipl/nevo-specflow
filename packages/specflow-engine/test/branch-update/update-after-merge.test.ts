@@ -243,4 +243,30 @@ describe('Update branch after its pull request was merged', { timeout: 120_000 }
       'own.txt',
     );
   });
+
+  it('says that one of two is not known, and works with the other', async () => {
+    const { work, engine, specId, commitOf, squash, update } = project;
+    const start = commitOf('main');
+    git(work, 'reset', '-q', '--hard', start);
+    await put(work, { 'four.txt': 'four\n' });
+    const fourth = { ...squash(), reference: '#4' };
+    await put(work, { 'five.txt': 'five\n' });
+    const fifth = { ...squash(), reference: '#5' };
+    // New commits in place of both, the second one with new work in it.
+    git(work, 'reset', '-q', '--hard', start);
+    await put(work, { 'four.txt': 'four\n' });
+    git(work, 'commit', '-q', '--amend', '-m', 'four again');
+    const known = commitOf('HEAD');
+    await put(work, { 'five.txt': 'five\nown\n' });
+
+    const preview = await previewBranchUpdate(engine, specId, 'integration', [fourth, fifth]);
+    expect(preview).toMatchObject({
+      blockers: [],
+      merged: { references: ['#4'] },
+      mergedUnknown: true,
+    });
+    expect(await update([fourth, fifth], {})).toMatchObject({
+      operation: { merged: { changes: [{ headCommit: known }] } },
+    });
+  });
 });

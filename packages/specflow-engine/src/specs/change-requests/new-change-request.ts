@@ -14,14 +14,14 @@ import {
   type MergedChange,
 } from '../branch-update';
 import { ownBranch } from './branches';
-import { changesCode } from './records';
+import { changesCode, hasCodeCommits } from './records';
 
 /**
  * Whether a new change request of the branch makes sense now. `agent-working`: it has to be pushed
  * first, and a push waits for the agent. `update-first`: it does not have the merge of an earlier one
  * yet, and it has new work or that cannot be told, so a new one would show the merged changes again.
  * `pull-first`: the remote's branch has commits that are not here, and the host would propose them
- * too. `nothing-new`: it has no code, or none after the merged one.
+ * too. `nothing-new`: neither it nor the remote's branch has code, or none after the merged one.
  */
 export type NewChangeRequest =
   'available' | 'agent-working' | 'update-first' | 'pull-first' | 'nothing-new';
@@ -49,9 +49,9 @@ export interface ChangeRequestPush {
 
 /**
  * `undefined`: the branch is none of its own (also while it is rebased, as its commits are being
- * rewritten), there is no remote to compare with, or a push could not send it. `merged`: the merged change requests of the
- * branch, as the host process read them. Whether one is open already is for the
- * caller to know. A pure read as of the last fetch; refuses as {@link resolveBranchUpdateTarget}.
+ * rewritten), there is no remote to compare with, or a push could not send it. `merged`: the merged
+ * change requests of the branch, as the host process read them. Whether one is open already is for
+ * the caller to know. A pure read as of the last fetch; refuses as {@link resolveBranchUpdateTarget}.
  */
 export async function readNewChangeRequest(
   engine: SpecFlowEngine,
@@ -88,10 +88,25 @@ export function readProposedBranch(
     }
 
     const { head, outgoing } = state.branch;
+    const isBehind = state.branch.state === 'to-pull' || state.branch.state === 'diverged';
+    const published = remoteBranchRef(state.remote.name, branch);
     const baseCommit = await resolveCommit(root, remoteBranchRef(state.remote.name, integration));
     if (baseCommit === undefined) {
       return undefined;
     }
+
+    const withoutOwnCode = async () => {
+      const heads = await Promise.all(
+        merged.map(async (change) =>
+          change.base === integration && (await hasHead(root, change)) ? [change.headCommit] : [],
+        ),
+      );
+      const known = [head, baseCommit, ...heads.flat()];
+
+      return isBehind && (await hasCodeCommits(root, published, known))
+        ? 'pull-first'
+        : 'nothing-new';
+    };
 
     const notInBranch = await mergedWithoutHistory(root, head, integration, merged);
     if (notInBranch === 'unknown') {
@@ -103,11 +118,11 @@ export function readProposedBranch(
         notInBranch.map((last) => changesCode(root, last, head)),
       );
 
-      return hasNewWork.every(Boolean) ? 'update-first' : 'nothing-new';
+      return hasNewWork.every(Boolean) ? 'update-first' : withoutOwnCode();
     }
 
     if (!(await changesCode(root, baseCommit, head))) {
-      return 'nothing-new';
+      return withoutOwnCode();
     }
 
     const proposed = { root, branch, head, base: integration, baseCommit };
@@ -115,7 +130,7 @@ export function readProposedBranch(
       return proposed;
     }
 
-    if (state.branch.state === 'to-pull' || state.branch.state === 'diverged') {
+    if (isBehind) {
       return 'pull-first';
     }
 

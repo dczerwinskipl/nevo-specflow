@@ -13,7 +13,8 @@ import type { ChangeRequestSource } from './source';
 export interface MergedChanges {
   /**
    * Waits a moment for the host; one that is slow or fails leaves what it said last. `fresh`: asked
-   * now, for an operation that decides by it. The commits they brought are fetched when they are not here. `unknown`: it never answered about the branch.
+   * now, for an operation that decides by it. The commits they brought are fetched when they are not
+   * here. `unknown`: it never answered about the branch.
    */
   readonly read: (specId: string, options?: { readonly fresh?: boolean }) => Promise<MergedFacts>;
   /**

@@ -56,16 +56,18 @@ export function readCommitsBehind(
 ): Promise<number | undefined> {
   return runReadRequest(async () => {
     const { root, integration, policy } = await resolveBranchUpdateTarget(engine, specId);
-    if (
-      'missing' in integration ||
-      ownBranch(await currentBranch(root), integration.branch, policy) === undefined
-    ) {
+    if ('missing' in integration) {
       return undefined;
     }
 
+    const branch = ownBranch(await currentBranch(root), integration.branch, policy);
     const { commit } = await resolveIntegrationBranch(root, integration, policy);
+    if (branch === undefined || commit === undefined) {
+      return undefined;
+    }
 
-    return commit === undefined ? undefined : (await aheadBehind(root, 'HEAD', commit)).behind;
+    // Not from HEAD: a rebase moves it before the branch.
+    return (await aheadBehind(root, `refs/heads/${branch}`, commit)).behind;
   });
 }
 

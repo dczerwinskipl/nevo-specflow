@@ -404,8 +404,11 @@ describe('merged work the integration branch took back is asked about', () => {
 
       f.revert('HEAD', ...(method === 'merge' ? ['-m', '1'] : []));
       const { takenBack } = (await f.read(change))!;
-      expect(takenBack).toMatchObject({ paths: ['a.txt', 'new.txt'] });
-      expect(await f.merged(takenBack!.keep!, 'a.txt', 'new.txt')).toEqual(Object.values(WORK));
+      expect(takenBack).toMatchObject({ paths: ['a.txt', 'host.txt', 'new.txt'] });
+      expect(await f.merged(takenBack!.keep!, 'a.txt', 'new.txt', 'host.txt')).toEqual([
+        ...Object.values(WORK),
+        'host\n',
+      ]);
     },
   );
 
@@ -591,6 +594,99 @@ describe('merged work the integration branch took back is asked about', () => {
   );
 });
 
+/** The host merged a commit that was added there, and this checkout never got it. */
+describe('a last commit of the host that changes the work of the branch', () => {
+  const WRITTEN = { 'a.txt': text({ 9: 'line 9\nwork one\nwork two' }), 'new.txt': 'new\n' };
+  const HOST = {
+    'removes one line': { 9: 'line 9\nwork two' },
+    'removes both lines': {},
+    'edits a line': { 9: 'line 9\nwork one, better\nwork two' },
+  };
+  const METHODS = ['squash', 'rebase', 'merge'] as const;
+
+  /** The branch has WRITTEN and a new line 19, `main` the merge with the host's commit. */
+  const setUp = async (method: (typeof METHODS)[number], host: Record<number, string>) => {
+    const f = await repository();
+    const shared = await f.commit('work', WRITTEN);
+    await f.commit('work', { 'a.txt': text(host) });
+    await f.commit('main', { 'other.txt': 'main\n' });
+    const change = f.merge(method);
+    git(f.root, 'branch', '-f', 'work', shared);
+    const own = { 19: 'own' };
+    await f.commit('work', { 'a.txt': WRITTEN['a.txt'].replace('line 19', 'own') });
+
+    return { f, change, own, shared };
+  };
+
+  it.each(
+    Object.entries(HOST).flatMap(([name, host]) =>
+      METHODS.map((method) => [name, method, host] as const),
+    ),
+  )('is not work taken back: %s, %s', { timeout: 60_000 }, async (_, method, host) => {
+    const { f, change, own, shared } = await setUp(method, host);
+
+    const found = (await f.read(change))!;
+    expect(found).not.toHaveProperty('takenBack');
+    expect(found.rewritten).toEqual([]);
+    expect(found.changes).toMatchObject([{ headCommit: shared }]);
+    expect(await f.merged(found.update, 'a.txt')).toEqual([text({ ...host, ...own })]);
+    expect(git(f.root, 'diff', '--name-only', 'main', 'work')).toBe('a.txt');
+  });
+
+  it.each(METHODS)(
+    'is a part of the work that main took back after a %s',
+    { timeout: 60_000 },
+    async (method) => {
+      const host = HOST['edits a line'];
+      const { f, change, own } = await setUp(method, host);
+      await f.commit('main', { 'a.txt': text() });
+      const work = git(f.root, 'rev-parse', 'work');
+
+      const { takenBack, update } = (await f.read(change))!;
+      expect(takenBack).toMatchObject({ references: ['#1'], paths: ['a.txt'] });
+      expect(await f.merged(takenBack!.keep!, 'a.txt')).toEqual([text({ ...host, ...own })]);
+      git(f.root, 'reset', '-q', '--hard', work);
+      expect(await f.merged(update, 'a.txt')).toEqual([text(own)]);
+    },
+  );
+
+  it('cannot stay when main wrote at its place since', { timeout: 60_000 }, async () => {
+    const { f, change } = await setUp('squash', HOST['removes one line']);
+    f.revert('HEAD');
+    await f.commit('main', { 'a.txt': text({ 9: 'line 9\nmain' }) });
+
+    const { takenBack } = (await f.read(change))!;
+    expect(takenBack).toMatchObject({ paths: ['a.txt', 'new.txt'] });
+    // Git alone would bring back the line that the host's commit removed.
+    expect(takenBack).not.toHaveProperty('keep');
+  });
+
+  it('belongs to the second of two merges, too', { timeout: 60_000 }, async () => {
+    const f = await repository();
+    const shared = await f.commit('work', WRITTEN);
+    await f.commit('work', { 'a.txt': text(HOST['removes one line']) });
+    const first = f.merge('squash');
+    await f.commit('work', { 'a.txt': text() });
+    git(f.root, 'checkout', '-q', 'main');
+    git(f.root, 'checkout', 'work', '--', 'a.txt');
+    git(f.root, 'commit', '-q', '-m', 'the second');
+    const second = {
+      ...first,
+      reference: '#2',
+      headCommit: git(f.root, 'rev-parse', 'work'),
+      mergeCommit: git(f.root, 'rev-parse', 'main'),
+    };
+    git(f.root, 'branch', '-f', 'work', shared);
+
+    // The branch has the same last commit of both, so only the merges tell their order.
+    const found = (await f.read(second, first))!;
+    expect(found.changes.map(({ reference }) => reference)).toEqual(['#1', '#2']);
+    expect(found).not.toHaveProperty('takenBack');
+    expect(found.rewritten).toEqual([]);
+    expect(await f.merged(found.update, 'a.txt', 'new.txt')).toEqual([text(), 'new\n']);
+  });
+});
+
 describe('known limits', () => {
   it(
     'a new file moved on main is asked about, and keeping it leaves both',
@@ -643,6 +739,16 @@ describe("the Specification's own records", () => {
       expect(await f.merged(update, record, 'new.txt')).toEqual(['2\n', undefined]);
     },
   );
+
+  it('are foreign in the version of a commit of the host', { timeout: 60_000 }, async () => {
+    const f = await repository();
+    const shared = await f.commit('work', { ...WORK, [record]: '1\n' });
+    await f.commit('work', { [record]: 'theirs\n' });
+    const change = f.merge('squash');
+    git(f.root, 'branch', '-f', 'work', shared);
+
+    expect((await f.read(change))!.foreignRecords).toEqual([record]);
+  });
 
   it('are foreign in a version the branch never had', { timeout: 60_000 }, async () => {
     const f = await repository();

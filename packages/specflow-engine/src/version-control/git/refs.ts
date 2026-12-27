@@ -5,20 +5,23 @@ const LOCAL_BRANCH = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/u;
 
 /** Pure conservative subset, followed by Git check-ref-format inside the adapter. */
 export function validateBranchName(branch: string): void {
-  if (
-    branch.length < 1 ||
-    branch.length > 240 ||
-    !/^[a-zA-Z0-9][a-zA-Z0-9._/-]*$/u.test(branch) ||
-    branch.startsWith('-') ||
-    branch.includes('//') ||
-    branch.includes('..') ||
-    branch.endsWith('/') ||
-    branch.endsWith('.') ||
-    branch.split('/').some((part) => part.startsWith('.') || part.endsWith('.lock'))
-  ) {
+  if (!isSafeName(branch)) {
     throw invalid('Invalid or unsafe Git branch name.');
   }
 }
+
+/** Whether `ref` is the full name of one ref, `refs/pull/82/head`, and nothing else to Git. */
+export const isFullRef = (ref: string): boolean =>
+  ref.startsWith('refs/') && isSafeName(ref.slice('refs/'.length));
+
+const isSafeName = (name: string): boolean =>
+  name.length <= 240 &&
+  /^[a-zA-Z0-9][a-zA-Z0-9._/-]*$/u.test(name) &&
+  !name.includes('//') &&
+  !name.includes('..') &&
+  !name.endsWith('/') &&
+  !name.endsWith('.') &&
+  !name.split('/').some((part) => part.startsWith('.') || part.endsWith('.lock'));
 
 /**
  * HEAD is relative to Project Home; simple names designate local branches. A branch of a remote is

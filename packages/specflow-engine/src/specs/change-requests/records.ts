@@ -1,4 +1,5 @@
 import { executeGit } from '../../git/process';
+import { gitRead } from '../branch-update';
 import { SPECIFICATION_ROOT } from '../repository';
 
 /** `specs/**`, `!specs/**`, `startsWith(…, 'specs/')`; not `src/specs/`. */
@@ -33,6 +34,27 @@ export async function changesOnlyRecords(
 /** Whether `head` brings `base` a change of anything but SpecFlow's records. */
 export const changesCode = async (root: string, base: string, head: string): Promise<boolean> =>
   (await differs(root, base, head, OUTSIDE_RECORDS)) === 1;
+
+/** Whether `commit` has a commit that none of `known` has and that changes more than records. */
+export const hasCodeCommits = async (
+  root: string,
+  commit: string,
+  known: readonly string[],
+): Promise<boolean> => {
+  const found = await gitRead(root, [
+    'rev-list',
+    '--max-count=1',
+    '--no-merges',
+    '--full-history',
+    commit,
+    '--not',
+    ...known,
+    '--',
+    ...OUTSIDE_RECORDS,
+  ]);
+
+  return found.trim() !== '';
+};
 
 const OUTSIDE_RECORDS = ['.', `:(exclude)${SPECIFICATION_ROOT}`];
 

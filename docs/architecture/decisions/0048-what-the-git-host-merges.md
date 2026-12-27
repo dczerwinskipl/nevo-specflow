@@ -63,44 +63,51 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
 4. **The fact is an input of the Engine.** The Runtime reads the merged pull requests of a branch and
    passes H, M and the base branch to the Engine, which sends no request (ADR 0046). A client cannot
    send them. The Engine uses one only when its base is the integration branch and M is in that branch
-   and not in the Specification's. When the host merged commits that were never pulled, H is the last
-   one of them the Specification's branch has. That commit must not have been in the integration branch
-   before M, so an older branch of the same name says nothing. H can be missing here: somebody added a
-   commit on the host, or used its own "Update branch", and the branch was deleted. That is "not known",
-   never "nothing merged". Update branch then fetches H by the ref the provider names
-   (`refs/pull/82/head`), as an object only, without a ref here. With Git older than 2.43 an update works
-   as before.
+   and not in the Specification's. The host can have merged commits that were never pulled. K is then
+   the last commit up to H that the Specification's branch has, and otherwise it is H. K must not have
+   been in the integration branch before M, so an older branch of the same name says nothing. H can be
+   missing here: somebody added a commit on the host, or used its own "Update branch", and the branch
+   was deleted. That is "not known", never "nothing merged". Update branch then fetches H by the ref
+   the provider names (`refs/pull/82/head`), as an object only, without a ref here. The Engine takes
+   only the full name of one ref, without characters that mean something else to Git. When the remote
+   does not answer or refuses the credentials, it is not asked for the commits of other pull requests
+   either. With Git older than 2.43 an update works as before.
 5. **A decision rests on a fresh answer.** The update asks the host anew, so a merge since the preview
    makes the preview stale. The preview can use an answer of the last 15 seconds, which ends early when
    a fetch moved the integration branch. Both wait at most 3 seconds and then use what the host said
    last. The state of the branch on the remote only shows something, so it uses that at once and asks
    again behind it. An open update asks nothing.
-6. **The update compares with H.** After a squash or a rebase the Engine merges a bridge commit with
-   the integration branch and H as parents, the mechanism of ADR 0038. After an ordinary merge Git
-   has the right base already. The preview and the refusal of a stale one work as for any update.
-   The start point is not offered at the same time. The journal and the trailers of the commit record
-   H, and the journal also records M.
-7. **Work that was taken back is the user's decision.** The Engine applies the merged work of the branch
-   again to the integration branch, in Git's object store only. The pull requests count as one change,
-   from where the first began to the last H, so what a later one removed is not missed. If applying
-   them changes something, the integration branch no longer has all of the work, for example after a
-   revert, and the preview names the pull requests and the files. The update then needs `keep` or
-   `remove`. After an ordinary merge `keep` applies the work again before the merge, because Git would
-   otherwise remove it without a word. When that conflicts, `keep` is not offered and the user merges
-   with Git.
+6. **The update compares with K.** After a squash or a rebase the Engine merges a bridge commit with
+   the integration branch and K as parents, the mechanism of ADR 0038. What the host merged beyond K
+   comes in as a change of the integration branch. After an ordinary merge Git has the right base
+   already. The preview and the refusal of a stale one work as for any update. The start point is not
+   offered at the same time. The journal and the trailers of the commit record K, and the journal also
+   records M.
+7. **Work that was taken back is the user's decision.** The Engine applies the merged work of the
+   branch again to the integration branch, in Git's object store only. The pull requests count as one
+   change, from where the first began to the last H, so what a later one removed is not missed. K would
+   not do: what a commit on the host changed in the work of the branch would look taken back. If
+   applying them changes something, the integration branch no longer has all of the work, for example
+   after a revert, and the preview names the pull requests and the files. The update then needs `keep`
+   or `remove`. After an ordinary merge `keep` applies the work again before the merge, because Git
+   would otherwise remove it without a word. So it does when H is not K, because the branch alone would
+   bring back what the commits after K changed. When that conflicts, `keep` is not offered and the user
+   merges with Git.
 8. **Where somebody wrote over the work, SpecFlow asks when a part of it is gone.** In a file where
    applying the work again conflicts, it counts as taken back when one place lost a line of the work and
    got nothing for it, when a line that the work had removed is there again, or when either was so in an
    earlier commit of the integration branch since the merge. Other conflicts are ordinary edits of the
    merged lines. The preview names their files (`rewritten`) and asks nothing.
-9. **A Specification's records are never merged.** The branch keeps its own version, whatever the
-   integration branch got from its pull request. A version that neither the branch nor one of its pull
-   requests had still blocks the update (ADR 0038, decision 2).
+9. **A Specification's records are never merged.** The branch keeps its own version, and one that the
+   integration branch got from it does not block the update. A version that the branch never had still
+   does (ADR 0038, decision 2), also when somebody else changed the record in the pull request itself.
+   Leaving that change out without a word would be worse.
 10. **A new pull request is offered when it makes sense.** The branch has code that the integration
     branch of the remote does not have, no pull request of it is open, and a push can send it. After a
     squash or a rebase the branch has to be updated before new work can be proposed, or the new pull
     request would show the merged changes again. The same holds while H is not here. Commits of the
-    remote's branch are pulled first. After a merge commit the host itself sees what is new.
+    remote's branch are pulled first, also when only they have code to propose. After a merge commit
+    the host itself sees what is new.
 11. **Writing to the host.** The Runtime sends it, as it sends the reads. Creating needs the capability
     to push. Merging needs one of its own, `spec.merge-change-request`, because it changes the
     integration branch for everybody, and agents get neither.
@@ -137,6 +144,12 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
 
 ### Known limitations
 
+- A record of the Specification that somebody else changed in the pull request, for example in a
+  suggestion committed on the host, blocks Update branch after the merge. The way out is to undo that
+  change on the integration branch, or to merge the integration branch with Git and choose the version.
+- When the branch does not know of the first of two merges, and the host brought the integration branch
+  into the second pull request, changes others made there meanwhile count as work of the pull requests.
+  If the integration branch takes one of these back, the preview asks about it.
 - A file the pull request added and the integration branch renamed since counts as taken back. `keep`
   then leaves both files.
 - A line of the work that one commit replaced with another line looks the same whether it was edited or

@@ -344,6 +344,16 @@ describe('BranchUpdatePanel', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
 
+    it('closes when another window left nothing to update', async () => {
+      const { reads, onDialogChange } = await openOver('behind');
+      await reads(branchUpdateScenarios['up-to-date']());
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(onDialogChange).toHaveBeenLastCalledWith(false);
+
+      await reads(branchUpdateScenarios.behind());
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
     it('asks again when opened after such an update was aborted', async () => {
       const { dialog, reads } = await openOver('taken-back');
       fireEvent.click(dialog.getByRole('radio', { name: 'Remove them from the branch too' }));

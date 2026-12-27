@@ -484,17 +484,19 @@ export function BranchUpdatePanel({
     setDialog(next);
   };
 
-  // What an open dialog asked about is gone with an update that another window started.
-  const closeForOther = useEffectEvent((found: string) => {
-    if (found !== updateId.current) {
+  // What an open dialog asked about is gone with an update that another window started, and once
+  // nothing is left to update. While this page's own runs, its dialog stays until that answers.
+  const nothingToUpdate = preview?.relation?.upToDate === true && !commands.update.isPending;
+  const closeDialog = useEffectEvent((found: string | undefined) => {
+    if (dialog !== undefined && found !== updateId.current) {
       setDialog(undefined);
     }
   });
   useEffect(() => {
-    if (operationId !== undefined) {
-      closeForOther(operationId);
+    if (operationId !== undefined || nothingToUpdate) {
+      closeDialog(operationId);
     }
-  }, [operationId]);
+  }, [operationId, nothingToUpdate]);
 
   // What else stands in the way (a blocker, no permission, an open update) the section says itself.
   const answer =

@@ -10,33 +10,8 @@ import { useRef } from 'react';
 import type { BranchUpdateStatusView } from '@nevo/specflow-contracts/specs';
 import { useAppServices } from '../../../app/useAppServices';
 import { specificationKeys } from '../../specs/read-model';
-import { checkoutGitKey } from '../read-model/useCheckoutGitState';
+import { branchUpdateKeys, readCheckoutAgain } from '../read-model';
 import type { BranchUpdateApi, ContinueChoice } from './api';
-
-export const branchUpdateKeys = {
-  all: (specId: string) => ['git', 'branch-update', specId] as const,
-  status: (specId: string) => ['git', 'branch-update', specId, 'status'] as const,
-  /** The preview of a merge of the branch of the same name on the remote. */
-  upstream: (specId: string) => ['git', 'branch-update', specId, 'upstream'] as const,
-  /** The branch and the integration branch against the remote (`../remote`). */
-  remote: (specId: string) => ['git', 'branch-update', specId, 'remote'] as const,
-  readiness: (specId: string, operationId: string, choice: ContinueChoice, basis: string) =>
-    [
-      'git',
-      'branch-update',
-      specId,
-      'readiness',
-      operationId,
-      [...choice.include].sort(),
-      [...choice.accept].sort(),
-      basis,
-    ] as const,
-  commits: (specId: string) => ['git', 'branch-update', specId, 'commits'] as const,
-  incoming: (specId: string) => ['git', 'branch-update', specId, 'incoming'] as const,
-  /** Outside `all`: the invalidation after a command never reads it again. */
-  progress: (specId: string, operationId: string) =>
-    ['git', 'branch-update-progress', specId, operationId] as const,
-};
 
 /** While an update runs or an agent resolves, how often a visible screen reads it again. */
 const ACTIVE_REFRESH_MS = 5_000;
@@ -191,11 +166,10 @@ export function useIncomingCommits(specId: string, enabled: boolean) {
   });
 }
 
-/** After a change of the update: its reads, the checkout's Git state and the commit history. */
-export function invalidateAfterBranchUpdate(queryClient: QueryClient, specId: string) {
-  return Promise.all([
-    queryClient.invalidateQueries({ queryKey: branchUpdateKeys.all(specId) }),
-    queryClient.invalidateQueries({ queryKey: checkoutGitKey(specId) }),
+/** After a change of the update: the checkout, the branch, and the Specification's files in them. */
+export async function invalidateAfterBranchUpdate(queryClient: QueryClient, specId: string) {
+  await Promise.all([
+    readCheckoutAgain(queryClient, specId),
     queryClient.invalidateQueries({ queryKey: specificationKeys.spec(specId) }),
   ]);
 }

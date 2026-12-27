@@ -37,8 +37,8 @@ import type { BranchCommit, BranchUpdateAbortReport, BranchUpdateApi } from './a
 import { BranchUpdatePanel } from './BranchUpdatePanel';
 import { CommitHistoryPanel } from './CommitHistoryPanel';
 import type { OpenBranchCommitChanges } from './CommitHistory';
-import { branchUpdateKeys, useMergeWorkingTree } from './queries';
-import type { BranchRemoteApi } from '../read-model';
+import { useMergeWorkingTree } from './queries';
+import { branchUpdateKeys, type BranchRemoteApi } from '../read-model';
 import { useRepositoryRemote } from '../remote/useRepositoryRemote';
 import {
   AGENT_TURN,

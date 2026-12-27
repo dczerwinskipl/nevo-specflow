@@ -2,8 +2,8 @@ import { useQuery, type QueryClient } from '@tanstack/react-query';
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
 import { useAppServices } from '../../../app/useAppServices';
 import { isApiError } from '../../../api';
-
-export const checkoutGitKey = (specId: string) => ['git', 'state', specId] as const;
+import { checkoutGitKey } from './keys';
+import { readBranchAgain } from './readAgain';
 
 /** How often an open screen reads the checkout again: files change on disk without SpecFlow. */
 const REFRESH_MS = 20_000;
@@ -20,9 +20,13 @@ const operationOf = (state: CheckoutGitState | undefined) =>
     ? `${state.operation.kind}:${state.operation.startedBy}`
     : undefined;
 
+const isStartedInGit = (state: CheckoutGitState) =>
+  state.git === 'on' && state.operation?.startedBy === 'git';
+
 /**
  * Reads the Git state. A Git operation starts and ends in a terminal without SpecFlow, and no event
- * says so: when the answer differs from the last one in that, what the workflow offers is read again.
+ * says so: when the answer differs from the last one in that, what the workflow and the branch offer is
+ * read again. The branch only for one of Git: SpecFlow's own is followed by its command.
  */
 async function readCheckout(
   specId: string,
@@ -34,6 +38,9 @@ async function readCheckout(
   if (before !== undefined && operationOf(before) !== operationOf(state)) {
     void client.invalidateQueries({ queryKey: ['workflow'] });
     void client.invalidateQueries({ queryKey: ['specifications', specId] });
+    if (isStartedInGit(before) || isStartedInGit(state)) {
+      void readBranchAgain(client, specId);
+    }
   }
 
   return state;

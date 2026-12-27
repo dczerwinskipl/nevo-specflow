@@ -23,36 +23,20 @@ import {
   overviewActivity,
   type CiActivity,
 } from './changeRequestRefresh';
-
-export const changeRequestKeys = {
-  all: (specId: string) => ['git', 'change-requests', specId] as const,
-  list: (specId: string) => ['git', 'change-requests', specId, 'list'] as const,
-  details: (specId: string, number: number) =>
-    ['git', 'change-requests', specId, 'details', number] as const,
-  /** Outside `all`: read when its dialog asks for it, not under the user's hands. */
-  form: (specId: string) => ['git', 'new-change-request', specId] as const,
-  listed: ['git', 'listed-change-requests'] as const,
-};
+import { changeRequestKeys } from './keys';
+import { readCheckoutAndHostAgain } from './readAgain';
 
 const pushedAtKey = (specId: string) => ['git', 'pushed-at', specId] as const;
 const lastPushAt = (queryClient: QueryClient, specId: string) =>
   queryClient.getQueryData<number>(pushedAtKey(specId));
 
-/** The branch was pushed just now: new checks are expected, so they are read again and followed. */
+/**
+ * The branch was pushed just now: new checks are expected, so they are read again and followed. The
+ * list is read with the branch (`readCheckoutAgain`).
+ */
 export function followBranchPush(queryClient: QueryClient, specId: string): void {
   queryClient.setQueryData(pushedAtKey(specId), Date.now());
-  void queryClient.invalidateQueries({ queryKey: changeRequestKeys.all(specId) });
-}
-
-/** Something changed at the host: what is on the screen is read again; done when it was. */
-export async function readChangeRequestsAgain(
-  queryClient: QueryClient,
-  specId: string,
-): Promise<void> {
-  await Promise.all([
-    queryClient.invalidateQueries({ queryKey: changeRequestKeys.all(specId) }),
-    queryClient.invalidateQueries({ queryKey: changeRequestKeys.listed }),
-  ]);
+  void queryClient.invalidateQueries({ queryKey: changeRequestKeys.allDetails(specId) });
 }
 
 /**
@@ -65,7 +49,7 @@ export async function followCreated(
   created: ChangeRequest,
 ): Promise<void> {
   queryClient.setQueryData(pushedAtKey(specId), Date.now());
-  await readChangeRequestsAgain(queryClient, specId);
+  await readCheckoutAndHostAgain(queryClient, specId);
   const key = changeRequestKeys.list(specId);
   const list = queryClient.getQueryData<SpecChangeRequests>(key);
   if (

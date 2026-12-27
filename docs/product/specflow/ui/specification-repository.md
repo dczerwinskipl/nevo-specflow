@@ -198,7 +198,10 @@ unsupported host,
 the host turned off. Two things are said even before any pull request is known: that somebody has to
 sign in, and that the host has never answered ("Cannot reach GitHub." with Refresh), as there may be
 pull requests then.
-The page reads them again as the CI/CD page does.
+The page reads them again as the CI/CD page does, and after every action of SpecFlow that changes the
+branch, its commits, the files of the checkout or what was fetched, whatever its answer. The action
+does not wait for that read. The Runtime repeats the host's answer for 15 seconds, so an action by
+itself sends no request to the host in that time.
 
 ### Creating a pull request
 

@@ -9,8 +9,7 @@ import type {
 import { isApiError } from '../../../../api';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { createLocalPreference } from '../../../../shared/state/localPreference';
-import { branchUpdateKeys } from '../../branch-update/queries';
-import { readChangeRequestsAgain, type ChangeRequestsApi } from '../../read-model';
+import { readCheckoutAndHostAgain, type ChangeRequestsApi } from '../../read-model';
 import { branchRemoteRefusal } from '../../remote/outcomes';
 
 type NotMerged = Extract<MergeChangeRequestResult, { result: 'not-merged' }>;
@@ -288,10 +287,7 @@ export async function startMerge({
     answered();
   }
 
-  await Promise.all([
-    readChangeRequestsAgain(queryClient, specId),
-    queryClient.invalidateQueries({ queryKey: branchUpdateKeys.all(specId) }),
-  ]);
+  await readCheckoutAndHostAgain(queryClient, specId);
   if (!outcome.done) {
     answered();
   }

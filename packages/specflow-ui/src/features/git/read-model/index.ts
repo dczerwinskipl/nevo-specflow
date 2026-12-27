@@ -1,5 +1,7 @@
 export { checkoutGitReadOperation, createRuntimeCheckoutGitApi, type CheckoutGitApi } from './api';
-export { checkoutGitKey, isCommitRunning, useCheckoutGitState } from './useCheckoutGitState';
+export { branchUpdateKeys, changeRequestKeys, checkoutGitKey } from './keys';
+export { readChangeRequestsAgain, readCheckoutAgain, readCheckoutAndHostAgain } from './readAgain';
+export { isCommitRunning, useCheckoutGitState } from './useCheckoutGitState';
 export {
   gitOperationHolding,
   gitOperationKey,
@@ -21,10 +23,8 @@ export {
   type ChangeRequestsApi,
 } from './changeRequestsApi';
 export {
-  changeRequestKeys,
   followBranchPush,
   followCreated,
-  readChangeRequestsAgain,
   useChangeRequestDetails,
   useChangeRequests,
   useKnownChangeRequest,

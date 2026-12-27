@@ -30,7 +30,7 @@ import {
   type BranchUpdateCall,
 } from './BranchUpdate.stories-support';
 import { BranchUpdatePanel } from './BranchUpdatePanel';
-import { branchUpdateKeys } from './queries';
+import { branchUpdateKeys } from '../read-model';
 import { ResolveWithAgentDialog, type ResolverSessionOption } from './ResolveWithAgentDialog';
 import type { OpenBranchCommitChanges } from './CommitHistory';
 

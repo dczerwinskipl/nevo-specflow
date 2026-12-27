@@ -3,8 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { HostingProvider } from '@nevo/specflow-contracts/specs';
 import { useTranslation } from 'react-i18next';
 import { useAppServices } from '../../../app/useAppServices';
-import { branchUpdateKeys } from '../branch-update/queries';
-import { readChangeRequestsAgain } from '../read-model';
+import { readCheckoutAndHostAgain } from '../read-model';
 import { useRemoteState } from '../remote/queries';
 import { StatusLine } from './merge/StatusLine';
 import type { AfterMerge } from './useCiPage';
@@ -20,10 +19,7 @@ function useFetchOfMerge(specId: string, needed: boolean): boolean {
     queryKey: ['git', 'fetch-of-merge', specId],
     queryFn: async () => {
       const answer = await branchRemoteApi.fetch({});
-      await Promise.all([
-        readChangeRequestsAgain(queryClient, specId),
-        queryClient.invalidateQueries({ queryKey: branchUpdateKeys.all(specId) }),
-      ]);
+      await readCheckoutAndHostAgain(queryClient, specId);
 
       return answer;
     },

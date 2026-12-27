@@ -10,11 +10,10 @@ import type {
 import { useTranslation } from 'react-i18next';
 import { useAppServices } from '../../../../app/useAppServices';
 import { message } from '../../../../i18n/message';
-import { branchUpdateKeys } from '../../branch-update/queries';
 import {
   changeRequestKeys,
   followCreated,
-  readChangeRequestsAgain,
+  readCheckoutAndHostAgain,
   useNewChangeRequest,
 } from '../../read-model';
 import { useRemoteState } from '../../remote/queries';
@@ -64,9 +63,8 @@ export function useCreatePullRequest(
   const readAgain = () =>
     Promise.all([
       form.refetch(),
-      readChangeRequestsAgain(queryClient, specId),
       // A push moved the branch, also when what came after it failed.
-      queryClient.invalidateQueries({ queryKey: branchUpdateKeys.all(specId) }),
+      readCheckoutAndHostAgain(queryClient, specId),
     ]);
 
   const close = () => setOpening(({ at }) => ({ open: false, at }));
@@ -75,19 +73,16 @@ export function useCreatePullRequest(
     { number, reference, title, url }: ChangeRequestReference,
     { base, draft }: { readonly base: string; readonly draft: boolean },
   ) {
-    await Promise.all([
-      followCreated(queryClient, specId, {
-        number,
-        reference,
-        title,
-        url,
-        state: 'open',
-        draft,
-        base,
-        openedAt: new Date().toISOString(),
-      }),
-      queryClient.invalidateQueries({ queryKey: branchUpdateKeys.all(specId) }),
-    ]);
+    await followCreated(queryClient, specId, {
+      number,
+      reference,
+      title,
+      url,
+      state: 'open',
+      draft,
+      base,
+      openedAt: new Date().toISOString(),
+    });
     setEdits({});
     setOutcome(undefined);
     setCreated(number);

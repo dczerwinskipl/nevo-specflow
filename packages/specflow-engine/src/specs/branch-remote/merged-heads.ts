@@ -1,5 +1,7 @@
 import type { SpecFlowEngine } from '../../application';
 import { openVersionControl } from '../../version-control';
+import { isFullRef } from '../../version-control/git/refs';
+import type { RemoteFetchResult } from '../../version-control/remote/port';
 import {
   containsCommit,
   hasHead,
@@ -15,7 +17,7 @@ const RETRY_AFTER_MS = 60_000;
 
 /** When fetching a commit last failed, and the fetches that run, by repository and commit. */
 const failedAt = new Map<string, number>();
-const running = new Map<string, Promise<void>>();
+const running = new Map<string, Promise<RemoteFetchResult>>();
 
 /**
  * Brings the commits of the merged change requests that this repository does not have: the host can
@@ -23,7 +25,8 @@ const running = new Map<string, Promise<void>>();
  * Without them nobody can tell merged work from new work. Only of merges the branch still has to
  * learn of, and only objects: no ref is written, so an unused one is gone after a while and is
  * fetched again. A failure is not an error, as what needs the commit says that it is not known; the
- * next try waits a minute or for a successful fetch.
+ * next try waits a minute or for a successful fetch. A remote that does not answer or refuses the
+ * credentials is not asked for the others. A `headRef` that is not a plain ref counts as absent.
  */
 export async function fetchMergedHeads(
   engine: SpecFlowEngine,
@@ -41,6 +44,7 @@ export async function fetchMergedHeads(
   for (const change of merged) {
     if (
       change.headRef !== undefined &&
+      isFullRef(change.headRef) &&
       change.base === into &&
       !(await hasHead(root, change)) &&
       !(await containsCommit(root, 'HEAD', change.mergeCommit))
@@ -58,8 +62,10 @@ export async function fetchMergedHeads(
   const fetchedAt = Date.parse(
     (await readRemoteFetchRecord(engine.context, remote.name))?.fetchedAt ?? '',
   );
-  for (const { headCommit, headRef } of missing) {
-    const key = `${engine.context.project.gitCommonDir}\0${headCommit}`;
+  const keyOf = ({ headCommit }: MergedChange) =>
+    `${engine.context.project.gitCommonDir}\0${headCommit}`;
+  for (const [index, change] of missing.entries()) {
+    const key = keyOf(change);
     const failed = failedAt.get(key);
     if (failed !== undefined && Date.now() - failed < retryAfterMs && !(fetchedAt > failed)) {
       continue;
@@ -68,16 +74,22 @@ export async function fetchMergedHeads(
     const started =
       running.get(key) ??
       port
-        .fetchObjects(root, remote, headRef!, TIMEOUT_MS)
-        .then(({ ok }) => {
-          if (ok) {
-            failedAt.delete(key);
-          } else {
-            failedAt.set(key, Date.now());
-          }
-        })
+        .fetchObjects(root, remote, change.headRef!, TIMEOUT_MS)
         .finally(() => running.delete(key));
     running.set(key, started);
-    await started;
+    const result = await started;
+    if (result.ok) {
+      failedAt.delete(key);
+      continue;
+    }
+
+    const isOfRemote = result.failure.kind !== 'other';
+    for (const other of isOfRemote ? missing.slice(index) : [change]) {
+      failedAt.set(keyOf(other), Date.now());
+    }
+
+    if (isOfRemote) {
+      return;
+    }
   }
 }

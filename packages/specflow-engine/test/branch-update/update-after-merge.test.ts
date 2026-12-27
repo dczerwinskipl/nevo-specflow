@@ -214,4 +214,33 @@ describe('Update branch after its pull request was merged', { timeout: 120_000 }
     expect(git(work, 'diff', '--name-only', head, 'HEAD')).toBe('late.txt');
     expect(git(work, 'log', '-1', '--format=%B')).toContain('Nevo-Taken-Back: remove');
   });
+
+  it('brings a commit of the host that changed the work, and asks nothing', async () => {
+    const { root, work, engine, specId, commitOf, squash, update } = project;
+    const branch = git(work, 'branch', '--show-current');
+    await put(work, { 'lines.txt': 'one\ntwo\nthree\n', 'gone.txt': 'gone\n' });
+    const shared = commitOf('HEAD');
+    // Edits one line, removes another and a file.
+    git(work, 'rm', '-q', 'gone.txt');
+    await put(work, { 'lines.txt': 'one, better\ntwo\n' });
+    const third = { ...squash(), reference: '#3' };
+    git(work, 'reset', '-q', '--hard', shared);
+    await put(work, { 'own.txt': 'own\n' });
+
+    const preview = await previewBranchUpdate(engine, specId, 'integration', [third]);
+    expect(preview).toMatchObject({ blockers: [], merged: { references: ['#3'] } });
+    expect(preview.merged).not.toHaveProperty('takenBack');
+    expect(preview.merged).not.toHaveProperty('rewritten');
+    expect(await update([third], {})).toMatchObject({
+      operation: {
+        stage: 'completed',
+        outcome: 'merged',
+        conflicts: [],
+        merged: { changes: [{ headCommit: shared, mergeCommit: third.mergeCommit }] },
+      },
+    });
+    expect(git(root, 'diff', '--name-only', 'main', branch, '--', ':(exclude)specs')).toBe(
+      'own.txt',
+    );
+  });
 });

@@ -150,13 +150,13 @@ means that a merge adds it to the merge queue.
 
 `create` in the list of a Specification says whether a new pull request of its branch makes sense.
 
-| `create`        | Meaning                                                                                |
-| --------------- | -------------------------------------------------------------------------------------- |
-| `available`     | There is code to propose, and it is pushed or can be                                   |
-| `agent-working` | It needs a push first, and a push waits for the agent                                  |
-| `update-first`  | The branch does not have the squash or rebase merge of an earlier one: update it first |
-| `pull-first`    | The remote has commits of the branch that are not here: pull them first                |
-| `nothing-new`   | No code to propose: only SpecFlow's records, or nothing after the merged pull request  |
+| `create`        | Meaning                                                                                                               |
+| --------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `available`     | There is code to propose, and it is pushed or can be                                                                  |
+| `agent-working` | It needs a push first, and a push waits for the agent                                                                 |
+| `update-first`  | The branch does not have the squash or rebase merge of an earlier one: update it first                                |
+| `pull-first`    | The remote has commits of the branch that are not here: pull them first                                               |
+| `nothing-new`   | No code to propose, here or on the remote's branch: only SpecFlow's records, or nothing after the merged pull request |
 
 `update-first` needs new work. When the host merged a commit that is not here, for example one that
 somebody added there, nobody can tell whether there is new work, and it is `update-first` too. Opening

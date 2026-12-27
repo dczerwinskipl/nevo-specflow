@@ -75,6 +75,15 @@ export interface MergedChanges {
   readonly rewritten: readonly string[];
 }
 
+/** A merged change request the branch still has to learn of. */
+interface PendingChange extends MergedChange {
+  /**
+   * The last commit of it that the branch has (K). The host can have merged later ones (H), and what
+   * became of the work is judged from them: they are what the integration branch got.
+   */
+  readonly lastHere: string;
+}
+
 /** `git merge-tree` of this Git has no `-X` (before 2.43) or no `--merge-base` (before 2.40). */
 const UNKNOWN_OPTION = 129;
 /** Most commits looked at for work that was taken back and written over; more count as taken back. */
@@ -104,29 +113,31 @@ export async function readMergedChanges(
   root: string,
   { head, integration: { branch, commit }, merged, isRecord }: Input,
 ): Promise<MergedChanges | undefined> {
-  const changes = await pendingChanges(root, head, { branch, commit }, merged);
-  const newest = changes.at(-1);
+  const pending = await pendingChanges(root, head, { branch, commit }, merged);
+  const newest = pending.at(-1);
   if (newest === undefined) {
     return undefined;
   }
 
   // The branch does not have the first merge yet, so what it had of main then is where its work starts.
-  const [mergeBaseOfHead, start] = await Promise.all([
+  const startOf = (last: string) => mergeBase(root, `${pending[0]!.mergeCommit}^`, last);
+  const [mergeBaseOfHead, start, startHere] = await Promise.all([
     mergeBase(root, head, commit),
-    mergeBase(root, `${changes[0]!.mergeCommit}^`, newest.headCommit),
+    startOf(newest.headCommit),
+    startOf(newest.lastHere),
   ]);
-  if (mergeBaseOfHead === undefined || start === undefined) {
+  if (mergeBaseOfHead === undefined || start === undefined || startHere === undefined) {
     return undefined;
   }
 
   const work = { base: start, last: newest.headCommit, isRecord };
-  const fate = await fateOf(root, commit, work, changes);
+  const fate = await fateOf(root, commit, work, pending);
   if (fate === undefined) {
     return undefined;
   }
 
   // Whatever main did to a record since: it is foreign only in a version the branch does not know.
-  const known = [mergeBaseOfHead, start, ...changes.map(({ headCommit }) => headCommit)];
+  const known = [mergeBaseOfHead, startHere, ...pending.map(({ lastHere }) => lastHere)];
   let foreign: readonly string[] | undefined;
   for (const version of new Set(known)) {
     const differs = new Set(await changedPaths(root, version, commit));
@@ -146,14 +157,17 @@ export async function readMergedChanges(
   };
 
   const tree = await treeOf(root, commit);
-  const inGit = await isAncestor(root, newest.headCommit, commit);
+  const inGit = await isAncestor(root, newest.lastHere, commit);
+  // What Git merges: from the last commit the branch has, unless it sees that one in main itself.
+  const onto = (files: string) =>
+    inGit
+      ? updateFrom(mergeBaseOfHead, files)
+      : updateFrom(newest.lastHere, files, newest.lastHere);
   const takenBack = [...fate.takenBack].sort();
   const answer = {
-    changes,
+    changes: pending.map(({ lastHere, ...change }) => ({ ...change, headCommit: lastHere })),
     foreignRecords: [...foreign!].sort(),
-    update: await (inGit
-      ? updateFrom(mergeBaseOfHead, tree)
-      : updateFrom(newest.headCommit, tree, newest.headCommit)),
+    update: await onto(tree),
     rewritten: [...fate.rewritten].sort(),
   };
   if (takenBack.length === 0) {
@@ -161,15 +175,23 @@ export async function readMergedChanges(
   }
 
   // Git sees the work of a squash or rebase only on the branch, so it stays there. Of a merge commit
-  // Git sees it on both sides, and only its removal is new: it has to be applied again first.
-  const kept = (await isAncestor(root, changes[0]!.headCommit, commit)) ? fate.restored : tree;
+  // Git sees it on both sides, and only its removal is new: it has to be applied again first. So has
+  // work with commits the branch does not have: left alone, it would lose what those changed.
+  const isWhole = pending.every(({ headCommit, lastHere }) => headCommit === lastHere);
+  const isOnlyHere = isWhole && !(await isAncestor(root, pending[0]!.lastHere, commit));
+  let keep: MergedUpdate | undefined;
+  if (isOnlyHere) {
+    keep = await updateFrom(mergeBaseOfHead, tree);
+  } else if (fate.restored !== undefined) {
+    keep = await (isWhole ? updateFrom(mergeBaseOfHead, fate.restored) : onto(fate.restored));
+  }
 
   return {
     ...answer,
     takenBack: {
-      references: await referencesOf(root, start, changes, takenBack),
+      references: await referencesOf(root, start, pending, takenBack),
       paths: takenBack,
-      ...(kept !== undefined ? { keep: await updateFrom(mergeBaseOfHead, kept) } : {}),
+      ...(keep !== undefined ? { keep } : {}),
     },
   };
 }
@@ -177,15 +199,15 @@ export async function readMergedChanges(
 /**
  * The merged change requests the branch still has to learn of, oldest first: into the integration
  * branch and in it, not merged back yet, and with commits of this branch. The host can have merged
- * later commits that were never pulled: what counts is the part the branch has.
+ * later commits that were never pulled: the branch has a part of it then.
  */
 async function pendingChanges(
   root: string,
   head: string,
   { branch, commit }: Input['integration'],
   merged: readonly MergedChange[],
-): Promise<readonly MergedChange[]> {
-  const pending: { change: MergedChange; age: number }[] = [];
+): Promise<readonly PendingChange[]> {
+  const pending: { change: PendingChange; age: number }[] = [];
   for (const change of merged) {
     const { base, mergeCommit } = change;
     if (
@@ -196,11 +218,12 @@ async function pendingChanges(
       continue;
     }
 
-    const headCommit = await sharedPart(root, head, change);
-    if (headCommit !== undefined) {
-      // An ancestor always has fewer commits behind it.
-      const age = Number((await gitRead(root, ['rev-list', '--count', headCommit])).trim());
-      pending.push({ change: { ...change, headCommit }, age });
+    const lastHere = await sharedPart(root, head, change);
+    if (lastHere !== undefined) {
+      // An ancestor always has fewer commits behind it. The merges tell the order: the branch can have
+      // the same last commit of two.
+      const age = Number((await gitRead(root, ['rev-list', '--count', mergeCommit])).trim());
+      pending.push({ change: { ...change, lastHere }, age });
     }
   }
 

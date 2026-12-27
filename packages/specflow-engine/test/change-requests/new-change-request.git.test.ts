@@ -416,16 +416,18 @@ it('reads the branch a rebase works on, and proposes nothing from it meanwhile',
   const read = async () => ({
     own: (await readChangeRequestBranch(engine, specId)).branch,
     listed: (await listChangeRequestBranches(engine, () => true)).get(specId)?.branch,
+    behind: await readCommitsBehind(engine, specId),
     create: await readNewChangeRequest(engine, specId, []),
   });
   const stopped = (...args: string[]) => {
     expect(() => git(root, ...args)).toThrow();
   };
 
-  const attached = { own: branch, listed: branch, create: 'available' };
+  const attached = { own: branch, listed: branch, behind: 1, create: 'available' };
   expect(await read()).toEqual(attached);
   stopped('rebase', 'main');
-  expect(await read()).toEqual({ own: branch, listed: branch, create: undefined });
+  // HEAD is on the commits the branch is moved to, and the branch still where it was.
+  expect(await read()).toEqual({ ...attached, create: undefined });
   git(root, 'rebase', '--abort');
 
   // These leave HEAD on the branch.
@@ -441,5 +443,48 @@ it('reads the branch a rebase works on, and proposes nothing from it meanwhile',
   git(root, 'revert', '--abort');
 
   git(root, 'switch', '-q', '--detach');
-  expect(await read()).toEqual({ own: undefined, listed: undefined, create: undefined });
+  expect(await read()).toEqual({
+    own: undefined,
+    listed: undefined,
+    behind: undefined,
+    create: undefined,
+  });
+}, 120_000);
+
+it('asks to pull code that only the branch of the remote has', async () => {
+  const { work, origin, engine, specId, root, branch } = await setUp('remote-only', 'There only');
+  git(work, 'remote', 'add', 'origin', origin);
+  git(work, 'push', 'origin', 'main');
+  git(root, 'push', 'origin', branch);
+  const read = (...merged: readonly MergedChange[]) => readNewChangeRequest(engine, specId, merged);
+  /** Somebody else's commit on the branch of the remote. */
+  const there = async (path: string) => {
+    git(work, 'switch', '-q', '--detach', `origin/${branch}`);
+    const headCommit = await commit(work, path, 'theirs\n');
+    git(work, 'push', '-q', 'origin', `HEAD:refs/heads/${branch}`);
+
+    return headCommit;
+  };
+
+  expect(await read()).toBe('nothing-new');
+  await there('specs/active/note.md');
+  expect(await read()).toBe('nothing-new');
+  const headCommit = await there('theirs.txt');
+  expect(await read()).toBe('pull-first');
+  // Also when both sides have commits.
+  await commit(root, 'specs/active/mine.md', 'record\n');
+  expect(await read()).toBe('pull-first');
+
+  // Squashed on the host, which left the branch there: nothing of it is new.
+  git(work, 'switch', '-q', 'main');
+  git(work, 'merge', '-q', '--squash', headCommit);
+  git(work, 'commit', '-qm', 'There only (#1)');
+  git(work, 'push', '-q', 'origin', 'main');
+  const mergeCommit = git(work, 'rev-parse', 'main');
+  const change = { reference: '#1', headCommit, mergeCommit, base: 'main' };
+  expect(await read(change)).toBe('nothing-new');
+  // What another branch got is still new to this one.
+  expect(await read({ ...change, base: 'release/1' })).toBe('pull-first');
+  await there('later.txt');
+  expect(await read(change)).toBe('pull-first');
 }, 120_000);

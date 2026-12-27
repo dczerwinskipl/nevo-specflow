@@ -5375,7 +5375,114 @@
         "agent-working": {
           "pull-request": "Nowy pull request po zakończeniu pracy agenta.",
           "merge-request": "Nowy merge request po zakończeniu pracy agenta."
+        },
+        "action": {
+          "pull-request": "Utwórz pull request",
+          "merge-request": "Utwórz merge request"
+        },
+        "into": "Do gałęzi {{base}}",
+        "title": "Tytuł",
+        "titleMissing": "Wpisz tytuł.",
+        "description": "Opis",
+        "edit": "Edytuj",
+        "draft": "Utwórz jako draft",
+        "sends": {
+          "new-branch_one": "Push wyśle nową gałąź, {{count}} commit",
+          "new-branch_few": "Push wyśle nową gałąź, {{count}} commity",
+          "new-branch_many": "Push wyśle nową gałąź, {{count}} commitów",
+          "new-branch_other": "Push wyśle nową gałąź, {{count}} commitów",
+          "commits_one": "Push wyśle {{count}} commit",
+          "commits_few": "Push wyśle {{count}} commity",
+          "commits_many": "Push wyśle {{count}} commitów",
+          "commits_other": "Push wyśle {{count}} commitów"
+        },
+        "uncommitted": {
+          "pull-request_one": "{{count}} plik bez commita nie wejdzie do pull requestu",
+          "pull-request_few": "{{count}} pliki bez commita nie wejdą do pull requestu",
+          "pull-request_many": "{{count}} plików bez commita nie wejdzie do pull requestu",
+          "pull-request_other": "{{count}} plików bez commita nie wejdzie do pull requestu",
+          "merge-request_one": "{{count}} plik bez commita nie wejdzie do merge requestu",
+          "merge-request_few": "{{count}} pliki bez commita nie wejdą do merge requestu",
+          "merge-request_many": "{{count}} plików bez commita nie wejdzie do merge requestu",
+          "merge-request_other": "{{count}} plików bez commita nie wejdzie do merge requestu"
+        },
+        "uncommittedMany": {
+          "pull-request": "Pliki bez commita nie wejdą do pull requestu",
+          "merge-request": "Pliki bez commita nie wejdą do merge requestu"
+        },
+        "create": "Utwórz",
+        "pushAndCreate": "Push i utwórz",
+        "creating": "Tworzenie…",
+        "pushed": "Push się udał.",
+        "notCreated": {
+          "pull-request": "Pull request nie powstał",
+          "merge-request": "Merge request nie powstał"
+        },
+        "notFound": {
+          "pull-request": "Nie ma jeszcze pull requestu",
+          "merge-request": "Nie ma jeszcze merge requestu"
+        },
+        "exists": {
+          "pull-request": "Pull request już istnieje",
+          "merge-request": "Merge request już istnieje"
+        },
+        "open": "Otwórz {{reference}}",
+        "unknown": {
+          "pull-request": "Nie wiadomo, czy pull request powstał",
+          "merge-request": "Nie wiadomo, czy merge request powstał"
+        },
+        "checking": {
+          "pull-request": "Sprawdzanie, czy pull request powstał…",
+          "merge-request": "Sprawdzanie, czy merge request powstał…"
+        },
+        "busy": {
+          "pull-request": "Pull request jest już tworzony",
+          "merge-request": "Merge request jest już tworzony"
+        },
+        "unavailable": {
+          "pull-request": "Nie można utworzyć pull requestu",
+          "merge-request": "Nie można utworzyć merge requestu"
+        },
+        "stale": "Gałąź się zmieniła",
+        "needsPush": "Najpierw potrzebny jest push",
+        "checkForm": "Sprawdź formularz i spróbuj ponownie.",
+        "nothingNew": "Gałąź nie ma nowego kodu.",
+        "fork": "Repozytorium {{remote}} jest forkiem.",
+        "noHost": "Projekt nie jest połączony z GitHubem ani GitLabem.",
+        "notSent": "SpecFlow nie wysłał żądania.",
+        "cannotSend": "Nie można teraz wysłać gałęzi. Sprawdź jej stan na tej stronie.",
+        "push": {
+          "rejected": "Gałąź na {{remote}} ma nowe commity.",
+          "blocked": "Nie można teraz zrobić pusha.",
+          "busy": "Trwa już push tej gałęzi.",
+          "noRemote": "Projekt nie ma repozytorium zdalnego.",
+          "failed": {
+            "unreachable": "Brak połączenia z {{remote}}.",
+            "auth": "Git nie ma dostępu do {{remote}}. Zaloguj się i spróbuj ponownie.",
+            "timeout": "{{remote}} nie odpowiada.",
+            "other": "Nie udało się połączyć z {{remote}}."
+          }
+        },
+        "refusal": {
+          "drafts-not-supported": "To repozytorium nie obsługuje draftów.",
+          "nothing-new": "Wszystkie commity gałęzi są już w {{base}}.",
+          "base-not-found": "{{provider}} nie ma gałęzi {{base}}.",
+          "branch-not-found": "{{provider}} nie ma gałęzi {{branch}}.",
+          "refused": "{{provider}} odrzucił żądanie."
         }
+      },
+      "show": "Pokaż",
+      "checkAgain": "Sprawdź ponownie",
+      "closeWindow": "Zamknij okno",
+      "refusal": {
+        "signIn": {
+          "program": "Zaloguj się do {{provider}} CLI.",
+          "token": "Ustaw ważny token {{provider}}a."
+        },
+        "forbidden": "Konto {{provider}}a nie ma do tego uprawnień.",
+        "moved": "Repozytorium zmieniło adres. Zaktualizuj adres repozytorium zdalnego.",
+        "limitUntil": "Limit zapytań do {{provider}}a. Spróbuj po {{time}}.",
+        "silent": "{{provider}} nie odpowiada."
       }
     },
     "repository": {

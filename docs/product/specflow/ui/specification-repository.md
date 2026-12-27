@@ -25,6 +25,7 @@ read_when:
   - changing the Repository page of a Specification at /specs/:specId/repository
   - changing fetch, push, pull or the diverged panel on the Repository page
   - changing the pull requests shown on the Repository page
+  - changing the dialog that creates a pull request, or what its answers say
   - changing the branch update flow, its conflicts, dialogs, recovery or the branch commit history
 summary: >
   The Repository page of one Specification: its sections (Repository & checkout, Branch status,
@@ -182,18 +183,45 @@ icon says open, draft, merged or closed, then the number, the title and at the e
 In a narrow column the state is a line of its own under the title. The chevron follows the
 [rule for rows](../../../design-system/principles/information-row-hierarchy.md).
 
-When the branch has work for a new pull request that cannot be created yet, one line under the
+**Create pull request** stands beside the heading when the branch has something to propose
+([below](#creating-a-pull-request)). When it has work for a new one that cannot be created yet, one line under the
 heading says what comes first: "New pull request after the branch is updated." or "… after the agent
 has finished."
 
 When the host does not answer, one line under the heading says why, as on the
 [CI/CD page](specification-ci.md#when-the-host-does-not-answer), and the last rows stay. The section
-is absent without a pull request or that line, and where there is no host to read: no remote, an
+is absent without a pull request, that button or that line, and where there is no host to read: no remote, an
 unsupported host,
 the host turned off. Two things are said even before any pull request is known: that somebody has to
 sign in, and that the host has never answered ("Cannot reach GitHub." with Refresh), as there may be
 pull requests then.
 The page reads them again as the CI/CD page does.
+
+### Creating a pull request
+
+The Runtime decides when there is something to propose (`create` in
+[Change requests](../../../reference/api/change-requests.md#when-a-new-one-makes-sense)). A branch that
+has to be pulled first has no button: **To pull** on the same page has the action.
+
+The dialog names the base branch and has the title and, closed at first, the description, both filled in
+by the Runtime for the user to change, and **Create as draft**. A line says what the push sends ("The
+push sends 5 commits" or "… a new branch, 5 commits"), with the commits on request, and the button is
+then **Push and create**. Another line says how many uncommitted files will not be in it.
+
+What the user typed stays until one is created: after a refusal, an answer that never came and a
+closed dialog. After every answer the form is read again.
+
+| Answer                                          | Says                                                                                   | Action                 |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------- |
+| Created                                         | The dialog closes, and the new one is in the list with the focus                       |                        |
+| One is open already                             | "The pull request already exists"                                                      | **Open #82**           |
+| Not created                                     | "Pull request not created", whether the push succeeded, and the reason, above the form | **Retry**              |
+| The push failed or the remote could not be read | The same with a reason that is true for both, such as "Git has no access to `origin`." | **Retry**              |
+| The branch changed, or a push is needed         | "The branch has changed" or "A push is needed first", above the form as it is now      | The button of the form |
+| No answer, or another request creates one       | "It is not known whether the pull request was created" or "… is already being created" | **Check again**        |
+
+**Check again** reads the list once the Runtime asks the host anew. A pull request that is there opens on
+the CI/CD page; without one the form is back.
 
 ## Branch status before an update
 
@@ -261,6 +289,9 @@ in itself, with the number of all files above it.
   removes them from the branch too. To keep them, merge `main` in Git."
 - `main` has other text for some of those files by now: "`main` has a newer version of 2 files from
   #82", a plain line among the facts. Nothing is asked.
+
+When the Runtime could not tell whether the branch was merged before, a plain line among the facts says
+so, and the update goes on as usual.
 
 The choice waits while the branch is fetched. When the preview is read again under the open dialog, an
 answer stays if the question is the same (the pull requests, the files and what removing them does);

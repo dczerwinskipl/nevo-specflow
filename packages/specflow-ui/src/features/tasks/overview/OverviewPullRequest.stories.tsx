@@ -27,6 +27,10 @@ export const ClosingFailed: Story = { args: { pullRequest: 'failed' } };
 export const ClosingPassed: Story = { args: { pullRequest: 'passed' } };
 /** CI passed, and this is what the merge waits for. */
 export const ClosingReview: Story = { args: { pullRequest: 'review' } };
+/** Nothing is open and there is something to propose: Now leads to creating one. */
+export const ClosingToCreate: Story = { ...visual, args: { pullRequest: 'first-available' } };
+/** Merged already, and new work waits for the next one. */
+export const ClosingNextToCreate: Story = { args: { pullRequest: 'next-available' } };
 export const ClosingMerged: Story = { args: { pullRequest: 'merged' } };
 /** The host cannot be reached: the result it gave before is not repeated as if it were current. */
 export const ClosingUnreachable: Story = { args: { pullRequest: 'unreachable' } };

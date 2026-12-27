@@ -1,0 +1,164 @@
+import type {
+  BranchRemoteErrorBody,
+  CreateChangeRequestResult,
+  MergeChangeRequestResult,
+  ReadyChangeRequestResult,
+} from '@nevo/specflow-contracts/specs';
+import { ApiError, type ApiErrorKind } from '../../../api';
+import { HOOK_REFUSAL, remoteRefusal } from '../remote/remote.stories-support';
+import {
+  changeRequestScenarios,
+  newPullRequest,
+  type ChangeRequestScenario,
+  type ChangeRequestWrites,
+} from './changeRequests.stories-support';
+
+/*
+ * What the Runtime answers to a request that changes something on the host (ADR 0048), and which
+ * scenario its reads tell after it.
+ */
+
+const pending = () => new Promise<never>(() => undefined);
+const rejects = (error: unknown) => () => Promise.reject(error as Error);
+
+/** A request whose answer never came: a proxy or a tunnel cut it. */
+export const lostAnswer = (): ApiError =>
+  new ApiError({
+    kind: 'timeout',
+    operation: 'git.change-requests.merge',
+    outcome: 'unknown',
+    retryable: false,
+  });
+
+const refusedAs = (kind: ApiErrorKind) =>
+  new ApiError({
+    kind,
+    operation: 'git.change-requests.merge',
+    outcome: 'not-applied',
+    retryable: false,
+  });
+
+const refusal = (code: BranchRemoteErrorBody['code'], body: Partial<BranchRemoteErrorBody> = {}) =>
+  remoteRefusal({ error: code, code, ...body }, code === 'PUSH_FAILED' ? 503 : 409);
+
+type NotMerged = Extract<MergeChangeRequestResult, { result: 'not-merged' }>;
+
+const merges = (
+  answer: MergeChangeRequestResult,
+  then?: ChangeRequestScenario,
+): ChangeRequestWrites => ({
+  merge: () => Promise.resolve(answer),
+  ...(then ? { then } : {}),
+});
+const refuses = (
+  reason: NotMerged['reason'],
+  more: Partial<NotMerged> = {},
+  then?: ChangeRequestScenario,
+) => merges({ result: 'not-merged', reason, ...more }, then);
+
+const [reviewed] = changeRequestScenarios.review.changeRequests;
+
+const REFERENCE = {
+  number: 82,
+  reference: '#82',
+  title: 'feat: calendar and reservations',
+  url: 'https://github.com/nevo/app/pull/82',
+};
+
+const creates = (
+  answer: CreateChangeRequestResult,
+  then?: ChangeRequestScenario,
+): ChangeRequestWrites => ({
+  create: () => Promise.resolve(answer),
+  ...(then ? { then } : {}),
+});
+const notCreated = (
+  reason: Extract<CreateChangeRequestResult, { result: 'not-created' }>['reason'],
+  pushed = true,
+) => creates({ result: 'not-created', pushed, reason });
+
+const readies = (
+  answer: ReadyChangeRequestResult,
+  then?: ChangeRequestScenario,
+): ChangeRequestWrites => ({
+  ready: () => Promise.resolve(answer),
+  ...(then ? { then } : {}),
+});
+
+export const changeRequestAnswers = {
+  merging: { merge: pending },
+  merged: merges({ result: 'merged' }, 'merged-now'),
+  'merged-other-commit': merges(
+    { result: 'merged', headCommit: '1a2b3c4d'.repeat(5) },
+    'merged-now',
+  ),
+  'merge-queued': merges({ result: 'queued' }, 'queued'),
+  'merge-not-confirmed': merges({ result: 'not-confirmed' }),
+  'merge-unknown': merges({ result: 'unknown' }, 'unreachable-ready'),
+  'merge-other': merges({ result: 'other-merge', method: 'rebase' }),
+  'merge-busy': { merge: rejects(refusal('CHANGE_REQUEST_BUSY')) },
+  'merge-lost': { merge: rejects(lostAnswer()) },
+  'merge-lost-merged': { merge: rejects(lostAnswer()), then: 'merged-now' },
+  'merge-new-commits': refuses('new-commits', {}, 'running'),
+  'merge-changed': refuses('changed'),
+  'merge-ci-changed': refuses('ci-changed', {}, 'none-required'),
+  'merge-blocked': refuses('blocked', { changeRequest: reviewed }, 'review'),
+  'merge-checking': refuses('checking', {}, 'checking'),
+  'merge-not-open': refuses('not-open', {}, 'closed'),
+  'merge-refused': refuses('refused'),
+  'merge-auth': refuses('host-failure', {
+    failure: { kind: 'auth', signIn: { command: 'gh auth login --hostname github.com' } },
+  }),
+  'merge-moved': refuses('host-failure', { failure: { kind: 'moved' } }),
+  'merge-forbidden': { merge: rejects(refusedAs('forbidden')) },
+  'merge-not-found': { merge: rejects(refusedAs('not-found')) },
+  'merge-not-sent': { merge: rejects(refusedAs('server')) },
+
+  creating: { create: pending },
+  created: creates({ result: 'created', pushed: true, changeRequest: REFERENCE }, 'running'),
+  'create-exists': creates({ result: 'exists', pushed: true, changeRequest: REFERENCE }, 'running'),
+  'create-no-drafts': notCreated('drafts-not-supported'),
+  'create-nothing-new': notCreated('nothing-new', false),
+  'create-no-base': notCreated('base-not-found', false),
+  'create-no-branch': {
+    ...notCreated('branch-not-found', false),
+    form: () => Promise.resolve(newPullRequest({ kind: 'new-branch', commits: 5 })),
+  },
+  'create-refused': notCreated('refused'),
+  'create-moved': creates({
+    result: 'not-created',
+    pushed: false,
+    reason: 'host-failure',
+    failure: { kind: 'moved' },
+  }),
+  'create-unknown': creates({ result: 'unknown', pushed: true }),
+  'create-lost': { create: rejects(lostAnswer()) },
+  'create-busy': { create: rejects(refusal('CHANGE_REQUEST_BUSY')) },
+  'create-stale': {
+    create: rejects(refusal('CHANGE_REQUEST_STALE')),
+    form: () => Promise.resolve(newPullRequest({ kind: 'commits', commits: 6 })),
+  },
+  'create-unavailable': {
+    create: rejects(refusal('CHANGE_REQUEST_UNAVAILABLE')),
+    form: () => Promise.resolve(newPullRequest()),
+  },
+  'create-push-first': { create: rejects(refusal('PUSH_CONFIRMATION_REQUIRED')) },
+  'create-push-failed': {
+    create: rejects(refusal('PUSH_FAILED', { failure: { kind: 'auth', detail: 'fatal: no' } })),
+  },
+  'create-push-rejected': { create: rejects(refusal('PUSH_REJECTED')) },
+  'create-hook': { create: rejects(remoteRefusal(HOOK_REFUSAL)) },
+  'form-push': { form: () => Promise.resolve(newPullRequest({ kind: 'commits', commits: 5 })) },
+  'form-new-branch': {
+    form: () => Promise.resolve(newPullRequest({ kind: 'new-branch', commits: 5 })),
+  },
+  'form-unread': { form: rejects(refusedAs('server')) },
+  'form-loading': { form: pending },
+
+  'ready-pending': { ready: pending },
+  ready: readies({ result: 'ready' }, 'passed'),
+  'ready-refused': readies({ result: 'not-changed', reason: 'refused' }),
+  'ready-unknown': readies({ result: 'unknown' }),
+} satisfies Record<string, ChangeRequestWrites>;
+
+export type ChangeRequestAnswer = keyof typeof changeRequestAnswers;

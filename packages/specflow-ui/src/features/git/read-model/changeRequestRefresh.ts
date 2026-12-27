@@ -82,12 +82,15 @@ export function nextRefresh({
   failure,
   waitingSince,
   now,
+  awaited = false,
   pause = FOLLOW_MS,
 }: {
   readonly activity: CiActivity;
   readonly failure: HostingFailure | undefined;
   readonly waitingSince: number | undefined;
   readonly now: number;
+  /** Something the user asked the host for has not shown yet. */
+  readonly awaited?: boolean;
   /** Between two reads. */
   readonly pause?: number;
 }): number | false {
@@ -102,7 +105,8 @@ export function nextRefresh({
     return false;
   }
 
-  return activity === 'running' ||
+  return awaited ||
+    activity === 'running' ||
     (waitingSince !== undefined && now - waitingSince < WAIT_FOR_CHECKS_MS)
     ? pause
     : false;

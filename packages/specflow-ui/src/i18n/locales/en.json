@@ -5375,7 +5375,114 @@
         "agent-working": {
           "pull-request": "New pull request after the agent finishes.",
           "merge-request": "New merge request after the agent finishes."
+        },
+        "action": {
+          "pull-request": "Create pull request",
+          "merge-request": "Create merge request"
+        },
+        "into": "Into {{base}}",
+        "title": "Title",
+        "titleMissing": "Enter a title.",
+        "description": "Description",
+        "edit": "Edit",
+        "draft": "Create as draft",
+        "sends": {
+          "new-branch_one": "The push sends a new branch, {{count}} commit",
+          "new-branch_few": "The push sends a new branch, {{count}} commits",
+          "new-branch_many": "The push sends a new branch, {{count}} commits",
+          "new-branch_other": "The push sends a new branch, {{count}} commits",
+          "commits_one": "The push sends {{count}} commit",
+          "commits_few": "The push sends {{count}} commits",
+          "commits_many": "The push sends {{count}} commits",
+          "commits_other": "The push sends {{count}} commits"
+        },
+        "uncommitted": {
+          "pull-request_one": "{{count}} uncommitted file will not be in the pull request",
+          "pull-request_few": "{{count}} uncommitted files will not be in the pull request",
+          "pull-request_many": "{{count}} uncommitted files will not be in the pull request",
+          "pull-request_other": "{{count}} uncommitted files will not be in the pull request",
+          "merge-request_one": "{{count}} uncommitted file will not be in the merge request",
+          "merge-request_few": "{{count}} uncommitted files will not be in the merge request",
+          "merge-request_many": "{{count}} uncommitted files will not be in the merge request",
+          "merge-request_other": "{{count}} uncommitted files will not be in the merge request"
+        },
+        "uncommittedMany": {
+          "pull-request": "Uncommitted files will not be in the pull request",
+          "merge-request": "Uncommitted files will not be in the merge request"
+        },
+        "create": "Create",
+        "pushAndCreate": "Push and create",
+        "creating": "Creating…",
+        "pushed": "The push succeeded.",
+        "notCreated": {
+          "pull-request": "Pull request not created",
+          "merge-request": "Merge request not created"
+        },
+        "notFound": {
+          "pull-request": "There is no pull request yet",
+          "merge-request": "There is no merge request yet"
+        },
+        "exists": {
+          "pull-request": "The pull request already exists",
+          "merge-request": "The merge request already exists"
+        },
+        "open": "Open {{reference}}",
+        "unknown": {
+          "pull-request": "It is not known whether the pull request was created",
+          "merge-request": "It is not known whether the merge request was created"
+        },
+        "checking": {
+          "pull-request": "Checking whether the pull request was created…",
+          "merge-request": "Checking whether the merge request was created…"
+        },
+        "busy": {
+          "pull-request": "The pull request is already being created",
+          "merge-request": "The merge request is already being created"
+        },
+        "unavailable": {
+          "pull-request": "Cannot create a pull request",
+          "merge-request": "Cannot create a merge request"
+        },
+        "stale": "The branch has changed",
+        "needsPush": "A push is needed first",
+        "checkForm": "Check the form and try again.",
+        "nothingNew": "The branch has no new code.",
+        "fork": "The {{remote}} repository is a fork.",
+        "noHost": "The project is not connected to GitHub or GitLab.",
+        "notSent": "SpecFlow did not send the request.",
+        "cannotSend": "The branch cannot be pushed now. Check its state on this page.",
+        "push": {
+          "rejected": "The branch on {{remote}} has new commits.",
+          "blocked": "The branch cannot be pushed now.",
+          "busy": "This branch is already being pushed.",
+          "noRemote": "The project has no remote repository.",
+          "failed": {
+            "unreachable": "Cannot reach {{remote}}.",
+            "auth": "Git has no access to {{remote}}. Sign in and try again.",
+            "timeout": "{{remote}} did not answer in time.",
+            "other": "Could not connect to {{remote}}."
+          }
+        },
+        "refusal": {
+          "drafts-not-supported": "This repository does not support drafts.",
+          "nothing-new": "All commits of the branch are already in {{base}}.",
+          "base-not-found": "{{provider}} has no branch {{base}}.",
+          "branch-not-found": "{{provider}} has no branch {{branch}}.",
+          "refused": "{{provider}} refused the request."
         }
+      },
+      "show": "Show",
+      "checkAgain": "Check again",
+      "closeWindow": "Close window",
+      "refusal": {
+        "signIn": {
+          "program": "Sign in to the {{provider}} CLI.",
+          "token": "Set a valid {{provider}} token."
+        },
+        "forbidden": "The {{provider}} account may not do this.",
+        "moved": "The repository has moved. Update the remote URL.",
+        "limitUntil": "{{provider}} rate limit reached. Try after {{time}}.",
+        "silent": "{{provider}} does not answer."
       }
     },
     "repository": {

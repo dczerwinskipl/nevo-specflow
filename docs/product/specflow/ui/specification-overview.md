@@ -225,8 +225,9 @@ dashboard configuration). The Overview renders what the reads deliver.
   summary, "Pull request #82 · CI running ›" ("CI failed" or "Waiting for review" the same way, in the
   words of the [Repository page](specification-repository.md#pull-requests)), which leads to the
   [CI/CD page](specification-ci.md). It has no status icon or colour of its own, as Now has a status
-  and a primary action already. A merged or closed one is left out: Now is then about the next action
-  alone.
+  and a primary action already. Without an open one, and with work to propose, the same line is
+  "Create pull request ›" and opens [that dialog](specification-repository.md#creating-a-pull-request)
+  on the Repository page. A merged or closed one is left out: Now is then about the next action alone.
 
   **Last completed** closes Now: the newest completed result of the Specification or one of its
   Tasks (the workspace's `recentResults`): the Task's title (a link to the Task), then "step ·

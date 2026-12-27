@@ -1,0 +1,222 @@
+import type {
+  ChangeRequestReference,
+  CreateChangeRequestResult,
+  HostingProvider,
+  NewChangeRequest,
+} from '@nevo/specflow-contracts/specs';
+import { isApiError } from '../../../../api';
+import { message, type Message } from '../../../../i18n/message';
+import { branchRemoteRefusal, pushNotice } from '../../remote/outcomes';
+import { hostRefusalText } from '../hostFailure';
+
+type Refused = Extract<CreateChangeRequestResult, { result: 'not-created' }>;
+
+/** What stands over the form: it was not created, and the user can correct it and try again. */
+export interface CreateNote {
+  readonly title: Message;
+  readonly details: readonly (Message | string)[];
+  /** What Git printed. */
+  readonly printed?: string | undefined;
+  readonly signIn?: ReturnType<typeof hostRefusalText>['signIn'];
+}
+
+/** What came of a request to create one. `created` is not here: the new one stands in the list. */
+export type CreateOutcome =
+  | { readonly kind: 'note'; readonly note: CreateNote; readonly retry: boolean }
+  | {
+      readonly kind: 'exists';
+      readonly pushed: boolean;
+      readonly changeRequest?: ChangeRequestReference | undefined;
+    }
+  /** It can exist. `silent`: who did not answer. */
+  | {
+      readonly kind: 'unknown';
+      readonly pushed: boolean;
+      readonly silent: 'host' | 'specflow';
+      readonly at: number;
+    }
+  /** Another request creates one of the branch. */
+  | { readonly kind: 'busy'; readonly at: number };
+
+const PUSHED = message('git.changeRequests.create.pushed');
+const notCreated = ({ term }: HostingProvider) =>
+  message(`git.changeRequests.create.notCreated.${term}`);
+
+function refusalOf(
+  { reason, failure }: Refused,
+  { branch, base }: { readonly branch: string; readonly base: string },
+  provider: HostingProvider,
+  now: number,
+  locale: string,
+): Pick<CreateNote, 'signIn'> & { readonly text: Message } {
+  const values = { provider: provider.name, base, branch };
+  switch (reason) {
+    case 'host-failure':
+      return failure
+        ? hostRefusalText(failure, provider, now, locale)
+        : { text: message('git.changeRequests.create.refusal.refused', values) };
+    case 'not-open':
+      return { text: message('git.changeRequests.create.refusal.refused', values) };
+    default:
+      return { text: message(`git.changeRequests.create.refusal.${reason}`, values) };
+  }
+}
+
+export function outcomeOfAnswer(
+  answer: Exclude<CreateChangeRequestResult, { result: 'created' }>,
+  sent: { readonly branch: string; readonly base: string },
+  provider: HostingProvider,
+  now: number,
+  locale: string,
+): CreateOutcome {
+  const { pushed } = answer;
+  switch (answer.result) {
+    case 'exists':
+      return { kind: 'exists', pushed, changeRequest: answer.changeRequest };
+    case 'unknown':
+      return { kind: 'unknown', pushed, silent: 'host', at: now };
+    case 'not-created': {
+      const { text, signIn } = refusalOf(answer, sent, provider, now, locale);
+
+      return {
+        kind: 'note',
+        retry: true,
+        note: {
+          title: notCreated(provider),
+          details: [...(pushed ? [PUSHED] : []), text],
+          ...(signIn ? { signIn } : {}),
+        },
+      };
+    }
+  }
+}
+
+/** Refusals of the push the screen of the branch explains; here they need a word of their own. */
+const PUSH_REFUSALS = {
+  PUSH_REJECTED: 'rejected',
+  PUSH_BLOCKED: 'blocked',
+  PUSH_BUSY: 'busy',
+  PUSH_NO_REMOTE: 'noRemote',
+} as const;
+
+export function outcomeOfError(
+  error: unknown,
+  provider: HostingProvider,
+  remote: string,
+  now: number,
+): CreateOutcome {
+  const note = (
+    title: Message,
+    details: CreateNote['details'],
+    { retry = true, printed }: { readonly retry?: boolean; readonly printed?: string } = {},
+  ): CreateOutcome => ({
+    kind: 'note',
+    retry,
+    note: { title, details, ...(printed === undefined ? {} : { printed }) },
+  });
+
+  const body = branchRemoteRefusal(error);
+  const code = body?.code;
+  switch (code) {
+    case 'CHANGE_REQUEST_BUSY':
+      return { kind: 'busy', at: now };
+    // The form was read again: what it shows now is what is asked for.
+    case 'CHANGE_REQUEST_STALE':
+      return note(
+        message('git.changeRequests.create.stale'),
+        [message('git.changeRequests.create.checkForm')],
+        { retry: false },
+      );
+    case 'PUSH_CONFIRMATION_REQUIRED':
+      return note(
+        message('git.changeRequests.create.needsPush'),
+        [message('git.changeRequests.create.checkForm')],
+        { retry: false },
+      );
+    case 'CHANGE_REQUEST_UNAVAILABLE':
+      return note(notCreated(provider), [unavailableText(reasonIn(body), provider, remote)]);
+  }
+
+  // The push failed, or the fetch before it: the answer does not say which.
+  if (body?.code === 'PUSH_FAILED') {
+    const printed = body.failure?.detail ?? body.detail;
+
+    return note(
+      notCreated(provider),
+      [
+        message(`git.changeRequests.create.push.failed.${body.failure?.kind ?? 'other'}`, {
+          remote,
+        }),
+      ],
+      printed === undefined ? {} : { printed },
+    );
+  }
+
+  if (code?.startsWith('PUSH_')) {
+    const said = pushNotice(error, remote);
+    const own = PUSH_REFUSALS[code as keyof typeof PUSH_REFUSALS];
+
+    return note(
+      notCreated(provider),
+      [said?.text ?? message(`git.changeRequests.create.push.${own}`, { remote })],
+      said?.detail === undefined ? {} : { printed: said.detail },
+    );
+  }
+
+  if (!isApiError(error) || error.outcome === 'unknown') {
+    return { kind: 'unknown', pushed: false, silent: 'specflow', at: now };
+  }
+
+  return note(notCreated(provider), [
+    error.kind === 'forbidden'
+      ? message('git.remote.pushForbidden')
+      : message('git.changeRequests.create.notSent'),
+  ]);
+}
+
+const reasonIn = (body: unknown): string | undefined =>
+  typeof body === 'object' && body !== null && 'reason' in body && typeof body.reason === 'string'
+    ? body.reason
+    : undefined;
+
+/** Why none makes sense now. Without a reason the branch needs a pull, or no push can send it. */
+function unavailableText(
+  reason: string | undefined,
+  { term }: HostingProvider,
+  remote: string,
+): Message {
+  switch (reason) {
+    case 'agent-working':
+    case 'update-first':
+      return message(`git.changeRequests.create.${reason}.${term}`);
+    case 'nothing-new':
+      return message('git.changeRequests.create.nothingNew');
+    case 'fork':
+      return message('git.changeRequests.create.fork', { remote });
+    case undefined:
+      return message('git.changeRequests.create.cannotSend');
+    default:
+      return message('git.changeRequests.create.noHost');
+  }
+}
+
+/** Why there is no form: nothing to propose now, or the host does not say. */
+export function unavailableReason(
+  answer: NewChangeRequest,
+  remote: string,
+  now: number,
+  locale: string,
+): Pick<CreateNote, 'signIn'> & { readonly text: Message } {
+  if (answer.status === 'unavailable') {
+    return { text: message('git.changeRequests.create.noHost') };
+  }
+
+  const { create, failure, provider } = answer;
+  if (create !== undefined) {
+    return { text: unavailableText(create, provider, remote) };
+  }
+
+  return failure
+    ? hostRefusalText(failure, provider, now, locale)
+    : { text: message('git.changeRequests.create.cannotSend') };
+}

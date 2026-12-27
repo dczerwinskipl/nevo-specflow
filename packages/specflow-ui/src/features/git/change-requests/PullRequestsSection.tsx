@@ -1,4 +1,4 @@
-import { Icon, Typography } from '@nevo/ui';
+import { Button, Icon, Typography } from '@nevo/ui';
 import type { ChangeRequest, HostingProvider } from '@nevo/specflow-contracts/specs';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -60,16 +60,25 @@ export function PullRequestsSection({
     refresh,
     refreshing,
   },
+  onCreate,
 }: {
   readonly specId: string;
   readonly collection: 'current' | 'archive';
   readonly pullRequests: PullRequests;
+  readonly onCreate: () => void;
 }) {
   const { t } = useTranslation();
 
   return (
     <>
-      <PullRequestsHeading provider={provider} />
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <PullRequestsHeading provider={provider} />
+        {create === 'available' ? (
+          <Button variant="secondary" onClick={onCreate} data-create-pull-request="">
+            {t(`git.changeRequests.create.action.${provider.term}`)}
+          </Button>
+        ) : null}
+      </div>
       {create === 'agent-working' || create === 'update-first' ? (
         <p className="text-body-sm text-content-secondary" data-create-later={create}>
           {t(`git.changeRequests.create.${create}.${provider.term}`)}
@@ -92,6 +101,7 @@ export function PullRequestsSection({
                 to="/specs/$specId/ci"
                 params={{ specId }}
                 search={{ collection, number: changeRequest.number }}
+                data-pull-request={changeRequest.number}
                 className="-mx-2 flex min-h-9 min-w-0 items-center gap-2 rounded-control-inline px-2 py-1.5 text-body-md outline-none hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus-ring pointer-coarse:min-h-11"
               >
                 {/* In a narrow column the state has a line of its own under the name. */}

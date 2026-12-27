@@ -52,6 +52,23 @@ describe('the pull request on the Overview', () => {
     expect(linkIn(repository())?.textContent).toBe(`#82 · ${state}`);
   });
 
+  it.each([
+    ['closing', 'first-available', true],
+    ['closing', 'next-available', true],
+    ['closing', 'update-first', false],
+    ['working', 'first-available', false],
+  ] as const)('has the way to create one in Now: %s, %s', async (phase, pullRequest, offered) => {
+    const { list } = show({ phase, pullRequest });
+
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    await waitFor(() => expect(repository().querySelectorAll('dt').length).toBeGreaterThan(1));
+    const link = () => within(now()).queryByRole('link', { name: 'Create pull request' });
+    await waitFor(() => expect(link() !== null).toBe(offered));
+    if (offered) {
+      expect(link()?.getAttribute('href')).toMatch(/\/repository\?collection=current$/);
+    }
+  });
+
   it('leaves Now to the next action once it is merged', async () => {
     show({ phase: 'closing', pullRequest: 'merged' });
 

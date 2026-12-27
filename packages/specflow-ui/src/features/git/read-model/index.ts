@@ -15,8 +15,11 @@ export {
 export {
   changeRequestKeys,
   followBranchPush,
+  followCreated,
+  readChangeRequestsAgain,
   useChangeRequestDetails,
   useChangeRequests,
   useKnownChangeRequest,
   useListedChangeRequests,
+  useNewChangeRequest,
 } from './useChangeRequests';

@@ -9,8 +9,8 @@ export interface PullRequests extends Available {
 }
 
 /**
- * Whether there is something to say about pull requests: there are some, a new one has to wait,
- * somebody has to sign in, or the host has never said whether there are any.
+ * Whether there is something to say about pull requests: there are some, a new one can be created or
+ * has to wait, somebody has to sign in, or the host has never said whether there are any.
  */
 export function hasPullRequestNews(answer: SpecChangeRequests | undefined): answer is Available {
   if (answer?.status !== 'available') {
@@ -21,8 +21,7 @@ export function hasPullRequestNews(answer: SpecChangeRequests | undefined): answ
 
   return (
     changeRequests.length > 0 ||
-    create === 'agent-working' ||
-    create === 'update-first' ||
+    (create !== undefined && create !== 'nothing-new') ||
     failure?.kind === 'no-credentials' ||
     failure?.kind === 'auth' ||
     (failure !== undefined && readAt === undefined)

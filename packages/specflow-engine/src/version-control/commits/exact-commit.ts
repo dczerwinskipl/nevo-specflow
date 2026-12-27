@@ -167,7 +167,9 @@ export async function commitExactly(commit: ExactCommit, deps: ExactCommitDeps):
   try {
     await updateIndex(deps, changes, parent, (stderr) => gitMessageOf(stderr, root, named));
     await deps.afterIndex?.();
-    await moveBranch(commit, deps, sha);
+    const { ref, message } = commit;
+    const reflog = 'commit: ' + message.slice(0, message.indexOf('\n'));
+    await moveBranch({ root, ref, from: parent, to: sha, reflog, paths }, deps);
   } catch (error) {
     if (isRefusal(error)) {
       await restoreIndex(commit, deps, { wanted, before: index, head }).catch(() => undefined);
@@ -502,10 +504,23 @@ async function updateIndex(
   }
 }
 
-/** Moves the branch from the parent to the commit, or proves that it did not move. */
-async function moveBranch(commit: ExactCommit, deps: ExactCommitDeps, sha: string): Promise<void> {
-  const { root, ref, parent } = commit;
-  const subject = commit.message.slice(0, commit.message.indexOf('\n'));
+export interface BranchMove {
+  readonly root: string;
+  /** The full name of the branch. */
+  readonly ref: string;
+  /** The commit the branch must point at. */
+  readonly from: string;
+  readonly to: string;
+  readonly reflog: string;
+  /** The user's paths a message of Git may name. */
+  readonly paths: readonly string[];
+}
+
+/** Moves the branch from one commit to its child, or proves that it did not move. */
+export async function moveBranch(
+  { root, ref, from, to, reflog, paths }: BranchMove,
+  deps: Pick<ExactCommitDeps, 'read' | 'write'>,
+): Promise<void> {
   const tip = async (): Promise<string | undefined> => {
     const result = await deps.read(root, ['rev-parse', '--verify', '--quiet', ref + '^{commit}']);
 
@@ -516,8 +531,8 @@ async function moveBranch(commit: ExactCommit, deps: ExactCommitDeps, sha: strin
   let result: GitCommandResult | undefined;
   try {
     result = await withLockRetry(
-      () => deps.write(['update-ref', '-m', 'commit: ' + subject, ref, sha, parent]),
-      async () => (await tip()) === parent,
+      () => deps.write(['update-ref', '-m', reflog, ref, to, from]),
+      async () => (await tip()) === from,
     );
   } catch (error) {
     if (!isUncertain(error, MUTATION_TERMINATED)) {
@@ -534,9 +549,9 @@ async function moveBranch(commit: ExactCommit, deps: ExactCommitDeps, sha: strin
   let now: string | undefined;
   try {
     now = await tip();
-    if (now !== undefined && now !== parent) {
+    if (now !== undefined && now !== from) {
       // Another commit may already stand on top of this one.
-      const landed = await deps.read(root, ['merge-base', '--is-ancestor', sha, now]);
+      const landed = await deps.read(root, ['merge-base', '--is-ancestor', to, now]);
       if (landed.exitCode === 0) {
         return;
       }
@@ -549,13 +564,13 @@ async function moveBranch(commit: ExactCommit, deps: ExactCommitDeps, sha: strin
     );
   }
 
-  if (now !== parent) {
+  if (now !== from) {
     throw blocked('head-changed');
   }
 
   throw interrupted
     ? blocked('commit-timed-out')
-    : failed('update-ref', gitMessageOf(result?.stderr ?? '', root, [...commit.contents.keys()]));
+    : failed('update-ref', gitMessageOf(result?.stderr ?? '', root, paths));
 }
 
 /**

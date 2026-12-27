@@ -2,7 +2,7 @@ import { isAbsolute, join } from 'node:path';
 
 import type { SpecFlowEngine } from '../../application';
 import { GitCapabilityError } from '../../git/errors';
-import { executeGitMutation, MUTATION_TERMINATED } from '../../git/mutation';
+import { executeGitMutation } from '../../git/mutation';
 import type { GitProcessInput } from '../../git/process-shared';
 import {
   executeGit,
@@ -23,10 +23,10 @@ import {
   type DocumentPathInspection,
 } from './document-change';
 import { blocked, failed, inspectionFailed } from './commit-errors';
-import { exists, indexUnlocked, withLockRetry } from './checkout-locks';
+import { exists, indexUnlocked } from './checkout-locks';
 import { gitMessageOf } from './git-message';
 import { COMMIT_SUBJECT_MAX, commitBodyForGit, commitSubjectForGit } from './commit-message';
-import { commitExactly, tidyMessage } from './exact-commit';
+import { commitExactly, moveBranch, tidyMessage } from './exact-commit';
 import { chunkPaths, PathFactsError, readPathFacts, type GitReader } from './path-facts';
 import {
   COMMIT_DEADLINE_MS,
@@ -85,6 +85,8 @@ export interface CommitPortSeams {
   readonly afterContentsRead?: () => Promise<void>;
   /** The user's index holds the committed files; the branch has not moved. */
   readonly afterIndex?: () => Promise<void>;
+  /** The branch holds the merge commit; Git still shows the merge in progress. */
+  readonly afterMergeCommit?: () => Promise<void>;
   /** The read-only Git runner (`executeGit`); a spawn probe or a failure injector. */
   readonly read?: (
     root: string,
@@ -565,21 +567,27 @@ export function createGitCommitPort(
     return { sha, parentHead };
   };
 
-  const mergeIdentity = [
-    '-c',
-    'user.name=' + ENGINE_NAME,
-    '-c',
-    'user.email=' + ENGINE_EMAIL,
-  ] as const;
+  const endMerge = async (root: string, mergeHead: string): Promise<void> => {
+    const merging = async (): Promise<boolean> => {
+      const result = await plainRead(root, ['rev-parse', '--verify', '--quiet', 'MERGE_HEAD']);
 
-  /** HEAD's parents, tree, committer e-mail and `Nevo-Operation` values (one Git process). */
-  const headCommit = async (root: string): Promise<HeadCommit> => {
-    const head = await readHeadCommit(root, plainRead);
-    if (head === undefined) {
-      throw inspectionFailed('log');
+      return result.exitCode === 0 && result.stdout.trim() === mergeHead;
+    };
+
+    if (!(await merging())) {
+      return;
     }
 
-    return head;
+    // As `git commit` does: a resolution is recorded for those who turned `rerere` on.
+    await runMutation(root, ['rerere']).catch(() => undefined);
+    await runMutation(root, ['merge', '--quit']).catch(() => undefined);
+    if (await merging()) {
+      throw new GitCapabilityError(
+        'GIT_OPERATION_UNCERTAIN',
+        'Git still shows the merge that was committed.',
+        'merge-not-ended',
+      );
+    }
   };
 
   const concludeMergeSerialized = async (
@@ -634,70 +642,56 @@ export function createGitCommitPort(
     };
 
     await check();
-    const hooks = await disabledIntegrationHooksDirectory(engine);
-    const author = await userAuthor(root, plainRead);
+    const [hooks, author] = await Promise.all([
+      disabledIntegrationHooksDirectory(engine),
+      userAuthor(root, plainRead),
+    ]);
+    const sha = await commitTree(root, request.tree, [request.parentHead, request.mergeHead], {
+      stdin: mergeMessage(request),
+      env: commitIdentity(author),
+    });
     await testHooks?.afterPreflight?.();
     await check();
     await testHooks?.afterRecheck?.();
-    let committed: { readonly exitCode: number; readonly stderr: string };
-    try {
-      committed = await withLockRetry(() =>
-        runMutation(root, [
-          '-c',
-          'core.hooksPath=' + hooks,
-          '-c',
-          'commit.gpgSign=false',
-          ...mergeIdentity,
-          'commit',
-          '--no-verify',
-          '--no-gpg-sign',
-          '--cleanup=verbatim',
-          ...(author ? ['--author=' + author] : []),
-          ...mergeMessageArguments(request),
-        ]),
-      );
-    } catch (error) {
-      if (!(
-        error instanceof GitCapabilityError &&
-        error.code === 'GIT_OPERATION_UNCERTAIN' &&
-        error.reason === MUTATION_TERMINATED
-      )) {
-        throw error;
-      }
-
-      committed = { exitCode: -1, stderr: '' };
-    }
-
-    const head = await headCommit(root);
-    const ours =
-      head.committer === ENGINE_EMAIL &&
-      head.operations.includes(request.operationId.toLowerCase());
-    if (ours) {
-      if (
-        head.parents.length !== 2 ||
-        head.parents[0] !== request.parentHead ||
-        head.parents[1] !== request.mergeHead ||
-        head.tree !== request.tree
-      ) {
-        throw new GitCapabilityError(
-          'GIT_OPERATION_UNCERTAIN',
-          'The Engine merge commit does not have the expected parents and tree.',
-          'unexpected-commit-content',
-        );
-      }
-
-      return { sha: head.sha, parentHead: request.parentHead };
-    }
-
-    if (head.sha === request.parentHead && committed.exitCode > 0) {
-      throw failed('commit-exit-' + String(committed.exitCode));
-    }
-
-    throw new GitCapabilityError(
-      'GIT_OPERATION_UNCERTAIN',
-      'The Engine merge commit cannot be found where it was made.',
-      'commit-not-found',
+    // The commit is the reviewed tree whatever the index holds by now; the index stays the user's.
+    await moveBranch(
+      {
+        root,
+        ref: 'refs/heads/' + request.expectedBranch,
+        from: request.parentHead,
+        to: sha,
+        reflog: 'commit (merge): ' + commitSubjectForGit(request.subject, 200),
+        paths: [],
+      },
+      {
+        read: plainRead,
+        write: (args, input) =>
+          runMutation(root, ['-c', 'core.hooksPath=' + hooks, ...args], input),
+      },
     );
+    await testHooks?.afterMergeCommit?.();
+    await endMerge(root, request.mergeHead);
+
+    return { sha, parentHead: request.parentHead };
+  };
+
+  const commitTree = async (
+    root: string,
+    tree: string,
+    parents: readonly string[],
+    input: GitProcessInput,
+  ): Promise<string> => {
+    const written = await runMutation(
+      root,
+      ['commit-tree', tree, ...parents.flatMap((id) => ['-p', id]), '-F', '-'],
+      input,
+    );
+    const sha = written.stdout.trim();
+    if (written.exitCode !== 0 || !OBJECT_ID.test(sha)) {
+      throw failed('commit-tree-exit-' + String(written.exitCode));
+    }
+
+    return sha;
   };
 
   const writeCommitObject = async (request: CommitObjectRequest): Promise<string> => {
@@ -720,20 +714,11 @@ export function createGitCommitPort(
       ),
     ].join('\n');
     const message = commitSubjectForGit(request.subject, 200) + '\n\n' + trailers + '\n';
-    const written = await runMutation(
-      request.root,
-      ['commit-tree', request.tree, ...request.parents.flatMap((id) => ['-p', id]), '-F', '-'],
-      {
-        stdin: message,
-        env: commitIdentity(author),
-      },
-    );
-    const sha = written.stdout.trim();
-    if (written.exitCode !== 0 || !OBJECT_ID.test(sha)) {
-      throw failed('commit-tree-exit-' + String(written.exitCode));
-    }
 
-    return sha;
+    return commitTree(request.root, request.tree, request.parents, {
+      stdin: message,
+      env: commitIdentity(author),
+    });
   };
 
   return {
@@ -754,6 +739,7 @@ export function createGitCommitPort(
     commit: (request) => serializePerCheckout(request.root, () => commitSerialized(request)),
     concludeMerge: (request) =>
       serializePerCheckout(request.root, () => concludeMergeSerialized(request)),
+    endMerge,
     writeCommitObject,
   };
 }
@@ -817,7 +803,7 @@ function messageParagraphs(request: EngineCommitRequest): string[] {
  * The message of a merge commit the Engine concludes: the subject, the Engine's multi-line body
  * (cleaned and neutralised) and the trailer block, its lines in the given order.
  */
-function mergeMessageArguments(request: ConcludeMergeRequest): string[] {
+function mergeMessage(request: ConcludeMergeRequest): string {
   const value = (text: string): string => text.replace(CONTROL, ' ').trim().slice(0, 200);
   const trailers = [
     'Nevo-Operation: ' + request.operationId,
@@ -830,13 +816,10 @@ function mergeMessageArguments(request: ConcludeMergeRequest): string[] {
   ].join('\n');
   const body = request.body ? commitBodyForGit(request.body) : '';
 
-  return [
-    '-m',
-    commitSubjectForGit(request.subject, 200),
-    ...(body ? ['-m', body] : []),
-    '-m',
-    trailers,
-  ];
+  return (
+    [commitSubjectForGit(request.subject, 200), ...(body ? [body] : []), trailers].join('\n\n') +
+    '\n'
+  );
 }
 
 /** Author and committer of a commit: the user (the Engine without one) and the Engine. */

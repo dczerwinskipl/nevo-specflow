@@ -191,12 +191,18 @@ export interface CommitPort {
   /**
    * Concludes the merge in progress as an Engine commit: the same guards as `commit` (protected
    * branch, HEAD attached to `expectedBranch`, no index lock), plus HEAD = `parentHead`,
-   * `MERGE_HEAD` = `mergeHead`, no unmerged entry and the index tree = `tree`; then `git commit`
-   * with the owner as author, the Engine as committer, hooks and signing off. Verified after: HEAD
-   * carries the operation, its parents are (`parentHead`, `mergeHead`) and its tree is `tree`.
-   * `COMMIT_BLOCKED` before anything ran; `GIT_OPERATION_UNCERTAIN` when the outcome is not provable.
+   * `MERGE_HEAD` = `mergeHead`, no unmerged entry and the index tree = `tree`. The commit is made of
+   * `tree` and both parents, with the owner as author and the Engine as committer; the branch moves
+   * to it only from `parentHead`, and the merge then ends (`endMerge`). The index is never written.
+   * `COMMIT_BLOCKED` and `COMMIT_FAILED` prove that the branch did not move;
+   * `GIT_OPERATION_UNCERTAIN` when the outcome is not provable.
    */
   concludeMerge(request: ConcludeMergeRequest): Promise<EngineCommitResult>;
+  /**
+   * Ends the merge of `mergeHead` whose commit the branch already holds (`git merge --quit`); the
+   * index and the files stay. Nothing to do when Git shows no such merge.
+   */
+  endMerge(root: string, mergeHead: string): Promise<void>;
   /**
    * Writes a commit object (owner as author, Engine as committer, the trailers of the operation) and
    * returns its id. No ref, index or file changes.

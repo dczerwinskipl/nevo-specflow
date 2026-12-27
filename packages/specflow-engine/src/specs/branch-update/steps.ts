@@ -274,6 +274,15 @@ export async function runConcludeStep(
         error.code === 'BRANCH_PROTECTED' ||
         error.code === 'COMMIT_FAILED')
     ) {
+      // Somebody else finished the merge first: the update is over, with their commit.
+      if (error.reason === 'head-changed' || error.reason === 'merge-head-changed') {
+        const { root } = journal.plan;
+        const evidence = await readMergeEvidence(root, journal.operationId, pinnedTrees(journal));
+        if (decideFromEvidence(journal, evidence).action === 'completed') {
+          return settleFromEvidence(engine, journal, hooks, { noRetry: true });
+        }
+      }
+
       // Nothing was committed: back to the owner, with the reason.
       const back = await move(
         engine,
@@ -437,6 +446,24 @@ export async function settleFromEvidence(
 
       return runAbortStep(engine, journal, hooks);
     case 'completed':
+      if (decision.merging === true) {
+        try {
+          await openVersionControl(engine).commits.endMerge(
+            journal.plan.root,
+            journal.plan.mergeCommit,
+          );
+        } catch (error) {
+          if (!(error instanceof GitCapabilityError)) {
+            throw error;
+          }
+
+          return move(engine, journal, 'recovery-required', {
+            reason: 'merge-not-ended',
+            facts: factsOf(evidence),
+          });
+        }
+      }
+
       return move(engine, journal, 'completed', { outcome: decision.outcome, sha: decision.sha });
     case 'aborted':
       return move(engine, journal, 'aborted', {

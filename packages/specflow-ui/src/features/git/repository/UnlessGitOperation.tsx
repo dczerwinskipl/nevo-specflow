@@ -57,12 +57,13 @@ export function GitOperationText({
   );
 }
 
-function OpenRepository({
+/** The link to the Repository screen of a Specification, in the text around it. */
+export function OpenRepository({
   specId,
   onOpen,
 }: {
   readonly specId: string;
-  readonly onOpen: (() => void) | undefined;
+  readonly onOpen?: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();

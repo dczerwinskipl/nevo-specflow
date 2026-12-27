@@ -1359,7 +1359,23 @@ describe('the commit of a finished attempt', () => {
     );
 
     expect((await screen.findByRole('alert')).textContent).toContain(
-      'Cause: the agent’s files changed after the step ended',
+      'Cause: the agent’s files or their version in the repository changed' +
+        'Review and commit the files · Open repository',
+    );
+    expect(document.body.textContent).not.toContain('Fix the cause');
+  });
+
+  it('says that the checkout is on another branch', async () => {
+    const failed = { state: 'failed', code: 'ATTEMPT_COMMIT_BRANCH_CHANGED' } as const;
+    const hold = { reason: 'attempt-commit-failed', code: failed.code } as const;
+    renderNow(
+      'working',
+      { history: history(failed) },
+      { projection: finishedAttemptProjection(hold) },
+    );
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Cause: the checkout is on another branch',
     );
   });
 
@@ -1406,7 +1422,10 @@ describe('the commit of a finished attempt', () => {
         'nothing in this specification’s workflow can change',
       );
       expect(screen.queryByRole('button', { name: 'Retry commit' })).toBeNull();
-      await vi.advanceTimersByTimeAsync(POLL_MS * 3 + 100);
+      // The Runtime may make it a minute after a Git operation that ended before the page was opened.
+      await vi.advanceTimersByTimeAsync(70_000);
+      expect(screen.queryByRole('button', { name: 'Retry commit' })).toBeNull();
+      await vi.advanceTimersByTimeAsync(6_000);
       fireEvent.click(await screen.findByRole('button', { name: 'Retry commit' }));
       await waitFor(() =>
         expect(retry).toHaveBeenCalledWith(
@@ -1414,6 +1433,36 @@ describe('the commit of a finished attempt', () => {
           { step: 'implement', attempt: 2 },
         ),
       );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('counts a stalled commit from the end of the Git operation', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let git = duringMerge();
+      renderNow(
+        'working',
+        { history: history({ state: 'pending' }) },
+        {
+          get git() {
+            return git;
+          },
+          projection: finishedAttemptProjection({ reason: 'attempt-commit-pending' }),
+        },
+      );
+      await screen.findByText(/waits for the Git operation to end/);
+      await vi.advanceTimersByTimeAsync(120_000);
+
+      git = gitState([]);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(await screen.findByText(/SpecFlow is committing its work/)).toBeTruthy();
+      await vi.advanceTimersByTimeAsync(54_000);
+      expect(screen.queryByText(/The commit has not finished/)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Retry commit' })).toBeNull();
+      await vi.advanceTimersByTimeAsync(22_000);
+      expect(await screen.findByRole('button', { name: 'Retry commit' })).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }

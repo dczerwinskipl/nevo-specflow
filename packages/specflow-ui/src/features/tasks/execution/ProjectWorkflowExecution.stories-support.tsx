@@ -913,7 +913,7 @@ function services(
     finished
       ? finishedAttemptProjection(
           scenario === 'finished-commit-failed'
-            ? { reason: 'attempt-commit-failed', code: 'COMMIT_BLOCKED' }
+            ? { reason: 'attempt-commit-failed', code: work.finishedCode ?? 'COMMIT_BLOCKED' }
             : scenario === 'finished-commit-pending'
               ? { reason: 'attempt-commit-pending' }
               : undefined,
@@ -1042,7 +1042,7 @@ function services(
                           ? { state: 'committed', sha: STORY_SHA, documents: 2, files: 3 }
                           : scenario === 'finished-commit-pending'
                             ? { state: 'pending' }
-                            : { state: 'failed', code: 'COMMIT_BLOCKED' },
+                            : { state: 'failed', code: work.finishedCode ?? 'COMMIT_BLOCKED' },
                       ) as never,
                     )
                   : // Any other subject: the attempt behind its Last hand-off, so View feedback opens it.
@@ -1655,6 +1655,8 @@ export interface StoryWork {
   readonly interruptedSecure?: 'set-aside' | 'discard';
   /** The finished attempt's waiting post action is a set-aside's or discard's snapshot (Retry). */
   readonly finishedSecure?: 'set-aside' | 'discard';
+  /** Why the finished attempt's commit failed (`COMMIT_BLOCKED` by default). */
+  readonly finishedCode?: string;
   /** What the agent proposed for the held suspension's work (`workflow finish --work`). */
   readonly proposedWork?: 'commit' | 'set-aside' | 'discard';
 }

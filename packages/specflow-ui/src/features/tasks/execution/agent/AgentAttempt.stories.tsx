@@ -655,6 +655,17 @@ export const FinishedCommitFailed: Story = {
   },
 };
 
+/** The files are no longer what the agent left: the owner commits them, in the Repository screen. */
+export const FinishedCommitFilesChanged: Story = {
+  args: { scenario: 'finished-commit-failed', work: { finishedCode: 'MANUAL_COMMIT_CONFLICT' } },
+  play: async ({ canvasElement }) => {
+    const now = await findNow(canvasElement);
+    const alert = await within(now).findByRole('alert', {}, wait);
+    await expect(within(alert).getByText(/their version in the repository changed/)).toBeVisible();
+    await expect(within(alert).getByRole('button', { name: 'Open repository' })).toBeVisible();
+  },
+};
+
 export const FinishedCommitPending: Story = {
   args: { scenario: 'finished-commit-pending' },
   play: async ({ canvasElement }) => {
@@ -663,13 +674,8 @@ export const FinishedCommitPending: Story = {
       await within(now).findByText(/SpecFlow is committing its work/, {}, wait),
     ).toBeVisible();
     await expect(within(now).getByRole('button', { name: 'Run with agent…' })).toBeDisabled();
+    // Also after a merge the commit waited for: Retry commit is offered once it stays pending longer.
     await expect(within(now).queryByRole('button', { name: 'Retry commit' })).toBeNull();
-    const retry = await within(now).findByRole(
-      'button',
-      { name: 'Retry commit' },
-      { timeout: 20000 },
-    );
-    await expect(retry).toBeEnabled();
   },
 };
 
@@ -711,15 +717,7 @@ export const ConfirmationCommitPending: Story = {
     await expect(within(now).getByRole('button', { name: 'Confirm' })).toBeDisabled();
     await expect(within(now).getByRole('button', { name: 'Reject' })).toBeDisabled();
     await expect(actionsOf(now)).toEqual(['Confirm', 'Reject']);
-    // It stays pending (an interruption): Retry commit is offered in the note, as after a failure.
     await expect(within(now).queryByRole('button', { name: 'Retry commit' })).toBeNull();
-    const retry = await within(now).findByRole(
-      'button',
-      { name: 'Retry commit' },
-      { timeout: 20000 },
-    );
-    await expect(retry).toBeEnabled();
-    await expect(within(now).getByText(/The commit has not finished/)).toBeVisible();
   },
 };
 

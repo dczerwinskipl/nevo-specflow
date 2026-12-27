@@ -6,6 +6,7 @@ export { CheckoutRepository } from './repository/CheckoutRepository';
 export {
   GitOperationLine,
   GitOperationText,
+  OpenRepository,
   UnlessGitOperation,
 } from './repository/UnlessGitOperation';
 /** The integration branch on the remote, fetched before a dialog reads it. */

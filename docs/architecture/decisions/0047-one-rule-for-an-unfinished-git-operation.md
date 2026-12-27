@@ -91,6 +91,8 @@ SpecFlow never finishes or aborts an operation it did not start.
 - An operation that starts between the check and `git commit` still fails the commit. When the Runtime stops before
   the first check and the whole operation takes place meanwhile, nothing was recorded, and only the content and
   the branch are compared.
+- An edit of the same file between the last check and `git commit` still gets into the commit, as in every commit
+  SpecFlow makes. It is detected afterwards.
 - An operation that starts between the two checks of an automated start ends it with `start-refused`, which
   the owner continues. An operation that was there before is only waited for.
 - Screens still read the records as they are in the working tree, so during a rebase they can show an older state

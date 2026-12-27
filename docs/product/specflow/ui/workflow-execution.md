@@ -1603,9 +1603,12 @@ id>` on `<branch>`: N documents and N files." Without an id (every path already 
 - **Commit failed**: the step is finished, so Now moves on. An attention note (alert) says what
   failed ("Committing the work of <step> failed."), the cause on its own line (Git's own message
   when there is one, "Git said: could not open 'src/a.ts': Filename too long"; else "the branch is
-  protected", "Git cannot do this in the checkout now", "the agent’s files changed after the step ended"
-  ("pliki agenta zmieniły się od końca kroku") or "Git could not complete it"), and what
-  waits with the way on ("The workflow waits for this commit. Fix the cause, then Retry commit.").
+  protected", "Git cannot do this in the checkout now", "the checkout is on another branch", "the agent’s files
+  or their version in the repository changed" or "Git could not complete it"), and what
+  waits with the way on ("The workflow waits for this commit. Fix the cause, then Retry commit."). When the
+  files or their version changed a retry refuses them again, so the way on is the owner's own commit instead
+  ("Review and commit the files · Open repository"); it ends the wait. Retry commit stays for files that are all in
+  HEAD already or are again as the agent left them.
   "N files wait for the commit" opens the details: the branch, the code, the rest of Git's message
   and the files (five, then "and N more"). **Retry commit** is inside the note (a dedicated owner
   action; the same button in Close and in the history). A refused retry shows its reason under the
@@ -1618,9 +1621,9 @@ id>` on `<branch>`: N documents and N files." Without an id (every path already 
   [the line of the operation](#while-a-git-operation-is-unfinished) under it. SpecFlow makes the commit by itself
   within about a minute after it.
 - **Commit still being made**: an info note "The agent finished <step>. SpecFlow is committing its
-  work…" with the same sentence on what waits for it; when it stays pending past a few reads it adds
+  work…" with the same sentence on what waits for it; when it stays pending for 75 seconds it adds
   "The commit has not finished. If it does not finish by itself, Retry commit makes it now." and
-  **Retry commit**.
+  **Retry commit**. The time counts from the end of a Git operation, after which SpecFlow needs up to a minute.
 - This is **one notice for the whole workflow block** of every subject of the specification while
   the commit waits (the projection's `attemptCommit`): on another subject it names the step with its
   task ("Implementation of task t-04"), and its Retry commit retries that attempt. Start, Finish
@@ -1685,8 +1688,8 @@ Confirm and Reject in its notice, with a preview of the result
   the note holds the failure with **Retry commit** (the same wording and button as above). Both
   become available once the commit is made. The same note shows the commit when it is made
   ("Committed <short id> on <branch>: N documents and N files") and, while it runs, "SpecFlow is
-  committing its work…" (the block reads again until it settles); when it stays pending past a few
-  reads (an interruption left it so), the note adds "The commit has not finished…" with **Retry
+  committing its work…" (the block reads again until it settles); when it stays pending for
+  75 seconds (an interruption left it so), the note adds "The commit has not finished…" with **Retry
   commit**, the same button as after a failure. A Confirm refused because the commit is not made yet
   reads the block again instead of showing an error; any other refused Confirm shows its reason.
 - **Reject** opens "Reject the agent's result": the step goes back to ready to start with the owner's

@@ -4151,7 +4151,8 @@
       "reason": {
         "branchProtected": "gałąź jest chroniona",
         "blocked": "Git nie może teraz tego zrobić w checkoucie",
-        "changed": "pliki agenta zmieniły się od końca kroku",
+        "changed": "pliki agenta albo ich wersja w repozytorium zmieniły się",
+        "branchChanged": "checkout jest na innej gałęzi",
         "git": "Git zgłosił „{{message}}”",
         "other": "Git nie mógł go dokończyć"
       },
@@ -4168,6 +4169,7 @@
       "blocksConfirm": "Potwierdzenie i odrzucenie czekają na ten commit. Usuń przyczynę, a potem użyj „Ponów commit”.",
       "stalled": "Commit się nie zakończył. Jeśli nie zakończy się sam, „Ponów commit” wykona go teraz; potwierdzenie i odrzucenie czekają na niego.",
       "blocksWorkflow": "Dopóki nie zostanie zatwierdzona, w przepływie tej specyfikacji nic się nie zmieni: Rozpocznij, Zakończ krok, Wróć i Uruchom agenta czekają na nią.",
+      "commitYourself": "Przejrzyj i zatwierdź pliki",
       "blocksWorkflowFailed": "Przepływ czeka na ten commit. Usuń przyczynę, a potem użyj „Ponów commit”.",
       "stalledWorkflow": "Commit się nie zakończył. Jeśli nie zakończy się sam, ponowienie commita wykona go teraz.",
       "stepOfTask": "{{step}} zadania {{task}}",

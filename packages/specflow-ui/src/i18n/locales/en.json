@@ -4151,7 +4151,8 @@
       "reason": {
         "branchProtected": "the branch is protected",
         "blocked": "Git cannot do this in the checkout now",
-        "changed": "the agent’s files changed after the step ended",
+        "changed": "the agent’s files or their version in the repository changed",
+        "branchChanged": "the checkout is on another branch",
         "git": "Git reported “{{message}}”",
         "other": "Git could not complete it"
       },
@@ -4168,6 +4169,7 @@
       "blocksConfirm": "Confirm and Reject wait for this commit. Fix the cause, then Retry commit.",
       "stalled": "The commit has not finished. If it does not finish by itself, Retry commit makes it now; Confirm and Reject wait for it.",
       "blocksWorkflow": "Until it is committed, nothing in this specification’s workflow can change: Start, Finish step, Return and Run with agent wait for it.",
+      "commitYourself": "Review and commit the files",
       "blocksWorkflowFailed": "The workflow waits for this commit. Fix the cause, then Retry commit.",
       "stalledWorkflow": "The commit has not finished. If it does not finish by itself, Retry commit makes it now.",
       "stepOfTask": "{{step}} of task {{task}}",

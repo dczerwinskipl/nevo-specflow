@@ -7,7 +7,7 @@ import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 import { POLL_MS } from './usePolling';
 import type { SecureDisposition } from './switchAgent';
 import { productIcons } from '../../../../shared/product-icons';
-import { GitOperationLine, UnlessGitOperation } from '../../../git';
+import { GitOperationLine, OpenRepository, UnlessGitOperation } from '../../../git';
 import { useGitOperationHolding } from '../../../git/read-model';
 
 const CODE = <span className="font-mono whitespace-nowrap text-content-primary" />;
@@ -16,10 +16,13 @@ const MONO = 'font-mono text-content-primary [overflow-wrap:anywhere]';
 /** At most this many files are named, as the Close dialog lists them; the rest are counted. */
 const PATHS_SHOWN = 5;
 /**
- * A commit still pending after this many reads of the projection made no progress (an interruption
- * left it pending): the note offers Retry commit, the same action as after a failure.
+ * A commit still pending after this time made no progress (an interruption left it pending): the note
+ * offers Retry commit, the same action as after a failure. The Runtime makes a commit that waited for a
+ * Git operation up to a minute after it ended, so this is longer.
  */
-const COMMIT_STALLED_MS = 3 * POLL_MS;
+const COMMIT_STALLED_MS = 75_000;
+/** The same for a snapshot (a stash or a discard), which waits for no Git operation. */
+const SNAPSHOT_STALLED_MS = 3 * POLL_MS;
 
 /** Whether `afterMs` passed since the caller mounted (a note shown while a state lasts). */
 function useStalled(afterMs: number): boolean {
@@ -125,10 +128,13 @@ export type AttemptCommitView =
     };
 
 /** Why the commit failed in plain words; any other code is named, never explained by a guess. */
-const REASONS: Readonly<Record<string, 'branchProtected' | 'blocked' | 'changed'>> = {
+const REASONS: Readonly<
+  Record<string, 'branchProtected' | 'blocked' | 'changed' | 'branchChanged'>
+> = {
   BRANCH_PROTECTED: 'branchProtected',
   COMMIT_BLOCKED: 'blocked',
   MANUAL_COMMIT_CONFLICT: 'changed',
+  ATTEMPT_COMMIT_BRANCH_CHANGED: 'branchChanged',
 };
 
 /**
@@ -185,22 +191,17 @@ function Committed({
   );
 }
 
-function Pending({
-  specId,
-  commit,
-  retrying,
-  error,
-  onRetry,
-}: {
+interface PendingProps {
   readonly specId: string;
   readonly commit: Extract<AttemptCommitView, { state: 'pending' }>;
   readonly retrying: boolean;
   readonly error: unknown;
   readonly onRetry: () => void;
-}) {
+}
+
+function Pending(props: PendingProps) {
+  const { specId, commit } = props;
   const { t } = useTranslation();
-  // The reads keep showing it pending: it may never end by itself, so Retry commit is offered.
-  const stalled = useStalled(COMMIT_STALLED_MS);
   const operation = useGitOperationHolding(specId, 'commit');
   if (operation && commit.secure === undefined) {
     return (
@@ -217,6 +218,15 @@ function Pending({
       </InlineNote>
     );
   }
+
+  // Mounted when the operation ends, so a stall is counted from there.
+  return <Committing {...props} />;
+}
+
+function Committing({ specId, commit, retrying, error, onRetry }: PendingProps) {
+  const { t } = useTranslation();
+  // The reads keep showing it pending: it may never end by itself, so Retry commit is offered.
+  const stalled = useStalled(commit.secure === undefined ? COMMIT_STALLED_MS : SNAPSHOT_STALLED_MS);
 
   return (
     <div className="grid gap-2" data-now-attempt-commit="pending">
@@ -276,6 +286,7 @@ function Failed({
   readonly onRetry: () => void;
 }) {
   const { t } = useTranslation();
+  const operation = useGitOperationHolding(specId, 'commit');
   const shown = commit.paths.slice(0, PATHS_SHOWN);
   const count = commit.count ?? commit.paths.length;
   const more = count - shown.length;
@@ -406,13 +417,26 @@ function Failed({
               )}
             </span>
             <span>
-              {commit.waits === 'confirm'
-                ? t('workflowExecution.attemptCommit.blocksConfirm')
-                : commit.waits === 'workflow'
-                  ? t('workflowExecution.attemptCommit.blocksWorkflowFailed')
-                  : commit.nextTitle
-                    ? t('workflowExecution.attemptCommit.blocksNext', { next: commit.nextTitle })
-                    : t('workflowExecution.attemptCommit.blocksAgent')}
+              {REASONS[commit.code] === 'changed' ? (
+                // A retry refuses them again: the owner's own commit takes them as they are.
+                <>
+                  {t('workflowExecution.attemptCommit.commitYourself')}
+                  {operation ? null : (
+                    <>
+                      {' · '}
+                      <OpenRepository specId={specId} />
+                    </>
+                  )}
+                </>
+              ) : commit.waits === 'confirm' ? (
+                t('workflowExecution.attemptCommit.blocksConfirm')
+              ) : commit.waits === 'workflow' ? (
+                t('workflowExecution.attemptCommit.blocksWorkflowFailed')
+              ) : commit.nextTitle ? (
+                t('workflowExecution.attemptCommit.blocksNext', { next: commit.nextTitle })
+              ) : (
+                t('workflowExecution.attemptCommit.blocksAgent')
+              )}
             </span>
           </span>
         </InlineNote>

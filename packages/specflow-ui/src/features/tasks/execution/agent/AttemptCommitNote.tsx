@@ -1,13 +1,17 @@
-import { useEffect, useState } from 'react';
 import type { CommitChangesTarget } from '../changes/commitChanges';
-import type { TFunction } from 'i18next';
 import { Trans, useTranslation } from 'react-i18next';
-import { Button, Collapsible, InlineNote } from '@nevo/ui';
+import { Collapsible, InlineNote } from '@nevo/ui';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 import { POLL_MS } from './usePolling';
 import type { SecureDisposition } from './switchAgent';
 import { productIcons } from '../../../../shared/product-icons';
-import { CommitUnlessMerging } from '../../../git';
+import {
+  FailedAttemptCommit,
+  PendingAttemptCommit,
+  RetryAttemptCommit,
+  commitReason,
+  useStalled,
+} from '../../../git';
 
 const CODE = <span className="font-mono whitespace-nowrap text-content-primary" />;
 const STRONG = <span className="font-medium text-content-primary" />;
@@ -15,63 +19,10 @@ const MONO = 'font-mono text-content-primary [overflow-wrap:anywhere]';
 /** At most this many files are named, as the Close dialog lists them; the rest are counted. */
 const PATHS_SHOWN = 5;
 /**
- * A commit still pending after this many reads of the projection made no progress (an interruption
- * left it pending): the note offers Retry commit, the same action as after a failure.
+ * A snapshot (a stash or a discard) still pending after this time made no progress: its retry is offered.
+ * It waits for no Git operation, so this is shorter than for a commit.
  */
-const COMMIT_STALLED_MS = 3 * POLL_MS;
-
-/** Whether `afterMs` passed since the caller mounted (a note shown while a state lasts). */
-function useStalled(afterMs: number): boolean {
-  const [stalled, setStalled] = useState(false);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setStalled(true), afterMs);
-
-    return () => window.clearTimeout(timer);
-  }, [afterMs]);
-
-  return stalled;
-}
-
-function RetryButton({
-  specId,
-  retrying,
-  onRetry,
-  secure,
-}: {
-  readonly specId: string;
-  readonly retrying: boolean;
-  readonly onRetry: () => void;
-  /** The set-aside's or discard's snapshot waits (ADR 0037): the retry secures again, never "commits". */
-  readonly secure?: SecureDisposition | undefined;
-}) {
-  const { t } = useTranslation();
-  const button = (
-    <Button
-      size="sm"
-      variant="secondary"
-      leadingIcon={productIcons.commit}
-      onClick={onRetry}
-      disabled={retrying}
-      aria-busy={retrying}
-      data-attempt-commit-retry=""
-    >
-      {retrying
-        ? t('workflowExecution.attemptCommit.retrying')
-        : secure === 'set-aside'
-          ? t('workflowExecution.attemptCommit.retrySetAside')
-          : secure === 'discard'
-            ? t('workflowExecution.attemptCommit.retryDiscard')
-            : t('workflowExecution.attemptCommit.retry')}
-    </Button>
-  );
-
-  // A snapshot is no commit on the branch: a merge does not refuse it.
-  return secure === undefined ? (
-    <CommitUnlessMerging specId={specId}>{button}</CommitUnlessMerging>
-  ) : (
-    button
-  );
-}
+const SNAPSHOT_STALLED_MS = 3 * POLL_MS;
 
 /**
  * What became of the work of an agent attempt that finished (the commit it makes when the agent
@@ -123,26 +74,6 @@ export type AttemptCommitView =
       readonly records?: number;
     };
 
-/** Why the commit failed in plain words; any other code is named, never explained by a guess. */
-const REASONS: Readonly<Record<string, 'branchProtected' | 'blocked'>> = {
-  BRANCH_PROTECTED: 'branchProtected',
-  COMMIT_BLOCKED: 'blocked',
-};
-
-/**
- * Why a commit failed: Git's own message when there is one, else the code in plain words (the Close
- * dialog and the history say it the same way).
- */
-export function commitReason(t: TFunction, code: string, gitMessage?: string): string {
-  if (gitMessage !== undefined) {
-    return t('workflowExecution.attemptCommit.reason.git', {
-      message: gitMessage.replaceAll('\n', '; '),
-    });
-  }
-
-  return t(`workflowExecution.attemptCommit.reason.${REASONS[code] ?? 'other'}`);
-}
-
 function Committed({
   commit,
 }: {
@@ -183,6 +114,8 @@ function Committed({
   );
 }
 
+type PendingView = Extract<AttemptCommitView, { state: 'pending' }>;
+
 function Pending({
   specId,
   commit,
@@ -191,56 +124,76 @@ function Pending({
   onRetry,
 }: {
   readonly specId: string;
-  readonly commit: Extract<AttemptCommitView, { state: 'pending' }>;
+  readonly commit: PendingView;
   readonly retrying: boolean;
   readonly error: unknown;
   readonly onRetry: () => void;
 }) {
   const { t } = useTranslation();
-  // The reads keep showing it pending: it may never end by itself, so Retry commit is offered.
-  const stalled = useStalled(COMMIT_STALLED_MS);
+  const retry = { specId, retrying, onRetry };
 
   return (
     <div className="grid gap-2" data-now-attempt-commit="pending">
       <InlineNote tone="info" icon={productIcons.commit} role="status">
-        {commit.secure === 'set-aside'
-          ? t('workflowExecution.attemptCommit.pendingSetAside', { step: commit.stepTitle })
-          : commit.secure === 'discard'
-            ? t('workflowExecution.attemptCommit.pendingDiscard', { step: commit.stepTitle })
-            : t('workflowExecution.attemptCommit.pending', { step: commit.stepTitle })}
-        {commit.waits === 'workflow' ? (
-          <>
-            {' '}
-            {commit.secure === 'set-aside'
-              ? t('workflowExecution.attemptCommit.blocksWorkflowSetAside')
-              : commit.secure === 'discard'
-                ? t('workflowExecution.attemptCommit.blocksWorkflowDiscard')
-                : t('workflowExecution.attemptCommit.blocksWorkflow')}
-          </>
-        ) : null}
-        {stalled || retrying ? (
-          <>
-            {' '}
-            {commit.secure === 'set-aside'
-              ? t('workflowExecution.attemptCommit.stalledSetAside')
-              : commit.secure === 'discard'
-                ? t('workflowExecution.attemptCommit.stalledDiscard')
-                : commit.waits === 'workflow'
-                  ? t('workflowExecution.attemptCommit.stalledWorkflow')
-                  : t('workflowExecution.attemptCommit.stalled')}
-            <div className="mt-2">
-              <RetryButton
-                specId={specId}
-                retrying={retrying}
-                onRetry={onRetry}
-                secure={commit.secure}
-              />
-            </div>
-          </>
-        ) : null}
+        {commit.secure === undefined ? (
+          <PendingAttemptCommit
+            {...retry}
+            step={commit.stepTitle}
+            stalled={
+              commit.waits === 'workflow'
+                ? t('workflowExecution.attemptCommit.stalledWorkflow')
+                : t('workflowExecution.attemptCommit.stalled')
+            }
+          />
+        ) : (
+          <PendingSnapshot {...retry} commit={commit} secure={commit.secure} />
+        )}
       </InlineNote>
-      {error ? <WorkflowRefusalAlert error={error} /> : null}
+      {error ? <WorkflowRefusalAlert error={error} specId={specId} /> : null}
     </div>
+  );
+}
+
+function PendingSnapshot({
+  commit,
+  secure,
+  ...retry
+}: {
+  readonly specId: string;
+  readonly commit: PendingView;
+  readonly secure: SecureDisposition;
+  readonly retrying: boolean;
+  readonly onRetry: () => void;
+}) {
+  const { t } = useTranslation();
+  const setAside = secure === 'set-aside';
+  const stalled = useStalled(SNAPSHOT_STALLED_MS);
+
+  return (
+    <>
+      {setAside
+        ? t('workflowExecution.attemptCommit.pendingSetAside', { step: commit.stepTitle })
+        : t('workflowExecution.attemptCommit.pendingDiscard', { step: commit.stepTitle })}
+      {commit.waits === 'workflow' ? (
+        <>
+          {' '}
+          {setAside
+            ? t('workflowExecution.attemptCommit.blocksWorkflowSetAside')
+            : t('workflowExecution.attemptCommit.blocksWorkflowDiscard')}
+        </>
+      ) : null}
+      {stalled || retry.retrying ? (
+        <>
+          {' '}
+          {setAside
+            ? t('workflowExecution.attemptCommit.stalledSetAside')
+            : t('workflowExecution.attemptCommit.stalledDiscard')}
+          <div className="mt-2">
+            <RetryAttemptCommit {...retry} secure={secure} />
+          </div>
+        </>
+      ) : null}
+    </>
   );
 }
 
@@ -347,7 +300,7 @@ function Failed({
               </Collapsible.Content>
             </Collapsible>
             <div>
-              <RetryButton
+              <RetryAttemptCommit
                 specId={specId}
                 retrying={retrying}
                 onRetry={onRetry}
@@ -356,49 +309,34 @@ function Failed({
             </div>
           </div>
         </div>
-        {error ? <WorkflowRefusalAlert error={error} /> : null}
+        {error ? <WorkflowRefusalAlert error={error} specId={specId} /> : null}
       </div>
     );
   }
 
   // What failed, Git's cause and the way on; the files, the branch and the code behind their count.
-  const [cause = '', ...rest] = (commit.gitMessage ?? '').split('\n');
+  const [, ...rest] = (commit.gitMessage ?? '').split('\n');
 
   return (
     <div className="grid gap-2" data-now-attempt-commit="failed">
       <div className="grid gap-1" role="alert">
         <InlineNote tone="attention">
-          <span className="grid gap-1">
-            <span>
-              <Trans
-                i18nKey="workflowExecution.attemptCommit.failed"
-                values={{ step: commit.stepTitle }}
-                components={{ strong: STRONG }}
-              />
-            </span>
-            <span>
-              {cause ? (
-                <Trans
-                  i18nKey="workflowExecution.attemptCommit.causeGit"
-                  values={{ message: cause.replace(/^(?:error|fatal): /u, '') }}
-                  components={{ code: <span className={MONO} /> }}
-                />
-              ) : (
-                t('workflowExecution.attemptCommit.cause', { reason })
-              )}
-            </span>
-            <span>
-              {commit.waits === 'confirm'
-                ? t('workflowExecution.attemptCommit.blocksConfirm')
-                : commit.waits === 'workflow'
-                  ? t('workflowExecution.attemptCommit.blocksWorkflowFailed')
-                  : commit.nextTitle
-                    ? t('workflowExecution.attemptCommit.blocksNext', { next: commit.nextTitle })
-                    : t('workflowExecution.attemptCommit.blocksAgent')}
-            </span>
-          </span>
+          <FailedAttemptCommit
+            specId={specId}
+            step={commit.stepTitle}
+            code={commit.code}
+            gitMessage={commit.gitMessage}
+          >
+            {commit.waits === 'confirm'
+              ? t('workflowExecution.attemptCommit.blocksConfirm')
+              : commit.waits === 'workflow'
+                ? t('workflowExecution.attemptCommit.blocksWorkflowFailed')
+                : commit.nextTitle
+                  ? t('workflowExecution.attemptCommit.blocksNext', { next: commit.nextTitle })
+                  : t('workflowExecution.attemptCommit.blocksAgent')}
+          </FailedAttemptCommit>
         </InlineNote>
-        <div className="grid gap-2 pl-6 text-body-sm text-content-secondary">
+        <div className="grid gap-3 pl-6 text-body-sm text-content-secondary">
           <Collapsible density="inline">
             <Collapsible.Trigger>
               {count > 0
@@ -438,7 +376,7 @@ function Failed({
             </Collapsible.Content>
           </Collapsible>
           <div>
-            <RetryButton
+            <RetryAttemptCommit
               specId={specId}
               retrying={retrying}
               onRetry={onRetry}
@@ -447,14 +385,14 @@ function Failed({
           </div>
         </div>
       </div>
-      {error ? <WorkflowRefusalAlert error={error} /> : null}
+      {error ? <WorkflowRefusalAlert error={error} specId={specId} /> : null}
     </div>
   );
 }
 
 /**
  * The commit of a finished agent attempt: where it landed, that it is being made (with Retry commit
- * once it stays pending past {@link COMMIT_STALLED_MS}), or why it was not and the way on.
+ * once it stays pending) or waits for a Git operation, or why it was not and the way on.
  */
 export function AttemptCommitNote({
   specId,

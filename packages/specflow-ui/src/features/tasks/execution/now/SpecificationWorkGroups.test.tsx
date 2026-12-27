@@ -52,7 +52,12 @@ vi.mock('../../../git/read-model', async (original) => ({
   ...(await original<object>()),
   useCheckoutGitState: () => ({ state: git.state }),
 }));
-vi.mock('../../../git', () => ({ CommitPanel: () => null }));
+vi.mock('../../../git', () => ({
+  CommitPanel: () => null,
+  GitOperationText: ({ operation }: { readonly operation: { readonly kind: string } }) => (
+    <span>{`Operation: ${operation.kind}`}</span>
+  ),
+}));
 vi.mock('../../../../app/useAppServices', () => ({
   useAppServices: () => ({ specificationApi: {} }),
 }));
@@ -435,7 +440,7 @@ describe('SpecificationWorkGroups', () => {
   });
 
   it('leads with the checkout blocker, whose Commit changes… is the primary before In progress', () => {
-    git.state = { waits: { runWithAgent: true }, files: [{}, {}], attempts: [] };
+    git.state = { waits: { runWithAgent: 'uncommitted-files' }, files: [{}, {}], attempts: [] };
     renderGroups({ activeWorks: [work('T-4', 'working')] });
 
     expect(screen.getByText(/2 uncommitted files/)).toBeTruthy();
@@ -451,7 +456,7 @@ describe('SpecificationWorkGroups', () => {
     ],
   ])('%s', (_name, states, asked) => {
     git.state = {
-      waits: { runWithAgent: true },
+      waits: { runWithAgent: 'uncommitted-files' },
       files: [{}, {}],
       attempts: states.map((state) => ({ state })),
     };
@@ -462,18 +467,37 @@ describe('SpecificationWorkGroups', () => {
     ).toEqual(asked);
   });
 
-  it('asks for no commit while a merge is unfinished, and says what agents wait for', () => {
-    git.state = { waits: { runWithAgent: true }, files: [{}, {}], attempts: [], merging: 'git' };
-    renderGroups({ activeWorks: [work('T-4', 'working')] });
+  it('says an unfinished Git operation once above everything it holds, and asks for no commit', () => {
+    const held = 'git-operation-in-progress';
+    const during = (waits: object) => ({
+      waits: { runWithAgent: held, commit: held, close: held, ...waits },
+      files: [{}, {}],
+      attempts: [],
+      operation: { kind: 'rebase', startedBy: 'git' },
+    });
+    const show = () =>
+      renderGroups({
+        activeWorks: [work('T-4', 'stopped')],
+        next: { rows: [fresh('T-3')], count: 1 },
+      });
+    git.state = during({});
+    show();
 
-    expect(screen.getByText(/Agents wait for a clean checkout · Merge in progress/)).toBeTruthy();
+    expect(screen.getAllByText('Operation: rebase')).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Commit changes…' })).toBeNull();
-    // The one primary of the page is not left to the hidden command.
-    expect(filled()).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Resume agent' })).toBeNull();
+    expect(disabled(screen.getByRole('button', { name: 'Run with agent…' }))).toBe(true);
+    // Its Session leads, with Take over in the menu beside it.
+    expect(filled().map((button) => button.textContent)).toEqual(['Open session', '']);
+    cleanup();
+
+    // A working agent ends its own step; nothing of the owner waits.
+    renderGroups({ activeWorks: [work('T-4', 'working')] });
+    expect(screen.queryByText('Operation: rebase')).toBeNull();
   });
 
   it('asks for no commit while it is not known whether an agent still works', () => {
-    git.state = { waits: { runWithAgent: true }, files: [{}, {}], attempts: [] };
+    git.state = { waits: { runWithAgent: 'uncommitted-files' }, files: [{}, {}], attempts: [] };
     renderGroups({ activeWorks: [work('T-4', 'outcome-unknown')] });
     expect(screen.queryByRole('button', { name: 'Commit changes…' })).toBeNull();
     cleanup();
@@ -484,7 +508,7 @@ describe('SpecificationWorkGroups', () => {
   });
 
   it('asks for no commit while an agent works in the checkout: the files may be its work', () => {
-    git.state = { waits: { runWithAgent: true }, files: [{}, {}], attempts: [] };
+    git.state = { waits: { runWithAgent: 'uncommitted-files' }, files: [{}, {}], attempts: [] };
     renderGroups({ activeWorks: [work('T-4', 'working')], checkoutInUse: true });
 
     expect(screen.queryByText(/2 uncommitted files/)).toBeNull();

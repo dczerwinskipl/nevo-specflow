@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import { useAppServices } from '../../../../app/useAppServices';
+import { useGitOperationHolding } from '../../../git/read-model';
 import { taskRowViewOf } from '../../list/taskListModel';
 import { taskRowLines } from '../../list/taskRowLine';
 import { taskKeys } from '../../queries';
@@ -27,6 +28,7 @@ export function useAutomationTaskFacts(
   const { t } = useTranslation();
   const { taskApi } = useAppServices();
   const steps = useTaskStepTitles(specId, enabled);
+  const heldByGit = useGitOperationHolding(specId, 'runWithAgent', { enabled }) !== undefined;
   const list = useQuery({
     queryKey: taskKeys.list(specId, {}),
     queryFn: ({ signal }) => taskApi.getTaskList(specId, {}, signal),
@@ -57,8 +59,9 @@ export function useAutomationTaskFacts(
     );
     // Also the next step of started work; that changes were requested says more.
     const canStart =
-      row.statusId === 'ready' ||
-      (work === undefined && row.runState === 'ready' && row.changesRequested !== true);
+      !heldByGit &&
+      (row.statusId === 'ready' ||
+        (work === undefined && row.runState === 'ready' && row.changesRequested !== true));
     const next = 'nextExecution' in task ? task.nextExecution?.step.title : undefined;
 
     return {

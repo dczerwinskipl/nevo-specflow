@@ -4,6 +4,7 @@ import type { AutomationState } from '@nevo/specflow-contracts/automation';
 import {
   readCheckoutChangesDigest,
   resolveSpecificationForRead,
+  specificationGitOperationOf,
   type SpecFlowEngine,
   type WorkflowDependencies,
 } from '@nevo/specflow-engine';
@@ -129,6 +130,7 @@ export function createAutomationFeature(options?: AutomationFeatureOptions): Run
         ...(options.projectId ? { projectId: options.projectId } : {}),
         authorizePrincipal: options.authorizePrincipal,
         changesDigest: (specId) => readCheckoutChangesDigest(options.engine, specId),
+        gitOperation: (specId) => specificationGitOperationOf(options.engine, specId),
         onFailure: (specId, error) =>
           app.log.warn({ err: error, specId }, 'Automation of a Specification failed'),
       });

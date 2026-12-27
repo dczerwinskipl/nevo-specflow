@@ -1,3 +1,5 @@
+import type { UnfinishedGitOperation } from '@nevo/specflow-engine';
+
 import type { AgentStepExecution } from '../agent-execution';
 import type { RequestAuthorization } from '../auth';
 import type { DecisionSessions } from '../decision-sessions';
@@ -25,6 +27,11 @@ export interface AutomationLoopDependencies {
   readonly authorizePrincipal: (principal: string) => RequestAuthorization | undefined;
   /** Tells cheaply whether the checkout's commit or uncommitted paths changed. */
   readonly changesDigest: (specId: string) => Promise<string | undefined>;
+  /**
+   * The unfinished Git operation in the checkout of the Specification. While there is one, its records
+   * can be older, broken or missing, so nothing is judged from them.
+   */
+  readonly gitOperation: (specId: string) => Promise<UnfinishedGitOperation | undefined>;
   /**
    * Has the providers read again; never awaited. A start asks its provider itself, but none is made on
    * one that is known not to be ready, and nobody may have a page open that reads them.

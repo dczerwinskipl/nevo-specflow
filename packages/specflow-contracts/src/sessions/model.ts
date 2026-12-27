@@ -1,5 +1,7 @@
 import { Type, type Static } from 'typebox';
 
+import { GitOperationSchema } from '../documents/checkout-git';
+
 /** A human-readable display title resolved by the Runtime (provider or model name). */
 export const DisplayTitleSchema = Type.String({ minLength: 1, maxLength: 512 });
 
@@ -648,11 +650,20 @@ export const HistoryCursorSchema = Type.Object(
 export const CheckoutWriteLockSchema = Type.Object(
   {
     active: Type.Boolean(),
-    /** Whether the Session's provider supports running a read-only Turn while writes are locked. */
+    /**
+     * Whether a message is answered in a read-only Turn meanwhile: the Session's provider supports it
+     * and no agent attempt is open here (`agentAttempt.open`), whose messages are the attempt's.
+     */
     readOnlyFallback: Type.Boolean(),
+    /**
+     * The Git operation the checkout is in the middle of: no agent writes there until it ends,
+     * whoever else works in it. Absent: another writer holds the checkout.
+     */
+    gitOperation: Type.Optional(GitOperationSchema),
   },
   closed,
 );
+export type CheckoutWriteLock = Static<typeof CheckoutWriteLockSchema>;
 export const SessionSnapshotSchema = Type.Object(
   {
     session: SessionInfoSchema,
@@ -663,7 +674,10 @@ export const SessionSnapshotSchema = Type.Object(
     interaction: Type.Optional(InteractionSchema),
     entries: Type.Array(ConversationEntrySchema, { maxItems: 40 }),
     history: HistoryCursorSchema,
-    /** Present while another unsettled writer holds this Session's checkout write lock. */
+    /**
+     * Present while this Session cannot write in its checkout: another unsettled writer holds it, or a
+     * Git operation in it is unfinished. The Session's own mode does not change.
+     */
     checkoutWriteLock: Type.Optional(CheckoutWriteLockSchema),
   },
   closed,

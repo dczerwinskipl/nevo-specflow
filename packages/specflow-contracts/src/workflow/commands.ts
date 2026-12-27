@@ -4,6 +4,7 @@ import {
   TASK_STATUS_REASON_MAX_LENGTH,
   TASKS_PER_SPECIFICATION_MAX,
 } from '../documents/task-resource-files';
+import { GitOperationSchema } from '../documents/checkout-git';
 import { SpecIdSchema, TaskIdSchema } from '../identifiers';
 import { WorkflowActorSchema } from './actor';
 import {
@@ -742,6 +743,11 @@ export const WORKFLOW_ERROR_CODES = [
    */
   'WORKFLOW_OWNER_STATE_UNCOMMITTED',
   /**
+   * The checkout is in the middle of a Git operation (`details.gitOperation`): no agent started and
+   * no decision that commits its work was recorded. It can be tried again once the operation ended.
+   */
+  'WORKFLOW_GIT_OPERATION_IN_PROGRESS',
+  /**
    * Agent step execution cannot start or continue now; `details.agent` is the unavailable agent option with its
    * reason (the projection's `agent`, or `agentAttempt.continue`), so the form can explain it.
    */
@@ -938,6 +944,8 @@ export const WorkflowErrorSchema = Type.Object(
         attribution: Type.Optional(WorkflowAttributionSchema),
         /** `WORKFLOW_AGENT_UNAVAILABLE`: why an agent cannot do the step now. */
         agent: Type.Optional(AgentOptionSchema),
+        /** `WORKFLOW_GIT_OPERATION_IN_PROGRESS`: the operation the checkout is in the middle of. */
+        gitOperation: Type.Optional(GitOperationSchema),
         /** `WORKFLOW_SPECIFICATION_BUSY`: what holds the Specification ({@link SPECIFICATION_BUSY_CAUSES}). */
         cause: Type.Optional(
           Type.Unsafe<SpecificationBusyCause>(

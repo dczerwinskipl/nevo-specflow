@@ -53,7 +53,7 @@ export function overviewPullRequestSource({
           files: [],
           incomplete: false,
           attempts: [],
-          waits: { runWithAgent: false, close: false, confirm: false },
+          waits: {},
         }),
       commit: () => Promise.reject(new Error('Nothing to commit in this story')),
     },

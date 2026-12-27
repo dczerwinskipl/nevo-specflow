@@ -8,6 +8,8 @@ import type {
   WorkflowActionProjection,
 } from '@nevo/specflow-contracts/workflow';
 import type { ComposerBusyReason, SessionWorkflowNoticeContext } from '../../../sessions';
+import { GitOperationLine } from '../../../git';
+import { useGitOperationHolding } from '../../../git/read-model';
 import type { WorkflowSubjectRef } from '../../execution/api';
 import { WorkflowRefusalAlert } from '../../execution/WorkflowRefusalAlert';
 import {
@@ -19,11 +21,12 @@ import {
   shownContinueRefusal,
   waitsForAnswer,
 } from '../../execution/agent/agentAttempt';
+import { gitOperationOf } from '../../execution/agent/agentOption';
 import { ContinueRefused, continueRefusedSummary } from '../../execution/agent/ContinueRefused';
 import { useAgentAttemptCommands } from '../../execution/agent/useAgentAttemptCommands';
 import { useOpenSession } from '../../execution/agent/useOpenSession';
 import { useStartedSessionIntent } from '../../execution/agent/startedSessionIntent';
-import { usePolling } from '../../execution/agent/usePolling';
+import { OPERATION_POLL_MS, usePolling } from '../../execution/agent/usePolling';
 import { useCheckContinueAgain } from '../../execution/agent/useCheckContinueAgain';
 import { useHeldSuspension } from '../../execution/agent/useHeldSuspension';
 import { stopCauseText } from '../../execution/agent/stopCause';
@@ -158,13 +161,28 @@ export function StepContinueNotice({
   // While this notice says the agent cannot resume, a message must not try to resume it either:
   // the Composer keeps the draft and says why in its empty field.
   const resumable = ownAttempt ? continuableAttemptOf(projection) : undefined;
+  // An unfinished Git operation holds the agent, a message included; it ends in the Repository.
+  const operationNow = useGitOperationHolding(specId, 'runWithAgent', {
+    enabled: resumable !== undefined,
+  });
+  const operationRead = gitOperationOf(resumable?.view.continue);
+  const operation = operationNow ?? operationRead;
+  const { refresh } = commands;
+  // The refused message met it before this notice's own reads did.
+  const messageMetOperation = gitOperationOf(messageRefusal) !== undefined;
+  useEffect(() => {
+    if (messageMetOperation) {
+      void refresh();
+    }
+  }, [messageMetOperation, refresh]);
+  usePolling(operationRead !== undefined && operationNow === undefined, refresh, OPERATION_POLL_MS);
   // Only while the blocked notice is shown: a result being applied shows no notice at all.
   const refusedNow = (attemptView: AgentAttemptView) =>
     shownContinueRefusal(attemptView, commands.continueAttempt.error, messageRefusal);
   const resumeBlocked =
     resumable !== undefined &&
     !(resumable.stage.stage === 'stopped' && resumable.stage.proposal?.state === 'pending') &&
-    refusedNow(resumable.view).shown !== undefined;
+    (operation !== undefined || refusedNow(resumable.view).shown !== undefined);
   const blockedReason = t('workflowExecution.sessionNotice.composerBlocked');
   useEffect(
     () => (resumeBlocked ? blockComposer(blockedReason) : undefined),
@@ -175,6 +193,7 @@ export function StepContinueNotice({
   // keeps the notice as it is.
   const waits =
     resumable !== undefined &&
+    operation === undefined &&
     waitsForAnswer(resumable, refusedNow(resumable.view).shown) &&
     (!canManage || messageContinuesAttempt || composerBusy);
   useEffect(
@@ -270,7 +289,9 @@ export function StepContinueNotice({
               {suspension.confirm}
             </>
           ) : undefined,
-          alert: suspension.failed ? <WorkflowRefusalAlert error={suspension.failed} /> : undefined,
+          alert: suspension.failed ? (
+            <WorkflowRefusalAlert error={suspension.failed} specId={specId} />
+          ) : undefined,
           details: {
             trigger: t('workflowExecution.suspension.details'),
             content: (
@@ -348,7 +369,7 @@ export function StepContinueNotice({
         ]
       : [];
 
-  if (refusal) {
+  if (refusal && !operation) {
     // Blocked: the summary, the full reason behind a disclosure, the actions that resolve it.
     return card({
       mark: 'blocking',
@@ -464,7 +485,7 @@ export function StepContinueNotice({
             />
           </span>
         </div>
-        {failed ? <WorkflowRefusalAlert error={failed} /> : null}
+        {failed ? <WorkflowRefusalAlert error={failed} specId={specId} /> : null}
       </section>
     );
   }
@@ -472,43 +493,44 @@ export function StepContinueNotice({
   // View-only: the Session's own bar says so; nothing here acts on the attempt. One button (Resume
   // agent, or Switch agent… while its limit is used up or the provider refused to resume),
   // the other in the row's ⋯ with why it waits (owner round 4, as the Now row).
-  const commandList: RowCommand[] = canManage
-    ? [
-        {
-          id: 'resume',
-          label: continuing
-            ? t('workflowExecution.agent.submitting')
-            : missing
-              ? t('workflowExecution.agentAttempt.retryStart')
-              : t('workflowExecution.agentAttempt.continue'),
-          icon: 'circle-play' as const,
-          onPress: () =>
-            commands.continueAttempt.mutate({ step: view.step, attempt: view.attempt }),
-          act: true,
-          // One continue at a time: the Composer's own send, kept request or unknown outcome.
-          disabled: continuing || composerBusy || limitBlocks,
-          busy: continuing,
-          ...(limitBlocks
-            ? {
-                hint: limitHint(t, view.turn.end, limitHold, i18n.language, now),
-                inMenu: true,
-              }
-            : switchFirst
+  const commandList: RowCommand[] =
+    canManage && !operation
+      ? [
+          {
+            id: 'resume',
+            label: continuing
+              ? t('workflowExecution.agent.submitting')
+              : missing
+                ? t('workflowExecution.agentAttempt.retryStart')
+                : t('workflowExecution.agentAttempt.continue'),
+            icon: 'circle-play' as const,
+            onPress: () =>
+              commands.continueAttempt.mutate({ step: view.step, attempt: view.attempt }),
+            act: true,
+            // One continue at a time: the Composer's own send, kept request or unknown outcome.
+            disabled: continuing || composerBusy || limitBlocks,
+            busy: continuing,
+            ...(limitBlocks
               ? {
-                  // Why it waits behind Switch agent…; while it is held for another continue,
-                  // explain the composer hold rather than hiding the reason.
-                  hint:
-                    composerWaiting ??
-                    (exhausted
-                      ? limitHint(t, view.turn.end, exhausted, i18n.language, now)
-                      : t('switchAgent.resumeRefusedHint')),
+                  hint: limitHint(t, view.turn.end, limitHold, i18n.language, now),
                   inMenu: true,
                 }
-              : {}),
-        },
-        ...switchCommand(limitBlocks || switchFirst),
-      ]
-    : [];
+              : switchFirst
+                ? {
+                    // Why it waits behind Switch agent…; while it is held for another continue,
+                    // explain the composer hold rather than hiding the reason.
+                    hint:
+                      composerWaiting ??
+                      (exhausted
+                        ? limitHint(t, view.turn.end, exhausted, i18n.language, now)
+                        : t('switchAgent.resumeRefusedHint')),
+                    inMenu: true,
+                  }
+                : {}),
+          },
+          ...switchCommand(limitBlocks || switchFirst),
+        ]
+      : [];
   const lead = commandList.filter((command) => command.inMenu !== true);
 
   return card({
@@ -518,9 +540,13 @@ export function StepContinueNotice({
     result: state,
     lines: [
       ...(stopped?.reset ? [stopped.reset] : []),
+      ...(operation && messageRefusal
+        ? [t('workflowExecution.sessionNotice.blocked.messageKept')]
+        : []),
       ...(composerWaiting ? [composerWaiting] : []),
       ...(messageWaits ? [t('workflowExecution.agentAttempt.messageWaits')] : []),
       ...(canManage &&
+      !operation &&
       !missing &&
       messageContinuesAttempt &&
       !messageWaits &&
@@ -530,17 +556,18 @@ export function StepContinueNotice({
         ? [t('workflowExecution.sessionNotice.withMessage')]
         : []),
     ],
-    actions:
-      lead.length > 0 ? (
-        <RowCommands
-          commands={commandList}
-          // Waiting for the Composer's own send it is not the action to take: no strong fill.
-          primary={!(composerBusy && !continuing)}
-          stale={false}
-          subject={stepTitle}
-          splitAlternatives
-        />
-      ) : undefined,
-    alert: failed ? <WorkflowRefusalAlert error={failed} /> : undefined,
+    actions: operation ? (
+      <GitOperationLine specId={specId} operation={operation} size="sm" />
+    ) : lead.length > 0 ? (
+      <RowCommands
+        commands={commandList}
+        // Waiting for the Composer's own send it is not the action to take: no strong fill.
+        primary={!(composerBusy && !continuing)}
+        stale={false}
+        subject={stepTitle}
+        splitAlternatives
+      />
+    ) : undefined,
+    alert: failed ? <WorkflowRefusalAlert error={failed} specId={specId} /> : undefined,
   });
 }

@@ -447,6 +447,15 @@ it('retries an attempt commit a crash left pending without a restart, and Reject
   ).rejects.toMatchObject({ code: 'WORKFLOW_ATTEMPT_COMMIT_REQUIRED' });
   expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
 
+  // An unfinished merge refuses Retry commit, which records no failure.
+  const merge = join(root, '.git/MERGE_HEAD');
+  await writeFile(merge, `${head}\n`);
+  await expect(retryAgentAttemptCommit(attempt.agent, decision)).rejects.toMatchObject({
+    code: 'WORKFLOW_GIT_OPERATION_IN_PROGRESS',
+  });
+  await rm(merge);
+  expect((await projection()).actions.confirm).toMatchObject({ unavailable: pending });
+
   // Retry commit runs the pending attempt commit now, without a restart; Confirm then applies.
   const [retried] = (await retryAgentAttemptCommit(attempt.agent, decision)).postActions;
   expect(retried).toMatchObject({ action: 'attempt-commit', status: 'completed' });

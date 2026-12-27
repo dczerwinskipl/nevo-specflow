@@ -185,7 +185,10 @@ progress), like a suspended one.
   [While an attempt commit waits](#while-an-attempt-commit-waits)): its refusal names the files and
   suggests no Git remedy; the step stays published, the
   result reports `postActions: [{action: attempt-commit, status: failed, code}]`, and the owner
-  retries it (`.../workflow/attempt-commit/retry`, `workflow retry-commit`).
+  retries it (`.../workflow/attempt-commit/retry`, `workflow retry-commit`). On another branch than the one of
+  the attempt the code is `ATTEMPT_COMMIT_BRANCH_CHANGED`.
+- During an unfinished Git operation the commit is not tried: it stays pending and is made after it, only while it is
+  still the same commit ([ADR 0047](../decisions/0047-one-rule-for-an-unfinished-git-operation.md), point 9).
 - When Git itself refuses, the failure carries `gitMessage` next to its code: Git's own `fatal:` and
   `error:` lines of the forms SpecFlow knows (`version-control/commits/git-message.ts`), at most three
   lines and 500 characters. Git prints configured commands with their arguments, remotes, identities
@@ -429,7 +432,9 @@ discard it instead of committing it ([ADR 0037](../decisions/0037-discarded-work
 - **Input.** Confirm `work: commit | set-aside | discard` (default `commit`), interrupt
   `work: none | commit | set-aside | discard`; `discard` needs `confirmDestructive` (CLI `--yes`),
   else `WORKFLOW_INPUT_INVALID`; `set-aside` loses nothing and needs none. Only the agent's
-  declared files are secured; SpecFlow's records and documents are always committed.
+  declared files are secured; SpecFlow's records and documents are always committed. So while a Git
+  operation in the checkout is unfinished every one of these, `none` and `commit` included, is refused
+  before anything is recorded (`WORKFLOW_GIT_OPERATION_IN_PROGRESS`).
   `assertWorkSecurable` refuses before anything is recorded: Git off, no agent file, or a file Git
   cannot secure exactly (`WORKFLOW_WORK_UNSUPPORTED`, naming the paths: oversize, symlink,
   submodule, unmerged, partially staged, filtered, changed since judged). `workSecureOptionOf`

@@ -44,7 +44,7 @@ const CLEAN: CheckoutGitState = {
   files: [],
   incomplete: false,
   attempts: [],
-  waits: { runWithAgent: false, close: false, confirm: false },
+  waits: {},
 };
 
 export interface ChangeRequestPageProps {

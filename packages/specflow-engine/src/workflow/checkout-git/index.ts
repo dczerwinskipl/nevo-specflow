@@ -10,6 +10,7 @@ export {
   type CheckoutFile,
   type CheckoutFileKind,
   type CheckoutGitState,
+  type CheckoutWaitReason,
   type CheckoutWaits,
 } from './state';
 export { commitCheckoutFiles, type CheckoutCommitInput, type CheckoutCommitResult } from './commit';

@@ -1765,6 +1765,7 @@
         "architecture.runtime.agent-step-execution",
         "adr.0026-agent-step-execution",
         "adr.0028-agent-executions-scoped-to-their-checkout",
+        "adr.0047-one-rule-for-an-unfinished-git-operation",
         "architecture.ai.session-storage-and-lifecycle",
         "architecture.runtime.specflow-lifecycle",
         "engineering.shared.specflow-git-recovery",
@@ -3822,6 +3823,40 @@
         "ci",
         "checks",
         "credentials"
+      ]
+    },
+    {
+      "id": "adr.0047-one-rule-for-an-unfinished-git-operation",
+      "type": "adr",
+      "title": "An unfinished Git operation in a checkout holds agents, commits and Close by one rule",
+      "status": "current",
+      "file": "docs/architecture/decisions/0047-one-rule-for-an-unfinished-git-operation.md",
+      "read_when": [],
+      "summary": "While a merge, rebase, cherry-pick or revert is unfinished in a checkout, no agent that can write starts there, nothing is committed and no Close runs. The Engine decides it in one place and checks a start twice. Ordinary Sessions answer read-only. The resolver of SpecFlow's own branch update is the exception.",
+      "related": [
+        "adr.0018-engine-commit-policy-and-manual-commit",
+        "adr.0028-agent-executions-scoped-to-their-checkout",
+        "adr.0038-specification-branch-update",
+        "architecture.runtime.workspace-execution-claims",
+        "architecture.runtime.agent-step-execution",
+        "architecture.runtime.automation",
+        "product.specflow.ui.workflow-execution"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "ui"
+      ],
+      "tags": [
+        "git",
+        "merge",
+        "rebase",
+        "cherry-pick",
+        "revert",
+        "checkout",
+        "admission",
+        "agents"
       ]
     },
     {

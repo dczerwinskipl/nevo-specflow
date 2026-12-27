@@ -18,6 +18,16 @@ export type {
   WorkspaceExecutionTarget,
 } from './execution';
 export {
+  specificationGitOperationOf,
+  unfinishedGitOperationOf,
+} from './specs/coordination/git-operation';
+export {
+  GIT_OPERATION_IN_PROGRESS,
+  gitOperationName,
+  gitOperationRemedy,
+  type UnfinishedGitOperation,
+} from './version-control/git/unfinished-operation';
+export {
   isGitIgnored,
   areGitIgnored,
   LOCAL_CONFIG_RELATIVE_PATH,

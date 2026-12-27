@@ -3,6 +3,8 @@ import type { SpecFlowEngine } from '../application';
 import { holdsProjectControlLock, withProjectControlLock } from '../project/control-lock';
 import { readWorkspaceRegistry, verifyWorkspaceRoot } from '../project/workspace/registry/registry';
 import type { WorkspaceRegistry } from '../project/workspace/registry/types';
+import { unfinishedGitOperationOf } from '../specs/coordination/git-operation';
+import { gitOperationRemedy } from '../version-control/git/unfinished-operation';
 import { assertSharedResourcesAvailable } from '../specs/coordination/resources';
 import { listExecutionJournals, publishExecutionJournal, readExecutionJournal } from './journal';
 import {
@@ -119,6 +121,9 @@ function assertSameIncarnation(
  * processes and CPU, not a safety rule): a new claim is refused with `EXECUTION_LIMIT` while that
  * many others are `admitted` or `dispatched`. A claim in `unknown` does not count: its Turn has
  * ended, it holds only its checkout. A conflict on the checkout is reported before the limit.
+ *
+ * A checkout in the middle of a Git operation admits only the resolver of SpecFlow's own merge
+ * (`EXECUTION_GIT_OPERATION_IN_PROGRESS`), before any conflict on it.
  */
 export async function admitWorkspaceExecution(
   engine: SpecFlowEngine,
@@ -133,6 +138,11 @@ export async function admitWorkspaceExecution(
      * is, like a branch update resolver's agent. A refusal it throws admits nothing.
      */
     readonly beforePublish?: () => Promise<void>;
+    /**
+     * The claim is recorded only to settle it (a Turn a crash left before its admission): what an
+     * agent may not start in does not concern it.
+     */
+    readonly startsNoAgent?: true;
   } = {},
 ): Promise<WorkspaceExecutionJournal> {
   validateExecutionIntent(intent);
@@ -168,6 +178,9 @@ export async function admitWorkspaceExecution(
     // Specification's binding. Other changes of the registry (a Create or Close in another
     // checkout while agents run elsewhere, ADR 0028) do not concern it.
     assertSpecificationBinding(latest, target, workspace);
+    if (options.startsNoAgent !== true) {
+      await assertNoGitOperation(engine, intent, workspace);
+    }
 
     const record: WorkspaceExecutionJournal = {
       version: 1,
@@ -200,6 +213,30 @@ export async function admitWorkspaceExecution(
 
     return record;
   });
+}
+
+/**
+ * The resolver a branch update admits (its claim and `beforePublish` tell it is the current one) works
+ * on the merge itself; every other agent waits until the operation ended.
+ */
+async function assertNoGitOperation(
+  engine: SpecFlowEngine,
+  intent: WorkspaceExecutionIntent,
+  workspace: ClaimWorkspace,
+): Promise<void> {
+  const operation = await unfinishedGitOperationOf(engine.context, workspace);
+  if (
+    operation === undefined ||
+    (operation.startedBy === 'specflow' && intent.branchUpdateOperationId !== undefined)
+  ) {
+    return;
+  }
+
+  throw new WorkspaceExecutionError(
+    'EXECUTION_GIT_OPERATION_IN_PROGRESS',
+    `No agent was started: ${gitOperationRemedy(operation)}`,
+    { kind: operation.kind, startedBy: operation.startedBy },
+  );
 }
 
 /** Refuses (`EXECUTION_LIMIT`) while `limit` executions are running. Caller holds the control lock. */

@@ -10,7 +10,7 @@ const git = (branch: string): Extract<CheckoutGitState, { git: 'on' }> => ({
   files: [],
   incomplete: false,
   attempts: [],
-  waits: { runWithAgent: false, close: false, confirm: false },
+  waits: {},
 });
 
 describe('liveCurrentBranch', () => {

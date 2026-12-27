@@ -16,6 +16,7 @@ import {
   detectedChangedPaths,
   type AttributionFacts,
 } from './attribution';
+import { assertNoGitOperation } from './git-operation';
 import { assertNotInterrupted } from '../interruption/lock-out';
 
 export {
@@ -61,7 +62,9 @@ export interface AgentTurnAdmissionInput {
 }
 
 /**
- * The baseline admission of an agent Turn's dispatch (B3 rules 1 and 2): for a new attempt, or one
+ * The admission of an agent Turn's dispatch. An unfinished Git operation in the checkout refuses it
+ * first (`WORKFLOW_GIT_OPERATION_IN_PROGRESS`): the step could not be committed. Then the baseline (B3
+ * rules 1 and 2): for a new attempt, or one
  * none of whose Turns settled yet, the checkout must be clean but for the Engine's own uncommitted
  * writes (`WORKFLOW_DIRTY_BASELINE`); for Continue, nothing outside them may have changed since the
  * dirty set recorded when the previous Turn settled (`WORKFLOW_BASELINE_CHANGED`; no record while Git
@@ -83,6 +86,7 @@ export async function admitAgentTurn(
   >,
   input: AgentTurnAdmissionInput,
 ): Promise<AttributionFacts | undefined> {
+  await assertNoGitOperation(dependencies, input.workspaceId, 'No agent was started');
   const facts = await dependencies.boundary.facts(input.workspaceId);
   if (facts === undefined) {
     return undefined;

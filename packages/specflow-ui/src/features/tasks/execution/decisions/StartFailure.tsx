@@ -3,8 +3,14 @@ import { useTranslation } from 'react-i18next';
 import { Alert, InlineNote, Typography } from '@nevo/ui';
 import { isApiError } from '../../../../api';
 import { writeOutcomeUnknown } from '../../../../shared/http/apiErrorCode';
+import { GitOperationText } from '../../../git';
 import { agentUnavailableWhy } from '../agent/agentBlockerKey';
-import { NO_AGENT_REASONS, anotherAgentMayStart, optionOfRefusal } from '../agent/agentOption';
+import {
+  NO_AGENT_REASONS,
+  anotherAgentMayStart,
+  gitOperationOf,
+  optionOfRefusal,
+} from '../agent/agentOption';
 import { workflowRefusalKey, workflowRefusalOf } from '../refusal';
 
 /** Whether the owner gets past a refused start by choosing another agent. */
@@ -45,9 +51,11 @@ function causeOf(t: TFunction, error: Error, locale: string): string {
 /** Why the agent of a decision did not start. */
 export function StartFailure({
   error,
+  specId,
   inDialog = false,
 }: {
   readonly error: Error;
+  readonly specId: string;
   /** The status of a dialog has no box of its own. */
   readonly inDialog?: boolean;
 }) {
@@ -55,6 +63,7 @@ export function StartFailure({
   // A lost answer: the same request again never starts a second agent.
   const unconfirmed = writeOutcomeUnknown(error);
 
+  const operation = gitOperationOf(optionOfRefusal(error));
   const Message = inDialog ? InlineNote : Alert;
 
   return (
@@ -68,9 +77,13 @@ export function StartFailure({
       )}
     >
       <Typography as="p" variant="body-sm">
-        {unconfirmed
-          ? t('agentNotes.decision.carrier.startFailure.unconfirmedHelp')
-          : causeOf(t, error, i18n.language)}
+        {unconfirmed ? (
+          t('agentNotes.decision.carrier.startFailure.unconfirmedHelp')
+        ) : operation ? (
+          <GitOperationText specId={specId} operation={operation} />
+        ) : (
+          causeOf(t, error, i18n.language)
+        )}
       </Typography>
     </Message>
   );

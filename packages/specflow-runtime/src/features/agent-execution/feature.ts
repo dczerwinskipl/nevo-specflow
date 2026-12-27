@@ -7,6 +7,7 @@ import {
   settleAbandonedAgentTurn,
   deriveAgentScope,
   finalizeAgentAttempt,
+  gitOperationRemedy,
   openAgentAttempts,
   openWorkflow,
   readAgentSessionOrigins,
@@ -17,6 +18,8 @@ import {
   DocumentError,
   recoverAgentAttempts,
   recoverOwnerCommits,
+  runAgentPostActions,
+  specificationGitOperationOf,
   type AgentWriteActor,
   type AgentWriteScope,
   type OpenWorkflowOptions,
@@ -56,6 +59,7 @@ import type { HandedOverArtifacts } from './broker/handed-over';
 import { createEngineBrokerWorkflow } from './broker/workflow';
 import { createBrokerPrevious } from './broker/previous';
 import { createCapabilityRegistry } from './capability/registry';
+import { createWaitingCommits } from './waiting-commits';
 import { redactCapabilities } from './capability/redaction';
 
 /** The agent step execution routes of a Runtime without agent execution (no Engine, the demo): 503. */
@@ -125,6 +129,8 @@ export function createAgentExecutionFeature(
   readonly agentStepExecution: ReturnType<typeof createAgentStepExecution>;
   /** The agent start of Create's first-step intents (the Specifications feature calls it). */
   readonly firstStepStarter: FirstStepStarter;
+  /** Runs a commit left waiting for a Git operation again: for whoever else opens the attempts. */
+  readonly commitWaits: (attemptId: string) => void;
   close(): Promise<void>;
 } {
   const { engine } = options;
@@ -138,7 +144,11 @@ export function createAgentExecutionFeature(
     };
   };
 
-  const openAttempts = () => openAgentAttempts(engine, workflowOptions());
+  const waitingCommits = createWaitingCommits(async (attemptId) =>
+    runAgentPostActions(await openAttempts(), attemptId),
+  );
+  const openAttempts = () =>
+    openAgentAttempts(engine, { ...workflowOptions(), commitWaits: waitingCommits.wait });
   /** Reads whether the agent of the attempt waits for the answer to a change of its Task. */
   const waitsForAnswer = (attemptId: string | undefined) => async () => {
     const journal =
@@ -449,9 +459,14 @@ export function createAgentExecutionFeature(
       agentStepExecution.decorate(subject, projection, authz),
     agentStepExecution,
     firstStepStarter,
+    commitWaits: waitingCommits.wait,
     close: () => server.close(),
     async register(app) {
-      app.addHook('onClose', () => server.close());
+      app.addHook('onClose', () => {
+        waitingCommits.stop();
+
+        return server.close();
+      });
       app.register(agentStepExecutionEndpoint, {
         agentStepExecution,
         ...(options.projectId ? { projectId: options.projectId } : {}),
@@ -476,8 +491,15 @@ export function createAgentExecutionFeature(
           await syncTaskChangeMarks({
             marked: () => coordinator.store.call<MarkedSession[]>({ op: 'task-change-sessions' }),
             openJournals: async () => (await attempts.journal.listActive()).journals,
-            waitsOf: (specId) =>
-              readAgentTaskChangeWaits(attempts.workflow, attempts.journal, specId),
+            waitsOf: async (specId) => {
+              // The records in the working tree may not show the attempt that waits.
+              const operation = await specificationGitOperationOf(engine, specId);
+              if (operation) {
+                throw new Error(gitOperationRemedy(operation));
+              }
+
+              return readAgentTaskChangeWaits(attempts.workflow, attempts.journal, specId);
+            },
             announce: (sessionId, waits) =>
               coordinator.attemptChanged(sessionId, () => Promise.resolve(waits)),
             unreadable: (specId, error) =>

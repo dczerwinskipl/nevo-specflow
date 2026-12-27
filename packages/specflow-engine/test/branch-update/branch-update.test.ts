@@ -299,6 +299,11 @@ describe('branch update against real Git', () => {
         beforePublish: recordAgent('session-2'),
       }),
     ).rejects.toThrow();
+    const { branchUpdateOperationId: _update, ...ordinaryTurn } = turn('session-1');
+    await expect(admitWorkspaceExecution(f.engine, ordinaryTurn, target)).rejects.toMatchObject({
+      code: 'EXECUTION_GIT_OPERATION_IN_PROGRESS',
+      operation: { kind: 'merge', startedBy: 'specflow' },
+    });
     const resolverTurn = turn('session-1');
     await admitWorkspaceExecution(f.engine, resolverTurn, target, {
       beforePublish: recordAgent('session-1'),
@@ -521,11 +526,11 @@ describe('branch update against real Git', () => {
         f.specId,
       );
 
-      return state.git === 'on' ? state.merging : 'git off';
+      return state.git === 'on' ? state.operation : 'git off';
     };
 
     // The checkout's Git state names SpecFlow's own update, not a merge started in Git.
-    expect(await mergeOf()).toBe('specflow');
+    expect(await mergeOf()).toEqual({ kind: 'merge', startedBy: 'specflow' });
 
     await writeFile(join(f.work, 'c.txt'), 'resolved\n');
     await writeFile(join(f.work, 'scratch.txt'), 'notes\n');

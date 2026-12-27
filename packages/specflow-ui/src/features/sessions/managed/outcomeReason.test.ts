@@ -14,7 +14,7 @@ describe('outcome cause', () => {
     );
   });
 
-  it.each(['project-busy', 'execution-workspace-unavailable'])(
+  it.each(['project-busy', 'execution-workspace-unavailable', 'git-operation-in-progress'])(
     'words an agent that did not start (%s) itself, not as the generic Turn conflict',
     (reason) => {
       for (const language of ['en', 'pl'] as const) {

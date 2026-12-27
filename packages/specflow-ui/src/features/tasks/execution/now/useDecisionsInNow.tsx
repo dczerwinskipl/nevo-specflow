@@ -271,7 +271,7 @@ export function useDecisionsInNow({
         ...(noteHref && onOpenNote
           ? { open: { href: noteHref(noteId), onOpen: () => onOpenNote(noteId) } }
           : {}),
-        ...(failure ? { notice: <StartFailure error={failure} /> } : {}),
+        ...(failure ? { notice: <StartFailure error={failure} specId={specId} /> } : {}),
       };
     }),
     attention: [

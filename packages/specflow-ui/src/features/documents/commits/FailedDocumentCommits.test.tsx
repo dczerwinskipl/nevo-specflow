@@ -111,9 +111,9 @@ describe('FailedDocumentCommits', () => {
         revision: 'r1',
         files: [],
         incomplete: false,
-        merging: 'git',
+        operation: { kind: 'merge', startedBy: 'git' },
         attempts: [],
-        waits: { runWithAgent: false, close: true, confirm: false },
+        waits: { commit: 'git-operation-in-progress', close: 'git-operation-in-progress' },
       }),
     );
 

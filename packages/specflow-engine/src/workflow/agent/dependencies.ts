@@ -13,6 +13,8 @@ import { readWorkspaceRegistry } from '../../project/workspace/registry/registry
 import { readLedgerRecord, type OwnedExecutionClaim } from '../../specs/durable';
 import type { LedgerEntry } from '../../specs/durable/ledger/model';
 import type { AttemptCommitHolds } from '../../specs/uncommitted/attempts';
+import { unfinishedGitOperationOf } from '../../specs/coordination/git-operation';
+import type { UnfinishedGitOperation } from '../../version-control/git/unfinished-operation';
 import { listUncleanPaths } from '../../specs/lifecycle/preflight';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import { engineExecutionStore, openWorkflow, type OpenWorkflowOptions } from '../composition';
@@ -134,6 +136,8 @@ export interface AgentBoundaryDependencies {
    * off. Lock-free.
    */
   facts(workspaceId: string): Promise<AttributionFacts | undefined>;
+  /** The Git operation the checkout is in the middle of (`unfinishedGitOperationOf`). Lock-free. */
+  unfinishedGitOperation(workspaceId: string): Promise<UnfinishedGitOperation | undefined>;
   /**
    * Which of `paths` (tracked, modified files of the checkout) changed only in whitespace or line
    * endings, for the finish's informational notice; none when Git cannot tell. Never throws.
@@ -168,8 +172,16 @@ export interface AgentFinalizeDependencies {
   dirtySet(workspaceId: string): Promise<DirtySetFacts | undefined>;
   /** Runs a pending post action after the section: the attempt commit (D15). */
   readonly postActions: AgentPostActionRunner;
+  /** Told each time an attempt commit is left waiting for a Git operation: it has to be run again. */
+  readonly commitWaits?: (attemptId: string) => void;
   /** Test seam: called at each crash boundary of the finalize; a throw simulates the crash. */
   readonly faults?: (boundary: FinalizeBoundary) => void | Promise<void>;
+}
+
+async function registeredWorkspace(engine: SpecFlowEngine, workspaceId: string) {
+  return (await readWorkspaceRegistry(engine.context)).workspaces.find(
+    (entry) => entry.workspaceId === workspaceId,
+  );
 }
 
 /** The dirty set of a registered checkout, from its Git status; none with Git off. */
@@ -181,9 +193,7 @@ async function engineDirtySet(
     return undefined;
   }
 
-  const workspace = (await readWorkspaceRegistry(engine.context)).workspaces.find(
-    (entry) => entry.workspaceId === workspaceId,
-  );
+  const workspace = await registeredWorkspace(engine, workspaceId);
   if (!workspace) {
     return undefined;
   }
@@ -205,7 +215,8 @@ async function engineDirtySet(
  */
 export async function openAgentAttempts(
   engine: SpecFlowEngine,
-  options: Pick<OpenWorkflowOptions, 'projectDocument' | 'decisionAutomation'> = {},
+  options: Pick<OpenWorkflowOptions, 'projectDocument' | 'decisionAutomation'> &
+    Pick<AgentFinalizeDependencies, 'commitWaits'> = {},
 ): Promise<AgentAttemptDependencies> {
   const workflow = await openWorkflow(engine, options);
 
@@ -229,6 +240,11 @@ export async function openAgentAttempts(
     },
     boundary: {
       facts: (workspaceId) => engineAttributionFacts(engine, workspaceId),
+      async unfinishedGitOperation(workspaceId) {
+        const workspace = await registeredWorkspace(engine, workspaceId);
+
+        return workspace && unfinishedGitOperationOf(engine.context, workspace);
+      },
       whitespaceOnly: (workspaceId, paths) => engineWhitespaceOnlyPaths(engine, workspaceId, paths),
     },
     finishDocuments: engineFinishDocuments(engine),
@@ -310,6 +326,7 @@ export async function openAgentAttempts(
       openWrites: (invocationId) => openDocumentWritesOf(engine.context, invocationId),
       dirtySet: (workspaceId) => engineDirtySet(engine, workspaceId),
       postActions: attemptCommitRunner(engine),
+      ...(options.commitWaits ? { commitWaits: options.commitWaits } : {}),
     },
   };
 }

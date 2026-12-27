@@ -4,8 +4,8 @@ import { Button, Icon, InlineNote, Typography } from '@nevo/ui';
 import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import { DisclosureToggle, TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
-import { CommitPanel } from '../../../git';
-import { isCommitRunning, useCheckoutGitState } from '../../../git/read-model';
+import { CommitPanel, GitOperationText } from '../../../git';
+import { gitOperationHolding, isCommitRunning, useCheckoutGitState } from '../../../git/read-model';
 import {
   AutomationRow,
   automationNeedsYou,
@@ -145,24 +145,31 @@ export function SpecificationWorkGroups({
   const attentionCommands = useAttentionCommands();
   const git = useCheckoutGitState(specId);
   const unknown = holdingUnknownWork(activeWorks);
+  // An unfinished Git operation is said once, above the rows it holds; it ends in the Repository.
+  const operation = gitOperationHolding(git.state, 'runWithAgent');
+  const operationForAll = gitOperationHolding(git.state, 'confirm');
   // An attempt's own commit passes by itself: nothing is asked of the owner while it runs either.
   const blockerFiles =
-    git.state?.waits.runWithAgent && !checkoutInUse && !unknown && !isCommitRunning(git.state)
+    git.state?.waits.runWithAgent &&
+    !operation &&
+    git.state.files.length > 0 &&
+    !checkoutInUse &&
+    !unknown &&
+    !isCommitRunning(git.state)
       ? git.state.files.length
       : undefined;
-
-  // Git refuses a commit while a merge is unfinished; the Repository screen says how it ends.
-  const merging = git.state?.merging !== undefined;
 
   // Why Next's agent starts wait, said once above its rows (owner, 2026-12-11).
   const heldReason = unknown
     ? t('workflowExecution.nowGrammar.waitsForOutcome', { subject: unknown.taskTitle })
-    : startHeld && holdUnknown
-      ? t('workflowExecution.nowGrammar.startHeldUnknown')
-      : startHeld || automationStarting
-        ? t('workflowExecution.nowGrammar.startHeld')
-        : undefined;
-  const startsHeld = heldReason !== undefined;
+    : operation
+      ? undefined
+      : startHeld && holdUnknown
+        ? t('workflowExecution.nowGrammar.startHeldUnknown')
+        : startHeld || automationStarting
+          ? t('workflowExecution.nowGrammar.startHeld')
+          : undefined;
+  const startsHeld = heldReason !== undefined || operation !== undefined;
   const needsYouWorks = activeWorks.filter((work) => work.needsOwner);
   const inProgressWorks = activeWorks.filter((work) => !work.needsOwner);
   const attentionRows = needsYouAttention(attention, activeWorks);
@@ -203,6 +210,7 @@ export function SpecificationWorkGroups({
         }),
       switching: rows.openSwitch.isPending && rows.openSwitch.variables?.taskId === work.taskId,
       answerInSession: work.state === 'stopped' && shownStateOf(work) === 'waiting-for-owner',
+      ...(operation ? { gitHold: { anyone: operationForAll !== undefined } } : {}),
       ...(limit?.held ? { resumeBlocked: limit.hint } : { resumeBehind: behind }),
     });
   };
@@ -240,7 +248,7 @@ export function SpecificationWorkGroups({
         // start in flight is not sent twice.
         disabled: startsHeld || starting,
         busy: opening,
-        ...(heldReason ? { describedBy: NEXT_HELD_ID } : {}),
+        ...(startsHeld ? { describedBy: NEXT_HELD_ID } : {}),
       },
       ...feedback,
     ];
@@ -271,7 +279,7 @@ export function SpecificationWorkGroups({
             subject: { kind: 'task', specId, taskId: row.taskId },
             position: { kind: 'ready', next: row.nextExecution },
             actions:
-              row.nextExecution.human && !startsHeld
+              row.nextExecution.human && !heldReason
                 ? {
                     start: {
                       step: row.nextExecution.step.id,
@@ -281,7 +289,8 @@ export function SpecificationWorkGroups({
                 : {},
           },
           {
-            agentHeld: startsHeld,
+            agentHeld: heldReason !== undefined,
+            gitOperation: { agent: operation, anyone: operationForAll },
             ...(heldReason ? { agentHeldReason: heldReason } : {}),
           },
         )
@@ -349,7 +358,7 @@ export function SpecificationWorkGroups({
           },
         ]
       : []),
-    ...(blockerFiles !== undefined && !merging
+    ...(blockerFiles !== undefined
       ? [{ key: 'blocker', group: 'blocker' as const, available: !stale }]
       : []),
     ...inProgress.map(({ key, commands }) => ({
@@ -384,9 +393,13 @@ export function SpecificationWorkGroups({
   const failureNote = (taskId: string, state?: ActiveWork['state']) => {
     const error = rows.failureOf(taskId);
     // "Still unknown" is not true any more once the row shows another state.
-    const outdated = state !== 'outcome-unknown' && workflowRefusalOf(error).stillUnknown;
+    const refusal = workflowRefusalOf(error);
+    const outdated = state !== 'outcome-unknown' && refusal.stillUnknown;
 
-    return error === undefined || outdated ? undefined : <RowFailureNote error={error} />;
+    // What a Git operation refused is said above the rows, while it lasts.
+    return error === undefined || outdated || refusal.gitOperation ? undefined : (
+      <RowFailureNote error={error} />
+    );
   };
 
   // One line that says what to do next; the rest is in the state's (i).
@@ -447,6 +460,15 @@ export function SpecificationWorkGroups({
   // Why the starts wait is said only where a row offers one.
   const startsWait =
     heldReason !== undefined && (leftToOwner.length > 0 || nexts.some((row) => !row.queued));
+  // The step's own block says the operation itself; here only for what these rows cannot do.
+  const saysOperation =
+    operation !== undefined &&
+    (activeWorks.some(({ state }) => state === 'stopped') ||
+      (!ownPrimary &&
+        (leftToOwner.length > 0 ||
+          nexts.length > 0 ||
+          automation !== undefined ||
+          (ownRow !== undefined && operationForAll !== undefined))));
   const startsWaitLine = (
     <Typography
       as="p"
@@ -491,11 +513,16 @@ export function SpecificationWorkGroups({
             <ExecutionSplitButton
               specId={specId}
               target={target}
-              hasAgentOption={offersAgent(row.nextExecution.agent)}
+              hasAgentOption={offersAgent(row.nextExecution.agent) && !target.gitOperation}
               primaryVariant={primary === key ? 'primary' : 'secondary'}
-              primaryDescribedBy={heldReason ? NEXT_HELD_ID : undefined}
+              primaryDescribedBy={startsHeld ? NEXT_HELD_ID : undefined}
               agentDisabled={startsHeld || starting || opening || stale}
-              manualDisabled={stale || startsHeld || rows.startManual.isPending}
+              manualDisabled={
+                stale ||
+                heldReason !== undefined ||
+                operationForAll !== undefined ||
+                rows.startManual.isPending
+              }
               manualBusy={
                 starting ||
                 (rows.startManual.isPending && rows.startManual.variables === row.taskId)
@@ -525,6 +552,15 @@ export function SpecificationWorkGroups({
 
   return (
     <div className="grid min-w-0 gap-4" data-now-groups="">
+      {operation && saysOperation ? (
+        <InlineNote
+          tone="attention"
+          {...(heldReason ? {} : { id: NEXT_HELD_ID })}
+          data-now-git-operation=""
+        >
+          <GitOperationText specId={specId} operation={operation} />
+        </InlineNote>
+      ) : null}
       {blockerFiles !== undefined ? (
         <InlineNote
           tone="attention"
@@ -535,20 +571,16 @@ export function SpecificationWorkGroups({
             <span>
               {t('workflowExecution.nowGrammar.checkoutBlocker')}
               {' · '}
-              {merging
-                ? t('git.panel.mergeInProgress')
-                : t('workflowExecution.nowGrammar.checkoutFiles', { count: blockerFiles })}
+              {t('workflowExecution.nowGrammar.checkoutFiles', { count: blockerFiles })}
             </span>
-            {merging ? null : (
-              <Button
-                size="sm"
-                variant={primary === 'blocker' ? 'primary' : 'secondary'}
-                disabled={stale}
-                onClick={() => setCommitting(true)}
-              >
-                {t('workflowExecution.nowGrammar.commitChanges')}
-              </Button>
-            )}
+            <Button
+              size="sm"
+              variant={primary === 'blocker' ? 'primary' : 'secondary'}
+              disabled={stale}
+              onClick={() => setCommitting(true)}
+            >
+              {t('workflowExecution.nowGrammar.commitChanges')}
+            </Button>
           </span>
         </InlineNote>
       ) : null}
@@ -704,7 +736,7 @@ function NextWorkRow({
               ]}
             />
           </span>
-          {target && !starting ? (
+          {target && !target.gitOperation && !starting ? (
             <ExecutionTargetLine
               specId={specId}
               target={target}

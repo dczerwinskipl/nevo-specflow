@@ -9,6 +9,9 @@ describe('turnEndOf', () => {
     expect(failed({ code: 'PROVIDER_AUTH_REQUIRED' })).toEqual({ cause: 'provider-auth' });
     expect(failed({ code: 'PROVIDER_FAILED' })).toEqual({ cause: 'provider-error' });
     expect(failed({ code: 'TURN_CONFLICT' })).toEqual({ cause: 'failed' });
+    expect(failed({ code: 'TURN_CONFLICT', reason: 'git-operation-in-progress' })).toEqual({
+      cause: 'git-operation-in-progress',
+    });
     expect(turnEndOf({ outcome: 'failed' }, false)).toEqual({ cause: 'failed' });
   });
   it('reads a refused resume only from the adapter reason, never the text', () => {

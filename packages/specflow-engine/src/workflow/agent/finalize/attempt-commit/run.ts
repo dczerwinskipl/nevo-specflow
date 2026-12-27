@@ -1,5 +1,6 @@
 import type { SpecFlowEngine } from '../../../../application';
 import { mintAttemptCommitAuthority } from '../../../../specs/uncommitted/attempts';
+import { openVersionControl } from '../../../../version-control';
 import type { PostActionResult } from '../../../operations/post-actions';
 import {
   agentPostActionRunId,
@@ -12,6 +13,7 @@ import type { AgentPostActionRunner } from '../ports';
 import { runWorkSnapshot } from '../../work-snapshot/runner';
 import { attemptCommitMessage, type WorkInProgressCommit } from './message';
 import { attemptInvocations, unhashedDeclared } from './selection';
+import { stillToCommit, waitedCommitOf } from './waiting';
 import {
   TurnsCommitRefusal,
   commitTurnsWork,
@@ -48,7 +50,8 @@ export type AttemptCommitOptions = TurnsCommitOptions;
  * Its operation is the post action's run id. A run repeated after a crash (the run not recorded)
  * finds that manual commit and completes or replays it from its own journal, never from the ledger
  * it may already have pruned; a retry after a recorded run is a new operation. A failure is
- * reported, never thrown.
+ * reported, never thrown. A commit that waited for a Git operation (ADR 0047) is made only while it
+ * still is the one that began to wait (`stillToCommit`).
  */
 export async function commitAgentAttempt(
   engine: SpecFlowEngine,
@@ -72,7 +75,13 @@ export async function commitAgentAttempt(
           mixedHint:
             "While an attempt's commit waits SpecFlow refuses every change of its files but the " +
             "agent's own, so these files were changed some other way.",
-          assertReady: () => assertAttemptReady(journal, action),
+          assertReady: async (root, paths) => {
+            assertAttemptReady(journal, action);
+
+            return action.waited === undefined
+              ? true
+              : stillToCommit(openVersionControl(engine).commits, root, action, paths);
+          },
           message: (slug) =>
             attemptCommitMessage(journal, action.stepTitle, slug, wipOf(journal, action)),
         },
@@ -168,5 +177,6 @@ export function attemptCommitRunner(
         ? runWorkSnapshot(engine, journal, action)
         : commitAgentAttempt(engine, journal, action, options);
     },
+    waits: (journal, action) => waitedCommitOf(engine, journal, action),
   };
 }

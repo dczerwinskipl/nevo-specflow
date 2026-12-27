@@ -55,17 +55,18 @@ of pull requests in [ADR 0046](../../../architecture/decisions/0046-pull-request
 this page describes what the screen shows and offers.
 
 The page is reached from the Specification's navigation (**Repository**) and from the Overview's
-Repository block (**Open repository**; the Task page's block has it only while a merge is unfinished) whenever the Specification has a Git checkout: the
+Repository block (**Open repository**; the Task page's block has it only while a Git operation is unfinished) whenever the Specification has a Git checkout: the
 workspace read's `checkout` (Git on), or a repository projection where a Runtime has one. Without a
 checkout (Git off) neither is offered. The page reads its own Git facts (the branch update status,
 the checkout's Git state and the history), so a Runtime without a repository projection does not
 hide it; a failed workspace read still shows its error with Retry. Where the Changes page is not
 available (no repository projection), the page offers no View changes or Open changes link.
 
-The checkout's Git state says whose merge is in progress (`git.merging`): `specflow`, an update that is
-open here, or `git`, one started outside SpecFlow. Working tree says "Finish or abort it in Git" only for
-`git`. For SpecFlow's own update it says only "Merge in progress", also while the branch update status is
-not read yet or is older than the update.
+The checkout's Git state names the operation in progress (`operation`): its `kind` (merge, rebase,
+cherry-pick, revert or `other`) and who started it, `specflow` for an update that is open here or `git` for
+one started outside SpecFlow. Working tree [names it](workflow-execution.md#while-a-git-operation-is-unfinished)
+and adds "Finish or abort it in Git" only for `git`. For SpecFlow's own update it says only "Merge in
+progress", also while the branch update status is not read yet or is older than the update.
 
 ## Layout
 
@@ -77,7 +78,7 @@ One flat panel of sections with headings and separators, not cards:
 | Branch status         | Ahead and behind with Update branch right after them, the comparison line, the comparisons and the branch update.                    |
 | Pull requests         | The branch's pull requests with the result of CI, only with something to say ([below](#pull-requests)).                              |
 | Remote                | Only with a Git remote: what to push or to pull, with Push or Pull. "In sync with origin" alone when nothing waits.                  |
-| Working tree          | Clean, uncommitted changes (with View changes) or a merge in progress; one started in Git says "Finish or abort it in Git".          |
+| Working tree          | Clean, uncommitted changes (with View changes) or a Git operation in progress; one started in Git says "Finish or abort it in Git".  |
 
 From 1 040 px of content width the page takes two columns, as the Overview does (the same
 Main and Secondary arrangement): Repository & checkout is a band across both, its facts on one row;

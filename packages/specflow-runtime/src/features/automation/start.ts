@@ -105,6 +105,8 @@ export function judgeOption(option: AgentOption): StartJudgement {
 
 function judgeUnavailable(option: Extract<AgentOption, { kind: 'unavailable' }>): StartJudgement {
   switch (option.reason) {
+    case 'git-operation-in-progress':
+      return waiting(option.reason);
     case 'checkout-busy':
     case 'agent-limit':
       // Nobody knows whether that agent still works, so waiting does not free the place.
@@ -158,6 +160,8 @@ export function judgeRefusal(
     // The owner decided again, or somebody else carries the decision out.
     case 'WORKFLOW_NOTE_STATE_INVALID':
       return { kind: 'changed' };
+    case 'WORKFLOW_GIT_OPERATION_IN_PROGRESS':
+      return waiting('git-operation-in-progress');
     case 'WORKFLOW_SPECIFICATION_BUSY':
     case 'WORKFLOW_TASK_BUSY':
       return waiting('checkout-busy');
@@ -181,6 +185,8 @@ const END_CAUSES: Record<AgentTurnEnd['cause'], AutomationCause> = {
   'provider-error': 'agent-failed',
   'native-resume-refused': 'agent-failed',
   failed: 'agent-failed',
+  // No agent ran. Automation never continues an attempt, so it does not wait for the operation.
+  'git-operation-in-progress': 'start-refused',
   'no-result': 'agent-no-result',
 };
 

@@ -2,6 +2,7 @@ import type { SetAutomationRequest } from '@nevo/specflow-contracts/automation';
 import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
 
 import type { RequestAuthorization } from '../auth';
+import { createHoldTimer } from '../hold-timer';
 import { specScope } from '../specs';
 import { setAutomation } from './choice';
 import type { AutomationLoopDependencies } from './dependencies';
@@ -10,7 +11,6 @@ import { createAutomationRecord } from './record';
 import { createStandings } from './standing';
 import { createStarter } from './starter';
 import type { StoredAutomation } from './store';
-import { createHoldTimer } from './timer';
 
 export interface AutomationLoop {
   /**

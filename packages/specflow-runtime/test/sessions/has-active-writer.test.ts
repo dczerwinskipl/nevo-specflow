@@ -19,7 +19,7 @@ afterEach(async () => {
   }
 });
 
-describe('createEngineSessionEffects.hasActiveWriter', () => {
+describe('createEngineSessionEffects.checkoutWriteLock', () => {
   it('tracks active writers per checkout and isolates distinct checkouts', async () => {
     root = await realpath(await mkdtemp(join(tmpdir(), 'nevo-has-active-writer-')));
     const checkoutA = join(root, 'checkout-a');
@@ -45,8 +45,8 @@ describe('createEngineSessionEffects.hasActiveWriter', () => {
     const sessionA = randomUUID();
     const sessionB = randomUUID();
 
-    expect(await effects.hasActiveWriter!(checkoutA)).toBe(false);
-    expect(await effects.hasActiveWriter!(checkoutB)).toBe(false);
+    expect(await effects.checkoutWriteLock!(checkoutA)).toBeUndefined();
+    expect(await effects.checkoutWriteLock!(checkoutB)).toBeUndefined();
 
     const claim = await effects.admit({
       invocationId: randomUUID(),
@@ -57,14 +57,25 @@ describe('createEngineSessionEffects.hasActiveWriter', () => {
     });
 
     // Checkout A is locked for other sessions, excluded for its own owner, and checkout B stays free.
-    expect(await effects.hasActiveWriter!(checkoutA)).toBe(true);
-    expect(await effects.hasActiveWriter!(checkoutA, { excludeSessionId: sessionB })).toBe(true);
-    expect(await effects.hasActiveWriter!(checkoutA, { excludeSessionId: sessionA })).toBe(false);
-    expect(await effects.hasActiveWriter!(checkoutB)).toBe(false);
+    expect(await effects.checkoutWriteLock!(checkoutA)).toEqual({});
+    expect(await effects.checkoutWriteLock!(checkoutA, { excludeSessionId: sessionB })).toEqual({});
+    expect(
+      await effects.checkoutWriteLock!(checkoutA, { excludeSessionId: sessionA }),
+    ).toBeUndefined();
+    expect(await effects.checkoutWriteLock!(checkoutB)).toBeUndefined();
 
     await claim.abandon();
 
-    expect(await effects.hasActiveWriter!(checkoutA)).toBe(false);
-    expect(await effects.hasActiveWriter!(checkoutA, { excludeSessionId: sessionB })).toBe(false);
+    expect(await effects.checkoutWriteLock!(checkoutA)).toBeUndefined();
+    expect(
+      await effects.checkoutWriteLock!(checkoutA, { excludeSessionId: sessionB }),
+    ).toBeUndefined();
+
+    // A Git operation keeps every Session of its own checkout from writing.
+    await writeFile(join(checkoutA, '.git/MERGE_HEAD'), 'x\n');
+    expect(await effects.checkoutWriteLock!(checkoutA, { excludeSessionId: sessionA })).toEqual({
+      gitOperation: { kind: 'merge', startedBy: 'git' },
+    });
+    expect(await effects.checkoutWriteLock!(checkoutB)).toBeUndefined();
   }, 20000);
 });

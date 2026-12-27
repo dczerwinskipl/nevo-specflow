@@ -438,7 +438,7 @@ function NotesWorkspace({
               change.variables?.noteId === shown.note.id ? (
                 <ChangeFailure error={change.error} />
               ) : startFailure ? (
-                <StartFailure error={startFailure} />
+                <StartFailure error={startFailure} specId={specId} />
               ) : committed?.noteId === shown.note.id ? (
                 <CommitResultNote
                   postActions={committed.postActions}

@@ -127,6 +127,8 @@ export interface AgentStepEngine {
   claimPhase(
     invocationId: string,
   ): Promise<'admitted' | 'dispatched' | 'unknown' | 'settled' | undefined>;
+  /** The Git operation the checkout `workspaceId` is in the middle of. Git-free. */
+  unfinishedGitOperation(workspaceId: string): Promise<AgentRuntimeFacts['gitOperation']>;
   /** An unsettled agent claim of the checkout `workspaceId`, worded for the owner. */
   busyWriter(workspaceId: string): Promise<AgentRuntimeFacts['busy']>;
   /**
@@ -645,6 +647,12 @@ export function createAgentStepEngine(
     },
     claimPhase: async (invocationId) =>
       (await inspectWorkspaceExecution(engine, invocationId))?.phase,
+    async unfinishedGitOperation(workspaceId) {
+      const { boundary } = await dependencies.openAttempts();
+      const operation = await boundary.unfinishedGitOperation(workspaceId);
+
+      return operation && { kind: operation.kind, startedBy: operation.startedBy };
+    },
     async busyWriter(workspaceId) {
       const claims = await claimsWhere((record) => holdsCheckout(record, workspaceId));
       const held = claims[0];

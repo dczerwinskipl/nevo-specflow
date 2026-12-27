@@ -54,12 +54,14 @@ const OBJECT_ID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/iu;
 const TRAILER_KEY = /^Nevo-[A-Za-z]+(?:-[A-Za-z]+)*$/u;
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f]+/gu;
-/** Git state files whose presence means another Git operation owns the checkout. */
+/**
+ * Git state files whose presence means another Git operation owns the checkout. Not `REBASE_HEAD`: Git
+ * leaves it behind a rebase that stopped on a conflict and ended.
+ */
 export const BUSY_STATE = [
   'MERGE_HEAD',
   'CHERRY_PICK_HEAD',
   'REVERT_HEAD',
-  'REBASE_HEAD',
   'rebase-merge',
   'rebase-apply',
   'sequencer',

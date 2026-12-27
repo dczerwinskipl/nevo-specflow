@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Icon, Typography, cn } from '@nevo/ui';
 import { useAppServices } from '../../../../app/useAppServices';
 import { productIcons } from '../../../../shared/product-icons';
+import { GitOperationLine } from '../../../git';
 import { SessionLink } from '../../../sessions';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
 import { agentUnavailableWhy } from './agentBlockerKey';
@@ -13,7 +14,8 @@ import {
 } from './executionTarget';
 
 /**
- * Compact summary of where and with which agent (or why manually) the next step will execute.
+ * Compact summary of where and with which agent (or why manually) the next step will execute, or the
+ * Git operation it waits for.
  */
 export function ExecutionTargetLine({
   specId,
@@ -71,6 +73,12 @@ export function ExecutionTargetLine({
           </Typography>
         ) : null}
       </span>
+    );
+  }
+
+  if (target.gitOperation) {
+    return (
+      <GitOperationLine specId={specId} operation={target.gitOperation} className={className} />
     );
   }
 

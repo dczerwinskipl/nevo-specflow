@@ -1,19 +1,25 @@
 import type { SetAutomationRequest } from '@nevo/specflow-contracts/automation';
-import { WorkflowError } from '@nevo/specflow-engine';
+import {
+  GitOperationInProgressError,
+  WorkflowError,
+  gitOperationRemedy,
+} from '@nevo/specflow-engine';
 
 import type { AutomationLoopDependencies } from './dependencies';
 import type { AutomationRecord } from './record';
 import { progressOf } from './standing';
 import type { StoredAutomation } from './store';
-import type { AutomationView } from './view';
+import { readOutsideGitOperation, type AutomationView } from './view';
 
 /** The owner's change of the state or the choice. */
 export async function setAutomation(
   {
     store,
     views,
+    gitOperation,
     update,
-  }: Pick<AutomationLoopDependencies, 'store' | 'views'> & Pick<AutomationRecord, 'update'>,
+  }: Pick<AutomationLoopDependencies, 'store' | 'views' | 'gitOperation'> &
+    Pick<AutomationRecord, 'update'>,
   specId: string,
   { state, tasks, expectedRevision }: SetAutomationRequest,
   principal: string,
@@ -23,7 +29,10 @@ export async function setAutomation(
   const sameChoice = added.length === 0 && known?.scope.tasks.length === tasks.length;
   // Pause and off with the same choice never wait for a reading of the workflow. Another choice has
   // its own progress. Without a record the reading also refuses a Specification that does not exist.
-  const view = state === 'on' || !sameChoice ? await views(specId) : undefined;
+  const view =
+    state === 'on' || !sameChoice
+      ? await readForChoice({ views, gitOperation }, specId)
+      : undefined;
   if (view) {
     refuseChoice(view, state, tasks, added);
   }
@@ -66,6 +75,25 @@ export async function setAutomation(
   });
 
   return changed!;
+}
+
+/** What the choice is judged by and what is stored of it: never the records of a Git operation. */
+async function readForChoice(
+  dependencies: Parameters<typeof readOutsideGitOperation>[0],
+  specId: string,
+): Promise<AutomationView> {
+  const read = await readOutsideGitOperation(dependencies, specId);
+  switch (read.kind) {
+    case 'view':
+      return read.view;
+    case 'git-operation':
+      throw new GitOperationInProgressError(
+        `Automation was not changed: ${gitOperationRemedy(read.operation)}`,
+        read.operation,
+      );
+    case 'failed':
+      throw read.error;
+  }
 }
 
 function refuseChoice(

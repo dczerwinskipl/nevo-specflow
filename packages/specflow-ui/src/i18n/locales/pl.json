@@ -1545,9 +1545,6 @@
       "actualSize": "Rzeczywisty rozmiar"
     },
     "attemptCommit": {
-      "held": "Praca agenta nad tym dokumentem w kroku {{step}} nie jest jeszcze zatwierdzona, więc do tego czasu nie można go edytować: agent i Ty nigdy nie dzielicie niezatwierdzonego pliku.",
-      "pending": "SpecFlow ją zatwierdza; jeśli to się nie zakończy, „Ponów commit” zrobi to teraz.",
-      "failed": "Jej commit się nie udał (<code>{{code}}</code>): usuń przyczynę, a potem użyj „Ponów commit”.",
       "retryFailed": "Commit się nie wykonał; przyczynę pokazuje przebieg pracy specyfikacji.",
       "heldSuspension": "Agent proponuje wstrzymanie kroku {{step}}, a ten dokument jest częścią jego niedokończonej pracy: nie można go edytować, dopóki nie potwierdzisz albo nie odrzucisz wstrzymania w tamtym kroku.",
       "heldDiscard": "Praca agenta nad tym dokumentem w kroku {{step}} nie jest jeszcze porzucona, więc do tego czasu nie można go edytować: agent i Ty nigdy nie dzielicie niezatwierdzonego pliku.",
@@ -1965,6 +1962,8 @@
     },
     "checkoutWriteLock": {
       "readOnly": "Inny agent pracuje na tym checkoutcie. Możesz kontynuować rozmowę w trybie tylko do odczytu.",
+      "gitOperationReadOnly": "Dopóki trwa, agent odpowiada w trybie tylko do odczytu.",
+      "gitOperationNoReadOnly": "Dopóki trwa, agent nie odpowie.",
       "activeTurnReadOnly": "Ta tura działa w trybie tylko do odczytu.",
       "noReadOnly": "Inny agent pracuje na tym checkoutcie. Zapisy są tymczasowo niedostępne."
     },
@@ -2356,6 +2355,7 @@
       },
       "claude-policy-check-failed": "SpecFlow nie mógł sprawdzić ustawień Claude na tym komputerze. Spróbuj ponownie; jeśli to się powtarza, uruchom Runtime ponownie.",
       "project-busy": "Agent nie wystartował: w tym momencie inna operacja SpecFlow zmieniała projekt. Nic nie zostało zapisane. Spróbuj ponownie.",
+      "git-operation-in-progress": "Agent nie wystartował: trwała operacja Git.",
       "execution-workspace-unavailable": "Agent nie wystartował: obszar roboczy, dla którego go uruchomiono, był niedostępny (przeniesiony, usunięty albo nie jest już powiązany z tą specyfikacją). Nic nie zostało zapisane. Sprawdź obszar roboczy, a potem spróbuj ponownie.",
       "checkout-write-locked-no-readonly": "Inny agent wciąż zapisuje w tym checkoucie, a ten dostawca nie obsługuje trybu tylko do odczytu. Poczekaj, aż ta praca się zakończy, a potem wyślij wiadomość ponownie.",
       "native-resume-refused": "Dostawca odmówił wznowienia tej rozmowy: mogło jej już nie być albo nie da się jej teraz wznowić. Zmień agenta, wznów agenta ponownie albo przejmij krok.",
@@ -3540,14 +3540,8 @@
           "line": "Przełącz go z {{branch}} na {{expected}}."
         },
         "gitOperation": {
-          "specification": {
-            "title": "Merge albo rebase na tej gałęzi nie jest dokończony",
-            "line": "Dokończ go albo przerwij."
-          },
-          "integrationTarget": {
-            "title": "W folderze, do którego trafia ta gałąź, trwa merge albo rebase",
-            "line": "Dokończ go albo przerwij."
-          }
+          "line": "Dokończ lub przerwij.",
+          "integrationTarget": "W folderze, do którego trafia ta gałąź, trwa operacja Git"
         },
         "detached": {
           "title": "Poza gałęzią",
@@ -3961,6 +3955,7 @@
       "provider-auth": "Dostawca wymagał ponownego zalogowania.",
       "provider-error": "Dostawca zgłosił błąd.",
       "failed": "Tura nie powiodła się.",
+      "git-operation-in-progress": "Agent nie wystartował: trwała operacja Git.",
       "no-result": "Zakończono bez wyniku.",
       "native-resume-refused": "Dostawca odmówił wznowienia rozmowy.",
       "named": {
@@ -4141,7 +4136,8 @@
       "countFiles_many": "{{count}} plików",
       "countFiles_other": "{{count}} pliku",
       "and": " i ",
-      "pending": "Agent skończył krok {{step}}. SpecFlow zatwierdza jego pracę…",
+      "pending": "SpecFlow robi commit pracy z kroku {{step}}…",
+      "waits": "Commit pracy z kroku {{step}} czeka na koniec operacji Git.",
       "cause": "Przyczyna: {{reason}}",
       "causeGit": "Git zgłosił: <code>{{message}}</code>",
       "filesWait_one": "{{count}} plik czeka na commit",
@@ -4152,6 +4148,8 @@
       "reason": {
         "branchProtected": "gałąź jest chroniona",
         "blocked": "Git nie może teraz tego zrobić w checkoucie",
+        "changed": "pliki agenta albo ich wersja w repozytorium zmieniły się",
+        "branchChanged": "checkout jest na innej gałęzi",
         "git": "Git zgłosił „{{message}}”",
         "other": "Git nie mógł go dokończyć"
       },
@@ -4167,7 +4165,8 @@
       "blocksAgent": "Do tego czasu „Uruchom agenta” nie może rozpocząć następnego kroku: agent startuje tylko z zatwierdzonego katalogu roboczego.",
       "blocksConfirm": "Potwierdzenie i odrzucenie czekają na ten commit. Usuń przyczynę, a potem użyj „Ponów commit”.",
       "stalled": "Commit się nie zakończył. Jeśli nie zakończy się sam, „Ponów commit” wykona go teraz; potwierdzenie i odrzucenie czekają na niego.",
-      "blocksWorkflow": "Dopóki nie zostanie zatwierdzona, w przepływie tej specyfikacji nic się nie zmieni: Rozpocznij, Zakończ krok, Wróć i Uruchom agenta czekają na nią.",
+      "commitYourself": "Przejrzyj i zatwierdź pliki",
+      "fixCause": "Usuń przyczynę, a potem użyj „Ponów commit”.",
       "blocksWorkflowFailed": "Przepływ czeka na ten commit. Usuń przyczynę, a potem użyj „Ponów commit”.",
       "stalledWorkflow": "Commit się nie zakończył. Jeśli nie zakończy się sam, ponowienie commita wykona go teraz.",
       "stepOfTask": "{{step}} zadania {{task}}",
@@ -5320,6 +5319,13 @@
         "merge-request": "Brak merge requestów."
       }
     },
+    "operation": {
+      "merge": "Trwa scalanie",
+      "rebase": "Trwa rebase",
+      "cherry-pick": "Trwa cherry-pick",
+      "revert": "Trwa revert",
+      "other": "Trwa operacja Git"
+    },
     "repository": {
       "heading": "Repozytorium",
       "upToDate": "Wszystko zapisane w commitach",
@@ -5437,7 +5443,6 @@
       "blockerUncommitted_few": "{{count}} niezacommitowane pliki. Najpierw je zacommituj lub odłóż.",
       "blockerUncommitted_many": "{{count}} niezacommitowanych plików. Najpierw je zacommituj lub odłóż.",
       "blockerUncommitted_other": "{{count}} niezacommitowanego pliku. Najpierw je zacommituj lub odłóż.",
-      "blockerGitOperation": "Trwa rebase w Gicie. Dokończ go lub przerwij w Gicie.",
       "openChanges": "Otwórz zmiany",
       "openSession": "Otwórz sesję",
       "advanced": "Zaawansowane",
@@ -5667,8 +5672,7 @@
       "workingTree": "Drzewo robocze",
       "clean": "Czyste",
       "uncommittedChanges": "Niezacommitowane zmiany",
-      "mergeInProgress": "Trwa scalanie",
-      "mergeStartedInGit": "Dokończ je lub przerwij w Gicie",
+      "startedInGit": "Dokończ lub przerwij w Gicie",
       "localOnly": "Tylko lokalnie"
     },
     "history": {

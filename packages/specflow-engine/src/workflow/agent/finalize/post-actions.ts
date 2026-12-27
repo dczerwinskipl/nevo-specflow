@@ -5,6 +5,7 @@ import { SpecificationBusyError, WorkflowError } from '../../errors';
 import { isoNow, loadSubject } from '../../operations/loaded-execution';
 import { NO_POST_ACTIONS, type PostActionResult } from '../../operations/post-actions';
 import { agentAttemptBindingOf, type OwnerActor, type WorkflowSubject } from '../../state/model';
+import { assertNoGitOperation } from '../boundary/git-operation';
 import type { AgentAttemptDependencies } from '../dependencies';
 import {
   AGENT_COMMITTED_PATHS_CHARACTERS_MAX,
@@ -14,6 +15,7 @@ import {
   isAttemptJournalSettled,
   isAttemptResolved,
   type AgentAttemptJournal,
+  type AgentWaitedCommit,
   type AgentPostActionOutcome,
   type AgentPostActionRecord,
 } from '../journal/model';
@@ -180,6 +182,14 @@ async function runSelectedNow(
       return results;
     }
 
+    const waited = await dependencies.finalize.postActions.waits?.(journal, action);
+    if (waited !== undefined) {
+      await recordWait(dependencies, attemptId, action.operationId, waited);
+      dependencies.finalize.commitWaits?.(attemptId);
+
+      return results;
+    }
+
     ran.add(action.operationId);
     const reported = await dependencies.finalize.postActions.run(journal, action);
     results.push(...reported);
@@ -223,6 +233,29 @@ async function runSelectedNow(
       return results;
     }
   }
+}
+
+/** Keeps what the pending action commits, once: a second operation changes nothing of it. */
+async function recordWait(
+  dependencies: AgentAttemptDependencies,
+  attemptId: string,
+  operationId: string,
+  waited: AgentWaitedCommit,
+): Promise<void> {
+  await dependencies.workflow.serialize(async () => {
+    const current = await dependencies.journal.read(attemptId);
+    const recorded = current?.postActions?.find((entry) => entry.operationId === operationId);
+    if (!current || recorded?.state !== 'pending' || recorded.waited !== undefined) {
+      return;
+    }
+
+    await dependencies.journal.publish({
+      ...current,
+      postActions: current.postActions!.map((entry) =>
+        entry === recorded ? { ...entry, waited } : entry,
+      ),
+    });
+  });
 }
 
 /** Moves the journal of an attempt with nothing left to run to `settled/`. */
@@ -381,7 +414,8 @@ export interface RetryAgentAttemptCommitResult {
  * confirmation again instead (the commit an interruption after the Confirm left undone; nothing to
  * commit otherwise). Refused `WORKFLOW_ATTEMPT_MISMATCH` when the attempt is not a finished agent
  * attempt, `WORKFLOW_SPECIFICATION_BUSY` (`commit-in-progress`) while its commit is running in this
- * process, (`agent-turn`) while its last Turn is still being finalized, and
+ * process, (`agent-turn`) while its last Turn is still being finalized,
+ * `WORKFLOW_GIT_OPERATION_IN_PROGRESS` while its commit waits for an unfinished Git operation, and
  * `WORKFLOW_POSITION_INVALID` when its commit ran (there is nothing to retry).
  */
 export async function retryAgentAttemptCommit(
@@ -421,6 +455,11 @@ export async function retryAgentAttemptCommit(
         `The agent's Turn of ${input.step}#${String(input.attempt)} is still being finalized; its commit runs once it is.`,
         { cause: 'agent-turn' },
       );
+    }
+
+    // Another failure would only be recorded; a snapshot of secured work is no commit on the branch.
+    if (currentPostActionOf(journal)?.kind === 'attempt-commit') {
+      await assertNoGitOperation(dependencies, journal.workspaceId, 'Nothing was committed');
     }
   }
 

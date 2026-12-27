@@ -11,11 +11,13 @@ import {
   type AutomationInput,
   type AutomationReading,
   type OpenAgentAttempt,
+  type UnfinishedGitOperation,
   type WorkflowDependencies,
   type WorkflowSubject,
 } from '@nevo/specflow-engine';
 
 import { isReadable, taskBoardOf, workflowOf } from '../tasks';
+import type { AutomationLoopDependencies } from './dependencies';
 
 /** What the loop and the routes need of one reading of a Specification's execution. */
 export interface AutomationView {
@@ -46,6 +48,33 @@ export interface AttemptSince {
 }
 
 export type AutomationViews = (specId: string) => Promise<AutomationView>;
+
+/**
+ * A reading automation may keep something from. During a Git operation the records in the working tree
+ * can be older, broken or gone. One that began or ended while they were read counts too, so it is asked
+ * before and after.
+ */
+export async function readOutsideGitOperation(
+  { views, gitOperation }: Pick<AutomationLoopDependencies, 'views' | 'gitOperation'>,
+  specId: string,
+): Promise<
+  | { readonly kind: 'view'; readonly view: AutomationView }
+  | { readonly kind: 'failed'; readonly error: unknown }
+  | { readonly kind: 'git-operation'; readonly operation: UnfinishedGitOperation }
+> {
+  const before = await gitOperation(specId);
+  if (before) {
+    return { kind: 'git-operation', operation: before };
+  }
+
+  const read = await views(specId).then(
+    (view) => ({ kind: 'view' as const, view }),
+    (error: unknown) => ({ kind: 'failed' as const, error }),
+  );
+  const after = await gitOperation(specId);
+
+  return after ? { kind: 'git-operation', operation: after } : read;
+}
 
 export const engineAutomationViews =
   (openWorkflow: () => Promise<WorkflowDependencies>): AutomationViews =>

@@ -31,6 +31,39 @@ export const CHECKOUT_FILE_LOCKS = [
   'attempt-commit-pending',
 ] as const;
 
+/**
+ * Why an action waits in the checkout, the first that applies: `git-operation-in-progress` a merge,
+ * rebase, cherry-pick or revert is not finished (`operation`), whatever the files; `attempt-commit` an agent attempt's commit failed or has not run;
+ * `held-suspension` an agent's suspension waits for the owner; `uncommitted-files` files the action
+ * does not accept.
+ */
+export const CHECKOUT_WAIT_REASONS = [
+  'git-operation-in-progress',
+  'attempt-commit',
+  'held-suspension',
+  'uncommitted-files',
+] as const;
+export type CheckoutWaitReason = (typeof CHECKOUT_WAIT_REASONS)[number];
+
+const WaitSchema = Type.Optional(closedUnion(CHECKOUT_WAIT_REASONS));
+
+/** A Git operation a checkout can be in the middle of; `other` one not told apart (`git am`). */
+export const GIT_OPERATION_KINDS = ['merge', 'rebase', 'cherry-pick', 'revert', 'other'] as const;
+export type GitOperationKind = (typeof GIT_OPERATION_KINDS)[number];
+
+/**
+ * An unfinished Git operation: the merge of SpecFlow's own branch update (`specflow`), continued or
+ * aborted there, or an operation started outside it (`git`).
+ */
+export const GitOperationSchema = Type.Object(
+  {
+    kind: closedUnion(GIT_OPERATION_KINDS),
+    startedBy: closedUnion(['specflow', 'git'] as const),
+  },
+  { additionalProperties: false },
+);
+export type GitOperation = Static<typeof GitOperationSchema>;
+
 export const CheckoutFileSchema = Type.Object(
   {
     /** Checkout-relative path. */
@@ -75,10 +108,12 @@ export type CheckoutAttempt = Static<typeof CheckoutAttemptSchema>;
 
 /**
  * `GET /api/specs/:specId/git`: the Git state of the Specification's checkout for the owner. `off`
- * while the project has Git disabled (no Repository block). `waits` says which actions wait for a
- * commit, derived from the kinds of files: Run with agent waits for a file changed outside SpecFlow
- * or an attempt's work, never for SpecFlow's own saves; Close waits for every file; Confirm and
- * Reject wait for an attempt's failed or pending commit. `revision` is what a commit quotes.
+ * while the project has Git disabled (no Repository block). `waits` says which actions wait and why;
+ * an action without a reason does not wait. An unfinished Git operation holds Run with agent, every commit
+ * (Commit & switch and Commit & suspend included) and Close, and Confirm and Reject while SpecFlow
+ * commits its saves itself. Otherwise Run with agent waits for a file changed outside SpecFlow or an
+ * attempt's work, never for SpecFlow's own saves; Close waits for every file; Confirm and Reject wait
+ * for an attempt's failed or pending commit. `revision` is what a commit quotes.
  */
 export const CheckoutGitStateSchema = Type.Union([
   Type.Object({ git: Type.Literal('off') }, { additionalProperties: false }),
@@ -92,13 +127,13 @@ export const CheckoutGitStateSchema = Type.Union([
       /** More files than SpecFlow can tell apart: nothing can be committed from the UI. */
       incomplete: Type.Boolean(),
       /**
-       * A merge in the checkout is unfinished and nothing can be committed: SpecFlow's own branch
-       * update (`specflow`), continued or aborted there, or one started outside it (`git`).
+       * The Git operation the checkout is in the middle of: nothing can be committed until it ends.
+       * During a rebase `branch` is the branch it works on.
        */
-      merging: Type.Optional(closedUnion(['specflow', 'git'] as const)),
+      operation: Type.Optional(GitOperationSchema),
       attempts: Type.Array(CheckoutAttemptSchema, { maxItems: 100 }),
       waits: Type.Object(
-        { runWithAgent: Type.Boolean(), close: Type.Boolean(), confirm: Type.Boolean() },
+        { runWithAgent: WaitSchema, commit: WaitSchema, confirm: WaitSchema, close: WaitSchema },
         { additionalProperties: false },
       ),
     },

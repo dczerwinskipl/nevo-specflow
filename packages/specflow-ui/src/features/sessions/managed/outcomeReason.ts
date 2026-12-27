@@ -11,6 +11,7 @@ const knownReasons = [
   'execution-workspace-unavailable',
   'checkout-write-locked-no-readonly',
   'native-resume-refused',
+  'git-operation-in-progress',
 ] as const;
 /** Error codes the Runtime records without words of its own in the conversation. */
 const explainedCodes = ['TURN_CONFLICT', 'PROCESS_STOPPED', 'RUNTIME_STOPPED'] as const;

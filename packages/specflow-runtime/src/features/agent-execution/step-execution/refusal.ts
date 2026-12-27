@@ -1,5 +1,5 @@
 import type { AgentOption } from '@nevo/specflow-contracts/workflow';
-import { WorkflowError } from '@nevo/specflow-engine';
+import { GIT_OPERATION_IN_PROGRESS, WorkflowError } from '@nevo/specflow-engine';
 
 import { SessionError } from '../../sessions';
 import {
@@ -24,6 +24,8 @@ const SESSION_REASONS: Partial<
   SESSION_ARCHIVED: 'session-unavailable',
 };
 
+const CONFLICT_REASONS = ['agent-limit', GIT_OPERATION_IN_PROGRESS] as const;
+
 /**
  * A Session refusal on the way to the Turn, in the workflow vocabulary: the agent unavailable for a
  * reason the owner can act on (said in the Session's words), the request invalid, or the Session
@@ -31,10 +33,11 @@ const SESSION_REASONS: Partial<
  */
 export function stepExecutionRefusal(error: unknown): WorkflowFailure | undefined {
   if (error instanceof SessionError) {
-    // The project's limit of agents at once is a Turn conflict of its own reason.
+    // Turn conflicts of a reason of their own: the project's limit of agents, a Git operation.
+    const conflict = CONFLICT_REASONS.find((known) => known === error.details?.reason);
     const reason =
-      error.code === 'TURN_CONFLICT' && error.details?.reason === 'agent-limit'
-        ? 'agent-limit'
+      error.code === 'TURN_CONFLICT' && conflict !== undefined
+        ? conflict
         : SESSION_REASONS[error.code];
     if (reason !== undefined) {
       return workflowFailure(
@@ -63,7 +66,7 @@ export function stepExecutionRefusal(error: unknown): WorkflowFailure | undefine
 /**
  * A refused start as Create's first-step result keeps it: its stable code, its reason in words and,
  * when the refusal is about the agent or the checkout, the agent option that explains it (an attribution of
- * uncommitted changes becomes the same option Run with agent shows for it).
+ * uncommitted changes or an unfinished Git operation becomes the same option Run with agent shows for it).
  */
 export function firstStepRefusal(
   error: unknown,
@@ -79,6 +82,7 @@ export function firstStepRefusal(
     readonly details?: {
       readonly agent?: AgentOption;
       readonly attribution?: { readonly paths: readonly string[]; readonly count: number };
+      readonly gitOperation?: Extract<AgentOption, { kind: 'unavailable' }>['gitOperation'];
     };
   };
   const agent = details?.agent;
@@ -97,6 +101,18 @@ export function firstStepRefusal(
   const said = detail !== undefined ? { detail } : {};
   if (agent) {
     return { code, agent, ...said };
+  }
+
+  if (details?.gitOperation) {
+    return {
+      code,
+      agent: {
+        kind: 'unavailable',
+        reason: GIT_OPERATION_IN_PROGRESS,
+        gitOperation: details.gitOperation,
+      },
+      ...said,
+    };
   }
 
   if (reason && attribution) {

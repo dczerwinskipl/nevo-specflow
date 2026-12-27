@@ -60,6 +60,15 @@ A failed look is logged. After three in a row the standing is `stopped` with `lo
 succeeds. Only the Runtime that has the Session store of the project looks. It stops before its Sessions
 close.
 
+During an unfinished Git operation in the checkout ([ADR 0047](../decisions/0047-one-rule-for-an-unfinished-git-operation.md))
+the working tree can hold older records of the Specification, records with conflict markers or none, for
+example in a rebase that stopped before the commit that created the Tasks. A look judges nothing then. The
+standing says `waiting` with `git-operation-in-progress`, and nothing else in the file changes: automation does
+not switch itself off or pause, a missing Specification does not count, and no failed look is counted. The
+checkout comes from the workspace registry, never from the records. The operation is looked for before and after
+the reading, so one that begins or ends meanwhile counts as well. The timer looks again, and the first look
+after the operation decides as usual.
+
 ## The decision
 
 `decideAutomation` is a pure function of one reading of the workflow, the choice, the starts made so far
@@ -100,8 +109,8 @@ somebody else.
 ## A start
 
 The start check of agent step execution gives the recommended agent and Session. What it says becomes the
-standing: `waiting` when it passes by itself (another agent in the checkout, no free place, a provider still
-being checked), `stopped` when something has to be repaired (uncommitted changes, a provider that refuses,
+standing: `waiting` when it passes by itself (another agent in the checkout, an unfinished Git operation
+there, no free place, a provider still being checked), `stopped` when something has to be repaired (uncommitted changes, a provider that refuses,
 an agent whose outcome nobody knows) or every recommended agent has used its limit (`provider-limit`; it goes
 on after the reset), or the Task is left to the owner when no agent or Session can be
 chosen without them. It is also `provider-limit`, and no choice for the owner, when only the author of the
@@ -113,6 +122,15 @@ A Task whose own agent cannot start (`provider-limit`, `agent-unavailable`) is p
 the Tasks that depend on it, whether its check or its start said so. The next possible start is tried
 instead. Only when there is none does the standing say `stopped` with the cause of the first Task passed
 over; that Task stays in `queued`, since automation starts it itself later.
+
+An unfinished Git operation (`git-operation-in-progress`) is waited for, however long it takes. It is no try,
+it is not listed in `needsYou` and it sends no notification. Every look asks for it before it reads anything
+([above](#a-look)), and the look after it ended makes the start. An operation that starts
+between the check and the admission of a start ends that start with `start-refused`.
+
+The commit of a finished step also waits for the operation, and automation waits for that commit: the standing
+is `attempt-commit-pending` until it is made. A commit that is no longer safe to make becomes `stopped` with
+`attempt-commit-failed`, like any failed one.
 
 A sign-in or a repaired provider announces nothing, and nobody may have a page open. A look that meets a Task
 waiting for a provider (`provider-limit`, `agent-unavailable`, `provider-checking`, or no agent to choose)
@@ -222,9 +240,12 @@ off and is logged.
   committed, seconds before the agent has its Session.
 - `progress` is counted again whenever the choice changes. A pause or `off` with the same choice does not
   read the workflow.
+- A change that reads the workflow (`on`, or another choice) is refused while a Git operation in the checkout is
+  unfinished. It would store the return and the progress of older records, and a later look would then pause
+  automation for a return that is not new. A pause and `off` with the same choice are always accepted.
 - A return of the Specification newer than the known one pauses automation (`specification-returned`).
 - Automation switches itself off when no chosen Task is open, when the run of the Specification ended and
-  when the Specification no longer exists. A folder that is only missing in the current checkout, such as
+  when the Specification no longer exists, but never during a Git operation. A folder that is only missing in the current checkout, such as
   after a switch to another branch, counts as that too; the owner switches automation on again.
 
 ## Routes
@@ -246,7 +267,8 @@ project id to know whether to offer the switches.
 A reader who may not see usage limits gets `agent-unavailable` instead of `provider-limit`. The time of the
 reset is never part of the state.
 
-`PUT` answers 409 for an old revision, 422 for a Task that cannot be chosen, 404 for an unknown
+`PUT` answers 409 for an old revision and, with `WORKFLOW_GIT_OPERATION_IN_PROGRESS`, for a change that would read
+the workflow during a Git operation, 422 for a Task that cannot be chosen, 404 for an unknown
 Specification and 503 in a Runtime without the Session store. Both `GET` routes answer 404 for an unknown
 Specification. The state looks for the Specification only when it has no file, so a Specification that was
 removed while automation was on still has its last state, which the next look switches off.

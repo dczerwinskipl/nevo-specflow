@@ -11,6 +11,7 @@ import type {
   PostActionResult,
   StepFinishedEvent,
 } from '../operations/post-actions';
+import type { UnfinishedGitOperation } from '../../version-control/git/unfinished-operation';
 import type { WorkflowStore } from '../state/store';
 import type { AttributionFacts } from './boundary/attribution';
 import type { AgentContextSource } from './context/gather';
@@ -62,6 +63,8 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
     }[],
     /** What the attribution checks read; `undefined` is Git off (nothing is checked). */
     attribution: undefined as AttributionFacts | undefined,
+    /** The Git operation the checkout is in the middle of. */
+    gitOperation: undefined as UnfinishedGitOperation | undefined,
     /** The paths whose change Git reports as whitespace or line endings only (`whitespaceOnly`). */
     whitespaceOnly: [] as string[],
     /** The operation of each post action run (`agentPostActionRunId`), in order. */
@@ -245,6 +248,7 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
     newId: () => attemptId,
     boundary: {
       facts: () => Promise.resolve(state.attribution),
+      unfinishedGitOperation: () => Promise.resolve(state.gitOperation),
       whitespaceOnly: (_workspaceId, paths) =>
         Promise.resolve(paths.filter((path) => state.whitespaceOnly.includes(path))),
     },

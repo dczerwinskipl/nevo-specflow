@@ -14,6 +14,7 @@ import { newId } from '../../../shared/ids/newId';
 import { useNow } from '../../../shared/operations/panel/relativeTime';
 import { outcomeCause } from '../../sessions';
 import { useAgentCatalogue } from '../../sessions';
+import { useCheckoutGitState } from '../read-model';
 import { branchUpdateRefusal, type BranchUpdateAbortReport } from './api';
 import { shortSha } from '../changes/identity/identity';
 import { BlockerLines, BranchStatus, type BranchComparisons } from './BranchStatus';
@@ -192,6 +193,7 @@ export function BranchUpdatePanel({
   const { managedSessionsApi } = useAppServices();
   const catalogue = useAgentCatalogue(specId);
   const status = useBranchUpdateStatus(specId);
+  const gitOperation = useCheckoutGitState(specId).state?.operation;
   const commands = useBranchUpdateCommands(specId);
   const [dialog, showDialog] = useState<Dialog | undefined>(undefined);
   const setDialog = (next: Dialog | undefined) => {
@@ -598,6 +600,7 @@ export function BranchUpdatePanel({
     onOpenSession,
     onViewChanges,
     onOpenDocuments,
+    gitOperation,
     onInclude: (path, include) =>
       setIncluded((current) => {
         const next = new Set(current);

@@ -9,6 +9,7 @@ import {
   type AutomationDecision,
   type AutomationInput,
   type OpenAgentAttempt,
+  type UnfinishedGitOperation,
   type WorkflowSubject,
 } from '@nevo/specflow-engine';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
@@ -118,6 +119,10 @@ export function world(steps: string[] = ['one', 'two'], specId = SPEC) {
     now: '2026-12-24T12:00:00.000Z',
     /** The Specification cannot be read. */
     unreadable: undefined as Error | undefined,
+    /** Its checkout is in the middle of it. */
+    gitOperation: undefined as UnfinishedGitOperation | undefined,
+    /** Runs when the workflow is read. */
+    onRead: undefined as (() => void) | undefined,
     changes: 'some',
   };
   const count = { views: 0, checks: 0, rechecks: 0 };
@@ -366,10 +371,12 @@ export function world(steps: string[] = ['one', 'two'], specId = SPEC) {
           store,
           views: () => {
             count.views += 1;
+            state.onRead?.();
 
             return state.unreadable ? Promise.reject(state.unreadable) : Promise.resolve(view());
           },
           changesDigest: () => Promise.resolve(state.changes),
+          gitOperation: () => Promise.resolve(state.gitOperation),
           recheckProviders: () => {
             count.rechecks += 1;
           },

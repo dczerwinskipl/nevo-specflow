@@ -25,7 +25,7 @@ import {
 } from './journal-store';
 import {
   treeOfUpdate,
-  type MergedChange,
+  type MergedFacts,
   type MergedUpdate,
   type TakenBackChoice,
 } from './merged-changes';
@@ -66,7 +66,7 @@ export interface BranchUpdateRequest {
    * The merged change requests of the branch, as the host process read them (ADR 0048). They are part
    * of what the preview shows, so other ones than at the preview refuse the update as stale.
    */
-  readonly merged?: readonly MergedChange[];
+  readonly merged?: MergedFacts;
   /** The owner's decision about work the preview says was taken back. */
   readonly takenBack?: TakenBackChoice;
 }
@@ -352,7 +352,7 @@ async function afterDocumentCommits(
   from: BranchUpdateFrom,
   seen: BranchUpdatePreview,
   options: BranchUpdateReadOptions,
-  merged: readonly MergedChange[],
+  merged: MergedFacts,
 ): Promise<BranchUpdatePreview> {
   if (
     options.flushDocumentCommits !== true ||

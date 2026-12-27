@@ -110,6 +110,17 @@ const gitLab: GitHostingProvider = {
         ],
       },
     }),
+  template: () => Promise.resolve({ ok: true, value: undefined }),
+  create: ({ repository }, { branch }) =>
+    Promise.resolve({
+      ok: true,
+      value: { outcome: 'done', value: mergeRequest(repository, branch) },
+    }),
+  markReady: () => Promise.resolve({ ok: true, value: { outcome: 'done', value: 'ready' } }),
+  // GitLab answers when it is merged.
+  merge: () =>
+    Promise.resolve({ ok: true, value: { outcome: 'done', value: { state: 'merged' } } }),
+  mergeResult: () => Promise.resolve({ ok: true, value: { outcome: 'unknown' } }),
 };
 
 function mergeRequest(

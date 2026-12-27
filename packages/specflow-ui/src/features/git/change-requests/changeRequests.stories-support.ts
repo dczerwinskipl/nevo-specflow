@@ -494,6 +494,7 @@ function answers({
     changeRequests: shown,
     ...(create ? { create } : {}),
     integration: 'main',
+    can: { push: true, merge: true },
   };
   const details = (number: number): ChangeRequestDetails => {
     const index = shown.findIndex((one) => one.number === number);

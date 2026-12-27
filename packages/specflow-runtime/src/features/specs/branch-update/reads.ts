@@ -1,7 +1,7 @@
 import {
   readBranchCommits,
   readBranchUpdateStatus,
-  type MergedChange,
+  type MergedFacts,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 
@@ -19,7 +19,7 @@ type Read<T extends (engine: SpecFlowEngine, ...rest: never[]) => unknown> = T e
 export type MergedChangesOf = (
   specId: string,
   options?: { readonly fresh?: boolean },
-) => Promise<readonly MergedChange[]>;
+) => Promise<MergedFacts>;
 
 /** What the Repository screen reads of a branch: its status and its commits. */
 export interface BranchReads {

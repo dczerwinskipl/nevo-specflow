@@ -91,7 +91,8 @@ SpecFlow withholds a variable named here from the Git commands it runs, so that 
 gets it. If a credential helper of Git reads the same variable for fetch and push, give SpecFlow another one.
 
 The token needs read access to the repository: pull requests, checks, commit statuses and contents.
-When it may read pull requests and not checks, SpecFlow shows them without a result of CI.
+When it may read pull requests and not checks, SpecFlow shows them without a result of CI. Creating a
+pull request and merging one from SpecFlow need write access to pull requests and contents.
 
 Everybody who may read the repository in SpecFlow (`repository.view`) sees what this account may read,
 see [Authorization configuration](authorization.md).

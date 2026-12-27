@@ -18,20 +18,53 @@ import { changesCode } from './records';
 /**
  * Whether a new change request of the branch makes sense now. `agent-working`: it has to be pushed
  * first, and a push waits for the agent. `update-first`: it has new work after a merged one and not
- * yet the merge, so a new one would show the merged changes again.
+ * yet the merge, so a new one would show the merged changes again. `nothing-new`: it has no code, or
+ * none after the merged one.
  */
-export type NewChangeRequest = 'available' | 'agent-working' | 'update-first';
+export type NewChangeRequest = 'available' | 'agent-working' | 'update-first' | 'nothing-new';
+
+/** A branch whose code can be proposed to its integration branch, as of the last fetch. */
+export interface ProposedBranch {
+  readonly root: string;
+  readonly branch: string;
+  readonly head: string;
+  /** The integration branch: what it is proposed to. */
+  readonly base: string;
+  /** The commit of `base` on the remote. */
+  readonly baseCommit: string;
+  /** Absent: the remote has every commit. */
+  readonly push?: ChangeRequestPush;
+}
+
+/** What has to be pushed before a change request can show it. */
+export interface ChangeRequestPush {
+  /** `new-branch`: the push creates the branch on the remote. */
+  readonly kind: 'new-branch' | 'commits';
+  /** Commits that neither a branch of the remote nor a merged change request has. */
+  readonly commits: number;
+}
 
 /**
- * `undefined`: there is nothing to propose, or a push could not send it. `merged`: the merged change
+ * `undefined`: the branch is none of its own, there is no remote to compare with, or a push could not send it. `merged`: the merged change
  * requests of the branch, as the host process read them. Whether one is open already is for the
  * caller to know. A pure read as of the last fetch; refuses as {@link resolveBranchUpdateTarget}.
  */
-export function readNewChangeRequest(
+export async function readNewChangeRequest(
   engine: SpecFlowEngine,
   specId: string,
   merged: readonly MergedChange[],
 ): Promise<NewChangeRequest | undefined> {
+  const found = await readProposedBranch(engine, specId, merged);
+
+  return typeof found === 'object' ? 'available' : found;
+}
+
+/** {@link readNewChangeRequest} with the branch when it is `available`. */
+export function readProposedBranch(
+  engine: SpecFlowEngine,
+  specId: string,
+  merged: readonly MergedChange[],
+): Promise<ProposedBranch | Exclude<NewChangeRequest, 'available'> | undefined> {
   return runReadRequest(async () => {
     const target = await resolveBranchUpdateTarget(engine, specId);
     const { root, policy } = target;
@@ -42,6 +75,7 @@ export function readNewChangeRequest(
     ]);
     if (
       integration === undefined ||
+      branch === undefined ||
       ownBranch(branch, integration, policy) === undefined ||
       state.remote === null ||
       state.branch === undefined ||
@@ -50,9 +84,9 @@ export function readNewChangeRequest(
       return undefined;
     }
 
-    const { head } = state.branch;
-    const base = await resolveCommit(root, remoteBranchRef(state.remote.name, integration));
-    if (base === undefined) {
+    const { head, outgoing } = state.branch;
+    const baseCommit = await resolveCommit(root, remoteBranchRef(state.remote.name, integration));
+    if (baseCommit === undefined) {
       return undefined;
     }
 
@@ -62,17 +96,27 @@ export function readNewChangeRequest(
         notInBranch.map((last) => changesCode(root, last, head)),
       );
 
-      return hasNewWork.every(Boolean) ? 'update-first' : undefined;
+      return hasNewWork.every(Boolean) ? 'update-first' : 'nothing-new';
     }
 
-    if (!(await changesCode(root, base, head))) {
-      return undefined;
+    if (!(await changesCode(root, baseCommit, head))) {
+      return 'nothing-new';
     }
 
-    const isPushed = state.branch.state === 'in-sync' || state.branch.state === 'to-pull';
-    const [blocker, ...others] = isPushed ? [] : state.blockers;
+    const proposed = { root, branch, head, base: integration, baseCommit };
+    if (state.branch.state === 'in-sync' || state.branch.state === 'to-pull') {
+      return proposed;
+    }
+
+    const [blocker, ...others] = state.blockers;
     if (blocker === undefined) {
-      return 'available';
+      return {
+        ...proposed,
+        push: {
+          kind: state.branch.state === 'unpublished' ? 'new-branch' : 'commits',
+          commits: outgoing.code + outgoing.records,
+        },
+      };
     }
 
     return others.length === 0 && blocker.kind === 'agent-turn' ? 'agent-working' : undefined;

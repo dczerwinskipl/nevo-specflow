@@ -7420,6 +7420,7 @@
       "createAndEdit": "Tworzenie i edycja",
       "updateBranch": "Aktualizacja gałęzi",
       "pushBranch": "Push gałęzi",
+      "mergePullRequest": "Merge pull requestów",
       "close": "Zamykanie",
       "merge": "Scalanie do gałęzi docelowej",
       "startAndSteer": "Rozpoczynanie i prowadzenie",

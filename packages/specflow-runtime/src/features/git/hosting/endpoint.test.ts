@@ -3,20 +3,15 @@ import {
   listChangeRequestBranches,
   readBranchRemoteState,
   readChangeRequestBranch,
+  readCommitsBehind,
   readNewChangeRequest,
   readProjectHosting,
   SpecificationError,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
-import Fastify from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { RUNTIME_FASTIFY_OPTIONS } from '../../../server/app';
-import { registerRuntimeErrorHandler } from '../../../server/error-handler';
-import { registerSharedContracts } from '../../../server/shared-contracts';
-import { AuthorizationForbiddenError } from '../../auth/authorization/errors';
-import type { RequestAuthorization } from '../../auth/authorization/request-authorization';
-import { createGitFeature } from '../feature';
+import { FOREIGN, gitAppFor, PROJECT, type GitFeatureOptions } from './app.test-support';
 import { base, details, failedRun, HEAD, list, pull, run } from './github/answers.test-support';
 
 vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
@@ -24,14 +19,12 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   listChangeRequestBranches: vi.fn(),
   readBranchRemoteState: vi.fn(),
   readChangeRequestBranch: vi.fn(),
+  readCommitsBehind: vi.fn(),
   readNewChangeRequest: vi.fn(),
   readProjectHosting: vi.fn(),
 }));
 
-const PROJECT = 'project-1';
 const SPEC = '00000000-0000-4000-8000-000000000001';
-/** A Specification the caller has no capability on. */
-const FOREIGN = '00000000-0000-4000-8000-000000000002';
 const LIST = `/api/specs/${SPEC}/change-requests`;
 const ONE = `${LIST}/540`;
 const ALL = '/api/change-requests';
@@ -40,41 +33,8 @@ const engine = { context: { project: { projectId: PROJECT } } } as unknown as Sp
 const DEVELOPER = ['spec.view', 'repository.view'];
 const fetched = vi.fn<typeof fetch>();
 
-interface Check {
-  readonly capability: string;
-  readonly scope: Readonly<Record<string, string>>;
-}
-
-function appFor(
-  granted: readonly string[] = DEVELOPER,
-  options: Parameters<typeof createGitFeature>[0] = { engine },
-) {
-  const holds = ({ capability, scope }: Check) =>
-    scope.specId !== FOREIGN &&
-    granted.includes(capability) &&
-    (!capability.startsWith('repository.') ||
-      JSON.stringify(scope) === JSON.stringify({ projectId: PROJECT }));
-  const { ajv, schemaController } = RUNTIME_FASTIFY_OPTIONS;
-  const app = Fastify({ ajv, schemaController });
-  registerSharedContracts(app);
-  registerRuntimeErrorHandler(app);
-  app.decorateRequest('authz', {
-    getter: () =>
-      ({
-        requireAccess: () => undefined,
-        requireCapabilityInAnyScope: () => undefined,
-        require: (check: Check) => {
-          if (!holds(check)) {
-            throw new AuthorizationForbiddenError();
-          }
-        },
-        can: holds,
-      }) as unknown as RequestAuthorization,
-  });
-  void createGitFeature({ ...options, projectId: () => PROJECT }).register?.(app);
-
-  return app;
-}
+const appFor = (granted: readonly string[] = DEVELOPER, options: GitFeatureOptions = { engine }) =>
+  gitAppFor(granted, options);
 
 const answers = (body: object, init: ResponseInit = {}) =>
   fetched.mockImplementationOnce(() => Promise.resolve(Response.json(body, init)));
@@ -114,6 +74,7 @@ describe('the pull requests of a Specification', () => {
       provider: { id: 'github', name: 'GitHub', term: 'pull-request' },
       readAt: expect.any(String) as string,
       integration: 'main',
+      can: { push: false, merge: false },
       changeRequests: [
         {
           number: 540,
@@ -199,6 +160,25 @@ describe('a new pull request', () => {
     ]);
     vi.mocked(readNewChangeRequest).mockResolvedValue(undefined);
     expect(await createOf(list([]))).toBeUndefined();
+  });
+
+  it('comes with how far the branch is behind, beside a merged one or when the host is down', async () => {
+    vi.mocked(readNewChangeRequest).mockResolvedValue('nothing-new');
+    vi.mocked(readCommitsBehind).mockResolvedValue(3);
+    answers(list([merged]));
+    const granted = [...PUSHING, 'spec.merge-change-request'];
+    expect((await appFor(granted).inject(LIST)).json()).toMatchObject({
+      changeRequests: [{ number: 540, state: 'merged' }],
+      create: 'nothing-new',
+      integration: 'main',
+      behind: 3,
+      can: { push: true, merge: true },
+    });
+
+    answers({}, { status: 502 });
+    const failed = (await appFor(PUSHING).inject(LIST)).json<object>();
+    expect(failed).toMatchObject({ integration: 'main', behind: 3 });
+    expect(failed).not.toHaveProperty('create');
   });
 
   it('is not offered beside an open one, in a fork or to someone who may not push', async () => {

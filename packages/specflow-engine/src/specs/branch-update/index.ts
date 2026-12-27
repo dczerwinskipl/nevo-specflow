@@ -62,7 +62,12 @@ export {
 } from './target';
 export { abortBranchUpdate, type BranchUpdateAbortReport } from './abort';
 export { continueBranchUpdate, type ContinueRequest } from './continue';
-export { sharedPart, type MergedChange, type TakenBackChoice } from './merged-changes';
+export {
+  sharedPart,
+  type MergedChange,
+  type MergedFacts,
+  type TakenBackChoice,
+} from './merged-changes';
 export { type BranchUpdateOperationView } from './operation-view';
 export {
   readContinueReadiness,

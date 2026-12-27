@@ -43,7 +43,12 @@ const check = (state: ChangeRequestCheck['state'], required = true): ChangeReque
 
 describe('what CI is doing', () => {
   const list = (...changeRequests: ReturnType<typeof request>[]) =>
-    listActivity({ status: 'available', provider, changeRequests });
+    listActivity({
+      status: 'available',
+      provider,
+      can: { push: true, merge: true },
+      changeRequests,
+    });
   const details = (
     changeRequest: ReturnType<typeof request>,
     checks?: readonly ChangeRequestCheck[],

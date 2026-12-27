@@ -52,6 +52,20 @@ const changeFragment = (stacks: boolean) => `fragment Change on PullRequest {
   }
 }`;
 
+export const TEMPLATE_QUERY = `query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) { pullRequestTemplates { filename body } }
+}`;
+
+export const DRAFT_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) { id state isDraft isCrossRepository headRefName }
+  }
+}`;
+
+export const READY_MUTATION = `mutation($id: ID!) {
+  markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { isDraft } }
+}`;
+
 /** How far the pull request's branch is behind its base branch now. */
 const behind = (variable: string) => `baseRef { compare(headRef: ${variable}) { behindBy } }`;
 

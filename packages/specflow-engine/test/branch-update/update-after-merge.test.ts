@@ -121,6 +121,14 @@ describe('Update branch after its pull request was merged', { timeout: 120_000 }
     expect(aware.merged).not.toHaveProperty('takenBack');
     expect(aware).not.toHaveProperty('startPoint');
 
+    // Said, and not a reason to refuse it; the answer of the host then makes the preview stale.
+    const unknown = await previewBranchUpdate(engine, specId, 'integration', 'unknown');
+    expect(unknown).toEqual({
+      ...unaware,
+      mergedUnknown: true,
+      fingerprint: expect.not.stringMatching(unaware.fingerprint) as string,
+    });
+
     // The merge became known only after the preview the owner saw.
     await expect(
       update([change], { previewFingerprint: unaware.fingerprint }),
@@ -157,6 +165,9 @@ describe('Update branch after its pull request was merged', { timeout: 120_000 }
     expect(await previewBranchUpdate(engine, specId, 'integration', [change])).toMatchObject({
       relation: { upToDate: true },
     });
+    expect(await previewBranchUpdate(engine, specId, 'integration', 'unknown')).not.toHaveProperty(
+      'mergedUnknown',
+    );
     // Repeating the request returns the finished update; another decision is another request.
     expect(await update([change], { operationId })).toMatchObject({
       operation: { operationId, stage: 'completed' },

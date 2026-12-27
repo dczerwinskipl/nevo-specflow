@@ -20,6 +20,7 @@ import {
   isAncestor,
   isObjectId,
   mergeBase,
+  mergeBases,
   resolveCommit,
   treeOf,
 } from './git';
@@ -34,6 +35,9 @@ export interface MergedChange {
   readonly mergeCommit: string;
   readonly base: string;
 }
+
+/** `unknown`: the host was never read and does not answer, so the branch may have merged work. */
+export type MergedFacts = readonly MergedChange[] | 'unknown';
 
 /** What happens to work of a merged change request that the integration branch no longer has. */
 export type TakenBackChoice = 'keep' | 'remove';
@@ -214,10 +218,14 @@ export async function sharedPart(
     return undefined;
   }
 
-  const shared = await mergeBase(root, head, headCommit);
-  const isOlder = shared !== undefined && (await containsBefore(root, mergeCommit, shared));
+  // When both sides were updated from the same main, its commit is one of the best, too.
+  for (const shared of await mergeBases(root, head, headCommit)) {
+    if (!(await containsBefore(root, mergeCommit, shared))) {
+      return shared;
+    }
+  }
 
-  return isOlder ? undefined : shared;
+  return undefined;
 }
 
 /** Whether main had `commit` before `mergeCommit`; `false` when that one was not fetched. */

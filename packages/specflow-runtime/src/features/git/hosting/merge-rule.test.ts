@@ -127,15 +127,25 @@ describe('the merge of an open change request', () => {
     ],
     [
       'nothing is required, and beside passed checks one waits',
-      { ci: ci('passed'), checks: optional('passed', 'waiting') },
+      { ci: ci('waiting'), checks: optional('passed', 'waiting') },
       { state: 'allowed-without-ci', ci: 'unfinished' },
-      'ci-passed',
+      'ci-waiting',
     ],
     [
       'nothing is required, and all that there is waits',
       { ci: ci('waiting'), checks: optional('waiting') },
       { state: 'allowed-without-ci', ci: 'unfinished' },
       'ci-waiting',
+    ],
+    [
+      'nothing is required, one waits, and a review is missing',
+      {
+        ci: ci('waiting'),
+        checks: optional('passed', 'waiting'),
+        facts: { ...refused, review: 'without-count' },
+      },
+      blocked({ kind: 'review' }),
+      'review',
     ],
     [
       'nothing is required, and all passed',

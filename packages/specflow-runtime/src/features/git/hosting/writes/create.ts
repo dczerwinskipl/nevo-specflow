@@ -1,0 +1,162 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
+import type {
+  ChangeRequestReference,
+  CreateChangeRequestRequest,
+  CreateChangeRequestResult,
+  HostingFailure,
+  HostingUnavailableReason,
+} from '@nevo/specflow-contracts/specs';
+
+import { mergedOf } from '../merged-changes';
+import type { HostedChangeRequest } from '../port';
+import type { HostedBranch } from '../reads';
+import type { ChangeRequestHost, ChangeRequestSource } from '../source';
+
+/** GitHub can need a moment until a new one is in its lists. */
+const LOOK_AGAIN_MS = 2_000;
+
+const referenceOf = ({
+  number,
+  reference,
+  title,
+  url,
+}: HostedChangeRequest): ChangeRequestReference => ({ number, reference, title, url });
+
+/** The branches this process is creating a change request of. */
+const creating = new Set<string>();
+
+/** Refused before anything was sent. */
+export class CreationRefusedError extends Error {
+  readonly code: 'CHANGE_REQUEST_BUSY' | 'CHANGE_REQUEST_UNAVAILABLE';
+  readonly reason: 'fork' | HostingUnavailableReason | undefined;
+
+  /** `CHANGE_REQUEST_BUSY`: another request creates one of the branch already. `reason` is for the other. */
+  constructor(
+    code: CreationRefusedError['code'],
+    reason?: NonNullable<CreationRefusedError['reason']>,
+  ) {
+    super(code);
+    this.code = code;
+    this.reason = reason;
+  }
+}
+
+/**
+ * Pushes the branch when it is needed and creates the change request. No step is repeated: whatever
+ * failed, the user can send the request again, and an open one is found before anything is sent. The
+ * host refuses a second open one of a branch as well. Rejects with the refusal of the push.
+ */
+export async function createChangeRequest(
+  source: ChangeRequestSource,
+  host: ChangeRequestHost,
+  specId: string,
+  input: CreateChangeRequestRequest,
+  lookAgainMs = LOOK_AGAIN_MS,
+): Promise<CreateChangeRequestResult> {
+  if (creating.has(input.branch)) {
+    throw new CreationRefusedError('CHANGE_REQUEST_BUSY');
+  }
+
+  creating.add(input.branch);
+  try {
+    return await create(source, host, specId, input, lookAgainMs);
+  } finally {
+    creating.delete(input.branch);
+  }
+}
+
+async function create(
+  source: ChangeRequestSource,
+  host: ChangeRequestHost,
+  specId: string,
+  { push, head, ...input }: CreateChangeRequestRequest,
+  lookAgainMs: number,
+): Promise<CreateChangeRequestResult> {
+  const { branch, base } = input;
+  const look = async (): Promise<HostedBranch | HostingFailure> => {
+    const { value, failure } = await host.ofBranch(branch, { fresh: true });
+
+    return failure ?? value ?? { kind: 'other' };
+  };
+
+  const failed = (failure: HostingFailure, pushed: boolean) =>
+    ({ result: 'not-created', pushed, reason: 'host-failure', failure }) as const;
+
+  const before = await look();
+  if (!('changes' in before)) {
+    return failed(before, false);
+  }
+
+  const open = openOf(before);
+  if (open) {
+    return { result: 'exists', pushed: false, changeRequest: referenceOf(open) };
+  }
+
+  if (before.fork) {
+    // A change request from it would go to the original repository.
+    throw new CreationRefusedError('CHANGE_REQUEST_UNAVAILABLE', 'fork');
+  }
+
+  const { pushed } = await source.publish({
+    specId,
+    branch,
+    head,
+    base,
+    ...(push !== undefined ? { push } : {}),
+    merged: mergedOf(before),
+  });
+  if (pushed) {
+    // A push can take minutes, and it can start something that opens one.
+    const after = await look();
+    if (!('changes' in after)) {
+      return failed(after, pushed);
+    }
+
+    const opened = openOf(after);
+    if (opened) {
+      return { result: 'exists', pushed, changeRequest: referenceOf(opened) };
+    }
+  }
+
+  const sent = await host.create(input);
+  if (!sent.ok) {
+    return failed(sent.failure, pushed);
+  }
+
+  const write = sent.value;
+  if (write.outcome === 'refused') {
+    return { result: 'not-created', pushed, reason: write.reason };
+  }
+
+  if (write.outcome === 'done') {
+    if (write.value !== 'exists') {
+      return { result: 'created', pushed, changeRequest: write.value };
+    }
+
+    const now = await look();
+    const existing = 'changes' in now ? openOf(now) : undefined;
+
+    return {
+      result: 'exists',
+      pushed,
+      ...(existing ? { changeRequest: referenceOf(existing) } : {}),
+    };
+  }
+
+  // It may exist: only one that was not there before is it.
+  const known = new Set(before.changes.map(({ number }) => number));
+  for (const wait of [0, lookAgainMs]) {
+    await delay(wait);
+    const now = await look();
+    const created = 'changes' in now && now.changes.find(({ number }) => !known.has(number));
+    if (created) {
+      return { result: 'created', pushed, changeRequest: referenceOf(created) };
+    }
+  }
+
+  return { result: 'unknown', pushed };
+}
+
+const openOf = ({ changes }: HostedBranch): HostedChangeRequest | undefined =>
+  changes.find(({ state }) => state === 'open');

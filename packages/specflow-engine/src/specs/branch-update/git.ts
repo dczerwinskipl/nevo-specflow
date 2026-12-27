@@ -108,17 +108,26 @@ export async function mergeBase(
   left: string,
   right: string,
 ): Promise<string | undefined> {
-  const result = await executeGit(root, ['merge-base', left, right]);
-  const sha = result.stdout.trim();
-  if (result.exitCode === 1 && sha === '') {
-    return undefined;
+  return (await mergeBases(root, left, right))[0];
+}
+
+/** All the best ones: there are several when both sides merged the same third branch. */
+export async function mergeBases(
+  root: string,
+  left: string,
+  right: string,
+): Promise<readonly string[]> {
+  const result = await executeGit(root, ['merge-base', '--all', left, right]);
+  const commits = result.stdout.split('\n').filter(Boolean);
+  if (result.exitCode === 1 && commits.length === 0) {
+    return [];
   }
 
-  if (result.exitCode !== 0 || !isObjectId(sha)) {
+  if (result.exitCode !== 0 || commits.length === 0 || !commits.every(isObjectId)) {
     throw failed(['merge-base'], result);
   }
 
-  return sha;
+  return commits;
 }
 
 /** Commits only on HEAD's side and only on `other`'s side. */

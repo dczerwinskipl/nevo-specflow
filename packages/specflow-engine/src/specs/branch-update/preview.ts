@@ -30,7 +30,7 @@ import {
   type WaitingAttemptCommit,
 } from '../uncommitted/attempts';
 import { sha256Hex } from '../../hash';
-import { readMergedChanges, type MergedChange, type MergedChanges } from './merged-changes';
+import { readMergedChanges, type MergedChanges, type MergedFacts } from './merged-changes';
 import {
   aheadBehind,
   attachedBranch,
@@ -256,6 +256,11 @@ export interface BranchUpdatePreview {
   /** Absent with `merged`. */
   readonly startPoint?: BranchUpdateStartPoint;
   readonly merged?: MergedPreview;
+  /**
+   * The host never said whether the branch was merged: the update works from Git alone, so it can lose
+   * work that was reverted after a merge, or merge squashed work again.
+   */
+  readonly mergedUnknown?: true;
   readonly blockers: readonly BranchUpdateBlocker[];
   /** Of the standard update. */
   readonly consequences: readonly BranchUpdateConsequence[];
@@ -434,12 +439,12 @@ export const mergedOf = (
   target: BranchUpdateTarget,
   head: string,
   { branch, commit }: { readonly branch: string; readonly commit: string },
-  merged: readonly MergedChange[],
+  merged: MergedFacts,
 ): Promise<MergedChanges | undefined> =>
   readMergedChanges(target.root, {
     head,
     integration: { branch, commit },
-    merged,
+    merged: merged === 'unknown' ? [] : merged,
     isRecord: isRecordOf(target),
   });
 
@@ -786,7 +791,7 @@ export async function previewForTarget(
   engine: SpecFlowEngine,
   target: BranchUpdateTarget,
   from: BranchUpdateFrom,
-  mergedChanges: readonly MergedChange[],
+  mergedChanges: MergedFacts,
 ): Promise<BranchUpdatePreview> {
   const { root } = target;
   const blockers: BranchUpdateBlocker[] = [];
@@ -866,6 +871,7 @@ export async function previewForTarget(
   let relation: BranchUpdatePreview['relation'];
   let startPoint: BranchUpdateStartPoint | undefined;
   let mergedPreview: MergedPreview | undefined;
+  let mergedUnknown = false;
   let consequences: BranchUpdateConsequence[] = [];
   if (head !== undefined && integration?.commit !== undefined) {
     const commit = integration.commit;
@@ -875,6 +881,7 @@ export async function previewForTarget(
       from === 'integration' && counts.behind > 0
         ? await mergedOf(target, head, { ...integration, commit }, mergedChanges)
         : undefined;
+    mergedUnknown = from === 'integration' && counts.behind > 0 && mergedChanges === 'unknown';
     const mode = merged?.takenBack?.keep ?? merged?.update;
     const base = mode?.base ?? mergeBaseOfHead;
     const incoming =
@@ -942,6 +949,7 @@ export async function previewForTarget(
     ...(relation !== undefined ? { relation } : {}),
     ...(startPoint !== undefined ? { startPoint } : {}),
     ...(mergedPreview !== undefined ? { merged: mergedPreview } : {}),
+    ...(mergedUnknown ? { mergedUnknown } : {}),
     blockers,
     consequences,
   };
@@ -1039,7 +1047,7 @@ export async function previewBranchUpdate(
   engine: SpecFlowEngine,
   specId: string,
   from: BranchUpdateFrom = 'integration',
-  merged: readonly MergedChange[] = [],
+  merged: MergedFacts = [],
 ): Promise<BranchUpdatePreview> {
   return previewForTarget(engine, await resolveBranchUpdateTarget(engine, specId), from, merged);
 }

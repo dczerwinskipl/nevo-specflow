@@ -772,7 +772,10 @@ other error it is Check outcome or the next startup.
 **Attempt commit** (`finalize/attempt-commit/`): see
 [ADR 0026, D15](../decisions/0026-agent-step-execution.md#d15--one-attempt-commit-at-finish). Its post
 action id is derived from `(attemptId, attempt-commit)`; a run repeated after a crash resumes the
-same manual commit from its journal; an owner's retry is a new run id. With Git off it is
+same manual commit from its journal; an owner's retry is a new run id. During an unfinished Git operation it is not
+run (`waits` of the runner, `finalize/attempt-commit/waiting.ts`): the Runtime runs it again every minute while one waits
+(`agent-execution/waiting-commits.ts`) and at startup
+([ADR 0047](../decisions/0047-one-rule-for-an-unfinished-git-operation.md), point 9). With Git off it is
 `skipped: git-disabled`; with nothing to commit `skipped: nothing-to-commit`.
 
 **Commit of a Turn that carried out a decision** (`commitDecisionTurn`, the same `commitTurnsWork` as the
@@ -853,7 +856,7 @@ the owner's message to the attempt and Hand to agent give the reason `git-operat
 and the confirmation of a held suspension are refused with `WORKFLOW_GIT_OPERATION_IN_PROGRESS` whatever is
 to happen to the work, because they commit SpecFlow's records. With automatic commits Confirm, Reject and
 Take over are refused too ([ADR 0047](../decisions/0047-one-rule-for-an-unfinished-git-operation.md)).
-A Turn that already runs may finish; its attempt commit then waits for Retry commit.
+A Turn that already runs may finish; its attempt commit then waits for the end of the operation.
 
 ### A change of its own Task
 

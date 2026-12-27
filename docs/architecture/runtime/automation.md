@@ -128,6 +128,10 @@ it is not listed in `needsYou` and it sends no notification. Every look asks for
 ([above](#a-look)), and the look after it ended makes the start. An operation that starts
 between the check and the admission of a start ends that start with `start-refused`.
 
+The commit of a finished step also waits for the operation, and automation waits for that commit: the standing
+is `attempt-commit-pending` until it is made. A commit that is no longer safe to make becomes `stopped` with
+`attempt-commit-failed`, like any failed one.
+
 A sign-in or a repaired provider announces nothing, and nobody may have a page open. A look that meets a Task
 waiting for a provider (`provider-limit`, `agent-unavailable`, `provider-checking`, or no agent to choose)
 therefore has the providers read again in the background, also while another Task goes on. That happens at

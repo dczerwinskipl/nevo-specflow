@@ -18,6 +18,7 @@ import {
   DocumentError,
   recoverAgentAttempts,
   recoverOwnerCommits,
+  runAgentPostActions,
   specificationGitOperationOf,
   type AgentWriteActor,
   type AgentWriteScope,
@@ -58,6 +59,7 @@ import type { HandedOverArtifacts } from './broker/handed-over';
 import { createEngineBrokerWorkflow } from './broker/workflow';
 import { createBrokerPrevious } from './broker/previous';
 import { createCapabilityRegistry } from './capability/registry';
+import { createWaitingCommits } from './waiting-commits';
 import { redactCapabilities } from './capability/redaction';
 
 /** The agent step execution routes of a Runtime without agent execution (no Engine, the demo): 503. */
@@ -140,7 +142,11 @@ export function createAgentExecutionFeature(
     };
   };
 
-  const openAttempts = () => openAgentAttempts(engine, workflowOptions());
+  const waitingCommits = createWaitingCommits(async (attemptId) =>
+    runAgentPostActions(await openAttempts(), attemptId),
+  );
+  const openAttempts = () =>
+    openAgentAttempts(engine, { ...workflowOptions(), commitWaits: waitingCommits.wait });
   /** Reads whether the agent of the attempt waits for the answer to a change of its Task. */
   const waitsForAnswer = (attemptId: string | undefined) => async () => {
     const journal =
@@ -453,7 +459,11 @@ export function createAgentExecutionFeature(
     firstStepStarter,
     close: () => server.close(),
     async register(app) {
-      app.addHook('onClose', () => server.close());
+      app.addHook('onClose', () => {
+        waitingCommits.stop();
+
+        return server.close();
+      });
       app.register(agentStepExecutionEndpoint, {
         agentStepExecution,
         ...(options.projectId ? { projectId: options.projectId } : {}),

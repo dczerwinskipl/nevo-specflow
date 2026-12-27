@@ -39,6 +39,7 @@ function statusIcons(preview: Partial<BranchUpdatePreview>, stale = false) {
       <BranchUpdatePreviewDialog
         open
         preview={value}
+        readAt={1}
         pending={false}
         stale={stale}
         blockers={<BlockerLines blockers={value.blockers} actions={actions} />}
@@ -186,6 +187,7 @@ describe('the choice for work main took back', () => {
         <BranchUpdatePreviewDialog
           open
           preview={previewOf(preview)}
+          readAt={1}
           pending={false}
           stale={false}
           blockers={null}
@@ -251,13 +253,33 @@ describe('the choice for work main took back', () => {
     fireEvent.click(confirm('Refresh'));
 
     // Read again: the same question keeps its answer, another one starts from "keep".
-    show({ merged, fingerprint: NEXT });
+    show({ merged, fingerprint: NEXT }, { readAt: 2 });
     expect(removes()).toBe(true);
-    show({ merged, fingerprint: NEXT }, { stale: true });
+    show({ merged, fingerprint: NEXT }, { readAt: 2, stale: true });
     fireEvent.click(confirm('Refresh'));
-    show({ merged: other, fingerprint: LAST });
+    show({ merged: other, fingerprint: LAST }, { readAt: 3 });
     expect(screen.queryByText(STALE)).toBeNull();
     expect(removes()).toBe(false);
+  });
+
+  it('ends the reading that was asked for when it brings the same preview', () => {
+    const { show } = openDialog();
+    fireEvent.click(radio('Remove them from the branch too'));
+    show({ merged }, { stale: true });
+    fireEvent.click(confirm('Refresh'));
+    show({ merged }, { readAt: 2 });
+    expect(removes()).toBe(true);
+
+    // Nobody asked for this one, so its other question is not answered silently.
+    show({ merged: other, fingerprint: NEXT }, { readAt: 3 });
+    expect(screen.getByText(STALE)).toBeTruthy();
+    expect(screen.queryByRole('radio')).toBeNull();
+  });
+
+  it('says of merged work that nobody could check, without an icon', () => {
+    expect(statusIcons({ consequences: [], mergedUnknown: true })).toHaveLength(1);
+    expect(screen.getByText(/could not be checked|not known/i)).toBeTruthy();
+    expect(confirm('Update branch').disabled).toBe(false);
   });
 
   it('starts from "keep" each time the dialog opens', () => {

@@ -181,6 +181,7 @@ export function DivergedPanel({
           title={t('git.remote.pullAndMergeTitle')}
           confirm={t('git.remote.pullAndMerge')}
           preview={preview}
+          readAt={Math.max(upstream.dataUpdatedAt, upstream.errorUpdatedAt)}
           pending={update.isPending}
           progress={<UpdateProgress stage={stage} integration={source} />}
           stale={stale}

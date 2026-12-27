@@ -397,6 +397,8 @@ export const branchUpdateScenarios = {
   behind: () => statusOf(previewOf()),
   /** After the branch's pull request was merged on the host. */
   'behind-merged': () => statusOf(afterMerge()),
+  /** Whether it was merged before could not be checked. */
+  'merged-unknown': () => statusOf(previewOf({ mergedUnknown: true })),
   /** `main` has other text by now where the merged work was. */
   rewritten: () => statusOf(afterMerge(undefined, REWRITTEN)),
   /** Both: some of it is gone, some was changed. */

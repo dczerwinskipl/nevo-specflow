@@ -5736,7 +5736,8 @@
         "keep": "Zostaw je na gałęzi",
         "remove": "Usuń je też z gałęzi",
         "confirmRemove": "Aktualizuj i usuń"
-      }
+      },
+      "mergedUnknown": "Nie udało się sprawdzić, czy ta gałąź była już mergowana."
     },
     "panel": {
       "dedicatedWorktree": "Dedykowane worktree",

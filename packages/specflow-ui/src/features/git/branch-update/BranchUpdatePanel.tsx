@@ -766,6 +766,7 @@ export function BranchUpdatePanel({
         <BranchUpdatePreviewDialog
           open={dialog === 'preview'}
           preview={preview}
+          readAt={Math.max(status.dataUpdatedAt, status.errorUpdatedAt)}
           pending={commands.update.isPending}
           progress={progress}
           stale={stale}

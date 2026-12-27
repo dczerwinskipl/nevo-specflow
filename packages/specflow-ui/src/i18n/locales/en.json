@@ -5736,7 +5736,8 @@
         "keep": "Keep them on the branch",
         "remove": "Remove them from the branch too",
         "confirmRemove": "Update and remove"
-      }
+      },
+      "mergedUnknown": "It could not be checked whether this branch was merged before."
     },
     "panel": {
       "dedicatedWorktree": "Dedicated worktree",

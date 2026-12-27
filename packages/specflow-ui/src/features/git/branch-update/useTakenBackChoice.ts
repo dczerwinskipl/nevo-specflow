@@ -5,8 +5,8 @@ interface Answer {
   readonly choice: TakenBackChoice;
   /** What was asked. */
   readonly about: string;
-  /** The preview that was read again on request; the next one is what the person asked for. */
-  readonly readAgain?: string;
+  /** When the preview the person asked to read again was read; the next read is the one asked for. */
+  readonly readAgain?: number;
 }
 
 /** What the person decides about; not the fingerprint, which any commit changes. */
@@ -28,14 +28,15 @@ function questionOf(preview: BranchUpdatePreview): string | undefined {
 /**
  * What an open dialog was told to do with work the integration branch took back. The preview can be
  * read again under it: the same question keeps its answer, and an answer to another one makes the
- * dialog `outdated`, never a choice nobody made.
+ * dialog `outdated`, never a choice nobody made. `readAt`: when the last read of the preview ended,
+ * also one that failed or brought the same.
  */
-export function useTakenBackChoice(preview: BranchUpdatePreview, open: boolean) {
+export function useTakenBackChoice(preview: BranchUpdatePreview, open: boolean, readAt: number) {
   const [answer, setAnswer] = useState<Answer>();
   const about = questionOf(preview);
   if (answer && !open) {
     setAnswer(undefined);
-  } else if (answer?.readAgain !== undefined && answer.readAgain !== preview.fingerprint) {
+  } else if (answer?.readAgain !== undefined && answer.readAgain !== readAt) {
     setAnswer(answer.about === about ? { choice: answer.choice, about } : undefined);
   }
 
@@ -48,6 +49,6 @@ export function useTakenBackChoice(preview: BranchUpdatePreview, open: boolean) 
       setAnswer(about === undefined ? undefined : { choice, about }),
     /** The person asks for a new preview. */
     onReadAgain: () =>
-      setAnswer(answer && !outdated ? { ...answer, readAgain: preview.fingerprint } : undefined),
+      setAnswer(answer && !outdated ? { ...answer, readAgain: readAt } : undefined),
   };
 }

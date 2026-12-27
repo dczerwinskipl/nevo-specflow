@@ -119,6 +119,20 @@ export const PreviewPhone: Story = {
   globals: phone,
 };
 
+/** A calm line: nothing is blocked because of it. */
+export const MergedUnknown: Story = {
+  tags: ['contract'],
+  args: { scenario: 'merged-unknown', locale: 'pl' },
+  globals: phone,
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await userEvent.click(block.getByRole('button', { name: 'Aktualizuj gałąź' }));
+    const confirm = within(await dialog());
+    await waitFor(() => expect(confirm.getByText(/^Nie udało się sprawdzić/)).toBeVisible());
+    await expect(confirm.getByRole('button', { name: 'Aktualizuj gałąź' })).toBeEnabled();
+  },
+};
+
 /** `main` no longer has a part of the merged pull request: what the update does with it here. */
 export const TakenBack: Story = {
   tags: ['contract', 'visual'],

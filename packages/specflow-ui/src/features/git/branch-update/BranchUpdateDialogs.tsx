@@ -270,6 +270,7 @@ export function BranchUpdatePreviewDialog({
   title,
   confirm,
   preview,
+  readAt,
   pending,
   progress,
   stale,
@@ -284,6 +285,8 @@ export function BranchUpdatePreviewDialog({
   readonly title?: string;
   readonly confirm?: string;
   readonly preview: BranchUpdatePreview;
+  /** When the last read of the preview ended, also one that failed. */
+  readonly readAt: number;
   readonly pending: boolean;
   /** What the update request does now, shown at the top while it is pending. */
   readonly progress?: ReactNode;
@@ -301,7 +304,7 @@ export function BranchUpdatePreviewDialog({
   readonly onRefresh: () => void;
 }) {
   const { t } = useTranslation();
-  const answer = useTakenBackChoice(preview, open);
+  const answer = useTakenBackChoice(preview, open, readAt);
   // Under the update itself nothing is asked any more: the Engine refuses an old preview.
   const old = stale || (answer.outdated && !pending);
   // Asked only about an update that can run: what holds it, or a newer preview, comes first.
@@ -442,6 +445,11 @@ export function BranchUpdatePreviewDialog({
               <p className="text-content-secondary">{t('git.remote.mergeConflicts')}</p>
             ) : null}
             <ConsequenceNotes consequences={shared} integration={integration} plain />
+            {preview.mergedUnknown ? (
+              <p className="text-content-secondary" data-branch-update-merged-unknown="">
+                {t('git.branchUpdate.mergedUnknown')}
+              </p>
+            ) : null}
             {rewritten}
           </div>
         </>

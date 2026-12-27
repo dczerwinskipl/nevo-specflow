@@ -267,6 +267,119 @@ describe('BranchUpdatePanel', () => {
     });
   });
 
+  describe('its open dialog, when the status shows an update', () => {
+    const during = (operationId: string, stage: BranchUpdateOperation['stage']) =>
+      ({
+        kind: 'operation',
+        operation: operationOf({ operationId, stage }),
+        canUpdate: true,
+        canCompare: true,
+      }) as const;
+
+    /** The dialog is open; `reads`: what the page finds when it reads the branch again. */
+    async function openOver(scenario: 'behind' | 'taken-back') {
+      stubLayoutApis();
+      const queryClient = createSpecFlowQueryClient();
+      const onDialogChange = vi.fn();
+      let status: BranchUpdateStatusView = branchUpdateScenarios[scenario]();
+      let answer: ((stage: 'completed' | 'conflicts') => void) | undefined;
+      let sentId = '';
+      const services = branchUpdateServices({
+        ...fakeBranchUpdateApi(status),
+        status: () => Promise.resolve(status),
+        update: (_specId, { operationId }) => {
+          sentId = operationId;
+
+          return new Promise((resolve) => {
+            answer = (stage) => resolve(during(operationId, stage));
+          });
+        },
+      });
+      render(
+        <QueryClientProvider client={queryClient}>
+          <TestServicesRouterContext services={services}>
+            <LocalizationProvider instance={createSpecFlowI18n('en')}>
+              <BranchUpdatePanel
+                specId={SPEC_ID}
+                sessions={[]}
+                onOpenSession={() => undefined}
+                onOpenDocuments={() => undefined}
+                remote={{
+                  fetchingOnOpen: false,
+                  diverged: false,
+                  comparison: () => null,
+                  onReview: () => undefined,
+                  onDialogChange,
+                }}
+              />
+            </LocalizationProvider>
+          </TestServicesRouterContext>
+        </QueryClientProvider>,
+      );
+      fireEvent.click(await button('Update branch'));
+      const dialog = within(await screen.findByRole('dialog'));
+
+      return {
+        dialog,
+        onDialogChange,
+        sent: () => sentId,
+        answer: (stage: 'completed' | 'conflicts') => answer?.(stage),
+        reads: async (next: BranchUpdateStatusView) => {
+          status = next;
+          await act(() => queryClient.invalidateQueries());
+          await waitFor(() =>
+            expect(document.querySelector('[data-branch-status]')?.textContent).toBeTruthy(),
+          );
+        },
+      };
+    }
+
+    it('stays closed after an update of another window stopped and finished', async () => {
+      const { reads, onDialogChange } = await openOver('behind');
+      await reads(during('of-another-window', 'conflicts'));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(onDialogChange).toHaveBeenLastCalledWith(false);
+
+      await reads(branchUpdateScenarios['up-to-date']());
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('asks again when opened after such an update was aborted', async () => {
+      const { dialog, reads } = await openOver('taken-back');
+      fireEvent.click(dialog.getByRole('radio', { name: 'Remove them from the branch too' }));
+      await reads(during('of-another-window', 'conflicts'));
+      await reads(branchUpdateScenarios['taken-back']());
+      expect(screen.queryByRole('dialog')).toBeNull();
+
+      fireEvent.click(await button('Update branch'));
+      const keep = await screen.findByRole('radio', { name: 'Keep them on the branch' });
+      expect(keep.getAttribute('aria-checked')).toBe('true');
+    });
+
+    it('is still there when the page reads its own update before that answers', async () => {
+      const page = await openOver('behind');
+      fireEvent.click(page.dialog.getByRole('button', { name: 'Update branch' }));
+      await waitFor(() => expect(page.sent()).not.toBe(''));
+      await page.reads(during(page.sent(), 'commit-initiated'));
+      await page.reads(branchUpdateScenarios['up-to-date']());
+      expect(screen.getByRole('dialog')).toBeTruthy();
+
+      page.answer('completed');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('closes with the conflict its own update stopped on', async () => {
+      const page = await openOver('behind');
+      fireEvent.click(page.dialog.getByRole('button', { name: 'Update branch' }));
+      await waitFor(() => expect(page.sent()).not.toBe(''));
+      await page.reads(during(page.sent(), 'conflicts'));
+      page.answer('conflicts');
+      expect(await screen.findByText('6 merge conflicts')).toBeTruthy();
+      await waitFor(() => expect(page.onDialogChange).toHaveBeenLastCalledWith(false));
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+  });
+
   it('shows the stage of the update while its request is in flight', async () => {
     stubLayoutApis();
     const preview = branchUpdateScenarios.behind();

@@ -200,9 +200,10 @@ sign in, and that the host has never answered ("Cannot reach GitHub." with Refre
 pull requests then.
 The page reads them again as the CI/CD page does. It also does so after Update branch, its Continue and
 Abort, Pull, Push, a fetch, a commit, a workflow or Task command and Close, whatever the answer. Saving
-a document or a change in the document tree does not: it commits only SpecFlow's records. The action
-does not wait for that read. The Runtime repeats the host's answer for 15 seconds, so an action by
-itself sends no request to the host in that time.
+a document or a change in the document tree does not by itself, but when SpecFlow commits it, the next
+read of the checkout finds the new commit (below). The action does not wait for that read. The Runtime
+repeats the host's answer for 15 seconds, so an action by itself sends no request to the host in that
+time.
 
 What another window, an agent or a terminal does has no event. The page reads the checkout every 20
 seconds and on focus. When the commit of `HEAD`, the unfinished Git operation or what holds the checkout

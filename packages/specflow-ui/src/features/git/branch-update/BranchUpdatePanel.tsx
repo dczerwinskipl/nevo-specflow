@@ -484,6 +484,18 @@ export function BranchUpdatePanel({
     setDialog(next);
   };
 
+  // What an open dialog asked about is gone with an update that another window started.
+  const closeForOther = useEffectEvent((found: string) => {
+    if (found !== updateId.current) {
+      setDialog(undefined);
+    }
+  });
+  useEffect(() => {
+    if (operationId !== undefined) {
+      closeForOther(operationId);
+    }
+  }, [operationId]);
+
   // What else stands in the way (a blocker, no permission, an open update) the section says itself.
   const answer =
     !updateRequested || view.kind === 'loading'

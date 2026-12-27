@@ -1342,7 +1342,7 @@ describe('the commit of a finished attempt', () => {
       'The commit of Implementation waits for the Git operation to end.',
     );
     expect(within(text.closest('[role=status]')!).getByText(/Merge in progress/)).toBeTruthy();
-    expect(screen.queryByText(/SpecFlow is committing its work/)).toBeNull();
+    expect(screen.queryByText(/SpecFlow is committing the work of Implementation/)).toBeNull();
   });
 
   it('says that the files changed when the commit no longer is the agent’s work', async () => {
@@ -1417,10 +1417,9 @@ describe('the commit of a finished attempt', () => {
         { projection: finishedAttemptProjection({ reason: 'attempt-commit-pending' }) },
       );
 
-      expect(await screen.findByText(/SpecFlow is committing its work/)).toBeTruthy();
-      expect(document.body.textContent).toContain(
-        'nothing in this specification’s workflow can change',
-      );
+      expect(
+        await screen.findByText(/SpecFlow is committing the work of Implementation/),
+      ).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Retry commit' })).toBeNull();
       // The Runtime may make it a minute after a Git operation that ended before the page was opened.
       await vi.advanceTimersByTimeAsync(70_000);
@@ -1457,7 +1456,9 @@ describe('the commit of a finished attempt', () => {
 
       git = gitState([]);
       await vi.advanceTimersByTimeAsync(20_000);
-      expect(await screen.findByText(/SpecFlow is committing its work/)).toBeTruthy();
+      expect(
+        await screen.findByText(/SpecFlow is committing the work of Implementation/),
+      ).toBeTruthy();
       await vi.advanceTimersByTimeAsync(54_000);
       expect(screen.queryByText(/The commit has not finished/)).toBeNull();
       expect(screen.queryByRole('button', { name: 'Retry commit' })).toBeNull();

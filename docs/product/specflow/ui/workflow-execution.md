@@ -1620,8 +1620,8 @@ id>` on `<branch>`: N documents and N files." Without an id (every path already 
   ("Commit pracy z kroku <step> czeka na koniec operacji Git.") with
   [the line of the operation](#while-a-git-operation-is-unfinished) under it. SpecFlow makes the commit by itself
   within about a minute after it.
-- **Commit still being made**: an info note "The agent finished <step>. SpecFlow is committing its
-  work…" with the same sentence on what waits for it; when it stays pending for 75 seconds it adds
+- **Commit still being made**: an info note "SpecFlow is committing the work of <step>…"
+  ("SpecFlow robi commit pracy z kroku <step>…"); when it stays pending for 75 seconds it adds
   "The commit has not finished. If it does not finish by itself, Retry commit makes it now." and
   **Retry commit**. The time counts from the end of a Git operation, after which SpecFlow needs up to a minute.
 - This is **one notice for the whole workflow block** of every subject of the specification while

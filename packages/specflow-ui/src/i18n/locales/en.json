@@ -1545,9 +1545,6 @@
       "actualSize": "Actual size"
     },
     "attemptCommit": {
-      "held": "The agent's work on this document in {{step}} is not committed yet, so it cannot be edited until it is: the agent and you never share an uncommitted file.",
-      "pending": "SpecFlow is committing it; if that does not finish, Retry commit makes it now.",
-      "failed": "Its commit failed (<code>{{code}}</code>): fix the cause, then Retry commit.",
       "retryFailed": "The commit did not run; see why in the workflow of the specification.",
       "heldSuspension": "The agent proposes to suspend {{step}}, and this document is part of its unfinished work: it cannot be edited until you confirm or reject the suspension in that step.",
       "heldDiscard": "The agent's work on this document in {{step}} is not discarded yet, so it cannot be edited until it is: the agent and you never share an uncommitted file.",
@@ -4139,7 +4136,7 @@
       "countFiles_many": "{{count}} files",
       "countFiles_other": "{{count}} files",
       "and": " and ",
-      "pending": "The agent finished {{step}}. SpecFlow is committing its work…",
+      "pending": "SpecFlow is committing the work of {{step}}…",
       "waits": "The commit of {{step}} waits for the Git operation to end.",
       "cause": "Cause: {{reason}}",
       "causeGit": "Git said: <code>{{message}}</code>",
@@ -4168,8 +4165,8 @@
       "blocksAgent": "Until then Run with agent cannot start the next step: an agent starts only from a committed checkout.",
       "blocksConfirm": "Confirm and Reject wait for this commit. Fix the cause, then Retry commit.",
       "stalled": "The commit has not finished. If it does not finish by itself, Retry commit makes it now; Confirm and Reject wait for it.",
-      "blocksWorkflow": "Until it is committed, nothing in this specification’s workflow can change: Start, Finish step, Return and Run with agent wait for it.",
       "commitYourself": "Review and commit the files",
+      "fixCause": "Fix the cause, then Retry commit.",
       "blocksWorkflowFailed": "The workflow waits for this commit. Fix the cause, then Retry commit.",
       "stalledWorkflow": "The commit has not finished. If it does not finish by itself, Retry commit makes it now.",
       "stepOfTask": "{{step}} of task {{task}}",

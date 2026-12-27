@@ -671,7 +671,7 @@ export const FinishedCommitPending: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(
-      await within(now).findByText(/SpecFlow is committing its work/, {}, wait),
+      await within(now).findByText(/SpecFlow is committing the work of Implementation/, {}, wait),
     ).toBeVisible();
     await expect(within(now).getByRole('button', { name: 'Run with agent…' })).toBeDisabled();
     // Also after a merge the commit waited for: Retry commit is offered once it stays pending longer.
@@ -687,7 +687,9 @@ export const FinishedCommitWaits: Story = {
     await expect(
       await within(now).findByText(/waits for the Git operation to end/, {}, wait),
     ).toBeVisible();
-    await expect(within(now).queryByText(/SpecFlow is committing its work/)).toBeNull();
+    await expect(
+      within(now).queryByText(/SpecFlow is committing the work of Implementation/),
+    ).toBeNull();
   },
 };
 
@@ -712,7 +714,7 @@ export const ConfirmationCommitPending: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(
-      await within(now).findByText(/SpecFlow is committing its work/, {}, wait),
+      await within(now).findByText(/SpecFlow is committing the work of/, {}, wait),
     ).toBeVisible();
     await expect(within(now).getByRole('button', { name: 'Confirm' })).toBeDisabled();
     await expect(within(now).getByRole('button', { name: 'Reject' })).toBeDisabled();

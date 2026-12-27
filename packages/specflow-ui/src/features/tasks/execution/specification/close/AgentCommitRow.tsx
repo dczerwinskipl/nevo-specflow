@@ -1,10 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import type { UncommittedAttempt } from '@nevo/specflow-contracts/documents';
 import { useAppServices } from '../../../../../app/useAppServices';
-import { GitOperationLine } from '../../../../git';
+import { GitOperationLine, commitReason } from '../../../../git';
 import { useGitOperationHolding } from '../../../../git/read-model';
 import { useSpecificationWorkspace } from '../../../../specs/read-model';
-import { commitReason } from '../../agent/AttemptCommitNote';
 import { useAgentAttemptCommands } from '../../agent/useAgentAttemptCommands';
 import { openTasksText } from '../../presentation';
 import { refusedTasks, workflowRefusalKey, workflowRefusalOf } from '../../refusal';

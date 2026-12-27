@@ -4,7 +4,15 @@ export { CommitPanel } from './commit/CommitPanel';
 export { CheckoutRepository } from './repository/CheckoutRepository';
 /** What stands in place of an action while a Git operation in the checkout holds it. */
 export { GitOperationLine, UnlessGitOperation } from './repository/UnlessGitOperation';
-export { GitOperationText, OpenRepository } from './read-model';
+export { GitOperationText } from './read-model';
+/** The commit of a finished agent attempt while it is not made: its texts, cause and retry. */
+export {
+  FailedAttemptCommit,
+  PendingAttemptCommit,
+  RetryAttemptCommit,
+  commitReason,
+  useStalled,
+} from './commit/AttemptCommit';
 /** The integration branch on the remote, fetched before a dialog reads it. */
 export { useFreshIntegration, type IntegrationPull } from './remote/useFreshIntegration';
 /** The pull request of a Specification in a list of Specifications. */

@@ -94,6 +94,10 @@ export const BranchChanged: Story = answered('create-stale');
 export const Unavailable: Story = answered('create-unavailable');
 /** Somebody pushed meanwhile: with the reason of the Runtime, and without one. */
 export const PullFirst: Story = { ...answered('create-pull-first'), globals: phone };
+/** The commits of both sides come together before a new one; the page says how. */
+export const PullFirstDiverged: Story = {
+  args: { scenario: 'first-after-pull', remote: 'diverged' },
+};
 export const BranchChangedWithoutForm: Story = answered('create-stale-without-form');
 export const PushNeeded: Story = answered('create-push-first');
 export const RemoteNotReached: Story = answered('create-push-failed');

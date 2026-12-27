@@ -186,7 +186,7 @@ In a narrow column the state is a line of its own under the title. The chevron f
 
 **Create pull request** stands beside the heading when the branch has something to propose
 ([below](#creating-a-pull-request)). When a new one has to wait, one line under the heading says what comes
-first: "Update the branch before a new pull request.", "Pull the branch before a new pull request."
+first: "Update the branch before a new pull request.", "Get this branch's new commits before a new pull request."
 or "New pull request after the agent finishes." The first does not say that there is new work: the
 Runtime also answers `update-first` when it cannot tell. While a rebase is unfinished the pull
 requests stay listed and none is created.
@@ -204,9 +204,10 @@ The page reads them again as the CI/CD page does.
 
 The Runtime decides when there is something to propose (`create` in
 [Change requests](../../../reference/api/change-requests.md#when-a-new-one-makes-sense)). A branch that
-has to be pulled first has no button: **To pull** on the same page has the action. When somebody pushed
+has to be pulled first has no button: The same page has the way on: **To pull**, **Pull and merge** on a
+branch that diverged, or a merge in Git when the remote changed the records. When somebody pushed
 after the dialog opened, there is no form any more: "Cannot create a pull request", "The branch on origin
-has new commits. Pull them on this page."
+has new commits. Check the branch status on this page."
 
 The dialog names the base branch and has the title and, closed at first, the description, both filled in
 by the Runtime for the user to change, and **Create as draft**. A line says what the push sends ("The

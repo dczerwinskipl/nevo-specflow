@@ -149,7 +149,8 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
   change on the integration branch, or to merge the integration branch with Git and choose the version.
 - When the branch does not know of the first of two merges, and the host brought the integration branch
   into the second pull request, changes others made there meanwhile count as work of the pull requests.
-  If the integration branch takes one of these back, the preview asks about it.
+  If the integration branch takes one of these back, the preview asks about it, and keeping the work
+  then also brings those changes of others back.
 - A file the pull request added and the integration branch renamed since counts as taken back. `keep`
   then leaves both files.
 - A line of the work that one commit replaced with another line looks the same whether it was edited or

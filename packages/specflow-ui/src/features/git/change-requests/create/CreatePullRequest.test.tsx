@@ -133,7 +133,10 @@ describe('what came of creating one', () => {
 
   it.each<[ChangeRequestAnswer, RegExp]>([
     ['create-stale-without-form', /^The branch cannot be pushed now\. Check its state/],
-    ['create-pull-first', /^The branch on origin has new commits\. Pull them on this page/],
+    [
+      'create-pull-first',
+      /^The branch on origin has new commits\. Check the branch status on this page/,
+    ],
   ])('%s does not name a form that is gone', async (answer, text) => {
     await submit(answer);
     expect(await inDialog().findByText('Cannot create a pull request')).toBeTruthy();
@@ -169,7 +172,9 @@ describe('what came of creating one', () => {
 describe('a branch that has to be pulled first', () => {
   it('is said by the state of the branch, which has the action', async () => {
     render(<ChangeRequestPage page="repository" scenario="first-after-pull" remote="to-pull" />);
-    expect(await screen.findByText('Pull the branch before a new pull request.')).toBeTruthy();
+    expect(
+      await screen.findByText("Get this branch's new commits before a new pull request."),
+    ).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'Pull' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Create pull request' })).toBeNull();
   });

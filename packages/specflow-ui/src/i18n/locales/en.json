@@ -5374,8 +5374,8 @@
           "merge-request": "Update the branch before a new merge request."
         },
         "pull-first": {
-          "pull-request": "Pull the branch before a new pull request.",
-          "merge-request": "Pull the branch before a new merge request."
+          "pull-request": "Get this branch's new commits before a new pull request.",
+          "merge-request": "Get this branch's new commits before a new merge request."
         },
         "agent-working": {
           "pull-request": "New pull request after the agent finishes.",
@@ -5455,7 +5455,7 @@
         "fork": "The {{remote}} repository is a fork.",
         "noHost": "The project is not connected to GitHub or GitLab.",
         "notSent": "SpecFlow did not send the request.",
-        "pullFirst": "The branch on {{remote}} has new commits. Pull them on this page.",
+        "pullFirst": "The branch on {{remote}} has new commits. Check the branch status on this page.",
         "cannotSend": "The branch cannot be pushed now. Check its state on this page.",
         "push": {
           "rejected": "The branch on {{remote}} has new commits.",
@@ -5727,13 +5727,13 @@
         "not-on-remote": "{{branch}} is not in the remote repository. Push it, or fetch.",
         "on-integration-branch": "The specification is on {{branch}} itself. Pull that branch.",
         "branch-detached": "The checkout is on no branch. Switch it to the specification's branch.",
-        "operation-in-progress": "Another SpecFlow operation runs in this checkout. Wait until it ends.",
+        "operation-in-progress": "Another SpecFlow operation holds this checkout. Wait for it, or finish it if it was interrupted.",
         "attempt-waiting": "Agent work waits for a commit or a decision: {{steps}}. Commit it, stash it or discard it.",
         "attempt-records-unreadable": "A record of agent work cannot be read. Repair it, or remove it from the project's local state.",
         "branch-protected": "SpecFlow does not commit on {{branch}}. Update the branch with Git, or change git.commits.",
         "push-target-differs": "A push would go to another repository. Check git remote -v.",
         "spec-records-changed": "The records of this specification changed on {{integration}}. Undo those changes there, or merge the branches with Git.",
-        "spec-records-unknown": "The records of this specification changed on {{integration}}, perhaps by its own merge. Fetch to check."
+        "spec-records-unknown": "The records of this specification changed on {{integration}}, perhaps by its own merge. Fetch to check, or merge the branches with Git."
       },
       "blockerUncommitted_one": "{{count}} uncommitted file. Commit or stash it first.",
       "blockerUncommitted_few": "{{count}} uncommitted files. Commit or stash them first.",

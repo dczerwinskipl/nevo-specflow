@@ -189,7 +189,7 @@ function unavailableText(
     case 'agent-working':
     case 'update-first':
       return message(`git.changeRequests.create.${reason}.${term}`);
-    // The dialog stands on the Repository page, which has Pull.
+    // Pull, a merge, or neither: the Repository page behind the dialog tells which.
     case 'pull-first':
       return message('git.changeRequests.create.pullFirst', { remote });
     case 'nothing-new':

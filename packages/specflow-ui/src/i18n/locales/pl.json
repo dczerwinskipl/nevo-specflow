@@ -5374,8 +5374,8 @@
           "merge-request": "Przed nowym merge requestem zaktualizuj gałąź."
         },
         "pull-first": {
-          "pull-request": "Przed nowym pull requestem zrób pull gałęzi.",
-          "merge-request": "Przed nowym merge requestem zrób pull gałęzi."
+          "pull-request": "Przed nowym pull requestem pobierz nowe commity tej gałęzi.",
+          "merge-request": "Przed nowym merge requestem pobierz nowe commity tej gałęzi."
         },
         "agent-working": {
           "pull-request": "Nowy pull request po zakończeniu pracy agenta.",
@@ -5455,7 +5455,7 @@
         "fork": "Repozytorium {{remote}} jest forkiem.",
         "noHost": "Projekt nie jest połączony z GitHubem ani GitLabem.",
         "notSent": "SpecFlow nie wysłał żądania.",
-        "pullFirst": "Gałąź na {{remote}} ma nowe commity. Zrób pull na tej stronie.",
+        "pullFirst": "Gałąź na {{remote}} ma nowe commity. Sprawdź stan gałęzi na tej stronie.",
         "cannotSend": "Nie można teraz wysłać gałęzi. Sprawdź jej stan na tej stronie.",
         "push": {
           "rejected": "Gałąź na {{remote}} ma nowe commity.",
@@ -5727,13 +5727,13 @@
         "not-on-remote": "Gałęzi {{branch}} nie ma w repozytorium zdalnym. Zrób push albo fetch.",
         "on-integration-branch": "Specyfikacja jest na samej gałęzi {{branch}}. Zrób pull tej gałęzi.",
         "branch-detached": "Checkout nie jest na żadnej gałęzi. Przełącz go na gałąź specyfikacji.",
-        "operation-in-progress": "Trwa inna operacja SpecFlow w tym checkoucie. Poczekaj, aż się skończy.",
+        "operation-in-progress": "Ten checkout zajmuje inna operacja SpecFlow. Poczekaj na nią albo ją dokończ, jeśli została przerwana.",
         "attempt-waiting": "Praca agenta czeka na commit albo decyzję: {{steps}}. Zrób commit, odłóż ją albo odrzuć.",
         "attempt-records-unreadable": "Nie można odczytać zapisu pracy agenta. Napraw go albo usuń z lokalnego stanu projektu.",
         "branch-protected": "SpecFlow nie robi commitów na {{branch}}. Zaktualizuj gałąź w Gicie albo zmień git.commits.",
         "push-target-differs": "Push trafiłby do innego repozytorium. Sprawdź git remote -v.",
         "spec-records-changed": "Na {{integration}} zmieniły się zapisy tej specyfikacji. Cofnij tam te zmiany albo połącz gałęzie w Gicie.",
-        "spec-records-unknown": "Na {{integration}} zmieniły się zapisy tej specyfikacji, być może przez jej merge. Zrób fetch, żeby to sprawdzić."
+        "spec-records-unknown": "Na {{integration}} zmieniły się zapisy tej specyfikacji, być może przez jej merge. Zrób fetch, żeby to sprawdzić, albo połącz gałęzie w Gicie."
       },
       "blockerUncommitted_one": "{{count}} niezacommitowany plik. Najpierw go zacommituj lub odłóż.",
       "blockerUncommitted_few": "{{count}} niezacommitowane pliki. Najpierw je zacommituj lub odłóż.",

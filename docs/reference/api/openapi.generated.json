@@ -72694,8 +72694,7 @@
           },
           {
             "schema": {
-              "type": "string",
-              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+              "$ref": "#/components/schemas/SpecId"
             },
             "in": "path",
             "name": "specId",
@@ -75203,8 +75202,7 @@
         "parameters": [
           {
             "schema": {
-              "type": "string",
-              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+              "$ref": "#/components/schemas/SpecId"
             },
             "in": "path",
             "name": "specId",
@@ -79034,8 +79032,7 @@
           },
           {
             "schema": {
-              "type": "string",
-              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+              "$ref": "#/components/schemas/SpecId"
             },
             "in": "path",
             "name": "specId",
@@ -79433,8 +79430,7 @@
         "parameters": [
           {
             "schema": {
-              "type": "string",
-              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+              "$ref": "#/components/schemas/SpecId"
             },
             "in": "path",
             "name": "specId",
@@ -81116,8 +81112,7 @@
         "parameters": [
           {
             "schema": {
-              "type": "string",
-              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+              "$ref": "#/components/schemas/SpecId"
             },
             "in": "path",
             "name": "specId",
@@ -82685,8 +82680,7 @@
         "parameters": [
           {
             "schema": {
-              "type": "string",
-              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+              "$ref": "#/components/schemas/SpecId"
             },
             "in": "path",
             "name": "specId",
@@ -84237,8 +84231,7 @@
         "parameters": [
           {
             "schema": {
-              "type": "string",
-              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+              "$ref": "#/components/schemas/SpecId"
             },
             "in": "path",
             "name": "specId",
@@ -84740,8 +84733,7 @@
         "parameters": [
           {
             "schema": {
-              "type": "string",
-              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+              "$ref": "#/components/schemas/SpecId"
             },
             "in": "path",
             "name": "specId",

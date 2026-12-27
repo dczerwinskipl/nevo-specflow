@@ -135,17 +135,14 @@ describe('RepositoryView without a source for a fact', () => {
     expect(screen.getByText('0 uncommitted files')).toBeTruthy();
     expect(screen.queryByText(/· Unknown/u)).toBeNull();
     expect(screen.queryByText('Pull requests')).toBeNull();
-    expect(screen.queryByText('No linked pull request')).toBeNull();
   });
 
-  it('keeps the pull requests and sync status a projection provides', () => {
+  it('keeps the sync status a projection provides', () => {
     renderView({
-      repoContext: { uncommittedCount: 0, syncStatus: 'In sync', otherPrs: [] },
+      repoContext: { uncommittedCount: 0, syncStatus: 'In sync' },
     });
 
     expect(screen.getByText('0 uncommitted files · In sync')).toBeTruthy();
-    expect(screen.getByText('Pull requests')).toBeTruthy();
-    expect(screen.getByText('No linked pull request')).toBeTruthy();
   });
 });
 
@@ -204,7 +201,7 @@ describe('RepositoryView columns (#428 B4)', () => {
   const props: RepositoryViewProps = {
     checkout: { kind: 'linked', createdBranch: 'spec/nevo-2' },
     workingTree: { state: 'clean', count: 0 },
-    repoContext: { uncommittedCount: 0, otherPrs: [] },
+    pullRequests: 'Pull requests',
   };
 
   it('splits Branch status and Secondary from 1040 px and keeps two columns down to 1024 px', () => {
@@ -225,7 +222,7 @@ describe('RepositoryView columns (#428 B4)', () => {
   });
 
   it('keeps one reading order in both arrangements, the checkout across both columns', () => {
-    const order = ['checkout', 'branch-status', 'working-tree', 'pull-requests'];
+    const order = ['checkout', 'branch-status', 'pull-requests', 'working-tree'];
     contentWidth = 1600;
     renderView(props);
     expect(sectionOrder()).toEqual(order);

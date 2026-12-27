@@ -5663,9 +5663,6 @@
       "uncommittedChanges": "Niezacommitowane zmiany",
       "mergeInProgress": "Trwa scalanie",
       "mergeStartedInGit": "Dokończ je lub przerwij w Gicie",
-      "pullRequests": "Pull requesty",
-      "prOpen": "Otwarty",
-      "prNone": "Brak powiązanego pull requesta",
       "localOnly": "Tylko lokalnie"
     },
     "history": {

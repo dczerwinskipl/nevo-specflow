@@ -75,7 +75,6 @@ const REPO: RepoContext = {
   baseBranch: INTEGRATION,
   uncommittedCount: 0,
   repositoryName: 'nevo-crm',
-  linkedPr: { number: 128, title: 'Single sign-on for project members' },
   freshness: 'fresh',
 };
 
@@ -918,7 +917,7 @@ export function RepositoryScreenFixture({
   readonly historyOpen?: boolean;
   /** What View branch changes and View incoming changes open (the route: the Changes viewer). */
   readonly onOpenComparison?: OpenBranchCommitChanges;
-  /** Long repository, branch, pull request and Session names (the `long-names` scenario). */
+  /** Long repository, branch and Session names (the `long-names` scenario). */
   readonly longNames?: boolean;
 }) {
   const { t, i18n } = useTranslation();
@@ -930,11 +929,6 @@ export function RepositoryScreenFixture({
         ...REPO,
         repositoryName: 'nevo-customer-relationship-management-platform-monorepo',
         branch: LONG_BRANCH,
-        linkedPr: {
-          number: 1284,
-          title:
-            'Single sign-on for enterprise tenants with SAML, SCIM provisioning and just-in-time accounts',
-        },
       }
     : REPO;
   const workingTree = useMergeWorkingTree(SPEC_ID);

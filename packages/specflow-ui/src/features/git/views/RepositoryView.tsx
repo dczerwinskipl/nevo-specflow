@@ -1,6 +1,5 @@
 import type { WorkspaceCheckout } from '@nevo/specflow-contracts/specs/workspace';
 import { DescriptionList, Icon, Typography, cn } from '@nevo/ui';
-import { GitPullRequest } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../shared/actions';
@@ -156,10 +155,6 @@ export function RepositoryView({
     ...(known && tree.startedInGit ? [t('git.panel.mergeStartedInGit')] : []),
     ...(syncStatus ? [syncStatus] : []),
   ].join(' · ');
-  const projectedPullRequests = [
-    ...(repoContext?.linkedPr ? [{ ...repoContext.linkedPr, status: t('git.panel.prOpen') }] : []),
-    ...(repoContext?.otherPrs ?? []),
-  ];
 
   return (
     <div className="min-w-0">
@@ -316,37 +311,6 @@ export function RepositoryView({
                 </div>
               </div>
             </Section>
-
-            {/* Only a source that knows pull requests (a repository projection) says there are none. */}
-            {repoContext && !pullRequests ? (
-              <Section
-                marker="pull-requests"
-                title={t('git.panel.pullRequests')}
-                className={workspaceSectionDivider}
-              >
-                {projectedPullRequests.length > 0 ? (
-                  <ul className="grid gap-3">
-                    {projectedPullRequests.map((pr) => (
-                      <li key={pr.number} className="flex min-w-0 items-center gap-2">
-                        <GitPullRequest
-                          aria-hidden="true"
-                          // Neutral: no read model carries a pull request's state.
-                          className="block size-icon-md shrink-0 text-content-secondary"
-                        />
-                        <div className="grid min-w-0 gap-0.5">
-                          <span className="text-content-primary [overflow-wrap:anywhere]">
-                            {`#${pr.number} ${pr.title}`}
-                          </span>
-                          <span className="text-body-sm text-content-secondary">{pr.status}</span>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-body-sm text-content-secondary">{t('git.panel.prNone')}</p>
-                )}
-              </Section>
-            ) : null}
           </div>
         </div>
       </div>

@@ -24,4 +24,6 @@ export type { CurrentSpecRecord } from './overview/repository/model';
 export { createDemoSpecsRepositories, type DemoSpecsRepositoriesDeps } from './demo/repositories';
 export { createDemoSpecs, type DemoSpecs } from './demo/operations';
 export { registerDemoSpecRoutes } from './demo/endpoints';
+export { createDemoBranchReads } from './demo/branch';
+export { demoSpecCheckout, type DemoSpecCheckout } from './demo/checkout';
 export { createDemoWorkspaceList } from './demo/workspace-list';

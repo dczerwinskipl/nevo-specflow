@@ -15,6 +15,7 @@ import {
 } from './create/first-step';
 import { specsCloseEndpoint, type ReleaseWorkspace, type RunningSessions } from './close/endpoint';
 import { specsBranchUpdateEndpoint } from './branch-update/endpoint';
+import type { BranchReads } from './branch-update/reads';
 import { specsOverviewEndpoint } from './overview/endpoint';
 import type { SpecsOverviewRepository } from './overview/repository/read-repository';
 import {
@@ -58,6 +59,8 @@ export interface SpecsFeatureDependencies {
    * Absent (or answering `undefined`): this Runtime runs no agent Session for an update.
    */
   readonly branchUpdateSessions?: () => SessionCoordinator | undefined;
+  /** Explicit reads of a Specification's branch where there is no Engine (the demo). */
+  readonly branchReads?: BranchReads;
   /**
    * The agent start of Create's first-step intents (agent step execution). Absent: this Runtime
    * runs no agent and a Create with `firstStep` is refused.
@@ -172,6 +175,8 @@ export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): Run
       });
       app.register(specsBranchUpdateEndpoint, {
         engine: options.dependencies?.engine,
+        projectId,
+        ...(options.dependencies?.branchReads ? { reads: options.dependencies.branchReads } : {}),
         ...(options.dependencies?.branchUpdateSessions
           ? { sessions: options.dependencies.branchUpdateSessions }
           : {}),

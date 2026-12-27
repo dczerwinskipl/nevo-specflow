@@ -14,16 +14,9 @@ import {
   type ChangeRequest,
   type ChangeRequestCheck,
 } from '@nevo/specflow-contracts/specs';
-import {
-  listChangeRequestBranches,
-  readChangeRequestBranch,
-  readProjectHosting,
-  type SpecFlowEngine,
-} from '@nevo/specflow-engine';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
 import { Type } from 'typebox';
 
-import type { RuntimeEnvironment } from '../../../config/local-environment';
 import { contractRef } from '../../../server/shared-contracts';
 import { requireCapability } from '../../auth';
 import {
@@ -33,14 +26,14 @@ import {
   type ProjectIdSource,
 } from '../../specs';
 import type { HostedChangeRequest, HostedCheck } from './port';
-import { createHostingReads, type HostingRead, type HostingTarget } from './reads';
-import { chooseHosting } from './registry';
+import type { HostingRead } from './reads';
 import { findSkipHint } from './skip-hint';
+import type { ChangeRequestHost, ChangeRequestSource } from './source';
 
 export interface HostingEndpointOptions {
-  readonly engine?: SpecFlowEngine;
+  /** Absent: the routes answer 503. */
+  readonly source?: ChangeRequestSource;
   readonly projectId: ProjectIdSource;
-  readonly environment?: RuntimeEnvironment;
 }
 
 const errors = {
@@ -79,11 +72,10 @@ function shownCheck({ definition: _definition, ...check }: HostedCheck): ChangeR
  */
 export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
   app,
-  { engine, projectId, environment },
+  { source, projectId },
   done,
 ) => {
   const typed = app.withTypeProvider<TypeBoxTypeProvider>();
-  const reads = createHostingReads(environment ? { environment } : {});
 
   const projectScope = (): Scope => {
     const project = projectId();
@@ -105,42 +97,42 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
   });
 
   /** The host to read, or the answer that there is none; nothing is sent for the latter. */
-  async function targetOf(current: SpecFlowEngine) {
-    const hosting = await readProjectHosting(current);
-    const choice = chooseHosting(hosting);
-    if (choice.status !== 'ready') {
-      const { status: reason, provider } = choice;
-
-      return {
-        answer: { status: 'unavailable', reason, ...(provider ? { provider } : {}) },
-      } as const;
+  async function hostOf(current: ChangeRequestSource) {
+    const host = await current.host();
+    if (host.status === 'ready') {
+      return { host } as const;
     }
 
-    const { provider, repository } = choice;
+    const { status: reason, provider } = host;
 
-    return { target: { provider, repository, settings: hosting.settings } } as const;
+    return {
+      answer: { status: 'unavailable', reason, ...(provider ? { provider } : {}) },
+    } as const;
   }
 
-  const available = ({ provider }: HostingTarget, { readAt, failure }: HostingRead<unknown>) => ({
+  const available = (
+    { provider }: ChangeRequestHost,
+    { readAt, failure }: HostingRead<unknown>,
+  ) => ({
     status: 'available' as const,
-    provider: provider.identity,
+    provider,
     ...(readAt !== undefined ? { readAt } : {}),
     ...(failure !== undefined ? { failure } : {}),
   });
 
   async function answer<T>(
     reply: FastifyReply,
-    action: (engine: SpecFlowEngine) => Promise<T | undefined>,
+    action: (source: ChangeRequestSource) => Promise<T | undefined>,
   ): Promise<void> {
     reply.header('Cache-Control', 'no-store');
-    if (!engine) {
+    if (!source) {
       await reply.code(503).send({ code: 'ENGINE_UNAVAILABLE', error: 'ENGINE_UNAVAILABLE' });
 
       return;
     }
 
     try {
-      const found = await action(engine);
+      const found = await action(source);
       await (found === undefined
         ? reply
             .code(404)
@@ -171,19 +163,16 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
     },
     (request, reply) =>
       answer(reply, async (current) => {
-        const { answer: none, target } = await targetOf(current);
-        if (target === undefined) {
+        const { answer: none, host } = await hostOf(current);
+        if (host === undefined) {
           return none;
         }
 
-        const { branch, integration } = await readChangeRequestBranch(
-          current,
-          request.params.specId,
-        );
-        const read = branch === undefined ? {} : await reads.ofBranch(target, branch);
+        const { branch, integration } = await current.branchOf(request.params.specId);
+        const read = branch === undefined ? {} : await host.ofBranch(branch);
 
         return {
-          ...available(target, read),
+          ...available(host, read),
           changeRequests: (read.value ?? []).map(shownChange),
           ...(integration !== undefined ? { integration } : {}),
         };
@@ -209,31 +198,32 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
     },
     (request, reply) =>
       answer(reply, async (current) => {
-        const { answer: none, target } = await targetOf(current);
-        if (target === undefined) {
+        const { answer: none, host } = await hostOf(current);
+        if (host === undefined) {
           return none;
         }
 
         const { specId, number } = request.params;
-        const { root, branch } = await readChangeRequestBranch(current, specId);
+        const { root, branch } = await current.branchOf(specId);
         if (branch === undefined) {
           return undefined;
         }
 
-        const read = await reads.details(target, Number(number));
+        const read = await host.details(Number(number));
         const { value, readAt } = read;
         if (readAt === undefined) {
-          return available(target, read);
+          return available(host, read);
         }
 
         if (value?.change.branch !== branch) {
           return undefined;
         }
 
-        const skipHint = await findSkipHint(root, value, Date.parse(readAt));
+        const skipHint =
+          root === undefined ? undefined : await findSkipHint(root, value, Date.parse(readAt));
 
         return {
-          ...available(target, read),
+          ...available(host, read),
           changeRequest: shownChange(value.change),
           ...(value.checks !== undefined ? { checks: value.checks.map(shownCheck) } : {}),
           ...(skipHint !== undefined ? { skipHint } : {}),
@@ -255,24 +245,19 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
     },
     (request, reply) =>
       answer(reply, async (current) => {
-        const { answer: none, target } = await targetOf(current);
-        if (target === undefined) {
+        const { answer: none, host } = await hostOf(current);
+        if (host === undefined) {
           return none;
         }
 
-        const branches = await listChangeRequestBranches(current, (specId) =>
-          canView(request, specId),
-        );
+        const branches = await current.branches((specId) => canView(request, specId));
         const read =
           branches.size === 0
             ? {}
-            : await reads.newest(
-                target,
-                [...branches.values()].map(({ branch }) => branch),
-              );
+            : await host.newest([...branches.values()].map(({ branch }) => branch));
 
         return {
-          ...available(target, read),
+          ...available(host, read),
           specifications: [...branches].flatMap(([specId, { branch, integration }]) => {
             const change = read.value?.get(branch);
 

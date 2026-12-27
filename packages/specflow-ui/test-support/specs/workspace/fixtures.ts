@@ -334,13 +334,6 @@ export function createSpecificationWorkspaceFixture(
         number: 128,
         title: 'Odświeżanie sesji i zachowanie kontekstu',
       },
-      otherPrs: [
-        {
-          number: 119,
-          title: 'Model uprawnień',
-          status: 'scalony',
-        },
-      ],
       isDirty: scenario !== 'git-unknown',
       freshness:
         scenario === 'git-unknown' ? 'unknown' : scenario === 'git-stale' ? 'stale' : 'fresh',

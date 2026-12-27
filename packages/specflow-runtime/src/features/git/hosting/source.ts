@@ -1,0 +1,72 @@
+import type { HostingProvider } from '@nevo/specflow-contracts/specs';
+import {
+  listChangeRequestBranches,
+  readChangeRequestBranch,
+  readProjectHosting,
+  type SpecFlowEngine,
+} from '@nevo/specflow-engine';
+
+import type { RuntimeEnvironment } from '../../../config/local-environment';
+import type { HostedChangeRequest, HostedDetails } from './port';
+import { createHostingReads, type HostingRead } from './reads';
+import { chooseHosting, type HostingChoice } from './registry';
+
+/** The project's repository on its Git host. */
+export interface ChangeRequestHost {
+  readonly status: 'ready';
+  readonly provider: HostingProvider;
+  /** Newest first. */
+  ofBranch(branch: string): Promise<HostingRead<readonly HostedChangeRequest[]>>;
+  /** `readAt` without a `value`: there is none with this number. */
+  details(number: number): Promise<HostingRead<HostedDetails | undefined>>;
+  /** The newest one of each branch that has any. */
+  newest(
+    branches: readonly string[],
+  ): Promise<HostingRead<ReadonlyMap<string, HostedChangeRequest>>>;
+}
+
+/** The branch of a Specification and the one it is merged into. */
+export interface ChangeRequestBranch {
+  readonly branch: string;
+  readonly integration?: string;
+}
+
+/** What the change request routes ask: the host of the project and the branches on it. */
+export interface ChangeRequestSource {
+  host(): Promise<ChangeRequestHost | Exclude<HostingChoice, { readonly status: 'ready' }>>;
+  /** `branch` absent: it is on none of its own. `root` is its checkout. Rejects without one. */
+  branchOf(specId: string): Promise<Partial<ChangeRequestBranch> & { readonly root?: string }>;
+  /** Of every active Specification `visible` lets through. */
+  branches(visible: (specId: string) => boolean): Promise<ReadonlyMap<string, ChangeRequestBranch>>;
+}
+
+/** The production source: the project's remote and checkouts, and the host over the network. */
+export function createEngineChangeRequestSource(
+  engine: SpecFlowEngine,
+  environment?: RuntimeEnvironment,
+): ChangeRequestSource {
+  const reads = createHostingReads(environment ? { environment } : {});
+
+  return {
+    async host() {
+      const hosting = await readProjectHosting(engine);
+      const choice = chooseHosting(hosting);
+      if (choice.status !== 'ready') {
+        return choice;
+      }
+
+      const { provider, repository } = choice;
+      const target = { provider, repository, settings: hosting.settings };
+
+      return {
+        status: 'ready',
+        provider: provider.identity,
+        ofBranch: (branch) => reads.ofBranch(target, branch),
+        details: (number) => reads.details(target, number),
+        newest: (branches) => reads.newest(target, branches),
+      };
+    },
+    branchOf: (specId) => readChangeRequestBranch(engine, specId),
+    branches: (visible) => listChangeRequestBranches(engine, visible),
+  };
+}

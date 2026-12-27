@@ -12,10 +12,13 @@ import {
   registerDemoSessionRoutes,
 } from '../features/sessions';
 import { createDemoAssociationTargets } from '../features/session-associations';
+import { createDemoGit } from '../features/git';
 import {
+  createDemoBranchReads,
   createDemoSpecs,
   createDemoSpecsRepositories,
   createDemoWorkspaceList,
+  demoSpecCheckout,
   registerDemoSpecRoutes,
 } from '../features/specs';
 import {
@@ -71,6 +74,8 @@ export type DemoEnvironment = ReturnType<typeof createDemoEnvironment>;
  */
 export function createDemoRuntime(environment: DemoEnvironment) {
   const { state, documents, sessions, specs } = environment;
+  const checkoutOf = (specId: string) =>
+    demoSpecCheckout(specs.registry(), state.specifications, specId);
   // The Tasks owner's contributions are bound below: the workflow reads the catalogue.
   const repositories = createDemoSpecsRepositories({
     state,
@@ -80,6 +85,7 @@ export function createDemoRuntime(environment: DemoEnvironment) {
       section: (specId) => workspaceTasks(specId),
       execution: (specIds) => overviewExecution(specIds),
     },
+    checkout: (specId) => checkoutOf(specId)?.registered,
   });
   const find = (specId: string) => repositories.catalogue.find(specId);
   const workflow = createDemoWorkflow({
@@ -143,6 +149,21 @@ export function createDemoRuntime(environment: DemoEnvironment) {
     createDemoSessionReferences(repositories.catalogue),
   );
   const sessionList = sessions.list(repositories.catalogue);
+  const git = createDemoGit({
+    async checkoutOf(specId) {
+      const checkout = (await find(specId)) && checkoutOf(specId);
+      const integration = checkout?.registered.integrationBranch?.branch;
+
+      return (
+        checkout && {
+          ...(checkout.branch !== undefined ? { branch: checkout.branch } : {}),
+          ...(integration !== undefined ? { integration } : {}),
+        }
+      );
+    },
+    specIds: async () =>
+      (await repositories.overviewRepository.readCurrent()).items.map(({ id }) => id),
+  });
 
   return {
     environment,
@@ -167,6 +188,9 @@ export function createDemoRuntime(environment: DemoEnvironment) {
     documentReadSource: createDemoDocumentReadSource(documents, repositories.catalogue),
     /** The Task documents of the demo Tasks, served at the real Task document routes. */
     taskDocuments: taskDocuments.source,
+    /** The checkouts and pull requests the Git routes read, without a repository or a network. */
+    git,
+    branchReads: createDemoBranchReads(checkoutOf),
     /** The Engine behind the Task reads, lists and commands and the workflow routes. */
     taskEngine,
     /** Builds and seeds the demo workflow; the Runtime awaits it before it serves anything. */

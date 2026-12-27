@@ -74,6 +74,10 @@ Current. Owner decision of 2026-11-16 (UX round 168). Builds on
   documents but does not add, rename, move or delete them, and the UI offers only what is allowed.
 - The demo's history times are those of its seed run, a few days before the Runtime started.
 - A future demo need is met by another in-memory port implementation, never by a synthetic read.
+  The Repository and CI/CD pages follow it: the Git state of a checkout (`CheckoutGitSource`), the
+  branch with its commits (`BranchReads`) and the pull requests (`ChangeRequestSource`,
+  [ADR 0046](0046-pull-requests-of-the-git-host.md)) each have an in-memory implementation over the
+  demo's registry of checkouts, without Git and without a network.
 
 ## Rejected
 

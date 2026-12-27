@@ -104,8 +104,10 @@ github.com`), left out without a remote.
 
 A fact without a source is left out rather than shown as unknown. In project mode the repository's
 name has none, so the checkout line (Dedicated worktree or Main folder) stands alone as the title;
-and the Working tree names no sync status. A Runtime with a repository projection (the demo) shows
-them, and lists its own example pull requests at the end of the page.
+and the Working tree names no sync status.
+
+The demo Runtime has this page too: a clean checkout that is up to date, its commits and its pull
+requests, all from memory. It has no remote, and no commit or comparison opens there.
 
 Facts always match the operation: while an update is open the Working tree says Merge in progress
 and Branch status shows the update instead of the preview.

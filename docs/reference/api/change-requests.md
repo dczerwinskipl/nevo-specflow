@@ -46,8 +46,8 @@ belong to no Specification, so they have none.
 
 `status: unavailable` has a `reason`, and nothing was sent: `git-off`, `no-remote`, `switched-off`,
 `unknown-host` or `unsupported` (with the `provider`). See
-[Git host configuration](../configuration/git-hosting.md#which-host). The demo Runtime has no Git and
-answers 503 `ENGINE_UNAVAILABLE`.
+[Git host configuration](../configuration/git-hosting.md#which-host). The demo Runtime answers with
+pull requests of its own from memory, in the same form, and asks no host.
 
 ## A host that cannot be read
 

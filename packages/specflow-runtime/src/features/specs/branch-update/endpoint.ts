@@ -1,7 +1,5 @@
 import {
   continueBranchUpdate,
-  readBranchCommits,
-  readBranchUpdateStatus,
   readContinueReadiness,
   recoverBranchUpdate,
   resumeBranchUpdates,
@@ -48,9 +46,10 @@ import {
   type SessionCoordinator,
 } from '../../sessions';
 import { contractRef } from '../../../server/shared-contracts';
-import { specScope } from '../scope';
+import { specScope, type ProjectIdSource } from '../scope';
 import { authorizeCheckout } from './authorize-checkout';
 import { branchUpdateRefusal } from './errors';
+import { engineBranchReads, type BranchReads } from './reads';
 import {
   createBranchUpdateResolver,
   engineBranchUpdatePort,
@@ -59,6 +58,10 @@ import {
 
 export interface SpecsBranchUpdateEndpointOptions {
   readonly engine?: SpecFlowEngine;
+  /** Explicit reads of the branch without an Engine (the demo): they open no changes. */
+  readonly reads?: BranchReads;
+  /** The project when there is no Engine to read it from. */
+  readonly projectId?: ProjectIdSource;
   /** The Session coordinator Resolve with agent and Stop agent & abort use; absent: no agents. */
   readonly sessions?: () => SessionCoordinator | undefined;
   /** Replaces the resolver (tests). */
@@ -104,8 +107,9 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
   const viewHandler = requireCapability({
     resource: SpecCapabilities,
     capability: SpecCapabilities.capabilities.View,
-    scope: (request) => specScope(projectId(), specIdOf(request)),
+    scope: (request) => specScope(projectId() ?? options.projectId?.(), specIdOf(request)),
   });
+  const reads = options.reads ?? (engine ? engineBranchReads(engine) : undefined);
   const preHandler = requireCapability({
     resource: SpecCapabilities,
     capability: SpecCapabilities.capabilities.UpdateBranch,
@@ -155,20 +159,29 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
   }
 
   /** Runs `action` with the Engine, answering a refusal with its status and body. */
-  async function answer<T>(
+  const answer = <T>(
     reply: FastifyReply,
     action: (engine: SpecFlowEngine, resolver: BranchUpdateResolver) => Promise<T>,
+  ) => respond(reply, engine && resolver && (() => action(engine, resolver)));
+
+  /** As {@link answer} for a read of the branch. */
+  const answerRead = <T>(reply: FastifyReply, action: (reads: BranchReads) => Promise<T>) =>
+    respond(reply, reads && (() => action(reads)));
+
+  async function respond(
+    reply: FastifyReply,
+    action: (() => Promise<unknown>) | undefined,
   ): Promise<void> {
     reply.header('Cache-Control', 'no-store');
-    if (!engine || !resolver) {
+    if (!action) {
       await reply.code(503).send({ code: 'ENGINE_UNAVAILABLE', error: 'ENGINE_UNAVAILABLE' });
 
       return;
     }
 
-    let result: T;
+    let result: unknown;
     try {
-      result = await action(engine, resolver);
+      result = await action();
     } catch (error) {
       const refusal = branchUpdateRefusal(error);
       if (!refusal) {
@@ -210,11 +223,11 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
       },
     },
     (request, reply) =>
-      answer(reply, async (current) => {
+      answerRead(reply, async (current) => {
         const project = projectId();
 
         return {
-          ...(await readBranchUpdateStatus(current, request.params.specId, request.query.from)),
+          ...(await current.status(request.params.specId, request.query.from)),
           canUpdate: request.authz.can({
             resource: SpecCapabilities,
             capability: SpecCapabilities.capabilities.UpdateBranch,
@@ -481,8 +494,8 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
       },
     },
     (request, reply) =>
-      answer(reply, async (current) => {
-        const page = await readBranchCommits(current, {
+      answerRead(reply, async (current) => {
+        const page = await current.commits({
           specId: request.params.specId,
           range: request.query.range,
           ...(request.query.limit !== undefined ? { limit: Number(request.query.limit) } : {}),

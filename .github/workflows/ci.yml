@@ -149,8 +149,11 @@ jobs:
               shard,
             };
           };
+          // A PR runs only the Engine unit tests (package-test below): no parts.
+          const partsOf = (packageName) =>
+            isPr && packageName === '@nevo/specflow-engine' ? [''] : shardsOf(packageName);
           const tests = selectedPackages.flatMap((packageName) =>
-            shardsOf(packageName).map((shard) => toTest(packageName, [], shard)),
+            partsOf(packageName).map((shard) => toTest(packageName, [], shard)),
           );
 
           if (isPr) {

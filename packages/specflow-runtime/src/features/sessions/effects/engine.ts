@@ -10,7 +10,9 @@ import {
   listUnsettledWorkspaceExecutions,
   recordBranchUpdateResolverAgentInLock,
   BranchUpdateError,
+  GIT_OPERATION_IN_PROGRESS,
   ProjectControlLockError,
+  unfinishedGitOperationOf,
   withPatientProjectControlLock,
   WorkspaceExecutionError,
   type SpecFlowEngine,
@@ -205,7 +207,7 @@ function notAdmitted(error: unknown): SessionError | undefined {
     return new SessionError(
       'TURN_CONFLICT',
       error.message,
-      { reason: 'git-operation-in-progress' },
+      { reason: GIT_OPERATION_IN_PROGRESS },
       { cause: error },
     );
   }
@@ -371,8 +373,16 @@ export function createEngineSessionEffects(
     guarded(() => (closing ? withPatientProjectControlLock(closing, run) : run()));
 
   return {
-    async hasActiveWriter(workspace, query) {
+    async checkoutWriteLock(workspace, query) {
       const targetRoot = resolve(workspace);
+      const registered = (await engine.readRegistry()).workspaces.find(
+        (item) => resolve(item.root) === targetRoot,
+      );
+      const operation = registered && (await unfinishedGitOperationOf(engine.context, registered));
+      if (operation) {
+        return { gitOperation: { kind: operation.kind, startedBy: operation.startedBy } };
+      }
+
       let after: string | undefined;
       for (;;) {
         const page = await listUnsettledWorkspaceExecutions(engine, {
@@ -385,12 +395,12 @@ export function createEngineSessionEffects(
             resolve(record.workspace.root) === targetRoot &&
             record.intent.ownerId !== query?.excludeSessionId
           ) {
-            return true;
+            return {};
           }
         }
 
         if (!page.nextAfter) {
-          return false;
+          return undefined;
         }
 
         after = page.nextAfter;

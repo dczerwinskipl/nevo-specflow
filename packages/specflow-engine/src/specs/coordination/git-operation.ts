@@ -63,9 +63,12 @@ const NAMES: Readonly<Record<GitOperationKind, string>> = {
   other: 'a Git operation',
 };
 
+export const gitOperationName = ({ kind }: Pick<UnfinishedGitOperation, 'kind'>): string =>
+  NAMES[kind];
+
 /** What a refusal says of the operation, after what did not happen. */
 export function gitOperationRemedy(operation: Pick<UnfinishedGitOperation, 'kind'>): string {
-  return `${NAMES[operation.kind]} in this checkout is not finished. Finish or abort it, then try again.`;
+  return `${gitOperationName(operation)} in this checkout is not finished. Finish or abort it, then try again.`;
 }
 
 /**

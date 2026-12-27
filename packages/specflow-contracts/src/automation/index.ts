@@ -67,6 +67,8 @@ export const AUTOMATION_CAUSES = [
   'awaiting-confirmation',
   /** The checkout has uncommitted changes. */
   'uncommitted-changes',
+  /** The checkout is in the middle of a Git operation (a merge, rebase, cherry-pick or revert). */
+  'git-operation-in-progress',
   /** Another agent works in the checkout. */
   'checkout-busy',
   /** Every place of the project's limit of agents is taken. */

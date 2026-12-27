@@ -1,4 +1,6 @@
+import type { GitOperation } from '@nevo/specflow-contracts/documents';
 import type {
+  CheckoutWriteLock,
   CreateSession,
   ProviderDescriptor,
   StartTurn,
@@ -14,6 +16,7 @@ import type {
   WorkSummary,
 } from '@nevo/specflow-contracts/sessions';
 import { isWritingSessionMode, SessionLimits, utf8Bytes } from '@nevo/specflow-contracts/sessions';
+import { GIT_OPERATION_IN_PROGRESS, gitOperationRemedy } from '@nevo/specflow-engine';
 import { SessionError } from '../errors';
 import type { EventPublisher } from '../../../events';
 import type { SessionEvents, SessionTurn } from '../events';
@@ -62,6 +65,14 @@ import {
 const BUSY_PAUSE_MS = 500;
 const BUSY_PAUSE_MAX_MS = 30_000;
 
+/** A Turn that must write, or cannot be read-only, while the checkout's Git operation is unfinished. */
+const gitOperationConflict = (operation: GitOperation, why: string) =>
+  new SessionError(
+    'TURN_CONFLICT',
+    `The agent was not started, because ${why}: ${gitOperationRemedy(operation)}`,
+    { reason: GIT_OPERATION_IN_PROGRESS },
+  );
+
 /** In-process options of a Turn start (agent step execution); never taken from a request. */
 export interface TurnStartOptions {
   readonly ids?: { readonly turnId: string; readonly invocationId: string };
@@ -74,7 +85,8 @@ export interface TurnStartOptions {
   readonly branchUpdate?: { readonly operationId: string };
   /**
    * In-process only (a decision carried out): the Turn is of no use without writing. While another
-   * writer holds the checkout it is refused, never started read-only.
+   * writer holds the checkout, or a Git operation in it is unfinished, it is refused, never started
+   * read-only.
    */
   readonly mustWrite?: true;
   /**
@@ -496,7 +508,7 @@ export function createSessionCoordinator(
 
   async function snapshot(sessionId: string, actor: string): Promise<SessionSnapshot> {
     const snap = (await call<SnapshotSource>({ op: 'snapshot', sessionId, actor })).snapshot;
-    if (!snap.session.archivedAt && effects?.hasActiveWriter) {
+    if (!snap.session.archivedAt && effects?.checkoutWriteLock) {
       const driver = registry.get(snap.session.providerId);
       if (driver) {
         try {
@@ -504,17 +516,19 @@ export function createSessionCoordinator(
             snap.session.providerId === 'mock'
               ? { context: executionContext }
               : await sessionExecutionContext(sessionId, driver);
-          if (
-            placement.context.kind === 'read-only' &&
-            (await effects.hasActiveWriter(placement.context.workspace, {
-              excludeSessionId: sessionId,
-            }))
-          ) {
+          const lock =
+            placement.context.kind === 'read-only'
+              ? await effects.checkoutWriteLock(placement.context.workspace, {
+                  excludeSessionId: sessionId,
+                })
+              : undefined;
+          if (lock) {
             return {
               ...snap,
               checkoutWriteLock: {
                 active: true,
                 readOnlyFallback: readOnlyFallbackMode(driver) !== undefined,
+                ...lock,
               },
             };
           }
@@ -972,7 +986,7 @@ export function createSessionCoordinator(
       await assertStartable(selection.providerId);
       let effectiveSelection: Invocation['selection'] = selection;
       let writing = isWritingSessionMode(effectiveSelection.mode);
-      let readOnlyFallback = false;
+      let readOnlyLock: Pick<CheckoutWriteLock, 'gitOperation'> | undefined;
       if (options.branchUpdate && (!writing || options.agentAttempt)) {
         throw new SessionError(
           'SESSION_INPUT_INVALID',
@@ -989,26 +1003,32 @@ export function createSessionCoordinator(
         writing &&
         !options.agentAttempt &&
         context.kind === 'read-only' &&
-        effects?.hasActiveWriter
+        effects?.checkoutWriteLock
       ) {
-        const locked = await effects
-          .hasActiveWriter(context.workspace, { excludeSessionId: sessionId })
-          .catch(() => false);
-        if (locked) {
+        const lock = await effects
+          .checkoutWriteLock(context.workspace, { excludeSessionId: sessionId })
+          .catch(() => undefined);
+        const { gitOperation } = lock ?? {};
+        // The resolver of SpecFlow's own update works on the merge; its claim proves that it is the one.
+        if (lock && !(gitOperation && options.branchUpdate)) {
           if (options.mustWrite) {
-            throw new SessionError(
-              'TURN_CONFLICT',
-              'Another agent works in this checkout, so this one cannot save its work now.',
-            );
+            throw gitOperation
+              ? gitOperationConflict(gitOperation, 'the agent could not save its work')
+              : new SessionError(
+                  'TURN_CONFLICT',
+                  'Another agent works in this checkout, so this one cannot save its work now.',
+                );
           }
 
           const fallback = readOnlyFallbackMode(driver);
           if (!fallback) {
-            throw new SessionError(
-              'TURN_CONFLICT',
-              'Another writer holds this checkout, and this provider does not support read-only mode.',
-              { reason: 'checkout-write-locked-no-readonly' },
-            );
+            throw gitOperation
+              ? gitOperationConflict(gitOperation, 'this provider has no read-only mode')
+              : new SessionError(
+                  'TURN_CONFLICT',
+                  'Another writer holds this checkout, and this provider does not support read-only mode.',
+                  { reason: 'checkout-write-locked-no-readonly' },
+                );
           }
 
           effectiveSelection = {
@@ -1020,7 +1040,7 @@ export function createSessionCoordinator(
           };
           await validate(driver, effectiveSelection);
           writing = false;
-          readOnlyFallback = true;
+          readOnlyLock = lock;
         }
       }
 
@@ -1049,7 +1069,7 @@ export function createSessionCoordinator(
           ...(effectiveSelection.providerModeId
             ? { effectiveProviderModeId: effectiveSelection.providerModeId }
             : {}),
-          ...(readOnlyFallback ? { readOnlyFallback: true as const } : {}),
+          ...(readOnlyLock ? { readOnlyFallback: true as const } : {}),
           ...(native
             ? {
                 nativeWorkspace: context.workspace,
@@ -1167,10 +1187,10 @@ export function createSessionCoordinator(
         handedOver = true;
         live.done = (async () => {
           try {
-            const note: WriteAccessNote | undefined = readOnlyFallback
-              ? 'read-only'
+            const note: WriteAccessNote | undefined = readOnlyLock
+              ? { access: 'read-only', ...readOnlyLock }
               : admitted.writingRestored
-                ? 'writing-restored'
+                ? { access: 'writing-restored' }
                 : undefined;
             if (note) {
               await publishWriteAccessNote(note, emit);

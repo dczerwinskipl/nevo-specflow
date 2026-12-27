@@ -51,6 +51,7 @@ import type {
   WorkflowRun,
   WorkflowSubject,
 } from '../state/model';
+import type { UnfinishedGitOperation } from '../../specs/coordination/git-operation';
 import type { ExecutionSnapshot } from '../state/store';
 import {
   applyTaskEffects,
@@ -192,6 +193,7 @@ export const RUNTIME_AGENT_UNAVAILABLE_REASONS = [
   'baseline-changed',
   'owner-work-uncommitted',
   'owner-state-uncommitted',
+  'git-operation-in-progress',
   'checkout-busy',
   'agent-limit',
   'profile-missing',
@@ -351,6 +353,8 @@ export type AgentOption =
        */
       readonly paths?: readonly string[];
       readonly count?: number;
+      /** `git-operation-in-progress` (Runtime): the operation the checkout is in the middle of. */
+      readonly gitOperation?: Pick<UnfinishedGitOperation, 'kind' | 'startedBy'>;
       /** `checkout-busy` (Runtime): the agent attempt holding the checkout, when one does. */
       readonly holder?: CheckoutHold;
       /** `dirty-baseline` (Runtime): the ended agent attempt these paths are the work of. */

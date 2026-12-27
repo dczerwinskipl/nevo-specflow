@@ -13,6 +13,7 @@ import {
   TaskContextEntrySchema,
   type TaskStatus,
 } from '../documents';
+import { GitOperationSchema } from '../documents/checkout-git';
 import { FindingIdSchema } from '../documents/review-findings';
 import { TransitionVerdictSchema } from '../documents/workflow-definition-files';
 import { AgentTaskChangeSchema, ProviderLimitSchema } from '../sessions/model';
@@ -164,6 +165,8 @@ export const PinPreviewSchema = Type.Object({
  *   files of the Specification hold uncommitted changes the start does not commit (`paths`,
  *   `count`): it commits only the owner's own workflow state of the step's subject, so the owner
  *   commits the rest from Repository first;
+ * - `git-operation-in-progress`: the checkout is in the middle of a Git operation (`gitOperation`), so
+ *   nothing an agent does there could be committed; it passes when the operation ends;
  * - `checkout-busy`: another writer (an agent Turn, a Create or Close) holds the checkout this
  *   subject works in (`detail`): another Task of the Specification, or another Specification that
  *   shares the checkout. Agents in other checkouts (a Specification's own worktree) do not block;
@@ -196,6 +199,7 @@ export const AGENT_UNAVAILABLE_REASONS = [
   'baseline-changed',
   'owner-work-uncommitted',
   'owner-state-uncommitted',
+  'git-operation-in-progress',
   'checkout-busy',
   'agent-limit',
   'profile-missing',
@@ -505,6 +509,8 @@ export const AgentUnavailableOptionSchema = Type.Object({
    */
   paths: Type.Optional(array(Type.String())),
   count: Type.Optional(Type.Integer({ minimum: 0 })),
+  /** `git-operation-in-progress`: the operation, when the refusal knows it. */
+  gitOperation: Type.Optional(GitOperationSchema),
   /** `checkout-busy`: the agent attempt holding the checkout, when one does (what it works on). */
   holder: Type.Optional(CheckoutHoldSchema),
   /** `dirty-baseline`: the ended agent attempt these paths are the work of, when its journal says so. */

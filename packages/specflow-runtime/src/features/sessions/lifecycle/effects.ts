@@ -1,4 +1,4 @@
-import type { TurnOutcome } from '@nevo/specflow-contracts/sessions';
+import type { CheckoutWriteLock, TurnOutcome } from '@nevo/specflow-contracts/sessions';
 import { createHash } from 'node:crypto';
 import type { Invocation } from '../providers/driver';
 
@@ -50,10 +50,14 @@ export interface SessionEffects {
     options?: { readonly admissible?: () => Promise<void>; readonly signal?: AbortSignal },
   ): Promise<SessionEffectClaim>;
   /**
-   * Whether another unsettled writer currently holds the exclusive write lock for `workspace`.
-   * Advisory for read-only conversation fallback and UI notice; write admission remains authoritative.
+   * What keeps an agent from writing in `workspace` now: an unfinished Git operation in it
+   * (`gitOperation`), else another unsettled writer; `undefined` when nothing does. Advisory for the
+   * read-only conversation fallback and UI notice; write admission remains authoritative.
    */
-  hasActiveWriter?(workspace: string, options?: { excludeSessionId?: string }): Promise<boolean>;
+  checkoutWriteLock?(
+    workspace: string,
+    options?: { excludeSessionId?: string },
+  ): Promise<Pick<CheckoutWriteLock, 'gitOperation'> | undefined>;
   /**
    * The settlement the Engine recorded for the claim, if any. For an agent attempt it first finishes
    * what the busy project cut off after that settlement (the attempt's commit). With `closing` nobody

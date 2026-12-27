@@ -262,6 +262,23 @@ describe('stops', () => {
     expect(w.sent).toHaveLength(1);
   });
 
+  it('waits for the end of a Git operation, says so once, and then starts the step itself', async () => {
+    const w = world();
+    const loop = w.loop();
+    w.state.option = { kind: 'unavailable', reason: 'git-operation-in-progress' };
+    await switchOn(loop);
+    const { standing } = await record();
+    expect(standing).toMatchObject({ kind: 'waiting', cause: 'git-operation-in-progress' });
+
+    await loop.look(SPEC);
+    expect((await record()).standing).toEqual(standing);
+    expect(w.sent).toHaveLength(0);
+
+    w.state.option = available;
+    await loop.look(SPEC);
+    expect(w.sent).toHaveLength(1);
+  });
+
   it('starts nothing for a person who may not run agents any more', async () => {
     const w = world();
     w.state.manage = false;

@@ -389,8 +389,8 @@ export function createDecisionSessions({
 /** Why the agent of a start never ran, as the reason another one cannot start yet. */
 function notStartedReason(
   error: { readonly code: string; readonly reason?: string } | undefined,
-): 'agent-limit' | 'provider-not-ready' | 'checkout-busy' {
-  if (error?.reason === 'agent-limit') {
+): 'agent-limit' | 'git-operation-in-progress' | 'provider-not-ready' | 'checkout-busy' {
+  if (error?.reason === 'agent-limit' || error?.reason === 'git-operation-in-progress') {
     return error.reason;
   }
 

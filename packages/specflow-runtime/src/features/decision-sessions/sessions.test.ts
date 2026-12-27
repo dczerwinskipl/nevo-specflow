@@ -452,6 +452,10 @@ describe('a start no agent ran for', () => {
     ['checkout-busy', undefined],
     ['checkout-busy', { code: 'TURN_CONFLICT', message: 'Held.' }],
     ['agent-limit', { code: 'TURN_CONFLICT', message: 'Full.', reason: 'agent-limit' }],
+    [
+      'git-operation-in-progress',
+      { code: 'TURN_CONFLICT', message: 'Merge.', reason: 'git-operation-in-progress' },
+    ],
     ['provider-not-ready', { code: 'PROVIDER_UNAVAILABLE', message: 'Not ready.' }],
   ])('has automation wait for a moment and say why (%s)', async (reason, error) => {
     const f = setup();

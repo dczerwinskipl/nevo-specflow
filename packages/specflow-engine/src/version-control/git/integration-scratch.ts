@@ -108,6 +108,12 @@ export type DetachedScratchMerge =
       readonly conflictIndexHash: string;
     };
 
+/**
+ * The archive empties `specs/active/` when it holds one Specification. Git would take that for a
+ * renamed folder and report a conflict for every file the target added there.
+ */
+export const KEEP_ADDED_FILES_IN_PLACE = ['-c', 'merge.directoryRenames=false'] as const;
+
 /** Always merges INSIDE scratch; never changes checked-out primary. */
 export async function mergeDivergentInScratch(input: {
   readonly scratchRoot: string;
@@ -129,6 +135,7 @@ export async function mergeDivergentInScratch(input: {
     'merge.gpgSign=false',
     '-c',
     'rerere.enabled=false',
+    ...KEEP_ADDED_FILES_IN_PLACE,
     '-c',
     'user.name=Nevo SpecFlow Engine',
     '-c',

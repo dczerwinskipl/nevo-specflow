@@ -22,9 +22,6 @@ import { BranchRemoteError } from './errors';
 import { enabledGitPolicy, fetchProjectRemote, type RepositoryRemoteState } from './fetch';
 import { readTargetRemoteState, type BranchRemoteState } from './state';
 
-/** Killing the merge leaves a half-written checkout, so it gets the time a large one needs. */
-const CHECKOUT_TIMEOUT_MS = 5 * 60_000;
-
 /** What a pull did to a local branch. A reason is information: the branch is as it was. */
 export type FastForward =
   | { readonly moved: true; readonly from: string; readonly to: string }
@@ -229,7 +226,6 @@ async function fastForward(
       expectedTargetBranch: branch,
       disabledHooksDirectory: await disabledIntegrationHooksDirectory(engine),
       sourceCommit: to,
-      timeoutMs: CHECKOUT_TIMEOUT_MS,
     });
   }
 

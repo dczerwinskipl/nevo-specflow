@@ -112,9 +112,10 @@ uncommitted execution state (`.execution/**` and `tasks/**` below `specs/active/
 commit: its clean-tree check and the ledger hold accept exactly those paths of that Specification (modified,
 untracked or removed), the archive inventory admits them as untracked or removed files, and the archive commit
 and its proof expect the paths of the source directory at the pinned commit plus every archived file. Any other
-staged, modified or untracked path still refuses with `CLOSE_PREFLIGHT`, and the refusal names the paths
-(`CloseOperationError.paths`, at most ten in the message). Worktree and Workspace Close archive nothing and keep
-the strict check. So an Abandon followed by Close needs no manual commit. The `uncommitted-changes` blocker
+staged, modified or untracked path still refuses with `CLOSE_PREFLIGHT`, and the refusal names the paths.
+Worktree and Workspace Close archive nothing and keep the strict check. In a Close that removes the
+worktree, untracked files outside the Specification's folder are
+[decided about](specification-close-admission.md#files-of-the-worktree) instead of refused. So an Abandon followed by Close needs no manual commit. The `uncommitted-changes` blocker
 names each path with its `scope`: `specification` below `specs/active/<slug>/` (listed first, counted in
 `specificationCount`) or `other` (another Specification, project files), so a refusal never calls a file in the
 repository root a Specification file. The ledger hold (`DOCUMENT_COMMITS_PENDING`, `commit-uncommitted`) carries

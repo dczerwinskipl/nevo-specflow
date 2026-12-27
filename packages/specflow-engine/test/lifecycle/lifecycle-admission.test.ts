@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
+  admitWorkspaceExecution,
   bootstrapProjectHome,
   withProjectControlLock,
   assertResourcesAvailable,
@@ -16,6 +17,7 @@ import {
   type SpecFlowEngine,
 } from '../../src/testing';
 import { createGitTestProject, git, commitStaged } from '../support/git-project';
+import { previewPublicCloseOperation } from '../../src/specs/operations/api';
 import { closeJournalPath } from '../../src/specs/lifecycle/journal/store';
 
 const roots: string[] = [];
@@ -110,7 +112,10 @@ describe('E2.T10 — read-only lifecycle admission and durable shared Git resour
           operationId,
           specId: spec.specId,
         }),
-      ).rejects.toMatchObject({ code: 'CLOSE_PREFLIGHT' });
+      ).rejects.toMatchObject({
+        // An untracked file is no commit to make: the owner decides whether it is copied.
+        code: dirty === 'untracked' ? 'CLOSE_FILES_NEED_DECISION' : 'CLOSE_PREFLIGHT',
+      });
       expect(await inspectCloseOperation(engine, operationId)).toBeUndefined();
       expect(await engine.readRegistry()).toEqual(registry);
       expect(git(spec.workspaceRoot, 'rev-parse', 'HEAD')).toBe(sourceHead);
@@ -268,6 +273,21 @@ describe('E2.T10 — read-only lifecycle admission and durable shared Git resour
     expect(git(root, 'status', '--porcelain', '--untracked-files=all')).toBe('');
     expect(await engine.readRegistry()).toEqual(registryBefore);
     expect(await listCloseJournals(engine.context)).toEqual([]);
+
+    // An agent in the primary checkout refuses the preview and the Close alike.
+    await admitWorkspaceExecution(engine, {
+      operationId: randomUUID(),
+      ownerId: 'session-1',
+      binding: 'a'.repeat(64),
+    });
+    const request = {
+      kind: 'specification-close',
+      operationId: randomUUID(),
+      specId: created.specId,
+    } as const;
+    const held = { code: 'CLOSE_CONFLICT', heldBy: { kind: 'external', ownerId: 'session-1' } };
+    await expect(previewPublicCloseOperation(engine, request)).rejects.toMatchObject(held);
+    await expect(reserveCloseOperation(engine, request)).rejects.toMatchObject(held);
   }, 90000);
 
   it('reserves the primary index across different Spec IDs and preserves retry ownership', async () => {

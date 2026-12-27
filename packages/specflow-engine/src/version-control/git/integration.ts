@@ -19,8 +19,6 @@ export interface GitIntegrationEvidence {
   readonly mergeBaseCommit: string;
   readonly sourceTree: string;
   readonly targetTree: string;
-  /** Full branch path delta, not filtered to Specification files. */
-  readonly changedPaths: readonly string[];
 }
 
 const OBJECT_ID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/iu;
@@ -56,8 +54,23 @@ async function isAncestor(root: string, ancestor: string, descendant: string): P
   throw conflict('Git ancestry inspection was inconclusive.');
 }
 
+/** Every merge base of two commits: several after merges in both directions, none without a common ancestor. */
+export async function readMergeBases(
+  root: string,
+  first: string,
+  second: string,
+): Promise<readonly string[]> {
+  const result = await executeGit(root, ['merge-base', '--all', first, second]);
+  // Exit code 1 says that there is no common ancestor.
+  if (result.exitCode !== 0 && result.exitCode !== 1) {
+    throw conflict('The merge base cannot be read.');
+  }
+
+  return result.stdout.trim().split(/\s+/u).filter(Boolean);
+}
+
 /**
- * Pure read-only Git port: inspect pinned commit ancestry/tree/diff without
+ * Pure read-only Git port: inspect pinned commit ancestry and trees without
  * knowing Close operations, Project Home, registry or Specification identity.
  */
 export async function inspectGitIntegrationEvidence(
@@ -68,7 +81,7 @@ export async function inspectGitIntegrationEvidence(
     throw conflict('Invalid pinned Git commit SHA.');
   }
 
-  const [sourceTree, targetTree, mergeBaseResult, changedResult] = await Promise.all([
+  const [sourceTree, targetTree, bases] = await Promise.all([
     requiredGitValue(
       root,
       ['rev-parse', '--verify', sourceCommit + '^{tree}'],
@@ -79,27 +92,12 @@ export async function inspectGitIntegrationEvidence(
       ['rev-parse', '--verify', targetCommit + '^{tree}'],
       'Missing target tree.',
     ),
-    executeGit(root, ['merge-base', '--all', targetCommit, sourceCommit]),
-    executeGit(root, [
-      'diff',
-      '--no-ext-diff',
-      '--no-renames',
-      '--name-only',
-      '-z',
-      targetCommit,
-      sourceCommit,
-    ]),
+    readMergeBases(root, targetCommit, sourceCommit),
   ]);
-  const bases = mergeBaseResult.stdout.trim().split(/\s+/u).filter(Boolean);
-  if (mergeBaseResult.exitCode !== 0 || bases.length !== 1 || !OBJECT_ID.test(bases[0]!)) {
+  if (bases.length !== 1 || !OBJECT_ID.test(bases[0]!)) {
     throw conflict('Cannot prove a unique source/target merge base.');
   }
 
-  if (changedResult.exitCode !== 0) {
-    throw conflict('Cannot inspect the complete source-vs-target branch diff.');
-  }
-
-  const changedPaths = changedResult.stdout.split('\0').filter(Boolean);
   const relationship: GitRelationship =
     sourceCommit === targetCommit || (await isAncestor(root, sourceCommit, targetCommit))
       ? 'already-integrated'
@@ -114,9 +112,11 @@ export async function inspectGitIntegrationEvidence(
     mergeBaseCommit: bases[0]!,
     sourceTree,
     targetTree,
-    changedPaths,
   };
 }
+
+/** Killing the merge leaves a half-written checkout, so it gets the time a large one needs. */
+const CHECKOUT_TIMEOUT_MS = 5 * 60_000;
 
 /**
  * One bounded mutating operation on the ALREADY checked-out target checkout.
@@ -133,8 +133,6 @@ export async function publishGitFastForward(input: {
   /** Verified empty hooks directory owned by the Engine, never the checkout. */
   readonly disabledHooksDirectory: string;
   readonly sourceCommit: string;
-  /** Deadline of the merge (default: the one of every Git mutation). */
-  readonly timeoutMs?: number;
 }): Promise<void> {
   const { root, expectedTargetCommit, expectedTargetBranch, disabledHooksDirectory, sourceCommit } =
     input;
@@ -180,7 +178,7 @@ export async function publishGitFastForward(input: {
         '--no-edit',
         sourceCommit,
       ],
-      { ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}) },
+      { timeoutMs: CHECKOUT_TIMEOUT_MS },
     ).catch((error: unknown) => {
       if (error instanceof GitCapabilityError) {
         throw error;

@@ -1,9 +1,10 @@
 import type { HoldOperation } from '@nevo/specflow-contracts/documents';
 import { Trans, useTranslation } from 'react-i18next';
-import { TextAction } from '../../../../shared/actions';
+import { MONO } from './close/PathList';
+import { Row, Rows } from './close/Row';
 import { CopyAction } from './CopyAction';
 
-const CODE = <code className="font-mono break-all text-content-primary" />;
+const CODE = <code className={MONO} />;
 
 /** The command that resolves a manual commit (manual commits are recovered with the CLI only). */
 export const manualCommitRecoverCommand = (operationId: string) =>
@@ -58,61 +59,53 @@ export function FailedCommitHolds({
   specifications.sort(
     (left, right) => Number(right.specId === specId) - Number(left.specId === specId),
   );
-  const manual = operations.filter((operation) => operation.kind === 'manual-commit');
 
   return (
-    <ul
-      className="mt-2 grid list-disc gap-2 pl-4"
-      aria-label={t('workflowExecution.close.failedCommits.label')}
-    >
-      {specifications.map((entry) => {
-        const own = entry.specId === specId;
-
-        return (
-          <li key={entry.specId}>
-            {own
-              ? t('workflowExecution.close.failedCommits.thisSpecification', { count: entry.count })
-              : t('workflowExecution.close.failedCommits.otherSpecification', {
-                  count: entry.count,
-                  name:
-                    entry.title ??
-                    t('workflowExecution.close.failedCommits.unnamedSpecification', {
-                      id: entry.specId.slice(0, 8),
-                    }),
-                })}
-            {onOpenDocuments ? (
-              <>
-                {' '}
-                <TextAction onClick={() => onOpenDocuments(entry.specId)}>
-                  {t(
-                    own
-                      ? 'workflowExecution.close.openDocuments'
-                      : 'workflowExecution.close.failedCommits.openOtherDocuments',
-                  )}
-                </TextAction>
-              </>
-            ) : null}
-          </li>
-        );
-      })}
-      {manual.map((operation) => (
-        <li key={operation.operationId} className="min-w-0">
-          <Trans
-            i18nKey="workflowExecution.close.failedCommits.manualCommit"
-            values={{ command: manualCommitRecoverCommand(operation.operationId) }}
-            components={{ code: CODE }}
-          />{' '}
-          <CopyAction
-            text={manualCommitRecoverCommand(operation.operationId)}
-            label={t('workflowExecution.close.failedCommits.copyCommand')}
-          />
-        </li>
+    <Rows label={t('workflowExecution.close.failedCommits.label')}>
+      {specifications.map((entry) => (
+        <Row
+          key={entry.specId}
+          name={t('workflowExecution.close.failedCommits.changes', {
+            name:
+              entry.specId === specId
+                ? t('workflowExecution.close.uncommitted.thisSpecification')
+                : (entry.title ?? t('workflowExecution.close.uncommitted.otherSpecification')),
+            count: entry.count,
+          })}
+          action={
+            onOpenDocuments && {
+              label: t('workflowExecution.close.openDocuments'),
+              onSelect: () => onOpenDocuments(entry.specId),
+            }
+          }
+        />
       ))}
+      {operations
+        .filter(({ kind }) => kind === 'manual-commit')
+        .map(({ operationId }) => (
+          <Row
+            key={operationId}
+            name={t('workflowExecution.close.failedCommits.manual')}
+            show={t('workflowExecution.close.whatToDo')}
+          >
+            <p>
+              <Trans
+                i18nKey="workflowExecution.close.failedCommits.manualCommit"
+                values={{ command: manualCommitRecoverCommand(operationId) }}
+                components={{ code: CODE }}
+              />{' '}
+              <CopyAction
+                text={manualCommitRecoverCommand(operationId)}
+                label={t('workflowExecution.close.failedCommits.copyCommand')}
+              />
+            </p>
+          </Row>
+        ))}
       {total > operations.length ? (
-        <li className="list-none text-content-muted">
+        <li className="text-body-sm text-content-muted">
           {t('workflowExecution.exit.more', { count: total - operations.length })}
         </li>
       ) : null}
-    </ul>
+    </Rows>
   );
 }

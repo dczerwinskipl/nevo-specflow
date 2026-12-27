@@ -10,6 +10,7 @@ import type {
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { createSpecFlowAppServices } from '../../../services';
+import { fakeBranchRemoteApi } from '../../git/remote/remote.stories-support';
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { ApiError } from '../../../api';
@@ -77,9 +78,20 @@ function fakeExecutionApi(overrides: Partial<WorkflowExecutionApi> = {}) {
     closePreview: vi.fn(never),
     closeOccupancy: vi.fn(() => Promise.resolve({ blockers: [] })),
     close: vi.fn(never),
+    worktreeClosePreview: vi.fn(never),
+    closeWorktree: vi.fn(never),
+    pendingClose: vi.fn(never),
+    closeOperation: vi.fn(never),
+    resumeClose: vi.fn(never),
     ...overrides,
   } satisfies WorkflowExecutionApi;
 }
+
+/** The names of the rows in the Close dialog, in their order. */
+const closeRows = (dialog: HTMLElement) =>
+  [...dialog.querySelectorAll('[data-close-row]')].map(
+    (row) => row.querySelector('[id]')?.textContent,
+  );
 
 function renderWith(
   ui: ReactNode,
@@ -94,6 +106,7 @@ function renderWith(
       options.taskActions ? { taskActions: vi.fn(options.taskActions) } : {},
     ),
     workflowExecutionApi: options.execution ?? fakeExecutionApi(),
+    branchRemoteApi: fakeBranchRemoteApi(undefined),
   });
 
   return render(
@@ -470,13 +483,13 @@ describe('manual workflow execution', () => {
     );
     const dialog = screen.getByRole('dialog');
 
-    expect(
-      within(dialog)
-        .getAllByRole('heading', { level: 3 })
-        .map((heading) => heading.textContent),
-    ).toEqual(['Workflow', 'Unfinished tasks · 1', 'Pending writes · 1']);
+    expect(closeRows(dialog)).toEqual([
+      'The workflow is waiting for 1 task',
+      '1 document is being saved',
+      'Not going to finish this work?',
+    ]);
     expect(within(dialog).getByRole('button', { name: 'Abandon instead' })).toBeTruthy();
-    expect(within(dialog).queryByRole('button', { name: 'Close and archive' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Close specification' })).toBeNull();
     // Workflow blockers are not re-checked from here: only Dismiss.
     expect(within(dialog).queryByRole('button', { name: 'Check again' })).toBeNull();
     expect(within(dialog).getAllByRole('button', { name: 'Dismiss' })).toHaveLength(1);
@@ -514,11 +527,11 @@ describe('manual workflow execution', () => {
     const dialog = screen.getByRole('dialog');
 
     await waitFor(() =>
-      expect(
-        within(dialog)
-          .getAllByRole('heading', { level: 3 })
-          .map((heading) => heading.textContent),
-      ).toEqual(['Running sessions', 'Workflow', 'Unfinished tasks · 1', 'Pending writes · 1']),
+      expect(closeRows(dialog)).toEqual([
+        'An agent is working in the worktree',
+        'The workflow is waiting for 1 task',
+        '1 document is being saved',
+      ]),
     );
     expect(execution.closeOccupancy).toHaveBeenCalledWith(SPEC, expect.anything());
     expect(execution.closePreview).not.toHaveBeenCalled();
@@ -801,53 +814,22 @@ describe('manual workflow execution', () => {
       },
     );
     const submit = await screen.findByRole<HTMLButtonElement>('button', {
-      name: 'Close and archive',
+      name: 'Close specification',
     });
     await waitFor(() => expect(submit.disabled).toBe(false));
     fireEvent.click(submit);
 
-    await waitFor(() => expect(close).toHaveBeenCalledWith(SPEC, 'op-1'));
-    expect((await screen.findByText(/cannot close yet/)).textContent).toBe(
-      // The projection is not on a wait step: no "waiting for tasks".
-      'Single sign-on cannot close yet: its workflow has not ended, 1 task is unfinished, and 1 task document is still being saved.',
-    );
-    expect(screen.getByRole('heading', { name: 'Pending writes · 1' })).toBeTruthy();
+    await waitFor(() => expect(close).toHaveBeenCalledWith(SPEC, { operationId: 'op-1' }));
+    expect(await screen.findByText('Cannot close yet')).toBeTruthy();
+    // The projection is not on a wait step: no "waiting for tasks".
+    expect(closeRows(screen.getByRole('dialog'))).toEqual([
+      'The workflow has not ended',
+      '1 unfinished task',
+      '1 document is being saved',
+    ]);
   });
 
-  it('says what to do when Close stops at a modified worktree local configuration', async () => {
-    const close = vi.fn(() => Promise.reject(refusal('CLOSE_LOCAL_CONFIG_MODIFIED', 409)));
-    renderWith(
-      <CloseSpecificationDialog
-        open
-        onOpenChange={vi.fn()}
-        specId={SPEC}
-        specTitle="Single sign-on"
-        projection={specificationWorkflowProjection('abandoned')}
-        tasks={new Map()}
-        onSeeWorkflow={vi.fn()}
-        onSeeTasks={vi.fn()}
-        onOpenTask={vi.fn()}
-        onClosed={vi.fn()}
-      />,
-      {
-        execution: fakeExecutionApi({
-          closePreview: vi.fn(() => Promise.resolve(planned)),
-          close,
-        }),
-      },
-    );
-    const submit = await screen.findByRole<HTMLButtonElement>('button', {
-      name: 'Close and archive',
-    });
-    await waitFor(() => expect(submit.disabled).toBe(false));
-    fireEvent.click(submit);
-
-    expect((await screen.findByRole('alert')).textContent).toContain(
-      'Move or delete it, then close again.',
-    );
-  });
-
-  it('names the repository preconditions before the confirm, never next to "Ready to close"', async () => {
+  it('names the repository preconditions before the confirm', async () => {
     const refused = refusal('CLOSE_PREFLIGHT', 422);
     (refused.cause as { data: Record<string, unknown> }).data.repository = [
       {
@@ -888,20 +870,18 @@ describe('manual workflow execution', () => {
       },
     );
 
-    expect((await screen.findByText(/cannot close yet/)).textContent).toBe(
-      'Single sign-on cannot close yet: 2 repository problems.',
-    );
     const dialog = screen.getByRole('dialog');
-    expect(
-      within(dialog)
-        .getAllByRole('heading', { level: 3 })
-        .map((heading) => heading.textContent),
-    ).toEqual(['Uncommitted files in this checkout · 3', 'No integration branch configured']);
+    expect(await within(dialog).findByText('Cannot close yet')).toBeTruthy();
+    expect(closeRows(dialog)).toEqual([
+      'There are uncommitted changes',
+      'No integration branch configured',
+    ]);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Show files' }));
+    expect(within(dialog).getByText('Commit or discard them.')).toBeTruthy();
     expect(within(dialog).getByText('specs/active/sso/overview.md')).toBeTruthy();
     expect(within(dialog).getByText('and 2 more')).toBeTruthy();
-    expect(within(dialog).queryByText('Ready to close')).toBeNull();
     // Nothing to confirm while the repository holds the Close: Dismiss, or check again.
-    expect(within(dialog).queryByRole('button', { name: 'Close and archive' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Close specification' })).toBeNull();
     expect(within(dialog).getByRole('button', { name: 'Check again' })).toBeTruthy();
     expect(close).not.toHaveBeenCalled();
   });
@@ -944,7 +924,7 @@ describe('manual workflow execution', () => {
     expect(await within(dialog).findByText('Saving document commits…')).toBeTruthy();
     expect(within(dialog).queryByRole('alert')).toBeNull();
 
-    expect(await within(dialog).findByText('notes.txt')).toBeTruthy();
+    expect(await within(dialog).findByText(/There are uncommitted changes/)).toBeTruthy();
     expect(closePreview).toHaveBeenCalledTimes(2);
     expect(within(dialog).queryByText('Saving document commits…')).toBeNull();
   });
@@ -970,15 +950,15 @@ describe('manual workflow execution', () => {
     );
     const dialog = screen.getByRole('dialog');
 
-    expect((await within(dialog).findByRole('alert')).textContent).toContain(
-      'Saved documents in this checkout are still being committed. Wait a moment',
-    );
+    expect(
+      await within(dialog).findByText('Documents are still being committed. Wait a moment.'),
+    ).toBeTruthy();
     expect(closePreview).toHaveBeenCalledTimes(3);
     expect(within(dialog).queryByText('Saving document commits…')).toBeNull();
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Check again' }));
     await waitFor(() => expect(closePreview).toHaveBeenCalledTimes(6));
-    expect(await within(dialog).findByRole('alert')).toBeTruthy();
+    expect(await within(dialog).findByText('Could not check whether it can close')).toBeTruthy();
   });
 
   it('names which specification and which files hold the Close, and how to commit them', async () => {
@@ -1019,26 +999,20 @@ describe('manual workflow execution', () => {
     const dialog = screen.getByRole('dialog');
 
     // An explained blocking state, not a failed check.
-    expect(
-      await within(dialog).findByText(
-        'Single sign-on cannot close yet: another specification has uncommitted changes in this checkout.',
-      ),
-    ).toBeTruthy();
+    expect(await within(dialog).findByText('Some files are not committed')).toBeTruthy();
     expect(within(dialog).queryByRole('alert')).toBeNull();
     expect(within(dialog).queryByText(/Could not check/)).toBeNull();
     expect(
-      within(dialog).getByText(
-        "Saved documents in this checkout are not committed: automatic commits were off when they were saved. Commit them from that specification's Documents or with Git, then check again.",
-      ),
+      within(dialog).getByText("Commit them in that specification's Documents or with Git."),
     ).toBeTruthy();
-    expect(within(dialog).getByRole('heading', { name: 'Passkeys · 10' })).toBeTruthy();
+    expect(closeRows(dialog)).toEqual(['Passkeys · 10 files']);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Show files' }));
     expect(within(dialog).getByText('specs/active/passkeys/notes-0.md')).toBeTruthy();
     expect(within(dialog).getByText('and 2 more')).toBeTruthy();
-    expect(within(dialog).getByText('Commit them first.')).toBeTruthy();
+    expect(within(dialog).getByText('Do not discard them, Git has no copy.')).toBeTruthy();
     // Not the repository blocker: these are files SpecFlow wrote, not a dirty checkout.
     expect(within(dialog).queryByText('Uncommitted files', { exact: false })).toBeNull();
-    expect(within(dialog).queryByText('Ready to close')).toBeNull();
-    expect(within(dialog).queryByRole('button', { name: 'Close and archive' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Close specification' })).toBeNull();
   });
 
   it('says the repository is being checked, then shows one outcome for an abandoned Specification', async () => {
@@ -1066,23 +1040,21 @@ describe('manual workflow execution', () => {
     );
     const dialog = screen.getByRole('dialog');
 
-    expect((await within(dialog).findByRole('status')).textContent).toContain(
-      'Checking whether Single sign-on can close…',
-    );
+    expect(await within(dialog).findByText('Checking whether it can close…')).toBeTruthy();
     // Only Cancel while checking: nothing to confirm yet.
-    expect(within(dialog).queryByRole('button', { name: 'Close and archive' })).toBeNull();
-    expect(within(dialog).queryByText('Ready to close')).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Close specification' })).toBeNull();
 
+    await waitFor(() => expect(closePreview).toHaveBeenCalled());
     act(() => answer(planned));
 
     const submit = await within(dialog).findByRole<HTMLButtonElement>('button', {
-      name: 'Close and archive',
+      name: 'Close specification',
     });
     expect(submit.disabled).toBe(false);
-    // Abandoned: the reason and the facts, without a "ready" banner.
-    expect(within(dialog).queryByText('Ready to close')).toBeNull();
-    expect(within(dialog).getByText('Recorded as not delivered')).toBeTruthy();
     expect(within(dialog).queryByText(/Checking whether/)).toBeNull();
+    expect(closeRows(dialog)).toEqual(['The Specification was abandoned']);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Show', expanded: false }));
+    expect(within(dialog).getByText(/Recorded as not delivered\.$/)).toBeTruthy();
   });
   it('names the open Tasks that keep the Specification from completing, in Now and in Finish', () => {
     renderWith(

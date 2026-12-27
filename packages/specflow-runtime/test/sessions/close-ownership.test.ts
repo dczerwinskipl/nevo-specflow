@@ -215,7 +215,7 @@ describe('Close outside the Session store owner', () => {
     expect(refusal).toBeInstanceOf(CloseOperationError);
     expect(refusal).toMatchObject({ code: 'CLOSE_BLOCKED' });
     expect((refusal as Error).message).toContain(
-      'Close it from the SpecFlow UI, or stop that Runtime',
+      'Close it from the SpecFlow UI, or stop SpecFlow first.',
     );
     expect((await lstat(spec.workspaceRoot)).isDirectory()).toBe(true);
 
@@ -246,7 +246,7 @@ describe('Close outside the Session store owner', () => {
     await writeFile(join(corrupt, 'sessions.sqlite'), 'not a database');
     const refused = await verdict(corrupt, checkout);
     expect(refused.quiet).toBe(false);
-    expect(refused.quiet || refused.message).toMatch(/^Cannot tell whether a SpecFlow Runtime/);
+    expect(refused.quiet || refused.message).toMatch(/^SpecFlow cannot tell whether/);
   });
 
   it("the owning Runtime counts its running Turns and the store's unsettled ones", async () => {

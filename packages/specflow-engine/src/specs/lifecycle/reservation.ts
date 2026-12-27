@@ -16,17 +16,21 @@ import {
   CloseOperationError,
   assertNoExternalMergeForSpecificationClose,
   assertSpecificationExit,
+  explainedRefusal,
   type CloseJournal,
   type ClosePlan,
 } from './model';
 import { readCloseJournal, publishCloseJournal } from './journal/store';
 import { assertResourcesAvailable } from './resources';
+import { checkoutRemovedByClose, requireQuietCheckout } from './checkout-quiescence';
+import { decideCleanup } from './cleanup/decision';
 import {
   previewCloseOperation,
   siblingSpecificationDirectories,
   type CloseRequest,
 } from './preflight';
 import { repositoryModeOf } from './repository-mode';
+import { assertNoPendingClose } from './pending';
 import { resolveSpecification } from '../discovery';
 import {
   assertConfirmedWork,
@@ -98,6 +102,12 @@ async function admitClosePlan(
   plan: ClosePlan,
   options: ReserveCloseOptions,
 ): Promise<{ readonly journal: CloseJournal; readonly existing: boolean }> {
+  // Before any effect. The Close asks again once it is reserved: a Turn may start in between.
+  const removed = checkoutRemovedByClose(plan);
+  if (removed) {
+    await requireQuietCheckout(engine, removed);
+  }
+
   // Document commits of every checkout the Close owns are flushed before the lock is taken (Git runs
   // here, never inside the lock); what is still pending, failed or abandoned refuses the Close.
   // The preview and the preflight stay pure: this is the only effect, and only at admission.
@@ -109,6 +119,8 @@ async function admitClosePlan(
     allowance,
   );
   await options.hooks?.afterFlush?.();
+  // The removal of the worktree inspects it again; this refuses before anything is written.
+  const cleanup = await decideCleanup(engine, plan, request.files);
 
   return withProjectControlLock(engine.context, async () => {
     const previous = await readCloseJournal(engine.context, request.operationId);
@@ -189,6 +201,7 @@ async function admitClosePlan(
       stage: 'reserved',
       plan,
       ...(securedWork !== undefined ? { securedWork } : {}),
+      ...(cleanup ? { cleanup } : {}),
     };
     await publishCloseJournal(engine.context, journal);
     const stored = await readCloseJournal(engine.context, plan.operationId);
@@ -203,6 +216,14 @@ async function admitClosePlan(
   });
 }
 
+/** The operation ID of a Close is only valid with the request it was made for. */
+export function anotherOperation(): CloseOperationError {
+  return explainedRefusal(
+    'CLOSE_CONFLICT',
+    'This operation ID belongs to another Close. Start a new one.',
+  );
+}
+
 function assertMatchingRequest(
   journal: CloseJournal,
   request: CloseRequest & { readonly operationId: string },
@@ -213,10 +234,7 @@ function assertMatchingRequest(
       ? journal.plan.workspaceId !== request.workspaceId
       : journal.plan.specId !== request.specId)
   ) {
-    throw new CloseOperationError(
-      'CLOSE_CONFLICT',
-      'OperationId belongs to another lifecycle intent.',
-    );
+    throw anotherOperation();
   }
 
   if (journal.plan.gitOff) {
@@ -230,10 +248,7 @@ function assertMatchingRequest(
         // (GitOffClosePlan never carries it); requesting it true is a changed immutable selection.
         request.finishAfterExternalMerge === true)
     ) {
-      throw new CloseOperationError(
-        'CLOSE_CONFLICT',
-        'OperationId changed immutable integration selection.',
-      );
+      throw anotherOperation();
     }
 
     return;
@@ -250,19 +265,13 @@ function assertMatchingRequest(
     // finishAfterExternalMerge no longer legitimately varies for this kind (owner decision
     // 2026-11-20): the unconditional refusal above means it can never be true here, for either side.
     if ((!linked && request.integrateToTargetBranch !== undefined) || requested !== reserved) {
-      throw new CloseOperationError(
-        'CLOSE_CONFLICT',
-        'OperationId changed immutable integration selection.',
-      );
+      throw anotherOperation();
     }
   } else if (
     request.kind === 'worktree-close' &&
     (request.finishAfterExternalMerge ?? false) !== (journal.plan.finishAfterExternalMerge === true)
   ) {
-    throw new CloseOperationError(
-      'CLOSE_CONFLICT',
-      'OperationId changed immutable integration selection.',
-    );
+    throw anotherOperation();
   }
 }
 
@@ -277,6 +286,7 @@ export async function previewWithDocumentHold(
   engine: SpecFlowEngine,
   request: CloseRequest,
 ): Promise<ClosePlan> {
+  await assertNoPendingClose(engine, request);
   try {
     return await previewCloseOperation(engine, request);
   } catch (error) {
@@ -304,6 +314,7 @@ export async function previewWithDocumentFlush(
   request: CloseRequest,
   options: ReserveCloseOptions,
 ): Promise<ClosePlan> {
+  await assertNoPendingClose(engine, request);
   try {
     return await previewCloseOperation(engine, request);
   } catch (error) {

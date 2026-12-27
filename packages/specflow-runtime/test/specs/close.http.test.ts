@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -10,6 +10,7 @@ import {
   inspectCloseOperation,
   readWorkspaceSpecification,
 } from '@nevo/specflow-engine/testing';
+import type { WorktreeFiles } from '@nevo/specflow-contracts/specs';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { InMemoryAuthenticationStore } from '../../src/features/auth/authentication/store/in-memory-store';
@@ -181,6 +182,8 @@ describe('E2.T16 authorized HTTP lifecycle adapters', () => {
     const expected = {
       code: 'CLOSE_PREFLIGHT',
       error: 'CLOSE_PREFLIGHT',
+      reason: 'repository',
+      message: 'There are uncommitted changes. Commit or discard them.',
       repository: [
         {
           kind: 'uncommitted-changes',
@@ -478,14 +481,14 @@ describe('E2.T16 authorized HTTP lifecycle adapters', () => {
         },
       });
 
-      // Without the flag, the ordinary Worktree Close preview is unaffected.
+      // Without the flag there is nothing to merge: the refusal names the reason.
       const withoutFlag = await admin.app.inject({
         method: 'GET',
         url: worktreeUrl,
         headers: admin.headers,
       });
-      expect(withoutFlag.statusCode, withoutFlag.body).toBe(200);
-      expect(withoutFlag.json()).toMatchObject({ merge: { status: 'integrates' } });
+      expect(withoutFlag.statusCode, withoutFlag.body).toBe(422);
+      expect(withoutFlag.json()).toMatchObject({ repository: [{ kind: 'already-merged' }] });
 
       // Specification Close never accepts this mode (owner decision 2026-11-20): its preview query
       // schema has no such field at all, so the request is rejected 400 at the schema boundary,
@@ -510,39 +513,44 @@ describe('E2.T16 authorized HTTP lifecycle adapters', () => {
     }
   }, 180000);
 
-  it('refuses Worktree Close with 409 CLOSE_LOCAL_CONFIG_MODIFIED, then resumes once the file is gone', async () => {
-    const { engine, spec } = await fixture(true);
+  it('lists the files of the worktree, and copies them once the owner decided', async () => {
+    const { root, engine, spec } = await fixture(true);
     const url = '/api/specs/' + spec.specId + '/worktree/close';
     const operationId = randomUUID();
-    const config = join(spec.workspaceRoot, '.nevo/local/config.yaml');
-    // Added by hand: Create copied nothing, so Close must not delete it.
-    await writeFile(config, 'ai: {}\n');
+    await writeFile(join(spec.workspaceRoot, 'report.md'), 'report\n');
     const admin = await authedApp(engine, 'admin');
+    const post = (payload: object) =>
+      admin.app.inject({ method: 'POST', url, headers: admin.headers, payload });
     try {
-      const refused = await admin.app.inject({
-        method: 'POST',
-        url,
+      const preview = await admin.app.inject({
+        method: 'GET',
+        url: url + '/preview',
         headers: admin.headers,
-        payload: { operationId },
       });
+      expect(preview.statusCode, preview.body).toBe(200);
+      const { worktree } = preview.json<{ worktree: WorktreeFiles }>();
+      expect(worktree.ask.entries).toEqual([
+        { path: 'report.md', kind: 'untracked', files: 1, bytes: 7 },
+      ]);
+
+      const refused = await post({ operationId });
       expect(refused.statusCode, refused.body).toBe(409);
       expect(refused.json()).toEqual({
-        code: 'CLOSE_LOCAL_CONFIG_MODIFIED',
-        error: 'CLOSE_LOCAL_CONFIG_MODIFIED',
-        localConfig: 'unrecorded',
-        remedy: expect.stringContaining('.nevo/local/config.yaml') as unknown,
+        code: 'CLOSE_FILES_NEED_DECISION',
+        error: 'CLOSE_FILES_NEED_DECISION',
+        reason: 'files-need-decision',
+        message: 'The worktree has files that are not in Git.',
+        worktree,
       });
-      expect((await inspectCloseOperation(engine, operationId))?.stage).toBe('binding-rebound');
+      expect(await inspectCloseOperation(engine, operationId)).toBeUndefined();
 
-      await rm(config);
-      const resumed = await admin.app.inject({
-        method: 'POST',
-        url,
-        headers: admin.headers,
-        payload: { operationId },
-      });
-      expect(resumed.statusCode, resumed.body).toBe(200);
-      expect(resumed.json()).toMatchObject({ status: 'completed' });
+      const files = { worktree: 'remove', delete: [], seen: worktree.ask.seen };
+      const closed = await post({ operationId, files });
+      expect(closed.statusCode, closed.body).toBe(200);
+      expect(closed.json()).toMatchObject({ status: 'completed' });
+      expect(await readFile(join(root, worktree.copy.destination, 'files/report.md'), 'utf8')).toBe(
+        'report\n',
+      );
     } finally {
       await admin.app.close();
     }
@@ -643,55 +651,6 @@ describe('E2.T16 authorized HTTP lifecycle adapters', () => {
       });
       expect(inspection.statusCode).toBe(200);
       expect(inspection.json()).toMatchObject({ status: 'completed', occupantCount: 2 });
-    } finally {
-      await admin.app.close();
-    }
-  }, 120000);
-
-  it('requires project Git permission before even inspecting a retained conflict scratch', async () => {
-    const { root, engine, spec } = await fixture(true);
-    const url =
-      '/api/specs/' + spec.specId + '/close/operations/' + randomUUID() + '/reconcile-scratch';
-    const originalPrimary = git(root, 'rev-parse', 'HEAD');
-    const developer = await authedApp(engine, 'developer');
-    try {
-      const denied = await developer.app.inject({
-        method: 'POST',
-        url,
-        headers: developer.headers,
-        payload: { confirmedNoActiveGitProcess: true },
-      });
-      expect(denied.statusCode).toBe(403);
-      expect(git(root, 'rev-parse', 'HEAD')).toBe(originalPrimary);
-    } finally {
-      await developer.app.close();
-    }
-
-    const admin = await authedApp(engine, 'admin');
-    try {
-      // This is an operator attestation, not an automated process-liveness proof.
-      // Requests without an explicit positive acknowledgement cannot retire claims.
-      const unconfirmed = await admin.app.inject({
-        method: 'POST',
-        url,
-        headers: admin.headers,
-        payload: { confirmedNoActiveGitProcess: false },
-      });
-      expect(unconfirmed.statusCode).toBe(400);
-      const absentAcknowledgement = await admin.app.inject({
-        method: 'POST',
-        url,
-        headers: admin.headers,
-        payload: {},
-      });
-      expect(absentAcknowledgement.statusCode).toBe(400);
-      const missing = await admin.app.inject({
-        method: 'POST',
-        url,
-        headers: admin.headers,
-        payload: { confirmedNoActiveGitProcess: true },
-      });
-      expect(missing.statusCode).toBe(404);
     } finally {
       await admin.app.close();
     }

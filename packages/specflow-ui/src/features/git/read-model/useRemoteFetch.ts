@@ -10,7 +10,8 @@ const THROTTLE_SECONDS = 60;
  * Fetches from the remote when the screen (`scope`) opens and when its window gets focus back, at
  * most once a minute; never on an interval. `onAnswer` gets the answer and the one before it, to
  * read again what a fetch changes. A request that fails is silent: the screen keeps what it shows,
- * and a fetch that Git refused is an answer with `fetch.failure`.
+ * and a fetch that Git refused is an answer with `fetch.failure`. `fetching`: until `onAnswer` is
+ * done.
  */
 export function useRemoteFetch(
   scope: string,
@@ -24,7 +25,7 @@ export function useRemoteFetch(
       previous: RepositoryRemoteState | undefined,
     ) => Promise<unknown> | void;
   },
-): void {
+): { readonly fetching: boolean } {
   const { branchRemoteApi } = useAppServices();
   const queryClient = useQueryClient();
   const queryKey = ['git', 'remote-fetch', scope];
@@ -34,7 +35,7 @@ export function useRemoteFetch(
     latest.current = onAnswer;
   });
 
-  useQuery({
+  const { isFetching } = useQuery({
     queryKey,
     queryFn: async () => {
       const answer = await branchRemoteApi.fetch({ ifOlderThanSeconds: THROTTLE_SECONDS });
@@ -48,4 +49,6 @@ export function useRemoteFetch(
     refetchOnMount: 'always',
     refetchOnWindowFocus: true,
   });
+
+  return { fetching: isFetching };
 }

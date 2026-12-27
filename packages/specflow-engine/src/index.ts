@@ -396,6 +396,10 @@ export {
 // Supported operation endpoints project the Engine's durable state to stable DTOs.
 export {
   CloseOperationError,
+  KEEP_ONLY,
+  type CloseFilesChoice,
+  type PendingCleanup,
+  type WorktreeFiles,
   type CloseRepositoryBlocker,
   type CloseCheckoutRole,
   type CloseMergeFacts,
@@ -410,18 +414,26 @@ export {
 export {
   closeWorktreeOperation,
   closeWorkspaceOperation,
+  previewPublicWorkspaceCloseOperation,
+  resumeCloseOperation,
   planPublicWorkspaceCloseOperation,
   inspectPublicWorkspaceCloseOperation,
   closeSpecificationOperation,
   inspectPublicCloseOperation,
   previewPublicCloseOperation,
   planPublicCloseOperation,
-  reconcileArchivedConflictScratchOperation,
+  pendingCloseOperation,
   inspectCloseWithoutGitOperation,
   resumeCloseWithoutGitOperation,
   type PlanPublicCloseOptions,
   type PublicCloseInspection,
 } from './specs/operations/api';
+
+export {
+  describeCloseRefusal,
+  type CloseRefusal,
+  type CloseRefusalReason,
+} from './specs/operations/refusal';
 
 // Stable, transport-neutral operation summaries. Durable journals stay diagnostic.
 export { projectCreatedSpecification, type PublicCreateOperation } from './specs/create';

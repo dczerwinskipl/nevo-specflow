@@ -1,14 +1,14 @@
-import { lstat, mkdir, readFile, readdir, realpath, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-import { parse, stringify } from 'yaml';
+import { parse } from 'yaml';
 
 import type { SpecFlowEngine } from '../../application';
 import { executeGitMutation } from '../../git/mutation';
 import { executeGit } from '../../git/process';
 import { publishCloseCheckpoint } from './close/checkpoint';
-import { ARCHIVE_FILES_MAX, ARCHIVE_FILE_MAX_BYTES, CLOSE_JOURNAL_GUARD_BYTES } from './limits';
+import { CLOSE_JOURNAL_GUARD_BYTES } from './limits';
 import {
   inspectRegisteredWorkspace,
   readWorkspaceRegistry,
@@ -16,16 +16,28 @@ import {
 import { renameWindowsSafe } from '../../project/fs/windows-safe-fs';
 import {
   inspectCleanGitWorkspace,
+  isUntrackedOutside,
   listUncleanPaths,
+  removedWorktreeFolders,
   siblingSpecificationDirectories,
 } from './preflight';
 import { readableAttemptCommitHolds } from '../documents/attempt-commit-hold';
-import { isHistoryPathOf, isExecutionStatePathOf } from '../execution-paths';
-import { disabledIntegrationHooksDirectory } from './git/scratch';
+import { isExecutionStatePathOf } from '../execution-paths';
+import {
+  absent,
+  archivableFiles,
+  archivedManifestText,
+  assertVersionedArchiveSource,
+  inspectArchiveSource,
+} from './admission/archive-source';
+import { codeOf, isInUse } from './cleanup/files';
+import { disabledIntegrationHooksDirectory } from './git/scratch-directories';
 import { readCloseJournal } from './journal/store';
 import {
   CloseOperationError,
+  explainedRefusal,
   type CloseJournal,
+  type ClosePlan,
   type CloseArchiveEvidence,
   type CloseArchiveInventory,
   type CloseArchiveMove,
@@ -48,57 +60,20 @@ function invalid(message: string): CloseOperationError {
   return new CloseOperationError('CLOSE_PREFLIGHT', message);
 }
 
-async function expectedFile(path: string): Promise<Buffer> {
-  const stat = await lstat(path);
-  if (!stat.isFile() || stat.isSymbolicLink()) {
-    throw invalid('Archive source contains redirected/non-file data.');
+async function hashedFiles(
+  root: string,
+  files: readonly string[],
+): Promise<CloseArchiveInventory[]> {
+  const inventory: CloseArchiveInventory[] = [];
+  for (const relativePath of files) {
+    inventory.push({ relativePath, sha256: sha256Hex(await readFile(join(root, relativePath))) });
   }
 
-  if (stat.size > ARCHIVE_FILE_MAX_BYTES) {
-    throw invalid('Archive source file exceeds bounded inventory size.');
-  }
-
-  return readFile(path);
+  return inventory;
 }
 
 async function physicalInventory(root: string, relative: string): Promise<CloseArchiveInventory[]> {
-  const folder = join(root, relative);
-  const stat = await lstat(folder);
-  if (!stat.isDirectory() || stat.isSymbolicLink() || (await realpath(folder)) !== folder) {
-    throw invalid('Archive directory is missing or redirected.');
-  }
-
-  const files: CloseArchiveInventory[] = [];
-  let counted = 0;
-  async function visit(rel: string): Promise<void> {
-    for (const e of await readdir(join(root, rel), { withFileTypes: true })) {
-      if (e.isSymbolicLink() || (!e.isDirectory() && !e.isFile())) {
-        throw invalid('Archive inventory contains a symlink or special file.');
-      }
-
-      const path = rel + '/' + e.name;
-      if (e.isDirectory()) {
-        await visit(path);
-      } else {
-        if (!isHistoryPathOf(relative, path)) {
-          counted += 1;
-          if (counted > ARCHIVE_FILES_MAX) {
-            throw invalid('Archive inventory file limit exceeded.');
-          }
-        }
-
-        files.push({ relativePath: path, sha256: sha256Hex(await expectedFile(join(root, path))) });
-      }
-    }
-  }
-
-  await visit(relative);
-
-  // The durable journal validator orders portable paths by code-unit order,
-  // not locale collation (which may disagree for punctuation or case).
-  return files.sort((a, b) =>
-    a.relativePath < b.relativePath ? -1 : a.relativePath > b.relativePath ? 1 : 0,
-  );
+  return hashedFiles(root, await archivableFiles(root, relative));
 }
 
 async function git(root: string, args: readonly string[]): Promise<string> {
@@ -128,33 +103,23 @@ async function gitRaw(root: string, args: readonly string[]): Promise<string> {
  * in the checkout refused here, including a sibling's own pre-existing staged file that the A2
  * admission widening had already correctly tolerated, AFTER this Specification's own directory had
  * already been physically moved and committed. A genuinely alien/unexplained file — one that is not
- * a known sibling's own execution state — still refuses exactly as before.
+ * a known sibling's own execution state — still refuses exactly as before. The untracked files of a
+ * worktree this Close removes are accepted as at its admission (`removedWorktreeFolders`).
  */
 async function assertNoUnexpectedDirtyPaths(
-  root: string,
+  plan: ClosePlan,
   siblings: readonly { readonly directory: string }[],
 ): Promise<void> {
-  const unclean = (await listUncleanPaths(root))
-    .map((entry) => entry.path)
-    .filter((path) => !siblings.some((sibling) => isExecutionStatePathOf(sibling.directory, path)));
+  const folders = removedWorktreeFolders(plan);
+  const unclean = (await listUncleanPaths(plan.source.root)).filter(
+    (entry) =>
+      !siblings.some((sibling) => isExecutionStatePathOf(sibling.directory, entry.path)) &&
+      !isUntrackedOutside(entry, folders),
+  );
   if (unclean.length > 0) {
     throw failure(
       "Archive checkout contains staged, modified or untracked files outside a known sibling Specification's own execution state.",
     );
-  }
-}
-
-async function absent(path: string): Promise<boolean> {
-  try {
-    await lstat(path);
-
-    return false;
-  } catch (e) {
-    if (typeof e === 'object' && e !== null && 'code' in e && e.code === 'ENOENT') {
-      return true;
-    }
-
-    throw e;
   }
 }
 
@@ -194,17 +159,6 @@ async function archiveCommitPaths(
   ].sort();
 }
 
-/**
- * The archived manifest: the parsed source without the legacy `status` key (archived is the
- * `specs/archive` location, not a field), so `archetype`, `documents`, `folders` and any unknown
- * top-level key survive archival unchanged.
- */
-export function archivedManifestText(parsed: object): string {
-  const { status: _legacy, ...manifest } = parsed as Record<string, unknown>;
-
-  return stringify(manifest);
-}
-
 export async function assertArchivedFiles(root: string, archive: CloseArchiveMove): Promise<void> {
   if (!(await absent(join(root, archive.sourcePath)))) {
     throw failure('Active source still exists after archival.');
@@ -242,52 +196,17 @@ async function publish(
   });
 }
 
-/**
- * The archive move of the active Specification `plan` names in the checkout at `root`, refused
- * before any effect: an existing destination, a missing or redirected source, a file that is not a
- * regular file, an obsolete `change.yaml`, a manifest of another Specification. Returns the move
- * and the archived manifest text it writes.
- */
+/** The archive move of a source {@link inspectArchiveSource} accepts, with the hash of every file. */
 export async function planArchiveMove(
   root: string,
   plan: { readonly specId: string; readonly slug: string },
 ): Promise<{ readonly move: CloseArchiveMove; readonly archivedManifest: string }> {
-  const oldPath = 'specs/active/' + plan.slug;
-  const newPath = 'specs/archive/' + plan.slug;
-  if (!(await absent(join(root, newPath)))) {
-    throw invalid('Archive destination already exists; never overwrite.');
-  }
-
-  const files = await physicalInventory(root, oldPath);
-  if (!files.some((x) => x.relativePath === oldPath + '/specification.yaml')) {
-    throw invalid('Canonical specification.yaml missing.');
-  }
-
-  if (files.some((x) => x.relativePath.endsWith('/change.yaml'))) {
-    throw invalid('Obsolete change.yaml cannot be archived.');
-  }
-
-  const sourceManifest = await readFile(join(root, oldPath, 'specification.yaml'), 'utf8');
-  const parsed = parse(sourceManifest) as unknown;
-  if (
-    typeof parsed !== 'object' ||
-    parsed === null ||
-    Array.isArray(parsed) ||
-    !('spec_id' in parsed) ||
-    parsed.spec_id !== plan.specId ||
-    !('id' in parsed) ||
-    parsed.id !== plan.slug
-  ) {
-    throw invalid('Canonical source manifest identity cannot be proved.');
-  }
-
-  const archivedManifest = archivedManifestText(parsed);
+  const { files, archivedManifest, ...paths } = await inspectArchiveSource(root, plan);
 
   return {
     move: {
-      sourcePath: oldPath,
-      destinationPath: newPath,
-      files,
+      ...paths,
+      files: await hashedFiles(root, files),
       archivedManifestSha256: sha256Hex(archivedManifest),
     },
     archivedManifest,
@@ -326,6 +245,41 @@ export async function moveToArchive(
   await afterArchiveMove?.();
   await writeFile(join(root, move.destinationPath, 'specification.yaml'), archivedManifest, 'utf8');
   await assertArchivedFiles(root, move);
+}
+
+/**
+ * {@link moveToArchive} of a Close whose journal records the intent. When the folder provably did not
+ * move, mostly because a program has a file in it open, the journal returns to `reserved`: only the
+ * call that made the move can know that, and the Close is then released like any other refusal.
+ */
+export async function moveReservedToArchive(
+  engine: SpecFlowEngine,
+  journals: { readonly reserved: CloseJournal; readonly initiated: CloseJournal },
+  move: CloseArchiveMove,
+  archivedManifest: string,
+  afterArchiveMove?: () => Promise<void>,
+): Promise<void> {
+  const { root } = journals.reserved.plan.source;
+  try {
+    await moveToArchive(root, move, archivedManifest, afterArchiveMove);
+  } catch (error) {
+    const state = await inspectArchiveMove(root, move).catch(() => undefined);
+    if (state !== 'source-unmoved') {
+      throw error;
+    }
+
+    await publish(engine, journals.initiated, journals.reserved);
+    if (error instanceof CloseOperationError) {
+      throw error;
+    }
+
+    throw explainedRefusal(
+      'CLOSE_PREFLIGHT',
+      isInUse(error)
+        ? 'Another program is using the Specification folder. Close it and try again.'
+        : `The Specification folder cannot be moved to the archive (${codeOf(error) ?? 'unknown error'}).`,
+    );
+  }
 }
 
 /** Where an interrupted archive move stopped, proved against its pinned inventory. */
@@ -458,6 +412,7 @@ export async function archiveSpecificationWithCommit(
     specificationDirectory: oldPath,
     acceptExecutionState: true,
     siblingDirectories: siblings.map((entry) => entry.directory),
+    acceptUntrackedOutside: removedWorktreeFolders(record.plan),
     holds: await readableAttemptCommitHolds(engine, source.workspaceId),
   });
   if (
@@ -469,28 +424,12 @@ export async function archiveSpecificationWithCommit(
   }
 
   const { move, archivedManifest } = await planArchiveMove(source.root, record.plan);
-  const files = move.files;
-
-  // Explicitly disallow ignored/untracked files: every physical file must be
-  // indexed in Git at the pinned commit, including ancillary directories. The
-  // only exception is the Specification's execution state, which may be
-  // untracked (a new Task) or removed (a removed Task) and is committed here.
-  const tracked = new Set(
-    (await gitRaw(source.root, ['ls-files', '-z', '--', oldPath])).split('\0').filter(Boolean),
+  await assertVersionedArchiveSource(
+    source.root,
+    oldPath,
+    move.files.map((file) => file.relativePath),
+    await listUncleanPaths(source.root),
   );
-  const untracked = new Set(
-    (await listUncleanPaths(source.root))
-      .filter((entry) => entry.status === '??')
-      .map((entry) => entry.path),
-  );
-  const physical = new Set(files.map((file) => file.relativePath));
-  const execution = (path: string): boolean => isExecutionStatePathOf(oldPath, path);
-  if (
-    [...physical].some((path) => !tracked.has(path) && !(untracked.has(path) && execution(path))) ||
-    [...tracked].some((path) => !physical.has(path) && !execution(path))
-  ) {
-    throw invalid('Archive directory contains ignored or non-versioned data.');
-  }
 
   const archive: CloseArchiveEvidence = { sourceCommit: source.head, ...move };
   const initiated = await publish(engine, record, {
@@ -500,7 +439,13 @@ export async function archiveSpecificationWithCommit(
   });
   // Test-only crash point; journal remains reserved and immutable after error.
   await afterArchiveIntent?.();
-  await moveToArchive(source.root, archive, archivedManifest, afterArchiveMove);
+  await moveReservedToArchive(
+    engine,
+    { reserved: record, initiated },
+    archive,
+    archivedManifest,
+    afterArchiveMove,
+  );
   await publish(engine, initiated, {
     ...initiated,
     stage: 'archive-commit-initiated',
@@ -628,7 +573,7 @@ export async function reconcileArchiveCommit(
     registry,
     record.plan.specId,
   );
-  await assertNoUnexpectedDirtyPaths(root, siblings);
+  await assertNoUnexpectedDirtyPaths(record.plan, siblings);
 
   await assertArchivedFiles(root, archive);
   const diffs = (
@@ -660,11 +605,12 @@ export async function reconcileArchiveCommit(
 
 /** Independent post-effect commit proof, shared by recovery inspection and CAS. */
 async function proveArchiveCommitPhysical(
-  root: string,
+  plan: ClosePlan,
   archive: CloseArchiveEvidence,
   sha: string,
   siblings: readonly { readonly directory: string }[],
 ): Promise<string> {
+  const { root } = plan.source;
   const parent = await git(root, ['rev-list', '--parents', '-n', '1', sha]);
   if (parent !== sha + ' ' + archive.sourceCommit) {
     throw failure('Archive commit must be exactly one descendant of pinned source.');
@@ -673,7 +619,7 @@ async function proveArchiveCommitPhysical(
   const tree = await git(root, ['rev-parse', '--verify', sha + '^{tree}']);
   // #181 sibling exemption, not a blanket scope to this Specification's own paths: see
   // `assertNoUnexpectedDirtyPaths`.
-  await assertNoUnexpectedDirtyPaths(root, siblings);
+  await assertNoUnexpectedDirtyPaths(plan, siblings);
 
   const diffs = (
     await gitRaw(root, [
@@ -786,21 +732,36 @@ export async function inspectArchivePhysicalRecovery(
 
     // Git may have committed before the process died: prove effects without
     // promoting journal state or launching a second mutation.
-    await proveArchiveCommitPhysical(root, archive, currentHead, siblings);
+    await proveArchiveCommitPhysical(record.plan, archive, currentHead, siblings);
 
     return 'commit-effect-uncertain';
   }
 
-  if (!archive.committedHead || currentHead !== archive.committedHead || !archive.committedTree) {
+  const { committedHead, committedTree } = archive;
+  // A settled archive holds no claim: later commits, such as a branch update, may follow it.
+  const isSettled =
+    record.stage === 'archived-linked-awaiting-integration' || record.stage === 'completed';
+  if (
+    !committedHead ||
+    !committedTree ||
+    (currentHead !== committedHead &&
+      !(isSettled && (await isAncestor(root, committedHead, currentHead))))
+  ) {
     throw failure('Journaled archive commit differs from the physical checkout.');
   }
 
-  const tree = await proveArchiveCommitPhysical(root, archive, currentHead, siblings);
-  if (tree !== archive.committedTree) {
+  const tree = await proveArchiveCommitPhysical(record.plan, archive, committedHead, siblings);
+  if (tree !== committedTree) {
     throw failure('Archived commit tree differs from durable journal proof.');
   }
 
   return 'committed-and-verified';
+}
+
+async function isAncestor(root: string, ancestor: string, descendant: string): Promise<boolean> {
+  const result = await executeGit(root, ['merge-base', '--is-ancestor', ancestor, descendant]);
+
+  return result.exitCode === 0;
 }
 
 /** Read-only crash diagnosis, grounded in actual physical state. */

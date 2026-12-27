@@ -96,7 +96,6 @@ function AbandonBody({
         <DialogBody>
           <BlockerGroups
             blockers={blockers}
-            order="abandon"
             tasks={tasks}
             onOpenTask={(id) => {
               dismiss();

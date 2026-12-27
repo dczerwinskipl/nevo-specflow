@@ -1,29 +1,48 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile, lstat } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import {
+  appendFile,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
+  abandonWorkspaceExecutionAdmission,
+  admitWorkspaceExecution,
   bootstrapProjectHome,
   closeSpecification,
   discoverSpecifications,
   closeWorktree,
   createSpecificationForTesting,
-  disposeReboundWorktree,
-  inspectPendingDisposal,
+  cleanUpClosedWorktree,
   prepareDivergentCloseCandidate,
   publishDivergentCloseCandidate,
   inspectCloseOperation,
   prepareCloseGitIntegration,
   publishCloseGitFastForward,
-  reconcileDisposedWorktree,
   readWorkspaceSpecification,
   rebindVerifiedClose,
   reserveCloseOperation,
+  resumeClose,
   withCheckoutQuiescence,
   type CheckoutQuiescenceVerdict,
+  type CloseOperationError,
 } from '../../src/testing';
+import { sweepIntegrationScratch } from '../../src/specs/lifecycle/git/scratch';
+import {
+  pendingCloseOperation,
+  previewPublicCloseOperation,
+  previewPublicWorkspaceCloseOperation,
+} from '../../src/specs/operations/api';
 import { createGitTestProject, git, commitStaged } from '../support/git-project';
 
 const cleanup: string[] = [];
@@ -109,20 +128,75 @@ describe('E2.T12–T13 linked Worktree Close lifecycle', () => {
       sessionIds: ['session-1'],
       message: 'An agent Session works in the worktree.',
     };
-    // Quiet when the Close starts; an agent begins before the removal (the second question).
-    const answers: CheckoutQuiescenceVerdict[] = [{ quiet: true }, busy];
+    const quiet: CheckoutQuiescenceVerdict = { quiet: true };
+    // An agent begins right after the reservation: nothing was changed, so nothing stays reserved.
+    const answers: CheckoutQuiescenceVerdict[] = [quiet, busy];
     const host = withCheckoutQuiescence(engine, () => Promise.resolve(answers.shift() ?? busy));
     await expect(closeWorktree(host, { operationId, specId: spec.specId })).rejects.toMatchObject({
       code: 'CLOSE_BLOCKED',
       blockers: [{ kind: 'session-turn-running', subjectIds: ['session-1'] }],
     });
-    // Integrated and rebound, but the checkout is still there and no removal was recorded.
-    expect((await inspectCloseOperation(engine, operationId))?.stage).toBe('binding-rebound');
+    expect(await inspectCloseOperation(engine, operationId)).toBeUndefined();
+
+    // Quiet before and after the reservation; an agent begins before the removal.
+    answers.push(quiet, quiet, busy);
+    expect(await closeWorktree(host, { operationId, specId: spec.specId })).toMatchObject({
+      status: 'cleanup-pending',
+      cleanup: { reason: 'files-in-use', worktree: basename(spec.workspaceRoot) },
+    });
+    // Integrated and rebound, but the checkout is still there.
     expect((await lstat(spec.workspaceRoot)).isDirectory()).toBe(true);
 
     const resumed = await closeWorktree(engine, { operationId, specId: spec.specId });
     expect(resumed.status).toBe('completed');
     expect(git(root, 'worktree', 'list', '--porcelain').match(/worktree /gu)).toHaveLength(1);
+  }, 150000);
+
+  it('refuses the preview as the Close while an agent works in the checkout it merges into', async () => {
+    const { engine, spec } = await fixture();
+    const { specId, workspaceId } = spec;
+    const turn = { operationId: randomUUID(), ownerId: 'session-1', binding: 'a'.repeat(64) };
+    const held = { code: 'CLOSE_CONFLICT', heldBy: { kind: 'external', ownerId: 'session-1' } };
+    const operationId = randomUUID();
+    const worktree = { kind: 'worktree-close', operationId, specId } as const;
+    const specification = { kind: 'specification-close', operationId, specId } as const;
+    await admitWorkspaceExecution(engine, turn);
+
+    await expect(previewPublicCloseOperation(engine, worktree)).rejects.toMatchObject(held);
+    await expect(previewPublicCloseOperation(engine, specification)).rejects.toMatchObject(held);
+    await expect(
+      previewPublicWorkspaceCloseOperation(engine, { operationId, workspaceId }),
+    ).rejects.toMatchObject(held);
+    await expect(closeWorktree(engine, { operationId, specId })).rejects.toMatchObject(held);
+
+    const archiveOnly = { ...specification, integrateToTargetBranch: false };
+    await previewPublicCloseOperation(engine, archiveOnly);
+    await reserveCloseOperation(engine, archiveOnly);
+
+    await abandonWorkspaceExecutionAdmission(engine, turn);
+  }, 150000);
+
+  it('leaves a Close that another call with the same operation ID has moved on', async () => {
+    const { engine, spec } = await fixture();
+    const operationId = randomUUID();
+    let asked = 0;
+    // The second question is asked after the reservation: the other call continues it here.
+    const host = withCheckoutQuiescence(engine, async () => {
+      asked += 1;
+      if (asked === 2) {
+        await prepareCloseGitIntegration(engine, operationId);
+
+        return { quiet: false, sessionIds: ['session-1'], message: 'An agent works there.' };
+      }
+
+      return { quiet: true };
+    });
+    await expect(closeWorktree(host, { operationId, specId: spec.specId })).rejects.toMatchObject({
+      code: 'CLOSE_BLOCKED',
+    });
+    expect((await inspectCloseOperation(engine, operationId))?.stage).toBe(
+      'integration-preparation-initiated',
+    );
   }, 150000);
 
   it('LC02: Worktree Close then primary Spec Close without second merge', async () => {
@@ -213,65 +287,98 @@ describe('E2.T12–T13 linked Worktree Close lifecycle', () => {
     await expect(lstat(spec.workspaceRoot)).rejects.toMatchObject({ code: 'ENOENT' });
   }, 300000);
 
-  it('refuses to dispose an edited local configuration copy and keeps the file', async () => {
-    const { engine, spec } = await fixture('ai: {}\n');
-    const config = join(spec.workspaceRoot, '.nevo/local/config.yaml');
-    await writeFile(config, 'ai: { edited: true }\n');
+  it('asks about the files of the worktree, copies them and resumes after the project moved on', async () => {
+    const { root, engine, spec } = await fixture('ai: {}\n');
+    const outside = await mkdtemp(join(tmpdir(), 'close-outside-'));
+    cleanup.push(outside);
+    await writeFile(join(outside, 'kept.txt'), 'outside\n');
+    const write = async (path: string, content: string) => {
+      await mkdir(dirname(join(spec.workspaceRoot, path)), { recursive: true });
+      await writeFile(join(spec.workspaceRoot, path), content);
+    };
+
+    await appendFile(join(spec.workspaceRoot, '.gitignore'), '\nbin/\n*.db\n');
+    git(spec.workspaceRoot, 'add', '.gitignore');
+    commitStaged(spec.workspaceRoot, 'ignore build output');
+    await write('bin/app.dll', 'binary\n');
+    await write('data/app.db', 'rows\n');
+    await write('report.md', 'report\n');
+    await write('.nevo/local/config.yaml', 'ai: { edited: true }\n');
+    await write('.nevo/local/scratch/note.md', 'agent note\n');
+    await symlink(outside, join(spec.workspaceRoot, 'linked'), 'junction');
+
     const operationId = randomUUID();
-    const refusal = closeWorktree(engine, { operationId, specId: spec.specId });
-    await expect(refusal).rejects.toMatchObject({
-      code: 'CLOSE_LOCAL_CONFIG_MODIFIED',
-      localConfig: 'changed',
+    const request = { operationId, specId: spec.specId };
+    const refusal = await closeWorktree(engine, request).catch((error: unknown) => error);
+    expect(refusal).toMatchObject({
+      code: 'CLOSE_FILES_NEED_DECISION',
+      worktree: {
+        remove: { entries: expect.arrayContaining(['bin/']) as string[] },
+        copy: { entries: [{ path: '.nevo/local/scratch', files: 1 }] },
+        ask: {
+          entries: [
+            { path: '.nevo/local/config.yaml', kind: 'local-config' },
+            { path: 'data/app.db', kind: 'ignored' },
+            { path: 'linked', kind: 'link' },
+            { path: 'report.md', kind: 'untracked' },
+          ],
+        },
+      },
     });
-    await expect(refusal).rejects.toThrow(
-      'is not the unchanged copy Create made (changed): move or delete it, then resume the same Close operation.',
+    expect(await inspectCloseOperation(engine, operationId)).toBeUndefined();
+
+    const { seen } = (refusal as CloseOperationError).worktree!.ask;
+    const files = { worktree: 'remove', delete: ['data/app.db'], seen } as const;
+    // An agent begins right before the removal, after the merge.
+    let asked = 0;
+    const host = withCheckoutQuiescence(engine, () =>
+      Promise.resolve(
+        (asked += 1) < 3
+          ? { quiet: true }
+          : { quiet: false, sessionIds: ['session-1'], message: 'An agent works there.' },
+      ),
     );
-    expect((await inspectCloseOperation(engine, operationId))?.stage).toBe('binding-rebound');
-    expect(await readFile(config, 'utf8')).toBe('ai: { edited: true }\n');
-    // Once the user has moved the file away, the same Close resumes and disposes the worktree.
-    await rm(config);
-    const resumed = await closeWorktree(engine, { operationId, specId: spec.specId });
-    expect(resumed.status).toBe('completed');
+    expect(await closeWorktree(host, { ...request, files })).toMatchObject({
+      status: 'cleanup-pending',
+      cleanup: { reason: 'files-in-use' },
+    });
+
+    // The target branch and the registry change before the owner comes back.
+    await writeFile(join(root, 'later.txt'), 'later\n');
+    git(root, 'add', 'later.txt');
+    commitStaged(root, 'later work on the target');
+    const later = await createSpecificationForTesting(engine, {
+      operationId: randomUUID(),
+      title: 'Later work',
+      created: '2026-10-19',
+      archetype: { id: 'minimal', version: 1 },
+      target: { kind: 'new-worktree', baseRef: 'HEAD' },
+    });
+    cleanup.push(dirname(later.workspaceRoot));
+
+    expect(await resumeClose(engine, operationId)).toMatchObject({
+      status: 'completed',
+      journal: { outcome: 'worktree-integrated-and-removed' },
+    });
     await expect(lstat(spec.workspaceRoot)).rejects.toMatchObject({ code: 'ENOENT' });
-  }, 300000);
+    const worktrees = git(root, 'worktree', 'list', '--porcelain');
+    expect(worktrees).not.toContain(basename(spec.workspaceRoot));
+    expect(worktrees).toContain(basename(later.workspaceRoot));
+    expect((await engine.readRegistry()).workspaces).toHaveLength(2);
+    const closed = join(root, '.nevo/local/closed');
+    const copies = join(closed, (await readdir(closed))[0]!);
+    expect(await readFile(join(copies, 'scratch/note.md'), 'utf8')).toBe('agent note\n');
+    expect(await readFile(join(copies, 'files/report.md'), 'utf8')).toBe('report\n');
+    expect(await readFile(join(copies, 'files/.nevo/local/config.yaml'), 'utf8')).toContain(
+      'edited',
+    );
+    expect(await readdir(join(copies, 'files'))).toEqual(['.nevo', 'linked.link.txt', 'report.md']);
+    expect(await readFile(join(outside, 'kept.txt'), 'utf8')).toBe('outside\n');
+    expect(git(root, 'status', '--porcelain')).toBe('');
+  }, 150000);
 
-  it('refuses to dispose a local configuration that Create never copied', async () => {
+  it('never removes a checkout that replaced the closed one, and leaves it when asked to', async () => {
     const { engine, spec } = await fixture();
-    const config = join(spec.workspaceRoot, '.nevo/local/config.yaml');
-    await writeFile(config, 'ai: {}\n');
-    const refusal = closeWorktree(engine, { operationId: randomUUID(), specId: spec.specId });
-    await expect(refusal).rejects.toMatchObject({
-      code: 'CLOSE_LOCAL_CONFIG_MODIFIED',
-      localConfig: 'unrecorded',
-    });
-    await expect(refusal).rejects.toThrow('is not the unchanged copy Create made (added by hand)');
-    expect(await readFile(config, 'utf8')).toBe('ai: {}\n');
-  }, 300000);
-
-  it('retains verified primary binding and original linked data when ignored user files block disposal', async () => {
-    const { root, engine, spec } = await fixture();
-    const operationId = randomUUID();
-    const originalSource = git(spec.workspaceRoot, 'rev-parse', 'HEAD');
-    const ignored = join(spec.workspaceRoot, '.nevo/local/state/user-note.json');
-    await mkdir(dirname(ignored), { recursive: true });
-    await writeFile(ignored, '{"user":"do not delete"}\n');
-    await expect(closeWorktree(engine, { operationId, specId: spec.specId })).rejects.toMatchObject(
-      { code: 'CLOSE_RECOVERY_REQUIRED' },
-    );
-    const journal = await inspectCloseOperation(engine, operationId);
-    expect(journal?.stage).toBe('binding-rebound');
-    expect(git(spec.workspaceRoot, 'rev-parse', 'HEAD')).toBe(originalSource);
-    expect(await readFile(ignored, 'utf8')).toContain('do not delete');
-    const registry = await engine.readRegistry();
-    expect(registry.specBindings.find((x) => x.specId === spec.specId)?.workspaceId).toBe(
-      registry.primaryWorkspaceId,
-    );
-    expect(registry.workspaces.some((x) => x.root === spec.workspaceRoot)).toBe(true);
-    expect((await readWorkspaceSpecification(root, spec.specId)).specId).toBe(spec.specId);
-  }, 120000);
-
-  it('retains original identity when Git refuses removal, and detects substitution at the same path', async () => {
-    const { root, engine, spec } = await fixture();
     const operationId = randomUUID();
     await reserveCloseOperation(engine, {
       kind: 'worktree-close',
@@ -282,37 +389,22 @@ describe('E2.T12–T13 linked Worktree Close lifecycle', () => {
     await publishCloseGitFastForward(engine, operationId);
     await rebindVerifiedClose(engine, operationId);
     const markerPath = join(spec.workspaceRoot, '.nevo/local/state/workspace-identity.json');
-    const originalMarker = await readFile(markerPath, 'utf8');
-    const reboundRevision = (await engine.readRegistry()).revision;
-
-    // Locking the checkout makes the REAL git worktree remove fail AFTER
-    // disposal-initiated was durably recorded, without simulating success.
-    await expect(
-      disposeReboundWorktree(engine, operationId, () => {
-        git(root, 'worktree', 'lock', '--reason', 'inject T12 Git refusal', spec.workspaceRoot);
-
-        return Promise.resolve();
-      }),
-    ).rejects.toMatchObject({ code: 'CLOSE_RECOVERY_REQUIRED' });
-    expect((await inspectCloseOperation(engine, operationId))?.stage).toBe('disposal-initiated');
-    expect(await readFile(markerPath, 'utf8')).toBe(originalMarker);
-    expect(await inspectPendingDisposal(engine, operationId)).toBe('original-checkout-present');
-    expect((await engine.readRegistry()).revision).toBe(reboundRevision);
-    expect(git(root, 'worktree', 'list', '--porcelain')).toContain(
-      spec.workspaceRoot.replaceAll('\\', '/'),
-    );
-    await expect(reconcileDisposedWorktree(engine, operationId, true)).rejects.toMatchObject({
-      code: 'CLOSE_RECOVERY_REQUIRED',
+    const original = JSON.parse(await readFile(markerPath, 'utf8')) as Record<string, unknown>;
+    await writeFile(markerPath, JSON.stringify({ ...original, instanceId: randomUUID() }) + '\n');
+    expect(await cleanUpClosedWorktree(engine, operationId)).toMatchObject({
+      status: 'cleanup-pending',
+      cleanup: { reason: 'worktree-changed' },
     });
 
-    // A different instance marker at the SAME path must never be adopted.
-    const original = JSON.parse(originalMarker) as Record<string, unknown>;
-    await writeFile(markerPath, JSON.stringify({ ...original, instanceId: randomUUID() }) + '\n');
-    expect(await inspectPendingDisposal(engine, operationId)).toBe('identity-mismatch');
-    expect((await inspectCloseOperation(engine, operationId))?.stage).toBe('disposal-initiated');
+    expect(await cleanUpClosedWorktree(engine, operationId, { worktree: 'keep' })).toMatchObject({
+      status: 'completed',
+      journal: { outcome: 'integrated-worktree-kept' },
+    });
+    expect((await lstat(markerPath)).isFile()).toBe(true);
+    expect((await engine.readRegistry()).workspaces).toHaveLength(1);
   }, 120000);
 
-  it('cleans up the detached divergent scratch BEFORE terminal Close settlement', async () => {
+  it('removes the detached scratch checkout of a divergent Close', async () => {
     const { root, engine, spec } = await fixture();
     await writeFile(join(root, 'only-on-primary.txt'), 'a divergent primary edit\n');
     git(root, 'add', 'only-on-primary.txt');
@@ -336,7 +428,7 @@ describe('E2.T12–T13 linked Worktree Close lifecycle', () => {
     expect((await readWorkspaceSpecification(root, spec.specId)).location).toBe('active');
   }, 120000);
 
-  it('does not mark a divergent Close completed while Git still owns its scratch', async () => {
+  it('leaves a scratch checkout it cannot remove for the next Close', async () => {
     const { root, engine, spec } = await fixture();
     await writeFile(join(root, 'target-advance.txt'), 'diverge\n');
     git(root, 'add', 'target-advance.txt');
@@ -353,24 +445,15 @@ describe('E2.T12–T13 linked Worktree Close lifecycle', () => {
     await publishDivergentCloseCandidate(engine, operationId);
     await rebindVerifiedClose(engine, operationId);
 
-    await expect(
-      disposeReboundWorktree(engine, operationId, () => {
-        git(root, 'worktree', 'lock', '--reason', 'block scratch cleanup', candidate.scratch!.root);
+    const { root: scratch } = candidate.scratch!;
+    git(root, 'worktree', 'lock', '--reason', 'block scratch cleanup', scratch);
+    expect((await cleanUpClosedWorktree(engine, operationId)).status).toBe('completed');
+    expect((await lstat(scratch)).isDirectory()).toBe(true);
 
-        return Promise.resolve();
-      }),
-    ).rejects.toMatchObject({ code: 'CLOSE_RECOVERY_REQUIRED' });
-    expect((await inspectCloseOperation(engine, operationId))?.stage).toBe('disposal-initiated');
-    expect(git(root, 'worktree', 'list', '--porcelain')).toContain(
-      candidate.scratch!.root.replaceAll('\\', '/'),
-    );
-    expect(git(root, 'worktree', 'list', '--porcelain')).toContain(
-      spec.workspaceRoot.replaceAll('\\', '/'),
-    );
-    expect(await inspectPendingDisposal(engine, operationId)).toBe('original-checkout-present');
-    await expect(reconcileDisposedWorktree(engine, operationId, true)).rejects.toMatchObject({
-      code: 'CLOSE_RECOVERY_REQUIRED',
-    });
+    git(root, 'worktree', 'unlock', scratch);
+    await sweepIntegrationScratch(engine);
+    await expect(lstat(scratch)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(git(root, 'worktree', 'list', '--porcelain').match(/worktree /gu)).toHaveLength(1);
   }, 120000);
 
   it('keeps a durable rebound stage and refuses stale duplicate CAS after interrupted cleanup', async () => {
@@ -382,14 +465,29 @@ describe('E2.T12–T13 linked Worktree Close lifecycle', () => {
       specId: spec.specId,
     });
     await prepareCloseGitIntegration(engine, operationId);
-    await publishCloseGitFastForward(engine, operationId);
+    // What a person reads when the Close stops around its merge.
+    const read: unknown[] = [];
+    const readPending = async () => {
+      const pending = await pendingCloseOperation(engine, spec.specId);
+      read.push([pending?.status, pending?.mergeState]);
+    };
+
+    await publishCloseGitFastForward(engine, operationId, readPending, readPending);
+    await readPending();
     const recorded = await rebindVerifiedClose(engine, operationId);
     expect(recorded.stage).toBe('binding-rebound');
+    await readPending();
+    expect(read).toEqual([
+      ['recovery-required', 'pending'],
+      ['recovery-required', 'done'],
+      ['in-progress', 'done'],
+      ['cleanup-pending', 'done'],
+    ]);
     const initialRevision = (await engine.readRegistry()).revision;
     await expect(rebindVerifiedClose(engine, operationId)).resolves.toEqual(recorded);
     expect((await engine.readRegistry()).revision).toBe(initialRevision);
-    const completed = await disposeReboundWorktree(engine, operationId);
-    expect(completed.stage).toBe('completed');
+    const completed = await cleanUpClosedWorktree(engine, operationId);
+    expect(completed.status).toBe('completed');
     expect((await readWorkspaceSpecification(root, spec.specId)).location).toBe('active');
   }, 120000);
 });

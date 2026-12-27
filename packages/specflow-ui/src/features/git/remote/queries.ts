@@ -13,10 +13,11 @@ import type { RemoteState } from './remoteView';
 /** How often a visible screen follows a push another window or agent started. */
 const PUSHING_REFRESH_MS = 5_000;
 
-/** The branch against the remote as of the last fetch; `undefined` without a remote. */
-export function useRemoteState(specId: string): RemoteState | undefined {
+/** The read of the branch against the remote as of the last fetch. */
+export function useRemoteRead(specId: string) {
   const { branchRemoteApi } = useAppServices();
-  const { data } = useQuery({
+
+  return useQuery({
     queryKey: branchUpdateKeys.remote(specId),
     queryFn: ({ signal }) => branchRemoteApi.state(specId, signal),
     retry: false,
@@ -24,6 +25,11 @@ export function useRemoteState(specId: string): RemoteState | undefined {
     refetchInterval: ({ state }) =>
       state.data?.remote && state.data.activity === 'pushing' ? PUSHING_REFRESH_MS : false,
   });
+}
+
+/** What {@link useRemoteRead} read; `undefined` without a remote. */
+export function useRemoteState(specId: string): RemoteState | undefined {
+  const { data } = useRemoteRead(specId);
 
   return data?.remote ? data : undefined;
 }
@@ -31,7 +37,8 @@ export function useRemoteState(specId: string): RemoteState | undefined {
 /**
  * Keeps what the screen compares with fresh: a fetch on its own when the screen opens or gets focus
  * back (`paused`: not under an open dialog), and `fetch`, the owner's. Both read the branch again.
- * `onFetched`: a fetch on its own brought something newer than the screen shows.
+ * `onFetched`: a fetch on its own brought something newer than the screen shows; `refreshing`: it
+ * runs.
  */
 export function useFetchFromRemote(
   specId: string,
@@ -46,7 +53,7 @@ export function useFetchFromRemote(
   const refresh = () => queryClient.invalidateQueries({ queryKey: branchUpdateKeys.all(specId) });
   const allowed = state?.can.fetch === true;
 
-  useRemoteFetch(specId, {
+  const own = useRemoteFetch(specId, {
     enabled: allowed && !paused,
     // The Runtime may answer with the fetch the screen already shows: nothing to read again.
     onAnswer: (answer: RepositoryRemoteState) => {
@@ -69,6 +76,7 @@ export function useFetchFromRemote(
     allowed,
     fetch: () => (allowed && !fetch.isPending ? fetch.mutate() : undefined),
     fetching: fetch.isPending,
+    refreshing: own.fetching,
     unanswered: fetch.isError,
   };
 }

@@ -151,9 +151,9 @@ function ProjectSpecificationWorkflow({
             onOpenChange={(open) => !open && close()}
             specId={specId}
             specTitle={specTitle}
+            sessions={workspace?.sessions ?? []}
             projection={projection}
             tasks={tasks}
-            {...(workspace?.taskProgress ? { progress: workspace.taskProgress } : {})}
             documents={workspace?.documents ?? []}
             {...(projection.specification?.exit?.abandon.kind === 'allowed' ||
             projection.specification?.exit?.abandon.kind === 'blocked'
@@ -172,6 +172,16 @@ function ProjectSpecificationWorkflow({
                 search: { collection: id === specId ? collection : 'current' },
               })
             }
+            {...(workspace?.checkout?.integrationBranch
+              ? { integrationBranch: workspace.checkout.integrationBranch.branch }
+              : {})}
+            onOpenRepository={(archived) =>
+              void navigate({
+                to: '/specs/$specId/repository',
+                params: { specId },
+                search: { collection: archived ? 'archive' : collection },
+              })
+            }
             onOpenSpecification={(id) =>
               void navigate({
                 to: '/specs/$specId',
@@ -180,6 +190,13 @@ function ProjectSpecificationWorkflow({
               })
             }
             onClosed={() => void navigate({ to: '/', search: { collection: 'archive' } })}
+            onArchived={() =>
+              void navigate({
+                to: '/specs/$specId',
+                params: { specId },
+                search: { collection: 'archive' },
+              })
+            }
           />
           <AbandonSpecificationDialog
             open={dialog === 'abandon'}

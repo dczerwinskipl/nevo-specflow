@@ -1,26 +1,41 @@
+import { basename } from 'node:path';
+
+import { isCleanupPending } from '../lifecycle';
 import type {
   CloseJournal,
   CloseMergeFacts,
+  CloseMergeState,
   CloseOutcome,
   ClosePlan,
   CloseKind,
+  PendingCleanup,
+  WorktreeFiles,
 } from '../lifecycle';
+import type { CloseRefusal } from './refusal';
 import type {
   SecuredWorkSummary,
   SetAsideBlocker,
 } from '../../workflow/agent/work-snapshot/located';
 
+/** `cleanup-pending`: merged and closed; only the removal of the worktree is still to be finished. */
 export type PublicCloseStatus =
-  'completed' | 'in-progress' | 'requires-resolution' | 'recovery-required';
+  'completed' | 'cleanup-pending' | 'in-progress' | 'requires-resolution' | 'recovery-required';
 
 export interface PublicCloseOperation {
   readonly operationId: string;
   readonly specId: string;
   readonly kind: Exclude<CloseKind, 'workspace-close'>;
   readonly status: PublicCloseStatus;
+  /** With `requires-resolution`: a Worktree Close with a new operation ID merges the archive. */
+  readonly reason?: 'archived-not-merged';
+  /** Whether what it merges is on the target; absent when it merges nothing. */
+  readonly mergeState?: CloseMergeState;
   readonly outcome?: CloseOutcome;
+  /** With `cleanup-pending`. */
+  readonly cleanup?: PendingCleanup;
   readonly conflictPaths?: string[];
-  readonly scratchRetired?: true;
+  /** With `requires-resolution`, only in the answer of the call that was refused. */
+  readonly refusal?: CloseRefusal;
 }
 
 /** The checkout a Close plan was made for, from the immutable plan (not the live bindings). */
@@ -47,11 +62,13 @@ export type PublicCloseMerge = CloseMergeFacts;
  * A fresh, read-only Close preview: the plan and its merge facts, and for a Specification Close with
  * Git the agents' discarded work it deletes (ADR 0037; empty: none; Close deletes exactly these)
  * and the set-aside work that blocks it (absent: none; Close is refused while any exists).
+ * `worktree`: the files of the worktree the Close removes (absent: it removes none).
  */
 export interface PublicClosePreview extends PublicClosePlan {
   readonly merge: PublicCloseMerge;
   readonly securedWork?: readonly SecuredWorkSummary[];
   readonly setAsideWork?: readonly SetAsideBlocker[];
+  readonly worktree?: WorktreeFiles;
 }
 
 /** A linked registration always records its instance; the primary never does. */
@@ -62,36 +79,59 @@ function sourceWorkspace(plan: ClosePlan): PublicCloseSourceWorkspace {
   };
 }
 
+/** What a journal does not tell by itself. */
+export interface CloseProgress {
+  readonly mergeState?: CloseMergeState | undefined;
+  /** What the call itself found, else what its journal recorded. */
+  readonly cleanup?: PendingCleanup | undefined;
+}
+
 /** Nonterminal uncertain-effects remain fenced, never reported as successful. */
 function projectCloseJournalState(
   journal: CloseJournal,
+  { mergeState, cleanup }: CloseProgress,
 ): Omit<PublicCloseOperation, 'operationId' | 'specId' | 'kind'> {
   const stage = journal.stage;
+  const archivedNotMerged = stage === 'archived-linked-awaiting-integration';
   const status: PublicCloseStatus =
     stage === 'completed'
       ? 'completed'
-      : stage === 'archived-linked-awaiting-integration' || stage === 'integration-scratch-conflict'
-        ? 'requires-resolution'
-        : stage === 'recovery-required' ||
-            stage === 'archive-initiated' ||
-            stage === 'archive-commit-initiated' ||
-            stage === 'integration-scratch-initiated' ||
-            stage === 'integration-publish-initiated' ||
-            stage === 'disposal-initiated'
-          ? 'recovery-required'
-          : 'in-progress';
+      : isCleanupPending(stage)
+        ? 'cleanup-pending'
+        : archivedNotMerged || stage === 'integration-scratch-conflict'
+          ? 'requires-resolution'
+          : stage === 'recovery-required' ||
+              stage === 'archive-initiated' ||
+              stage === 'archive-commit-initiated' ||
+              stage === 'integration-scratch-initiated' ||
+              stage === 'integration-publish-initiated'
+            ? 'recovery-required'
+            : 'in-progress';
 
   return {
     status,
+    ...(archivedNotMerged ? { reason: 'archived-not-merged' as const } : {}),
+    ...(mergeState !== undefined ? { mergeState } : {}),
     ...(journal.outcome !== undefined ? { outcome: journal.outcome } : {}),
+    ...(status === 'cleanup-pending' ? { cleanup: cleanup ?? recordedCleanup(journal) } : {}),
     ...(status === 'requires-resolution' && journal.scratch?.conflictPaths
       ? { conflictPaths: [...journal.scratch.conflictPaths] }
       : {}),
-    ...(journal.scratchRetired === true ? { scratchRetired: true as const } : {}),
   };
 }
 
-export function projectCloseOperation(journal: CloseJournal): PublicCloseOperation {
+/** Without a recorded reason the call that removes the worktree still runs, or its process ended. */
+function recordedCleanup({ plan, cleanup }: CloseJournal): PendingCleanup {
+  return {
+    ...(cleanup?.pending ?? { reason: 'interrupted' as const }),
+    worktree: basename(plan.source.root),
+  };
+}
+
+export function projectCloseOperation(
+  journal: CloseJournal,
+  progress: CloseProgress = {},
+): PublicCloseOperation {
   if (journal.plan.kind === 'workspace-close') {
     throw new Error('Workspace Close must use the workspace-specific projection.');
   }
@@ -100,7 +140,7 @@ export function projectCloseOperation(journal: CloseJournal): PublicCloseOperati
     operationId: journal.plan.operationId,
     specId: journal.plan.specId,
     kind: journal.plan.kind,
-    ...projectCloseJournalState(journal),
+    ...projectCloseJournalState(journal, progress),
   };
 }
 
@@ -139,14 +179,22 @@ export interface PublicWorkspaceClosePreview {
     slug: string;
     location: 'active' | 'archive';
   }[];
+  readonly worktree?: WorktreeFiles;
 }
+
+type WorkspaceCloseOutcome = Extract<
+  CloseOutcome,
+  'worktree-integrated-and-removed' | 'integrated-worktree-kept'
+>;
 
 export interface PublicWorkspaceCloseOperation {
   readonly operationId: string;
   readonly workspaceId: string;
   readonly kind: 'workspace-close';
   readonly status: PublicCloseStatus;
-  readonly outcome?: 'worktree-integrated-and-removed';
+  readonly mergeState?: CloseMergeState;
+  readonly outcome?: WorkspaceCloseOutcome;
+  readonly cleanup?: PendingCleanup;
   readonly conflictPaths?: string[];
   readonly occupantCount: number;
 }
@@ -178,6 +226,7 @@ export function projectWorkspaceClosePreview(plan: ClosePlan): PublicWorkspaceCl
 
 export function projectWorkspaceCloseOperation(
   journal: CloseJournal,
+  progress: CloseProgress = {},
 ): PublicWorkspaceCloseOperation {
   if (
     journal.plan.kind !== 'workspace-close' ||
@@ -187,18 +236,25 @@ export function projectWorkspaceCloseOperation(
     throw new Error('Expected workspace Close journal.');
   }
 
-  if (journal.outcome !== undefined && journal.outcome !== 'worktree-integrated-and-removed') {
+  const { outcome } = journal;
+  if (
+    outcome !== undefined &&
+    outcome !== 'worktree-integrated-and-removed' &&
+    outcome !== 'integrated-worktree-kept'
+  ) {
     throw new Error('Unexpected Workspace Close outcome.');
   }
 
-  const projected = projectCloseJournalState(journal);
+  const projected = projectCloseJournalState(journal, progress);
 
   return {
     operationId: journal.plan.operationId,
     workspaceId: journal.plan.workspaceId,
     kind: 'workspace-close',
     status: projected.status,
-    ...(journal.outcome !== undefined ? { outcome: journal.outcome } : {}),
+    ...(projected.mergeState ? { mergeState: projected.mergeState } : {}),
+    ...(outcome !== undefined ? { outcome } : {}),
+    ...(projected.cleanup ? { cleanup: projected.cleanup } : {}),
     ...(projected.conflictPaths ? { conflictPaths: projected.conflictPaths } : {}),
     occupantCount: journal.plan.occupants.length,
   };

@@ -84,9 +84,9 @@ export function quiescenceFromOwnership(
         quiet: false,
         sessionIds: [],
         message:
-          'A SpecFlow Runtime (process ' +
+          'SpecFlow is running (process ' +
           ownership.pid +
-          ') runs agent Sessions for this Project, and one of them may work in this worktree. Close it from the SpecFlow UI, or stop that Runtime and resume this Close. If no SpecFlow Runtime runs, another program reuses that process number: start the Runtime and stop it again to clear the record.',
+          '), so an agent may work in the worktree. Close it from the SpecFlow UI, or stop SpecFlow first.',
       };
     case 'stopped':
       return ownership.unsettledSessionIds.length === 0
@@ -95,16 +95,16 @@ export function quiescenceFromOwnership(
             quiet: false,
             sessionIds: ownership.unsettledSessionIds,
             message:
-              'An agent Session Turn that a stopped SpecFlow Runtime started in this worktree never settled, so its agent may still run there. Make sure no agent process works in the worktree, start the Runtime to recover the Turn, then close from the SpecFlow UI.',
+              'An agent may still run in the worktree from before SpecFlow stopped. Start SpecFlow and close from its UI.',
           };
     case 'unknown':
       return {
         quiet: false,
         sessionIds: [],
         message:
-          'Cannot tell whether a SpecFlow Runtime runs agent Sessions for this Project (' +
+          'SpecFlow cannot tell whether an agent works in the worktree (' +
           ownership.reason +
-          '). Close the worktree from the SpecFlow UI, or stop the Runtime and resume this Close.',
+          '). Close it from the SpecFlow UI, or stop SpecFlow first.',
       };
   }
 }
@@ -186,8 +186,7 @@ export function runtimeCheckoutQuiescence(options: {
       : {
           quiet: false,
           sessionIds,
-          message:
-            'An agent Session is working in this worktree. Wait for its Turn to finish or cancel it, then close.',
+          message: 'An agent is still working.',
         };
   };
 }

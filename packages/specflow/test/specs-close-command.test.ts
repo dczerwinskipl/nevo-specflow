@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { bootstrapProjectHome, createSpecificationForTesting } from '@nevo/specflow-engine/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { ReportedFailure } from '../src/exit-code';
 import { createProgram } from '../src/program';
 
 const roots: string[] = [];
@@ -156,4 +157,34 @@ describe('#157 CLI --finish-after-external-merge', () => {
     };
     expect(plan.merge).toMatchObject({ status: 'integrates', sourceBranch, targetBranch });
   }, 60000);
+});
+
+describe('specs worktree close --delete-file', () => {
+  it('keeps a file that was added to a folder after the list was printed', async () => {
+    const { root, spec } = await fixture();
+    // An ignored folder is listed as one entry.
+    await writeFile(join(root, '.git/info/exclude'), 'data/\n');
+    const data = join(spec.workspaceRoot, 'data');
+    await mkdir(data);
+    await writeFile(join(data, 'listed.txt'), 'listed\n');
+    const close = ['worktree', 'close', spec.specId, '--yes', '--json'];
+    const seenBy = async (...decision: string[]) => {
+      const cli = command(root);
+      await expect(cli.run([...close, ...decision])).rejects.toBeInstanceOf(ReportedFailure);
+
+      return (JSON.parse(cli.output[0]!) as { error: { worktree: { ask: { seen: string } } } })
+        .error.worktree.ask.seen;
+    };
+
+    const listed = await seenBy();
+    await writeFile(join(data, 'added.txt'), 'added\n');
+
+    const current = await seenBy('--delete-file', 'data/', '--seen', listed);
+    expect(current).not.toBe(listed);
+    expect(await readFile(join(data, 'added.txt'), 'utf8')).toBe('added\n');
+
+    const cli = command(root);
+    await cli.run([...close, '--delete-file', 'data/', '--seen', current]);
+    expect(JSON.parse(cli.output[0]!)).toMatchObject({ status: 'completed' });
+  }, 120000);
 });

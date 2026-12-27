@@ -1,5 +1,8 @@
 import type { PublicCloseSourceWorkspace } from '@nevo/specflow-engine';
-import type { SessionTurnBlocker } from '@nevo/specflow-contracts/specs';
+import type { CloseRefusalBlocker, SessionTurnBlocker } from '@nevo/specflow-contracts/specs';
+
+import type { ViewableSessions } from '../../sessions';
+import type { FastifyRequest } from 'fastify';
 
 /**
  * Releases what the Runtime holds open in a workspace's checkout (the documentation index), so Close
@@ -31,9 +34,33 @@ export function sessionTurnBlocker(sessionIds: readonly string[]): SessionTurnBl
   return {
     kind: 'session-turn-running',
     subjectIds: [...sessionIds],
-    message:
-      'An agent Session is working in this worktree. Wait for its Turn to finish or cancel it, then close.',
+    message: 'An agent is still working.',
   };
+}
+
+/** The same blockers, naming only the Sessions the caller may view; none when they cannot be read. */
+export function viewableBlockers<T extends CloseRefusalBlocker>(
+  blockers: readonly T[],
+  { authz, log }: Pick<FastifyRequest, 'authz' | 'log'>,
+  viewable: ViewableSessions | undefined,
+): Promise<T[]> {
+  const named = async (sessionIds: readonly string[]) => {
+    try {
+      return [...((await viewable?.(authz, sessionIds)) ?? [])];
+    } catch (error) {
+      log.warn({ err: error }, 'The Sessions that block a Close cannot be read');
+
+      return [];
+    }
+  };
+
+  return Promise.all(
+    blockers.map(async (blocker) =>
+      blocker.kind === 'session-turn-running'
+        ? { ...blocker, subjectIds: await named(blocker.subjectIds) }
+        : blocker,
+    ),
+  );
 }
 
 /**

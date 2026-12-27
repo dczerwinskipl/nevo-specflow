@@ -10,9 +10,9 @@ import {
   closeSpecificationOperation,
   closeWorktreeOperation,
   closeWorkspaceOperation,
-  planPublicWorkspaceCloseOperation,
+  previewPublicWorkspaceCloseOperation,
   inspectPublicWorkspaceCloseOperation,
-  reconcileArchivedConflictScratchOperation,
+  resumeCloseOperation,
   inspectCloseWithoutGitOperation,
   resumeCloseWithoutGitOperation,
   discoverSpecifications,
@@ -23,6 +23,7 @@ import {
   type CreateSpecificationRequest,
   type DiscoveredSpecification,
   type SpecFlowEngine,
+  type WorktreeFiles,
 } from '@nevo/specflow-engine';
 import { inspectCloseOperationDiagnostic } from '@nevo/specflow-engine/diagnostics';
 import { sessionStoreCheckoutQuiescence } from '@nevo/specflow-runtime';
@@ -31,13 +32,22 @@ import { Command, InvalidArgumentError } from 'commander';
 import { createDocumentsCommand, type DocumentsCommandContext } from '../documents/command';
 import { createBranchCommand } from './branch';
 import { engineAt } from '../engine-at';
-import { reportingRefusals } from '../documents/report';
+import { resumeCommand, specsCommandLine } from './close/command-line';
+import {
+  closeWithFiles,
+  withFileOptions,
+  worktreeFilesLines,
+  type CliFileOptions,
+} from './close/files';
+import { fetchBeforeClose } from './close/integration';
 import {
   ARCHIVED_WITHOUT_GIT,
+  contentOnTargetLine,
   previewCloseForCli,
-  reportingRepositoryBlockers,
   withoutGitLines,
-} from './close-preview';
+} from './close/preview';
+import { reportingCloseRefusals, type RefusedClose } from './close/refusal';
+import { closeResultLines } from './close/result';
 import { runExecution } from '../execution-session';
 import { localOwner } from '../local-actor';
 import {
@@ -71,45 +81,47 @@ function summary(item: DiscoveredSpecification): Record<string, unknown> {
   };
 }
 
-/**
- * A Close preview refused by document commits (`DOCUMENT_COMMITS_PENDING`, answered as the Close
- * would) is printed as a documents refusal with its cause and hint, not as an internal error; one
- * refused for a missing integration branch lists the candidate branches.
- */
-function previewRefusals(
+/** Runs a Close or its preview; a refusal is printed. */
+function refusedAsReported<T>(
   context: SpecsCommandContext,
   json: boolean | undefined,
-  body: () => Promise<void>,
-  specId?: string,
-): Promise<void> {
-  const refusalOutput = { stdout: context.stdout, stderr: stderrOf(context) };
-
-  return reportingRefusals(
-    refusalOutput,
+  close: RefusedClose,
+  body: () => Promise<T>,
+): Promise<T> {
+  return reportingCloseRefusals(
+    { stdout: context.stdout, stderr: stderrOf(context) },
     json,
-    () => reportingRepositoryBlockers(refusalOutput, json, body, specId),
-    specId,
+    close,
+    body,
   );
 }
 
-/** A Close refused by document commits or repository blockers is printed as the preview prints it. */
-async function refusedAsReported<T>(
+/** {@link refusedAsReported} for a Close: the remote is fetched before one that merges. */
+async function mergeAsReported<T>(
   context: SpecsCommandContext,
-  json: boolean | undefined,
-  specId: string,
+  engine: SpecFlowEngine,
+  { json, archiveOnly }: { readonly json?: boolean; readonly archiveOnly?: boolean },
+  close: RefusedClose,
   body: () => Promise<T>,
 ): Promise<T> {
-  let result: T | undefined;
-  await previewRefusals(
-    context,
-    json,
-    async () => {
-      result = await body();
-    },
-    specId,
-  );
+  const fetched = archiveOnly ? {} : await fetchBeforeClose(engine, stderrOf(context));
 
-  return result as T;
+  return refusedAsReported(context, json, { ...close, ...fetched }, body);
+}
+
+/** The Close of this call; its command repeats it with the same options, but for the files. */
+function closeOf(
+  { projectRoot }: { readonly projectRoot?: string },
+  operationId: string,
+  specId: string | undefined,
+  ...command: (string | false | undefined)[]
+): RefusedClose {
+  return {
+    operationId,
+    ...(specId === undefined ? {} : { specId }),
+    projectRoot,
+    again: specsCommandLine(projectRoot, ...command, '--yes'),
+  };
 }
 
 function stderrOf(context: SpecsCommandContext): (line: string) => void {
@@ -118,6 +130,18 @@ function stderrOf(context: SpecsCommandContext): (line: string) => void {
 
 function output(context: SpecsCommandContext, value: unknown): void {
   context.stdout(JSON.stringify(value));
+}
+
+/** The JSON plan on stdout, and for a person the files of the worktree on stderr. */
+function outputPreview(
+  context: SpecsCommandContext,
+  json: boolean | undefined,
+  plan: { readonly worktree?: WorktreeFiles },
+): void {
+  output(context, plan);
+  if (!json && plan.worktree) {
+    worktreeFilesLines(plan.worktree).forEach(stderrOf(context));
+  }
 }
 
 /**
@@ -240,8 +264,7 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
     );
 
   const worktree = specs.command('worktree').description('Manage a dedicated linked Git workspace');
-  worktree
-    .command('close')
+  withFileOptions(worktree.command('close'))
     .description(
       'Integrate the linked branch into its pinned destination, rebind the Spec and remove the managed worktree',
     )
@@ -258,22 +281,26 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
     .action(async (specId: string, options: CliCloseOptions) => {
       const engine = await engineForClose(context.cwd, options.projectRoot);
       const operationId = options.operationId ?? randomUUID();
-      const finishAfterExternalMerge = options.finishAfterExternalMerge ? true : undefined;
+      const request = {
+        operationId,
+        specId,
+        ...(options.finishAfterExternalMerge ? { finishAfterExternalMerge: true } : {}),
+      };
+      const close = closeOf(
+        options,
+        operationId,
+        specId,
+        'worktree close',
+        specId,
+        options.finishAfterExternalMerge && '--finish-after-external-merge',
+      );
       if (options.preview) {
-        await previewRefusals(
-          context,
-          options.json,
-          async () =>
-            output(
-              context,
-              await previewCloseForCli(engine, {
-                kind: 'worktree-close',
-                operationId,
-                specId,
-                ...(finishAfterExternalMerge === undefined ? {} : { finishAfterExternalMerge }),
-              }),
-            ),
-          specId,
+        await mergeAsReported(context, engine, options, close, async () =>
+          outputPreview(
+            context,
+            options.json,
+            await previewCloseForCli(engine, { kind: 'worktree-close', ...request }),
+          ),
         );
 
         return;
@@ -283,29 +310,24 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
         throw new Error('Closing a Git worktree requires --yes. Use --preview first.');
       }
 
-      const result = await refusedAsReported(context, options.json, specId, () =>
-        closeWorktreeOperation(engine, {
-          operationId,
-          specId,
-          ...(finishAfterExternalMerge === undefined ? {} : { finishAfterExternalMerge }),
-        }),
+      const result = await mergeAsReported(context, engine, options, close, () =>
+        closeWithFiles(options, (files) =>
+          closeWorktreeOperation(engine, { ...request, ...(files ? { files } : {}) }),
+        ),
       );
       if (options.json) {
         output(context, result);
       } else {
-        context.stdout('Worktree Close: ' + result.status);
-        context.stdout('Operation ID: ' + operationId);
-        if (result.status === 'requires-resolution') {
-          context.stdout('Merge conflict requires operator resolution; inspect: ' + operationId);
-        }
+        closeResultLines('Worktree Close', result, options.projectRoot).forEach((line) =>
+          context.stdout(line),
+        );
       }
     });
 
   const workspace = specs
     .command('workspace')
     .description('Operate on an entire registered managed linked worktree');
-  workspace
-    .command('close')
+  withFileOptions(workspace.command('close'))
     .description('Integrate a whole branch and atomically transfer all canonical Specs')
     .argument('<workspace-id>', 'Registered workspace UUID, not a Specification ID')
     .option('--operation-id <uuid>', 'Stable operation UUID for retries')
@@ -317,9 +339,14 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
       const engine = await engineForClose(context.cwd, options.projectRoot);
       const operationId = options.operationId ?? randomUUID();
       const request = { workspaceId, operationId };
+      const close = closeOf(options, operationId, undefined, 'workspace close', workspaceId);
       if (options.preview) {
-        await previewRefusals(context, options.json, async () =>
-          output(context, await planPublicWorkspaceCloseOperation(engine, request)),
+        await mergeAsReported(context, engine, options, close, async () =>
+          outputPreview(
+            context,
+            options.json,
+            await previewPublicWorkspaceCloseOperation(engine, request),
+          ),
         );
 
         return;
@@ -331,13 +358,18 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
         );
       }
 
-      const result = await closeWorkspaceOperation(engine, request);
+      const result = await mergeAsReported(context, engine, options, close, () =>
+        closeWithFiles(options, (files) =>
+          closeWorkspaceOperation(engine, { ...request, ...(files ? { files } : {}) }),
+        ),
+      );
       if (options.json) {
         output(context, result);
       } else {
-        context.stdout('Workspace Close: ' + result.status);
+        closeResultLines('Workspace Close', result, options.projectRoot).forEach((line) =>
+          context.stdout(line),
+        );
         context.stdout('Affected Specifications: ' + result.occupantCount);
-        context.stdout('Operation ID: ' + operationId);
       }
     });
   workspace
@@ -356,8 +388,7 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
       output(context, result);
     });
 
-  specs
-    .command('close')
+  withFileOptions(specs.command('close'))
     .description(
       'Commit an archival move; optionally integrate a linked source into its pinned destination',
     )
@@ -390,39 +421,46 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
           specId,
           ...(options.archiveOnly ? { integrateToTargetBranch: false } : {}),
         };
+        const close = closeOf(
+          options,
+          operationId,
+          specId,
+          'close',
+          specId,
+          options.archiveOnly && '--archive-only',
+          ...options.securedWork.map(({ ref, sha }) => `--secured-work ${ref}=${sha}`),
+        );
         if (options.preview) {
-          await previewRefusals(
-            context,
-            options.json,
-            async () => {
-              const plan = await previewCloseForCli(engine, request);
-              output(context, plan);
-              // stdout stays the JSON plan; the human note goes to stderr.
-              if (
-                !options.json &&
-                plan.merge.status === 'not-integrated' &&
-                plan.merge.reason === 'git-off'
-              ) {
-                withoutGitLines(plan.merge.checkout).forEach(stderrOf(context));
-              }
+          await mergeAsReported(context, engine, options, close, async () => {
+            const plan = await previewCloseForCli(engine, request);
+            outputPreview(context, options.json, plan);
+            if (
+              !options.json &&
+              plan.merge.status === 'not-integrated' &&
+              plan.merge.reason === 'git-off'
+            ) {
+              withoutGitLines(plan.merge.checkout).forEach(stderrOf(context));
+            }
 
-              // The agents' discarded work Close deletes for good (ADR 0037), named by the preview
-              // itself (`securedWork` in the JSON plan), and the set-aside work that blocks it
-              // (`setAsideWork`); a preview that cannot read it is refused.
-              if (!options.json) {
-                setAsideCloseLines(plan.setAsideWork ?? []).forEach(stderrOf(context));
-                const secured = plan.securedWork ?? [];
-                securedWorkCloseLines(secured).forEach(stderrOf(context));
-                if (secured.length > 0) {
-                  stderrOf(context)(
-                    'Close it with: ' +
-                      secured.map((item) => `--secured-work ${item.ref}=${item.sha}`).join(' '),
-                  );
-                }
+            if (!options.json && plan.merge.status === 'integrates' && plan.merge.contentOnTarget) {
+              stderrOf(context)(contentOnTargetLine(plan.merge.targetBranch));
+            }
+
+            // The agents' discarded work Close deletes for good (ADR 0037), named by the preview
+            // itself (`securedWork` in the JSON plan), and the set-aside work that blocks it
+            // (`setAsideWork`); a preview that cannot read it is refused.
+            if (!options.json) {
+              setAsideCloseLines(plan.setAsideWork ?? []).forEach(stderrOf(context));
+              const secured = plan.securedWork ?? [];
+              securedWorkCloseLines(secured).forEach(stderrOf(context));
+              if (secured.length > 0) {
+                stderrOf(context)(
+                  'Close it with: ' +
+                    secured.map((item) => `--secured-work ${item.ref}=${item.sha}`).join(' '),
+                );
               }
-            },
-            specId,
-          );
+            }
+          });
 
           return;
         }
@@ -431,15 +469,22 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
           throw new Error('Archiving a Specification requires --yes. Use --preview first.');
         }
 
-        const result = await refusedAsReported(context, options.json, specId, () =>
-          // The confirmed secured work: the Engine refuses unless it is exactly the current work.
-          closeSpecificationOperation(engine, { ...request, securedWork: options.securedWork }),
+        const result = await mergeAsReported(context, engine, options, close, () =>
+          closeWithFiles(options, (files) =>
+            // The confirmed secured work: the Engine refuses unless it is exactly the current work.
+            closeSpecificationOperation(engine, {
+              ...request,
+              securedWork: options.securedWork,
+              ...(files ? { files } : {}),
+            }),
+          ),
         );
         if (options.json) {
           output(context, result);
         } else {
-          context.stdout('Specification Close: ' + result.status);
-          context.stdout('Operation ID: ' + operationId);
+          closeResultLines('Specification Close', result, options.projectRoot).forEach((line) =>
+            context.stdout(line),
+          );
           context.stdout('Outcome: ' + (result.outcome ?? result.status));
           if (result.outcome === 'archived-without-git') {
             context.stdout(ARCHIVED_WITHOUT_GIT);
@@ -523,33 +568,37 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
       },
     );
 
-  specs
-    .command('close-reconcile-scratch')
-    .description('Reconcile a manually removed archived conflict scratch before new Worktree Close')
-    .argument('<operation-id>', 'Stable Close operation UUID')
-    .requiredOption(
-      '--confirmed-git-stopped',
-      'Confirm all processes using the scratch have stopped',
+  withFileOptions(specs.command('close-resume'))
+    .description(
+      'Continue an unfinished Close from where it stopped, or remove the worktree of a closed Specification',
     )
-    .requiredOption('--yes', 'Acknowledge operator-owned scratch cleanup')
+    .argument('<operation-id>', 'Operation UUID of the Close')
     .option('--project-root <path>', 'Require this verified Project Home root')
+    .option('--json', 'Output machine-readable result')
     .action(
       async (
         operationId: string,
-        options: { projectRoot?: string; confirmedGitStopped: boolean },
+        options: CliFileOptions & { projectRoot?: string; json?: boolean },
       ) => {
         const engine = await engineForClose(context.cwd, options.projectRoot);
-        const result = await reconcileArchivedConflictScratchOperation(
-          engine,
-          operationId,
-          options.confirmedGitStopped,
+        const result = await refusedAsReported(
+          context,
+          options.json,
+          {
+            operationId,
+            projectRoot: options.projectRoot,
+            again: resumeCommand(operationId, options.projectRoot),
+          },
+          () =>
+            closeWithFiles(options, (files) => resumeCloseOperation(engine, operationId, files)),
         );
-        output(context, {
-          operationId,
-          status: result.status,
-          scratchRetired: result.scratchRetired === true,
-          next: 'Start a NEW worktree-close for the still-archived linked Specification',
-        });
+        if (options.json) {
+          output(context, result);
+        } else {
+          closeResultLines('Close', result, options.projectRoot).forEach((line) =>
+            context.stdout(line),
+          );
+        }
       },
     );
 
@@ -660,11 +709,6 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
   return specs;
 }
 
-/**
- * Closing the caller's own linked checkout must not invalidate Engine's control workspace. The CLI
- * does not own the Session store, so its Close asks the store's owner record whether an agent can
- * work in a checkout it removes.
- */
 /** `--secured-work <ref>=<sha>`, repeated: the secured work the owner confirms for Close. */
 function collectSecuredWork(
   value: string,
@@ -678,6 +722,11 @@ function collectSecuredWork(
   return [...previous, { ref: value.slice(0, at), sha: value.slice(at + 1) }];
 }
 
+/**
+ * Closing the caller's own linked checkout must not invalidate Engine's control workspace. The CLI
+ * does not own the Session store, so its Close asks the store's owner record whether an agent can
+ * work in a checkout it removes.
+ */
 async function engineForClose(cwd: string, projectRoot?: string): Promise<SpecFlowEngine> {
   const selected = await engineAt(cwd, projectRoot);
   const engine = await openSpecFlowEngine({
@@ -688,7 +737,7 @@ async function engineForClose(cwd: string, projectRoot?: string): Promise<SpecFl
   return withCheckoutQuiescence(engine, sessionStoreCheckoutQuiescence(engine));
 }
 
-interface CliCloseOptions {
+interface CliCloseOptions extends CliFileOptions {
   readonly operationId?: string;
   readonly projectRoot?: string;
   readonly preview?: boolean;

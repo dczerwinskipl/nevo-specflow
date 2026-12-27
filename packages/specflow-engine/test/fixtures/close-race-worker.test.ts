@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { it } from 'vitest';
 
 import {
-  disposeReboundWorktree,
+  cleanUpClosedWorktree,
   openSpecFlowEngine,
   prepareCloseGitIntegration,
   prepareDivergentCloseCandidate,
@@ -83,9 +83,9 @@ it.skipIf(!enabled)(
         }
 
         await rebindVerifiedClose(engine, request.operationId);
-        const final = await disposeReboundWorktree(engine, request.operationId);
-        if (final.stage !== 'completed') {
-          throw new Error('Disposal not completed.');
+        const final = await cleanUpClosedWorktree(engine, request.operationId);
+        if (final.status !== 'completed') {
+          throw new Error('Worktree removal not completed.');
         }
 
         await writeProcessMarker(
@@ -113,7 +113,7 @@ it.skipIf(!enabled)(
         typeof error === 'object' &&
         error !== null &&
         'code' in error &&
-        error.code === 'CLOSE_CONFLICT'
+        (error.code === 'CLOSE_CONFLICT' || error.code === 'CLOSE_OPERATION_PENDING')
       ) {
         await writeProcessMarker(result, JSON.stringify({ result: 'conflict' }));
 

@@ -74,8 +74,7 @@ The [Specification CLI reference](specflow-specification-commands.md) owns the e
 outputs of:
 
 - `specs create`, `list`, `resolve`, `recover` (an interrupted Create), `abandon`, `close`, `close-inspect`,
-  `close-reconcile-scratch` (operator reconciliation of a removed conflict scratch before a new
-  Worktree Close), `worktree close`, and `workspace close|inspect`;
+  `close-resume` (continue an unfinished Close), `close-recover`, `worktree close`, and `workspace close|inspect`;
 - `specs documents ...` (list, validate, add, folder, save, rename, move, delete, classify, status,
   flush, retry, abandon, resolve, recover);
 - `tasks list|inspect|create|edit|remove|status` and

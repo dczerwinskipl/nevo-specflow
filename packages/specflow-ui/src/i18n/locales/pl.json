@@ -3420,7 +3420,6 @@
       },
       "explanation": {
         "workflow": "Przepływ specyfikacji się nie zakończył. Oczekiwanie na zadania kończy się samo, gdy każde zadanie zostanie ukończone lub anulowane.",
-        "workflowAtStep": "Przepływ specyfikacji się nie zakończył: jest na kroku „{{step}}”. Doprowadź jego kroki do końca.",
         "tasks": "Ukończ, anuluj lub usuń każde z nich.",
         "broken": "Ich pliki nie zgadzają się z zapisem przepływu. Napraw je lub usuń.",
         "writes": "Zapis lub inna zmiana jeszcze trwa; za chwilę zakończy się sama.",
@@ -3428,7 +3427,6 @@
         "sessions": "W tym worktree pracuje sesja agenta. Poczekaj na zakończenie jej tury albo ją anuluj, a potem zamknij."
       },
       "groupHeading": "{{title}} · {{count}}",
-      "groupCount": " · {{count}}",
       "more_one": "i {{count}} więcej",
       "more_few": "i {{count}} więcej",
       "more_many": "i {{count}} więcej",
@@ -3441,74 +3439,69 @@
     "close": {
       "action": "Zamknij specyfikację",
       "noRepository": "Zamknięcie specyfikacji wymaga repozytorium, więc nie działa w demo",
-      "title": "Zamknij {{title}}",
-      "blocked": "Nie można jeszcze zamknąć {{title}}: {{reasons}}.",
+      "title": "Zamknij specyfikację",
       "abandonPrompt": "Nie zamierzasz kończyć tej pracy?",
       "abandonInstead": "Porzuć zamiast tego",
       "afterAbandon": "Porzucono: „{{reason}}”",
-      "readyTitle": "Gotowe do zamknięcia",
-      "readyBody": "Przepływ jest ukończony, a kontrole repozytorium przeszły.",
-      "readyGitOffBody": "Przepływ jest ukończony. Git jest wyłączony, więc nic nie jest scalane.",
-      "notDelivered": "Anulowane, niedostarczone",
-      "notDeliveredExplanation": "Zapisywane jako niedostarczone przy zamknięciu specyfikacji.",
       "failed": "Nie zamknięto",
-      "notCompleted": "Zamknięcie wymaga uwagi",
-      "status": {
-        "requires-resolution": "Gałąź wymaga rozwiązania, zanim będzie można ją zintegrować.",
-        "in-progress": "Zamknięcie wciąż trwa.",
-        "recovery-required": "Zamknięcie zatrzymało się w połowie i wymaga odzyskania."
-      },
-      "submit": "Zamknij i zarchiwizuj",
       "reason": {
-        "waiting_one": "jej przepływ czeka na {{count}} nieukończone zadanie",
-        "waiting_few": "jej przepływ czeka na {{count}} nieukończone zadania",
-        "waiting_many": "jej przepływ czeka na {{count}} nieukończonych zadań",
-        "waiting_other": "jej przepływ czeka na {{count}} nieukończonych zadań",
-        "workflow": "jej przepływ się nie zakończył",
-        "atStep": "jej przepływ jest wciąż na kroku „{{step}}”",
-        "unfinished_one": "{{count}} zadanie jest nieukończone",
-        "unfinished_few": "{{count}} zadania są nieukończone",
-        "unfinished_many": "{{count}} zadań jest nieukończonych",
-        "unfinished_other": "{{count}} zadań jest nieukończonych",
-        "broken_one": "{{count}} zadanie jest uszkodzone",
-        "broken_few": "{{count}} zadania są uszkodzone",
-        "broken_many": "{{count}} zadań jest uszkodzonych",
-        "broken_other": "{{count}} zadań jest uszkodzonych",
-        "saving_one": "{{count}} dokument zadania jest jeszcze zapisywany",
-        "saving_few": "{{count}} dokumenty zadań są jeszcze zapisywane",
-        "saving_many": "{{count}} dokumentów zadań jest jeszcze zapisywanych",
-        "saving_other": "{{count}} dokumentów zadań jest jeszcze zapisywanych",
-        "change": "zmiana jest jeszcze zapisywana",
-        "state": "nie można odczytać stanu jej przepływu",
-        "sessions_one": "w jej worktree pracuje sesja agenta",
-        "sessions_few": "w jej worktree pracują {{count}} sesje agenta",
-        "sessions_many": "w jej worktree pracuje {{count}} sesji agenta",
-        "sessions_other": "w jej worktree pracuje {{count}} sesji agenta"
+        "waiting_one": "Przepływ czeka na {{count}} zadanie",
+        "waiting_few": "Przepływ czeka na {{count}} zadania",
+        "waiting_many": "Przepływ czeka na {{count}} zadań",
+        "waiting_other": "Przepływ czeka na {{count}} zadania",
+        "workflow": "Przepływ się nie zakończył",
+        "atStep": "Przepływ jest na kroku „{{step}}”",
+        "unfinished_one": "{{count}} nieukończone zadanie",
+        "unfinished_few": "{{count}} nieukończone zadania",
+        "unfinished_many": "{{count}} nieukończonych zadań",
+        "unfinished_other": "{{count}} nieukończonego zadania",
+        "broken_one": "{{count}} uszkodzone zadanie",
+        "broken_few": "{{count}} uszkodzone zadania",
+        "broken_many": "{{count}} uszkodzonych zadań",
+        "broken_other": "{{count}} uszkodzonego zadania",
+        "saving_one": "Trwa zapis {{count}} dokumentu",
+        "saving_few": "Trwa zapis {{count}} dokumentów",
+        "saving_many": "Trwa zapis {{count}} dokumentów",
+        "saving_other": "Trwa zapis {{count}} dokumentu",
+        "change": "Trwa zapis zmiany",
+        "state": "Nie można odczytać stanu przepływu",
+        "sessions_one": "W worktree pracuje agent",
+        "sessions_few": "W worktree pracują {{count}} sesje agenta",
+        "sessions_many": "W worktree pracuje {{count}} sesji agenta",
+        "sessions_other": "W worktree pracuje {{count}} sesji agenta"
       },
-      "readyChecksBody": "Kontrole repozytorium przeszły.",
       "refusal": {
-        "preflight": "Zamknięcie zatrzymuje kontrola repozytorium. Aby zobaczyć którą, uruchom „nevo-specflow specs close <id specyfikacji> --preview” w folderze projektu.",
-        "sharedWorktree": "Z tego worktree korzystają też inne specyfikacje, więc nie można go zintegrować tylko dla tej. Zamknij cały workspace albo zarchiwizuj tę specyfikację bez integracji z wiersza poleceń.",
-        "conflict": "Projekt zmienił się podczas przygotowania zamknięcia. Sprawdź ponownie, aby odczytać go jeszcze raz.",
-        "unavailable": "Nie można teraz odczytać plików specyfikacji. Sprawdź, czy jej katalog roboczy istnieje, i sprawdź ponownie.",
-        "recovery": "Wcześniejsze zamknięcie tej specyfikacji zatrzymało się w połowie. Dokończ je z wiersza poleceń, zanim zamkniesz ponownie.",
-        "gitConfig": "Sekcja git w .nevo/config.yaml jest nieprawidłowa lub niepełna. Popraw ją i sprawdź ponownie.",
-        "git": "Git nie może teraz działać w folderze projektu. Sprawdź repozytorium, a potem sprawdź ponownie.",
-        "documentsPending": "Zapisane dokumenty w tym katalogu roboczym wciąż są commitowane. Poczekaj chwilę i sprawdź ponownie.",
-        "commitBlocked": "Git nie przyjmie teraz commita na tej gałęzi. Sprawdź ochronę gałęzi i stan repozytorium, a potem sprawdź ponownie.",
+        "preflight": "Zamknięcie zatrzymuje kontrola repozytorium.",
+        "sharedWorktree": "Z tego worktree korzystają też inne specyfikacje.",
+        "conflict": "Projekt zmienił się w międzyczasie. Sprawdź ponownie.",
+        "unavailable": "Nie można odczytać plików specyfikacji. Sprawdź, czy ich folder istnieje.",
+        "recovery": "Zamykanie zatrzymało się w połowie.",
+        "gitConfig": "Popraw sekcję git w .nevo/config.yaml.",
+        "git": "Git nie działa w folderze projektu. Sprawdź repozytorium.",
+        "documentsPending": "Trwają commity dokumentów. Poczekaj chwilę.",
+        "commitBlocked": "Git nie przyjmuje commita na tej gałęzi. Sprawdź jej ochronę.",
         "engine": "Zamykanie nie jest dostępne w tym Runtime.",
-        "unknown": "Zamknięcie się nie rozpoczęło, a powodu nie można tu pokazać. Sprawdź ponownie; jeśli znów się nie uda, uruchom „nevo-specflow specs close <id specyfikacji> --preview” w folderze projektu.",
-        "documentsUncommitted": "Zapisane dokumenty w tym katalogu roboczym nie mają commita: automatyczne commity były wyłączone, gdy je zapisano. Zrób commit w Dokumentach tej specyfikacji albo w Git i sprawdź ponownie.",
-        "workflowStateUncommitted": "Zmiany zadań i kroków innej specyfikacji w tym katalogu roboczym nie mają jeszcze commita. Zrób ich commit w Git i sprawdź ponownie.",
-        "workflowStateUncommittedStep": "Zmiany zadań i kroków innej specyfikacji w tym katalogu roboczym nie mają jeszcze commita. Zrób ich commit w Git albo zakończ trwający tam krok (zakończenie robi ich commit) i sprawdź ponownie.",
-        "uncommittedAbandoned": "Zmiany w tym katalogu roboczym, których commit porzucono, nie mają commita. Zrób ich commit w Git i sprawdź ponownie.",
-        "uncommittedGit": "Pliki zapisane przez SpecFlow w tym katalogu roboczym nie mają commita. Zrób ich commit w Git i sprawdź ponownie.",
-        "agentCommitFailed": "Agent skończył pracę, ale jej commit się nie udał. Ponów commit poniżej i sprawdź ponownie.",
-        "agentAndOthers": "Część plików w tym katalogu roboczym nie ma commita: praca agenta, której commit się nie udał, i pliki innych specyfikacji. Każda grupa poniżej mówi, jak zrobić commit jej plików; potem sprawdź ponownie.",
-        "documentsFailed": "Commit dokumentu się nie powiódł. Ponów go lub rozwiąż w Dokumentach, a potem sprawdź ponownie.",
-        "securedWorkUnreadable": "Nie można odczytać porzuconej pracy agentów tej specyfikacji, więc nie da się nazwać tego, co Zamknięcie by usunęło, i nic nie zostaje usunięte. Sprawdź repozytorium, a potem sprawdź ponownie.",
-        "securedWorkChanged": "Porzucona praca agentów zmieniła się od tego sprawdzenia, więc Zamknięcie nie usunęłoby dokładnie tego, co zostało nazwane. Nic się nie zmieniło. Sprawdź ponownie, aby zobaczyć ją w obecnym stanie.",
-        "setAsideWork": "Ta specyfikacja ma zmiany w stashu, a zamknięcie nigdy ich nie usuwa. Przywróć je albo usuń w ich zadaniu, potem sprawdź ponownie."
+        "unknown": "SpecFlow nie zna powodu.",
+        "documentsUncommitted": "Zrób ich commit w Dokumentach tej specyfikacji albo w Git.",
+        "workflowStateUncommitted": "Zrób ich commit w Git.",
+        "workflowStateUncommittedStep": "Zrób ich commit w Git albo zakończ trwający tam krok.",
+        "uncommittedAbandoned": "Zrób ich commit w Git.",
+        "uncommittedGit": "Zrób ich commit w Git.",
+        "agentCommitFailed": "Ponów commit agenta.",
+        "agentAndOthers": "Najpierw zrób ich commit.",
+        "documentsFailed": "Ponów go lub rozwiąż w Dokumentach.",
+        "securedWorkUnreadable": "Nie można odczytać porzuconej pracy agentów. Sprawdź repozytorium.",
+        "securedWorkChanged": "Porzucona praca agentów zmieniła się w międzyczasie. Sprawdź ponownie.",
+        "setAsideWork": "Najpierw przywróć albo usuń zmiany w stashu.",
+        "agentWorking": "Agent nadal pracuje. Poczekaj na zakończenie sesji.",
+        "heldByOperation": "Inna operacja używa gałęzi albo jej worktree. Spróbuj ponownie, gdy się skończy.",
+        "operationPending": "Poprzednie zamykanie nie zostało dokończone. Sprawdź ponownie.",
+        "otherClosePending": "Zamykanie innej specyfikacji nie zostało dokończone. Najpierw je dokończ.",
+        "branchUpdate": "Aktualizacja gałęzi nie jest dokończona",
+        "forbidden": "Nie masz uprawnień do tej operacji.",
+        "filesNeedDecision": "W worktree są pliki spoza Gita. Sprawdź ponownie, aby je zobaczyć.",
+        "notMerged": "Gałąź docelowa nie ma wszystkich zmian z tej gałęzi. Najpierw je zmerguj.",
+        "nothingClosed": "Nic nie zostało zamknięte. Sprawdź ponownie."
       },
       "repository": {
         "checkout": {
@@ -3516,23 +3509,17 @@
           "integrationTarget": "katalog roboczy, do którego jest integrowana"
         },
         "uncommitted": {
-          "titleSpecification": "Pliki bez commita w tym katalogu roboczym",
-          "titleIntegrationTarget": "Pliki bez commita w miejscu scalenia",
-          "leadSpecification": "Zamknięcie commituje tylko tę specyfikację i zaczyna od katalogu roboczego z commitem. Te pliki nie mają commita:",
-          "leadIntegrationTarget": "Te pliki nie mają commita w katalogu roboczym, do którego scalana jest {{title}}. Mogą nie należeć do tej specyfikacji:",
-          "ofSpecification": "(ta specyfikacja)",
-          "commitSpecification": "Zrób ich commit w tym katalogu roboczym (albo przenieś te, które tu nie należą) i sprawdź ponownie.",
-          "commitIntegrationTarget": "Zrób ich commit w tym katalogu roboczym (albo przenieś je tam, gdzie należą) i sprawdź ponownie.",
-          "discardWarningLead": "Najpierw zrób ich commit.",
-          "discardWarning": "Jeśli zamiast tego je odrzucisz (na przykład przez git restore lub git clean), przepadną na zawsze: Git nie przechowuje kopii pracy bez commita.",
-          "ownerThisSpecification": "{{title}} (ta specyfikacja)",
-          "ownerUnknownSpecification": "Inna specyfikacja ({{id}})",
-          "ownerDefinitions": "Zainstalowane definicje"
+          "specification": {
+            "title": "Są niezapisane zmiany",
+            "line": "Zrób commit albo je cofnij."
+          },
+          "integrationTarget": {
+            "title": "W folderze, do którego trafi gałąź, są niezapisane zmiany",
+            "line": "Zrób commit albo je cofnij."
+          }
         },
         "targetMissing": {
           "title": "Nie skonfigurowano gałęzi integracji",
-          "explanationLinked": "Zamknięcie scala tę specyfikację z gałęzią integracji projektu, a projekt żadnej nie wskazuje. Wybierz gałąź, dodaj ją do <code>.nevo/config.yaml</code> jako <code>git.integrationTargetBranch</code> i sprawdź ponownie.",
-          "explanationPrimary": "Zamknięcie archiwizuje tę specyfikację na gałęzi integracji projektu w folderze głównym, a projekt żadnej nie wskazuje. Wybierz gałąź, dodaj ją do <code>.nevo/config.yaml</code> jako <code>git.integrationTargetBranch</code> i sprawdź ponownie.",
           "choiceLabel": "Gałąź integracji",
           "fact": {
             "remoteDefault": "Domyślna gałąź zdalnego repozytorium ({{remote}})",
@@ -3543,116 +3530,247 @@
           "otherLabel": "Lokalna gałąź",
           "otherPlaceholder": "Wybierz gałąź",
           "otherLimited": "Pokazano {{shown}} z {{count}} lokalnych gałęzi.",
-          "noBranch": "Żadna lokalna gałąź nie może jej przyjąć. Utwórz gałąź integracji w repozytorium i sprawdź ponownie.",
-          "placeholder": "<wybierz gałąź>",
+          "noBranch": "Najpierw utwórz ją w repozytorium.",
           "settingLabel": "Ustawienie dla .nevo/config.yaml",
-          "chooseFirst": "Najpierw wybierz gałąź"
+          "line": "Wybierz gałąź i dodaj ustawienie do .nevo/config.yaml."
         },
         "targetBranch": {
-          "title": "Katalog roboczy integracji na innej gałęzi",
-          "explanation": "Zamknięcie integruje specyfikację z {{expected}}, ale katalog roboczy {{expected}} jest na {{branch}}. Przełącz go z powrotem na {{expected}} i sprawdź ponownie."
+          "title": "Folder {{expected}} jest na innej gałęzi",
+          "line": "Przełącz go z {{branch}} na {{expected}}."
         },
         "gitOperation": {
-          "title": "Niedokończona operacja Git",
-          "explanation": "Wciąż trwa scalanie, rebase, cherry-pick albo revert ({{checkout}}). Dokończ je lub przerwij i sprawdź ponownie."
+          "specification": {
+            "title": "Merge albo rebase na tej gałęzi nie jest dokończony",
+            "line": "Dokończ go albo przerwij."
+          },
+          "integrationTarget": {
+            "title": "W folderze, do którego trafia ta gałąź, trwa merge albo rebase",
+            "line": "Dokończ go albo przerwij."
+          }
         },
         "detached": {
           "title": "Poza gałęzią",
-          "explanation": "HEAD jest odłączony, poza lokalną gałęzią ({{checkout}}). Przełącz się na gałąź i sprawdź ponownie."
+          "line": "Przełącz się na gałąź ({{checkout}})."
         },
         "copyPath": "Kopiuj ścieżkę",
         "copySetting": "Kopiuj ustawienie",
         "copied": "Skopiowano",
-        "copyFailed": "Nie udało się skopiować. Zaznacz tekst i skopiuj go ręcznie."
+        "copyFailed": "Nie udało się skopiować. Zaznacz tekst i skopiuj go ręcznie.",
+        "otherSpecification": "Gałąź zmienia też inną specyfikację",
+        "projectConfig": {
+          "title": "Gałąź zmienia .nevo/config.yaml",
+          "line": "Zmerguj najpierw tę zmianę do gałęzi integracji."
+        },
+        "conflict": {
+          "title": "Konflikt z gałęzią integracji",
+          "line": "Zaktualizuj gałąź."
+        },
+        "behindUpstream": {
+          "title": "Lokalny {{branch}} jest nieaktualny",
+          "line": "Pobierz zmiany przed zamknięciem."
+        },
+        "severalMergeBases": {
+          "title": "Ta gałąź i gałąź integracji były mergowane w obie strony",
+          "line": "Zaktualizuj gałąź."
+        },
+        "alreadyMerged": {
+          "title": "Gałąź jest już w gałęzi integracji"
+        },
+        "named": {
+          "projectConfig": {
+            "line": "Zmerguj najpierw tę zmianę do {{branch}}."
+          },
+          "conflict": {
+            "title": "Konflikt z {{branch}}"
+          },
+          "severalMergeBases": {
+            "title": "Ta gałąź i {{branch}} były mergowane w obie strony"
+          },
+          "alreadyMerged": {
+            "title": "Gałąź jest już w {{branch}}"
+          }
+        },
+        "folder": {
+          "archive-exists": {
+            "title": "W archiwum jest już folder o tej nazwie",
+            "line": "Przenieś go."
+          },
+          "ignored-files": {
+            "title": "Git ignoruje plik specyfikacji",
+            "line": "Zrób jego commit albo przenieś go poza jej folder."
+          },
+          "special-file": {
+            "title": "W folderze specyfikacji jest link albo plik specjalny",
+            "line": "Usuń go."
+          },
+          "too-many-files": {
+            "title": "Folder specyfikacji ma za dużo plików, żeby go zarchiwizować",
+            "line": "Usuń część."
+          },
+          "file-too-large": {
+            "title": "Plik specyfikacji jest za duży, żeby go zarchiwizować",
+            "line": "Zmniejsz go albo przenieś poza jej folder."
+          }
+        },
+        "archivedConflict": {
+          "title": "Konflikt podczas merge",
+          "line": "Specyfikacja jest w archiwum. Gałąź wymaga aktualizacji."
+        }
       },
       "documentsCheckingTitle": "Zapisywanie commitów dokumentów…",
-      "documentsCheckingBody": "Zapisane dokumenty w tym katalogu roboczym wciąż są commitowane. Sprawdzenie powtórzy się samo, a zamknięcie będzie można rozpocząć, gdy commity się zakończą.",
+      "documentsCheckingBody": "Zamknięcie będzie możliwe, gdy się zakończą.",
       "checkAgain": "Sprawdź ponownie",
-      "checking": "Sprawdzanie, czy można zamknąć {{title}}…",
-      "checkingSlow": "Sprawdzanie repozytorium. Może to potrwać kilka sekund.",
-      "checkFailed": "Nie udało się sprawdzić, czy można zamknąć {{title}}",
-      "blockedRepository_one": "Nie można jeszcze zamknąć {{title}}: {{count}} problem z repozytorium.",
-      "blockedRepository_few": "Nie można jeszcze zamknąć {{title}}: {{count}} problemy z repozytorium.",
-      "blockedRepository_many": "Nie można jeszcze zamknąć {{title}}: {{count}} problemów z repozytorium.",
-      "blockedRepository_other": "Nie można jeszcze zamknąć {{title}}: {{count}} problemów z repozytorium.",
-      "facts": {
-        "result": "Wynik",
-        "notDelivered": "Zapisana jako niedostarczona",
-        "merges": "Scalanie",
-        "tasks": "Zadania",
-        "documents": "Dokumenty"
-      },
-      "documentsFact_one": "{{count}} tylko z treścią początkową: {{names}}",
-      "documentsFact_few": "{{count}} tylko z treścią początkową: {{names}}",
-      "documentsFact_many": "{{count}} tylko z treścią początkową: {{names}}",
-      "documentsFact_other": "{{count}} tylko z treścią początkową: {{names}}",
-      "documentsMore": "+{{count}} kolejne",
+      "checking": "Sprawdzanie, czy można zamknąć…",
+      "checkingSlow": "Może to potrwać kilka sekund.",
+      "checkFailed": "Sprawdzenie się nie udało",
       "merge": {
-        "nothing": "Nie ma czego scalać",
-        "primary": "Archiwizuje na <code>{{branch}}</code> (folder główny; nie ma czego scalać)",
-        "archiveOnly": "Archiwizuje na <code>{{branch}}</code> bez scalania",
-        "gitOff": "Archiwizuje bez Gita (Git jest wyłączony w tym projekcie)",
-        "gitOffLinked": "Archiwizuje bez Gita (Git jest wyłączony w tym projekcie); archiwum zostaje bez commita w katalogu roboczym specyfikacji"
+        "failed": "Nie zmergowano"
       },
-      "tasksFact": {
-        "none": "Nie utworzono żadnych zadań"
-      },
-      "archiveNote": "Zamknięcie archiwizuje specyfikację; nie można jej ponownie otworzyć.",
       "submitting": "Zamykanie…",
-      "heldBy": {
-        "mixed": "pliki w jego katalogu roboczym nie mają commita",
-        "other": "inna specyfikacja ma zmiany bez commita w tym katalogu roboczym",
-        "own": "ma zmiany bez commita w swoim katalogu roboczym",
-        "checkout": "pliki zapisane przez SpecFlow w tym katalogu roboczym nie mają commita"
-      },
       "agentCommit": {
-        "title": "Praca agenta, której commit się nie udał",
-        "lead": "Agent skończył krok, ale Git nie przyjął jego commita. Pliki zostają bez commita, dopóki commit nie zostanie wykonany.",
         "stepTask": "{{step}} zadania {{task}}, próba {{attempt}}",
         "stepSpecification": "{{step}} tej specyfikacji, próba {{attempt}}",
-        "reason_one": "commit się nie udał: {{reason}} ({{code}}). {{count}} plik.",
-        "reason_few": "commit się nie udał: {{reason}} ({{code}}). {{count}} pliki.",
-        "reason_many": "commit się nie udał: {{reason}} ({{code}}). {{count}} plików.",
-        "reason_other": "commit się nie udał: {{reason}} ({{code}}). {{count}} pliku.",
-        "retryLabel": "Ponów commit: {{step}}"
+        "name": "Praca agenta",
+        "nameOf": "Praca agenta, {{subject}}",
+        "reason": "Commit się nie udał: {{reason}} ({{code}})."
       },
       "openDocuments": "Otwórz Dokumenty",
       "failedCommits": {
         "label": "Nieudane commity dokumentów",
-        "thisSpecification_one": "{{count}} zmiana tej specyfikacji: ponów albo odzyskaj jej commit w jej Dokumentach.",
-        "thisSpecification_few": "{{count}} zmiany tej specyfikacji: ponów albo odzyskaj ich commity w jej Dokumentach.",
-        "thisSpecification_many": "{{count}} zmian tej specyfikacji: ponów albo odzyskaj ich commity w jej Dokumentach.",
-        "thisSpecification_other": "{{count}} zmiany tej specyfikacji: ponów albo odzyskaj ich commity w jej Dokumentach.",
-        "otherSpecification_one": "{{count}} zmiana specyfikacji {{name}} w tym samym checkoucie: ponów albo odzyskaj jej commit w Dokumentach tamtej specyfikacji.",
-        "otherSpecification_few": "{{count}} zmiany specyfikacji {{name}} w tym samym checkoucie: ponów albo odzyskaj ich commity w Dokumentach tamtej specyfikacji.",
-        "otherSpecification_many": "{{count}} zmian specyfikacji {{name}} w tym samym checkoucie: ponów albo odzyskaj ich commity w Dokumentach tamtej specyfikacji.",
-        "otherSpecification_other": "{{count}} zmiany specyfikacji {{name}} w tym samym checkoucie: ponów albo odzyskaj ich commity w Dokumentach tamtej specyfikacji.",
-        "openOtherDocuments": "Otwórz jej Dokumenty",
-        "manualCommit": "Commit ręczny wymaga odzyskania. Odzyskuje się go w wierszu poleceń: <code>{{command}}</code> (albo <code>--adopt</code>, <code>--abandon</code>).",
+        "manualCommit": "Odzyskaj go poleceniem <code>{{command}}</code> (albo <code>--adopt</code>, <code>--abandon</code>).",
         "copyCommand": "Kopiuj polecenie",
-        "unnamedSpecification": "o identyfikatorze {{id}}"
+        "changes_one": "{{name}} · {{count}} zmiana",
+        "changes_few": "{{name}} · {{count}} zmiany",
+        "changes_many": "{{name}} · {{count}} zmian",
+        "changes_other": "{{name}} · {{count}} zmiany",
+        "manual": "Commit ręczny"
       },
-      "refusedByCommits": "Nie można jeszcze zamknąć {{title}}",
-      "securedWork_one": "Zamknięcie trwale usunie porzuconą pracę {{count}} próby agenta: {{list}}.",
-      "securedWork_few": "Zamknięcie trwale usunie porzuconą pracę {{count}} prób agentów: {{list}}.",
-      "securedWork_many": "Zamknięcie trwale usunie porzuconą pracę {{count}} prób agentów: {{list}}.",
-      "securedWork_other": "Zamknięcie trwale usunie porzuconą pracę {{count}} próby agentów: {{list}}.",
       "securedWorkItem_one": "{{subject}}: {{step}} próba {{attempt}} ({{count}} plik)",
       "securedWorkItem_few": "{{subject}}: {{step}} próba {{attempt}} ({{count}} pliki)",
       "securedWorkItem_many": "{{subject}}: {{step}} próba {{attempt}} ({{count}} plików)",
       "securedWorkItem_other": "{{subject}}: {{step}} próba {{attempt}} ({{count}} pliku)",
-      "securedWorkSpecification": "specyfikacja",
-      "setAsideUnreadable": "Nieczytelny stash: żaden zapis próby go nie wskazuje.",
+      "setAsideUnreadable": "Nieczytelny stash",
       "setAsideOpen": "Otwórz zadanie",
       "setAsideOpenWorkflow": "Zobacz przepływ",
       "setAsideTitle_one": "{{count}} próba ma zmiany w stashu",
       "setAsideTitle_few": "{{count}} próby mają zmiany w stashu",
       "setAsideTitle_many": "{{count}} prób ma zmiany w stashu",
       "setAsideTitle_other": "{{count}} próby ma zmiany w stashu",
-      "setAsideDescription": "Zamknięcie nigdy nie usuwa zmian w stashu. Najpierw je przywróć albo usuń.",
-      "setAsideUnreadableHow": "Jak go usunąć",
+      "setAsideDescription": "Najpierw je przywróć albo usuń.",
       "setAsideUnreadableInspect": "Sprawdź go: <code>git log {{ref}}</code>",
-      "setAsideUnreadableDelete": "Gdy nic z niego nie będzie potrzebne, usuń go: <code>git update-ref -d {{ref}}</code>"
+      "setAsideUnreadableDelete": "Gdy nic z niego nie będzie potrzebne, usuń go: <code>git update-ref -d {{ref}}</code>",
+      "closed": "Specyfikacja jest zamknięta",
+      "showFiles": "Pokaż pliki",
+      "effect": {
+        "merges": "Gałąź trafi do <code>{{branch}}</code>.",
+        "onTarget": "Gałąź jest już w <code>{{branch}}</code>. Specyfikacja trafi do archiwum.",
+        "merged": "Gałąź jest już w <code>{{branch}}</code>.",
+        "archives": "Specyfikacja trafi do archiwum na gałęzi <code>{{branch}}</code>.",
+        "archiveOnly": "Specyfikacja trafi do archiwum na gałęzi <code>{{branch}}</code>, bez merge'a.",
+        "gitOff": "Specyfikacja trafi do archiwum bez commita.",
+        "gitOffLinked": "Specyfikacja trafi do archiwum w swoim worktree, bez commita.",
+        "notDelivered": "Zostanie zapisana jako niedostarczona."
+      },
+      "worktree": {
+        "isRemoved": "Worktree zostanie usunięty",
+        "stays": "Worktree zostanie na dysku",
+        "removed": "Do usunięcia",
+        "copied": "Do skopiowania"
+      },
+      "files": {
+        "title": "Pliki spoza Gita",
+        "changed": "Pliki się zmieniły. Sprawdź listę.",
+        "copy": "Zachowaj wybrane pliki i usuń worktree",
+        "copyTo": "Do <code>{{path}}</code>",
+        "keep": "Zostaw worktree",
+        "keepConsequence": "SpecFlow przestanie nim zarządzać.",
+        "atLeast": "co najmniej {{size}}",
+        "counts": "{{kept}} do zachowania · {{deleted}} do usunięcia"
+      },
+      "pending": {
+        "worktreeLeft": "Pozostało usunięcie worktree",
+        "inUse": "Worktree jest używany przez inny program",
+        "onDisk": "Worktree został na dysku",
+        "changed": "Zmienił się po merge'u, SpecFlow go nie usunie.",
+        "stillInUse": "Nadal w użyciu. Zamknij ten program.",
+        "keepOnly": {
+          "too-many-files": "Ma za dużo plików spoza Gita.",
+          "nested-repository": "Zawiera inne repozytorium Git.",
+          "locked": "Jest zablokowany w Git."
+        },
+        "tryRemoving": "Ponów usuwanie",
+        "remove": "Usuń worktree",
+        "removeFailed": "Nie usunięto worktree",
+        "ready": "Worktree gotowy do usunięcia",
+        "changedTarget": {
+          "title": "Gałąź jest zmergowana, ale folder {{branch}} jest zmieniony",
+          "line": "Przełącz go na {{branch}}, zapisz zmiany w stashu i spróbuj ponownie."
+        },
+        "noAnswer": "SpecFlow nie odpowiedział. Spróbuj ponownie.",
+        "unfinishedMerge": {
+          "title": "Merge nie został dokończony",
+          "line": "Dokończ w Git merge commita {{commit}} do {{branch}}, a potem spróbuj ponownie."
+        },
+        "unprovenMerge": {
+          "title": "Nie można potwierdzić merge'a",
+          "line": "Sprawdź w Git gałąź {{branch}} i commit {{commit}}, a potem spróbuj ponownie."
+        },
+        "laterCommits": {
+          "title": "Gałąź jest zmergowana, ale {{branch}} ma nowsze commity",
+          "line": "Zachowaj je na innej gałęzi, a potem ustaw {{branch}} na commicie {{commit}} i spróbuj ponownie."
+        },
+        "removing": "Usuwanie…"
+      },
+      "notMerged": "Gałąź oczekuje na integrację",
+      "unfinished": {
+        "title": "Zamykanie zostało przerwane",
+        "finish": "Dokończ zamykanie"
+      },
+      "cannotClose": "Nie można jeszcze zamknąć",
+      "documentCommitFailed": "Commit dokumentu się nie powiódł",
+      "inspect": "Sprawdź je: <code>{{command}}</code>",
+      "tryAgain": "Spróbuj ponownie",
+      "closedLine": "Specyfikacja jest zamknięta.",
+      "ready": "Specyfikacja gotowa do zamknięcia",
+      "agent": {
+        "title": "Agent nadal pracuje",
+        "line": "Poczekaj na zakończenie sesji.",
+        "session": "Sesja agenta"
+      },
+      "whatToDo": "Co zrobić",
+      "why": "Dlaczego",
+      "show": "Pokaż",
+      "openSpecification": "Otwórz specyfikację",
+      "abandoned": "Specyfikacja jest porzucona",
+      "notDelivered_one": "{{count}} anulowane zadanie",
+      "notDelivered_few": "{{count}} anulowane zadania",
+      "notDelivered_many": "{{count}} anulowanych zadań",
+      "notDelivered_other": "{{count}} anulowanego zadania",
+      "initialDocuments_one": "{{count}} dokument z samą treścią początkową",
+      "initialDocuments_few": "{{count}} dokumenty z samą treścią początkową",
+      "initialDocuments_many": "{{count}} dokumentów z samą treścią początkową",
+      "initialDocuments_other": "{{count}} dokumentu z samą treścią początkową",
+      "uncommitted": {
+        "title": "Są pliki bez commita",
+        "files_one": "{{name}} · {{count}} plik",
+        "files_few": "{{name}} · {{count}} pliki",
+        "files_many": "{{name}} · {{count}} plików",
+        "files_other": "{{name}} · {{count}} pliku",
+        "thisSpecification": "Ta specyfikacja",
+        "otherSpecification": "Inna specyfikacja",
+        "definitions": "Zainstalowane definicje",
+        "keep": "Nie odrzucaj ich, Git nie ma kopii."
+      },
+      "securedWork": "Porzucona praca zostanie usunięta",
+      "securedWorkGone": "To praca agentów. Po zamknięciu nie da się jej odzyskać.",
+      "setAsideItem": "{{subject}}, próba {{attempt}}",
+      "setAsideUnreadableWhy": "Żaden zapis próby go nie wskazuje.",
+      "findReason": "Sprawdź powód: <code>{{command}}</code>",
+      "sharedWorktreeHow": "Zamknij cały workspace albo zarchiwizuj tę specyfikację z wiersza poleceń, bez integracji.",
+      "unknown": {
+        "title": "Nie wiadomo, czy zamknięto",
+        "line": "Odpowiedź zaginęła. Sprawdź ponownie."
+      }
     },
     "abandon": {
       "action": "Porzuć specyfikację",
@@ -3701,7 +3819,6 @@
       "returnNotAllowed": "Przepływ nie może wrócić do tego kroku.",
       "specificationEnded": "Specyfikacja się zakończyła.",
       "exitBlocked": "Coś wciąż blokuje specyfikację.",
-      "localConfigModified": "Lokalna konfiguracja worktree (.nevo/local/config.yaml) została zmieniona, dodana ręcznie albo nie da się jej odczytać. Przenieś ją lub usuń, a potem zamknij ponownie.",
       "busy": "Specyfikacja jest zajęta inną zmianą. Spróbuj za chwilę.",
       "draftConflict": "Zachowany szkic zależy od szkicu, który odznaczono. Zachowaj oba albo odznacz oba.",
       "tasksOpen": "Specyfikacja nie może się zakończyć, dopóki zadania są otwarte: {{tasks}}. Najpierw je ukończ lub anuluj.",
@@ -6707,6 +6824,10 @@
       "noBranch": "Żadna gałąź",
       "protectedNone": "SpecFlow może commitować na każdej dozwolonej gałęzi, także docelowej.",
       "allowed": "Dozwolone gałęzie",
+      "buildOutput": "Pliki budowania",
+      "buildOutputNone": "Brak",
+      "buildOutputHelp": "Zamknięcie specyfikacji usuwa te ignorowane pliki i foldery razem z worktree.",
+      "buildOutputNoneHelp": "Zamknięcie specyfikacji pyta o każdy ignorowany plik w worktree.",
       "allowedAny": "Wszystkie oprócz chronionych",
       "allowedHelp": "SpecFlow commituje tylko na nich.",
       "documents": "Commit dokumentów",

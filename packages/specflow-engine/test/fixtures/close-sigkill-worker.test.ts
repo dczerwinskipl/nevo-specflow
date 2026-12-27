@@ -1,6 +1,6 @@
 import { channel } from 'node:diagnostics_channel';
 
-import { it } from 'vitest';
+import { it, vi } from 'vitest';
 
 import { executeGitMutation } from '../../src/git/mutation';
 
@@ -11,10 +11,29 @@ import {
   publishDivergentCloseCandidate,
   prepareDivergentCloseCandidate,
   rebindVerifiedClose,
-  disposeReboundWorktree,
+  cleanUpClosedWorktree,
   publishCloseGitFastForward,
+  withCheckoutQuiescence,
 } from '../../src/testing';
 import { writeProcessMarker, writeProcessMarkerSync } from '../support/process-worker';
+
+const crash = vi.hoisted(() => ({ beforeRetirement: () => Promise.resolve() }));
+
+vi.mock('../../src/specs/lifecycle/registry-lifecycle', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('../../src/specs/lifecycle/registry-lifecycle')>();
+
+  return {
+    ...original,
+    retireLifecycleWorkspace: async (
+      ...claim: Parameters<typeof original.retireLifecycleWorkspace>
+    ) => {
+      await crash.beforeRetirement();
+
+      return original.retireLifecycleWorkspace(...claim);
+    },
+  };
+});
 
 const enabled = process.env.NEVO_CLOSE_SIGKILL_WORKER === '1';
 
@@ -58,9 +77,16 @@ it.skipIf(!enabled)(
     } else if (stage === 'rebind-cas') {
       await rebindVerifiedClose(engine, operationId, checkpoint);
     } else if (stage === 'disposal-intent') {
-      await disposeReboundWorktree(engine, operationId, checkpoint);
+      // The host is asked right before the folder is renamed.
+      const host = withCheckoutQuiescence(engine, async () => {
+        await checkpoint();
+
+        return { quiet: true };
+      });
+      await cleanUpClosedWorktree(host, operationId);
     } else if (stage === 'removed-pre-retirement') {
-      await disposeReboundWorktree(engine, operationId, undefined, checkpoint);
+      crash.beforeRetirement = checkpoint;
+      await cleanUpClosedWorktree(engine, operationId);
     } else if (stage === 'publish-complete-before-proof') {
       await publishCloseGitFastForward(engine, operationId, undefined, checkpoint);
     } else if (stage === 'torn-publish-head') {

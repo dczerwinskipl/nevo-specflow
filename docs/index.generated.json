@@ -1624,9 +1624,10 @@
       "file": "docs/architecture/runtime/specification-worktree-integration.md",
       "read_when": [
         "changing worktree integration, publication proof, CAS rebind or disposal",
-        "reviewing external merge, conflict and recovery scenarios"
+        "reviewing external merge, conflict and recovery scenarios",
+        "changing how Close removes a worktree or finishes a pending removal"
       ],
-      "summary": "Physical Git proof, integration, CAS registry rebind, shared-worktree safety and disposal refusal rules.",
+      "summary": "Physical Git proof, integration, CAS registry rebind, shared-worktree safety, and the resumable removal of the worktree.",
       "related": [
         "architecture.runtime.specflow-lifecycle",
         "architecture.runtime.specification-close-admission",
@@ -3757,6 +3758,37 @@
         "credentials",
         "integration-branch",
         "base-ref"
+      ]
+    },
+    {
+      "id": "adr.0045-close-ends-before-its-worktree-is-removed",
+      "type": "adr",
+      "title": "A Close ends when it is merged and bound; its worktree is removed after that",
+      "status": "current",
+      "file": "docs/architecture/decisions/0045-close-ends-before-its-worktree-is-removed.md",
+      "read_when": [],
+      "summary": "A Close is done once the branch is merged and the Specifications are bound to the target. The worktree is removed after that, as a step that can stop and be repeated. Files that are not in Git are copied, deleted or kept as the person decides. A refusal without effects leaves no operation.",
+      "related": [
+        "adr.0022-workspace-scoped-documentation-reader",
+        "adr.0038-specification-branch-update",
+        "adr.0044-git-remote",
+        "architecture.runtime.specification-close-admission",
+        "architecture.runtime.specification-worktree-integration",
+        "engineering.shared.specflow-git-recovery",
+        "reference.configuration.specflow-git-worktrees"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "cli",
+        "workflow"
+      ],
+      "tags": [
+        "specification",
+        "close",
+        "worktree",
+        "recovery",
+        "files"
       ]
     },
     {
@@ -7969,6 +8001,7 @@
         "changing Close specification or Abandon specification",
         "changing Run with agent (its Now block states, dialog, Stop, Continue, Take over, owner confirmation)",
         "changing what Close lists as uncommitted changes",
+        "changing what Close asks about the files of a worktree, or the notice of a Close that left something",
         "changing the attempt hand-off record in the Session conversation or where View changes is offered"
       ],
       "summary": "How a person runs a Specification and its Tasks entirely in the UI, without any Session: the projection-driven Now block with one main action, the Finish, Return and first-start dialogs, exit gates, Task authoring on the Full Task page (documents in the Secondary, context, dependencies, details), the lifecycle actions, Close and Abandon with grouped blockers, and Run with agent (the start dialog, attempt states, the attempt commit and its View changes entry points, the Session's hand-off record, owner confirmation, take over and history).",

@@ -1,11 +1,13 @@
 import { executeGit } from '../../git/process';
+import { isContained, readBranchContents } from './admission/branch-contents';
 import { CloseOperationError, type ClosePlan } from './model';
 
 /**
  * What a Close merges, read at preview time:
  * - `integrates`: `sourceBranch` is merged into `targetBranch`; `commitsAhead` counts the commits
  *   of the source not on the target (0: nothing to merge; a Specification Close adds its archive
- *   commit on top);
+ *   commit on top); `contentOnTarget` when the target already has the content of those commits
+ *   (merged outside SpecFlow), so a Specification Close brings only its archive, with a merge commit;
  * - `not-integrated`: nothing is merged, for `reason` `archive-only` (the linked Specification is
  *   archived on its own branch, as asked) or `primary-checkout` (the Specification lives in the
  *   primary checkout and is archived directly on `sourceBranch`, the integration branch),
@@ -26,6 +28,7 @@ export type CloseMergeFacts =
       readonly sourceBranch: string;
       readonly targetBranch: string;
       readonly commitsAhead: number;
+      readonly contentOnTarget?: true;
     }
   | {
       readonly status: 'not-integrated';
@@ -87,10 +90,16 @@ export async function readCloseMergeFacts(plan: ClosePlan): Promise<CloseMergeFa
     throw new CloseOperationError('CLOSE_PREFLIGHT', 'The commits to merge cannot be counted.');
   }
 
+  const commitsAhead = Number(count);
+  const contentOnTarget =
+    commitsAhead > 0 &&
+    isContained(await readBranchContents(plan.source.root, plan.source.head, plan.target.head));
+
   return {
     status: 'integrates',
     sourceBranch,
     targetBranch: plan.targetBranch,
-    commitsAhead: Number(count),
+    commitsAhead,
+    ...(contentOnTarget ? { contentOnTarget } : {}),
   };
 }

@@ -1,18 +1,21 @@
-import { Fragment } from 'react';
+import type { ReactNode } from 'react';
 import type { TFunction } from 'i18next';
-import { AgentCommitFailedGroup } from './AgentCommitFailedGroup';
-import { Group, MONO, UNCOMMITTED_PATHS_SHOWN } from './CloseGroup';
 import { useTranslation } from 'react-i18next';
-import { InlineNote, Typography } from '@nevo/ui';
 import type { UncommittedHoldDetails } from '@nevo/specflow-contracts/documents';
 import type { RepositoryBlocker } from '@nevo/specflow-contracts/specs';
+import type { IntegrationPull } from '../../../git';
 import { useWorkspaces } from '../../../workspaces/read-model';
 import { TextAction } from '../../../../shared/actions';
+import { AgentCommitRow } from './close/AgentCommitRow';
+import { Fact } from './close/Fact';
+import { MONO, PathList } from './close/PathList';
+import { pullAction, shownBlockers } from './close/RepositoryActions';
+import { Row, Rows } from './close/Row';
+import { StatusFact } from './close/StatusFact';
 import { CopyAction } from './CopyAction';
 import { IntegrationBranchChoice } from './IntegrationBranchChoice';
 
 type Checkout = 'specification' | 'integration-target';
-type Uncommitted = Extract<RepositoryBlocker, { kind: 'uncommitted-changes' }>;
 
 const checkoutName = (t: TFunction, checkout: Checkout) =>
   checkout === 'specification'
@@ -20,91 +23,11 @@ const checkoutName = (t: TFunction, checkout: Checkout) =>
     : t('workflowExecution.close.repository.checkout.integrationTarget');
 
 /**
- * Files not committed in a checkout the Close needs clean: the files (at most five, the
- * specification's own first and marked, then "and N more"), committing them as the way forward, the checkout's path to copy (when it can be read),
- * and the warning that
- * discarding loses them for good. The dialog never offers to discard.
- */
-function UncommittedFiles({
-  blocker,
-  specTitle,
-}: {
-  readonly blocker: Uncommitted;
-  readonly specTitle: string;
-}) {
-  const { t } = useTranslation();
-  const shown = blocker.paths.slice(0, UNCOMMITTED_PATHS_SHOWN);
-  const more = blocker.count - shown.length;
-  const own = blocker.checkout === 'specification';
-
-  return (
-    <Group
-      heading={t('workflowExecution.exit.groupHeading', {
-        title: own
-          ? t('workflowExecution.close.repository.uncommitted.titleSpecification')
-          : t('workflowExecution.close.repository.uncommitted.titleIntegrationTarget'),
-        count: blocker.count,
-      })}
-      explanation={
-        own
-          ? t('workflowExecution.close.repository.uncommitted.leadSpecification')
-          : t('workflowExecution.close.repository.uncommitted.leadIntegrationTarget', {
-              title: specTitle,
-            })
-      }
-    >
-      <ul className="grid list-disc gap-0.5 pl-5 text-body-sm marker:text-content-muted">
-        {/* The specification's own files come first; the label tells them from the others. */}
-        {shown.map(({ path, scope }) => (
-          <li key={path}>
-            <span className={MONO}>{path}</span>
-            {own && scope === 'specification' ? (
-              <span className="text-content-muted">
-                {' '}
-                {t('workflowExecution.close.repository.uncommitted.ofSpecification')}
-              </span>
-            ) : null}
-          </li>
-        ))}
-        {more > 0 ? (
-          <li className="list-none text-content-muted">
-            {t('workflowExecution.exit.more', { count: more })}
-          </li>
-        ) : null}
-      </ul>
-      <Typography as="p" variant="body-sm" className="text-content-secondary">
-        {own
-          ? t('workflowExecution.close.repository.uncommitted.commitSpecification')
-          : t('workflowExecution.close.repository.uncommitted.commitIntegrationTarget')}
-      </Typography>
-      <CheckoutPath workspaceId={blocker.workspaceId} />
-      <DiscardWarning />
-    </Group>
-  );
-}
-
-/**
- * The risk of the way out SpecFlow does not offer: commit first; discarding outside SpecFlow (git
- * restore, git clean) loses the files for good.
- */
-function DiscardWarning() {
-  const { t } = useTranslation();
-
-  return (
-    <InlineNote tone="attention">
-      <strong className="font-medium">
-        {t('workflowExecution.close.repository.uncommitted.discardWarningLead')}
-      </strong>{' '}
-      {t('workflowExecution.close.repository.uncommitted.discardWarning')}
-    </InlineNote>
-  );
-}
-
-/**
  * The files SpecFlow wrote and did not commit that hold a Close (`DOCUMENT_COMMITS_PENDING`,
- * `commit-uncommitted`): per owner, which Specification (its title, "this specification" for the one
- * being closed) or the installed definitions, and its files (at most eight, then "and N more"), with
- * the discard warning. The sentence above says why and how to resolve it.
+ * `commit-uncommitted`): a row per failed agent commit and per owner (a Specification or the installed
+ * definitions) with its count. Behind an owner's row its files, how to commit them when the status
+ * does not say it (`ownerLead`), that nothing brings them back once discarded, and the way to another
+ * Specification.
  */
 export function UncommittedOwners({
   hold,
@@ -113,87 +36,65 @@ export function UncommittedOwners({
   onRetried,
   ownerLead,
 }: {
-  /** The sentence that says how to commit the owners' files, shown in each owner's group. */
   readonly ownerLead?: string;
   readonly hold: UncommittedHoldDetails;
   /** The Specification being closed. */
   readonly specId: string;
-  /** Opens another owner Specification's Overview: its name is then a link. */
+  /** Opens another owner Specification's Overview. */
   readonly onOpenSpecification?: (specId: string) => void;
   /** An agent attempt's failed commit was made: the Close is checked again. */
   readonly onRetried: () => void;
 }) {
   const { t } = useTranslation();
-  if (hold.owners.length === 0 && (hold.attempts?.length ?? 0) === 0) {
+  const attempts = hold.attempts ?? [];
+  if (hold.owners.length === 0 && attempts.length === 0) {
     return null;
   }
 
   const ownerName = (owner: UncommittedHoldDetails['owners'][number]) =>
     owner.kind === 'definitions'
-      ? t('workflowExecution.close.repository.uncommitted.ownerDefinitions')
-      : owner.title === undefined
-        ? t('workflowExecution.close.repository.uncommitted.ownerUnknownSpecification', {
-            id: owner.specId.slice(0, 8),
-          })
-        : owner.specId === specId
-          ? t('workflowExecution.close.repository.uncommitted.ownerThisSpecification', {
-              title: owner.title,
-            })
-          : owner.title;
+      ? t('workflowExecution.close.uncommitted.definitions')
+      : owner.specId === specId
+        ? t('workflowExecution.close.uncommitted.thisSpecification')
+        : (owner.title ?? t('workflowExecution.close.uncommitted.otherSpecification'));
 
   return (
-    <div className="grid min-w-0 gap-4">
-      {hold.attempts && hold.attempts.length > 0 ? (
-        <AgentCommitFailedGroup attempts={hold.attempts} onRetried={onRetried} />
-      ) : null}
-      {hold.owners.map((owner, index) => {
-        const more = owner.count - owner.paths.length;
-
-        return (
-          <Group
-            key={owner.kind === 'definitions' ? `definitions-${index}` : owner.specId}
-            heading={t('workflowExecution.exit.groupHeading', {
-              title: ownerName(owner),
-              count: owner.count,
-            })}
-            {...(ownerLead ? { explanation: ownerLead } : {})}
-            {...(owner.kind === 'specification' && owner.specId !== specId && onOpenSpecification
-              ? {
-                  headingContent: (
-                    <>
-                      <TextAction onClick={() => onOpenSpecification(owner.specId)}>
-                        {ownerName(owner)}
-                      </TextAction>
-                      {t('workflowExecution.exit.groupCount', { count: owner.count })}
-                    </>
-                  ),
-                }
-              : {})}
-          >
-            <ul className="grid list-disc gap-0.5 pl-5 text-body-sm marker:text-content-muted">
-              {owner.paths.map((path) => (
-                <li key={path} className={MONO}>
-                  {path}
-                </li>
-              ))}
-              {more > 0 ? (
-                <li className="list-none text-content-muted">
-                  {t('workflowExecution.exit.more', { count: more })}
-                </li>
-              ) : null}
-            </ul>
-          </Group>
-        );
-      })}
-      {hold.owners.length > 0 ? <DiscardWarning /> : null}
-    </div>
+    <Rows>
+      {attempts.map((attempt) => (
+        <AgentCommitRow
+          key={attempt.attemptId}
+          attempt={attempt}
+          namesTask={attempts.length > 1}
+          onRetried={onRetried}
+        />
+      ))}
+      {hold.owners.map((owner, index) => (
+        <Row
+          key={owner.kind === 'definitions' ? `definitions-${index}` : owner.specId}
+          name={t('workflowExecution.close.uncommitted.files', {
+            name: ownerName(owner),
+            count: owner.count,
+          })}
+          show={t('workflowExecution.close.showFiles')}
+        >
+          {ownerLead ? <p>{ownerLead}</p> : null}
+          <p>{t('workflowExecution.close.uncommitted.keep')}</p>
+          <PathList paths={owner.paths} count={owner.count} />
+          {owner.kind === 'specification' && owner.specId !== specId && onOpenSpecification ? (
+            <TextAction className="w-fit" onClick={() => onOpenSpecification(owner.specId)}>
+              {t('workflowExecution.close.openSpecification')}
+            </TextAction>
+          ) : null}
+        </Row>
+      ))}
+    </Rows>
   );
 }
 
 /**
  * Where the checkout is, with Copy path: its path comes from the registered workspaces
  * (`GET /api/workspaces`, `workspace.view`), never from the Close refusal. Without that read (no
- * capability, or it failed) the sentence above names the checkout and there is nothing to copy.
+ * capability, or it failed) the name of the blocker tells the checkout and there is nothing to copy.
  */
 function CheckoutPath({ workspaceId }: { readonly workspaceId: string }) {
   const { t } = useTranslation();
@@ -205,87 +106,282 @@ function CheckoutPath({ workspaceId }: { readonly workspaceId: string }) {
   }
 
   return (
-    <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-body-sm">
+    <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
       <span className={MONO}>{workspace.path}</span>
       <CopyAction text={workspace.path} label={t('workflowExecution.close.repository.copyPath')} />
     </div>
   );
 }
 
-function SimpleBlocker({ blocker }: { readonly blocker: RepositoryBlocker }) {
-  const { t } = useTranslation();
+/** What stops the Close, as its status when it is the only thing and as a row beside others. */
+interface Blocker {
+  readonly tone?: 'info';
+  readonly title: string;
+  /** What to do. */
+  readonly line?: string;
+  readonly paths?: readonly string[];
+  readonly count?: number;
+  readonly checkout?: string;
+}
+
+type Simple = Exclude<RepositoryBlocker, { kind: 'integration-target-missing' }>;
+
+function describe(
+  t: TFunction,
+  blocker: Simple,
+  { archived, targetBranch }: { readonly archived: boolean; readonly targetBranch?: string },
+): Blocker {
+  const named = targetBranch !== undefined;
+  const branch = { branch: targetBranch ?? '' };
+
   switch (blocker.kind) {
-    case 'integration-target-branch':
-      return (
-        <Group
-          heading={t('workflowExecution.close.repository.targetBranch.title')}
-          explanation={t('workflowExecution.close.repository.targetBranch.explanation', {
-            expected: blocker.expectedBranch,
-            branch: blocker.branch,
-          })}
-        />
-      );
-    case 'git-operation-in-progress':
-      return (
-        <Group
-          heading={t('workflowExecution.close.repository.gitOperation.title')}
-          explanation={t('workflowExecution.close.repository.gitOperation.explanation', {
-            checkout: checkoutName(t, blocker.checkout),
-          })}
-        />
-      );
+    case 'uncommitted-changes': {
+      const checkout =
+        blocker.checkout === 'specification'
+          ? ('specification' as const)
+          : ('integrationTarget' as const);
+
+      return {
+        title: t(`workflowExecution.close.repository.uncommitted.${checkout}.title`),
+        line: t(`workflowExecution.close.repository.uncommitted.${checkout}.line`),
+        paths: blocker.paths.map(({ path }) => path),
+        count: blocker.count,
+        checkout: blocker.workspaceId,
+      };
+    }
+
+    case 'integration-target-branch': {
+      const names = { expected: blocker.expectedBranch, branch: blocker.branch };
+
+      return {
+        title: t('workflowExecution.close.repository.targetBranch.title', names),
+        line: t('workflowExecution.close.repository.targetBranch.line', names),
+      };
+    }
+
+    case 'git-operation-in-progress': {
+      const checkout =
+        blocker.checkout === 'specification'
+          ? ('specification' as const)
+          : ('integrationTarget' as const);
+
+      return {
+        title: t(`workflowExecution.close.repository.gitOperation.${checkout}.title`),
+        line: t(`workflowExecution.close.repository.gitOperation.${checkout}.line`),
+      };
+    }
+
     case 'branch-detached':
-      return (
-        <Group
-          heading={t('workflowExecution.close.repository.detached.title')}
-          explanation={t('workflowExecution.close.repository.detached.explanation', {
-            checkout: checkoutName(t, blocker.checkout),
-          })}
-        />
-      );
-    default:
-      return null;
+      return {
+        title: t('workflowExecution.close.repository.detached.title'),
+        line: t('workflowExecution.close.repository.detached.line', {
+          checkout: checkoutName(t, blocker.checkout),
+        }),
+      };
+    case 'other-specification-changes':
+      return {
+        title: t('workflowExecution.close.repository.otherSpecification'),
+        paths: blocker.paths,
+        count: blocker.count,
+      };
+    case 'merge-conflict':
+      return {
+        title: archived
+          ? t('workflowExecution.close.repository.archivedConflict.title')
+          : named
+            ? t('workflowExecution.close.repository.named.conflict.title', branch)
+            : t('workflowExecution.close.repository.conflict.title'),
+        line: archived
+          ? t('workflowExecution.close.repository.archivedConflict.line')
+          : t('workflowExecution.close.repository.conflict.line'),
+        paths: blocker.paths,
+        count: blocker.count,
+      };
+    case 'project-config-changed':
+      return {
+        title: t('workflowExecution.close.repository.projectConfig.title'),
+        line: named
+          ? t('workflowExecution.close.repository.named.projectConfig.line', branch)
+          : t('workflowExecution.close.repository.projectConfig.line'),
+      };
+    case 'specification-folder':
+      return {
+        title: t(`workflowExecution.close.repository.folder.${blocker.reason}.title`),
+        line: t(`workflowExecution.close.repository.folder.${blocker.reason}.line`),
+        paths: [blocker.path],
+      };
+    case 'target-behind-upstream':
+      return {
+        title: t('workflowExecution.close.repository.behindUpstream.title', {
+          branch: blocker.branch,
+        }),
+        line: t('workflowExecution.close.repository.behindUpstream.line'),
+      };
+    case 'several-merge-bases':
+      return {
+        title: named
+          ? t('workflowExecution.close.repository.named.severalMergeBases.title', branch)
+          : t('workflowExecution.close.repository.severalMergeBases.title'),
+        line: t('workflowExecution.close.repository.severalMergeBases.line'),
+      };
+    case 'already-merged':
+      return {
+        tone: 'info',
+        title: named
+          ? t('workflowExecution.close.repository.named.alreadyMerged.title', branch)
+          : t('workflowExecution.close.repository.alreadyMerged.title'),
+      };
   }
 }
 
+/** The files of a blocker, and the folder of their checkout to copy. */
+function filesOf({ paths = [], count = paths.length, checkout }: Blocker): ReactNode {
+  return paths.length > 0 ? (
+    <>
+      <PathList paths={paths} count={count} />
+      {checkout === undefined ? null : <CheckoutPath workspaceId={checkout} />}
+    </>
+  ) : null;
+}
+
 /**
- * The repository preconditions that keep a Close from starting, as flat groups beside the workflow
- * ones: each says what holds the Close, why, and what to do in the repository; a missing
+ * The repository preconditions that keep a Close from starting. Only one: it is the status, with what
+ * to do under it. More: `several` is the status and each is a row, with what to do behind it. A missing
  * integration branch offers the candidates to choose from ({@link IntegrationBranchChoice}).
  */
 export function RepositoryBlockers({
   repository,
+  several,
+  archived = false,
   specTitle,
+  targetBranch,
+  pull,
   onRetried,
 }: {
   readonly repository: readonly RepositoryBlocker[];
+  readonly several: string;
+  /** The Specification is archived already; only the merge of its branch is stopped. */
+  readonly archived?: boolean;
   readonly specTitle: string;
-  /** An agent attempt's failed commit was made: the Close is checked again. */
+  /** The integration branch, to name it; without it the texts say "the integration branch". */
+  readonly targetBranch?: string;
+  /**
+   * For a local integration branch that is out of date: offered at its row, or in the footer when
+   * nothing else is in the way ({@link RepositoryActions}).
+   */
+  readonly pull?: IntegrationPull | undefined;
+  /** A failed commit was made, or the integration branch pulled: the Close is checked again. */
   readonly onRetried: () => void;
 }) {
+  const { t } = useTranslation();
+  const shown = shownBlockers(repository);
+  const attempts = shown.flatMap((blocker) =>
+    blocker.kind === 'uncommitted-changes' ? (blocker.attempts ?? []) : [],
+  );
+  // The attempts' own files are not counted in their blocker: nothing else may be left of it.
+  const others = shown.filter(
+    (blocker) => blocker.kind !== 'uncommitted-changes' || blocker.count > 0,
+  );
+  const named = { archived, ...(targetBranch === undefined ? {} : { targetBranch }) };
+  const [only] = others;
+
+  if (only && others.length === 1 && attempts.length === 0) {
+    if (only.kind === 'integration-target-missing') {
+      const none = only.candidates.length === 0 && only.otherBranches.length === 0;
+
+      return (
+        <Fact
+          tone="attention"
+          title={t('workflowExecution.close.repository.targetMissing.title')}
+          detail={
+            none
+              ? t('workflowExecution.close.repository.targetMissing.noBranch')
+              : t('workflowExecution.close.repository.targetMissing.line')
+          }
+        >
+          {none ? null : <IntegrationBranchChoice blocker={only} specTitle={specTitle} />}
+        </Fact>
+      );
+    }
+
+    const { tone = 'attention', title, line, ...files } = describe(t, only, named);
+
+    return (
+      <div className="grid min-w-0 gap-2">
+        <StatusFact
+          tone={tone}
+          title={title}
+          detail={line}
+          show={t('workflowExecution.close.showFiles')}
+        >
+          {filesOf({ title, ...files })}
+        </StatusFact>
+        {only.kind === 'target-behind-upstream' ? pull?.notice : null}
+      </div>
+    );
+  }
+
   return (
     <div className="grid min-w-0 gap-5">
-      {repository.map((blocker, index) => {
-        const key = `${blocker.kind}-${index}`;
-        switch (blocker.kind) {
-          case 'uncommitted-changes':
+      <Fact
+        tone="attention"
+        title={others.length === 0 ? t('workflowExecution.close.uncommitted.title') : several}
+      />
+      <Rows>
+        {attempts.map((attempt) => (
+          <AgentCommitRow
+            key={attempt.attemptId}
+            attempt={attempt}
+            namesTask={attempts.length > 1}
+            onRetried={onRetried}
+          />
+        ))}
+        {others.map((blocker, index) => {
+          const key = `${blocker.kind}-${index}`;
+          if (blocker.kind === 'integration-target-missing') {
             return (
-              <Fragment key={key}>
-                {blocker.attempts && blocker.attempts.length > 0 ? (
-                  <AgentCommitFailedGroup attempts={blocker.attempts} onRetried={onRetried} />
-                ) : null}
-                {/* The attempts' own files are not counted here: nothing else may be left. */}
-                {blocker.count > 0 ? (
-                  <UncommittedFiles blocker={blocker} specTitle={specTitle} />
-                ) : null}
-              </Fragment>
+              <Row
+                key={key}
+                name={t('workflowExecution.close.repository.targetMissing.title')}
+                show={t('workflowExecution.close.repository.targetMissing.otherPlaceholder')}
+              >
+                <p>
+                  {blocker.candidates.length === 0 && blocker.otherBranches.length === 0
+                    ? t('workflowExecution.close.repository.targetMissing.noBranch')
+                    : t('workflowExecution.close.repository.targetMissing.line')}
+                </p>
+                <IntegrationBranchChoice blocker={blocker} specTitle={specTitle} />
+              </Row>
             );
-          case 'integration-target-missing':
-            return <IntegrationBranchChoice key={key} blocker={blocker} specTitle={specTitle} />;
-          default:
-            return <SimpleBlocker key={key} blocker={blocker} />;
-        }
-      })}
+          }
+
+          const described = describe(t, blocker, named);
+          const pulls = blocker.kind === 'target-behind-upstream' ? pull : undefined;
+          const files = filesOf(described);
+
+          return (
+            <Row
+              key={key}
+              name={described.title}
+              show={
+                files
+                  ? t('workflowExecution.close.showFiles')
+                  : t('workflowExecution.close.whatToDo')
+              }
+              action={pulls && pullAction(t, pulls, onRetried)}
+              outcome={pulls?.notice}
+            >
+              {/* Pull says what to do itself. */}
+              {pulls || (!described.line && !files) ? null : (
+                <>
+                  {described.line ? <p>{described.line}</p> : null}
+                  {files}
+                </>
+              )}
+            </Row>
+          );
+        })}
+      </Rows>
     </div>
   );
 }

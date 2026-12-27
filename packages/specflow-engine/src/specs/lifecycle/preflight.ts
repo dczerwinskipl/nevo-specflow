@@ -25,9 +25,11 @@ import {
   REPOSITORY_PATHS_NAMED,
   assertNoExternalMergeForSpecificationClose,
   assertSpecificationExit,
+  explainedRefusal,
   fingerprintCloseIntent,
   resourcesForClosePlan,
   type CloseCheckoutRole,
+  type CloseOccupant,
   type ClosePlan,
   type GitClosePlan,
   type GitOffClosePlan,
@@ -35,7 +37,14 @@ import {
   type CloseWorkspaceEvidence,
   type UncommittedPath,
 } from './model';
+import { checkoutRemovedByClose } from './checkout-quiescence';
+import type { CloseFilesChoice } from './cleanup/model';
+import { specificationFolders } from './cleanup/plan';
 import { sortedResources } from './resources';
+import { assertVersionedArchiveSource, inspectArchiveSource } from './admission/archive-source';
+import { branchProblems } from './admission/checks';
+import { combinedRefusal } from './admission/refusals';
+import { inspectDisabledHooksDirectory } from './git/scratch-directories';
 import { readIntegrationCandidates } from './integration-candidates';
 import { closeRepositoryMode, type CloseRepositoryMode } from './repository-mode';
 import { readableAttemptCommitHolds } from '../documents/attempt-commit-hold';
@@ -52,11 +61,14 @@ export type CloseRequest =
       readonly specId: string;
       /** Person-initiated: finish after the content was already merged externally (#157). */
       readonly finishAfterExternalMerge?: boolean;
+      /** Absent: refused `CLOSE_FILES_NEED_DECISION` when the worktree has files to decide about. */
+      readonly files?: CloseFilesChoice;
     }
   | {
       readonly kind: 'workspace-close';
       readonly operationId?: string;
       readonly workspaceId: string;
+      readonly files?: CloseFilesChoice;
     }
   | {
       readonly kind: 'specification-close';
@@ -71,10 +83,12 @@ export type CloseRequest =
        * work exactly; absent means none was confirmed (refused when there is work).
        */
       readonly securedWork?: readonly { readonly ref: string; readonly sha: string }[];
+      readonly files?: CloseFilesChoice;
     };
 
 const TARGET_MISSING =
-  'Project Home requires explicit git.integrationTargetBranch configuration before this operation.';
+  'No integration branch is set. Set git.integrationTargetBranch in .nevo/config.yaml.';
+const ALREADY_ARCHIVED = 'The Specification is already archived.';
 
 /**
  * The `integration-target-missing` blocker with the local branches that could receive the Close,
@@ -127,11 +141,13 @@ async function gitValue(root: string, args: readonly string[], reason: string): 
  * rather than trusting a clean index as evidence that no operation is active.
  */
 async function requireNoGitOperation(root: string, role?: CloseCheckoutRole): Promise<void> {
-  const unfinished = (message: string) =>
+  const unfinished = () =>
     new CloseOperationError(
       'CLOSE_PREFLIGHT',
-      message,
-      role ? { repository: [{ kind: 'git-operation-in-progress', checkout: role }] } : {},
+      'A Git operation is not finished. Finish or abort it.',
+      role
+        ? { repository: [{ kind: 'git-operation-in-progress', checkout: role }] }
+        : { explained: true },
     );
   // REBASE_HEAD is a pseudo-ref and may outlive the rebase (or point to an
   // object that has since been pruned). An active rebase is identified by its
@@ -140,7 +156,7 @@ async function requireNoGitOperation(root: string, role?: CloseCheckoutRole): Pr
   for (const name of ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD']) {
     const result = await executeGit(root, ['rev-parse', '--verify', '--quiet', name]);
     if (result.exitCode === 0) {
-      throw unfinished('Checkout has an unfinished Git operation: ' + name + '.');
+      throw unfinished();
     }
 
     if (result.exitCode !== 1) {
@@ -157,7 +173,7 @@ async function requireNoGitOperation(root: string, role?: CloseCheckoutRole): Pr
     try {
       await lstat(resolve(root, path));
 
-      throw unfinished('Checkout has unfinished Git sequencer state: ' + name + '.');
+      throw unfinished();
     } catch (error) {
       if (!isMissing(error)) {
         throw error;
@@ -232,6 +248,11 @@ export interface CleanTreeCheck {
    * sibling's exempted path never reaches a reported blocker's `paths`/`count`.
    */
   readonly siblingDirectories?: readonly string[];
+  /**
+   * Accept untracked files outside these folders: a Close that removes the worktree asks about them
+   * ({@link removedWorktreeFolders}). Absent: none is accepted.
+   */
+  readonly acceptUntrackedOutside?: readonly string[];
   /**
    * The checkout's role in the Close preflight: a refusal the owner can fix in the repository then
    * carries its {@link CloseRepositoryBlocker} for that checkout.
@@ -313,10 +334,7 @@ export function scopedPaths(
  */
 export function isAcceptedDirtyPath(path: string, check: CleanTreeCheck): boolean {
   const { specificationDirectory: directory, acceptExecutionState, siblingDirectories } = check;
-  // Folded like every other held-path check (`attemptCommitHeld`): a spelling that differs in case
-  // only is the same file on a case-insensitive file system.
-  const key = foldPathKey(path);
-  if (check.holds?.holds.some((hold) => hold.paths.some((held) => foldPathKey(held) === key))) {
+  if (isHeld(path, check)) {
     return false;
   }
 
@@ -325,6 +343,34 @@ export function isAcceptedDirtyPath(path: string, check: CleanTreeCheck): boolea
   }
 
   return siblingDirectories?.some((sibling) => isExecutionStatePathOf(sibling, path)) ?? false;
+}
+
+function isHeld(path: string, check: CleanTreeCheck): boolean {
+  // Folded like every other held-path check (`attemptCommitHeld`): a spelling that differs in case
+  // only is the same file on a case-insensitive file system.
+  const key = foldPathKey(path);
+
+  return (
+    check.holds?.holds.some((hold) => hold.paths.some((held) => foldPathKey(held) === key)) ?? false
+  );
+}
+
+/** An untracked file that is not in one of `folders`; it never stops a Close from merging. */
+export function isUntrackedOutside(
+  { status, path }: UncleanPath,
+  folders: readonly string[] | undefined,
+): boolean {
+  return (
+    status === '??' && folders !== undefined && !folders.some((folder) => path.startsWith(folder))
+  );
+}
+
+/**
+ * The folders of the closing Specifications when the Close removes their worktree: untracked files
+ * outside them are decided about with the worktree. Undefined for every other Close.
+ */
+export function removedWorktreeFolders(plan: ClosePlan): readonly string[] | undefined {
+  return checkoutRemovedByClose(plan) ? specificationFolders(plan) : undefined;
 }
 
 /**
@@ -344,8 +390,12 @@ export async function inspectCleanGitWorkspace(
   const { specificationDirectory: directory, role } = check;
   await requireNoGitOperation(root, role);
   const unclean = (await listUncleanPaths(root))
-    .map((entry) => entry.path)
-    .filter((path) => !isAcceptedDirtyPath(path, check));
+    .filter(
+      (entry) =>
+        !isAcceptedDirtyPath(entry.path, check) &&
+        (isHeld(entry.path, check) || !isUntrackedOutside(entry, check.acceptUntrackedOutside)),
+    )
+    .map((entry) => entry.path);
   if (unclean.length > 0) {
     // One order everywhere: the Specification's own paths first (message, `paths`, blocker).
     const failed = attemptsHolding(
@@ -358,16 +408,12 @@ export async function inspectCleanGitWorkspace(
       directory,
     );
     const ordered = scopedPaths(unclean, directory).map((entry) => entry.path);
-    const named = ordered.slice(0, UNCLEAN_PATHS_NAMED).join(', ');
-    const more =
-      unclean.length > UNCLEAN_PATHS_NAMED
-        ? ` and ${unclean.length - UNCLEAN_PATHS_NAMED} more`
-        : '';
 
     throw new CloseOperationError(
       'CLOSE_PREFLIGHT',
-      `Checkout has staged, modified or untracked files: ${named}${more}.`,
+      'There are uncommitted changes. Commit or discard them.',
       {
+        explained: true,
         paths: ordered,
         ...(role
           ? {
@@ -389,17 +435,17 @@ export async function inspectCleanGitWorkspace(
     );
   }
 
-  const detached = (message: string) =>
+  const detached = () =>
     new CloseOperationError(
       'CLOSE_PREFLIGHT',
-      message,
-      role ? { repository: [{ kind: 'branch-detached', checkout: role }] } : {},
+      'The checkout is not on a branch. Switch to one.',
+      role ? { repository: [{ kind: 'branch-detached', checkout: role }] } : { explained: true },
     );
   const symbolic = await executeGit(root, ['symbolic-ref', '--quiet', 'HEAD']);
   const branchRef = symbolic.stdout.trim();
   // Exit 1 is a detached HEAD; anything else is a repository Git cannot read (not the owner's branch).
   if (symbolic.exitCode === 1) {
-    throw detached('Checkout must be on an attached local branch.');
+    throw detached();
   }
 
   if (symbolic.exitCode !== 0 || !branchRef) {
@@ -407,7 +453,7 @@ export async function inspectCleanGitWorkspace(
   }
 
   if (!branchRef.startsWith('refs/heads/')) {
-    throw detached('Checkout branch is not a local ref.');
+    throw detached();
   }
 
   const head = await gitValue(
@@ -426,6 +472,46 @@ export async function inspectCleanGitWorkspace(
     head,
     ...(workspace.instanceId ? { instanceId: workspace.instanceId } : {}),
   };
+}
+
+/** The clean checkout a Close integrates into, on its expected branch; every path is `other`. */
+async function inspectTargetCheckout(
+  workspace: Parameters<typeof inspectCleanGitWorkspace>[0],
+  expectedBranch: string,
+): Promise<CloseWorkspaceEvidence> {
+  return requireTargetBranch(
+    await inspectCleanGitWorkspace(workspace, { role: 'integration-target' }),
+    expectedBranch,
+  );
+}
+
+function requireTargetBranch(
+  target: CloseWorkspaceEvidence,
+  expectedBranch: string,
+): Promise<CloseWorkspaceEvidence> {
+  return target.branch === expectedBranch
+    ? Promise.resolve(target)
+    : Promise.reject(
+        new CloseOperationError(
+          'CLOSE_PREFLIGHT',
+          `The checkout that receives the merge is on ${target.branch}. Switch it to ${expectedBranch}.`,
+          {
+            repository: [
+              { kind: 'integration-target-branch', expectedBranch, branch: target.branch },
+            ],
+          },
+        ),
+      );
+}
+
+async function commitOf(root: string, revision: string): Promise<string | undefined> {
+  const found = await executeGit(root, ['rev-parse', '--verify', '--quiet', revision]);
+
+  return found.exitCode === 0 ? found.stdout.trim() : undefined;
+}
+
+function finishesAfterExternalMerge(request: CloseRequest): boolean {
+  return request.kind === 'worktree-close' && request.finishAfterExternalMerge === true;
 }
 
 /** The Specification a Close names, its registry snapshot and its (closable) checkout. */
@@ -447,7 +533,10 @@ async function resolveCloseSource(engine: SpecFlowEngine, specId: string) {
   }
 
   if (sourceWorkspace.kind === 'linked' && !sourceWorkspace.managed) {
-    throw invalid('Unmanaged linked worktree cannot be closed.');
+    throw explainedRefusal(
+      'CLOSE_PREFLIGHT',
+      'SpecFlow did not create this worktree, so it cannot close it.',
+    );
   }
 
   return { canonical, registry, sourceWorkspace };
@@ -559,11 +648,12 @@ async function previewCloseWithoutGit(
   const { canonical, registry, sourceWorkspace } = await resolveCloseSource(engine, request.specId);
   const linked = sourceWorkspace.kind === 'linked';
   if (canonical.specification.location !== 'active') {
-    throw invalid('Only an active Specification can be archived.');
+    throw explainedRefusal('CLOSE_PREFLIGHT', ALREADY_ARCHIVED);
   }
 
   await assertSpecificationExit(engine.specificationExit, request.specId);
   assertIntegrationSelection(request, linked);
+  await inspectArchiveSource(sourceWorkspace.root, canonical.specification);
   const binding = registry.specBindings.find((item) => item.specId === request.specId);
   const plan: GitOffClosePlan = {
     kind: 'specification-close',
@@ -600,13 +690,13 @@ async function previewCloseWithoutGit(
  * Pure read admission: no Git mutation, registry changes, inferred default
  * destination, generated archive commits or workflow/worker fake evidence. A
  * Specification Close is refused with `CLOSE_BLOCKED` while the Specification
- * exit gate (`engine.specificationExit`, D07) reports blockers.
+ * exit gate (`engine.specificationExit`, D07) reports blockers. The reservation admits the plan this
+ * returns, so whatever would stop the Close before its first effect is refused here
+ * (`CLOSE_PREFLIGHT`, every repository blocker at once).
  */
 export async function previewCloseOperation(
   engine: SpecFlowEngine,
   request: CloseRequest,
-  /** Only the workspace-scoped delegate may bypass exclusive legacy admission. */
-  allowShared = false,
 ): Promise<ClosePlan> {
   if (request.kind === 'workspace-close') {
     return previewWorkspaceClose(engine, request);
@@ -634,7 +724,41 @@ export async function previewCloseOperation(
     return runGitFreeMutation(() => previewCloseWithoutGit(engine, request, configRevision));
   }
 
-  return previewGitClose(engine, request, operationId, allowShared, repository);
+  return previewGitClose(engine, request, operationId, repository);
+}
+
+/** Runs the checks of a preview that name repository blockers, so one refusal reports them all. */
+class RepositoryChecks {
+  readonly #problems: CloseOperationError[] = [];
+
+  /** The result of `check`, or `undefined` when it found a repository blocker. */
+  async run<T>(check: () => Promise<T>): Promise<T | undefined> {
+    try {
+      return await check();
+    } catch (error) {
+      if (
+        error instanceof CloseOperationError &&
+        error.code === 'CLOSE_PREFLIGHT' &&
+        error.repository.length > 0
+      ) {
+        this.#problems.push(error);
+
+        return undefined;
+      }
+
+      throw error;
+    }
+  }
+
+  add(problems: readonly CloseOperationError[]): void {
+    this.#problems.push(...problems);
+  }
+
+  assertNone(): void {
+    if (this.#problems.length > 0) {
+      throw combinedRefusal(this.#problems);
+    }
+  }
 }
 
 /** The preflight of a Specification or Worktree Close with Git (see {@link previewCloseOperation}). */
@@ -642,8 +766,9 @@ async function previewGitClose(
   engine: SpecFlowEngine,
   request: Exclude<CloseRequest, { readonly kind: 'workspace-close' }>,
   operationId: string,
-  allowShared: boolean,
   repository: CloseRepository,
+  /** Workspace Close: every Specification of the checkout, which may then be shared. */
+  sharedBy?: readonly CloseOccupant[],
 ): Promise<GitClosePlan> {
   const { canonical, registry, sourceWorkspace } = await resolveCloseSource(engine, request.specId);
   const linked = sourceWorkspace.kind === 'linked';
@@ -652,7 +777,7 @@ async function previewGitClose(
   // sibling bindings and dependent integration destinations are not obstacles.
   // Whole-branch integration is admitted separately below.
   if (request.kind === 'worktree-close' && !linked) {
-    throw invalid('Close Worktree requires a managed linked checkout.');
+    throw explainedRefusal('CLOSE_PREFLIGHT', 'The Specification has no worktree to close.');
   }
 
   if (request.kind === 'worktree-close') {
@@ -661,7 +786,7 @@ async function previewGitClose(
 
   if (request.kind === 'specification-close') {
     if (canonical.specification.location !== 'active') {
-      throw invalid('Only an active Specification can be archived.');
+      throw explainedRefusal('CLOSE_PREFLIGHT', ALREADY_ARCHIVED);
     }
 
     // D07: the workflow decides first, so a refusal lists its blockers before any Git check.
@@ -685,18 +810,21 @@ async function previewGitClose(
           candidate.integrationDestination?.workspaceId === sourceWorkspace.workspaceId,
       )
     ) {
-      throw invalid('A registered source worktree still depends on this integration destination.');
+      throw explainedRefusal(
+        'CLOSE_PREFLIGHT',
+        'Another worktree merges into this one. Close that worktree first.',
+      );
     }
 
     const occupants = registry.specBindings.filter(
       (item) => item.workspaceId === sourceWorkspace.workspaceId,
     );
-    if (!allowShared && (occupants.length !== 1 || occupants[0]?.specId !== request.specId)) {
-      throw new CloseOperationError(
+    if (!sharedBy && (occupants.length !== 1 || occupants[0]?.specId !== request.specId)) {
+      throw explainedRefusal(
         'CLOSE_SHARED_WORKTREE',
         request.kind === 'specification-close'
-          ? 'Multiple Specifications share this worktree. Archive this Specification without integration, or use an explicit workspace-scoped Close.'
-          : 'Legacy spec-scoped Worktree Close requires exclusive occupancy; use workspace-scoped Close for a shared checkout.',
+          ? 'Other Specifications use this worktree. Archive only this one, or close the whole worktree.'
+          : 'Other Specifications use this worktree. Close the whole worktree.',
       );
     }
   }
@@ -706,10 +834,6 @@ async function previewGitClose(
     integrate && sourceWorkspace.kind === 'linked'
       ? sourceWorkspace.integrationDestination
       : undefined;
-  // The configured default destination is read before the checkout is inspected, so a refusal names
-  // every repository precondition the owner has to fix at once, not one per attempt.
-  const configured = needsTarget && !pinned ? repository : undefined;
-  const targetMissing = configured !== undefined && !configured.policy.integrationTargetBranch;
   // A Specification Close commits the Specification's uncommitted execution state with its archive.
   const specificationDirectory = 'specs/active/' + canonical.specification.slug;
   // #181: another active Specification's own pending execution state in this shared checkout does
@@ -720,99 +844,75 @@ async function previewGitClose(
     registry,
     request.specId,
   );
-  let source: CloseWorkspaceEvidence;
-  try {
-    source = await inspectCleanGitWorkspace(sourceWorkspace, {
+  const holds = await readableAttemptCommitHolds(engine, sourceWorkspace.workspaceId);
+  const checks = new RepositoryChecks();
+  const source = await checks.run(() =>
+    inspectCleanGitWorkspace(sourceWorkspace, {
       specificationDirectory,
       acceptExecutionState: request.kind === 'specification-close',
       siblingDirectories: siblings.map((entry) => entry.directory),
+      ...(linked && integrate
+        ? {
+            acceptUntrackedOutside: specificationFolders({
+              slug: canonical.specification.slug,
+              ...(sharedBy ? { occupants: sharedBy } : {}),
+            }),
+          }
+        : {}),
       role: 'specification',
-      holds: await readableAttemptCommitHolds(engine, sourceWorkspace.workspaceId),
-    });
-  } catch (error) {
-    // Only a refusal that names repository preconditions takes the missing branch along; any other
-    // stays as it is.
-    if (
-      targetMissing &&
-      error instanceof CloseOperationError &&
-      error.code === 'CLOSE_PREFLIGHT' &&
-      error.repository.length > 0
-    ) {
-      throw new CloseOperationError('CLOSE_PREFLIGHT', `${error.message} ${TARGET_MISSING}`, {
-        paths: error.paths,
-        repository: [
-          ...error.repository,
-          await targetMissingBlocker(registry, sourceWorkspace, configured.policy, undefined),
-        ],
-      });
-    }
-
-    throw error;
-  }
+      holds,
+    }),
+  );
 
   let target: CloseWorkspaceEvidence | undefined;
   let targetBranch: string | undefined;
   let configRevision: string | undefined;
-  if (needsTarget) {
-    if (pinned) {
-      if (pinned.workspaceId === source.workspaceId) {
-        throw invalid('Integration source and destination are the same physical checkout.');
-      }
+  if (needsTarget && pinned) {
+    if (pinned.workspaceId === sourceWorkspace.workspaceId) {
+      throw invalid('Integration source and destination are the same physical checkout.');
+    }
 
-      const registration = registry.workspaces.find(
-        (item) => item.workspaceId === pinned.workspaceId,
-      );
-      if (
-        !registration ||
-        registration.instanceId !== pinned.instanceId ||
-        (registration.kind === 'linked' && !registration.managed)
-      ) {
-        throw invalid('Pinned integration target has an invalid registry incarnation.');
-      }
+    const registration = registry.workspaces.find(
+      (item) => item.workspaceId === pinned.workspaceId,
+    );
+    if (
+      !registration ||
+      registration.instanceId !== pinned.instanceId ||
+      (registration.kind === 'linked' && !registration.managed)
+    ) {
+      throw invalid('Pinned integration target has an invalid registry incarnation.');
+    }
 
-      const inspected = await inspectRegisteredWorkspace(
-        engine.context,
-        registry,
-        pinned.workspaceId,
-      );
-      if (inspected.status !== 'available') {
-        throw invalid('Pinned integration target checkout is unavailable.');
-      }
+    const inspected = await inspectRegisteredWorkspace(
+      engine.context,
+      registry,
+      pinned.workspaceId,
+    );
+    if (inspected.status !== 'available') {
+      throw invalid('Pinned integration target checkout is unavailable.');
+    }
 
-      // Paths are scoped only in the Specification's own checkout; here every path is `other`.
-      target = await inspectCleanGitWorkspace(registration, { role: 'integration-target' });
-      targetBranch = pinned.branch;
-      if (target.branch !== targetBranch) {
-        throw new CloseOperationError(
-          'CLOSE_PREFLIGHT',
-          'Integration destination changed its attached local branch.',
-          {
-            repository: [
-              {
-                kind: 'integration-target-branch',
-                expectedBranch: pinned.branch,
-                branch: target.branch,
-              },
-            ],
-          },
-        );
-      }
-    } else {
-      // Legacy/default target: retain the configured primary semantics.
-      if (!configured) {
-        throw invalid('The project Git policy was not read.');
-      }
-
-      targetBranch = configured.policy.integrationTargetBranch;
-      if (!targetBranch) {
-        throw new CloseOperationError('CLOSE_PREFLIGHT', TARGET_MISSING, {
+    targetBranch = pinned.branch;
+    target = await checks.run(() => inspectTargetCheckout(registration, pinned.branch));
+  } else if (needsTarget) {
+    // Legacy/default target: retain the configured primary semantics.
+    targetBranch = repository.policy.integrationTargetBranch;
+    configRevision = repository.revision;
+    const expected = targetBranch;
+    if (!expected) {
+      checks.add([
+        new CloseOperationError('CLOSE_PREFLIGHT', TARGET_MISSING, {
           repository: [
-            await targetMissingBlocker(registry, sourceWorkspace, configured.policy, source.branch),
+            await targetMissingBlocker(
+              registry,
+              sourceWorkspace,
+              repository.policy,
+              source?.branch,
+            ),
           ],
-        });
-      }
-
-      configRevision = configured.revision;
+        }),
+      ]);
+    } else {
       const primary = registry.workspaces.find(
         (item) => item.workspaceId === registry.primaryWorkspaceId,
       );
@@ -830,33 +930,55 @@ async function previewGitClose(
       }
 
       target =
-        source.workspaceId === primary.workspaceId
-          ? source
-          : await inspectCleanGitWorkspace(primary, { role: 'integration-target' });
-      if (target.branch !== targetBranch) {
-        throw new CloseOperationError(
-          'CLOSE_PREFLIGHT',
-          'Primary worktree is checked out on a different branch from git.integrationTargetBranch.',
-          {
-            repository: [
-              {
-                kind: 'integration-target-branch',
-                expectedBranch: targetBranch,
-                branch: target.branch,
-              },
-            ],
-          },
-        );
-      }
+        sourceWorkspace.workspaceId === primary.workspaceId
+          ? source && (await checks.run(() => requireTargetBranch(source, expected)))
+          : await checks.run(() => inspectTargetCheckout(primary, expected));
     }
+  }
+
+  // Only a clean source shows whether the folder can be archived as it is.
+  if (request.kind === 'specification-close' && source) {
+    await checks.run(async () => {
+      const { files } = await inspectArchiveSource(source.root, canonical.specification);
+      await assertVersionedArchiveSource(
+        source.root,
+        specificationDirectory,
+        files,
+        await listUncleanPaths(source.root),
+      );
+    });
+  }
+
+  if (integrate && targetBranch && !finishesAfterExternalMerge(request)) {
+    // The commits are compared even when a checkout was refused above, so the owner sees both.
+    const root = sourceWorkspace.root;
+    const sourceCommit = source?.head ?? (await commitOf(root, 'HEAD'));
+    const targetCommit = target?.head ?? (await commitOf(root, 'refs/heads/' + targetBranch));
+    if (sourceCommit && targetCommit) {
+      checks.add(
+        await branchProblems({
+          kind: sharedBy ? 'workspace-close' : request.kind,
+          root,
+          source: sourceCommit,
+          target: targetCommit,
+          targetBranch,
+          specifications: sharedBy ?? [canonical.specification],
+        }),
+      );
+    }
+  }
+
+  checks.assertNone();
+  await inspectDisabledHooksDirectory(engine);
+  if (!source) {
+    throw invalid('The checkout of the Specification was not verified.');
   }
 
   const binding = registry.specBindings.find((item) => item.specId === request.specId);
   // Specification Close never carries finishAfterExternalMerge (owner decision 2026-11-20; refused
   // unconditionally by `assertNoExternalMergeForSpecificationClose` before this function ever runs):
   // only Worktree Close varies on it.
-  const finishAfterExternalMerge =
-    request.kind === 'worktree-close' && request.finishAfterExternalMerge === true;
+  const finishAfterExternalMerge = finishesAfterExternalMerge(request);
   const normalized =
     request.kind === 'worktree-close'
       ? {
@@ -984,8 +1106,8 @@ async function previewWorkspaceClose(
     engine,
     { kind: 'worktree-close', operationId, specId: occupants[0]!.specId },
     operationId,
-    true,
     repository,
+    occupants,
   );
   if (
     base.registryRevision !== registry.revision ||

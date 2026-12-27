@@ -1,0 +1,98 @@
+import { useId, useState, type ReactNode } from 'react';
+import { DisclosureToggle, TextAction } from '../../../../../shared/actions';
+
+/** The rows under the status; on touch as far apart as their targets are tall. */
+export function Rows({
+  label,
+  children,
+}: {
+  readonly label?: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <ul className="grid min-w-0 gap-3 pointer-coarse:gap-5" aria-label={label}>
+      {children}
+    </ul>
+  );
+}
+
+export interface RowAction {
+  readonly label: string;
+  readonly onSelect: () => void;
+  readonly busy?: boolean;
+  readonly disabled?: boolean;
+}
+
+/**
+ * One line of the Close dialog under its status, without an icon: a short name, and at the right edge
+ * one action or the disclosure of what is behind it (`show`). A row with both opens at its name.
+ */
+export function Row({
+  name,
+  show,
+  action,
+  outcome,
+  children,
+}: {
+  readonly name: string;
+  /** What the disclosure of `children` is called when it is all the row offers. */
+  readonly show?: string;
+  readonly action?: RowAction | undefined;
+  /** Why the action did not work. */
+  readonly outcome?: ReactNode;
+  /** Files, commands, reasons: closed at first. */
+  readonly children?: ReactNode;
+}) {
+  const nameId = useId();
+  const [open, setOpen] = useState(false);
+  const toggle = () => setOpen(!open);
+  const discloses = Boolean(children);
+
+  return (
+    <li className="grid min-w-0 gap-2" data-close-row="">
+      <div className="flex min-w-0 items-baseline justify-between gap-x-4 text-body-md">
+        {discloses && action ? (
+          <DisclosureToggle
+            id={nameId}
+            expanded={open}
+            className="min-w-0 text-body-md font-normal text-content-primary [overflow-wrap:anywhere]"
+            onClick={toggle}
+          >
+            {name}
+          </DisclosureToggle>
+        ) : (
+          <span id={nameId} className="min-w-0 [overflow-wrap:anywhere]">
+            {name}
+          </span>
+        )}
+        {action ? (
+          <TextAction
+            className="shrink-0 text-body-sm"
+            aria-describedby={nameId}
+            disabled={action.busy === true || action.disabled}
+            aria-busy={action.busy ? true : undefined}
+            onClick={action.onSelect}
+          >
+            {action.label}
+          </TextAction>
+        ) : discloses ? (
+          <DisclosureToggle
+            className="shrink-0"
+            aria-describedby={nameId}
+            expanded={open}
+            onClick={toggle}
+          >
+            {show}
+          </DisclosureToggle>
+        ) : null}
+      </div>
+      {outcome}
+      {discloses && open ? <Behind>{children}</Behind> : null}
+    </li>
+  );
+}
+
+/** What a disclosure of the dialog opens. */
+export function Behind({ children }: { readonly children: ReactNode }) {
+  return <div className="grid min-w-0 gap-2 text-body-sm text-content-secondary">{children}</div>;
+}

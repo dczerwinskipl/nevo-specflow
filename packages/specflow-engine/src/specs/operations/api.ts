@@ -1,10 +1,28 @@
 import type { SpecFlowEngine } from '../../application';
-import { closeSpecification, inspectCloseWithoutGit, resumeCloseWithoutGit } from '../lifecycle';
-import { closeWorktree, closeWorkspace } from '../lifecycle';
+import {
+  closeSpecification,
+  findPendingClose,
+  inspectCloseWithoutGit,
+  resumeCloseWithoutGit,
+} from '../lifecycle';
+import {
+  closeWorktree,
+  closeWorkspace,
+  previewWorktreeFiles,
+  resumeClose,
+  type CloseFilesChoice,
+  type CloseJournal,
+  type CloseSpecificationResult,
+  type PendingCleanup,
+} from '../lifecycle';
 import { previewWithDocumentFlush, previewWithDocumentHold, type CloseRequest } from '../lifecycle';
 import { inspectCloseOperation } from '../lifecycle';
-import { reconcileArchivedConflictScratch } from '../lifecycle';
-import { CloseOperationError, readCloseMergeFacts } from '../lifecycle';
+import {
+  anotherOperation,
+  assertNoAgentInTarget,
+  readCloseMergeFacts,
+  readCloseMergeState,
+} from '../lifecycle';
 import { closingWorkOf, readClosingWorkWithoutGit } from '../../workflow/agent/work-snapshot/close';
 import {
   projectCloseOperation,
@@ -17,7 +35,9 @@ import {
   type PublicCloseOperation,
   type PublicClosePlan,
   type PublicClosePreview,
+  type PublicCloseSourceWorkspace,
 } from './projection';
+import { describeCloseRefusal } from './refusal';
 
 /**
  * Supported Engine application API for CLI and HTTP.
@@ -26,6 +46,7 @@ import {
  */
 export interface PublicCloseInspection extends PublicCloseOperation {
   readonly integrationRequired: boolean;
+  readonly sourceWorkspace: PublicCloseSourceWorkspace;
 }
 
 export async function inspectPublicCloseOperation(
@@ -37,11 +58,51 @@ export async function inspectPublicCloseOperation(
     return undefined;
   }
 
-  return {
-    ...projectCloseOperation(journal),
-    integrationRequired:
-      journal.plan.kind === 'worktree-close' || journal.plan.integrateToTargetBranch === true,
-  };
+  return inspectionOf(journal);
+}
+
+async function inspectionOf(journal: CloseJournal): Promise<PublicCloseInspection> {
+  const { integrationRequired, sourceWorkspace } = projectClosePlan(journal.plan);
+
+  return { ...(await operationOf(journal)), integrationRequired, sourceWorkspace };
+}
+
+async function operationOf(
+  journal: CloseJournal,
+  cleanup?: PendingCleanup,
+): Promise<PublicCloseOperation> {
+  return projectCloseOperation(journal, {
+    cleanup,
+    mergeState: await readCloseMergeState(journal),
+  });
+}
+
+async function workspaceOperationOf(
+  journal: CloseJournal,
+  cleanup?: PendingCleanup,
+): Promise<PublicWorkspaceCloseOperation> {
+  return projectWorkspaceCloseOperation(journal, {
+    cleanup,
+    mergeState: await readCloseMergeState(journal),
+  });
+}
+
+/**
+ * The Close of a Specification that is to be finished: with {@link resumeCloseOperation}, or with a
+ * Worktree Close when its `reason` is `archived-not-merged`.
+ */
+export async function pendingCloseOperation(
+  engine: SpecFlowEngine,
+  specId: string,
+): Promise<PublicCloseInspection | PublicWorkspaceCloseOperation | undefined> {
+  const journal = await findPendingClose(engine, specId);
+
+  return (
+    journal &&
+    (journal.plan.kind === 'workspace-close'
+      ? workspaceOperationOf(journal)
+      : inspectionOf(journal))
+  );
 }
 
 export async function previewPublicCloseOperation(
@@ -50,7 +111,12 @@ export async function previewPublicCloseOperation(
 ): Promise<PublicClosePreview> {
   // A dirty tree held by document commits is answered as the Close would: DOCUMENT_COMMITS_PENDING.
   const plan = await previewWithDocumentHold(engine, request);
-  const preview = projectClosePreview(plan, await readCloseMergeFacts(plan));
+  await assertNoAgentInTarget(engine.context, plan);
+  const worktree = await previewWorktreeFiles(engine, plan);
+  const preview = {
+    ...projectClosePreview(plan, await readCloseMergeFacts(plan)),
+    ...(worktree ? { worktree } : {}),
+  };
   if (plan.kind !== 'specification-close') {
     return preview;
   }
@@ -107,7 +173,7 @@ export async function planPublicCloseOperation(
         ? existing.plan.workspaceId !== request.workspaceId
         : existing.plan.specId !== request.specId)
     ) {
-      throw new CloseOperationError('CLOSE_CONFLICT', 'Operation identity does not match intent.');
+      throw anotherOperation();
     }
 
     return projectClosePlan(existing.plan);
@@ -122,19 +188,10 @@ export async function closeWorktreeOperation(
     readonly operationId: string;
     readonly specId: string;
     readonly finishAfterExternalMerge?: boolean;
+    readonly files?: CloseFilesChoice;
   },
 ): Promise<PublicCloseOperation> {
-  const result = await closeWorktree(engine, request);
-  if ('journal' in result) {
-    return projectCloseOperation(result.journal);
-  }
-
-  const journal = await inspectCloseOperation(engine, request.operationId);
-  if (!journal) {
-    throw new CloseOperationError('CLOSE_RECOVERY_REQUIRED', 'Close outcome journal is missing.');
-  }
-
-  return projectCloseOperation(journal);
+  return projectResult(await closeWorktree(engine, request));
 }
 
 export async function closeSpecificationOperation(
@@ -146,9 +203,38 @@ export async function closeSpecificationOperation(
     readonly finishAfterExternalMerge?: boolean;
     /** The secured work the owner confirmed from the preview, ref and sha (`closeSpecification`). */
     readonly securedWork?: readonly { readonly ref: string; readonly sha: string }[];
+    readonly files?: CloseFilesChoice;
   },
 ): Promise<PublicCloseOperation> {
-  return projectCloseOperation((await closeSpecification(engine, request)).journal);
+  return projectResult(await closeSpecification(engine, request));
+}
+
+/**
+ * Runs an unfinished Close again from where it stopped, mostly to finish the removal of its
+ * worktree. `files` replaces the decision about its files.
+ */
+export async function resumeCloseOperation(
+  engine: SpecFlowEngine,
+  operationId: string,
+  files?: CloseFilesChoice,
+): Promise<PublicCloseOperation | PublicWorkspaceCloseOperation> {
+  const result = await resumeClose(engine, operationId, files);
+
+  return result.journal.plan.kind === 'workspace-close'
+    ? workspaceOperationOf(result.journal, cleanupOf(result))
+    : projectResult(result);
+}
+
+async function projectResult(result: CloseSpecificationResult): Promise<PublicCloseOperation> {
+  const operation = await operationOf(result.journal, cleanupOf(result));
+  const refusal =
+    result.status === 'requires-resolution' ? describeCloseRefusal(result.refusal) : undefined;
+
+  return refusal ? { ...operation, refusal } : operation;
+}
+
+function cleanupOf(result: CloseSpecificationResult) {
+  return result.status === 'cleanup-pending' ? result.cleanup : undefined;
 }
 
 /** Read-only: where an interrupted Close with Git off stopped (`specs close-recover --preview`). */
@@ -168,14 +254,16 @@ export async function resumeCloseWithoutGitOperation(
   return projectCloseOperation(await resumeCloseWithoutGit(engine, operationId, confirmedStopped));
 }
 
-export async function reconcileArchivedConflictScratchOperation(
+/** The plan of a new Workspace Close with the files of the worktree it removes. */
+export async function previewPublicWorkspaceCloseOperation(
   engine: SpecFlowEngine,
-  operationId: string,
-  confirmedNoActiveGitProcess: boolean,
-): Promise<PublicCloseOperation> {
-  return projectCloseOperation(
-    await reconcileArchivedConflictScratch(engine, operationId, confirmedNoActiveGitProcess),
-  );
+  request: { readonly operationId: string; readonly workspaceId: string },
+): Promise<PublicWorkspaceClosePreview> {
+  const plan = await previewWithDocumentHold(engine, { ...request, kind: 'workspace-close' });
+  await assertNoAgentInTarget(engine.context, plan);
+  const worktree = await previewWorktreeFiles(engine, plan);
+
+  return { ...projectWorkspaceClosePreview(plan), ...(worktree ? { worktree } : {}) };
 }
 
 /** Workspace auth must happen before calling these methods at the HTTP edge. */
@@ -191,10 +279,7 @@ export async function planPublicWorkspaceCloseOperation(
       existing.plan.kind !== 'workspace-close' ||
       existing.plan.workspaceId !== request.workspaceId
     ) {
-      throw new CloseOperationError(
-        'CLOSE_CONFLICT',
-        'Operation identity does not match workspace.',
-      );
+      throw anotherOperation();
     }
 
     return projectWorkspaceClosePreview(existing.plan);
@@ -211,19 +296,15 @@ export async function planPublicWorkspaceCloseOperation(
 
 export async function closeWorkspaceOperation(
   engine: SpecFlowEngine,
-  request: { readonly operationId: string; readonly workspaceId: string },
+  request: {
+    readonly operationId: string;
+    readonly workspaceId: string;
+    readonly files?: CloseFilesChoice;
+  },
 ): Promise<PublicWorkspaceCloseOperation> {
   const result = await closeWorkspace(engine, request);
-  if ('journal' in result) {
-    return projectWorkspaceCloseOperation(result.journal);
-  }
 
-  const journal = await inspectCloseOperation(engine, request.operationId);
-  if (!journal) {
-    throw new CloseOperationError('CLOSE_RECOVERY_REQUIRED', 'Workspace Close journal is missing.');
-  }
-
-  return projectWorkspaceCloseOperation(journal);
+  return workspaceOperationOf(result.journal, cleanupOf(result));
 }
 
 export async function inspectPublicWorkspaceCloseOperation(
@@ -236,5 +317,5 @@ export async function inspectPublicWorkspaceCloseOperation(
     return undefined;
   }
 
-  return projectWorkspaceCloseOperation(journal);
+  return workspaceOperationOf(journal);
 }

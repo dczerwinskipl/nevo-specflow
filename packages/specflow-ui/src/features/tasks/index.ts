@@ -9,6 +9,7 @@ export {
 export { useSpecificationWorkflowTimeline } from './execution/agent/useSpecificationWorkflowTimeline';
 export { WorkflowHistoryEntry } from './execution/agent/WorkflowHistoryEntry';
 export type { WorkflowTimelineEntry } from './execution/agent/workflowTimeline';
+export { PendingCloseNotice } from './execution/specification/close/PendingCloseNotice';
 export { SpecificationNow } from './execution/specification/SpecificationNow';
 export { NOW_STALE_REASON_ID } from './execution/now/nowStale';
 export type { AttemptRef } from './execution/StartBlockerLines';

@@ -10,7 +10,7 @@ import {
   assertArchivedFiles,
   completeArchiveMove,
   inspectArchiveMove,
-  moveToArchive,
+  moveReservedToArchive,
   planArchiveMove,
   type ArchiveMoveState,
 } from '../archive-effects';
@@ -76,7 +76,13 @@ async function archiveWithoutGit(
     archiveMove: move,
   });
   // An interrupted move stays `archive-initiated` (recovery-required); it is never re-run.
-  await moveToArchive(source.root, move, archivedManifest, afterArchiveMove);
+  await moveReservedToArchive(
+    engine,
+    { reserved: record, initiated },
+    move,
+    archivedManifest,
+    afterArchiveMove,
+  );
 
   return publish(engine, initiated, {
     ...initiated,

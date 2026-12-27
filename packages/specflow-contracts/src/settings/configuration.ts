@@ -37,6 +37,8 @@ export const GitSettingsSchema = Type.Union([
       branchPattern: text(),
       /** `HEAD`: the commit checked out in the project folder. */
       baseRef: text(),
+      /** Ignored files and folders a Close deletes with the worktree without asking. */
+      buildOutput: settingSchema(Type.Array(Type.String())),
       integrationTargetBranch: text(),
       /** `unset`: the configured folder is refused (it is inside the repository). */
       worktreesRoot: text(),

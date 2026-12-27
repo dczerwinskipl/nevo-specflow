@@ -7,6 +7,7 @@ export {
   runtimeCheckoutQuiescence,
   sessionStoreCheckoutQuiescence,
 } from './workspace/checkout-quiescence';
+export { storeViewableSessions, type ViewableSessions } from './workspace/viewable-sessions';
 export { antigravityHookInputBytes, runAntigravityHook } from './providers/antigravity/hook-client';
 export { runAntigravityDiscovery } from './providers/antigravity/discovery/run';
 export {

@@ -390,7 +390,12 @@ function SpecificationWorkspaceInner({
 
                     {/* Specification Overview contributions. Primary destinations belong to Router. */}
                     <OverviewVisitScroll />
-                    <WorkView specId={specId} data={data} stale={refreshFailed === true} />
+                    <WorkView
+                      specId={specId}
+                      data={data}
+                      archived={collection === 'archive'}
+                      stale={refreshFailed === true}
+                    />
                   </AppContentContainer>
                 </AppWorkspaceBody>
               </AppContent>

@@ -39,9 +39,9 @@ nevo-specflow specs workspace close <workspace-id> --preview
 nevo-specflow specs workspace close <workspace-id> --yes
 nevo-specflow specs workspace inspect <workspace-id> <operation-id>
 nevo-specflow specs close-inspect <operation-id>
+nevo-specflow specs close-resume <operation-id> [--copy-files | --delete-file <path>... --seen <digest> | --keep-worktree]
 nevo-specflow specs close-recover <operation-id> --preview
 nevo-specflow specs close-recover <operation-id> --confirmed-stopped
-nevo-specflow specs close-reconcile-scratch <operation-id> --confirmed-git-stopped --yes
 nevo-specflow specs recover <operation-id> --confirmed-stopped [--confirmed-git-stopped]
 nevo-specflow specs branch status <spec-id> [--upstream] [--json]
 nevo-specflow specs branch fetch [--json]
@@ -108,10 +108,7 @@ index.lock` prints its path), run `git restore --staged --worktree .` and remove
 `.nevo/`, the Git settings and definitions apply at once; what the Runtime reads at its start, such as
 Sessions and authorization, applies after a restart.
 
-`specs close-reconcile-scratch` is the operator step after a Worktree Close archived the linked
-Specification but kept a conflicting integration scratch checkout: once the operator removed the
-scratch and confirmed that no Git process uses it, it records the scratch as retired, so a new
-Worktree Close can run. `specs recover` resumes an interrupted Create with the intent it recorded.
+`specs recover` resumes an interrupted Create with the intent it recorded.
 
 `specs create` requires `--archetype <id>` (shipped: `minimal`, `feature`, `architecture`, `visual-identity`, `new-product`; there is no default, a missing
 option is a usage error naming it). `--with <templateId>` is repeatable (each id once) and selects suggested
@@ -131,8 +128,38 @@ omitted HTTP Create target means primary; do not conflate these defaults.
 
 Use `--preview` before any destructive Close; mutation requires `--yes`.
 Workspace Close takes `workspaceId`, not one of its Specs. Reuse the original
-`--operation-id` on retries. These commands work offline; the CLI does **not** call Runtime
+`--operation-id` on retries. Before `specs close`, `specs worktree close` and `specs workspace close`
+check the integration branch they fetch from the project's Git remote, unless a fetch was tried in the
+last 60 seconds. `specs close --archive-only` merges nothing and does not fetch. When it fails or takes longer than 10 seconds, they say so and go on with the last
+fetched state. These commands work offline; the CLI does **not** call Runtime
 HTTP and its local OS-account trust is distinct from authenticated HTTP grants.
+
+A Close that removes a worktree with files that are not in Git asks what to do with them
+([files of the worktree](../../architecture/runtime/specification-close-admission.md#files-of-the-worktree)).
+Without an answer it lists the files, prints the commands that answer, and changes nothing. `specs close`,
+`specs worktree close`, `specs workspace close` and `specs close-resume` take:
+
+- `--copy-files`: copy all of them to `.nevo/local/closed/` and remove the worktree;
+- `--delete-file <path>` with `--seen <digest>`: delete this one and copy the others (repeat
+  `--delete-file` for each). `--seen` is the list the decision is about; the printed command has it. When
+  the files changed since, nothing is deleted and the new list is printed. A path that is not in the list
+  is refused;
+- `--keep-worktree`: leave the worktree on disk. SpecFlow stops managing it.
+
+`specs close-resume <operation-id>` continues a Close that stopped. A Close whose worktree could not be
+removed prints `Closed. The worktree <name> is still on disk.` with the reason and the commands to try
+again or keep it, and exits 0 (`status: "cleanup-pending"` in `--json`).
+
+A Specification Close that archived the Specification and could not merge its branch prints
+`Archived, not merged` and the Worktree Close that merges it (`reason: "archived-not-merged"` in `--json`).
+`specs close-resume` does not merge it. When the merge conflicts, run `specs branch update` for the
+archived Specification first.
+
+A refused Close prints on stderr what stops it, the files or work it is about, the command to continue
+with when there is one, and a last line `Details:` with the code. For a local integration branch that is
+out of date the command is `specs branch pull --integration`, or `git pull` for a branch the
+Specification is pinned to. `--json` also prints
+`{error: {code, reason, message, ...}}` on stdout. The exit code is 1.
 
 `--finish-after-external-merge` on `specs worktree close` (#157) finishes after the branch was
 already merged externally (a GitHub squash merge, for example): person-initiated, never inferred, it
@@ -152,7 +179,9 @@ Session Turn of that Runtime may work in the worktree and the CLI cannot see it.
 stopped Runtime left an unsettled native Turn in that worktree, or when the store's owner cannot be
 read. `specs close --preview` and `specs worktree close --preview` ask the same check and refuse the
 same way, listing the `session-turn-running` blocker next to any workflow blockers, so the preview
-names everything Close would refuse on. Close from the SpecFlow UI instead, or stop the Runtime and rerun with the same `--operation-id`
+names everything Close would refuse on. Close from the SpecFlow UI instead, or stop the Runtime and run the command again. When the CLI
+still reports a running SpecFlow after it was stopped, another program got its process number: start
+SpecFlow and stop it again
 ([Specification lifecycle](../../architecture/runtime/specification-worktree-integration.md#safe-integration-rebind-and-disposal)).
 
 `specs close --preview` prints the plan as JSON, with its merge facts (`merge`: the source branch
@@ -178,7 +207,7 @@ branches follow. Nothing is chosen for you and no branch name is assumed. The te
 Specification's checkout. For a linked worktree, closing merges its branch into the chosen branch.
 For the main folder, closing archives directly on the chosen branch, with nothing to merge. Set
 `git.integrationTargetBranch` in `.nevo/config.yaml`, then preview again. With `--json` the refusal
-is also printed on stdout as `{error: {code, message, repository}}`
+is also printed on stdout as `{error: {code, reason, message, repository}}`
 ([Close](../api/specflow-specification-operations.md#close)).
 The plan names the set-aside work that blocks the Close (ADR 0037): `setAsideWork` in the `--json`
 plan, and without `--json` a stderr line `Blocked: set-aside work of <n> agent attempts. Close never

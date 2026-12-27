@@ -136,14 +136,8 @@ export {
 // E2.T11 detached divergent candidate: internal only, no primary publication.
 export { prepareDivergentCloseCandidate, verifyDivergentCloseCandidate } from './specs/lifecycle';
 
-/** T11 internal divergent publication and verified conflict inspection. */
+/** T11 internal divergent publication. */
 export { publishDivergentCloseCandidate } from './specs/lifecycle';
-export { verifyDivergentCloseConflict } from './specs/lifecycle';
-
-export {
-  inspectDivergentCloseResolution,
-  type DivergentCloseNeedsResolution,
-} from './specs/lifecycle';
 
 /** T14 Engine-owned archive: no public CLI/HTTP close effect yet. */
 export {
@@ -153,30 +147,18 @@ export {
   inspectArchivePhysicalRecovery,
 } from './specs/lifecycle';
 
-/** E2.T12 scoped registry handover and non-force managed disposal. */
-export {
-  rebindVerifiedClose,
-  disposeReboundWorktree,
-  reconcileDisposedWorktree,
-} from './specs/lifecycle';
+/** The registry handover of a merged Close and the removal of its worktree. */
+export { rebindVerifiedClose, cleanUpClosedWorktree } from './specs/lifecycle';
 
 /** E2.T13 Worktree Close use case (not a public transport endpoint). */
-export { closeWorktree, closeWorkspace, type CloseWorktreeResult } from './specs/lifecycle';
+export { closeWorktree, closeWorkspace } from './specs/lifecycle';
 
-/** Verified archived linked conflict: retains scratch metadata claim. */
-export { settleArchivedLinkedConflict } from './specs/lifecycle';
-
-/** Recovery inspection does not re-adopt a replaced linked checkout. */
-export { inspectPendingDisposal } from './specs/lifecycle';
-
-export { closeSpecification, type CloseSpecificationResult } from './specs/lifecycle';
+export { closeSpecification, resumeClose, type CloseSpecificationResult } from './specs/lifecycle';
 export {
   finishCloseWithoutGit,
   inspectCloseWithoutGit,
   resumeCloseWithoutGit,
 } from './specs/lifecycle';
-
-export { reconcileArchivedConflictScratch } from './specs/lifecycle';
 
 // Internal persistence/diagnostics APIs are intentionally NOT exported from the
 // application package root. Low-level integration suites use this test surface.

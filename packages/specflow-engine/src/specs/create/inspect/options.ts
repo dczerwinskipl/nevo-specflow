@@ -133,6 +133,7 @@ export interface InspectCreateOptionsOptions {
 const UNREADABLE_POLICY: GitWorktreePolicy = {
   enabled: false,
   branchPattern: DEFAULT_BRANCH_PATTERN,
+  buildOutput: [],
   commits: { protectedBranches: [] },
 };
 

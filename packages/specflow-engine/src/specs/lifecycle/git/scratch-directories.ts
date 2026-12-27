@@ -52,11 +52,38 @@ export async function scratchDirectories(engine: SpecFlowEngine): Promise<{
     await createRealDirectory(path);
   }
 
+  await requireEmptyHooks(hooks);
+
+  return { root, hooks };
+}
+
+async function requireEmptyHooks(hooks: string): Promise<void> {
   if ((await readdir(hooks)).length !== 0) {
     throw recovery('Disabled-hook directory contains unexpected files.');
   }
+}
 
-  return { root, hooks };
+/**
+ * Read-only: the check {@link disabledIntegrationHooksDirectory} makes, without creating the
+ * directories. One that does not exist yet is accepted.
+ */
+export async function inspectDisabledHooksDirectory(engine: SpecFlowEngine): Promise<void> {
+  const engineRoot = join(engine.context.project.stateRoot, 'engine');
+  const hooks = join(engineRoot, 'integration-hooks-disabled');
+  try {
+    await requireDirectory(engineRoot);
+    await requireDirectory(hooks);
+    await requireEmptyHooks(hooks);
+  } catch (error) {
+    if (
+      typeof error !== 'object' ||
+      error === null ||
+      !('code' in error) ||
+      error.code !== 'ENOENT'
+    ) {
+      throw error;
+    }
+  }
 }
 
 /** Verified, empty Engine-owned hooks directory for all mutating integration Git operations. */

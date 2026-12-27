@@ -3,7 +3,9 @@ import { createHash } from 'node:crypto';
 import { validateOperationId } from '../create/journal';
 import { isValidSpecificationId } from '../model';
 import type { SpecificationExitBlocker, SpecificationExitGuard } from './exit-guard';
+import type { ClaimHolder } from '../durable';
 import type { UncommittedAttempt } from '../uncommitted/attempts';
+import type { CloseCleanup, WorktreeFiles } from './cleanup/model';
 import type { SetAsideBlocker } from '../../workflow/agent/work-snapshot/located';
 
 export type CloseKind = 'worktree-close' | 'specification-close' | 'workspace-close';
@@ -59,6 +61,8 @@ export type CloseOutcome =
   | 'archived-linked-awaiting-integration'
   | 'archived-in-primary'
   | 'worktree-integrated-and-removed'
+  /** Integrated; the worktree was left on disk and is no longer registered. */
+  | 'integrated-worktree-kept'
   /** Git is off for the project: the Specification was archived in place, nothing committed or merged. */
   | 'archived-without-git';
 
@@ -190,8 +194,8 @@ export interface CloseJournal {
   readonly scratch?: CloseIntegrationScratch;
   readonly outcome?: CloseOutcome;
   readonly reason?: string;
-  /** Operator-proven removal of retained conflict scratch; original intent stays immutable. */
-  readonly scratchRetired?: true;
+  /** Only a Close that removes a linked worktree. */
+  readonly cleanup?: CloseCleanup;
   /**
    * Specification Close with Git: the agents' secured work the owner confirmed (ADR 0037), each
    * ref with the sha it held, verified equal to the current work at admission. Exactly these are
@@ -266,6 +270,22 @@ export function normalizeCloseIntent(input: CloseIntent): CloseIntent {
   throw new CloseOperationError('CLOSE_INVALID', 'Invalid lifecycle operation kind or options.');
 }
 
+/**
+ * Whether the Close has done what it is for: the Specification is closed, or bound to the checkout
+ * its branch was merged into. The removal of the old worktree may still be pending.
+ */
+export function isCloseEffective(stage: CloseStage): boolean {
+  return (
+    stage === 'completed' ||
+    stage === 'archived-linked-awaiting-integration' ||
+    isCleanupPending(stage)
+  );
+}
+
+export function isCleanupPending(stage: CloseStage): boolean {
+  return stage === 'binding-rebound' || stage === 'disposal-initiated';
+}
+
 /** Derived resource identities must agree with persisted intent, not a forged list. */
 export function resourcesForClosePlan(plan: ClosePlan, projectId: string): readonly string[] {
   // Without Git there is no branch to hold: the Specification and its checkout only.
@@ -298,6 +318,8 @@ export function resourcesForClosePlan(plan: ClosePlan, projectId: string): reado
 export type CloseOperationErrorCode =
   | 'CLOSE_INVALID'
   | 'CLOSE_CONFLICT'
+  /** The Specification has an unfinished Close, or a closed worktree that is still to be removed. */
+  | 'CLOSE_OPERATION_PENDING'
   | 'CLOSE_UNAVAILABLE'
   | 'CLOSE_PREFLIGHT'
   /** The workflow of the Specification is not finished (D07); `blockers` lists what holds it. */
@@ -335,17 +357,11 @@ export type CloseOperationErrorCode =
   | 'CLOSE_EXTERNAL_MERGE_UNSUPPORTED'
   | 'CLOSE_RECOVERY_REQUIRED'
   /**
-   * Resumable stop before disposal: the worktree's `.nevo/local/config.yaml` is not the unchanged
-   * copy Create made. The user moves or deletes it, then resumes the same Close.
+   * The worktree has files the owner has to decide about, or the decision was made for another list:
+   * refused before anything is written; `worktree` has the current list.
    */
-  | 'CLOSE_LOCAL_CONFIG_MODIFIED'
+  | 'CLOSE_FILES_NEED_DECISION'
   | 'CLOSE_JOURNAL_CORRUPT';
-
-/**
- * Why `CLOSE_LOCAL_CONFIG_MODIFIED` refused: the copy was edited, the Engine never copied the
- * file, or the file or its copy record cannot be read. Carries no path or content.
- */
-export type CloseLocalConfigRefusal = 'changed' | 'unrecorded' | 'unreadable';
 
 /**
  * A repository precondition of a Close the owner can fix in the repository (`CLOSE_PREFLIGHT`):
@@ -358,8 +374,21 @@ export type CloseLocalConfigRefusal = 'changed' | 'unrecorded' | 'unreadable';
  *   has no repository precondition);
  * - `integration-target-branch`: the primary checkout is on `branch`, not on `expectedBranch`;
  * - `git-operation-in-progress`: a merge, rebase, cherry-pick or revert is unfinished;
- * - `branch-detached`: the checkout is not on a local branch.
- * `checkout` names which checkout: the Specification's own or the one it is integrated into.
+ * - `branch-detached`: the checkout is not on a local branch;
+ * - `other-specification-changes`: the branch would bring changes of another Specification to the
+ *   target (a path the target already has with the same content does not count);
+ * - `project-config-changed`: the branch would bring a changed `.nevo/config.yaml` to the target;
+ * - `merge-conflict`: the branch does not merge cleanly into the target, or the target changed files
+ *   of the closing Specification that the branch does not have;
+ * - `specification-folder`: the Specification folder cannot be archived as it is;
+ * - `several-merge-bases`: the branch and the target were merged into each other, and the branch needs
+ *   the current target before it can be merged;
+ * - `target-behind-upstream`: the last fetched `upstream` has changes that are on the branch and not on
+ *   the local target `branch`: all of the branch, or what a Close must not bring;
+ * - `already-merged`: Worktree Close only, the target already has the changes of the branch but not
+ *   its commits (`finishAfterExternalMerge` closes it).
+ * `paths` holds at most {@link REPOSITORY_PATHS_NAMED} of `count`. `checkout` names which checkout:
+ * the Specification's own or the one it is integrated into.
  */
 export type CloseRepositoryBlocker =
   | {
@@ -390,7 +419,30 @@ export type CloseRepositoryBlocker =
       readonly branch: string;
     }
   | { readonly kind: 'git-operation-in-progress'; readonly checkout: CloseCheckoutRole }
-  | { readonly kind: 'branch-detached'; readonly checkout: CloseCheckoutRole };
+  | { readonly kind: 'branch-detached'; readonly checkout: CloseCheckoutRole }
+  | {
+      readonly kind: 'other-specification-changes' | 'merge-conflict';
+      readonly paths: readonly string[];
+      readonly count: number;
+    }
+  | { readonly kind: 'project-config-changed' }
+  | {
+      readonly kind: 'specification-folder';
+      readonly reason: SpecificationFolderProblem;
+      /** Checkout-relative: the file, or the folder for `archive-exists` and `too-many-files`. */
+      readonly path: string;
+    }
+  | {
+      readonly kind: 'target-behind-upstream';
+      readonly branch: string;
+      readonly upstream: string;
+    }
+  | { readonly kind: 'several-merge-bases' }
+  | { readonly kind: 'already-merged' };
+
+/** Why a Specification folder cannot be archived. */
+export type SpecificationFolderProblem =
+  'archive-exists' | 'ignored-files' | 'special-file' | 'too-many-files' | 'file-too-large';
 
 export type CloseCheckoutRole = 'specification' | 'integration-target';
 
@@ -456,6 +508,14 @@ export const OTHER_BRANCHES_NAMED = 200;
 /** How many unclean paths a repository blocker names. */
 export const REPOSITORY_PATHS_NAMED = 10;
 
+/** The Close goes on once the checkout of `branch` is clean and on `commit`. */
+export interface UnfinishedMerge {
+  readonly branch: string;
+  readonly commit: string;
+  /** `branch` has the commit and later ones: they are lost when it is moved back without a copy. */
+  readonly laterCommits?: true;
+}
+
 export class CloseOperationError extends Error {
   readonly code: CloseOperationErrorCode;
   /** `CLOSE_BLOCKED`: the grouped blockers of the Specification exit gate; empty otherwise. */
@@ -465,12 +525,18 @@ export class CloseOperationError extends Error {
    * not clean, or not yet content-equivalent in the destination; empty otherwise.
    */
   readonly paths: readonly string[];
-  /** Present only for `CLOSE_LOCAL_CONFIG_MODIFIED`. */
-  readonly localConfig?: CloseLocalConfigRefusal;
+  /** Present only for `CLOSE_FILES_NEED_DECISION`. */
+  readonly worktree?: WorktreeFiles;
   /** `CLOSE_PREFLIGHT`: the repository preconditions the owner can fix; empty otherwise. */
   readonly repository: readonly CloseRepositoryBlocker[];
   /** `CLOSE_SET_ASIDE_WORK`: the set-aside work that blocks the Close; empty otherwise. */
   readonly setAside: readonly SetAsideBlocker[];
+  /** The unfinished operation that holds what the Close needs. */
+  readonly heldBy?: ClaimHolder;
+  /** `CLOSE_RECOVERY_REQUIRED`: the merge whose effect is not proven. */
+  readonly unfinishedMerge?: UnfinishedMerge;
+  /** `message` is written for the person who closes; without it, it is a diagnostic. */
+  readonly explained: boolean;
 
   constructor(
     code: CloseOperationErrorCode,
@@ -478,9 +544,12 @@ export class CloseOperationError extends Error {
     details: {
       readonly blockers?: readonly SpecificationExitBlocker[];
       readonly paths?: readonly string[];
-      readonly localConfig?: CloseLocalConfigRefusal;
+      readonly worktree?: WorktreeFiles;
       readonly repository?: readonly CloseRepositoryBlocker[];
       readonly setAside?: readonly SetAsideBlocker[];
+      readonly heldBy?: ClaimHolder;
+      readonly unfinishedMerge?: UnfinishedMerge;
+      readonly explained?: boolean;
     } = {},
   ) {
     super(message);
@@ -490,10 +559,27 @@ export class CloseOperationError extends Error {
     this.paths = details.paths ?? [];
     this.repository = details.repository ?? [];
     this.setAside = details.setAside ?? [];
-    if (details.localConfig) {
-      this.localConfig = details.localConfig;
+    this.explained = details.explained === true || this.repository.length > 0;
+    if (details.heldBy) {
+      this.heldBy = details.heldBy;
+    }
+
+    if (details.unfinishedMerge) {
+      this.unfinishedMerge = details.unfinishedMerge;
+    }
+
+    if (details.worktree) {
+      this.worktree = details.worktree;
     }
   }
+}
+
+/** A refusal whose message is written for the person who closes. */
+export function explainedRefusal(
+  code: CloseOperationErrorCode,
+  message: string,
+): CloseOperationError {
+  return new CloseOperationError(code, message, { explained: true });
 }
 
 /**
@@ -513,11 +599,7 @@ export function assertNoExternalMergeForSpecificationClose(request: {
   if (request.kind === 'specification-close' && request.finishAfterExternalMerge === true) {
     throw new CloseOperationError(
       'CLOSE_EXTERNAL_MERGE_UNSUPPORTED',
-      'finishAfterExternalMerge is supported only for Worktree Close. Specification Close always ' +
-        'ends with the Specification canonically archived at the destination, but this mode never ' +
-        'merges or integrates, so the archive would never reach the destination branch. Use ' +
-        '"specs worktree close" to retire the checkout now, then close the Specification normally ' +
-        'once its archive is integrated into the target branch.',
+      'finishAfterExternalMerge is supported only for a Worktree Close.',
     );
   }
 }

@@ -12,7 +12,7 @@ import {
   ADDED_DOCUMENTS_MAX_FOLDERS,
   ADDED_DOCUMENTS_MAX_TOTAL_BYTES,
 } from './create/limits';
-import { archivedManifestText } from './lifecycle/archive-effects';
+import { archivedManifestText } from './lifecycle/admission/archive-source';
 import { parseSpecificationManifestText } from './model';
 import {
   ScaffoldValidationError,

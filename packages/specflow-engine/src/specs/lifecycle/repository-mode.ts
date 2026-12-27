@@ -1,5 +1,5 @@
 import type { GitWorktreePolicy } from '../../version-control/worktrees/policy';
-import { CloseOperationError } from './model';
+import { explainedRefusal } from './model';
 
 /**
  * How a Close treats the repository: `git` (archive commit, optional integration, the repository
@@ -31,16 +31,16 @@ export function closeRepositoryMode(
   }
 
   if (request.kind !== 'specification-close') {
-    throw new CloseOperationError(
+    throw explainedRefusal(
       'CLOSE_INVALID',
-      'Git is off for this project: closing a worktree integrates it with Git; archive the Specification instead, or turn Git on.',
+      'Git is off for this project, so a worktree cannot be merged. Archive the Specification instead.',
     );
   }
 
   if (request.integrateToTargetBranch === true) {
-    throw new CloseOperationError(
+    throw explainedRefusal(
       'CLOSE_INVALID',
-      'Git is off for this project: a Close archives the Specification in place and cannot integrate it.',
+      'Git is off for this project, so the Specification can only be archived.',
     );
   }
 

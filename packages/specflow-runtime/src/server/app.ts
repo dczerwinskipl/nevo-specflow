@@ -32,6 +32,7 @@ import {
   DEFAULT_MAX_CONCURRENT_AGENTS,
   DEFAULT_PHOTOS_KEY_ENV,
   createSessionsFeature,
+  storeViewableSessions,
   type AgentStepOrigins,
   type SessionStepAttempts,
   type AgentTurnAdmission,
@@ -602,6 +603,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
               sessions: sessionsFeature.runtime,
               runningSessions: (workspaceId) => workspaceOccupancy.runningSessions(workspaceId),
             }),
+            viewableSessions: storeViewableSessions(sessionsFeature.runtime),
           }
         : {}),
       // The demo Runtime serves its own Create routes (and events route) below.

@@ -38,8 +38,132 @@ export const FinishAfterExternalMergeSchema = Type.Optional(
       'Only Worktree Close: assert that the branch has already been externally integrated. The Engine still verifies full content equivalence before disposal; never inferred automatically.',
   }),
 );
+/**
+ * What to do with the files of the worktree the Close removes. `seen` is `worktree.ask.seen` of the
+ * preview or refusal that listed them; every listed file that `delete` does not name is copied.
+ */
+export const CloseFilesChoiceSchema = Type.Union(
+  [
+    Type.Object({ worktree: Type.Literal('keep') }, { additionalProperties: false }),
+    Type.Object(
+      {
+        worktree: Type.Literal('remove'),
+        delete: Type.Array(Type.String({ minLength: 1, maxLength: 4096 }), { maxItems: 200 }),
+        seen: Type.String({ pattern: '^[0-9a-f]{64}$' }),
+      },
+      { additionalProperties: false },
+    ),
+  ],
+  {
+    description:
+      'What to do with the files of the worktree the Close removes. keep: the worktree stays on disk and SpecFlow no longer uses it. remove: every file listed in worktree.ask is copied to worktree.copy.destination unless delete names it; seen is worktree.ask.seen of that list. Without it, or when the files changed since, a worktree with files to decide about is refused 409 CLOSE_FILES_NEED_DECISION before anything is changed.',
+  },
+);
+export type CloseFilesChoice = Static<typeof CloseFilesChoiceSchema>;
+const WorktreePathSchema = Type.String({ maxLength: 4096 });
+/** `partial`: counting stopped, so the numbers are "at least". */
+const measuredSize = {
+  files: Type.Integer({ minimum: 0 }),
+  bytes: Type.Integer({ minimum: 0 }),
+  partial: Type.Optional(Type.Literal(true)),
+};
+/**
+ * The files of the worktree a Close removes that are not in Git, relative to the worktree (a folder
+ * ends with `/`); at most 200 entries of each `count`. `remove`: build output
+ * (`git.worktrees.buildOutput`) and SpecFlow's own state, deleted with it. `copy`: copied to
+ * `destination`, relative to the project folder. `ask`: the owner decides, with
+ * {@link CloseFilesChoiceSchema}. `keepOnly`: the worktree cannot be removed by a Close.
+ */
+export const WorktreeFilesSchema = Type.Object(
+  {
+    remove: Type.Object(
+      {
+        entries: Type.Array(WorktreePathSchema, { maxItems: 200 }),
+        count: Type.Integer({ minimum: 0 }),
+      },
+      { additionalProperties: false },
+    ),
+    copy: Type.Object(
+      {
+        entries: Type.Array(
+          Type.Object(
+            { path: WorktreePathSchema, ...measuredSize },
+            { additionalProperties: false },
+          ),
+          { maxItems: 200 },
+        ),
+        count: Type.Integer({ minimum: 0 }),
+        destination: Type.String(),
+      },
+      { additionalProperties: false },
+    ),
+    ask: Type.Object(
+      {
+        entries: Type.Array(
+          Type.Object(
+            {
+              path: WorktreePathSchema,
+              kind: Type.Union([
+                Type.Literal('untracked'),
+                Type.Literal('ignored'),
+                /** Tracked, but Git is told not to compare it (`skip-worktree`, `assume-unchanged`). */
+                Type.Literal('hidden-change'),
+                Type.Literal('local-config'),
+                Type.Literal('link'),
+              ]),
+              ...measuredSize,
+            },
+            { additionalProperties: false },
+          ),
+          { maxItems: 200 },
+        ),
+        count: Type.Integer({ minimum: 0 }),
+        seen: Type.String({ pattern: '^[0-9a-f]{64}$' }),
+      },
+      { additionalProperties: false },
+    ),
+    keepOnly: Type.Optional(
+      Type.Union([
+        Type.Literal('too-many-files'),
+        /** A submodule, or a repository someone created inside the worktree. */
+        Type.Literal('nested-repository'),
+        Type.Literal('locked'),
+      ]),
+    ),
+  },
+  { additionalProperties: false },
+);
+export type WorktreeFiles = Static<typeof WorktreeFilesSchema>;
+/**
+ * `cleanup-pending`: the Close is done and the folder `worktree` is still on disk. `files-in-use`: a
+ * program holds a file or an agent works there; `files-need-decision`: it has files nobody decided
+ * about; `worktree-changed`: a tracked file, the branch or the worktree itself changed;
+ * `interrupted`: anything else, with the `code` of the error.
+ *
+ * `files` comes with `files-need-decision` only in the answer to a Close or its `resume`, which look
+ * at the worktree. An operation that is read has no `files`; a `resume` without a decision lists them.
+ */
+export const CloseCleanupSchema = Type.Object(
+  {
+    reason: Type.Union([
+      Type.Literal('files-in-use'),
+      Type.Literal('files-need-decision'),
+      Type.Literal('worktree-changed'),
+      Type.Literal('interrupted'),
+    ]),
+    worktree: Type.String(),
+    code: Type.Optional(Type.String()),
+    files: Type.Optional(WorktreeFilesSchema),
+  },
+  { additionalProperties: false },
+);
+export type CloseCleanup = Static<typeof CloseCleanupSchema>;
 export const CloseWorktreeRequestSchema = Type.Object(
-  { operationId: OperationIdSchema, finishAfterExternalMerge: FinishAfterExternalMergeSchema },
+  {
+    operationId: OperationIdSchema,
+    finishAfterExternalMerge: FinishAfterExternalMergeSchema,
+    files: Type.Optional(CloseFilesChoiceSchema),
+  },
   { additionalProperties: false },
 );
 /**
@@ -75,6 +199,7 @@ export const CloseSpecificationRequestSchema = Type.Object(
         },
       ),
     ),
+    files: Type.Optional(CloseFilesChoiceSchema),
   },
   { additionalProperties: false },
 );
@@ -109,22 +234,12 @@ export const CloseSpecificationPreviewQuerySchema = Type.Object(
   { integrateToTargetBranch: Type.Optional(Type.Boolean()) },
   { additionalProperties: false },
 );
-// Trusted operator acknowledgement only: `true` asserts the operator has
-// independently established Git-process quiescence. The server cannot derive
-// process liveness from this boolean and still verifies physical scratch absence.
-export const CloseScratchReconciliationRequestSchema = Type.Object(
-  {
-    confirmedNoActiveGitProcess: Type.Literal(true, {
-      description:
-        'Operator acknowledgement only: no Git process is active. The Engine still verifies physical scratch evidence; server cannot derive liveness from this flag.',
-    }),
-  },
-  { additionalProperties: false },
-);
 /**
  * What the Close merges, read at preview time. `integrates`: `sourceBranch` is merged into
  * `targetBranch`, and `commitsAhead` counts the source commits not on the target (0: nothing to
- * merge; a Specification Close adds its archive commit on top). `not-integrated`: nothing is
+ * merge; a Specification Close adds its archive commit on top). `contentOnTarget`: the target already
+ * has the content of those commits (merged outside SpecFlow, for example with a squash merge), so a
+ * Specification Close brings only its archive, with a merge commit. `not-integrated`: nothing is
  * merged because the linked Specification is archived on its own branch as asked (`archive-only`)
  * or lives in the primary checkout and is archived directly on its branch (`primary-checkout`),
  * because a Worktree Close was requested with `finishAfterExternalMerge: true`
@@ -144,6 +259,7 @@ export const CloseMergeSchema = Type.Union(
         sourceBranch: Type.String(),
         targetBranch: Type.String(),
         commitsAhead: Type.Integer({ minimum: 0 }),
+        contentOnTarget: Type.Optional(Type.Literal(true)),
       },
       { additionalProperties: false },
     ),
@@ -200,46 +316,15 @@ export const ClosePreviewSchema = Type.Object(
      * attempt record names, only its ref known.
      */
     setAsideWork: Type.Optional(Type.Array(SetAsideBlockerSchema)),
+    /** The files of the worktree the Close removes; absent when it removes none. */
+    worktree: Type.Optional(WorktreeFilesSchema),
   },
   { $id: 'ClosePreview', additionalProperties: false },
 );
 export type ClosePreview = Static<typeof ClosePreviewSchema>;
-export const CloseResultSchema = Type.Object(
-  {
-    operationId: OperationIdSchema,
-    specId: CloseUuidSchema,
-    kind: Type.Union([Type.Literal('worktree-close'), Type.Literal('specification-close')]),
-    status: Type.Union(
-      [
-        Type.Literal('completed'),
-        Type.Literal('requires-resolution'),
-        Type.Literal('in-progress'),
-        Type.Literal('recovery-required'),
-      ],
-      {
-        description:
-          'Close operation outcome: completed, requires-resolution, in-progress or recovery-required. Inspect/retry by unchanged operation id; do not infer Git outcome from an interrupted response.',
-      },
-    ),
-    outcome: Type.Optional(
-      Type.Union([
-        Type.Literal('integrated-and-removed'),
-        Type.Literal('archive-only-closed'),
-        Type.Literal('archived-linked-awaiting-integration'),
-        Type.Literal('archived-in-primary'),
-        Type.Literal('worktree-integrated-and-removed'),
-        // Git is off for the project: archived in place, nothing committed or merged.
-        Type.Literal('archived-without-git'),
-      ]),
-    ),
-    conflictPaths: Type.Optional(Type.Array(Type.String())),
-    scratchRetired: Type.Optional(Type.Boolean()),
-  },
-  { $id: 'CloseResult', additionalProperties: false },
-);
 /**
- * Runtime only: agent Session Turns work in the checkout Close would remove (`subjectIds` are
- * Session ids). The Engine never reports it; the Runtime adds it to a `CLOSE_BLOCKED` refusal.
+ * Agent Session Turns work in a checkout the Close needs. `subjectIds`: their Sessions the caller may
+ * view; empty when there are only others, or none is known.
  */
 export const SessionTurnBlockerSchema = Type.Object({
   kind: Type.Literal('session-turn-running'),
@@ -335,6 +420,15 @@ export type UncommittedPath = Static<typeof UncommittedPathSchema>;
  * checkout the Close integrates into (the primary checkout for the configured
  * `git.integrationTargetBranch`, or a pinned integration destination) on `branch` instead of
  * `expectedBranch`.
+ *
+ * What the branch would bring to the target, compared by commits: `other-specification-changes`
+ * (files of a Specification that is not being closed; a file the target already has with the same
+ * content does not count), `project-config-changed` (`.nevo/config.yaml`), `merge-conflict`.
+ * `specification-folder`: the Specification folder cannot be archived for `reason`, at the
+ * checkout-relative `path`. `target-behind-upstream`: `upstream`, as last fetched, has changes
+ * that are on the branch and not on the local target `branch`, which has to be updated first.
+ * `several-merge-bases`: the branch and the target were merged into each other, and the target has to
+ * be merged into the branch again. `already-merged` (Worktree Close only): the target has the changes but not the commits; `finishAfterExternalMerge` closes it.
  */
 export const RepositoryBlockerSchema = Type.Union([
   Type.Object(
@@ -390,8 +484,140 @@ export const RepositoryBlockerSchema = Type.Union([
     { kind: Type.Literal('branch-detached'), checkout: CloseCheckoutRoleSchema },
     { additionalProperties: false },
   ),
+  Type.Object(
+    {
+      kind: Type.Union([
+        Type.Literal('other-specification-changes'),
+        Type.Literal('merge-conflict'),
+      ]),
+      /** At most 10 of `count`. */
+      paths: Type.Array(Type.String({ maxLength: 4096 }), { maxItems: 10 }),
+      count: Type.Integer({ minimum: 0 }),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object({ kind: Type.Literal('project-config-changed') }, { additionalProperties: false }),
+  Type.Object(
+    {
+      kind: Type.Literal('specification-folder'),
+      reason: Type.Union([
+        Type.Literal('archive-exists'),
+        Type.Literal('ignored-files'),
+        Type.Literal('special-file'),
+        Type.Literal('too-many-files'),
+        Type.Literal('file-too-large'),
+      ]),
+      path: Type.String({ maxLength: 4096 }),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal('target-behind-upstream'),
+      branch: BlockerBranchSchema,
+      upstream: BlockerBranchSchema,
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object({ kind: Type.Literal('several-merge-bases') }, { additionalProperties: false }),
+  Type.Object({ kind: Type.Literal('already-merged') }, { additionalProperties: false }),
 ]);
 export type RepositoryBlocker = Static<typeof RepositoryBlockerSchema>;
+/**
+ * What the person can do about a refused Close:
+ * - `repository`: change something in the repository (`repository` says what);
+ * - `workflow`: finish the work in `blockers`; `agent-working`: wait for the agent, or stop it;
+ * - `changed-meanwhile`: check again; `unavailable`: try again;
+ * - `held-by-operation`: wait for the operation in `heldBy`, or finish it;
+ * - `operation-pending`: finish the earlier Close (`GET /api/specs/:specId/close/pending`);
+ * - `shared-worktree`: archive only, or close the whole workspace;
+ * - `files-need-decision`: decide about the files in `worktree`;
+ * - `set-aside-work`: restore or drop the work in `setAsideWork`;
+ * - `documents-pending`: wait for the document commits in `details`, or retry them;
+ * - `not-merged`: merge the files in `paths`; `not-applicable`: nothing can be closed this way;
+ * - `git-unavailable`: repair Git; `recovery`: an operator has to look at it.
+ */
+export const CloseRefusalReasonSchema = Type.Union([
+  Type.Literal('repository'),
+  Type.Literal('workflow'),
+  Type.Literal('agent-working'),
+  Type.Literal('changed-meanwhile'),
+  Type.Literal('held-by-operation'),
+  Type.Literal('operation-pending'),
+  Type.Literal('shared-worktree'),
+  Type.Literal('files-need-decision'),
+  Type.Literal('set-aside-work'),
+  Type.Literal('documents-pending'),
+  Type.Literal('not-merged'),
+  Type.Literal('not-applicable'),
+  Type.Literal('git-unavailable'),
+  Type.Literal('unavailable'),
+  Type.Literal('recovery'),
+]);
+export type CloseRefusalReason = Static<typeof CloseRefusalReasonSchema>;
+/** Why a Specification Close stopped after its archive commit (`requires-resolution`). */
+export const CloseRefusalSchema = Type.Object(
+  {
+    code: Type.String(),
+    reason: CloseRefusalReasonSchema,
+    message: Type.String(),
+    repository: Type.Optional(Type.Array(RepositoryBlockerSchema, { maxItems: 8 })),
+  },
+  { additionalProperties: false },
+);
+/**
+ * Whether the target branch has the commit a Close merges: `pending`, or `done`, also when it was
+ * merged outside SpecFlow (a squash merge brings other commits and stays `pending`). Absent: the Close
+ * merges nothing (archive-only, a primary checkout, Git off), or Git could not tell. An unfinished
+ * Close with `done` only has to bind the Specification to the target and remove the worktree.
+ */
+export const CloseMergeStateSchema = Type.Union([Type.Literal('pending'), Type.Literal('done')]);
+export type CloseMergeState = Static<typeof CloseMergeStateSchema>;
+export const CloseResultSchema = Type.Object(
+  {
+    operationId: OperationIdSchema,
+    specId: CloseUuidSchema,
+    kind: Type.Union([Type.Literal('worktree-close'), Type.Literal('specification-close')]),
+    status: Type.Union(
+      [
+        Type.Literal('completed'),
+        Type.Literal('cleanup-pending'),
+        Type.Literal('requires-resolution'),
+        Type.Literal('in-progress'),
+        Type.Literal('recovery-required'),
+      ],
+      {
+        description:
+          'Close operation outcome: completed, cleanup-pending (closed; only its worktree is still on disk, see cleanup), requires-resolution, in-progress or recovery-required. Inspect/retry by unchanged operation id; do not infer Git outcome from an interrupted response.',
+      },
+    ),
+    /**
+     * With `requires-resolution`. `archived-not-merged`: the Specification is archived on its branch,
+     * which is not merged. A Worktree Close with a new `operationId` merges it; `resume` does not.
+     */
+    reason: Type.Optional(Type.Literal('archived-not-merged')),
+    mergeState: Type.Optional(CloseMergeStateSchema),
+    outcome: Type.Optional(
+      Type.Union([
+        Type.Literal('integrated-and-removed'),
+        Type.Literal('archive-only-closed'),
+        Type.Literal('archived-linked-awaiting-integration'),
+        Type.Literal('archived-in-primary'),
+        Type.Literal('worktree-integrated-and-removed'),
+        // Integrated; the worktree was left on disk and SpecFlow no longer uses it.
+        Type.Literal('integrated-worktree-kept'),
+        // Git is off for the project: archived in place, nothing committed or merged.
+        Type.Literal('archived-without-git'),
+      ]),
+    ),
+    cleanup: Type.Optional(CloseCleanupSchema),
+    conflictPaths: Type.Optional(Type.Array(Type.String())),
+    /** Only in the answer to the request that was refused; it is not read again by operation ID. */
+    refusal: Type.Optional(CloseRefusalSchema),
+  },
+  { $id: 'CloseResult', additionalProperties: false },
+);
+export type CloseResult = Static<typeof CloseResultSchema>;
 /** One group of a `CLOSE_BLOCKED` refusal: a workflow blocker, or running Session Turns. */
 export const CloseRefusalBlockerSchema = Type.Union([ExitBlockerSchema, SessionTurnBlockerSchema]);
 export type CloseRefusalBlocker = Static<typeof CloseRefusalBlockerSchema>;
@@ -400,12 +626,32 @@ export const CloseErrorSchema = Type.Object(
   {
     error: Type.String(),
     code: Type.String(),
-    remedy: Type.Optional(Type.String()),
+    reason: CloseRefusalReasonSchema,
+    /** What happened and what to do, for a person. No absolute path. */
+    message: Type.String(),
+    /** The unfinished operation that uses what the Close needs. `external`: a Turn of an agent. */
+    heldBy: Type.Optional(
+      Type.Object(
+        {
+          kind: Type.Union([
+            Type.Literal('create'),
+            Type.Literal('close'),
+            Type.Literal('document-change'),
+            Type.Literal('manual-commit'),
+            Type.Literal('branch-update'),
+            Type.Literal('external'),
+          ]),
+          operationId: Type.String(),
+        },
+        { additionalProperties: false },
+      ),
+    ),
     /** Present for `DOCUMENT_COMMITS_PENDING` (`details.cause`: `commit-pending`, `commit-failed`, ...). */
     details: Type.Optional(DocumentErrorDetailsSchema),
     /**
      * `CLOSE_BLOCKED` (409): what the Specification workflow still holds, grouped, for a list with
-     * links. `message` of a blocker is display-only.
+     * links. With the reason `agent-working`, also of `CLOSE_CONFLICT` (409): the Sessions at work.
+     * `message` of a blocker is display-only.
      */
     blockers: Type.Optional(Type.Array(CloseRefusalBlockerSchema)),
     /**
@@ -419,21 +665,35 @@ export const CloseErrorSchema = Type.Object(
      */
     paths: Type.Optional(Type.Array(Type.String({ maxLength: 4096 }), { maxItems: 10 })),
     /**
-     * Present for `CLOSE_LOCAL_CONFIG_MODIFIED`: the worktree's `.nevo/local/config.yaml` was
-     * edited (`changed`), was not copied by Create (`unrecorded`), or cannot be read
-     * (`unreadable`). Move or delete it, then resume the same Close operation.
+     * `CLOSE_FILES_NEED_DECISION` (409): the worktree has files the owner has to decide about, or
+     * they changed since they were shown. Close again with `files` for this list.
      */
-    localConfig: Type.Optional(
-      Type.Union([Type.Literal('changed'), Type.Literal('unrecorded'), Type.Literal('unreadable')]),
-    ),
+    worktree: Type.Optional(WorktreeFilesSchema),
     /**
      * `CLOSE_SET_ASIDE_WORK` (409): the set-aside work that blocks the Close (ADR 0037), which a
      * Close never deletes; restore or drop it, then preview again.
      */
     setAsideWork: Type.Optional(Type.Array(SetAsideBlockerSchema)),
+    /**
+     * `CLOSE_RECOVERY_REQUIRED` (503): the Close stopped around its merge, and what Git did is not
+     * proven. `resume` goes on once the checkout of `branch` is clean and on `commit`.
+     * `laterCommits`: `branch` already has `commit` with later commits on top, which the person has to
+     * keep on another branch before they move it back.
+     */
+    unfinishedMerge: Type.Optional(
+      Type.Object(
+        {
+          branch: Type.String(),
+          commit: Type.String(),
+          laterCommits: Type.Optional(Type.Literal(true)),
+        },
+        { additionalProperties: false },
+      ),
+    ),
   },
   { $id: 'CloseError', additionalProperties: false },
 );
+export type CloseError = Static<typeof CloseErrorSchema>;
 
 export const CloseWorkspacePreviewSchema = Type.Object(
   {
@@ -455,6 +715,7 @@ export const CloseWorkspacePreviewSchema = Type.Object(
         { additionalProperties: false },
       ),
     ),
+    worktree: Type.Optional(WorktreeFilesSchema),
   },
   { additionalProperties: false },
 );
@@ -466,13 +727,39 @@ export const CloseWorkspaceResultSchema = Type.Object(
     kind: Type.Literal('workspace-close'),
     status: Type.Union([
       Type.Literal('completed'),
+      Type.Literal('cleanup-pending'),
       Type.Literal('requires-resolution'),
       Type.Literal('in-progress'),
       Type.Literal('recovery-required'),
     ]),
-    outcome: Type.Optional(Type.Literal('worktree-integrated-and-removed')),
+    mergeState: Type.Optional(CloseMergeStateSchema),
+    outcome: Type.Optional(
+      Type.Union([
+        Type.Literal('worktree-integrated-and-removed'),
+        Type.Literal('integrated-worktree-kept'),
+      ]),
+    ),
+    cleanup: Type.Optional(CloseCleanupSchema),
     occupantCount: Type.Integer({ minimum: 1 }),
     conflictPaths: Type.Optional(Type.Array(Type.String())),
   },
   { $id: 'CloseWorkspaceResult', additionalProperties: false },
 );
+
+/** `POST .../close/operations/:operationId/resume`: `files` replaces the recorded decision. */
+export const ResumeCloseRequestSchema = Type.Object(
+  { files: Type.Optional(CloseFilesChoiceSchema) },
+  { additionalProperties: false },
+);
+export type ResumeCloseRequest = Static<typeof ResumeCloseRequestSchema>;
+
+/**
+ * `GET /api/specs/:specId/close/pending`: the Close of the Specification that is to be finished with
+ * its `resume` route, chosen by `kind`, or with a new Worktree Close when its `reason` is
+ * `archived-not-merged`. Absent: there is none.
+ */
+export const PendingCloseSchema = Type.Object(
+  { operation: Type.Optional(Type.Union([CloseResultSchema, CloseWorkspaceResultSchema])) },
+  { additionalProperties: false },
+);
+export type PendingClose = Static<typeof PendingCloseSchema>;

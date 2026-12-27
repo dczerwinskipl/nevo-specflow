@@ -355,10 +355,30 @@ describe('Q00 Close journal current-format acceptance baseline', () => {
         record(worktreePlan, 'binding-rebound', { integration: ffPublished, reboundRevision: 3 }),
       ],
       [
+        'registry rebound after other registry changes',
+        record(worktreePlan, 'binding-rebound', { integration: ffPublished, reboundRevision: 7 }),
+      ],
+      [
         'disposal intent',
         record(worktreePlan, 'disposal-initiated', {
           integration: ffPublished,
           reboundRevision: 3,
+          cleanup: {
+            folder: 'nevo-12',
+            files: { worktree: 'remove', delete: ['a.db'], seen: 'a'.repeat(64) },
+            attempt: randomUUID(),
+            settled: true,
+            pending: { reason: 'files-in-use', code: 'EPERM' },
+          },
+        }),
+      ],
+      [
+        'worktree left on disk',
+        record(worktreePlan, 'completed', {
+          integration: ffPublished,
+          reboundRevision: 3,
+          outcome: 'integrated-worktree-kept',
+          cleanup: { folder: 'nevo-12', files: { worktree: 'keep' } },
         }),
       ],
       [
@@ -370,7 +390,10 @@ describe('Q00 Close journal current-format acceptance baseline', () => {
         }),
       ],
       ['retained linked conflict', archivedConflict],
-      ['retired conflict scratch', { ...archivedConflict, scratchRetired: true }],
+      [
+        'archive settled before its integration was prepared',
+        { ...archivedConflict, integration: undefined, scratch: undefined },
+      ],
       // Existing Close codec does not reject extra top-level fields.
       [
         'unknown top-level property',
@@ -424,12 +447,37 @@ describe('Q00 Close journal current-format acceptance baseline', () => {
         }),
       ],
       [
+        'rebind before the reservation',
+        record(worktreePlan, 'binding-rebound', { integration: ffPublished, reboundRevision: 2 }),
+      ],
+      [
         'forged scratch path',
         record(worktreePlan, 'integration-scratch-conflict', {
           integration: divergent,
           scratch: { ...scratchConflict, root: '/forged' },
         }),
       ],
+      [
+        'worktree left without that decision',
+        record(worktreePlan, 'completed', {
+          integration: ffPublished,
+          reboundRevision: 3,
+          outcome: 'integrated-worktree-kept',
+        }),
+      ],
+      [
+        'copies outside the folder of closed worktrees',
+        record(worktreePlan, 'binding-rebound', {
+          integration: ffPublished,
+          reboundRevision: 3,
+          cleanup: { folder: '../nevo-12' },
+        }),
+      ],
+      [
+        'cleanup of a Close in the primary checkout',
+        record(primaryPlan, 'reserved', { cleanup: { folder: 'nevo-12' } }),
+      ],
+      ['conflict scratch without its integration', { ...archivedConflict, integration: undefined }],
       ['wrong retained conflict outcome', { ...archivedConflict, outcome: 'archive-only-closed' }],
       ['unrecognized future stage', { ...record(primaryPlan, 'reserved'), stage: 'new-stage' }],
       // Declared in CloseStage, but the current store does not accept it.

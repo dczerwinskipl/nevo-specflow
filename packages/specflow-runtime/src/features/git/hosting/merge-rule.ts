@@ -123,8 +123,8 @@ function blockersOf(
 
 /**
  * What a merge the host allows would leave out: `undefined` when CI passed, or there is none. When
- * the required checks passed, the others are looked at too. One that only waits is left out: it
- * belongs to a person or another service and may never end.
+ * the checks that count passed, the others are looked at too. One that only waits can be a build that
+ * runs in another service, or never end: beside required checks it is left out, without any it is not.
  */
 function missingCi(
   ci: CiSummary | undefined,
@@ -148,7 +148,10 @@ function missingCi(
     return { ci: 'failed' };
   }
 
-  return states.has('running') || states.has('queued') ? { ci: 'unfinished' } : undefined;
+  const isUnfinished =
+    states.has('running') || states.has('queued') || (!ci.required && states.has('waiting'));
+
+  return isUnfinished ? { ci: 'unfinished' } : undefined;
 }
 
 const CI_IN_THE_WAY = {

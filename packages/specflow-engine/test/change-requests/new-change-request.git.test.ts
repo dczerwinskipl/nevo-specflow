@@ -84,6 +84,24 @@ it('offers a change request only for code that a push can send and no merge brou
   expect(await read()).toBe('available');
   await abandonWorkspaceExecutionAdmission(engine, turn, target);
 
+  // After a merge commit the host sees only what is new, so the next one needs no update first.
+  const head = git(root, 'rev-parse', 'HEAD');
+  git(work, 'switch', '--detach');
+  git(work, 'merge', '--no-ff', '--no-edit', branch);
+  git(work, 'push', 'origin', 'HEAD:main');
+  const joined = {
+    reference: '#1',
+    headCommit: head,
+    mergeCommit: git(work, 'rev-parse', 'HEAD'),
+    base: 'main',
+  };
+  expect(await read(joined)).toBeUndefined();
+  await commit(root, 'app.txt', 'next\n');
+  expect(await read(joined)).toBe('available');
+  git(root, 'reset', '--hard', head);
+  git(work, 'switch', 'main');
+  git(work, 'push', '--force', 'origin', 'main');
+
   git(work, 'merge', '--squash', branch);
   git(work, 'commit', '-m', 'Proposed (#1)');
   const change: MergedChange = {

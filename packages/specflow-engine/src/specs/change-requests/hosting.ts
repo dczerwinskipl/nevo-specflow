@@ -11,6 +11,11 @@ export interface ProjectHosting {
   readonly settings: GitHostingSettings;
   /** Absent: Git is off, there is no remote, or it is a local path. */
   readonly repository?: RemoteRepository;
+  /**
+   * The project's integration branch on the remote as of the last fetch. When it moves, what was read
+   * from the host before is old: it may have merged a change request.
+   */
+  readonly integrationCommit?: string;
 }
 
 /** Reads the configuration and Git now; it sends no request. */
@@ -23,10 +28,10 @@ export async function readProjectHosting(
     return { enabled: false, settings };
   }
 
-  const repository = await readProjectRemoteRepository(
+  const remote = await readProjectRemoteRepository(
     engine.context.project.homeRoot,
     policy.integrationTargetBranch,
   );
 
-  return { enabled: true, settings, ...(repository !== undefined ? { repository } : {}) };
+  return { enabled: true, settings, ...remote };
 }

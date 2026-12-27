@@ -5,8 +5,11 @@ import { readTargetRemoteState } from '../branch-remote';
 import {
   attachedBranch,
   containsCommit,
+  isAncestor,
+  isObjectId,
   resolveBranchUpdateTarget,
   resolveCommit,
+  sharedPart,
   type MergedChange,
 } from '../branch-update';
 import { ownBranch } from './branches';
@@ -53,10 +56,10 @@ export function readNewChangeRequest(
       return undefined;
     }
 
-    const notInBranch = await mergesNotIn(root, head, integration, merged);
+    const notInBranch = await mergedWithoutHistory(root, head, integration, merged);
     if (notInBranch.length > 0) {
       const hasNewWork = await Promise.all(
-        notInBranch.map(({ headCommit }) => changesCode(root, headCommit, head)),
+        notInBranch.map((last) => changesCode(root, last, head)),
       );
 
       return hasNewWork.every(Boolean) ? 'update-first' : undefined;
@@ -76,21 +79,31 @@ export function readNewChangeRequest(
   });
 }
 
-/** The change requests merged from the branch `head` whose merge it does not have yet. */
-async function mergesNotIn(
+/**
+ * The last commit of each change request squashed or rebased from the branch whose merge the branch
+ * does not have yet, or that was not fetched. After a merge commit the host itself sees what is new.
+ */
+async function mergedWithoutHistory(
   root: string,
   head: string,
   integration: string,
   merged: readonly MergedChange[],
-): Promise<readonly MergedChange[]> {
-  const missing = await Promise.all(
-    merged.map(
-      async ({ base, headCommit, mergeCommit }) =>
-        base === integration &&
-        (await containsCommit(root, head, headCommit)) &&
-        !(await containsCommit(root, head, mergeCommit)),
-    ),
+): Promise<readonly string[]> {
+  const found = await Promise.all(
+    merged.map(async (change) => {
+      const { base, mergeCommit } = change;
+      if (base !== integration || (await containsCommit(root, head, mergeCommit))) {
+        return [];
+      }
+
+      const last = await sharedPart(root, head, change);
+      const merge = isObjectId(mergeCommit) ? await resolveCommit(root, mergeCommit) : undefined;
+      const isSeenByGit =
+        last !== undefined && merge !== undefined && (await isAncestor(root, last, merge));
+
+      return last === undefined || isSeenByGit ? [] : [last];
+    }),
   );
 
-  return merged.filter((_, index) => missing[index]);
+  return found.flat();
 }

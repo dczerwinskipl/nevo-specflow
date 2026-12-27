@@ -186,6 +186,11 @@ export interface MergedPreview {
   /** As the host names them, oldest first. */
   readonly references: readonly string[];
   /**
+   * Files in which the integration branch wrote something else in place of their work. Its version
+   * comes in unless the branch changed the same place since.
+   */
+  readonly rewritten?: { readonly count: number; readonly paths: readonly string[] };
+  /**
    * The integration branch no longer has all of their work: the update asks whether the branch
    * keeps it. The rest of the preview is then the one of `keep`, or of `remove` when it cannot.
    */
@@ -442,10 +447,13 @@ async function mergedPreviewOf(
   engine: SpecFlowEngine,
   target: BranchUpdateTarget,
   head: string,
-  { changes, takenBack, update }: MergedChanges,
+  { changes, takenBack, rewritten, update }: MergedChanges,
 ): Promise<MergedPreview> {
   return {
     references: changes.map(({ reference }) => reference),
+    ...(rewritten.length > 0
+      ? { rewritten: { count: rewritten.length, paths: named(rewritten) } }
+      : {}),
     ...(takenBack !== undefined
       ? {
           takenBack: {

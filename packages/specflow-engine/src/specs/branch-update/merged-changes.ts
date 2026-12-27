@@ -8,11 +8,21 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { mapBounded, READ_GIT_CONCURRENCY } from '../../concurrency';
 import { GitCapabilityError } from '../../git/errors';
 import { executeGitMutation } from '../../git/mutation';
 import { executeGit, PATH_LIST_MAX_OUTPUT_BYTES } from '../../git/process';
 import { KEEP_ADDED_FILES_IN_PLACE } from '../../version-control/git/integration-scratch';
-import { changedPaths, containsCommit, gitRead, isAncestor, mergeBase, treeOf } from './git';
+import {
+  changedPaths,
+  containsCommit,
+  gitRead,
+  isAncestor,
+  isObjectId,
+  mergeBase,
+  resolveCommit,
+  treeOf,
+} from './git';
 
 /** A merged change request, as the host names it. */
 export interface MergedChange {
@@ -43,7 +53,7 @@ export interface MergedUpdate {
 }
 
 export interface MergedChanges {
-  /** Oldest first. */
+  /** Oldest first; `headCommit` is the last commit of each that the branch has. */
   readonly changes: readonly MergedChange[];
   /** The Specifications' own records in a version neither the branch nor the base had. */
   readonly foreignRecords: readonly string[];
@@ -55,18 +65,28 @@ export interface MergedChanges {
     /** Absent: the work cannot be applied again without a conflict. */
     readonly keep?: MergedUpdate;
   };
+  /** Where the integration branch wrote something else in place of merged work, not taken back. */
+  readonly rewritten: readonly string[];
 }
 
 /** `git merge-tree` of this Git has no `-X` (before 2.43) or no `--merge-base` (before 2.40). */
 const UNKNOWN_OPTION = 129;
-/** More than any host rebases at once. */
-const REBASED_MAX = 1000;
+/** Most commits looked at for work that was taken back and written over; more count as taken back. */
+const HISTORY_MAX = 30;
 
 interface Input {
   readonly head: string;
   readonly integration: { readonly branch: string; readonly commit: string };
   readonly merged: readonly MergedChange[];
   /** Whether a path is a record of a Specification of the checkout. */
+  readonly isRecord: (path: string) => boolean;
+}
+
+/** What the change requests brought together: the files of `last` compared with `base`. */
+interface Work {
+  readonly base: string;
+  readonly last: string;
+  /** Records are not merged, so what became of them is not asked. */
   readonly isRecord: (path: string) => boolean;
 }
 
@@ -80,32 +100,27 @@ export async function readMergedChanges(
 ): Promise<MergedChanges | undefined> {
   const changes = await pendingChanges(root, head, { branch, commit }, merged);
   const newest = changes.at(-1);
-  const base = newest && (await mergeBase(root, head, commit));
-  if (newest === undefined || base === undefined) {
+  if (newest === undefined) {
     return undefined;
   }
 
-  const seen: (MergedChange & {
-    readonly before: string;
-    readonly takenBack: readonly string[];
-  })[] = [];
-  for (const change of changes) {
-    const before = await commitBefore(
-      root,
-      change,
-      seen.map((earlier) => earlier.headCommit),
-    );
-    const again = await applyAgain(root, commit, change.mergeCommit, before, ['-X', 'ours']);
-    if (again === undefined) {
-      return undefined;
-    }
+  // The branch does not have the first merge yet, so what it had of main then is where its work starts.
+  const [mergeBaseOfHead, start] = await Promise.all([
+    mergeBase(root, head, commit),
+    mergeBase(root, `${changes[0]!.mergeCommit}^`, newest.headCommit),
+  ]);
+  if (mergeBaseOfHead === undefined || start === undefined) {
+    return undefined;
+  }
 
-    const paths = new Set([...(await changedPaths(root, commit, again.tree)), ...again.conflicts]);
-    seen.push({ ...change, before, takenBack: [...paths].filter((path) => !isRecord(path)) });
+  const work = { base: start, last: newest.headCommit, isRecord };
+  const fate = await fateOf(root, commit, work, changes);
+  if (fate === undefined) {
+    return undefined;
   }
 
   // Whatever main did to a record since: it is foreign only in a version the branch does not know.
-  const known = [base, ...seen.flatMap(({ headCommit, before }) => [headCommit, before])];
+  const known = [mergeBaseOfHead, start, ...changes.map(({ headCommit }) => headCommit)];
   let foreign: readonly string[] | undefined;
   for (const version of new Set(known)) {
     const differs = new Set(await changedPaths(root, version, commit));
@@ -126,39 +141,37 @@ export async function readMergedChanges(
 
   const tree = await treeOf(root, commit);
   const inGit = await isAncestor(root, newest.headCommit, commit);
-  const update = await (inGit
-    ? updateFrom(base, tree)
-    : updateFrom(newest.headCommit, tree, newest.headCommit));
-  const lost = seen.filter(({ takenBack }) => takenBack.length > 0);
-  const answer = { changes, foreignRecords: [...foreign!].sort(), update };
-  if (lost.length === 0) {
+  const takenBack = [...fate.takenBack].sort();
+  const answer = {
+    changes,
+    foreignRecords: [...foreign!].sort(),
+    update: await (inGit
+      ? updateFrom(mergeBaseOfHead, tree)
+      : updateFrom(newest.headCommit, tree, newest.headCommit)),
+    rewritten: [...fate.rewritten].sort(),
+  };
+  if (takenBack.length === 0) {
     return answer;
   }
 
   // Git sees the work of a squash or rebase only on the branch, so it stays there. Of a merge commit
   // Git sees it on both sides, and only its removal is new: it has to be applied again first.
-  let kept: string | undefined = commit;
-  for (const change of lost) {
-    if (kept !== undefined && (await isAncestor(root, change.headCommit, commit))) {
-      kept = await withWork(root, kept, change);
-    }
-  }
+  const kept = (await isAncestor(root, changes[0]!.headCommit, commit)) ? fate.restored : tree;
 
   return {
     ...answer,
     takenBack: {
-      references: lost.map(({ reference }) => reference),
-      paths: [...new Set(lost.flatMap(({ takenBack }) => takenBack))].sort(),
-      ...(kept !== undefined
-        ? { keep: await updateFrom(base, kept === commit ? tree : kept) }
-        : {}),
+      references: await referencesOf(root, start, changes, takenBack),
+      paths: takenBack,
+      ...(kept !== undefined ? { keep: await updateFrom(mergeBaseOfHead, kept) } : {}),
     },
   };
 }
 
 /**
  * The merged change requests the branch still has to learn of, oldest first: into the integration
- * branch and in it, from this branch as it is now, and not merged back yet.
+ * branch and in it, not merged back yet, and with commits of this branch. The host can have merged
+ * later commits that were never pulled: what counts is the part the branch has.
  */
 async function pendingChanges(
   root: string,
@@ -168,16 +181,20 @@ async function pendingChanges(
 ): Promise<readonly MergedChange[]> {
   const pending: { change: MergedChange; age: number }[] = [];
   for (const change of merged) {
-    const { base, headCommit, mergeCommit } = change;
+    const { base, mergeCommit } = change;
     if (
-      base === branch &&
-      (await containsCommit(root, head, headCommit)) &&
-      (await containsCommit(root, commit, mergeCommit)) &&
-      !(await isAncestor(root, mergeCommit, head))
+      base !== branch ||
+      !(await containsCommit(root, commit, mergeCommit)) ||
+      (await isAncestor(root, mergeCommit, head))
     ) {
+      continue;
+    }
+
+    const headCommit = await sharedPart(root, head, change);
+    if (headCommit !== undefined) {
       // An ancestor always has fewer commits behind it.
       const age = Number((await gitRead(root, ['rev-list', '--count', headCommit])).trim());
-      pending.push({ change, age });
+      pending.push({ change: { ...change, headCommit }, age });
     }
   }
 
@@ -185,57 +202,233 @@ async function pendingChanges(
 }
 
 /**
- * The integration branch just before the merge: the first parent of M, and for a rebase the parent
- * of its first commit. A rebased commit keeps its author and the time it was written; the commit of a
- * squash is written when it is merged.
+ * The last commit of a merged change request that `head` has. `undefined`: this repository does not
+ * have the change request, or it is of an older branch of the same name.
  */
-async function commitBefore(
+export async function sharedPart(
   root: string,
-  { headCommit, mergeCommit }: MergedChange,
-  earlier: readonly string[],
-): Promise<string> {
-  const read = async (format: string, ...revisions: readonly string[]) =>
-    (
+  head: string,
+  { headCommit, mergeCommit }: Pick<MergedChange, 'headCommit' | 'mergeCommit'>,
+): Promise<string | undefined> {
+  if (!isObjectId(headCommit) || (await resolveCommit(root, headCommit)) === undefined) {
+    return undefined;
+  }
+
+  const shared = await mergeBase(root, head, headCommit);
+  const isOlder = shared !== undefined && (await containsBefore(root, mergeCommit, shared));
+
+  return isOlder ? undefined : shared;
+}
+
+/** Whether main had `commit` before `mergeCommit`; `false` when that one was not fetched. */
+const containsBefore = async (root: string, mergeCommit: string, commit: string) =>
+  isObjectId(mergeCommit) &&
+  (await resolveCommit(root, `${mergeCommit}^`)) !== undefined &&
+  (await isAncestor(root, commit, `${mergeCommit}^`));
+
+/** The change requests that touched one of `paths`; all of them when none did. */
+async function referencesOf(
+  root: string,
+  start: string,
+  changes: readonly MergedChange[],
+  paths: readonly string[],
+): Promise<readonly string[]> {
+  const touched: string[] = [];
+  let from = start;
+  for (const { reference, headCommit } of changes) {
+    const own = new Set(await changedPaths(root, from, headCommit));
+    if (paths.some((path) => own.has(path))) {
+      touched.push(reference);
+    }
+
+    from = headCommit;
+  }
+
+  return touched.length > 0 ? touched : changes.map(({ reference }) => reference);
+}
+
+/** What became of merged work on the integration branch, by path. */
+interface Fate {
+  readonly takenBack: ReadonlySet<string>;
+  readonly rewritten: ReadonlySet<string>;
+  /** The files of the integration branch with what was taken back; absent when that conflicts. */
+  readonly restored?: string;
+}
+
+/**
+ * Applies the work again to the integration branch. Where that changes nothing, it is still there.
+ * Where it conflicts, somebody wrote at the same places since. That is taken back when a part of the
+ * work is gone without a replacement, now or in an earlier commit since the merge, and otherwise
+ * only `rewritten`. `undefined` when this Git cannot do it. Writes objects only.
+ */
+async function fateOf(
+  root: string,
+  commit: string,
+  work: Work,
+  changes: readonly MergedChange[],
+): Promise<Fate | undefined> {
+  const missing = await missingAt(root, commit, work);
+  if (missing === undefined) {
+    return undefined;
+  }
+
+  const open = new Set(missing.conflicts.filter((path) => !missing.paths.has(path)));
+  const takenBack = new Set(missing.paths);
+  if (open.size > 0) {
+    for (const path of await missingBefore(root, commit, work, changes, open)) {
+      open.delete(path);
+      takenBack.add(path);
+    }
+  }
+
+  const isRestorable = !missing.conflicts.some((path) => takenBack.has(path));
+
+  return { takenBack, rewritten: open, ...(isRestorable ? { restored: missing.tree } : {}) };
+}
+
+/** Of `paths`, the ones whose work was gone in a commit of the integration branch since the merge. */
+async function missingBefore(
+  root: string,
+  commit: string,
+  work: Work,
+  changes: readonly MergedChange[],
+  paths: ReadonlySet<string>,
+): Promise<ReadonlySet<string>> {
+  const found = new Set<string>();
+  for (const [index, { mergeCommit, headCommit }] of changes.entries()) {
+    const next = changes[index + 1];
+    const until = next === undefined ? commit : `${next.mergeCommit}^`;
+    const commits = (
       await gitRead(root, [
         'rev-list',
-        '--no-commit-header',
-        `--format=${format}`,
-        `--max-count=${String(REBASED_MAX)}`,
-        ...revisions,
+        '--first-parent',
+        `--max-count=${String(HISTORY_MAX + 1)}`,
+        until,
+        `^${mergeCommit}`,
+        '--',
+        ...[...paths].map((path) => `:(literal)${path}`),
       ])
     )
       .split('\n')
       .filter(Boolean);
-  const written = new Set(
-    await read('%at %ae', '--no-merges', headCommit, '--not', mergeCommit, ...earlier),
-  );
-  let before = '';
-  for (const line of await read('%P%x00%at %ae', '--first-parent', mergeCommit)) {
-    const [parents = '', authored = ''] = line.split('\0');
-    const [first = '', second] = parents.split(' ');
-    const rebased = second === undefined && written.has(authored);
-    before = before === '' || rebased ? first : before;
-    if (!rebased) {
-      break;
+    if (commits.length > HISTORY_MAX) {
+      return paths;
+    }
+
+    const seen = await mapBounded(commits, READ_GIT_CONCURRENCY, async (state) =>
+      // On a branch that was merged later the work may never have been.
+      (await isAncestor(root, mergeCommit, state))
+        ? missingAt(root, state, { ...work, last: headCommit })
+        : undefined,
+    );
+    for (const path of seen.flatMap((state) => [...(state?.paths ?? [])])) {
+      if (paths.has(path)) {
+        found.add(path);
+      }
     }
   }
 
-  if (before === '') {
-    throw new GitCapabilityError('GIT_OPERATION_FAILED', `${mergeCommit} has no parent.`);
-  }
-
-  return before;
+  return found;
 }
 
 /**
- * The files of `onto` after what `mergeCommit` changed since `before` is applied again. `undefined`
- * when this Git cannot do it. Writes objects only.
+ * Where a part of the work is gone from `commit` without a replacement: what applying it again
+ * brings back, and where that conflicts, what {@link isUndone} says. `tree`: with that part again,
+ * and the version of `commit` in the places that conflict.
  */
+async function missingAt(
+  root: string,
+  commit: string,
+  work: Work,
+): Promise<
+  | {
+      readonly tree: string;
+      readonly paths: ReadonlySet<string>;
+      readonly conflicts: readonly string[];
+    }
+  | undefined
+> {
+  const [plain, again] = await Promise.all([
+    applyAgain(root, commit, work),
+    applyAgain(root, commit, work, ['-X', 'ours']),
+  ]);
+  if (plain === undefined || again === undefined) {
+    return undefined;
+  }
+
+  const ofWork = (path: string) => !work.isRecord(path);
+  const conflicts = plain.conflicts.filter(ofWork);
+  const paths = new Set(
+    [...(await changedPaths(root, commit, again.tree)), ...again.conflicts].filter(ofWork),
+  );
+  const unsure = conflicts.filter((path) => !paths.has(path));
+  const undone = await mapBounded(unsure, READ_GIT_CONCURRENCY, (path) =>
+    // Of a file whose changes are too large to compare the owner is asked.
+    isUndone(root, commit, work, path).catch(() => true),
+  );
+  unsure.filter((_, index) => undone[index]).forEach((path) => paths.add(path));
+
+  return { tree: again.tree, paths, conflicts };
+}
+
+/**
+ * Whether one place of the file lost a line of the work and got nothing for it, or has a line again
+ * that the work had removed. Also a file under another name, which cannot be compared.
+ */
+async function isUndone(root: string, commit: string, work: Work, path: string): Promise<boolean> {
+  const [own, since] = await Promise.all([
+    hunksOf(root, work.base, work.last, path),
+    hunksOf(root, work.last, commit, path),
+  ]);
+  const added = new Set(own.flatMap((hunk) => hunk.added));
+  const removed = new Set(own.flatMap((hunk) => hunk.removed));
+
+  return (
+    own.length === 0 ||
+    since.some(
+      (hunk) =>
+        hunk.added.some((line) => removed.has(line)) ||
+        (hunk.added.length === 0 && hunk.removed.some((line) => added.has(line))),
+    )
+  );
+}
+
+/** The lines each place of a file lost and got, without the ones that have no letter or digit. */
+async function hunksOf(
+  root: string,
+  from: string,
+  to: string,
+  path: string,
+): Promise<readonly { readonly added: string[]; readonly removed: string[] }[]> {
+  const diff = await gitRead(root, [
+    'diff',
+    '-U0',
+    '--no-color',
+    '--no-ext-diff',
+    '--no-textconv',
+    '--no-renames',
+    from,
+    to,
+    '--',
+    `:(literal)${path}`,
+  ]);
+  const of = (hunk: readonly string[], sign: string) =>
+    hunk
+      .filter((line) => line.startsWith(sign) && /[\p{L}\p{N}]/u.test(line))
+      .map((line) => line.slice(1));
+
+  return diff
+    .split(/^@@ .*$/mu)
+    .slice(1)
+    .map((hunk) => hunk.split('\n'))
+    .map((hunk) => ({ added: of(hunk, '+'), removed: of(hunk, '-') }));
+}
+
+/** The files of `onto` after `work` is applied again. `undefined` when this Git cannot do it. */
 async function applyAgain(
   root: string,
   onto: string,
-  mergeCommit: string,
-  before: string,
+  { base, last }: Work,
   options: readonly string[] = [],
 ): Promise<{ readonly tree: string; readonly conflicts: readonly string[] } | undefined> {
   const result = await executeGit(root, [
@@ -248,9 +441,9 @@ async function applyAgain(
     '--name-only',
     '--no-messages',
     '-z',
-    `--merge-base=${before}`,
+    `--merge-base=${base}`,
     onto,
-    mergeCommit,
+    last,
   ]);
   if (result.exitCode === UNKNOWN_OPTION) {
     return undefined;
@@ -265,20 +458,6 @@ async function applyAgain(
   }
 
   return { tree, conflicts };
-}
-
-/**
- * `onto` with the work of a change request back in it; `undefined` when that conflicts. From the
- * second one on `onto` is a tree, which Git takes from 2.45 on.
- */
-async function withWork(
-  root: string,
-  onto: string,
-  { mergeCommit, before }: MergedChange & { readonly before: string },
-): Promise<string | undefined> {
-  const again = await applyAgain(root, onto, mergeCommit, before).catch(() => undefined);
-
-  return again?.conflicts.length === 0 ? again.tree : undefined;
 }
 
 /** The tree of `update` with its `records` as `base` has them. Writes objects only. */

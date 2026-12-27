@@ -12,8 +12,14 @@ type Read<T extends (engine: SpecFlowEngine, ...rest: never[]) => unknown> = T e
   ? (...rest: Rest) => Result
   : never;
 
-/** What the host says was merged from a Specification's branch. Never rejects. */
-export type MergedChangesOf = (specId: string) => Promise<readonly MergedChange[]>;
+/**
+ * What the host says was merged from a Specification's branch; `fresh`: asked now, for the update
+ * itself. Never rejects.
+ */
+export type MergedChangesOf = (
+  specId: string,
+  options?: { readonly fresh?: boolean },
+) => Promise<readonly MergedChange[]>;
 
 /** What the Repository screen reads of a branch: its status and its commits. */
 export interface BranchReads {

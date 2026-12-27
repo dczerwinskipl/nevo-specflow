@@ -42,6 +42,7 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
         fork: false,
         changes: all.map(({ change }) => change).filter((one) => one.branch === branch),
       })),
+    lastOfBranch: () => undefined,
     details: (number, branch) =>
       answered((all) =>
         all.find(({ change }) => change.number === number && change.branch === branch),

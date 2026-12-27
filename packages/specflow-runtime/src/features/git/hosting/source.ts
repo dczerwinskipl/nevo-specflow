@@ -18,7 +18,12 @@ import { chooseHosting, type HostingChoice } from './registry';
 export interface ChangeRequestHost {
   readonly status: 'ready';
   readonly provider: HostingProvider;
-  ofBranch(branch: string): Promise<HostingRead<HostedBranch>>;
+  /** See `HostingReads`. */
+  ofBranch(
+    branch: string,
+    options?: { readonly fresh?: boolean },
+  ): Promise<HostingRead<HostedBranch>>;
+  lastOfBranch(branch: string): HostingRead<HostedBranch> | undefined;
   /** `readAt` without a `value`: the branch has none with this number. */
   details(number: number, branch: string): Promise<HostingRead<HostedDetails | undefined>>;
   /** The one each branch is about: the open one, else the newest; none for a branch without any. */
@@ -50,6 +55,7 @@ export function createEngineChangeRequestSource(
   environment?: RuntimeEnvironment,
 ): ChangeRequestSource {
   const reads = createHostingReads(environment ? { environment } : {});
+  let integrationCommit: string | undefined;
 
   return {
     async host() {
@@ -59,13 +65,20 @@ export function createEngineChangeRequestSource(
         return choice;
       }
 
+      // A fetch, by whomever, brought new commits: the host may have merged one of the branches.
+      if (hosting.integrationCommit !== integrationCommit) {
+        integrationCommit = hosting.integrationCommit;
+        reads.expire();
+      }
+
       const { provider, repository } = choice;
       const target = { provider, repository, settings: hosting.settings };
 
       return {
         status: 'ready',
         provider: provider.identity,
-        ofBranch: (branch) => reads.ofBranch(target, branch),
+        ofBranch: (branch, options) => reads.ofBranch(target, branch, options),
+        lastOfBranch: (branch) => reads.lastOfBranch(target, branch),
         details: (number, branch) => reads.details(target, number, branch),
         current: (branches) => reads.current(target, branches),
       };

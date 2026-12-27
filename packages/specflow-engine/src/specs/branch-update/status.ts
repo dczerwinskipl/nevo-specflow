@@ -47,12 +47,14 @@ export async function readBranchUpdateStatus(
   engine: SpecFlowEngine,
   specId: string,
   from: BranchUpdateFrom = 'integration',
-  merged: readonly MergedChange[] = [],
+  readMerged: () => Promise<readonly MergedChange[]> = () => Promise.resolve([]),
 ): Promise<BranchUpdateStatus> {
   const target = await resolveBranchUpdateTarget(engine, specId);
   const open = await openBranchUpdateOf(engine.context, target.workspace.workspaceId);
   if (open === undefined) {
-    return { kind: 'preview', preview: await previewForTarget(engine, target, from, merged) };
+    const preview = await previewForTarget(engine, target, from, await readMerged());
+
+    return { kind: 'preview', preview };
   }
 
   const operation = await viewOf(engine, open);

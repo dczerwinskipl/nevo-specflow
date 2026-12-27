@@ -259,6 +259,27 @@ it('the state of the branch on the remote learns what was merged', async () => {
   });
 });
 
+it('what was read before a fetch moved the integration branch is read again', async () => {
+  const app = appFor();
+  const read = async (integrationCommit: string) => {
+    vi.mocked(readProjectHosting).mockResolvedValue({
+      enabled: true,
+      settings: { tokenEnv: { 'github.com': 'TEST_TOKEN' } },
+      repository: { host: 'github.com', path: 'team/app' },
+      integrationCommit,
+    });
+    await app.inject(LIST);
+
+    return fetched.mock.calls.length;
+  };
+
+  fetched.mockImplementation(() => Promise.resolve(Response.json(list([]))));
+
+  expect(await read('a'.repeat(40))).toBe(1);
+  expect(await read('a'.repeat(40))).toBe(1);
+  expect(await read('b'.repeat(40))).toBe(2);
+});
+
 describe('one pull request', () => {
   it('has its checks', async () => {
     answers(details(pull([failedRun('test')])));

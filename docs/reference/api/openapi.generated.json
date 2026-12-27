@@ -7587,6 +7587,29 @@
                     },
                     "minItems": 1
                   },
+                  "rewritten": {
+                    "type": "object",
+                    "required": [
+                      "count",
+                      "paths"
+                    ],
+                    "properties": {
+                      "count": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "paths": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4096
+                        },
+                        "maxItems": 200
+                      }
+                    },
+                    "additionalProperties": false
+                  },
                   "takenBack": {
                     "type": "object",
                     "required": [
@@ -73400,7 +73423,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "The open update of the Specification's checkout with what Git shows against it (and, waiting in conflicts, the readiness with nothing included), or the preview: the branch against its integration branch, blockers (what, why, what to do), consequences (with the workflow runs a Project Home update stops), the start-point option and the fingerprint the update sends back, and whether the caller may change the branch (`canUpdate`) and open its comparisons with the integration branch (`canCompare`: `repository.view` at the project scope `{projectId}`; a Specification- or Session-scoped grant does not count). A pure read: queued document changes of the checkout are named (`documents-pending`, committed by the update first), and failed document commits are the `document-commits-failed` blocker; nothing is committed here. With `from=upstream` the preview merges the branch of the same name on the project's Git remote as of the last fetch instead (a diverged branch); it has no start-point option. `merged` names the pull requests of the branch that the Git host says were merged into the integration branch and whose merge the branch does not have yet, also after a squash or rebase (the host is waited for at most 3 seconds): their work is not merged a second time, and the start-point option is absent. `merged.takenBack`: the integration branch no longer has all of that work. Refusals carry a machine-readable `code` (`BRANCH_UPDATE_*`), the message (what, why and what to do) and `reason` where a refusal has several; preconditions name `blockers`.",
+        "description": "The open update of the Specification's checkout with what Git shows against it (and, waiting in conflicts, the readiness with nothing included), or the preview: the branch against its integration branch, blockers (what, why, what to do), consequences (with the workflow runs a Project Home update stops), the start-point option and the fingerprint the update sends back, and whether the caller may change the branch (`canUpdate`) and open its comparisons with the integration branch (`canCompare`: `repository.view` at the project scope `{projectId}`; a Specification- or Session-scoped grant does not count). A pure read: queued document changes of the checkout are named (`documents-pending`, committed by the update first), and failed document commits are the `document-commits-failed` blocker; nothing is committed here. With `from=upstream` the preview merges the branch of the same name on the project's Git remote as of the last fetch instead (a diverged branch); it has no start-point option. `merged` names the pull requests of the branch that the Git host says were merged into the integration branch and whose merge the branch does not have yet, also after a squash or rebase (the host is waited for at most 3 seconds, then what it said last counts): their work is not merged a second time, and the start-point option is absent. `merged.rewritten` names the files in which it has other text in the place of that work; nothing is asked about them. `merged.takenBack`: the integration branch no longer has all of that work. Refusals carry a machine-readable `code` (`BRANCH_UPDATE_*`), the message (what, why and what to do) and `reason` where a refusal has several; preconditions name `blockers`.",
         "parameters": [
           {
             "schema": {
@@ -74015,6 +74038,29 @@
                                     "maxLength": 64
                                   },
                                   "minItems": 1
+                                },
+                                "rewritten": {
+                                  "type": "object",
+                                  "required": [
+                                    "count",
+                                    "paths"
+                                  ],
+                                  "properties": {
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "paths": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 4096
+                                      },
+                                      "maxItems": 200
+                                    }
+                                  },
+                                  "additionalProperties": false
                                 },
                                 "takenBack": {
                                   "type": "object",
@@ -76234,7 +76280,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "Rechecks the preview the owner saw (`previewFingerprint`; a change refuses BRANCH_UPDATE_STALE with the new preview), merges, and commits a clean merge in the same request; a merge with conflicts stops in `conflicts` and waits for Continue or Abort. Consequences that need a confirmation need `confirmConsequences`; `base: start-point` needs `confirmStartPointIntegrated` naming the start commit; a preview with `merged.takenBack` needs `takenBack`, `keep` or `remove`. `from: upstream` merges the branch of the same name on the Git remote as of the last fetch instead, with the preview read with `from=upstream`. The same `operationId` replays the same update. Refusals carry a machine-readable `code` (`BRANCH_UPDATE_*`), the message (what, why and what to do) and `reason` where a refusal has several; preconditions name `blockers`.",
+        "description": "Rechecks the preview the owner saw (`previewFingerprint`; a change refuses BRANCH_UPDATE_STALE with the new preview; the Git host is asked anew for this, and what it said last counts when it does not answer in 3 seconds), merges, and commits a clean merge in the same request; a merge with conflicts stops in `conflicts` and waits for Continue or Abort. Consequences that need a confirmation need `confirmConsequences`; `base: start-point` needs `confirmStartPointIntegrated` naming the start commit; a preview with `merged.takenBack` needs `takenBack`, `keep` or `remove`. `from: upstream` merges the branch of the same name on the Git remote as of the last fetch instead, with the preview read with `from=upstream`. The same `operationId` replays the same update. Refusals carry a machine-readable `code` (`BRANCH_UPDATE_*`), the message (what, why and what to do) and `reason` where a refusal has several; preconditions name `blockers`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -84088,7 +84134,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "The project's remote (the one the integration branch tracks, else `origin`, else the only one; `remote: null` without one) with its last fetch (what Git printed about a failed one only with `repository.fetch`), the Specification's integration branch against the remote's (`pinned` when it is not the project's: no pull moves it), and the checkout's branch against the branch of the same name on the remote: `unpublished`, `in-sync`, `to-push`, `to-pull` or `diverged`, with the commits each side has that the other does not (`ahead`, `incoming`), the ones that no branch of the remote and no merged pull request has (`outgoing`, what a push sends), what blocks a push (`blockers`), a push that is running (`activity`) and what the caller may do (`can`). The commits of each side (at most 20) are listed only for a caller with `repository.view` at the project scope `{projectId}`. The refs are read as of the last fetch. Which pull requests were merged comes from the Git host as in `/api/specs/{specId}/change-requests`, waited for at most 3 seconds; without that answer their commits count as outgoing. Git off is 422 `BRANCH_UPDATE_GIT_OFF`; a Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
+        "description": "The project's remote (the one the integration branch tracks, else `origin`, else the only one; `remote: null` without one) with its last fetch (what Git printed about a failed one only with `repository.fetch`), the Specification's integration branch against the remote's (`pinned` when it is not the project's: no pull moves it), and the checkout's branch against the branch of the same name on the remote: `unpublished`, `in-sync`, `to-push`, `to-pull` or `diverged`, with the commits each side has that the other does not (`ahead`, `incoming`), the ones that no branch of the remote and no merged pull request has (`outgoing`, what a push sends), what blocks a push (`blockers`), a push that is running (`activity`) and what the caller may do (`can`). The commits of each side (at most 20) are listed only for a caller with `repository.view` at the project scope `{projectId}`. The refs are read as of the last fetch. Which pull requests were merged comes from the Git host as in `/api/specs/{specId}/change-requests`, as it was read last and read anew for the next request; only the first read after a start waits for it, at most 3 seconds. Without an answer their commits count as outgoing. Git off is 422 `BRANCH_UPDATE_GIT_OFF`; a Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
         "parameters": [
           {
             "schema": {

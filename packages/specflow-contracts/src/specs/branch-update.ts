@@ -438,6 +438,16 @@ export const BranchUpdateMergedSchema = Type.Object(
     /** `#82`, oldest first. */
     references: Type.Array(Reference, { minItems: 1 }),
     /**
+     * Files in which the integration branch has other text in the place of their work: edited since,
+     * or taken back and written anew in one commit, which look the same. Nothing is asked about them.
+     */
+    rewritten: Type.Optional(
+      Type.Object(
+        { count: Type.Integer({ minimum: 1 }), paths: Type.Array(Path, { maxItems: 200 }) },
+        closed,
+      ),
+    ),
+    /**
      * The integration branch no longer has all of their work, for example after a revert: the update
      * needs `takenBack`. The rest of the preview is the one of `keep`, or of `remove` when the work
      * cannot be kept.

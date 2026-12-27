@@ -14,42 +14,93 @@ const merged = {
 } as HostedChangeRequest;
 const { state: _state, ...fact } = merged;
 
-function sourceOf(
+const failure = { kind: 'unreachable' } as const;
+const answer: HostingRead<HostedBranch> = { value: { changes: [merged], fork: false } };
+
+/** A host that said `last` before and answers with `ofBranch` now. */
+function hostOf(
   ofBranch: () => Promise<HostingRead<HostedBranch>>,
-  fields: Partial<ChangeRequestSource> = {},
-): ChangeRequestSource {
-  return {
-    host: () => Promise.resolve({ status: 'ready', ofBranch } as unknown as ChangeRequestHost),
-    branchOf: () => Promise.resolve({ branch: 'feature/a' }),
-    creatable: () => Promise.reject(new Error('not expected')),
-    branches: () => Promise.reject(new Error('not expected')),
-    ...fields,
-  };
+  last?: HostingRead<HostedBranch>,
+) {
+  const asked = vi.fn<ChangeRequestHost['ofBranch']>(ofBranch);
+  const host = {
+    status: 'ready',
+    ofBranch: asked,
+    lastOfBranch: () => last,
+  } as unknown as ChangeRequestHost;
+
+  return { host, asked };
 }
 
-const read = (value: HostingRead<HostedBranch>) => vi.fn(() => Promise.resolve(value));
+const mergedAt = (host: ChangeRequestHost, fields: Partial<ChangeRequestSource> = {}) =>
+  createMergedChanges(
+    {
+      host: () => Promise.resolve(host),
+      branchOf: () => Promise.resolve({ branch: 'feature/a' }),
+      creatable: () => Promise.reject(new Error('not expected')),
+      branches: () => Promise.reject(new Error('not expected')),
+      ...fields,
+    },
+    10,
+  );
 
-it('gives the merged change requests, also from before a read that failed', async () => {
+const never = () => new Promise<never>(() => undefined);
+
+it('are the merged change requests, also from before a read that failed', async () => {
   const changes = [
     { ...merged, reference: '#3', state: 'open' } as HostedChangeRequest,
     { ...merged, reference: '#2', state: 'closed' } as HostedChangeRequest,
     merged,
   ];
-  const answer = { value: { changes, fork: false }, failure: { kind: 'unreachable' } as const };
+  const { host, asked } = hostOf(() =>
+    Promise.resolve({ value: { changes, fork: false }, failure }),
+  );
 
-  expect(await createMergedChanges(sourceOf(read(answer)))('spec')).toEqual([fact]);
+  expect(await mergedAt(host).read('spec', { fresh: true })).toEqual([fact]);
+  expect(asked).toHaveBeenCalledExactlyOnceWith('feature/a', { fresh: true });
 });
 
-it('gives none without an answer of a host in time', async () => {
-  const never = sourceOf(() => new Promise(() => undefined));
-  const refused = sourceOf(read({}), { branchOf: () => Promise.reject(new Error('no checkout')) });
-  const ofBranch = read({ value: { changes: [merged], fork: false } });
-  const without = sourceOf(ofBranch, { host: () => Promise.resolve({ status: 'no-remote' }) });
-  const detached = sourceOf(ofBranch, { branchOf: () => Promise.resolve({}) });
+it('are the ones known before when the host does not answer in time', async () => {
+  const { host } = hostOf(never, { ...answer, failure });
 
-  for (const source of [never, refused, without, detached]) {
-    expect(await createMergedChanges(source, 10)('spec')).toEqual([]);
+  expect(await mergedAt(host).read('spec', { fresh: true })).toEqual([fact]);
+});
+
+it('are for a screen the ones known before, while the host is asked again', async () => {
+  const known = hostOf(never, answer);
+  const waiting = createMergedChanges(
+    {
+      host: () => Promise.resolve(known.host),
+      branchOf: () => Promise.resolve({ branch: 'feature/a' }),
+      creatable: never,
+      branches: never,
+    },
+    60_000,
+  );
+
+  expect(await waiting.last('spec')).toEqual([fact]);
+  expect(known.asked).toHaveBeenCalledOnce();
+
+  // Nothing is known before the first answer, also not that there is none.
+  const first = hostOf(() => Promise.resolve(answer));
+  expect(await mergedAt(first.host).last('spec')).toEqual([fact]);
+  const failed = hostOf(() => Promise.resolve(answer), { failure });
+  expect(await mergedAt(failed.host).last('spec')).toEqual([]);
+});
+
+it('are none without a host that ever answered', async () => {
+  const { host: silent } = hostOf(never);
+  const { host, asked } = hostOf(() => Promise.resolve(answer));
+
+  for (const source of [
+    mergedAt(silent),
+    mergedAt(host, { branchOf: () => Promise.reject(new Error('no checkout')) }),
+    mergedAt(host, { host: () => Promise.resolve({ status: 'no-remote' }) }),
+    mergedAt(host, { branchOf: () => Promise.resolve({}) }),
+  ]) {
+    expect(await source.read('spec')).toEqual([]);
+    expect(await source.last('spec')).toEqual([]);
   }
 
-  expect(ofBranch).not.toHaveBeenCalled();
+  expect(asked).not.toHaveBeenCalled();
 });

@@ -1,0 +1,114 @@
+import {
+  useQuery,
+  useQueryClient,
+  type Query,
+  type QueryClient,
+  type QueryKey,
+} from '@tanstack/react-query';
+import { useState } from 'react';
+import type { ChangeRequestDetails, SpecChangeRequests } from '@nevo/specflow-contracts/specs';
+import { useAppServices } from '../../../app/useAppServices';
+import {
+  detailsActivity,
+  FOLLOW_MS,
+  listActivity,
+  nextRefresh,
+  type CiActivity,
+} from './changeRequestRefresh';
+
+export const changeRequestKeys = {
+  all: (specId: string) => ['git', 'change-requests', specId] as const,
+  list: (specId: string) => ['git', 'change-requests', specId, 'list'] as const,
+  details: (specId: string, number: number) =>
+    ['git', 'change-requests', specId, 'details', number] as const,
+};
+
+/** Names the push of a Specification's branch, after which new checks are expected. */
+export const branchPushKey = (specId: string) => ['git', 'push', specId] as const;
+
+function lastPushAt(queryClient: QueryClient, specId: string): number | undefined {
+  const pushes = queryClient
+    .getMutationCache()
+    .findAll({ mutationKey: branchPushKey(specId), status: 'success' });
+
+  return pushes.length > 0 ? Math.max(...pushes.map(({ state }) => state.submittedAt)) : undefined;
+}
+
+type Answer = SpecChangeRequests | ChangeRequestDetails;
+
+/** Remembers since when each read has been waiting for a check: no answer says it. */
+function createWaitingClock() {
+  let started: { readonly read: string; readonly at: number } | undefined;
+
+  return (read: string, activity: CiActivity, now: number): number | undefined => {
+    started =
+      activity !== 'pending' ? undefined : started?.read === read ? started : { read, at: now };
+
+    return started?.at;
+  };
+}
+
+function useFollowing<T extends Answer>(specId: string, activityOf: (answer: T) => CiActivity) {
+  const queryClient = useQueryClient();
+  const [waitingSince] = useState(createWaitingClock);
+
+  return ({ queryHash, state: { data } }: Query<T, Error, T, QueryKey>): number | false => {
+    if (!data || data.status === 'unavailable') {
+      return false;
+    }
+
+    const now = Date.now();
+    const activity = activityOf(data);
+    const since = [waitingSince(queryHash, activity, now), lastPushAt(queryClient, specId)].filter(
+      (at) => at !== undefined,
+    );
+
+    return nextRefresh({
+      activity,
+      failure: data.failure,
+      waitingSince: since.length > 0 ? Math.max(...since) : undefined,
+      now,
+    });
+  };
+}
+
+export interface UseChangeRequestsOptions {
+  readonly enabled?: boolean;
+  /** Reads again while checks run: a screen that shows their result. */
+  readonly follow?: boolean;
+}
+
+/** The pull requests of the Specification's branch, newest first. */
+export function useChangeRequests(
+  specId: string,
+  { enabled = true, follow = false }: UseChangeRequestsOptions = {},
+) {
+  const { changeRequestsApi } = useAppServices();
+  const following = useFollowing<SpecChangeRequests>(specId, listActivity);
+
+  return useQuery<SpecChangeRequests, Error, SpecChangeRequests, QueryKey>({
+    queryKey: changeRequestKeys.list(specId),
+    queryFn: ({ signal }) => changeRequestsApi.list(specId, signal),
+    enabled,
+    staleTime: FOLLOW_MS,
+    retry: false,
+    refetchOnWindowFocus: true,
+    refetchInterval: follow ? following : false,
+  });
+}
+
+/** One pull request with its checks. */
+export function useChangeRequestDetails(specId: string, number: number | undefined) {
+  const { changeRequestsApi } = useAppServices();
+  const following = useFollowing<ChangeRequestDetails>(specId, detailsActivity);
+
+  return useQuery<ChangeRequestDetails, Error, ChangeRequestDetails, QueryKey>({
+    queryKey: changeRequestKeys.details(specId, number ?? 0),
+    queryFn: ({ signal }) => changeRequestsApi.details(specId, number ?? 0, signal),
+    enabled: number !== undefined,
+    staleTime: FOLLOW_MS,
+    retry: false,
+    refetchOnWindowFocus: true,
+    refetchInterval: following,
+  });
+}

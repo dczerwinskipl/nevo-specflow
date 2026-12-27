@@ -50,6 +50,13 @@ const specificationViews = [
     // Reads its own Git sources: a checkout is enough.
     requires: 'checkout',
   },
+  {
+    id: 'ci',
+    to: '/specs/$specId/ci',
+    labelKey: 'specification.viewCi',
+    icon: productIcons.ci,
+    requires: 'changeRequests',
+  },
 ] as const;
 
 export function productNavigationItems(
@@ -57,9 +64,15 @@ export function productNavigationItems(
   pathname: string,
   /**
    * What the Specification has: a repository projection (`git`, Changes) and a Git checkout
-   * (`checkout`, Repository). `false` removes the destination; unknown keeps it.
+   * (`checkout`, Repository). `false` removes the destination; unknown keeps it. Pull requests
+   * (`changeRequests`, CI/CD) are the exception: most projects start without any, so the destination
+   * comes with the first one.
    */
-  capabilities?: { readonly git?: boolean | undefined; readonly checkout?: boolean | undefined },
+  capabilities?: {
+    readonly git?: boolean | undefined;
+    readonly checkout?: boolean | undefined;
+    readonly changeRequests?: boolean | undefined;
+  },
   /**
    * Whether the navigation metadata read has settled. Until then capability-dependent
    * destinations (Git) are not rendered, so a cold load never shows items the settled
@@ -72,7 +85,13 @@ export function productNavigationItems(
 ) {
   const views = specificationViews.filter(
     (view) =>
-      !('requires' in view && (!metadataSettled || capabilities?.[view.requires] === false)),
+      !(
+        'requires' in view &&
+        (!metadataSettled ||
+          (view.requires === 'changeRequests'
+            ? capabilities?.changeRequests !== true
+            : capabilities?.[view.requires] === false))
+      ),
   );
 
   return views.map((view) => {

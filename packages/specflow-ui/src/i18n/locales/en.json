@@ -122,6 +122,7 @@
     "viewNotes": "Notes",
     "viewSessions": "Sessions",
     "viewRepository": "Repository",
+    "viewCi": "CI/CD",
     "historyAriaLabel": "Activity history",
     "activityHistory": "Activity history",
     "activityHistoryEmptyTitle": "No history for this specification",
@@ -5222,6 +5223,96 @@
     }
   },
   "git": {
+    "changeRequests": {
+      "title": {
+        "pull-request": "Pull requests",
+        "merge-request": "Merge requests"
+      },
+      "one": {
+        "pull-request": "Pull request",
+        "merge-request": "Merge request"
+      },
+      "result": {
+        "not-started": "CI has not started",
+        "running": "CI running",
+        "failed": "CI failed",
+        "passed": "CI passed",
+        "waiting": "CI is waiting for another service"
+      },
+      "open": "Open",
+      "draft": "Draft",
+      "merged": "Merged {{day}}",
+      "mergedInto": "Merged into {{branch}}",
+      "closed": "Closed {{day}}",
+      "day": {
+        "today": "today",
+        "yesterday": "yesterday"
+      },
+      "checks_one": "{{passed}} of {{count}} check",
+      "checks_few": "{{passed}} of {{count}} checks",
+      "checks_many": "{{passed}} of {{count}} checks",
+      "checks_other": "{{passed}} of {{count}} checks",
+      "requiredChecks_one": "{{passed}} of {{count}} required check",
+      "requiredChecks_few": "{{passed}} of {{count}} required checks",
+      "requiredChecks_many": "{{passed}} of {{count}} required checks",
+      "requiredChecks_other": "{{passed}} of {{count}} required checks",
+      "runningFor": "running for {{duration}}",
+      "folded": {
+        "passed_one": "{{count}} passed",
+        "passed_few": "{{count}} passed",
+        "passed_many": "{{count}} passed",
+        "passed_other": "{{count}} passed",
+        "skipped_one": "{{count}} skipped",
+        "skipped_few": "{{count}} skipped",
+        "skipped_many": "{{count}} skipped",
+        "skipped_other": "{{count}} skipped",
+        "waiting_one": "{{count}} waiting",
+        "waiting_few": "{{count}} waiting",
+        "waiting_many": "{{count}} waiting",
+        "waiting_other": "{{count}} waiting"
+      },
+      "check": {
+        "notStarted": "not started",
+        "optional": "optional",
+        "skipped": "skipped",
+        "waiting": "waiting",
+        "cancelled": "cancelled"
+      },
+      "log": "Log",
+      "openPage": "Open",
+      "openOn": {
+        "github": "Open on GitHub",
+        "gitlab": "Open in GitLab"
+      },
+      "unpushed_one": "{{count}} commit with code is waiting for a push.",
+      "unpushed_few": "{{count}} commits with code are waiting for a push.",
+      "unpushed_many": "{{count}} commits with code are waiting for a push.",
+      "unpushed_other": "{{count}} commits with code are waiting for a push.",
+      "skipHint": {
+        "text": "Only files in specs/ changed, and CI ran for {{duration}}",
+        "required": "Skip required checks with a condition on the job:",
+        "optional": "Skip these runs with a path filter:"
+      },
+      "host": {
+        "signIn": {
+          "program": "Sign in to the {{provider}} CLI to see them.",
+          "token": "Set a valid {{provider}} token to see them."
+        },
+        "signInAgain": {
+          "program": "Data from {{time}}. Sign in to the {{provider}} CLI.",
+          "token": "Data from {{time}}. Set a valid {{provider}} token."
+        },
+        "command": "Command",
+        "variable": "Variable",
+        "noAccess": "The {{provider}} account cannot read this repository.",
+        "limit": "{{provider}} rate limit reached.",
+        "limitUntil": "{{provider}} rate limit reached. New data at {{time}}.",
+        "unreachable": "Cannot reach {{provider}}.",
+        "unreachableSince": "Cannot reach {{provider}}. Data from {{time}}."
+      },
+      "unread": "The data could not be read.",
+      "none": "No pull requests."
+    },
     "repository": {
       "heading": "Repository",
       "upToDate": "All changes committed",

@@ -22,6 +22,7 @@ import { useNavigationFocus } from './useNavigationFocus';
 import { useHashSectionFocus } from './useHashSectionFocus';
 import type { AuthStore } from '../../auth/store';
 import { AccountMenu } from '../AccountMenu';
+import { useChangeRequests } from '../../features/git/read-model';
 import { useSpecificationNavigationSource } from '../../features/specs/overview/useSpecificationNavigationMetadata';
 import { useSessionNavigationSummary } from '../../features/sessions/navigation/summary';
 import { useSessionHomeSpecification } from '../../features/sessions/associations/useSessionHomeSpecification';
@@ -90,10 +91,19 @@ export function ProductNavigation({
     () => auth.getState(),
     () => auth.getState(),
   );
+  // Read when the navigation opens a Specification and on return; the screens follow the checks.
+  const changeRequests = useChangeRequests(activeSpecId ?? '', {
+    enabled: activeSpecId !== null && identity?.hasCheckout === true,
+  }).data;
   const views = productNavigationItems(
     specId,
     location.pathname,
-    { git: identity?.hasGit, checkout: identity?.hasCheckout },
+    {
+      git: identity?.hasGit,
+      checkout: identity?.hasCheckout,
+      changeRequests:
+        changeRequests?.status === 'available' && changeRequests.changeRequests.length > 0,
+    },
     navigation.status !== 'loading',
     // A Session of the Specification: **Sesje** is the active view.
     sessionHome ? 'sessions' : undefined,

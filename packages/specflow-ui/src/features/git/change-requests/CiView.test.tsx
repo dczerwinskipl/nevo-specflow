@@ -1,0 +1,195 @@
+// @vitest-environment jsdom
+import { focusManager, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
+import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
+import { createSpecFlowQueryClient } from '../../../app/queryClient';
+import { createSpecFlowI18n, LocalizationProvider } from '../../../i18n';
+import { createSpecFlowAppServices } from '../../../services';
+import type { ChangeRequestsApi } from '../read-model';
+import {
+  fakeChangeRequestsApi,
+  type ChangeRequestScenario,
+} from './changeRequests.stories-support';
+import { CiView } from './CiView';
+import { useCiPage } from './useCiPage';
+
+const onOpenRepository = vi.fn();
+
+beforeEach(() => {
+  stubLayoutApis();
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  localStorage.clear();
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  focusManager.setFocused(undefined);
+  onOpenRepository.mockClear();
+});
+
+/** The page without the application around it: the address is the state here. */
+function Page({ unpushedCode }: { readonly unpushedCode: number }) {
+  const [number, setNumber] = useState<number>();
+  const { content, refresh, refreshing } = useCiPage('nevo-6', number);
+
+  return (
+    <CiView
+      content={content}
+      unpushedCode={unpushedCode}
+      onSelect={setNumber}
+      onRefresh={refresh}
+      refreshing={refreshing}
+      onOpenRepository={onOpenRepository}
+    />
+  );
+}
+
+function show(api: ChangeRequestsApi, unpushedCode = 0) {
+  const services = createSpecFlowAppServices({
+    changeRequestsApi: api,
+    workspaceApi: { list: () => Promise.resolve({ projectFolderId: 'project', workspaces: [] }) },
+  });
+  render(
+    <QueryClientProvider client={createSpecFlowQueryClient()}>
+      <TestServicesRouterContext services={services}>
+        <LocalizationProvider instance={createSpecFlowI18n('en')}>
+          <Page unpushedCode={unpushedCode} />
+        </LocalizationProvider>
+      </TestServicesRouterContext>
+    </QueryClientProvider>,
+  );
+}
+
+/** The page once its content is there. */
+async function open(
+  { scenario, unpushed = 0 }: { scenario: ChangeRequestScenario; unpushed?: number },
+  text: RegExp | string,
+) {
+  show(fakeChangeRequestsApi(scenario), unpushed);
+  await screen.findByText(text);
+}
+
+const rows = () =>
+  [...document.querySelectorAll('[data-check-list] > li[data-check-state]')].map(
+    (row) => row.textContent,
+  );
+
+describe('CI/CD page', () => {
+  it('opens the error of a failed check and links its log', async () => {
+    await open({ scenario: 'failed' }, 'CI failed');
+
+    expect(await screen.findByText('5 of 7 required checks · 10 min')).toBeTruthy();
+    expect(rows()).toHaveLength(2);
+    expect(screen.queryByText(/AssertionError/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /specflow-ui/ }));
+    expect(screen.getByText(/AssertionError/)).toBeTruthy();
+    expect(
+      screen.getByText('PullRequestList.test.tsx:84 · shows a merged pull request'),
+    ).toBeTruthy();
+    expect(screen.getByRole('link', { name: /verify tests/ }).getAttribute('href')).toContain(
+      '/job/verify%20tests',
+    );
+  });
+
+  it('shows what runs and what has not started, and folds what passed', async () => {
+    await open({ scenario: 'running' }, 'CI running');
+
+    expect(
+      await screen.findByRole('button', { name: '8 passed, 2 skipped, 1 waiting' }),
+    ).toBeTruthy();
+    expect(rows()).toEqual([
+      'quality5 min',
+      'test (@nevo/specflow-ui)2 min',
+      'test (tool/storybook 3/3)1 min',
+      'verify testsnot started',
+    ]);
+  });
+
+  it('shows no result where the host gives none', async () => {
+    await open({ scenario: 'no-checks' }, 'Open');
+
+    expect(screen.queryByText(/^CI (passed|failed|running|has)/)).toBeNull();
+    expect(screen.queryByText(/checks/)).toBeNull();
+  });
+
+  it('changes to another pull request', async () => {
+    await open({ scenario: 'passed' }, 'CI passed');
+
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Pull request' }), { key: 'ArrowDown' });
+    fireEvent.keyDown(await screen.findByRole('option', { name: /#80/ }), { key: 'Enter' });
+    expect(await screen.findByText('Merged yesterday')).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'Pull request' }).textContent).toContain('#80');
+  });
+
+  it('says how many commits with code CI has not seen', async () => {
+    await open({ scenario: 'passed', unpushed: 3 }, '3 commits with code are waiting for a push.');
+    fireEvent.click(screen.getByRole('button', { name: 'Repository' }));
+    expect(onOpenRepository).toHaveBeenCalledOnce();
+  });
+
+  it('does not count commits for one that is merged', async () => {
+    await open({ scenario: 'merged', unpushed: 3 }, 'Merged yesterday');
+    expect(screen.queryByText(/waiting for a push/)).toBeNull();
+  });
+
+  it('remembers for the project that the hint was dismissed', async () => {
+    await open({ scenario: 'hint' }, /Only files in specs\/ changed/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByText(/Only files in specs/)).toBeNull();
+    expect(localStorage.getItem('nevo-specflow.ci-skip-hint.dismissed')).toBe('["project"]');
+    cleanup();
+    await open({ scenario: 'hint' }, /required checks/);
+    expect(screen.queryByText(/Only files in specs/)).toBeNull();
+  });
+
+  it('keeps the last known state when the host cannot be reached', async () => {
+    await open({ scenario: 'unreachable' }, /^Cannot reach GitHub\. Data from/);
+
+    expect(screen.getByText('CI running')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy();
+    // How long it runs is not known any more.
+    expect(screen.queryByText(/running for/)).toBeNull();
+  });
+
+  it('gives the sign-in command only when asked for it', async () => {
+    await open({ scenario: 'signed-out' }, 'Sign in to the GitHub CLI to see them.');
+
+    const toggle = screen.getByRole('button', { name: 'Command' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('gh auth login --hostname github.com')).toBeTruthy();
+  });
+
+  it('uses the words of the provider', async () => {
+    await open({ scenario: 'gitlab' }, 'CI running');
+
+    expect(screen.getByRole('combobox', { name: 'Merge request' }).textContent).toContain('!82');
+    expect(screen.getByRole('link', { name: /Open in GitLab/ })).toBeTruthy();
+  });
+
+  it('says that there is none', async () => {
+    await open({ scenario: 'none' }, 'No pull requests.');
+  });
+
+  it.each([
+    ['running', 5],
+    ['passed', 1],
+  ] as const)('reads %s checks %i times in a minute on a visible page', async (scenario, times) => {
+    vi.useFakeTimers();
+    const api = fakeChangeRequestsApi(scenario);
+    const details = vi.fn<ChangeRequestsApi['details']>((...args) => api.details(...args));
+    show({ ...api, details });
+
+    await act(() => vi.advanceTimersByTimeAsync(60_500));
+    expect(details).toHaveBeenCalledTimes(times);
+
+    act(() => focusManager.setFocused(false));
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(details).toHaveBeenCalledTimes(times);
+  });
+});

@@ -31,6 +31,7 @@ these files.
 | [Manual workflow execution](workflow-execution.md)                             | Now block and its dialogs, exit gates, Task authoring on the Full Task page, lifecycle actions, Close and Abandon.            |
 | [Specification Sessions list](specification-sessions.md)                       | A Specification's Sessions: the shared Session row, Current/Archive, Show more paging, states, freshness.                     |
 | [Specification Repository](specification-repository.md)                        | Repository sections, branch update (preview, conflicts, resolvers, Continue, Abort, recovery, start point), commit history.   |
+| [Specification CI/CD](specification-ci.md)                                     | A pull request's CI result and checks, when the page reads again, unpushed code, host failures, the hint about `specs/`.      |
 | [Changes viewer](changes-viewer.md)                                            | An attempt commit's file diffs: entry points, identity and toolbar, Jump to file, Load diff, states, progressive loading.     |
 | [Settings](settings.md)                                                        | Read-only Settings pages, values and their scope, the open Specification kept in the navigation, states.                      |
 | [Authentication recovery](authentication-recovery.md)                          | How the UI recovers when the Runtime session expires or authentication fails.                                                 |

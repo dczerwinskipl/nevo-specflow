@@ -36,6 +36,7 @@ export type ApplicationView =
   | 'notes'
   | 'changes'
   | 'repository'
+  | 'ci'
   | 'task'
   | 'document'
   | 'note'
@@ -57,6 +58,7 @@ const viewIcons: Partial<Record<ApplicationView, LucideIcon>> = {
   notes: productIcons.note.collection,
   changes: productIcons.changes,
   repository: productIcons.repository,
+  ci: productIcons.ci,
   task: productIcons.task.item,
   document: productIcons.document.item,
   note: productIcons.note.item,
@@ -341,7 +343,7 @@ function useApplicationLocationModel(specId: string | undefined, view: Applicati
 /**
  * The Narrow body Back of a flow page (a Create step, a new Session): "Back to <list>", the list
  * the flow was started from. Peer areas of a Specification (Overview, Sessions, Tasks, Documents,
- * Changes, Repository) never show one: they keep the navigation trigger, and the location trail
+ * Changes, Repository, CI/CD) never show one: they keep the navigation trigger, and the location trail
  * carries the way back on split layouts.
  */
 export function FlowParentBack({

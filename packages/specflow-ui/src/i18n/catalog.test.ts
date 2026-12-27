@@ -136,6 +136,9 @@ describe('message catalogues', () => {
       // "SpecFlow": the source of a built-in default.
       'settings.origin.name.default',
       'settings.server.onlyPort',
+      // Git's own words, and a template around the result of CI.
+      'git.changeRequests.one.pull-request',
+      'git.changeRequests.one.merge-request',
     ]);
     const identical = plKeys.filter(
       (key) =>

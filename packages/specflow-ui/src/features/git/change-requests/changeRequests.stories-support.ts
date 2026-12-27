@@ -1,0 +1,345 @@
+import type {
+  ChangeRequest,
+  ChangeRequestCheck,
+  ChangeRequestDetails,
+  CiSummary,
+  HostingFailure,
+  HostingProvider,
+  SpecChangeRequests,
+} from '@nevo/specflow-contracts/specs';
+import type { ChangeRequestsApi } from '../read-model';
+
+type AvailableDetails = Extract<ChangeRequestDetails, { status: 'available' }>;
+
+export const github: HostingProvider = { id: 'github', name: 'GitHub', term: 'pull-request' };
+export const gitlab: HostingProvider = { id: 'gitlab', name: 'GitLab', term: 'merge-request' };
+
+const ago = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
+/** Today at noon or earlier the same day, so that "today" holds at any hour. */
+const earlierToday = () => {
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+
+  return new Date(Math.max(midnight.getTime(), Date.now() - 60 * 60_000)).toISOString();
+};
+
+const daysAgo = (days: number) => {
+  const at = new Date();
+  at.setDate(at.getDate() - days);
+
+  return at.toISOString();
+};
+
+export const summary = (
+  result: CiSummary['result'],
+  passed: number,
+  total: number,
+  { required = true, seconds }: { required?: boolean; seconds?: number } = {},
+): CiSummary => ({
+  result,
+  required,
+  passed,
+  total,
+  ...(seconds === undefined ? {} : { seconds }),
+});
+
+export const changeRequest = (
+  number: number,
+  title: string,
+  overrides: Partial<ChangeRequest> = {},
+): ChangeRequest => ({
+  number,
+  reference: `#${number}`,
+  title,
+  url: `https://github.com/nevo/nevo-crm/pull/${number}`,
+  state: 'open',
+  draft: false,
+  base: 'main',
+  openedAt: daysAgo(5),
+  ...overrides,
+});
+
+/** `took` and `ran` in seconds: how long it took, and how long it has run. */
+export const check = (
+  name: string,
+  state: ChangeRequestCheck['state'],
+  { took, ran, ...overrides }: Partial<ChangeRequestCheck> & { took?: number; ran?: number } = {},
+): ChangeRequestCheck => ({
+  id: `${name}/${overrides.group ?? ''}`,
+  name,
+  required: true,
+  state,
+  url: `https://github.com/nevo/nevo-crm/actions/runs/1/job/${encodeURIComponent(name)}`,
+  ...(took === undefined ? {} : { startedAt: ago(took + 60), endedAt: ago(60) }),
+  ...(ran === undefined ? {} : { startedAt: ago(ran) }),
+  ...overrides,
+});
+
+const MIN = 60;
+const optional = { required: false } as const;
+/** 15 required or optional checks that passed, five left out and one or two that wait. */
+const FINISHED: readonly ChangeRequestCheck[] = [
+  check('build', 'passed', { took: MIN }),
+  check('codeql', 'passed', { took: 4 * MIN, ...optional }),
+  check('dependency review', 'passed', { took: 5, ...optional }),
+  check('packaged product smoke (PR / Ubuntu)', 'passed', { took: 2 * MIN }),
+  check('pr-title', 'passed', { took: 3 }),
+  check('test (@nevo/specflow-contracts)', 'passed', { took: 35, ...optional }),
+  check('test (tool/storybook 1/3)', 'passed', { took: 6 * MIN, ...optional }),
+  check('product smoke', 'skipped', optional),
+  check('engine adapters Windows', 'skipped', optional),
+];
+const UI_TESTS = check('UI Tests', 'waiting', optional);
+const passedRequired = (...names: string[]) =>
+  names.map((name) => check(name, 'passed', { took: 5 * MIN }));
+
+const ASSERTION: ChangeRequestCheck['notes'] = [
+  {
+    message: "AssertionError: expected 'Open' to be 'Merged'",
+    path: 'packages/specflow-ui/src/features/git/PullRequestList.test.tsx',
+    line: 84,
+    title:
+      'packages/specflow-ui/src/features/git/PullRequestList.test.tsx > shows a merged pull request',
+  },
+];
+
+const FORM = 'feat(booking): reservation form with an availability check';
+const CALENDAR = changeRequest(80, 'feat(booking): calendar with a day and a week view', {
+  state: 'merged',
+  endedAt: daysAgo(1),
+  ci: summary('passed', 2, 2, { required: false, seconds: 600 }),
+});
+const SHELL = changeRequest(79, 'feat(booking): application shell and sign-in', {
+  state: 'merged',
+  endedAt: '2026-01-22T10:00:00.000Z',
+  ci: summary('passed', 2, 2, { required: false, seconds: 540 }),
+});
+const EARLIER = [CALENDAR, SHELL];
+
+interface Scenario {
+  readonly changeRequests: readonly ChangeRequest[];
+  readonly checks?: readonly ChangeRequestCheck[];
+  readonly skipHint?: AvailableDetails['skipHint'];
+  readonly failure?: HostingFailure;
+  readonly provider?: HostingProvider;
+  /** Nothing was read before the failure. */
+  readonly nothingRead?: boolean;
+}
+
+const open = (ci: CiSummary | undefined, overrides: Partial<ChangeRequest> = {}) =>
+  changeRequest(82, FORM, { ...(ci ? { ci } : {}), ...overrides });
+
+const PASSED: Scenario = {
+  changeRequests: [open(summary('passed', 7, 7, { seconds: 10 * MIN })), ...EARLIER],
+  checks: [
+    ...FINISHED,
+    ...passedRequired('lint', 'quality', 'test (@nevo/specflow-ui)', 'verify'),
+    UI_TESTS,
+  ],
+};
+const RUNNING: Scenario = {
+  changeRequests: [open(summary('running', 4, 7, { seconds: 5 * MIN })), ...EARLIER],
+  checks: [
+    ...FINISHED,
+    ...passedRequired('verify'),
+    check('test (@nevo/specflow-ui)', 'running', { ran: 2 * MIN }),
+    check('quality', 'running', { ran: 5 * MIN }),
+    check('test (tool/storybook 3/3)', 'running', { ran: MIN, ...optional }),
+    check('verify tests', 'expected'),
+    UI_TESTS,
+  ],
+};
+const FAILED: Scenario = {
+  changeRequests: [open(summary('failed', 5, 7, { seconds: 10 * MIN })), ...EARLIER],
+  checks: [
+    ...FINISHED,
+    ...passedRequired('quality', 'verify'),
+    check('verify tests', 'failed', { took: 2 }),
+    check('test (@nevo/specflow-ui)', 'failed', { took: 5 * MIN, notes: ASSERTION }),
+    UI_TESTS,
+  ],
+};
+const cliSignIn = { command: 'gh auth login --hostname github.com' };
+
+/** The pull requests of a Specification's branch, with the first one's checks, in every state. */
+export const changeRequestScenarios = {
+  running: RUNNING,
+  failed: FAILED,
+  passed: PASSED,
+  /** Only an optional check failed. */
+  'optional-failed': {
+    ...PASSED,
+    checks: [
+      check('windows smoke', 'failed', { took: 9 * MIN, required: false }),
+      ...(PASSED.checks ?? []),
+    ],
+  },
+  waiting: {
+    changeRequests: [open(summary('waiting', 7, 8)), ...EARLIER],
+    checks: [...(PASSED.checks ?? []), check('UI Review', 'waiting')],
+  },
+  'not-started': { changeRequests: [open(summary('not-started', 0, 0)), ...EARLIER], checks: [] },
+  /** A repository that requires no check. */
+  'none-required': {
+    changeRequests: [open(summary('running', 1, 2, { required: false, seconds: 3 * MIN }))],
+    checks: [
+      check('lint', 'passed', { took: 20, ...optional }),
+      check('build', 'running', { ran: 3 * MIN, ...optional }),
+    ],
+  },
+  /** The same job runs for the push and for the pull request. */
+  'same-names': {
+    changeRequests: [open(summary('failed', 1, 2, { required: false, seconds: 3 * MIN }))],
+    checks: [
+      check('build', 'failed', { took: 3 * MIN, group: 'CI (push)', ...optional }),
+      check('build', 'cancelled', { group: 'CI (pull_request)', ...optional }),
+    ],
+  },
+  /** The token may read the pull request, not its checks. */
+  'no-checks': { changeRequests: [open(undefined)] },
+  draft: {
+    ...PASSED,
+    changeRequests: [
+      open(summary('passed', 7, 7, { seconds: 10 * MIN }), { draft: true }),
+      ...EARLIER,
+    ],
+  },
+  merged: {
+    changeRequests: EARLIER,
+    checks: [
+      check('build', 'passed', { took: 10 * MIN, ...optional }),
+      check('lint', 'passed', { took: 20, ...optional }),
+    ],
+  },
+  closed: {
+    ...PASSED,
+    changeRequests: [
+      ...PASSED.changeRequests.slice(0, 1),
+      changeRequest(81, 'feat(booking): reservation form', {
+        state: 'closed',
+        endedAt: earlierToday(),
+      }),
+      ...EARLIER,
+    ],
+  },
+  'other-base': {
+    ...PASSED,
+    changeRequests: [
+      ...PASSED.changeRequests.slice(0, 1),
+      changeRequest(81, 'fix(booking): time zone in the calendar', {
+        state: 'merged',
+        base: 'release/1.4',
+        endedAt: earlierToday(),
+      }),
+      ...EARLIER,
+    ],
+  },
+  hint: { ...PASSED, skipHint: { file: 'ci.yml', seconds: 10 * MIN, required: true } },
+  'hint-optional': {
+    ...PASSED,
+    skipHint: { file: 'windows.yml', seconds: 14 * MIN, required: false },
+  },
+  unreachable: { ...RUNNING, failure: { kind: 'unreachable' } },
+  limit: {
+    ...RUNNING,
+    failure: { kind: 'rate-limited', retryAt: new Date(Date.now() + 40 * 60_000).toISOString() },
+  },
+  'signed-out': {
+    changeRequests: [],
+    failure: { kind: 'no-credentials', signIn: cliSignIn },
+    nothingRead: true,
+  },
+  /** The login ended after pull requests were read. */
+  'signed-out-later': { ...PASSED, failure: { kind: 'auth', signIn: cliSignIn } },
+  'token-missing': {
+    changeRequests: [],
+    failure: { kind: 'no-credentials', signIn: { variable: 'COMPANY_GITHUB_TOKEN' } },
+    nothingRead: true,
+  },
+  'no-access': { changeRequests: [], failure: { kind: 'forbidden' }, nothingRead: true },
+  'never-reached': { changeRequests: [], failure: { kind: 'timeout' }, nothingRead: true },
+  none: { changeRequests: [] },
+  gitlab: {
+    ...RUNNING,
+    provider: gitlab,
+    changeRequests: RUNNING.changeRequests.map((one) => ({ ...one, reference: `!${one.number}` })),
+  },
+  /** Names nobody shortened. */
+  'long-names': {
+    changeRequests: [
+      open(summary('failed', 5, 7, { seconds: 62 * MIN }), {
+        title:
+          'feat(booking): reservation form with an availability check, a waiting list and reminders for the guests of a shared calendar',
+      }),
+      ...EARLIER,
+    ],
+    checks: [
+      check(
+        'Build, test and publish (ubuntu-latest, node 26, postgres 18, shard 11/12)',
+        'failed',
+        {
+          took: 62 * MIN,
+          notes: [
+            {
+              message:
+                "Error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:4173/calendar/2026-12?resource=meeting-room-on-the-second-floor\nCall log:\n  - navigating to the calendar, waiting until 'load'",
+              path: 'tests/e2e/calendar/reservations-of-a-shared-resource.spec.ts',
+              line: 1284,
+              title: 'keeps the reservation when the connection is lost while it is being saved',
+            },
+            { message: 'Process completed after 3 retries' },
+          ],
+        },
+      ),
+      check('verify', 'cancelled'),
+      ...FINISHED,
+    ],
+  },
+} satisfies Record<string, Scenario>;
+export type ChangeRequestScenario = keyof typeof changeRequestScenarios;
+
+const UNAVAILABLE = { status: 'unavailable', reason: 'no-remote' } as const;
+
+function answers({ changeRequests, checks, skipHint, failure, provider, nothingRead }: Scenario) {
+  const read = {
+    status: 'available' as const,
+    provider: provider ?? github,
+    ...(nothingRead ? {} : { readAt: ago(failure ? 26 * MIN : 0) }),
+    ...(failure ? { failure } : {}),
+  };
+  const list: SpecChangeRequests = {
+    ...read,
+    changeRequests: [...changeRequests],
+    integration: 'main',
+  };
+  const details = (number: number): ChangeRequestDetails => {
+    const index = changeRequests.findIndex((one) => one.number === number);
+    const one = changeRequests[index];
+
+    return {
+      ...read,
+      ...(one ? { changeRequest: one } : {}),
+      ...(index === 0
+        ? { ...(checks ? { checks: [...checks] } : {}), ...(skipHint ? { skipHint } : {}) }
+        : { checks: [...changeRequestScenarios.merged.checks] }),
+    };
+  };
+
+  return { list, details };
+}
+
+/** The Runtime's reads of the host, from a scenario; without one the project has no host. */
+export function fakeChangeRequestsApi(scenario?: ChangeRequestScenario): ChangeRequestsApi {
+  if (scenario === undefined) {
+    return {
+      list: () => Promise.resolve(UNAVAILABLE),
+      details: () => Promise.resolve(UNAVAILABLE),
+    };
+  }
+
+  return {
+    list: () => Promise.resolve(answers(changeRequestScenarios[scenario]).list),
+    details: (_specId, number) =>
+      Promise.resolve(answers(changeRequestScenarios[scenario]).details(number)),
+  };
+}

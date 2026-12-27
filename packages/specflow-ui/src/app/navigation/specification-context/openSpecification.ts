@@ -11,6 +11,7 @@ export const openSpecificationViews = {
   notes: 'specification.viewNotes',
   changes: 'specification.changesHeading',
   repository: 'specification.viewRepository',
+  ci: 'specification.viewCi',
   task: 'applicationNavigation.taskPage',
   session: 'managedSession.title',
 } as const satisfies Record<string, ParseKeys>;

@@ -1,0 +1,31 @@
+import { Icon, Link, cn } from '@nevo/ui';
+import { ExternalLink as ExternalLinkGlyph } from 'lucide-react';
+import { textActionClassName } from '../../../shared/actions';
+
+/** A page of the host or of the service that reports a check, in a new tab. */
+export function ExternalLink({
+  href,
+  about,
+  children,
+}: {
+  readonly href: string;
+  /** What it opens, for a reader who does not see the row: several links have the same text. */
+  readonly about?: string;
+  readonly children: string;
+}) {
+  return (
+    <Link
+      href={href}
+      target="_blank"
+      rel="noreferrer noopener"
+      // The size of a text action: only its hit area reaches the touch target.
+      className={cn(textActionClassName, 'shrink-0 text-body-sm whitespace-nowrap')}
+      {...(about === undefined ? {} : { 'aria-label': `${children}, ${about}` })}
+    >
+      <span className="inline-flex items-center gap-1">
+        {children}
+        <Icon name={ExternalLinkGlyph} size="sm" className="size-3" />
+      </span>
+    </Link>
+  );
+}

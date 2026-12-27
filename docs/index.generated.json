@@ -7818,6 +7818,39 @@
       ]
     },
     {
+      "id": "product.specflow.ui.specification-ci",
+      "type": "product",
+      "title": "Specification CI/CD page",
+      "status": "current",
+      "file": "docs/product/specflow/ui/specification-ci.md",
+      "read_when": [
+        "changing the CI/CD page of a Specification at /specs/:specId/ci",
+        "changing which checks are shown or folded, or how a failed check names its error",
+        "changing when the UI reads pull requests or checks from the Git host again"
+      ],
+      "summary": "The CI/CD page of one Specification: when it is in the navigation, the select for the pull request, the result with its bar, the checks that always show and the folded ones, the error of a failed check, the note about unpushed code, what an unreachable host, a limit or a missing sign-in look like, the hint about CI runs for specs/ alone, and when the page reads again.",
+      "related": [
+        "adr.0046-pull-requests-of-the-git-host",
+        "product.specflow.ui.specification-repository",
+        "product.specflow.ui.application-navigation-and-auth"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui"
+      ],
+      "tags": [
+        "ci",
+        "cd",
+        "checks",
+        "pull-request",
+        "merge-request",
+        "github",
+        "gitlab",
+        "git",
+        "polling"
+      ]
+    },
+    {
       "id": "product.specflow.ui.specification-notes",
       "type": "product",
       "title": "Specification Notes page",

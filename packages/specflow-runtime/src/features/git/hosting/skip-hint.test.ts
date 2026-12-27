@@ -8,7 +8,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { HostedCheck, HostedDetails } from './port';
 import { findSkipHint } from './skip-hint';
 
-vi.mock('@nevo/specflow-engine', () => ({ changesOnlyRecords: vi.fn() }));
+vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@nevo/specflow-engine')>()),
+  changesOnlyRecords: vi.fn(),
+}));
 
 const NOW = Date.parse('2026-12-26T12:00:00Z');
 let root: string;

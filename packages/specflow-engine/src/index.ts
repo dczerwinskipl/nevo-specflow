@@ -289,6 +289,7 @@ export {
 } from './specs/branch-remote';
 export {
   changesOnlyRecords,
+  namesRecords,
   listChangeRequestBranches,
   readChangeRequestBranch,
   readProjectHosting,

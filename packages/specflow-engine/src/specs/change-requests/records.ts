@@ -1,7 +1,13 @@
 import { executeGit } from '../../git/process';
 import { SPECIFICATION_ROOT } from '../repository';
 
+/** `specs/**`, `!specs/**`, `startsWith(…, 'specs/')`; not `src/specs/`. */
+const RECORDS_PATH = new RegExp(`(?<![\\w./-])(?:\\./)?${SPECIFICATION_ROOT}/`, 'u');
+
 const OBJECT_ID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u;
+
+/** Whether a definition of CI names the folder of SpecFlow's records, so it already decides about it. */
+export const namesRecords = (definition: string): boolean => RECORDS_PATH.test(definition);
 
 /**
  * Whether what `head` brings to `base` changes SpecFlow's records and nothing else. `false` also when

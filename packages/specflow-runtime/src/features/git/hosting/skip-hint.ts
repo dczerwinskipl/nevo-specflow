@@ -2,15 +2,13 @@ import { readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 
 import type { CiSkipHint } from '@nevo/specflow-contracts/specs';
-import { changesOnlyRecords } from '@nevo/specflow-engine';
+import { changesOnlyRecords, namesRecords } from '@nevo/specflow-engine';
 
 import { secondsRun } from './ci-summary';
 import type { HostedCheck, HostedDetails } from './port';
 
 /** Shorter runs are not worth a hint. */
 const WORTH_SECONDS = 120;
-/** `specs/**`, `!specs/**`, `startsWith(…, 'specs/')`: a file that names it already decides. */
-const NAMES_RECORDS = /(?<![\w./-])(?:\.\/)?specs\//u;
 
 /**
  * The file whose checks ran longest: they ran for minutes although the change request changes only SpecFlow's
@@ -49,7 +47,7 @@ export async function findSkipHint(
 
   for (const { path, own, seconds } of long) {
     const text = await readFile(join(root, path), 'utf8').catch(() => undefined);
-    if (text !== undefined && !NAMES_RECORDS.test(text)) {
+    if (text !== undefined && !namesRecords(text)) {
       return { file: basename(path), seconds, required: own.some((check) => check.required) };
     }
   }

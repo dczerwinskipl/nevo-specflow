@@ -183,8 +183,10 @@ function renderDialog({
   return screen.getByRole('dialog');
 }
 
-/** Opens what a row or the status keeps behind a disclosure. */
-/** Opens a disclosure, which must not be in a live region: what the person opens is not announced. */
+/**
+ * Opens the disclosure of a row or of the status. It must not be in a live region: what the person
+ * opens is not announced.
+ */
 const open = (dialog: HTMLElement, name: string) => {
   const toggle = within(dialog).getByRole('button', { name, expanded: false });
   expect(toggle.closest('[role="status"], [role="alert"], [aria-live]')).toBeNull();

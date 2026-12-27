@@ -45,14 +45,15 @@ export function WorkflowRefusalAlert({
     ) : undefined;
   if (inDialog) {
     return (
-      <InlineNote
-        role="alert"
-        tone="danger"
-        title={title}
-        actions={reviewNotes ?? actions}
-        details={detail ? <p className="text-xs opacity-90">{detail}</p> : undefined}
-      >
-        {summary}
+      <InlineNote announce="alert" tone="danger" title={title} actions={reviewNotes ?? actions}>
+        {detail ? (
+          <span className="grid gap-1">
+            <span>{summary}</span>
+            <span className="text-xs opacity-90">{detail}</span>
+          </span>
+        ) : (
+          summary
+        )}
       </InlineNote>
     );
   }

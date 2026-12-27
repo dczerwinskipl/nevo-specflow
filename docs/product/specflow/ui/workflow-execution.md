@@ -839,7 +839,7 @@ Title "Run with agent: <step title>", with the Task's title under it; a Specific
 second line. The dialog checks
 the start when it opens ("Checking whether an agent can run this step…"); a check that did not
 finish says so ("SpecFlow could not check the agent. The check did not finish, so nothing was
-started.") with **Check again** inside the alert.
+started.") with **Check again** under it, in the same note.
 
 On a short viewport the provider set scrolls inside the existing dialog body; it must not push the
 footer outside the viewport. The compact Model/Effort menus remain reachable without clipping, and
@@ -1932,11 +1932,11 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   left for the agent.
 - **Some files are not committed**: the checkout has uncommitted changes besides SpecFlow's own
   workflow state (the owner's work in the step, a document not committed yet). The agent's attempt
-  would count them as its own work, so they are named before anything is sent (five paths, then "and
-  N more", the checkout's folder with **Copy path**), "Commit your work, or undo what you do not
-  need, then check again. The agent then goes on from what you committed. Repository may count
-  more files: SpecFlow commits the step's own workflow files itself when it hands the step over.",
-  and the primary is disabled.
+  would count them as its own work, so the dialog says "Commit or undo them, then check again." with
+  **Check again** before anything is sent, and the primary is disabled. Behind **View 3 files**, closed
+  at first, are why, the paths (five, then "and N more"), the checkout's folder with **Copy path**, and
+  "The agent then goes on from what you committed. Repository may count more files: SpecFlow commits
+  the step's own workflow files itself when it hands the step over."
 - After the hand, the agent's Session opens and Now is the agent's attempt, as for Run with agent.
   The Task history shows the owner's attempt with the line "Handed to the agent"; the agent's attempt lists "Handed to the
   agent" as its first event instead of "Started".

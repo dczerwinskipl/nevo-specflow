@@ -1205,7 +1205,7 @@ describe('Run with agent dialog', () => {
     expect(second?.requestId).not.toBe(first?.requestId);
   });
 
-  it('explains a check that failed, with Check again inside the alert', async () => {
+  it('explains a check that failed, with Check again under the alert', async () => {
     renderNow(agentOptions.fresh, {
       checkAgentExecution: () => Promise.reject(new Error('offline')),
       startAgentExecution: never,
@@ -1214,7 +1214,8 @@ describe('Run with agent dialog', () => {
     const dialog = await openDialog();
     const alert = within(dialog).getByRole('alert');
     expect(within(alert).getByText('SpecFlow could not check the agent')).toBeTruthy();
-    expect(within(alert).getByRole('button', { name: 'Check again' })).toBeTruthy();
+    // Outside the live region, so that "Checking…" does not repeat the refusal.
+    expect(within(dialog).getByRole('button', { name: 'Check again' }).closest(LIVE)).toBeNull();
     expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
   });
 

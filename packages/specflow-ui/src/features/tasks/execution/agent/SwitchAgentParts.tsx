@@ -315,7 +315,7 @@ export function SwitchInterruptRefusal({
   if (code === 'WORKFLOW_INTERRUPT_WORK_CHANGED') {
     return (
       <InlineNote
-        role="alert"
+        announce="alert"
         tone="attention"
         title={t('switchAgent.dialog.workChangedTitle', { attempt })}
         actions={checkAgain}
@@ -328,7 +328,7 @@ export function SwitchInterruptRefusal({
   if (code === 'WORKFLOW_CONFIRMATION_CHANGED' || code === 'WORKFLOW_ATTEMPT_INTERRUPTED') {
     return (
       <InlineNote
-        role="alert"
+        announce="alert"
         tone="attention"
         title={t('switchAgent.dialog.attemptChangedTitle', { attempt })}
         actions={checkAgain}
@@ -449,7 +449,7 @@ export function SwitchState({
   if (check.isError && !option) {
     return (
       <InlineNote
-        role="alert"
+        announce="alert"
         tone="attention"
         title={t('switchAgent.dialog.readFailedTitle', { attempt })}
         actions={<CheckAgainButton checking={check.isFetching} onCheckAgain={onCheckAgain} />}

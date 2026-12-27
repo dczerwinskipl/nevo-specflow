@@ -1204,7 +1204,7 @@ export function AgentStartDialog({
             ) : null}
             {check.isError && !option ? (
               <InlineNote
-                role="alert"
+                announce="alert"
                 tone="attention"
                 title={t('workflowExecution.agent.checkFailedTitle')}
                 actions={<CheckAgainButton checking={check.isFetching} onCheckAgain={checkAgain} />}

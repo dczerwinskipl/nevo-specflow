@@ -132,7 +132,7 @@ export function StartNote({
     return (
       <InlineNote
         {...iconless}
-        role="alert"
+        announce="alert"
         tone="attention"
         title={t('workflowExecution.agent.recommendation.noneAvailable')}
         actions={<CheckAgainButton checking={checking} onCheckAgain={onCheckAgain} />}

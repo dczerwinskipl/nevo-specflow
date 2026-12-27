@@ -774,7 +774,8 @@ other error it is Check outcome or the next startup.
 action id is derived from `(attemptId, attempt-commit)`; a run repeated after a crash resumes the
 same manual commit from its journal; an owner's retry is a new run id. During an unfinished Git operation it is not
 run (`waits` of the runner, `finalize/attempt-commit/waiting.ts`): the Runtime runs it again every minute while one waits
-(`agent-execution/waiting-commits.ts`) and at startup
+(`agent-execution/waiting-commits.ts`), also one that Confirm or Retry commit left waiting, and at startup, which is
+when one that the CLI left waiting runs
 ([ADR 0047](../decisions/0047-one-rule-for-an-unfinished-git-operation.md), point 9). With Git off it is
 `skipped: git-disabled`; with nothing to commit `skipped: nothing-to-commit`.
 

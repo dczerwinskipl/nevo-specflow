@@ -129,6 +129,8 @@ export function createAgentExecutionFeature(
   readonly agentStepExecution: ReturnType<typeof createAgentStepExecution>;
   /** The agent start of Create's first-step intents (the Specifications feature calls it). */
   readonly firstStepStarter: FirstStepStarter;
+  /** Runs a commit left waiting for a Git operation again: for whoever else opens the attempts. */
+  readonly commitWaits: (attemptId: string) => void;
   close(): Promise<void>;
 } {
   const { engine } = options;
@@ -457,6 +459,7 @@ export function createAgentExecutionFeature(
       agentStepExecution.decorate(subject, projection, authz),
     agentStepExecution,
     firstStepStarter,
+    commitWaits: waitingCommits.wait,
     close: () => server.close(),
     async register(app) {
       app.addHook('onClose', () => {

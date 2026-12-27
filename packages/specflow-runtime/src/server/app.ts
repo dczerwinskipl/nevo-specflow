@@ -676,7 +676,16 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
             firstStepNotStarted: (specId: string, authz) => firstStepRefusals.of!(specId, authz),
           }),
       // Retry commit acts on the Project Home's agent attempts; the demo Runtime has none.
-      ...(engine && !demo ? { openAgentAttempts: () => openAgentAttempts(engine) } : {}),
+      // An operation may start as the owner confirms or retries: the commit then waits like any other.
+      ...(engine && !demo
+        ? {
+            openAgentAttempts: () =>
+              openAgentAttempts(
+                engine,
+                agentExecution ? { commitWaits: agentExecution.commitWaits } : {},
+              ),
+          }
+        : {}),
       ...dependencies.workflow,
       projectId,
     }),

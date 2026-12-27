@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../i18n/message';
 import { useNow } from '../../../shared/operations/panel/relativeTime';
-import { stateText, titleOf } from './changeRequestView';
+import { createsAfter, stateText, titleOf } from './changeRequestView';
 import { HostNotice } from './HostNotice';
 import { ChangeRequestIcon, HeadlineIcon } from './stateIcons';
 import type { PullRequests } from './usePullRequests';
@@ -68,6 +68,7 @@ export function PullRequestsSection({
   readonly onCreate: () => void;
 }) {
   const { t } = useTranslation();
+  const after = createsAfter(create);
 
   return (
     <>
@@ -79,9 +80,9 @@ export function PullRequestsSection({
           </Button>
         ) : null}
       </div>
-      {create === 'agent-working' || create === 'update-first' ? (
-        <p className="text-body-sm text-content-secondary" data-create-later={create}>
-          {t(`git.changeRequests.create.${create}.${provider.term}`)}
+      {after ? (
+        <p className="text-body-sm text-content-secondary" data-create-later={after}>
+          {t(`git.changeRequests.create.${after}.${provider.term}`)}
         </p>
       ) : null}
       {failure ? (

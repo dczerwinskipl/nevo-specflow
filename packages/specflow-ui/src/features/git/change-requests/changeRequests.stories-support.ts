@@ -14,6 +14,7 @@ import type {
   NewChangeRequest,
   SpecChangeRequests,
 } from '@nevo/specflow-contracts/specs';
+import { ApiError } from '../../../api';
 import type { ChangeRequestsApi } from '../read-model';
 
 type AvailableList = Extract<SpecChangeRequests, { status: 'available' }>;
@@ -164,6 +165,8 @@ interface Scenario {
   readonly provider?: HostingProvider;
   /** How the Runtime answers for the checks of one: not yet, or not at all. */
   readonly details?: 'pending' | 'failed';
+  /** The user may not see them. */
+  readonly denied?: boolean;
   /** Nothing was read before the failure. */
   readonly nothingRead?: boolean;
   readonly behind?: number;
@@ -171,6 +174,10 @@ interface Scenario {
   /** What the list tells the first time: the checks were read after it. */
   readonly listBefore?: Scenario;
 }
+
+/** The Runtime sends it before the contract of this branch has it. */
+const createState = (state: string) => state as NonNullable<AvailableList['create']>;
+const PULL_FIRST = createState('pull-first');
 
 const open = (ci: CiSummary | undefined, overrides: Partial<ChangeRequest> = {}) =>
   changeRequest(82, FORM, { ...(ci ? { ci } : {}), ...overrides });
@@ -442,6 +449,10 @@ export const changeRequestScenarios = {
   'update-first-unfetched': { ...MERGED_NOW, create: 'update-first', behind: 0 },
   /** New work with the merge in the branch. */
   'next-available': { ...MERGED_NOW, create: 'available', behind: 0 },
+  /** Somebody pushed to the branch: here after the merge, or before the first one. */
+  'pull-first': { ...MERGED_NOW, create: PULL_FIRST, behind: 0 },
+  'first-after-pull': { changeRequests: [], create: PULL_FIRST },
+  denied: { changeRequests: [], denied: true },
   /** The first one can be created. */
   'first-available': { changeRequests: [], create: 'available' },
   'gitlab-available': { changeRequests: [], create: 'available', provider: gitlab },
@@ -674,6 +685,17 @@ export function fakeChangeRequestsApi(
 
   return {
     list: () => {
+      if (told.denied) {
+        return Promise.reject(
+          new ApiError({
+            kind: 'forbidden',
+            operation: 'git.change-requests.list',
+            outcome: 'not-applied',
+            retryable: false,
+          }),
+        );
+      }
+
       const { listBefore, ...later } = told;
       told = later;
 

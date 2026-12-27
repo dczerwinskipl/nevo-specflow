@@ -131,6 +131,16 @@ describe('what came of creating one', () => {
     expect(inDialog().getByRole('button', { name: next })).toBeTruthy();
   });
 
+  it.each<[ChangeRequestAnswer, RegExp]>([
+    ['create-stale-without-form', /^The branch cannot be pushed now\. Check its state/],
+    ['create-pull-first', /^The branch on origin has new commits\. Pull them on this page/],
+  ])('%s does not name a form that is gone', async (answer, text) => {
+    await submit(answer);
+    expect(await inDialog().findByText('Cannot create a pull request')).toBeTruthy();
+    expect(inDialog().getByText(text)).toBeTruthy();
+    expect(inDialog().queryByText(/form/)).toBeNull();
+  });
+
   it.each<[ChangeRequestAnswer, string]>([
     ['create-unknown', 'It is not known whether the pull request was created'],
     ['create-lost', 'It is not known whether the pull request was created'],
@@ -158,7 +168,8 @@ describe('what came of creating one', () => {
 
 describe('a branch that has to be pulled first', () => {
   it('is said by the state of the branch, which has the action', async () => {
-    render(<ChangeRequestPage page="repository" scenario="none" remote="to-pull" />);
+    render(<ChangeRequestPage page="repository" scenario="first-after-pull" remote="to-pull" />);
+    expect(await screen.findByText('New pull request after the branch is pulled.')).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'Pull' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Create pull request' })).toBeNull();
   });

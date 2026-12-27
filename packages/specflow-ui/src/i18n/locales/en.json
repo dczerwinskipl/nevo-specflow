@@ -5373,6 +5373,10 @@
           "pull-request": "New pull request after the branch is updated.",
           "merge-request": "New merge request after the branch is updated."
         },
+        "pull-first": {
+          "pull-request": "New pull request after the branch is pulled.",
+          "merge-request": "New merge request after the branch is pulled."
+        },
         "agent-working": {
           "pull-request": "New pull request after the agent finishes.",
           "merge-request": "New merge request after the agent finishes."
@@ -5451,6 +5455,7 @@
         "fork": "The {{remote}} repository is a fork.",
         "noHost": "The project is not connected to GitHub or GitLab.",
         "notSent": "SpecFlow did not send the request.",
+        "pullFirst": "The branch on {{remote}} has new commits. Pull them on this page.",
         "cannotSend": "The branch cannot be pushed now. Check its state on this page.",
         "push": {
           "rejected": "The branch on {{remote}} has new commits.",
@@ -5496,6 +5501,7 @@
         "behind_few": "The branch is {{count}} commits behind {{base}}",
         "behind_many": "The branch is {{count}} commits behind {{base}}",
         "behind_other": "The branch is {{count}} commits behind {{base}}",
+        "pullFirst": "The branch on {{remote}} has new commits",
         "withoutMerge": "The branch does not have the changes from {{base}} yet",
         "newWork": "The branch has new changes"
       },

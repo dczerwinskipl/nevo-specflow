@@ -1,8 +1,9 @@
-import type {
-  ChangeRequestReference,
-  CreateChangeRequestResult,
-  HostingProvider,
-  NewChangeRequest,
+import {
+  HOSTING_UNAVAILABLE_REASONS,
+  type ChangeRequestReference,
+  type CreateChangeRequestResult,
+  type HostingProvider,
+  type NewChangeRequest,
 } from '@nevo/specflow-contracts/specs';
 import { isApiError } from '../../../../api';
 import { message, type Message } from '../../../../i18n/message';
@@ -18,6 +19,8 @@ export interface CreateNote {
   /** What Git printed. */
   readonly printed?: string | undefined;
   readonly signIn?: ReturnType<typeof hostRefusalText>['signIn'];
+  /** It is about the form, which has changed: it says nothing where there is none any more. */
+  readonly ofForm?: boolean;
 }
 
 /** What came of a request to create one. `created` is not here: the new one stands in the list. */
@@ -108,11 +111,17 @@ export function outcomeOfError(
   const note = (
     title: Message,
     details: CreateNote['details'],
-    { retry = true, printed }: { readonly retry?: boolean; readonly printed?: string } = {},
+    printed?: string,
   ): CreateOutcome => ({
     kind: 'note',
-    retry,
+    retry: true,
     note: { title, details, ...(printed === undefined ? {} : { printed }) },
+  });
+  // The form was read again: what it shows now is what is asked for.
+  const checkForm = (title: Message): CreateOutcome => ({
+    kind: 'note',
+    retry: false,
+    note: { title, details: [message('git.changeRequests.create.checkForm')], ofForm: true },
   });
 
   const body = branchRemoteRefusal(error);
@@ -120,19 +129,10 @@ export function outcomeOfError(
   switch (code) {
     case 'CHANGE_REQUEST_BUSY':
       return { kind: 'busy', at: now };
-    // The form was read again: what it shows now is what is asked for.
     case 'CHANGE_REQUEST_STALE':
-      return note(
-        message('git.changeRequests.create.stale'),
-        [message('git.changeRequests.create.checkForm')],
-        { retry: false },
-      );
+      return checkForm(message('git.changeRequests.create.stale'));
     case 'PUSH_CONFIRMATION_REQUIRED':
-      return note(
-        message('git.changeRequests.create.needsPush'),
-        [message('git.changeRequests.create.checkForm')],
-        { retry: false },
-      );
+      return checkForm(message('git.changeRequests.create.needsPush'));
     case 'CHANGE_REQUEST_UNAVAILABLE':
       return note(notCreated(provider), [unavailableText(reasonIn(body), provider, remote)]);
   }
@@ -148,7 +148,7 @@ export function outcomeOfError(
           remote,
         }),
       ],
-      printed === undefined ? {} : { printed },
+      printed,
     );
   }
 
@@ -159,7 +159,7 @@ export function outcomeOfError(
     return note(
       notCreated(provider),
       [said?.text ?? message(`git.changeRequests.create.push.${own}`, { remote })],
-      said?.detail === undefined ? {} : { printed: said.detail },
+      said?.detail,
     );
   }
 
@@ -179,7 +179,7 @@ const reasonIn = (body: unknown): string | undefined =>
     ? body.reason
     : undefined;
 
-/** Why none makes sense now. Without a reason the branch needs a pull, or no push can send it. */
+/** Why none makes sense now. Without a reason no push can send the branch. */
 function unavailableText(
   reason: string | undefined,
   { term }: HostingProvider,
@@ -189,14 +189,19 @@ function unavailableText(
     case 'agent-working':
     case 'update-first':
       return message(`git.changeRequests.create.${reason}.${term}`);
+    // The dialog stands on the Repository page, which has Pull.
+    case 'pull-first':
+      return message('git.changeRequests.create.pullFirst', { remote });
     case 'nothing-new':
       return message('git.changeRequests.create.nothingNew');
     case 'fork':
       return message('git.changeRequests.create.fork', { remote });
-    case undefined:
-      return message('git.changeRequests.create.cannotSend');
     default:
-      return message('git.changeRequests.create.noHost');
+      return message(
+        HOSTING_UNAVAILABLE_REASONS.some((one) => one === reason)
+          ? 'git.changeRequests.create.noHost'
+          : 'git.changeRequests.create.cannotSend',
+      );
   }
 }
 

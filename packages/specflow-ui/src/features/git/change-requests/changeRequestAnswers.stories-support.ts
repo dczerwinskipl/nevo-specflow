@@ -120,6 +120,14 @@ export const changeRequestAnswers = {
     failure: { kind: 'auth', signIn: { command: 'gh auth login --hostname github.com' } },
   }),
   'merge-moved': refuses('host-failure', { failure: { kind: 'moved' } }),
+  /** After the dialog can be closed: the page has the answer. */
+  'merge-moved-late': {
+    merge: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+
+      return { result: 'not-merged', reason: 'host-failure', failure: { kind: 'moved' } };
+    },
+  },
   'merge-forbidden': { merge: rejects(refusedAs('forbidden')) },
   'merge-not-found': { merge: rejects(refusedAs('not-found')) },
   'merge-not-sent': { merge: rejects(refusedAs('server')) },
@@ -147,6 +155,15 @@ export const changeRequestAnswers = {
   'create-stale': {
     create: rejects(refusal('CHANGE_REQUEST_STALE')),
     form: () => Promise.resolve(newPullRequest({ kind: 'commits', commits: 6 })),
+  },
+  /** Somebody pushed: the branch has to be pulled first, so there is no form any more. */
+  'create-stale-without-form': {
+    create: rejects(refusal('CHANGE_REQUEST_STALE')),
+    then: 'none',
+  },
+  'create-pull-first': {
+    create: rejects(refusal('CHANGE_REQUEST_UNAVAILABLE', { reason: 'pull-first' })),
+    then: 'first-after-pull',
   },
   'create-unavailable': {
     create: rejects(refusal('CHANGE_REQUEST_UNAVAILABLE')),

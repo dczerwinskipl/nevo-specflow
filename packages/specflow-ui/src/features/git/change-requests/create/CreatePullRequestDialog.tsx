@@ -215,7 +215,7 @@ export function CreatePullRequestDialog({
       status: noteStatus({
         title: { key: `git.changeRequests.create.unavailable.${term}` },
         // A refusal may know more than the answer: a fork.
-        details: note && !answerSays(answer) ? note.details : [text],
+        details: note && !note.ofForm && !answerSays(answer) ? note.details : [text],
         ...(signIn ? { signIn } : {}),
       }),
     };

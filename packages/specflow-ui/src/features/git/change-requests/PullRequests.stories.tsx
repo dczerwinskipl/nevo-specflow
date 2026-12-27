@@ -59,6 +59,8 @@ export const NextAfterUpdate: Story = {
   args: { scenario: 'update-first', remote: 'one-to-push', update: 'behind-merged' },
   globals: phone,
 };
+/** Somebody pushed to the branch. */
+export const NextAfterPull: Story = { args: { scenario: 'first-after-pull', remote: 'to-pull' } };
 export const NextAfterAgent: Story = {
   args: { scenario: 'first-after-agent', remote: 'agent-working', locale: 'en' },
 };

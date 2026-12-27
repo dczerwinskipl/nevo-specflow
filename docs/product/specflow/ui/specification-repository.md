@@ -186,8 +186,8 @@ In a narrow column the state is a line of its own under the title. The chevron f
 
 **Create pull request** stands beside the heading when the branch has something to propose
 ([below](#creating-a-pull-request)). When it has work for a new one that cannot be created yet, one line under the
-heading says what comes first: "New pull request after the branch is updated." or "… after the agent
-has finished."
+heading says what comes first: "New pull request after the branch is updated.", "… after the branch is pulled." or "… after the agent
+finishes."
 
 When the host does not answer, one line under the heading says why, as on the
 [CI/CD page](specification-ci.md#when-the-host-does-not-answer), and the last rows stay. The section
@@ -202,7 +202,9 @@ The page reads them again as the CI/CD page does.
 
 The Runtime decides when there is something to propose (`create` in
 [Change requests](../../../reference/api/change-requests.md#when-a-new-one-makes-sense)). A branch that
-has to be pulled first has no button: **To pull** on the same page has the action.
+has to be pulled first has no button: **To pull** on the same page has the action. When somebody pushed
+after the dialog opened, there is no form any more: "Cannot create a pull request", "The branch on origin
+has new commits. Pull them on this page."
 
 The dialog names the base branch and has the title and, closed at first, the description, both filled in
 by the Runtime for the user to change, and **Create as draft**. A line says what the push sends ("The

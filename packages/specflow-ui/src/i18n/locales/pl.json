@@ -5373,6 +5373,10 @@
           "pull-request": "Nowy pull request po aktualizacji gałęzi.",
           "merge-request": "Nowy merge request po aktualizacji gałęzi."
         },
+        "pull-first": {
+          "pull-request": "Nowy pull request po pullu gałęzi.",
+          "merge-request": "Nowy merge request po pullu gałęzi."
+        },
         "agent-working": {
           "pull-request": "Nowy pull request po zakończeniu pracy agenta.",
           "merge-request": "Nowy merge request po zakończeniu pracy agenta."
@@ -5451,6 +5455,7 @@
         "fork": "Repozytorium {{remote}} jest forkiem.",
         "noHost": "Projekt nie jest połączony z GitHubem ani GitLabem.",
         "notSent": "SpecFlow nie wysłał żądania.",
+        "pullFirst": "Gałąź na {{remote}} ma nowe commity. Zrób pull na tej stronie.",
         "cannotSend": "Nie można teraz wysłać gałęzi. Sprawdź jej stan na tej stronie.",
         "push": {
           "rejected": "Gałąź na {{remote}} ma nowe commity.",
@@ -5496,6 +5501,7 @@
         "behind_few": "Gałąź jest {{count}} commity w tyle za {{base}}",
         "behind_many": "Gałąź jest {{count}} commitów w tyle za {{base}}",
         "behind_other": "Gałąź jest {{count}} commitów w tyle za {{base}}",
+        "pullFirst": "Gałąź na {{remote}} ma nowe commity",
         "withoutMerge": "Gałąź nie ma jeszcze zmian z {{base}}",
         "newWork": "Na gałęzi są nowe zmiany"
       },

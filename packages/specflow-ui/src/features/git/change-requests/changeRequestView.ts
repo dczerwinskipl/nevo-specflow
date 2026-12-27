@@ -10,6 +10,15 @@ import { sameDay } from '../../../shared/operations/panel/historyDay';
 /** `#82 Title`, the name a reader finds it by on the host. */
 export const nameOf = ({ reference, title }: ChangeRequest) => `${reference} ${title}`;
 
+/** What the branch waits for before a new one can be created; the Runtime names it. */
+export function createsAfter(
+  state: string | undefined,
+): 'agent-working' | 'update-first' | 'pull-first' | undefined {
+  return state === 'agent-working' || state === 'update-first' || state === 'pull-first'
+    ? state
+    : undefined;
+}
+
 export const ciResult = (result: CiSummary['result']): Message =>
   message(`git.changeRequests.result.${result}`);
 

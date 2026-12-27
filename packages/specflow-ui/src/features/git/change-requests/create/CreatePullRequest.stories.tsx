@@ -92,6 +92,9 @@ export const AnswerLost: Story = answered('create-lost');
 export const AlreadyCreating: Story = answered('create-busy');
 export const BranchChanged: Story = answered('create-stale');
 export const Unavailable: Story = answered('create-unavailable');
+/** Somebody pushed meanwhile: with the reason of the Runtime, and without one. */
+export const PullFirst: Story = { ...answered('create-pull-first'), globals: phone };
+export const BranchChangedWithoutForm: Story = answered('create-stale-without-form');
 export const PushNeeded: Story = answered('create-push-first');
 export const RemoteNotReached: Story = answered('create-push-failed');
 export const PushRejected: Story = answered('create-push-rejected');

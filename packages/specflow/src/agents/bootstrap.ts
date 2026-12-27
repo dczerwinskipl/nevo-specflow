@@ -20,6 +20,7 @@ import {
   buildAgents,
   expectedFiles,
   expectedPortableSkillFiles,
+  sha256Of,
   uniqueProviderRoots,
   writeManagedSkillFiles,
 } from './generate';
@@ -232,12 +233,12 @@ export async function installPortableSkill(
   const relativePaths = files.map((file) => relative(root, file.path).replaceAll('\\', '/'));
 
   if (options.dryRun) {
-    const preview = writeManagedSkillFiles(root, files, {
+    const { written, unchanged, skippedEdited } = writeManagedSkillFiles(root, files, {
       ...(options.force ? { force: true } : {}),
       dryRun: true,
     });
 
-    return { root, ...preview };
+    return { root, written, unchanged, skippedEdited };
   }
 
   if (engine) {
@@ -248,11 +249,13 @@ export async function installPortableSkill(
     writeManagedSkillFiles(root, files, {
       ...(options.force ? { force: true } : {}),
     });
-  const result = engine ? await admitProjectWrite(engine, writeFiles) : writeFiles();
+  const { writtenContents, ...result } = engine
+    ? await admitProjectWrite(engine, writeFiles)
+    : writeFiles();
 
   const commit =
     engine && result.written.length > 0
-      ? await commitInstalledDefinitions(engine, result.written)
+      ? await commitInstalledDefinitions(engine, writtenContents)
       : undefined;
 
   return {
@@ -375,41 +378,42 @@ export async function bootstrapAgents(
   }
 
   const applyBootstrap = () => {
-    const writtenPaths: string[] = [];
+    const contents = new Map<string, string>();
     for (const file of plannedFiles) {
       mkdirSync(dirname(file.path), { recursive: true });
       writeFileSync(file.path, file.content, 'utf8');
-      writtenPaths.push(file.relativePath);
+      contents.set(file.relativePath, sha256Of(file.content));
     }
 
     const buildResult = buildAgents(root, options.providers, options.content, {
       ...(options.force ? { force: true } : {}),
       includePortableSkill: true,
     });
-    writtenPaths.push(...buildResult.written);
+    for (const [path, sha256] of buildResult.writtenContents) {
+      contents.set(path, sha256);
+    }
 
-    return { written: writtenPaths, buildResult };
+    return { contents, buildResult };
   };
 
-  const { written, buildResult } =
+  const { contents, buildResult } =
     engine && options.commit !== false
       ? await admitProjectWrite(engine, applyBootstrap)
       : applyBootstrap();
 
-  const trackedRemoved: string[] = [];
+  const written = [...contents.keys()];
+  const committable = new Map<string, string | null>(contents);
   if (engine && options.commit !== false) {
     for (const removedPath of buildResult.removed) {
       if (await isGitTracked(root, removedPath)) {
-        trackedRemoved.push(removedPath);
+        committable.set(removedPath, null);
       }
     }
   }
 
-  const committablePaths = [...new Set([...written, ...trackedRemoved])];
-
   const commit =
-    engine && options.commit !== false && committablePaths.length > 0
-      ? await commitInstalledDefinitions(engine, committablePaths)
+    engine && options.commit !== false && committable.size > 0
+      ? await commitInstalledDefinitions(engine, committable)
       : undefined;
 
   return {

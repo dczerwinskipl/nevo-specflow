@@ -1,3 +1,4 @@
+import { sha256Hex } from '../../hash';
 import type { DefinitionKindRegistry } from './kind-registry';
 import {
   DEFINITION_DIRECTORY_OVERFLOW,
@@ -60,6 +61,8 @@ export interface InstallItem {
   /** True for a definition the caller named or selected; false when it was added as a dependency. */
   readonly requested: boolean;
   readonly action: InstallAction;
+  /** The sha256 of the shipped file: what the project holds after `create`, `overwrite` or `unchanged`. */
+  readonly sha256: string;
 }
 
 export interface InstallPlan {
@@ -358,6 +361,7 @@ export async function planInstall(input: InstallInput): Promise<InstallPlanOutco
         definition: key,
         requested: requested.has(key),
         action: await actionFor(input, file.path, shipped, options.force === true),
+        sha256: sha256Hex(shipped),
       });
     }
   }

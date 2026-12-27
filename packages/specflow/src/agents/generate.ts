@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -105,9 +106,16 @@ export interface BuildAgentsOptions {
 
 export interface BuildAgentsResult {
   readonly written: readonly string[];
+  /** The sha256 of each written file: what the commit of the files must hold. */
+  readonly writtenContents: ReadonlyMap<string, string>;
   readonly unchanged: readonly string[];
   readonly skippedEdited: readonly string[];
   readonly removed: readonly string[];
+}
+
+/** The sha256 of a file written with this text. */
+export function sha256Of(content: string): string {
+  return createHash('sha256').update(content, 'utf8').digest('hex');
 }
 
 function toRepoRelative(repoRoot: string, filePath: string): string {
@@ -119,7 +127,7 @@ export function writeManagedSkillFiles(
   files: readonly RenderedFile[],
   options: { readonly force?: boolean; readonly dryRun?: boolean } = {},
 ): Omit<BuildAgentsResult, 'removed'> {
-  const written: string[] = [];
+  const written = new Map<string, string>();
   const unchanged: string[] = [];
   const skippedEdited: string[] = [];
   const force = options.force === true;
@@ -133,7 +141,7 @@ export function writeManagedSkillFiles(
         writeFileSync(file.path, file.content, 'utf8');
       }
 
-      written.push(rel);
+      written.set(rel, sha256Of(file.content));
       continue;
     }
 
@@ -154,10 +162,10 @@ export function writeManagedSkillFiles(
       writeFileSync(file.path, file.content, 'utf8');
     }
 
-    written.push(rel);
+    written.set(rel, sha256Of(file.content));
   }
 
-  return { written, unchanged, skippedEdited };
+  return { written: [...written.keys()], writtenContents: written, unchanged, skippedEdited };
 }
 
 export function buildAgents(
@@ -213,6 +221,7 @@ export function buildAgents(
 
   return {
     written: writeResult.written,
+    writtenContents: writeResult.writtenContents,
     unchanged: writeResult.unchanged,
     skippedEdited: [...writeResult.skippedEdited, ...skippedRemoval],
     removed,

@@ -34,6 +34,19 @@ describe('ProgressDistribution', () => {
     );
   });
 
+  it('draws a failed item in the danger colour', () => {
+    const html = renderToStaticMarkup(
+      <ProgressDistribution
+        parts={[
+          { tone: 'success', count: 1 },
+          { tone: 'danger', count: 1 },
+        ]}
+        aria-label="1 of 2 passed, 1 failed"
+      />,
+    );
+    expect(html).toMatch(/data-progress-segment="danger" class="[^"]*bg-status-danger/);
+  });
+
   it('draws nothing without items', () => {
     expect(
       renderToStaticMarkup(<ProgressDistribution parts={parts(0, 0, 0)} aria-label="none" />),

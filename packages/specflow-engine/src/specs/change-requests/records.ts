@@ -22,21 +22,29 @@ export async function changesOnlyRecords(
     return false;
   }
 
-  const differs = async (...paths: readonly string[]) =>
-    (
-      await executeGit(root, [
-        'diff',
-        '--quiet',
-        '--no-ext-diff',
-        `${base}...${head}`,
-        '--',
-        ...paths,
-      ])
-    ).exitCode;
   const [outside, records] = await Promise.all([
-    differs('.', `:(exclude)${SPECIFICATION_ROOT}`),
-    differs(SPECIFICATION_ROOT),
+    differs(root, base, head, OUTSIDE_RECORDS),
+    differs(root, base, head, [SPECIFICATION_ROOT]),
   ]);
 
   return outside === 0 && records === 1;
 }
+
+/** Whether `head` brings `base` a change of anything but SpecFlow's records. */
+export const changesCode = async (root: string, base: string, head: string): Promise<boolean> =>
+  (await differs(root, base, head, OUTSIDE_RECORDS)) === 1;
+
+const OUTSIDE_RECORDS = ['.', `:(exclude)${SPECIFICATION_ROOT}`];
+
+/** 1: `paths` differ between the merge base and `head`; 0: they do not; else Git cannot say. */
+const differs = async (root: string, base: string, head: string, paths: readonly string[]) =>
+  (
+    await executeGit(root, [
+      'diff',
+      '--quiet',
+      '--no-ext-diff',
+      `${base}...${head}`,
+      '--',
+      ...paths,
+    ])
+  ).exitCode;

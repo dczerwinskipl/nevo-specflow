@@ -265,6 +265,7 @@ export {
   type BranchUpdateStatus,
   type ConflictEntry,
   type ConflictKind,
+  type MergedChange,
   type ContinueReadiness,
   type ContinueRequest,
   type ResolverAgentInput,
@@ -292,7 +293,9 @@ export {
   namesRecords,
   listChangeRequestBranches,
   readChangeRequestBranch,
+  readNewChangeRequest,
   readProjectHosting,
+  type NewChangeRequest,
   type ProjectHosting,
 } from './specs/change-requests';
 export type { GitHostingSettings } from './version-control/hosting/settings';

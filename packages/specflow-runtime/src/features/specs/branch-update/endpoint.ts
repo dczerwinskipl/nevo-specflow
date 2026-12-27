@@ -32,6 +32,7 @@ import {
   BranchUpdateStopAndAbortRequestSchema,
   ContinueReadinessSchema,
   SpecCapabilities,
+  type BranchUpdateFrom,
 } from '@nevo/specflow-contracts/specs';
 import { RepositoryCapabilities } from '@nevo/specflow-contracts/documents';
 import { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
@@ -49,7 +50,7 @@ import { contractRef } from '../../../server/shared-contracts';
 import { specScope, type ProjectIdSource } from '../scope';
 import { authorizeCheckout } from './authorize-checkout';
 import { branchUpdateRefusal } from './errors';
-import { engineBranchReads, type BranchReads } from './reads';
+import { engineBranchReads, type BranchReads, type MergedChangesOf } from './reads';
 import {
   createBranchUpdateResolver,
   engineBranchUpdatePort,
@@ -60,6 +61,8 @@ export interface SpecsBranchUpdateEndpointOptions {
   readonly engine?: SpecFlowEngine;
   /** Explicit reads of the branch without an Engine (the demo): they open no changes. */
   readonly reads?: BranchReads;
+  /** Absent: an update takes only Git's own history into account. */
+  readonly mergedChanges?: MergedChangesOf;
   /** The project when there is no Engine to read it from. */
   readonly projectId?: ProjectIdSource;
   /** The Session coordinator Resolve with agent and Stop agent & abort use; absent: no agents. */
@@ -123,6 +126,9 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
           sessions: () => options.sessions?.(),
         })
       : undefined);
+  /** The branch's own counterpart on the remote knows nothing of merges into another branch. */
+  const mergedFor = async (specId: string, from: BranchUpdateFrom | undefined) =>
+    from === 'upstream' ? [] : ((await options.mergedChanges?.(specId)) ?? []);
   const principal = (request: FastifyRequest) => request.authz.readContext().subject;
 
   /**
@@ -215,7 +221,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
         tags,
         summary: 'Read the branch update status of a Specification',
         description:
-          "The open update of the Specification's checkout with what Git shows against it (and, waiting in conflicts, the readiness with nothing included), or the preview: the branch against its integration branch, blockers (what, why, what to do), consequences (with the workflow runs a Project Home update stops), the start-point option and the fingerprint the update sends back, and whether the caller may change the branch (`canUpdate`) and open its comparisons with the integration branch (`canCompare`: `repository.view` at the project scope `{projectId}`; a Specification- or Session-scoped grant does not count). A pure read: queued document changes of the checkout are named (`documents-pending`, committed by the update first), and failed document commits are the `document-commits-failed` blocker; nothing is committed here. With `from=upstream` the preview merges the branch of the same name on the project's Git remote as of the last fetch instead (a diverged branch); it has no start-point option." +
+          "The open update of the Specification's checkout with what Git shows against it (and, waiting in conflicts, the readiness with nothing included), or the preview: the branch against its integration branch, blockers (what, why, what to do), consequences (with the workflow runs a Project Home update stops), the start-point option and the fingerprint the update sends back, and whether the caller may change the branch (`canUpdate`) and open its comparisons with the integration branch (`canCompare`: `repository.view` at the project scope `{projectId}`; a Specification- or Session-scoped grant does not count). A pure read: queued document changes of the checkout are named (`documents-pending`, committed by the update first), and failed document commits are the `document-commits-failed` blocker; nothing is committed here. With `from=upstream` the preview merges the branch of the same name on the project's Git remote as of the last fetch instead (a diverged branch); it has no start-point option. `merged` names the pull requests of the branch that the Git host says were merged into the integration branch and whose merge the branch does not have yet, also after a squash or rebase (the host is waited for at most 3 seconds): their work is not merged a second time, and the start-point option is absent. `merged.takenBack`: the integration branch no longer has all of that work." +
           REFUSALS,
         params: BranchUpdateSpecParamsSchema,
         querystring: BranchUpdateStatusQuerySchema,
@@ -227,7 +233,11 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
         const project = projectId();
 
         return {
-          ...(await current.status(request.params.specId, request.query.from)),
+          ...(await current.status(
+            request.params.specId,
+            request.query.from,
+            await mergedFor(request.params.specId, request.query.from),
+          )),
           canUpdate: request.authz.can({
             resource: SpecCapabilities,
             capability: SpecCapabilities.capabilities.UpdateBranch,
@@ -254,7 +264,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
         tags,
         summary: 'Update the branch of a Specification from its integration branch',
         description:
-          'Rechecks the preview the owner saw (`previewFingerprint`; a change refuses BRANCH_UPDATE_STALE with the new preview), merges, and commits a clean merge in the same request; a merge with conflicts stops in `conflicts` and waits for Continue or Abort. Consequences that need a confirmation need `confirmConsequences`; `base: start-point` needs `confirmStartPointIntegrated` naming the start commit. `from: upstream` merges the branch of the same name on the Git remote as of the last fetch instead, with the preview read with `from=upstream`. The same `operationId` replays the same update.' +
+          'Rechecks the preview the owner saw (`previewFingerprint`; a change refuses BRANCH_UPDATE_STALE with the new preview), merges, and commits a clean merge in the same request; a merge with conflicts stops in `conflicts` and waits for Continue or Abort. Consequences that need a confirmation need `confirmConsequences`; `base: start-point` needs `confirmStartPointIntegrated` naming the start commit; a preview with `merged.takenBack` needs `takenBack`, `keep` or `remove`. `from: upstream` merges the branch of the same name on the Git remote as of the last fetch instead, with the preview read with `from=upstream`. The same `operationId` replays the same update.' +
           REFUSALS,
         params: BranchUpdateSpecParamsSchema,
         body: BranchUpdateRequestSchema,
@@ -279,6 +289,8 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
             ...(request.body.confirmStartPointIntegrated !== undefined
               ? { confirmStartPointIntegrated: request.body.confirmStartPointIntegrated }
               : {}),
+            merged: await mergedFor(request.params.specId, request.body.from),
+            ...(request.body.takenBack !== undefined ? { takenBack: request.body.takenBack } : {}),
           },
           {},
           { flushDocumentCommits: true },

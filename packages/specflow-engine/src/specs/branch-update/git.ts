@@ -93,6 +93,16 @@ export async function isAncestor(
   throw failed(['merge-base', '--is-ancestor'], result);
 }
 
+/** Whether `head` contains `commit`, which this repository may not have. */
+export const containsCommit = async (
+  root: string,
+  head: string,
+  commit: string,
+): Promise<boolean> =>
+  isObjectId(commit) &&
+  (await resolveCommit(root, commit)) !== undefined &&
+  (await isAncestor(root, commit, head));
+
 export async function mergeBase(
   root: string,
   left: string,

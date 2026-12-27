@@ -24,8 +24,7 @@ export {
   attachedBranch,
   gitOperationState,
   gitRead,
-  isAncestor,
-  isObjectId,
+  containsCommit,
   resolveCommit,
   statusEntries,
 } from './git';

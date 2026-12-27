@@ -12,15 +12,7 @@ import { GitCapabilityError } from '../../git/errors';
 import { executeGitMutation } from '../../git/mutation';
 import { executeGit, PATH_LIST_MAX_OUTPUT_BYTES } from '../../git/process';
 import { KEEP_ADDED_FILES_IN_PLACE } from '../../version-control/git/integration-scratch';
-import {
-  changedPaths,
-  gitRead,
-  isAncestor,
-  isObjectId,
-  mergeBase,
-  resolveCommit,
-  treeOf,
-} from './git';
+import { changedPaths, containsCommit, gitRead, isAncestor, mergeBase, treeOf } from './git';
 
 /** A merged change request, as the host names it. */
 export interface MergedChange {
@@ -179,13 +171,9 @@ async function pendingChanges(
     const { base, headCommit, mergeCommit } = change;
     if (
       base === branch &&
-      isObjectId(mergeCommit) &&
-      isObjectId(headCommit) &&
-      (await resolveCommit(root, mergeCommit)) !== undefined &&
-      (await resolveCommit(root, headCommit)) !== undefined &&
-      !(await isAncestor(root, mergeCommit, head)) &&
-      (await isAncestor(root, mergeCommit, commit)) &&
-      (await isAncestor(root, headCommit, head))
+      (await containsCommit(root, head, headCommit)) &&
+      (await containsCommit(root, commit, mergeCommit)) &&
+      !(await isAncestor(root, mergeCommit, head))
     ) {
       // An ancestor always has fewer commits behind it.
       const age = Number((await gitRead(root, ['rev-list', '--count', headCommit])).trim());

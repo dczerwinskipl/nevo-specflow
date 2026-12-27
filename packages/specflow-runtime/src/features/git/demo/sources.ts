@@ -109,6 +109,8 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
 
         return ownBranch(checkout);
       },
+      // A new one starts with a push, and the demo has no repository to push from.
+      creatable: () => Promise.resolve(undefined),
       async branches(visible) {
         const own = await Promise.all(
           (await specIds()).filter(visible).map(async (specId) => {

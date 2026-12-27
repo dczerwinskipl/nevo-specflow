@@ -417,6 +417,41 @@ export const BranchUpdateStartPointSchema = Type.Union([
   ),
 ]);
 
+/** What the owner decides about merged work the integration branch no longer has. */
+export const TakenBackChoiceSchema = Type.Union([Type.Literal('keep'), Type.Literal('remove')]);
+export type TakenBackChoice = Static<typeof TakenBackChoiceSchema>;
+
+const Reference = Type.String({ minLength: 1, maxLength: 64 });
+/** The merged change requests of the branch that an update takes into account (ADR 0048). */
+export const BranchUpdateMergedSchema = Type.Object(
+  {
+    /** `#82`, oldest first. */
+    references: Type.Array(Reference, { minItems: 1 }),
+    /**
+     * The integration branch no longer has all of their work, for example after a revert: the update
+     * needs `takenBack`. The rest of the preview is the one of `keep`, or of `remove` when the work
+     * cannot be kept.
+     */
+    takenBack: Type.Optional(
+      Type.Object(
+        {
+          references: Type.Array(Reference, { minItems: 1 }),
+          count: Type.Integer({ minimum: 1 }),
+          paths: Type.Array(Path, { maxItems: 200 }),
+          /** `false`: the integration branch changed the same places since. */
+          canKeep: Type.Boolean(),
+          remove: Type.Object(
+            { bothSides: BothSidesSchema, consequences: Type.Array(BranchUpdateConsequenceSchema) },
+            closed,
+          ),
+        },
+        closed,
+      ),
+    ),
+  },
+  closed,
+);
+
 export const BranchUpdatePreviewSchema = Type.Object(
   {
     specId: Type.String(),
@@ -448,7 +483,9 @@ export const BranchUpdatePreviewSchema = Type.Object(
         closed,
       ),
     ),
+    /** Absent with `merged`. */
     startPoint: Type.Optional(BranchUpdateStartPointSchema),
+    merged: Type.Optional(BranchUpdateMergedSchema),
     blockers: Type.Array(BranchUpdateBlockerSchema),
     consequences: Type.Array(BranchUpdateConsequenceSchema),
     /** Send it back with the update: a change since makes the update refuse `BRANCH_UPDATE_STALE`. */
@@ -523,6 +560,8 @@ export const BranchUpdateRequestSchema = Type.Object(
     confirmConsequences: Type.Optional(Type.Boolean()),
     /** `start-point`: the start commit the owner confirms the integration branch contains. */
     confirmStartPointIntegrated: Type.Optional(Sha),
+    /** Needed when the preview has `merged.takenBack`, and refused otherwise. */
+    takenBack: Type.Optional(TakenBackChoiceSchema),
   },
   closed,
 );

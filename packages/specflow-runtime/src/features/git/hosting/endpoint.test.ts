@@ -1,7 +1,9 @@
 import {
   BranchUpdateError,
   listChangeRequestBranches,
+  readBranchRemoteState,
   readChangeRequestBranch,
+  readNewChangeRequest,
   readProjectHosting,
   SpecificationError,
   type SpecFlowEngine,
@@ -20,7 +22,9 @@ import { base, details, failedRun, HEAD, list, pull, run } from './github/answer
 vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nevo/specflow-engine')>()),
   listChangeRequestBranches: vi.fn(),
+  readBranchRemoteState: vi.fn(),
   readChangeRequestBranch: vi.fn(),
+  readNewChangeRequest: vi.fn(),
   readProjectHosting: vi.fn(),
 }));
 
@@ -168,6 +172,90 @@ describe('the pull requests of a Specification', () => {
       status,
       { error: code, code, message: 'No such.' },
     ]);
+  });
+});
+
+describe('a new pull request', () => {
+  const PUSHING = [...DEVELOPER, 'spec.push-branch'];
+  const merged = pull([run('build')], {
+    state: 'MERGED',
+    closedAt: '2026-12-26T19:00:00Z',
+    mergeCommit: { oid: 'c'.repeat(40) },
+  });
+  const createOf = async (body: object, granted: readonly string[] = PUSHING) => {
+    answers(body);
+    const response = await appFor(granted).inject(LIST);
+
+    return response.json<{ readonly create?: string }>().create;
+  };
+
+  it('is offered as the Engine says, which learns what was merged', async () => {
+    vi.mocked(readNewChangeRequest).mockResolvedValue('update-first');
+
+    expect(await createOf(list([merged]))).toBe('update-first');
+    expect(vi.mocked(readNewChangeRequest).mock.lastCall?.slice(1)).toEqual([
+      SPEC,
+      [{ reference: '#540', headCommit: HEAD, mergeCommit: 'c'.repeat(40), base: 'main' }],
+    ]);
+    vi.mocked(readNewChangeRequest).mockResolvedValue(undefined);
+    expect(await createOf(list([]))).toBeUndefined();
+  });
+
+  it('is not offered beside an open one, in a fork or to someone who may not push', async () => {
+    vi.mocked(readNewChangeRequest).mockResolvedValue('available');
+    const { data } = list([]);
+    const fork = { data: { ...data, about: { ...data.about, isFork: true } } };
+
+    expect(await createOf(list([]))).toBe('available');
+    expect(await createOf(list([merged, pull([])]))).toBeUndefined();
+    expect(await createOf(fork)).toBeUndefined();
+    expect(await createOf(list([]), DEVELOPER)).toBeUndefined();
+    expect(readNewChangeRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not offered, nor a merge, by an answer from before a failure', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.mocked(readNewChangeRequest).mockResolvedValue('available');
+      const app = appFor(PUSHING);
+      const read = async (body: object, init?: ResponseInit) => {
+        answers(body, init);
+        vi.setSystemTime(Date.now() + 60_000);
+
+        return (await app.inject(LIST)).json<object>();
+      };
+
+      expect(await read(list([pull([run('build')])]))).toMatchObject({
+        changeRequests: [{ headline: 'ready', merge: { state: 'ready' } }],
+      });
+      const stale = await read({}, { status: 502 });
+      expect(stale).toMatchObject({
+        failure: { kind: 'unreachable' },
+        changeRequests: [{ number: 540, headline: 'ci-passed' }],
+      });
+      expect(stale).not.toHaveProperty('changeRequests.0.merge');
+
+      expect(await read(list([]))).toMatchObject({ create: 'available' });
+      expect(await read({}, { status: 502 })).not.toHaveProperty('create');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+it('the state of the branch on the remote learns what was merged', async () => {
+  vi.mocked(readBranchRemoteState).mockResolvedValue({ remote: null });
+  answers(
+    list([
+      pull([], { state: 'MERGED', mergeCommit: { oid: 'c'.repeat(40) } }),
+      pull([], { number: 541 }),
+    ]),
+  );
+
+  await appFor(['spec.view']).inject(`/api/specs/${SPEC}/branch/remote`);
+  expect(vi.mocked(readBranchRemoteState).mock.lastCall?.[2]).toEqual({
+    commits: false,
+    merged: [{ reference: '#540', headCommit: HEAD, mergeCommit: 'c'.repeat(40), base: 'main' }],
   });
 });
 

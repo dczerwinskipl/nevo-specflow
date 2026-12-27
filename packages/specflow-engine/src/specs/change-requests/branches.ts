@@ -87,7 +87,7 @@ export function listChangeRequestBranches(
   });
 }
 
-function ownBranch(
+export function ownBranch(
   branch: string | undefined,
   integration: string | undefined,
   policy: GitWorktreePolicy,

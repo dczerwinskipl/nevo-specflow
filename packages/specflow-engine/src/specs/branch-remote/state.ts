@@ -5,8 +5,7 @@ import {
   aheadBehind,
   attachedBranch,
   gitRead,
-  isAncestor,
-  isObjectId,
+  containsCommit,
   listCommits,
   resolveBranchUpdateTarget,
   resolveCommit,
@@ -225,11 +224,7 @@ async function mergedInto(
 ): Promise<readonly string[]> {
   const contained = await Promise.all(
     merged.map(async ({ headCommit }) =>
-      isObjectId(headCommit) &&
-      (await resolveCommit(root, headCommit)) !== undefined &&
-      (await isAncestor(root, headCommit, head))
-        ? [headCommit]
-        : [],
+      (await containsCommit(root, head, headCommit)) ? [headCommit] : [],
     ),
   );
 

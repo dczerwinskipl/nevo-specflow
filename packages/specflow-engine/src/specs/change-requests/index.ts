@@ -4,4 +4,5 @@
  */
 export { listChangeRequestBranches, readChangeRequestBranch } from './branches';
 export { readProjectHosting, type ProjectHosting } from './hosting';
+export { readNewChangeRequest, type NewChangeRequest } from './new-change-request';
 export { changesOnlyRecords, namesRecords } from './records';

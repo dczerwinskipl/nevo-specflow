@@ -18,6 +18,7 @@ export {
 export { pushBranch, type BranchPushRequest, type BranchPushResult } from './push';
 export {
   readBranchRemoteState,
+  readTargetRemoteState,
   type BranchRemoteReadOptions,
   type BranchRemoteRelation,
   type BranchRemoteState,

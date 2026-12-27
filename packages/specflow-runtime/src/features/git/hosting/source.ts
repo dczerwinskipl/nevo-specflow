@@ -2,7 +2,10 @@ import type { HostingProvider } from '@nevo/specflow-contracts/specs';
 import {
   listChangeRequestBranches,
   readChangeRequestBranch,
+  readNewChangeRequest,
   readProjectHosting,
+  type MergedChange,
+  type NewChangeRequest,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 
@@ -35,6 +38,8 @@ export interface ChangeRequestSource {
   host(): Promise<ChangeRequestHost | Exclude<HostingChoice, { readonly status: 'ready' }>>;
   /** `branch` absent: it is on none of its own. `root` is its checkout. Rejects without one. */
   branchOf(specId: string): Promise<Partial<ChangeRequestBranch> & { readonly root?: string }>;
+  /** Whether a new one of its branch makes sense; whether one is open is for the caller to know. */
+  creatable(specId: string, merged: readonly MergedChange[]): Promise<NewChangeRequest | undefined>;
   /** Of every active Specification `visible` lets through. */
   branches(visible: (specId: string) => boolean): Promise<ReadonlyMap<string, ChangeRequestBranch>>;
 }
@@ -66,6 +71,7 @@ export function createEngineChangeRequestSource(
       };
     },
     branchOf: (specId) => readChangeRequestBranch(engine, specId),
+    creatable: (specId, merged) => readNewChangeRequest(engine, specId, merged),
     branches: (visible) => listChangeRequestBranches(engine, visible),
   };
 }

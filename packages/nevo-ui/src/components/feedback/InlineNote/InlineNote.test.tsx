@@ -85,7 +85,10 @@ describe('InlineNote', () => {
     );
     expect(markup.match(/role="status"/gu)).toHaveLength(1);
     const region = /role="status">(.*?<\/div>.*?<\/div>)<\/div>/u.exec(markup)![1]!;
-    expect(region.replace(/<[^>]*>/gu, '')).toBe('Merge conflictUpdate the branch.');
+    expect([...region.matchAll(/>([^<]+)</gu)].map(([, text]) => text)).toEqual([
+      'Merge conflict',
+      'Update the branch.',
+    ]);
     expect(
       renderToStaticMarkup(
         <InlineNote announce="alert" details="fatal">

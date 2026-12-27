@@ -24,8 +24,8 @@ related:
 
 ## Status
 
-Current. The owner accepted the direction for issue #477 on 2026-12-27. Decisions 1 to 8 are
-implemented. Decision 9 sets the rules for creating and merging a pull request from SpecFlow, which
+Current. The owner accepted the direction for issue #477 on 2026-12-27. Decisions 1 to 10 are
+implemented. Decision 11 sets the rules for creating and merging a pull request from SpecFlow, which
 are not implemented yet.
 
 It **extends** [ADR 0046](0046-pull-requests-of-the-git-host.md), which left creating and merging
@@ -53,45 +53,62 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
 2. **CI that has not passed is one of three cases.** Checks that have not ended and do not block the
    merge, checks that failed and do not block it, and a merge the host refuses. In the first two the
    merge is allowed with a warning that names the case. In the third there is no merge, only the
-   reasons. SpecFlow never asks the host to bypass a rule.
+   reasons. SpecFlow never asks the host to bypass a rule. When the base branch requires checks and all
+   of them passed, one that only waits for a person or another service is not named: the project has
+   said which checks count. Without required checks it is unfinished CI, because it can be a build that
+   still runs.
 3. **A reason is one the host has.** "Behind" and "unresolved conversations" are named only where the
    rules of the base branch require them. A refusal that nothing explains is `other`, without a guess.
    When required CI is the only reason, the result of CI says it and nothing repeats it.
 4. **The fact is an input of the Engine.** The Runtime reads the merged pull requests of a branch and
    passes H, M and the base branch to the Engine, which sends no request (ADR 0046). A client cannot
-   send them. The Engine uses one only when its base is the integration branch, M is in that branch
-   and not in the Specification's, and H is in the Specification's branch. So an older branch of the
-   same name says nothing. The host is waited for at most 3 seconds. Without an answer, and with Git
-   older than 2.43, an update works as before.
-5. **The update compares with H.** After a squash or a rebase the Engine merges a bridge commit with
+   send them. The Engine uses one only when its base is the integration branch and M is in that branch
+   and not in the Specification's. When the host merged commits that were never pulled, H is the last
+   one of them the Specification's branch has. That commit must not have been in the integration branch
+   before M, so an older branch of the same name says nothing. With Git older than 2.43 an update works
+   as before.
+5. **A decision rests on a fresh answer.** The update asks the host anew, so a merge since the preview
+   makes the preview stale. The preview can use an answer of the last 15 seconds, which ends early when
+   a fetch moved the integration branch. Both wait at most 3 seconds and then use what the host said
+   last. The state of the branch on the remote only shows something, so it uses that at once and asks
+   again behind it. An open update asks nothing.
+6. **The update compares with H.** After a squash or a rebase the Engine merges a bridge commit with
    the integration branch and H as parents, the mechanism of ADR 0038. After an ordinary merge Git
    has the right base already. The preview and the refusal of a stale one work as for any update.
    The start point is not offered at the same time. The journal and the trailers of the commit record
    H, and the journal also records M.
-6. **Work that was taken back is the user's decision.** The Engine applies every merged pull request
-   again to the integration branch, in Git's object store only. If that changes something, the branch
-   no longer has all of the work, for example after a revert, and the preview names the pull requests
-   and the files. The update then needs `keep` or `remove`. After an ordinary merge `keep` applies the
-   work again before the merge, because Git would otherwise remove it without a word. When that
-   conflicts, `keep` is not offered and the user merges with Git.
-7. **A Specification's records are never merged.** The branch keeps its own version, whatever the
+7. **Work that was taken back is the user's decision.** The Engine applies the merged work of the branch
+   again to the integration branch, in Git's object store only. The pull requests count as one change,
+   from where the first began to the last H, so what a later one removed is not missed. If applying
+   them changes something, the integration branch no longer has all of the work, for example after a
+   revert, and the preview names the pull requests and the files. The update then needs `keep` or
+   `remove`. After an ordinary merge `keep` applies the work again before the merge, because Git would
+   otherwise remove it without a word. When that conflicts, `keep` is not offered and the user merges
+   with Git.
+8. **Where somebody wrote over the work, SpecFlow asks when a part of it is gone.** In a file where
+   applying the work again conflicts, it counts as taken back when one place lost a line of the work and
+   got nothing for it, when a line that the work had removed is there again, or when either was so in an
+   earlier commit of the integration branch since the merge. Other conflicts are ordinary edits of the
+   merged lines. The preview names their files (`rewritten`) and asks nothing.
+9. **A Specification's records are never merged.** The branch keeps its own version, whatever the
    integration branch got from its pull request. A version that neither the branch nor one of its pull
    requests had still blocks the update (ADR 0038, decision 2).
-8. **A new pull request is offered when it makes sense.** The branch has code that the integration
-   branch of the remote does not have, no pull request of it is open, and a push can send it. After a
-   merged pull request with new work the branch has to be updated first, or the new one would show the
-   merged changes again.
-9. **Writing to the host.** The Runtime sends it, as it sends the reads. Creating needs the capability
-   to push. Merging needs one of its own, because it changes the integration branch for everybody, and
-   agents get neither. A merge names the commit the user saw, so the host refuses another one. SpecFlow
-   never repeats a write by itself: after a lost answer it reads the host to see what happened.
+10. **A new pull request is offered when it makes sense.** The branch has code that the integration
+    branch of the remote does not have, no pull request of it is open, and a push can send it. After a
+    squash or a rebase the branch has to be updated before new work can be proposed, or the new pull
+    request would show the merged changes again. After a merge commit the host itself sees what is new.
+11. **Writing to the host.** The Runtime sends it, as it sends the reads. Creating needs the capability
+    to push. Merging needs one of its own, because it changes the integration branch for everybody, and
+    agents get neither. A merge names the commit the user saw, so the host refuses another one. SpecFlow
+    never repeats a write by itself: after a lost answer it reads the host to see what happened.
 
 ## Consequences
 
 - A Specification can have several pull requests one after another on the same branch.
 - Everyone with `spec.view` sees in the preview the numbers of the merged pull requests and the paths
   of files that were taken back. It already named the paths that both sides changed. Titles and checks still need `repository.view`.
-- Reading the state of a branch asks the host, with the shared answers of ADR 0046, and can wait for it.
+- The first read of a branch after a start of the Runtime can wait for the host. Later ones show what
+  was known, so a merge can appear one read later.
 - The comparison "incoming changes" still starts at Git's own merge base, so after a squash it also
   shows work the branch already has.
 
@@ -99,14 +116,19 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
 
 - A file the pull request added and the integration branch renamed since counts as taken back. `keep`
   then leaves both files.
-- The Engine sees no loss when a change was undone together with an edit of the lines beside it, or
-  when only a part of a new file was removed. The update then follows the integration branch and
-  removes that part from the branch as well.
+- A line of the work that one commit replaced with another line looks the same whether it was edited or
+  taken back and written anew. The update follows the integration branch, and the preview names the file.
+- When more than 30 commits touched such a file since the merge, SpecFlow does not look through them and
+  asks.
+- A file with the attribute `merge=union` never conflicts and can be asked about although nothing is lost.
+- When the host does not answer and was never read since the Runtime started, the update works from Git's
+  own history.
 - The CLI asks no host, so `specs branch update` works from Git's own history.
-- Applying more than one ordinary merge again needs Git 2.45. Before, `keep` is not offered.
 
 ## Rejected
 
+- **Refusing the update until the branch is pulled** when the host merged commits it does not have. The
+  host may have deleted the branch, and the part the branch has is enough to compare with.
 - **Finding squashes in Git** from messages, numbers or similar content. It can be wrong, and the host
   knows.
 - **Always keeping what was taken back, or always removing it.** Neither can tell a mistake

@@ -118,7 +118,9 @@ The three answers about CI and the rules of the host:
 `other` is a refusal that nothing SpecFlow can read explains. `review` without
 `approvals` needs somebody's review rather than one more, for example a code owner's.
 
-An optional check that only waits for a person or another service does not count against `ready`.
+A check that only waits for a person or another service does not count against `ready` when the base
+branch requires others and all of those passed. Without required checks it makes `merge.ci` `unfinished`, also
+beside `ci.result: passed`: it can be a build that still runs.
 
 `headCommit` is the commit the answer is about, `commits` how many the pull request brings, `methods`
 the allowed ones with the title of a squash commit, `defaultMethod` the one to offer first. `via: queue`
@@ -131,11 +133,11 @@ means that a merge adds it to the merge queue.
 
 `create` in the list of a Specification says whether a new pull request of its branch makes sense.
 
-| `create`        | Meaning                                                                                    |
-| --------------- | ------------------------------------------------------------------------------------------ |
-| `available`     | There is code to propose, and it is pushed or can be                                       |
-| `agent-working` | It needs a push first, and a push waits for the agent                                      |
-| `update-first`  | New work after a merged pull request whose merge the branch does not have: update it first |
+| `create`        | Meaning                                                                                |
+| --------------- | -------------------------------------------------------------------------------------- |
+| `available`     | There is code to propose, and it is pushed or can be                                   |
+| `agent-working` | It needs a push first, and a push waits for the agent                                  |
+| `update-first`  | New work after a squash or rebase merge that the branch does not have: update it first |
 
 It is absent when a pull request is open, when the branch has only SpecFlow's records or nothing new,
 when a push could not send it (a diverged or protected branch), when the repository is a fork, for a
@@ -163,7 +165,7 @@ plain text.
 
 ## How often to ask
 
-An answer is repeated for 15 seconds, the one of all Specifications for a minute, a failure for 3
+An answer is repeated for 15 seconds or until a fetch moves the project's integration branch, the one of all Specifications for a minute, a failure for 3
 seconds (a missing sign-in not at all), and equal reads at the same time share one request. Ask when the
 page opens or gets the focus back. Ask in between, not more often than every 15 seconds (every minute
 for the list of all Specifications), only while a check is `queued` or `running` and the page is visible.

@@ -18,5 +18,5 @@ export {
   useChangeRequestDetails,
   useChangeRequests,
   useKnownChangeRequest,
-  useNewestChangeRequests,
+  useListedChangeRequests,
 } from './useChangeRequests';

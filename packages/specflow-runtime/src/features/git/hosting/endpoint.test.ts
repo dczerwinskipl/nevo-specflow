@@ -3,6 +3,7 @@ import {
   listChangeRequestBranches,
   readChangeRequestBranch,
   readProjectHosting,
+  SpecificationError,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 import Fastify from 'fastify';
@@ -142,6 +143,19 @@ describe('the pull requests of a Specification', () => {
     expect([response.statusCode, response.json<{ code: string }>().code]).toEqual([
       422,
       'BRANCH_UPDATE_UNAVAILABLE',
+    ]);
+  });
+
+  it.each([
+    ['SPEC_NOT_FOUND', 404],
+    ['SPEC_VALIDATION_ERROR', 400],
+  ] as const)('refuse %s of an unknown or invalid id with %i', async (code, status) => {
+    vi.mocked(readChangeRequestBranch).mockRejectedValue(new SpecificationError(code, 'No such.'));
+    const response = await appFor().inject(LIST);
+
+    expect([response.statusCode, response.json()]).toEqual([
+      status,
+      { error: code, code, message: 'No such.' },
     ]);
   });
 });

@@ -11,6 +11,7 @@ import {
   readBranchCommits,
   readBranchUpdateOccupants,
   readBranchUpdateStatus,
+  SpecificationError,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 import Fastify from 'fastify';
@@ -319,6 +320,21 @@ describe('branch update routes', () => {
         reason: 'markers-remaining',
         paths: ['src/a.ts'],
       });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it.each([
+    ['SPEC_NOT_FOUND', 404],
+    ['SPEC_VALIDATION_ERROR', 400],
+  ] as const)('answer %s of an unknown or invalid id with %i', async (code, status) => {
+    vi.mocked(readBranchUpdateStatus).mockRejectedValue(new SpecificationError(code, 'No such.'));
+    const app = appWithEngine(() => undefined);
+    try {
+      const response = await app.inject(`/api/specs/${SPEC}/branch-update`);
+      expect(response.statusCode).toBe(status);
+      expect(response.json()).toEqual({ error: code, code, message: 'No such.' });
     } finally {
       await app.close();
     }

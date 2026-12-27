@@ -1,3 +1,4 @@
+import { currentChangeRequest } from '@nevo/specflow-contracts/specs';
 import { BranchUpdateError, DocumentError } from '@nevo/specflow-engine';
 
 import type { ChangeRequestHost, ChangeRequestSource } from '../hosting/source';
@@ -39,14 +40,16 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
     ofBranch: (branch) =>
       answered((all) => all.map(({ change }) => change).filter((one) => one.branch === branch)),
     details: (number) => answered((all) => all.find(({ change }) => change.number === number)),
-    newest: (branches) =>
+    current: (branches) =>
       answered(
         (all) =>
           new Map(
             branches.flatMap((branch) => {
-              const found = all.find(({ change }) => change.branch === branch);
+              const current = currentChangeRequest(
+                all.map(({ change }) => change).filter((one) => one.branch === branch),
+              );
 
-              return found ? [[branch, found.change] as const] : [];
+              return current ? [[branch, current] as const] : [];
             }),
           ),
       ),

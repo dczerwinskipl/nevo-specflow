@@ -3,8 +3,10 @@ import type { AuthSessionResponse } from '@nevo/specflow-contracts/authenticatio
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import { useState } from 'react';
-import { createFixtureSpecsOverviewApi } from '../../../../test-support/specs/overview/api';
-import { createSpecsFixture } from '../../../../test-support/specs/overview/fixtures';
+import {
+  createSpecItem,
+  createSpecsFixture,
+} from '../../../../test-support/specs/overview/fixtures';
 import { createSpecificationWorkspaceFixture } from '../../../../test-support/specs/workspace/fixtures';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { createSpecFlowRouter } from '../../../app/router';
@@ -22,7 +24,7 @@ import {
 import { fakeBranchRemoteApi, remoteScenarios } from '../remote/remote.stories-support';
 import {
   fakeChangeRequestsApi,
-  newestChangeRequests,
+  listedChangeRequests,
   type ChangeRequestScenario,
 } from './changeRequests.stories-support';
 
@@ -55,6 +57,32 @@ export interface ChangeRequestPageProps {
   readonly locale?: AppLocale;
 }
 
+/** With every Task done, a merged pull request is this work's own. */
+const closing = (id: string, key: string, title: string) =>
+  createSpecItem({
+    id,
+    key,
+    title,
+    tags: ['Booking'],
+    workflow: {
+      kind: 'step',
+      state: 'ready',
+      step: { title: 'Check the result', position: 7, count: 7 },
+    },
+    classification: { section: 'in-progress' },
+    progress: { completed: 6, total: 6 },
+  });
+
+const overview = createSpecsFixture();
+const LISTED = {
+  ...overview,
+  items: [
+    ...overview.items,
+    closing('calendar', 'UI-1240', 'Calendar with a day and a week view'),
+    closing('reminders', 'UI-1241', 'Reminders in the time zone of the guest'),
+  ],
+};
+
 function createApplication({ page, scenario, unpushed = false, number }: ChangeRequestPageProps) {
   const queryClient = createSpecFlowQueryClient();
   queryClient.setQueryDefaults(specificationKeys.all, { staleTime: Infinity });
@@ -82,7 +110,7 @@ function createApplication({ page, scenario, unpushed = false, number }: ChangeR
       localSession,
     ),
     runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
-    specsOverviewApi: createFixtureSpecsOverviewApi(),
+    specsOverviewApi: { getOverview: () => Promise.resolve(LISTED) },
     workspaceApi: { list: () => Promise.resolve({ projectFolderId: 'project', workspaces: [] }) },
     checkoutGitApi: {
       state: () => Promise.resolve(CLEAN),
@@ -92,7 +120,15 @@ function createApplication({ page, scenario, unpushed = false, number }: ChangeR
     branchRemoteApi: fakeBranchRemoteApi(remoteScenarios[unpushed ? 'to-push' : 'in-sync']()),
     changeRequestsApi: fakeChangeRequestsApi(
       scenario,
-      newestChangeRequests(...createSpecsFixture().items.map(({ id }) => id)),
+      listedChangeRequests({
+        admission: 'failed',
+        security: 'draft',
+        review: 'running',
+        packaging: 'passed',
+        providers: 'no-result',
+        calendar: 'merged',
+        reminders: 'other-base',
+      }),
     ),
   });
   const address =

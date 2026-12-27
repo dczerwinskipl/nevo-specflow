@@ -8234,7 +8234,7 @@
         "showing a pull request, its checks or the result of CI",
         "adding a provider of a Git host"
       ],
-      "summary": "Three reads of the project's Git host: the pull requests of a Specification's branch, one of them with its checks and error messages, and the newest one of every active Specification. When there is nothing to read, how a failed read is answered, what the result of CI counts and how often to ask.",
+      "summary": "Three reads of the project's Git host: the pull requests of a Specification's branch, one of them with its checks and error messages, and the current one of every active Specification. When there is nothing to read, how a failed read is answered, what the result of CI counts and how often to ask.",
       "related": [
         "adr.0046-pull-requests-of-the-git-host",
         "reference.configuration.git-hosting",

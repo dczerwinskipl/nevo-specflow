@@ -63,7 +63,7 @@ export function SpecListRow({
       interactive={
         Boolean(specificationHref) || Boolean(onOpenTarget) || Boolean(renderSpecificationLink)
       }
-      className="py-2.5"
+      className="py-3 @min-[48rem]/collection:py-2.5"
       data-spec-id={item.id}
       data-spec-key={item.key}
     >
@@ -221,7 +221,6 @@ function SpecProgress({ item }: { item: CurrentSpecRowModel }) {
       ) : details && work ? (
         <NowTaskProgress variant="compact" progress={details} {...work} label={label} />
       ) : details ? (
-        // The Now's Task progress, compact: the count, the bar under it.
         <TaskProgress variant="compact" progress={details} label={label} />
       ) : null}
     </Typography>

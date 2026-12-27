@@ -62,7 +62,7 @@ export function overviewPullRequestSource({
         ? {
             list: () => unanswered,
             details: () => unanswered,
-            newest: () => unanswered,
+            current: () => unanswered,
           }
         : fakeChangeRequestsApi(pullRequest === 'no-host' ? undefined : pullRequest),
   };

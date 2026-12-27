@@ -45,6 +45,9 @@ const errors = {
   503: contractRef(ChangeRequestErrorSchema),
 } as const;
 
+/** Also for an id of no Specification. */
+const specErrors = { ...errors, 404: contractRef(ChangeRequestErrorSchema) } as const;
+
 const DetailsParamsSchema = Type.Object({
   ...BranchUpdateSpecParamsSchema.properties,
   /** Parameters are not converted to numbers. */
@@ -158,7 +161,7 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
         description:
           "The pull requests from the branch of the Specification's checkout, newest first (at most 20, none from forks), read from the Git host of the project's remote. `status: unavailable` with a `reason` when there is no supported host; nothing is sent then. `ci` is the result of the checks that count: the required ones, or all of them in a repository that requires none. A host that cannot be read is 200 with `failure` and what was read before, as of `readAt`. An answer is repeated for 15 seconds. Needs `spec.view`, and `repository.view` at the project scope `{projectId}`. A Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
         params: BranchUpdateSpecParamsSchema,
-        response: { 200: SpecChangeRequestsSchema, ...errors },
+        response: { 200: SpecChangeRequestsSchema, ...specErrors },
       },
     },
     (request, reply) =>
@@ -191,8 +194,7 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
         params: DetailsParamsSchema,
         response: {
           200: ChangeRequestDetailsSchema,
-          404: contractRef(ChangeRequestErrorSchema),
-          ...errors,
+          ...specErrors,
         },
       },
     },
@@ -237,9 +239,9 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
       preHandler: viewRepository,
       schema: {
         tags: ['Specifications'],
-        summary: 'Read the newest pull request of every active Specification',
+        summary: 'Read the current pull request of every active Specification',
         description:
-          'The newest pull request of each active Specification whose `spec.view` the caller has and whose branch has one, with the result of its checks. All branches are read with one request to the host, and an answer is repeated for a minute. `status`, `readAt` and `failure` are the ones of a Specification. Needs `repository.view` at the project scope `{projectId}`.',
+          'The pull request of each active Specification whose `spec.view` the caller has and whose branch has one, with the result of its checks: the open one, also when a newer one is merged or closed, else the newest (of the three newest of the branch). All branches are read with one request to the host, and an answer is repeated for a minute. `status`, `readAt` and `failure` are the ones of a Specification. Needs `repository.view` at the project scope `{projectId}`.',
         response: { 200: ChangeRequestOverviewSchema, ...errors },
       },
     },
@@ -254,7 +256,7 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
         const read =
           branches.size === 0
             ? {}
-            : await host.newest([...branches.values()].map(({ branch }) => branch));
+            : await host.current([...branches.values()].map(({ branch }) => branch));
 
         return {
           ...available(host, read),

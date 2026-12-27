@@ -19,8 +19,8 @@ export interface ChangeRequestHost {
   ofBranch(branch: string): Promise<HostingRead<readonly HostedChangeRequest[]>>;
   /** `readAt` without a `value`: there is none with this number. */
   details(number: number): Promise<HostingRead<HostedDetails | undefined>>;
-  /** The newest one of each branch that has any. */
-  newest(
+  /** The one each branch is about: the open one, else the newest; none for a branch without any. */
+  current(
     branches: readonly string[],
   ): Promise<HostingRead<ReadonlyMap<string, HostedChangeRequest>>>;
 }
@@ -63,7 +63,7 @@ export function createEngineChangeRequestSource(
         provider: provider.identity,
         ofBranch: (branch) => reads.ofBranch(target, branch),
         details: (number) => reads.details(target, number),
-        newest: (branches) => reads.newest(target, branches),
+        current: (branches) => reads.current(target, branches),
       };
     },
     branchOf: (specId) => readChangeRequestBranch(engine, specId),

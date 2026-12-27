@@ -36,7 +36,7 @@ function activityOfOpen(changeRequests: readonly ChangeRequest[]): CiActivity {
 export const listActivity = (answer: SpecChangeRequests): CiActivity =>
   answer.status === 'unavailable' ? 'settled' : activityOfOpen(answer.changeRequests);
 
-/** Of the newest ones of all Specifications. */
+/** Of the current ones of all Specifications. */
 export const overviewActivity = (answer: ChangeRequestOverview): CiActivity =>
   answer.status === 'unavailable'
     ? 'settled'

@@ -37,8 +37,12 @@ export function CiStateIcon({ state }: { readonly state: State }) {
 /** Whether a pull request is open, a draft, merged or closed. */
 export function ChangeRequestIcon({
   changeRequest: { state, draft },
+  size = 'md',
+  className,
 }: {
   readonly changeRequest: ChangeRequest;
+  readonly size?: 'sm' | 'md';
+  readonly className?: string;
 }) {
   const open = state === 'open' && !draft;
   const icon =
@@ -53,8 +57,8 @@ export function ChangeRequestIcon({
   return (
     <Icon
       name={icon}
-      size="md"
-      className={cn('shrink-0', open ? 'text-content-secondary' : 'text-content-muted')}
+      size={size}
+      className={cn('shrink-0', open ? 'text-content-secondary' : 'text-content-muted', className)}
     />
   );
 }

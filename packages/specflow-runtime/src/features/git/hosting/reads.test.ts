@@ -74,12 +74,32 @@ describe('reads of the Git host', () => {
 
   it('ask about all branches of the overview once in a minute, in any order', async () => {
     const { reads, target, list, pass } = setUp();
-    await reads.newest(target, ['b', 'a', 'b']);
+    await reads.current(target, ['b', 'a', 'b']);
     pass(59);
-    const { value } = await reads.newest(target, ['a', 'b']);
+    const { value } = await reads.current(target, ['a', 'b']);
 
     expect([...value!.keys()]).toEqual(['a', 'b']);
     expect(list).toHaveBeenCalledExactlyOnceWith(expect.anything(), ['a', 'b'], 3);
+  });
+
+  it('name of each branch the open one, also when a newer one is merged, else the newest', async () => {
+    const { reads, target, list } = setUp();
+    const merged = (branch: string, number: number) =>
+      ({ ...change(branch, number), state: 'merged' }) as const;
+    list.mockResolvedValue({
+      ok: true,
+      value: new Map([
+        ['a', [merged('a', 9), change('a', 7), merged('a', 5)]],
+        ['b', [merged('b', 8), merged('b', 6)]],
+        ['c', []],
+      ]),
+    });
+
+    const { value } = await reads.current(target, ['a', 'b', 'c']);
+    expect([...value!].map(([branch, { number }]) => [branch, number])).toEqual([
+      ['a', 7],
+      ['b', 8],
+    ]);
   });
 
   it('keep the last answer when a newer read fails, and try again after 3 seconds', async () => {
@@ -153,7 +173,7 @@ describe('reads of the Git host', () => {
     list.mockResolvedValue({ ok: true, value: new Map([['b', [change('b')]]]) });
 
     expect(await reads.ofBranch(target, 'a')).toEqual({ failure: { kind: 'other' } });
-    const { value } = await reads.newest(target, ['a', 'b']);
+    const { value } = await reads.current(target, ['a', 'b']);
     expect([...value!.keys()]).toEqual(['b']);
   });
 

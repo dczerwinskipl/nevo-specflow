@@ -49,7 +49,14 @@ describe('the pull requests of the demo', () => {
     const all = await read<ChangeRequestOverview>('/api/change-requests');
     expect(Value.Check(ChangeRequestOverviewSchema, all)).toBe(true);
     const results = all.status === 'available' ? all.specifications : [];
-    expect(results.map(({ specId }) => specId)).not.toContain('archived-shell');
+    // Not started yet: its branch has none.
+    expect(results.map(({ specId }) => specId)).toEqual([
+      'admission',
+      'security',
+      'review',
+      'packaging',
+      'providers',
+    ]);
     expect(new Set(results.map(({ changeRequest }) => changeRequest.ci?.result))).toEqual(
       new Set(['failed', 'running', 'passed']),
     );

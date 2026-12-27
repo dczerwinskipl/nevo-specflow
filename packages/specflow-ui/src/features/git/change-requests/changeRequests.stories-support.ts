@@ -351,41 +351,47 @@ function answers({
   return { read, list, details };
 }
 
-/** The newest pull request of the Specifications of a list, one in each state it can show. */
-export const newestChangeRequests = (
-  ...specIds: readonly string[]
-): Extract<ChangeRequestOverview, { status: 'available' }>['specifications'] => {
-  const states = [
-    open(summary('failed', 5, 7)),
-    changeRequest(84, 'feat(outbox): retries', { draft: true, ci: summary('passed', 7, 7) }),
-    changeRequest(83, 'feat(iam): settings', { ci: summary('running', 4, 7) }),
-    changeRequest(81, 'feat(tracing): spans', { ci: summary('passed', 7, 7) }),
-    changeRequest(78, 'feat(inbox): consumers', { state: 'merged', endedAt: daysAgo(1) }),
-    changeRequest(77, 'fix(calendar): time zone', {
-      state: 'merged',
-      base: 'release/1.4',
-      endedAt: daysAgo(1),
-    }),
-    changeRequest(76, 'feat(mail): templates'),
-  ];
-
-  return specIds.flatMap((specId, index) => {
-    const one = states[index];
-
-    return one ? [{ specId, changeRequest: one, integration: 'main' }] : [];
-  });
+/** A pull request in each state the list of Specifications can show. */
+const listedStates = {
+  failed: open(summary('failed', 5, 7)),
+  draft: changeRequest(84, 'feat(outbox): retries', { draft: true, ci: summary('passed', 7, 7) }),
+  running: changeRequest(83, 'feat(iam): settings', { ci: summary('running', 4, 7) }),
+  passed: changeRequest(81, 'feat(tracing): spans', { ci: summary('passed', 7, 7) }),
+  'no-result': changeRequest(76, 'feat(mail): templates'),
+  merged: changeRequest(78, 'feat(inbox): consumers', { state: 'merged', endedAt: daysAgo(1) }),
+  'other-base': changeRequest(77, 'fix(calendar): time zone', {
+    state: 'merged',
+    base: 'release/1.4-reservations-of-shared-calendars',
+    endedAt: daysAgo(1),
+  }),
+  closed: changeRequest(75, 'feat(mail): digests', { state: 'closed', endedAt: daysAgo(1) }),
 };
+
+type ListedChangeRequests = Extract<
+  ChangeRequestOverview,
+  { status: 'available' }
+>['specifications'];
+
+/** The pull request of each Specification of a list, by the Specification's id. */
+export const listedChangeRequests = (
+  states: Readonly<Record<string, keyof typeof listedStates>>,
+): ListedChangeRequests =>
+  Object.entries(states).map(([specId, state]) => ({
+    specId,
+    changeRequest: listedStates[state],
+    integration: 'main',
+  }));
 
 /** The Runtime's reads of the host, from a scenario; without one the project has no host. */
 export function fakeChangeRequestsApi(
   scenario?: ChangeRequestScenario,
-  newest: ReturnType<typeof newestChangeRequests> = [],
+  listed: ListedChangeRequests = [],
 ): ChangeRequestsApi {
   if (scenario === undefined) {
     return {
       list: () => Promise.resolve(UNAVAILABLE),
       details: () => Promise.resolve(UNAVAILABLE),
-      newest: () => Promise.resolve(UNAVAILABLE),
+      current: () => Promise.resolve(UNAVAILABLE),
     };
   }
 
@@ -399,10 +405,10 @@ export function fakeChangeRequestsApi(
         : details === 'failed'
           ? Promise.reject(new Error('The Runtime does not answer.'))
           : Promise.resolve(answers(changeRequestScenarios[scenario]).details(number)),
-    newest: () =>
+    current: () =>
       Promise.resolve({
         ...answers(changeRequestScenarios[scenario]).read,
-        specifications: newest,
+        specifications: listed,
       }),
   };
 }

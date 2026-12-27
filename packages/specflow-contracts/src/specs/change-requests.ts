@@ -253,7 +253,7 @@ export const currentChangeRequest = <T extends Pick<ChangeRequest, 'state'>>(
   changeRequests: readonly T[],
 ): T | undefined => changeRequests.find(({ state }) => state === 'open') ?? changeRequests[0];
 
-/** The newest change request of each active Specification the caller may see that has one. */
+/** The `currentChangeRequest` of each active Specification the caller may see that has one. */
 export const ChangeRequestOverviewSchema = Type.Union([
   Unavailable,
   Type.Object(
@@ -278,7 +278,8 @@ export type ChangeRequestOverview = Static<typeof ChangeRequestOverviewSchema>;
 
 /**
  * `CHANGE_REQUEST_NOT_FOUND`: the host has none with this number, or it is not one of the
- * Specification's branch. Otherwise a code of the branch update (`BRANCH_UPDATE_*`).
+ * Specification's branch. `SPEC_NOT_FOUND`: no Specification has the id. Otherwise a code of the branch
+ * update (`BRANCH_UPDATE_*`).
  */
 export const ChangeRequestErrorSchema = Type.Object(
   {

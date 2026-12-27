@@ -57,6 +57,12 @@ export const SpecificationsOnPhone: Story = { ...visual, args: list, globals: ph
 /** Without a host, or before it was read, the list says nothing about pull requests. */
 export const SpecificationsWithoutHost: Story = { args: { ...list, scenario: undefined } };
 
+/** The read failed: which pull request it is stays true, the result of CI may not. */
+export const SpecificationsAfterFailedRead: Story = {
+  args: { ...list, scenario: 'signed-out-later' },
+  globals: phone,
+};
+
 /** In a row that opens the Specification, the number alone leads to the checks. */
 export const SpecificationsOpenChecks: Story = {
   tags: ['contract'],

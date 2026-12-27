@@ -11,8 +11,8 @@ export interface ChangeRequestsApi {
   list(specId: string, signal?: AbortSignal): Promise<SpecChangeRequests>;
   /** One of them with its checks. */
   details(specId: string, number: number, signal?: AbortSignal): Promise<ChangeRequestDetails>;
-  /** The newest one of each active Specification that has any, in one read of the host. */
-  newest(signal?: AbortSignal): Promise<ChangeRequestOverview>;
+  /** The one each active Specification is about, if it has any, in one read of the host. */
+  current(signal?: AbortSignal): Promise<ChangeRequestOverview>;
 }
 
 export const changeRequestsReadOperation = 'git.change-requests';
@@ -23,6 +23,6 @@ export function createRuntimeChangeRequestsApi(transport: ApiTransport): ChangeR
   return {
     list: (specId, signal) => transport.get(path(specId), { signal }),
     details: (specId, number, signal) => transport.get(`${path(specId)}/${number}`, { signal }),
-    newest: (signal) => transport.get('/api/change-requests', { signal }),
+    current: (signal) => transport.get('/api/change-requests', { signal }),
   };
 }

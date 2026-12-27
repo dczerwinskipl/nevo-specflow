@@ -37,6 +37,7 @@ export const demoWorkspaceIds = {
   architecture: uuid(4),
   spike: uuid(5),
   legacy: uuid(6),
+  localization: uuid(7),
 } as const;
 
 /**
@@ -50,7 +51,7 @@ export const demoSeedSpecWorkspaces: Readonly<Record<string, string>> = {
   review: demoWorkspaceIds.payments,
   packaging: demoWorkspaceIds.architecture,
   providers: demoWorkspaceIds.architecture,
-  localization: demoWorkspaceIds.architecture,
+  localization: demoWorkspaceIds.localization,
   'archived-shell': demoWorkspaceIds.main,
 };
 
@@ -159,6 +160,18 @@ export function seedCreateOptions(): DemoRegistry {
         branch: 'spec/architecture',
       },
       {
+        workspaceId: ids.localization,
+        kind: 'linked',
+        name: 'localization',
+        path: linkedPath('localization'),
+        managed: true,
+        specCount: seededSpecCount(ids.localization),
+        state: 'available',
+        selectable: true,
+        integrationSelectable: true,
+        branch: 'feature/localization',
+      },
+      {
         workspaceId: ids.spike,
         kind: 'linked',
         name: 'spike',
@@ -212,6 +225,11 @@ export function seedCreateOptions(): DemoRegistry {
         ref: localBranchRef('spec/architecture'),
         projectConfig: { status: 'usable' },
         checkedOutWorkspaceId: ids.architecture,
+      },
+      {
+        ref: localBranchRef('feature/localization'),
+        projectConfig: { status: 'usable' },
+        checkedOutWorkspaceId: ids.localization,
       },
       { ref: localBranchRef('release/1.4'), projectConfig: { status: 'usable' } },
       { ref: localBranchRef('main'), projectConfig: { status: 'usable' } },

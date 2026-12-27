@@ -260,7 +260,8 @@ describe('SpecListRow situation', () => {
         progress: { completed: 12, total: 12 },
       }),
     ).toBe('Completed');
-    expect(progress()).toBe('12 of 12 tasks done');
+    expect(progress()).toBe('Tasks: 12 of 12');
+    expect(screen.getByRole('img', { name: /12 of 12 tasks done/ })).toBeTruthy();
     cleanup();
     expect(
       situation({ workflow: workflowFixtures.abandoned, classification: { section: 'ended' } }),

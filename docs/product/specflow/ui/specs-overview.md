@@ -87,10 +87,12 @@ no trailing arrow and no row actions menu.
 
 - **Title** (`title-sm`), the row's accessible name and primary hit area.
 - **Facts line** under the title: key (monospace, muted: less prominent than the state), at most
-  two tags plus `+N`, and the newest pull request with its state: `#82 CI failed`, `#84 Draft`,
-  `#78 Merged yesterday`, and "Merged into `x`" when that is not the integration branch
-  ([below](#pull-requests)). The number is the only nested target of a row and opens the
-  [CI/CD page](specification-ci.md) of that pull request.
+  two tags plus `+N`, and the [pull request](#pull-requests) with its state: `#82 CI failed`,
+  `#84 Draft`, `#78 Merged yesterday`, and "Merged into `x`" when that is not the integration branch.
+  The icon before the number says whether it is open, a draft, merged or closed, as on the Repository
+  page; only a result of CI has an icon of its own. Icon and number are one link, the only nested target
+  of a row, to the [CI/CD page](specification-ci.md) of that pull request. They stay on one line; a
+  long text beside them wraps.
 - **Workflow**: where the workflow run stands, with the Overview's Now components in their
   compact list form (`StepProgress`, the hand-off wording of `LastHandoff`) and its words, one
   source for both screens. The compact form has the Now's grammar in body text (owner review,
@@ -105,8 +107,7 @@ no trailing arrow and no row actions menu.
     tasks" (the Tasks that can start are the row's Task progress, below);
   - **Not started**, with "7 steps" on the label line, the not-started track and "First step ·
     <title>" under it when the archetype's workflow resolves;
-  - **Completed** (success check icon), with its Task progress in the Tasks column ("12 of 12
-    tasks done"); **Abandoned** (muted archive icon) with when it was abandoned, and no track and no
+  - **Completed** (success check icon), with its Task progress in the Tasks column ("12 of 12"); **Abandoned** (muted archive icon) with when it was abandoned, and no track and no
     Task progress.
 
   **Requires attention** leads with what to do, from its lead item (the same record as the
@@ -136,22 +137,27 @@ no trailing arrow and no row actions menu.
   project was busy, or something unexpected the Runtime logged); the other rows are unaffected.
 
 - **Tasks**: the Overview's Task progress, compact, in the same grammar as the workflow. While the
-  workflow waits for its Tasks it is the Now's (`NowTaskProgress`, owner, 2026-12-11): "N of M
-  tasks done" with "1 running · 2 ready" on the right of the same label line and the Now's Task bar
+  workflow waits for its Tasks it is the Now's (`NowTaskProgress`, owner, 2026-12-11): "Tasks: N
+  of M" with "1 running · 2 ready" on the right of the same label line and the Now's Task bar
   under it: done (green), running now (blue: an agent's Turn working or stopping, a person working
   on the attempt), started but not running (the lighter blue: an interrupted attempt, a result to
   confirm, a Session that waits for input, a continuation), the rest the track. The running count is
   the Runtime's (`workflow.tasks.running`, counted from the same reading of the open attempts as the
   row's attempt attention, with no other read); without it no started Task is said to run. "Ready"
   is the Runtime's Ready to start group (the Now's also counts continuations). Away from the wait
-  step: `TaskProgress` compact, "N of M tasks done" with its ended or on hold Tasks on
-  the right ("1 on hold") and the bar (a stacked bar above 24 Tasks);
+  step: `TaskProgress` compact, "Tasks: N of M" with its ended or on hold Tasks on
+  the right ("1 on hold") and the bar (a stacked bar above 24 Tasks). In columns the header says "Tasks",
+  so the cell says "N of M". The counts wrap under it only where they do not fit. The bar's name has the
+  full sentence ("5 of 9 tasks done · 1 running") and the title for assistive technology;
   **No tasks yet** (muted) when the Specification has no Tasks, an explicit unknown/invalid text,
   and nothing for an abandoned run.
 
 Both bars have the compact height and the same alignment, and their empty part is the
 `progress-track` token of the DS `Progress`, shared with the Overview's Now. **Narrow rows read as
 the Now**: identity (title, muted key), then the workflow, then the Tasks.
+
+**Spacing of a narrow row** (owner, 2026-12-27): title to facts 4 px, facts to workflow 12, a label to
+its bar 4, workflow to Tasks 12, 12 above and below the row, 24 between the groups.
 
 The row never lists Task ids, several concurrent signals, raw workflow labels, provider, model,
 branch or owner details.
@@ -188,11 +194,14 @@ the reader's time zone; a date-only value (`2026-09-01`) is shown as that day in
 
 ## Pull requests
 
-The Current rows show the newest pull request of the Specification's branch, from one read for the
+The Current rows show the open pull request of the Specification's branch, also when a newer one is
+merged. Without an open one they show the newest, merged or closed, only when all Tasks are done:
+before that it belongs to earlier work, and the Repository page has it. All come from one read for the
 whole list ([`GET /api/change-requests`](../../../reference/api/change-requests.md)), never one per
 row. The words and icons are the CI/CD page's. The list does not wait for this read, and nothing
 is said in the list when it gives nothing: without a Git host, without a sign-in or without an answer
-the rows stay as they are, and the CI/CD page says why.
+the rows stay as they are, and the CI/CD page says why. After a failed read the rows keep the pull
+requests read before and leave out the result of CI ("Open"), which may be old.
 
 It reads when the list opens, when its window gets the focus back and with **Refresh**. Beyond that it
 reads once a minute, only while the page is visible and CI runs for one of the listed pull requests

@@ -9,18 +9,32 @@ import { createSpecFlowI18n, LocalizationProvider } from '../../../i18n';
 import { createSpecFlowAppServices } from '../../../services';
 import {
   fakeChangeRequestsApi,
-  newestChangeRequests,
+  listedChangeRequests,
   type ChangeRequestScenario,
 } from './changeRequests.stories-support';
-import { ListedPullRequest, useNewestPullRequests } from './ListedPullRequest';
+import { ListedPullRequest, useListedPullRequests } from './ListedPullRequest';
 
 beforeEach(stubLayoutApis);
 afterEach(cleanup);
 
-const specIds = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+const LISTED = listedChangeRequests({
+  a: 'failed',
+  b: 'draft',
+  c: 'running',
+  d: 'passed',
+  e: 'merged',
+  f: 'other-base',
+  g: 'no-result',
+  h: 'closed',
+});
 
-function List({ enabled }: { readonly enabled: boolean }) {
-  const { pullRequests } = useNewestPullRequests(enabled);
+interface ListProps {
+  readonly enabled?: boolean;
+  readonly tasksDone?: boolean;
+}
+
+function List({ enabled = true, tasksDone = true }: ListProps) {
+  const { pullRequests } = useListedPullRequests({ enabled, areTasksDone: () => tasksDone });
 
   return (
     <ul>
@@ -33,54 +47,80 @@ function List({ enabled }: { readonly enabled: boolean }) {
   );
 }
 
-function show(scenario?: ChangeRequestScenario, enabled = true) {
-  const api = fakeChangeRequestsApi(scenario, newestChangeRequests(...specIds));
-  const newest = vi.fn<typeof api.newest>((...args) => api.newest(...args));
+function show(scenario?: ChangeRequestScenario, props: ListProps = {}) {
+  const api = fakeChangeRequestsApi(scenario, LISTED);
+  const current = vi.fn<typeof api.current>((...args) => api.current(...args));
   const list = vi.fn<typeof api.list>((...args) => api.list(...args));
   render(
     <QueryClientProvider client={createSpecFlowQueryClient()}>
       <TestServicesRouterContext
-        services={createSpecFlowAppServices({ changeRequestsApi: { ...api, newest, list } })}
+        services={createSpecFlowAppServices({ changeRequestsApi: { ...api, current, list } })}
       >
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
-          <List enabled={enabled} />
+          <List {...props} />
         </LocalizationProvider>
       </TestServicesRouterContext>
     </QueryClientProvider>,
   );
 
-  return { newest, list };
+  return { current, list };
 }
+
+const rows = async () => (await screen.findAllByRole('listitem')).map((row) => row.textContent);
 
 describe('pull requests in the list of Specifications', () => {
   it('say their number and state, read once for all', async () => {
-    const { newest, list } = show('passed');
+    const { current, list } = show('passed');
 
-    const rows = (await screen.findAllByRole('listitem')).map((row) => row.textContent);
-    expect(rows).toEqual([
+    expect(await rows()).toEqual([
       '#82CI failed',
       '#84Draft',
       '#83CI running',
       '#81CI passed',
       '#78Merged yesterday',
-      '#77Merged into release/1.4',
+      '#77Merged into release/1.4-reservations-of-shared-calendars',
       '#76Open',
+      '#75Closed yesterday',
     ]);
-    expect(newest).toHaveBeenCalledOnce();
+    expect(current).toHaveBeenCalledOnce();
     expect(list).not.toHaveBeenCalled();
     expect(screen.getByRole('link', { name: '#82, CI/CD' }).getAttribute('href')).toBe(
       '/specs/a/ci?collection=current&number=82',
     );
   });
 
-  it('say nothing without a host', async () => {
-    const { newest } = show();
+  it('leave out a merged or closed one while Tasks are left', async () => {
+    show('passed', { tasksDone: false });
 
-    await waitFor(() => expect(newest).toHaveBeenCalledOnce());
+    expect(await rows()).toEqual([
+      '#82CI failed',
+      '#84Draft',
+      '#83CI running',
+      '#81CI passed',
+      '#76Open',
+    ]);
+  });
+
+  it('say no result of CI after a failed read, which may be old', async () => {
+    show('signed-out-later');
+
+    expect((await rows()).slice(0, 5)).toEqual([
+      '#82Open',
+      '#84Draft',
+      '#83Open',
+      '#81Open',
+      '#78Merged yesterday',
+    ]);
+  });
+
+  it('say nothing without a host', async () => {
+    const { current } = show();
+
+    await waitFor(() => expect(current).toHaveBeenCalledOnce());
     expect(screen.queryAllByRole('listitem')).toEqual([]);
   });
 
   it('are not read for the archive', () => {
-    expect(show('passed', false).newest).not.toHaveBeenCalled();
+    expect(show('passed', { enabled: false }).current).not.toHaveBeenCalled();
   });
 });

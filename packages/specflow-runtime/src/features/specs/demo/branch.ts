@@ -18,6 +18,7 @@ const COMMITS: Readonly<Record<string, readonly (readonly [string, number])[]>> 
     ['feat: hand over the evidence of a review', 1],
     ['docs: describe what a review leaves behind', 20],
   ],
+  'feature/localization': [['docs: add Localization and account preferences', 3]],
   'spec/architecture': [
     ['feat: one package for every platform', 2],
     ['build: bundle the Runtime with its UI', 27],

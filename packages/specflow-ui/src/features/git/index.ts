@@ -7,7 +7,7 @@ export { CommitUnlessMerging, MergeInProgressLine } from './repository/CommitUnl
 /** The integration branch on the remote, fetched before a dialog reads it. */
 export { useFreshIntegration, type IntegrationPull } from './remote/useFreshIntegration';
 /** The pull request of a Specification in a list of Specifications. */
-export { ListedPullRequest, useNewestPullRequests } from './change-requests/ListedPullRequest';
+export { ListedPullRequest, useListedPullRequests } from './change-requests/ListedPullRequest';
 /** The open pull request in Now, once the Tasks are finished. */
 export { PullRequestInNow } from './change-requests/CurrentPullRequest';
 /** One file's difference, from its patch. */

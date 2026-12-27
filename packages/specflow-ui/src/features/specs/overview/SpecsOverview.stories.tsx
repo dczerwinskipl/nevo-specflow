@@ -883,11 +883,11 @@ export const WorkflowPhases: Story = {
     ).toBe('');
     await expect(
       canvasElement.querySelector('[data-spec-id="done"] [data-spec-progress]')?.textContent,
-    ).toBe('4 of 4 tasks done');
+    ).toBe('Tasks: 4 of 4');
     // The waiting step's Tasks that can start stand with its Task progress, not its workflow.
     await expect(
       canvasElement.querySelector('[data-spec-id="waiting"] [data-spec-progress]')?.textContent,
-    ).toBe('0 of 12 tasks done5 ready');
+    ).toBe('Tasks: 0 of 125 ready');
     for (const [specId, situation] of [
       ['stuck', 'Resolve 2 blocking tasks | Step 6 of 7 | 1 more item requires attention'],
       ['confirm', 'Start Review the breakdown | Step 5 of 7'],

@@ -17,7 +17,8 @@ import { documentCatalogueKeys } from '../documents/read-model';
 import { archetypeAvailabilityProblem } from './archetypeAvailability';
 import { message } from '../../i18n/message';
 import { isApiError } from '../../api';
-import { ListedPullRequest, useNewestPullRequests } from '../git';
+import { ListedPullRequest, useListedPullRequests } from '../git';
+import { allTasksDone } from '../tasks';
 
 export const specsForbiddenRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -178,7 +179,15 @@ function SpecsRouteScreen() {
   const { collection } = specsRoute.useSearch();
   const navigate = specsRoute.useNavigate();
   const { state, refresh } = useSpecsOverview(services.specsOverviewApi, collection);
-  const newest = useNewestPullRequests(collection === 'current');
+  const items = state.projection?.items ?? [];
+  const listed = useListedPullRequests({
+    enabled: collection === 'current',
+    areTasksDone: (specId) => {
+      const progress = items.find(({ id }) => id === specId)?.progress;
+
+      return progress ? allTasksDone(progress) : false;
+    },
+  });
   const panels = useUiModules().get(specsOverviewPanels);
   const firstRun =
     mode === 'project' && collection === 'current' && state.projection?.items.length === 0;
@@ -218,11 +227,11 @@ function SpecsRouteScreen() {
       state={state}
       onRefresh={() => {
         refresh();
-        newest.refresh();
+        listed.refresh();
       }}
       pullRequests={
         new Map(
-          newest.pullRequests.map((entry) => [
+          listed.pullRequests.map((entry) => [
             entry.specId,
             {
               reference: entry.changeRequest.reference,

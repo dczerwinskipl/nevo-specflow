@@ -4928,6 +4928,8 @@
     },
     "progress": {
       "tasksDone": "{{completed}} of {{total}} tasks done",
+      "tasksLabel": "Tasks:",
+      "completedOf": "{{completed}} of {{total}}",
       "done": "{{completed}} of {{total}} done",
       "cancelled_one": "{{count}} cancelled",
       "cancelled_other": "{{count}} cancelled",

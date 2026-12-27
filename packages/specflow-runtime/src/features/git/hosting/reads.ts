@@ -1,4 +1,4 @@
-import type { HostingFailure } from '@nevo/specflow-contracts/specs';
+import { currentChangeRequest, type HostingFailure } from '@nevo/specflow-contracts/specs';
 import type { GitHostingSettings } from '@nevo/specflow-engine';
 
 import type { RuntimeEnvironment } from '../../../config/local-environment';
@@ -23,7 +23,7 @@ const OVERVIEW_MIN_AGE_MS = 60_000;
 const ENTRIES_MAX = 200;
 /** Change requests of one branch that a Specification shows; a query of this size costs one point. */
 const BRANCH_LIMIT = 20;
-/** Of each branch in the overview: the newest one that is not a fork's. */
+/** Of each branch in the overview, to find the one it is about: a fork's may stand before it. */
 const OVERVIEW_LIMIT = 3;
 
 /** Which repository is read and how. */
@@ -48,8 +48,8 @@ export interface HostingReads {
   ): Promise<HostingRead<readonly HostedChangeRequest[]>>;
   /** `readAt` without a `value`: there is none with this number. */
   details(target: HostingTarget, number: number): Promise<HostingRead<HostedDetails | undefined>>;
-  /** The newest change request of each branch that has one. */
-  newest(
+  /** The change request each branch is about (`currentChangeRequest`), of the branches with one. */
+  current(
     target: HostingTarget,
     branches: readonly string[],
   ): Promise<HostingRead<ReadonlyMap<string, HostedChangeRequest>>>;
@@ -201,19 +201,21 @@ export function createHostingReads({
       read(target, ['details', number], MIN_AGE_MS, (request) =>
         target.provider.read(request, number),
       ),
-    newest: (target, branches) => {
+    current: (target, branches) => {
       const asked = [...new Set(branches)].sort();
 
-      return read(target, ['newest', ...asked], OVERVIEW_MIN_AGE_MS, async (request) => {
+      return read(target, ['current', ...asked], OVERVIEW_MIN_AGE_MS, async (request) => {
         const result = await target.provider.list(request, asked, OVERVIEW_LIMIT);
 
         return result.ok
           ? {
               ok: true,
               value: new Map(
-                [...result.value].flatMap(([branch, [first]]) =>
-                  first === undefined ? [] : [[branch, first] as const],
-                ),
+                [...result.value].flatMap(([branch, changes]) => {
+                  const current = currentChangeRequest(changes);
+
+                  return current === undefined ? [] : [[branch, current] as const];
+                }),
               ),
             }
           : result;

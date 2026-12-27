@@ -81,7 +81,8 @@ describe('create-options endpoint', () => {
       ['develop', 1],
       ['feature/platform', 2],
       ['feature/payments', 1],
-      ['spec/architecture', 3],
+      ['spec/architecture', 2],
+      ['feature/localization', 1],
       [undefined, 0],
       [undefined, 0],
     ]);
@@ -235,7 +236,7 @@ describe('create with target', () => {
     expect(
       (await workspaceList(app)).workspaces.find((w) => w.workspaceId === result.workspaceId),
     ).toMatchObject({ kind: 'linked', specifications: [{ specId: result.specId }] });
-    expect(after.workspaces).toHaveLength(7);
+    expect(after.workspaces).toHaveLength(8);
     expect(after.baseRefs.map((b) => b.ref)).toContain('refs/heads/feature/nowa-obsluga-platnosci');
   });
   it('new tile accepts baseRef, integration target and own branch', async () => {

@@ -44105,11 +44105,11 @@
     "/api/change-requests": {
       "get": {
         "operationId": "getChangeRequests",
-        "summary": "Read the newest pull request of every active Specification",
+        "summary": "Read the current pull request of every active Specification",
         "tags": [
           "Specifications"
         ],
-        "description": "The newest pull request of each active Specification whose `spec.view` the caller has and whose branch has one, with the result of its checks. All branches are read with one request to the host, and an answer is repeated for a minute. `status`, `readAt` and `failure` are the ones of a Specification. Needs `repository.view` at the project scope `{projectId}`.",
+        "description": "The pull request of each active Specification whose `spec.view` the caller has and whose branch has one, with the result of its checks: the open one, also when a newer one is merged or closed, else the newest (of the three newest of the branch). All branches are read with one request to the host, and an answer is repeated for a minute. `status`, `readAt` and `failure` are the ones of a Specification. Needs `repository.view` at the project scope `{projectId}`.",
         "security": [
           {
             "sessionCookie": []
@@ -81000,6 +81000,16 @@
               }
             }
           },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchRemoteError"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Conflicts with the current state of the resource.",
             "content": {
@@ -82600,6 +82610,16 @@
               }
             }
           },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchRemoteError"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Conflicts with the current state of the resource.",
             "content": {
@@ -84151,6 +84171,16 @@
               }
             }
           },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchRemoteError"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Conflicts with the current state of the resource.",
             "content": {
@@ -84649,6 +84679,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRequestError"
                 }
               }
             }

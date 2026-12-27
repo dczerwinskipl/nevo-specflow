@@ -45,14 +45,15 @@ describe('seed registry', () => {
       ['develop', 'primary', 1, 'available', true],
       ['feature/platform', 'linked', 2, 'available', true],
       ['feature/payments', 'linked', 1, 'dirty', true],
-      ['spec/architecture', 'linked', 3, 'available', true],
+      ['spec/architecture', 'linked', 2, 'available', true],
+      ['feature/localization', 'linked', 1, 'available', true],
       [undefined, 'linked', 0, 'detached', false],
       [undefined, 'linked', 0, 'unavailable', false],
     ]);
     expect(seed.newWorktree).toEqual({ status: 'available' });
     expect(seed.defaultBaseRef).toBe('develop');
     expect(seed.integrationTargetBranch).toBe('develop');
-    expect(seed.baseRefs).toHaveLength(7);
+    expect(seed.baseRefs).toHaveLength(8);
   });
   it('serves every scenario in the contract format (full base refs, short branch names)', () => {
     const seed = options();
@@ -170,7 +171,7 @@ describe('options scenarios', () => {
     expect(apply('primary-detached').workspaces[0]?.branch).toBeUndefined();
     expect(apply('head-base').defaultBaseRef).toBe('HEAD');
     expect(apply('head-base-no-branch').workspaces[0]?.branch).toBeUndefined();
-    expect(apply('many-workspaces').workspaces).toHaveLength(14);
+    expect(apply('many-workspaces').workspaces).toHaveLength(15);
     expect(apply('managed-false').workspaces[3]?.managed).toBe(false);
     expect(apply('long-names').workspaces[1]?.branch?.length).toBeGreaterThan(60);
   });

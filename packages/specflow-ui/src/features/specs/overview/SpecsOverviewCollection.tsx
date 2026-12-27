@@ -102,7 +102,8 @@ export function SpecsOverviewCollection({
 
   return (
     <div
-      className={cn(collectionContainer, 'grid min-w-0 gap-5 @min-[40rem]/collection:gap-6')}
+      // The pane's width: an element cannot query the container it is itself.
+      className={cn(collectionContainer, 'grid min-w-0 gap-6 @min-[48rem]/app-content:gap-5')}
       data-spec-layout="grouped"
     >
       <OverviewColumns />

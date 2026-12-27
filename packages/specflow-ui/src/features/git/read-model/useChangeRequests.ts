@@ -27,7 +27,7 @@ export const changeRequestKeys = {
   list: (specId: string) => ['git', 'change-requests', specId, 'list'] as const,
   details: (specId: string, number: number) =>
     ['git', 'change-requests', specId, 'details', number] as const,
-  newest: ['git', 'newest-change-requests'] as const,
+  listed: ['git', 'listed-change-requests'] as const,
 };
 
 const pushedAtKey = (specId: string) => ['git', 'pushed-at', specId] as const;
@@ -109,16 +109,16 @@ export function useChangeRequests(
   });
 }
 
-/** The newest pull request of each active Specification: one read for the whole list. */
-export function useNewestChangeRequests({ enabled }: { readonly enabled: boolean }) {
+/** The current pull request of each active Specification: one read for the whole list. */
+export function useListedChangeRequests({ enabled }: { readonly enabled: boolean }) {
   const { changeRequestsApi } = useAppServices();
   const following = useFollowing<ChangeRequestOverview>(overviewActivity, {
     pause: OVERVIEW_FOLLOW_MS,
   });
 
   return useQuery<ChangeRequestOverview, Error, ChangeRequestOverview, QueryKey>({
-    queryKey: changeRequestKeys.newest,
-    queryFn: ({ signal }) => changeRequestsApi.newest(signal),
+    queryKey: changeRequestKeys.listed,
+    queryFn: ({ signal }) => changeRequestsApi.current(signal),
     enabled,
     staleTime: OVERVIEW_FOLLOW_MS,
     retry: false,
@@ -129,7 +129,7 @@ export function useNewestChangeRequests({ enabled }: { readonly enabled: boolean
 
 /** What the list of Specifications read about one, if it did; `null`: its branch has none. */
 export function useKnownChangeRequest(specId: string) {
-  const answer = useQueryClient().getQueryData<ChangeRequestOverview>(changeRequestKeys.newest);
+  const answer = useQueryClient().getQueryData<ChangeRequestOverview>(changeRequestKeys.listed);
   if (answer?.status !== 'available' || answer.failure || !answer.readAt) {
     return undefined;
   }

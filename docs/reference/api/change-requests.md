@@ -12,7 +12,7 @@ read_when:
   - adding a provider of a Git host
 summary: >
   Three reads of the project's Git host: the pull requests of a Specification's branch, one of them
-  with its checks and error messages, and the newest one of every active Specification. When there is
+  with its checks and error messages, and the current one of every active Specification. When there is
   nothing to read, how a failed read is answered, what the result of CI counts and how often to ask.
 related:
   - adr.0046-pull-requests-of-the-git-host
@@ -30,17 +30,19 @@ the word to show.
 | -------------------------------------------------- | ---------------------------------------------------------------- | ---------------------------------------- |
 | `GET /api/specs/{specId}/change-requests`          | The ones of the Specification's branch, newest first, at most 20 | `getSpecsBySpecIdChangeRequests`         |
 | `GET /api/specs/{specId}/change-requests/{number}` | One of them with its checks                                      | `getSpecsBySpecIdChangeRequestsByNumber` |
-| `GET /api/change-requests`                         | The newest one of each active Specification that has any         | `getChangeRequests`                      |
+| `GET /api/change-requests`                         | The current one of each active Specification that has any        | `getChangeRequests`                      |
 
 All need `repository.view` at the project scope. The first two also need `spec.view` on the
 Specification; the third leaves out the ones the caller may not view. The answers have
 `Cache-Control: no-store`. The schemas are in [OpenAPI](openapi.md).
 
-The third names the integration branch of each Specification (`integration`), so that a merge into
-another branch can be told from one that brings the work in.
+The third gives the open one of the branch, also when a newer one is merged or closed, else the newest.
+It looks at the three newest of each branch. It names the integration branch of each Specification
+(`integration`), so that a merge into another branch can be told from one that brings the work in.
 
 Pull requests from forks are left out. The integration branch, a protected branch and a detached HEAD
-belong to no Specification, so they have none.
+belong to no Specification, so they have none. An id of no Specification is 404 `SPEC_NOT_FOUND`, a
+text that is no id 400 `SPEC_VALIDATION_ERROR`.
 
 ## Nothing to read
 

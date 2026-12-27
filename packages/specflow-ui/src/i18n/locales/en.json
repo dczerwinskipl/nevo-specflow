@@ -5334,6 +5334,7 @@
         "checking": "{{provider}} is checking whether it can be merged…",
         "allowed": "{{provider}} allows the merge",
         "allowedCi": {
+          "notRequired": "CI is not required.",
           "unfinished": "The checks have not finished.",
           "failed": "Some checks failed.",
           "optionalFailed": "Some optional checks failed.",
@@ -5460,7 +5461,7 @@
             "unreachable": "Cannot reach {{remote}}.",
             "auth": "Git has no access to {{remote}}. Sign in and try again.",
             "timeout": "{{remote}} did not answer in time.",
-            "other": "Could not connect to {{remote}}."
+            "other": "Git reported an error."
           }
         },
         "refusal": {
@@ -5566,6 +5567,7 @@
         "leftOut_other": "{{count}} commits with code will not go into {{base}}"
       },
       "mergeRun": {
+        "merged": "{{reference}} is merged",
         "checking": "Checking whether {{reference}} is merged…",
         "other": "{{reference}} is already being merged",
         "notConfirmed": "{{provider}} did not confirm the merge",

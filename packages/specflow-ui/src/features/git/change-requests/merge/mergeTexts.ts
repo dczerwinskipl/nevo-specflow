@@ -89,6 +89,19 @@ function ciMissing(missing: MergeState['ci'], ci: CiSummary | undefined) {
       : ('someUnfinished' as const);
 }
 
+/** Said under "GitHub allows the merge". The result above can have said already what CI lacks. */
+function allowedWithout(missing: MergeState['ci'], ci: CiSummary | undefined) {
+  return missing !== undefined && ci !== undefined && ci.result !== 'passed'
+    ? {
+        tone: 'info' as const,
+        detail: message('git.changeRequests.merge.allowedCi.notRequired'),
+      }
+    : {
+        tone: missing === 'failed' ? ('attention' as const) : ('info' as const),
+        detail: message(`git.changeRequests.merge.allowedCi.${ciMissing(missing, ci)}`),
+      };
+}
+
 /** The same as the title of the dialog that asks whether to merge anyway. */
 export const withoutCiTitle = ({ ci: missing }: MergeState, ci: CiSummary | undefined): Message =>
   message(`git.changeRequests.mergeDialog.withoutCi.${ciMissing(missing, ci)}`);
@@ -107,9 +120,8 @@ export function factOf(
       };
     case 'allowed-without-ci':
       return {
-        tone: ci === 'failed' ? 'attention' : 'info',
+        ...allowedWithout(ci, result),
         title: message('git.changeRequests.merge.allowed', { provider }),
-        detail: message(`git.changeRequests.merge.allowedCi.${ciMissing(ci, result)}`),
         action: 'merge',
       };
     case 'blocked': {

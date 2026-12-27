@@ -118,7 +118,7 @@ describe('what came of creating one', () => {
     ['create-refused', /GitHub refused the request/, 'Retry'],
     ['create-moved', /The repository has moved\. Update the remote URL/, 'Retry'],
     ['create-stale', /The branch has changedCheck the form/, 'Push and create'],
-    ['create-push-first', /A push is needed firstCheck the form/, 'Create'],
+    ['create-push-first', /A push is needed firstCheck the form/, 'Push and create'],
     ['create-unavailable', /cannot be pushed now\. Check its state on this page/, 'Retry'],
     // The remote could not be read, or the push failed: true for both.
     ['create-push-failed', /Git has no access to origin\. Sign in and try again/, 'Retry'],

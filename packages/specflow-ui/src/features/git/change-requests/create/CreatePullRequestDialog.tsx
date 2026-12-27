@@ -182,7 +182,7 @@ export function CreatePullRequestDialog({
         };
       case 'busy':
         return {
-          status: { title: t(`git.changeRequests.create.busy.${term}`) },
+          status: { tone: 'busy', title: t(`git.changeRequests.create.busy.${term}`) },
           action: checkAgain(outcome.at),
         };
       default:

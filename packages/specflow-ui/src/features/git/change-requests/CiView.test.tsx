@@ -163,11 +163,14 @@ describe('CI/CD page', () => {
   it.each<[ChangeRequestScenario, string | undefined]>([
     ['merged-now', undefined],
     ['merged-behind', 'The branch is 1 commit behind mainUpdate branch'],
+    ['merged-list-older', 'The branch is 1 commit behind mainUpdate branch'],
     ['update-first', 'The branch is 1 commit behind mainUpdate branch'],
     ['next-available', 'The branch has new changesCreate pull request'],
   ])('says what is next after a merge: %s', async (scenario, text) => {
     await open({ scenario }, 'Merged today');
-    expect(document.querySelector('[data-next-after-merge]')?.textContent).toBe(text);
+    await waitFor(() =>
+      expect(document.querySelector('[data-next-after-merge]')?.textContent).toBe(text),
+    );
   });
 
   it('fetches once when the last fetch does not have the merge', async () => {
@@ -260,8 +263,8 @@ describe('CI/CD page', () => {
   it.each<[ChangeRequestScenario, string, string?]>([
     ['passed', 'Ready to merge', 'Merge'],
     ['without-ci', 'Ready to merge', 'Merge'],
-    ['none-required', 'GitHub allows the mergeThe checks have not finished.', 'Merge'],
-    ['same-names', 'GitHub allows the mergeSome checks failed.', 'Merge'],
+    ['none-required', 'GitHub allows the mergeCI is not required.', 'Merge'],
+    ['same-names', 'GitHub allows the mergeCI is not required.', 'Merge'],
     ['optional-failed', 'GitHub allows the mergeSome optional checks failed.', 'Merge'],
     ['optional-running', 'GitHub allows the mergeOptional checks are still running.', 'Merge'],
     ['check-waiting', 'GitHub allows the mergeNot every check has finished.', 'Merge'],

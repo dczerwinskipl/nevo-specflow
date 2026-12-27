@@ -5334,11 +5334,12 @@
         "checking": "{{provider}} sprawdza, czy można zmergować…",
         "allowed": "{{provider}} pozwala na merge",
         "allowedCi": {
+          "notRequired": "CI nie jest wymagane.",
           "unfinished": "Sprawdzenia jeszcze się nie skończyły.",
           "failed": "Część sprawdzeń nie przeszła.",
           "optionalFailed": "Nie przeszła część opcjonalnych sprawdzeń.",
           "optionalUnfinished": "Opcjonalne sprawdzenia jeszcze trwają.",
-          "someUnfinished": "Nie wszystkie sprawdzenia się zakończyły.",
+          "someUnfinished": "Nie wszystkie sprawdzenia się skończyły.",
           "unknown": "Wyniku CI nie da się odczytać."
         },
         "position": "Pozycja {{position}}",
@@ -5460,7 +5461,7 @@
             "unreachable": "Brak połączenia z {{remote}}.",
             "auth": "Git nie ma dostępu do {{remote}}. Zaloguj się i spróbuj ponownie.",
             "timeout": "{{remote}} nie odpowiada.",
-            "other": "Nie udało się połączyć z {{remote}}."
+            "other": "Git zgłosił błąd."
           }
         },
         "refusal": {
@@ -5566,6 +5567,7 @@
         "leftOut_other": "{{count}} commitów z kodem nie wejdzie do {{base}}"
       },
       "mergeRun": {
+        "merged": "{{reference}} jest zmergowany",
         "checking": "Sprawdzanie, czy {{reference}} jest zmergowany…",
         "other": "{{reference}} jest już mergowany",
         "notConfirmed": "{{provider}} nie potwierdził merge",

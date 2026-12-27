@@ -66,7 +66,7 @@ One flat panel of sections with headings and separators, not cards:
 | Repository & checkout | The repository, the checkout (dedicated worktree or the main folder), the current branch, the integration branch and the Git remote. |
 | Branch status         | Ahead and behind with Update branch right after them, the comparison line, the comparisons and the branch update.                    |
 | Remote                | Only with a Git remote: what to push or to pull, with Push or Pull. "In sync with origin" alone when nothing waits.                  |
-| Working tree          | Clean, uncommitted changes (with View changes) or a merge in progress.                                                               |
+| Working tree          | Clean, uncommitted changes (with View changes) or a merge in progress; one started in Git says "Finish or abort it in Git".          |
 | Pull requests         | Linked pull requests, with neutral icons; no remote state is read (#419). Only where a source knows pull requests.                   |
 
 From 1 040 px of content width the page takes two columns, as the Overview does (the same

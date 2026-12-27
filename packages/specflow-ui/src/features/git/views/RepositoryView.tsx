@@ -23,6 +23,8 @@ export interface RepositoryWorkingTree {
    * so the line says so instead of a number (as the Overview's Repository block does).
    */
   readonly incomplete?: boolean;
+  /** A merge SpecFlow did not start: this screen has no Continue or Abort for it, Git has. */
+  readonly startedInGit?: boolean;
 }
 
 export interface RepositoryViewProps {
@@ -142,13 +144,12 @@ export function RepositoryView({
   // Only a source that has one says it: no placeholder for the sync status the Engine does not read.
   const syncStatus = unknown ? t('specification.gitSyncUnknown') : repoContext?.syncStatus;
   const treeLine = [
-    ...(known
-      ? [
-          tree.incomplete
-            ? t('git.repository.incomplete')
-            : t('git.repository.uncommitted', { count: tree.count }),
-        ]
+    ...(known && tree.incomplete ? [t('git.repository.incomplete')] : []),
+    // Every conflict resolved to the branch's own version leaves a merge without a changed file.
+    ...(known && !tree.incomplete && !(tree.startedInGit && tree.count === 0)
+      ? [t('git.repository.uncommitted', { count: tree.count })]
       : []),
+    ...(known && tree.startedInGit ? [t('git.panel.mergeStartedInGit')] : []),
     ...(syncStatus ? [syncStatus] : []),
   ].join(' · ');
   const pullRequests = [

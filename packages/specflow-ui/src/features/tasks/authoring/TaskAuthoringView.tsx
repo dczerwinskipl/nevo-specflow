@@ -360,6 +360,13 @@ export function TaskAuthoringView({
           title={workspace?.title ?? specId}
           commitHeld={commitHeld}
           commitHeldHint={outcomeUnknown ? t('git.repository.agentUnknownHint') : undefined}
+          onOpenRepository={() =>
+            void navigate({
+              to: '/specs/$specId/repository',
+              params: { specId },
+              search: { collection },
+            })
+          }
         />
       </div>
     </div>

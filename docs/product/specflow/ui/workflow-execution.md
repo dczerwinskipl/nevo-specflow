@@ -1875,7 +1875,8 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   Now's primary. While that commit runs, a loader note says SpecFlow is committing it; when it
   failed, a danger note names the code, Run with agent waits, **Retry commit** is the action, and
   **Commit as owner…** in its ⋯ opens the Commit panel (the owner's commit of the files, ADR 0029's
-  recovery exception; the history then says "You committed its work yourself").
+  recovery exception; the history then says "You committed its work yourself"). While a merge in the checkout is
+  unfinished, Commit as owner… and Finish's **Commit first** are not offered: Git refuses that commit.
 - **Elsewhere.** The attempt history marks the attempt "Interrupted by you" with what became of its
   work ("Work in progress committed: unfinished, not verified", "No work to commit"), how many of
   the owner's messages had not reached the agent, and "Continued in attempt 3"; attempt 3 reads

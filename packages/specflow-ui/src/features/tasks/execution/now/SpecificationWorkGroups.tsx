@@ -151,7 +151,7 @@ export function SpecificationWorkGroups({
       ? git.state.files.length
       : undefined;
 
-  // An unfinished merge is continued or aborted on the Repository screen: nothing is committed.
+  // Git refuses a commit while a merge is unfinished; the Repository screen says how it ends.
   const merging = git.state?.merging === true;
 
   // Why Next's agent starts wait, said once above its rows (owner, 2026-12-11).

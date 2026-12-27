@@ -84,8 +84,8 @@ function Fact({ label, value }: { readonly label: string; readonly value: string
  * compact summary of the Specification's checkout, whatever the number of files. It informs; the
  * Commit panel acts. Status, Branch and Base; when files are uncommitted their count, whose they
  * are by kind (`kindsOf`), one line of what is blocked (only when something is) and Commit; the
- * pull request when one is known. During an unfinished merge there is no Commit: the merge is
- * continued or aborted on the Repository screen. Nothing when Git is off or the Runtime has no
+ * pull request when one is known. During an unfinished merge there is no Commit: the Repository
+ * screen says how the merge ends. Nothing when Git is off or the Runtime has no
  * checkout.
  */
 export function RepositoryBlock({
@@ -142,8 +142,13 @@ export function RepositoryBlock({
         actions={
           state && count === 0 && !state.incomplete ? (
             <span className="flex items-center gap-1.5 text-body-sm text-content-secondary">
-              <Icon name="circle-check" size="sm" className="text-status-success" />
-              {t('git.repository.upToDate')}
+              <Icon
+                name={state.merging ? 'triangle-alert' : 'circle-check'}
+                size="sm"
+                className={state.merging ? 'text-status-attention' : 'text-status-success'}
+              />
+              {/* Conflicts all resolved to the branch's own version change no file. */}
+              {state.merging ? t('git.panel.mergeInProgress') : t('git.repository.upToDate')}
             </span>
           ) : undefined
         }

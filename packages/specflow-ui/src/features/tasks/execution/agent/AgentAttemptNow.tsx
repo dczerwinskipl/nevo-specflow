@@ -671,7 +671,11 @@ function useAgentAttemptNowParts({
                   : t('switchAgent.ready.runWaitsDiscard', { attempt: interruptedAttempt.attempt })
                 : secured !== undefined
                   ? t('switchAgent.ready.runWaitsRecords', { attempt: interruptedAttempt.attempt })
-                  : t('switchAgent.ready.runWaits', { attempt: interruptedAttempt.attempt })
+                  : t(
+                      // Commit as owner… is named only where it is offered.
+                      openCommit ? 'switchAgent.ready.runWaits' : 'switchAgent.ready.runWaitsRetry',
+                      { attempt: interruptedAttempt.attempt },
+                    )
               : t('switchAgent.ready.next')}
           </InlineNote>
           {/* Retry commit leads; the owner's own commit (ADR 0029's recovery) is in the ⋯. */}

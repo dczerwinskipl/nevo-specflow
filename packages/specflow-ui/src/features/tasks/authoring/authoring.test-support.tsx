@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { HttpClientError } from '@nevo/http-client';
 import { render } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { vi } from 'vitest';
 import type { TaskResourceFacts } from '@nevo/specflow-contracts/tasks';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
@@ -53,14 +53,18 @@ export function refusal(code: string, status = 409, details?: Record<string, unk
   });
 }
 
-export function renderWithAuthoring(ui: ReactNode, api: TaskAuthoringApi) {
+export function renderWithAuthoring(
+  ui: ReactNode,
+  api: TaskAuthoringApi,
+  history?: ComponentProps<typeof TestServicesRouterContext>['history'],
+) {
   stubLayoutApis();
   const queryClient = createSpecFlowQueryClient();
   const services = createSpecFlowAppServices({ taskAuthoringApi: api });
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <TestServicesRouterContext services={services}>
+      <TestServicesRouterContext services={services} {...(history ? { history } : {})}>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>{ui}</LocalizationProvider>
       </TestServicesRouterContext>
     </QueryClientProvider>,

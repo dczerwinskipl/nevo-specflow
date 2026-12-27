@@ -122,6 +122,13 @@ describe('RepositoryBlock', () => {
     },
   );
 
+  it('says a merge is unfinished even when it changes no file', async () => {
+    renderBlock({ ...state([]), merging: true } as CheckoutGitState);
+
+    expect(await screen.findByText('Merge in progress')).toBeTruthy();
+    expect(screen.queryByText('All changes committed')).toBeNull();
+  });
+
   it('links to the Repository screen from its header where one is given', async () => {
     const open = vi.fn();
     renderBlock(state([]), open);

@@ -186,13 +186,16 @@ export function WorkflowNow({
   const { actions, position } = projection;
   // The Commit panel over the page: Finish's "Commit first" (the Finish draft stays as it was) and
   // an interrupted attempt's Commit as owner… (ADR 0029's recovery, after its own commit failed).
+  // Neither is offered while a merge in the checkout is unfinished: Git refuses such a commit.
   const [committing, setCommitting] = useState(false);
+  const git = useCheckoutGitState(subject.specId);
+  const canCommit = git.state?.merging !== true;
   const agentNow = useAgentAttemptNow({
     subject,
     projection,
     links,
     headingId,
-    openCommit: () => setCommitting(true),
+    ...(canCommit ? { openCommit: () => setCommitting(true) } : {}),
   });
   // A start the owner sent opens the agent's Session; an earlier attempt it turned out to be (no
   // Session named) stays here, where the Now block shows that attempt and its Session. Closing the
@@ -218,7 +221,6 @@ export function WorkflowNow({
     setDialog('agent');
   };
 
-  const git = useCheckoutGitState(subject.specId);
   // The attempt the Finish dialog was opened for. When the projection moves on (the finish was
   // recorded although its answer was lost, or someone else finished it), the dialog closes and
   // never offers a retry for an attempt nobody worked on.
@@ -977,10 +979,14 @@ export function WorkflowNow({
           error={commands.finish.error}
           onSubmit={submitFinish}
           uncommitted={uncommittedArtifacts(git.state, draft.artifacts)}
-          onCommitFirst={() => {
-            setDialog(undefined);
-            setCommitting(true);
-          }}
+          {...(canCommit
+            ? {
+                onCommitFirst: () => {
+                  setDialog(undefined);
+                  setCommitting(true);
+                },
+              }
+            : {})}
           {...(links.findings
             ? {
                 onOpenFindings: (ids: readonly string[]) => {

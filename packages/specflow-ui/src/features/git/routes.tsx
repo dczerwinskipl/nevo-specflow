@@ -17,6 +17,7 @@ import { useCheckoutGitState } from './read-model';
 import { useRepositoryRemote } from './remote/useRepositoryRemote';
 import { ChangesView } from './views/ChangesView';
 import { integrationBranchOf, liveCurrentBranch } from './views/currentBranch';
+import { checkoutWorkingTree } from './views/workingTree';
 import { RepositoryView } from './views/RepositoryView';
 import type { SpecificationWorkspaceData } from '../specs/read-model';
 
@@ -135,15 +136,7 @@ function RepositoryScreen({
     onOpenComparison,
   });
   const integrationBranch = integrationBranchOf(status) ?? remote?.integrationBranch;
-  const workingTree =
-    useMergeWorkingTree(specId) ??
-    (git
-      ? {
-          state: git.files.length > 0 || git.incomplete ? ('dirty' as const) : ('clean' as const),
-          count: git.files.length,
-          ...(git.incomplete ? { incomplete: true } : {}),
-        }
-      : undefined);
+  const workingTree = useMergeWorkingTree(specId) ?? checkoutWorkingTree(git);
 
   return (
     <RepositoryView

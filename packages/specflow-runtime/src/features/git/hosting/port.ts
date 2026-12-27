@@ -21,6 +21,11 @@ export interface HostedChangeRequest extends ChangeRequest {
   readonly branch: string;
   /** The last one, also after its branch was deleted. */
   readonly headCommit: string;
+  /**
+   * The ref that has it at the host also after its branch was deleted: `refs/pull/82/head`, or
+   * `refs/merge-requests/82/head` on GitLab. Absent: the host has none.
+   */
+  readonly headRef?: string;
   readonly baseCommit: string;
   /** With `merged`: the commit on the base branch that brought it, the last one of a rebase. */
   readonly mergeCommit?: string;

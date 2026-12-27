@@ -91,6 +91,7 @@ describe('a pull request', () => {
       ci: { result: 'not-started', required: false, passed: 0, total: 0 },
       branch: 'feature/a',
       headCommit: HEAD,
+      headRef: 'refs/pull/540/head',
       baseCommit: 'b'.repeat(40),
       mergeCommit: 'c'.repeat(40),
     });

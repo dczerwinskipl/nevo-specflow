@@ -343,14 +343,16 @@ const read = {
 
 /**
  * Whether a change request can be created from the branch now. `agent-working`: commits must be
- * pushed first, and a push waits for the agent. `update-first`: the branch has new work after a
- * merged one and not yet the merge, so a new one would show the merged changes again. `nothing-new`:
+ * pushed first, and a push waits for the agent. `update-first`: the branch does not have the merge of
+ * an earlier one yet, and it has new work or that is not known, so a new one would show the merged
+ * changes again. `pull-first`: the remote's branch has commits that are not here. `nothing-new`:
  * there is nothing to create one for, because it has no code, or none after the merged one.
  */
 export const CREATE_CHANGE_REQUEST_STATES = [
   'available',
   'agent-working',
   'update-first',
+  'pull-first',
   'nothing-new',
 ] as const;
 export type CreateChangeRequestState = (typeof CREATE_CHANGE_REQUEST_STATES)[number];
@@ -362,12 +364,12 @@ export const SpecChangeRequestsSchema = Type.Union([
       ...read,
       /**
        * Newest first. Empty also on the integration branch, on a protected branch and on a detached
-       * HEAD, which have none by definition.
+       * HEAD, which have none by definition. While a branch is rebased they are the ones of it.
        */
       changeRequests: Type.Array(ChangeRequestSchema),
       /**
-       * Absent: it cannot be done here or is not known (an open one exists, the branch diverged from
-       * its remote branch, the repository is a fork, the caller may not push, or the host could not be
+       * Absent: it cannot be done here or is not known (an open one exists, a rebase
+       * of the branch is not finished, the repository is a fork, the caller may not push, or the host could not be
        * read).
        */
       create: Type.Optional(closedUnion(CREATE_CHANGE_REQUEST_STATES)),

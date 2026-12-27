@@ -31,6 +31,11 @@ export interface MergedChange {
   readonly reference: string;
   /** The last commit it brought (H). */
   readonly headCommit: string;
+  /**
+   * The ref of the host that still has it when the branch is gone, `refs/pull/82/head`; absent: it has
+   * none.
+   */
+  readonly headRef?: string;
   /** The commit of the base branch that brought it (M): the last one of a rebase. */
   readonly mergeCommit: string;
   readonly base: string;
@@ -38,9 +43,6 @@ export interface MergedChange {
 
 /** `unknown`: the host was never read and does not answer, so the branch may have merged work. */
 export type MergedFacts = readonly MergedChange[] | 'unknown';
-
-/** What happens to work of a merged change request that the integration branch no longer has. */
-export type TakenBackChoice = 'keep' | 'remove';
 
 /** One way to merge the integration branch: what Git is given instead of its tip. */
 export interface MergedUpdate {
@@ -206,6 +208,37 @@ async function pendingChanges(
 }
 
 /**
+ * Whether this repository has the commits a merged change request brought. Without them its work
+ * cannot be told from new work: that is not known, and never "nothing was merged".
+ */
+export const hasHead = async (
+  root: string,
+  { headCommit }: Pick<MergedChange, 'headCommit'>,
+): Promise<boolean> =>
+  isObjectId(headCommit) && (await resolveCommit(root, headCommit)) !== undefined;
+
+/** Whether one of `merged` concerns the update as in {@link pendingChanges}, without its commits. */
+export async function isWithoutHead(
+  root: string,
+  head: string,
+  { branch, commit }: Input['integration'],
+  merged: readonly MergedChange[],
+): Promise<boolean> {
+  for (const change of merged) {
+    if (
+      change.base === branch &&
+      !(await hasHead(root, change)) &&
+      (await containsCommit(root, commit, change.mergeCommit)) &&
+      !(await isAncestor(root, change.mergeCommit, head))
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
  * The last commit of a merged change request that `head` has. `undefined`: this repository does not
  * have the change request, or it is of an older branch of the same name.
  */
@@ -214,7 +247,7 @@ export async function sharedPart(
   head: string,
   { headCommit, mergeCommit }: Pick<MergedChange, 'headCommit' | 'mergeCommit'>,
 ): Promise<string | undefined> {
-  if (!isObjectId(headCommit) || (await resolveCommit(root, headCommit)) === undefined) {
+  if (!(await hasHead(root, { headCommit }))) {
     return undefined;
   }
 

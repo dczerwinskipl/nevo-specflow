@@ -55,6 +55,7 @@ export function changeRequestOf(
     ...(endedAt !== undefined ? { endedAt } : {}),
     branch: pull.headRefName,
     headCommit: pull.headRefOid,
+    headRef: `refs/pull/${String(pull.number)}/head`,
     baseCommit: pull.baseRefOid,
     ...(pull.state === 'MERGED' && pull.mergeCommit ? { mergeCommit: pull.mergeCommit.oid } : {}),
   };

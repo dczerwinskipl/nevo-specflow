@@ -9,6 +9,7 @@ const merged = {
   reference: '#1',
   state: 'merged',
   headCommit: 'a'.repeat(40),
+  headRef: 'refs/pull/1/head',
   mergeCommit: 'b'.repeat(40),
   base: 'main',
 } as HostedChangeRequest;
@@ -37,6 +38,7 @@ const mergedAt = (host: ChangeRequestHost, fields: Partial<ChangeRequestSource> 
     {
       host: () => Promise.resolve(host),
       branchOf: () => Promise.resolve({ branch: 'feature/a' }),
+      fetchHeads: () => Promise.resolve(),
       ...fields,
     } as ChangeRequestSource,
     10,
@@ -56,6 +58,19 @@ it('are the merged change requests, also from before a read that failed', async 
 
   expect(await mergedAt(host).read('spec', { fresh: true })).toEqual([fact]);
   expect(asked).toHaveBeenCalledExactlyOnceWith('feature/a', { fresh: true });
+});
+
+it('fetches the commits they brought for an operation, never for a screen', async () => {
+  const { host } = hostOf(() => Promise.resolve(answer));
+  const fetchHeads = vi.fn<ChangeRequestSource['fetchHeads']>(() =>
+    Promise.reject(new Error('no checkout')),
+  );
+  const changes = mergedAt(host, { fetchHeads });
+
+  expect(await changes.last('spec')).toEqual([fact]);
+  expect(fetchHeads).not.toHaveBeenCalled();
+  expect(await changes.read('spec')).toEqual([fact]);
+  expect(fetchHeads).toHaveBeenCalledExactlyOnceWith('spec', [fact]);
 });
 
 it('are the ones known before when the host does not answer in time', async () => {

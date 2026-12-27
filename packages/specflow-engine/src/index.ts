@@ -284,6 +284,7 @@ export {
 } from './specs/branch-update';
 export {
   BranchRemoteError,
+  fetchMergedHeads,
   fetchProjectRemote,
   pullBranch,
   pullIntegrationBranch,

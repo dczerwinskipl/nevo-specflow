@@ -400,6 +400,13 @@ const variants: readonly Variant[] = [
     composer: { messageContinuesAttempt: true },
   },
   {
+    id: 'continue-git-operation',
+    name: 'Agent stopped: Resume waits for a Git operation',
+    projection: agentAttemptProjection('stopped'),
+    history: committed,
+    git: gitDuringOperation('merge'),
+  },
+  {
     id: 'continue-limit',
     name: 'Agent stopped at the provider’s usage limit',
     projection: agentAttemptProjection('stopped-limit'),

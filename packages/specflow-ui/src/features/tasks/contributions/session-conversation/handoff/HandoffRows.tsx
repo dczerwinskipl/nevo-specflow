@@ -149,12 +149,16 @@ export function HandoffSummaryRow({
 }) {
   const icon = HANDOFF_MARKS[mark];
   const title = `${step} · ${result}`;
+  // One line beside the buttons, or that line above them once they wrap: the mark, the line and the ⋯
+  // stand level in both, centred on the height of a button.
+  const besideButtons = Boolean(actions) && !secondary;
 
   return (
     <NavigationRow
       className={divider}
       leading={<Icon name={icon.name} size="md" aria-hidden="true" className={icon.className} />}
-      leadingAlign={secondary ? 'first-line' : 'center'}
+      leadingAlign={secondary || besideButtons ? 'first-line' : 'center'}
+      {...(besideButtons ? { leadingClassName: 'pt-1.75' } : {})}
       trailing={
         menu.length > 0 || commands.length > 0 ? (
           // The ⋯ sits on the trailing track, centred on it like the chevrons below.
@@ -174,7 +178,10 @@ export function HandoffSummaryRow({
       <div
         className={
           actions
-            ? 'flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2.5'
+            ? cn(
+                'flex min-w-0 flex-wrap items-center justify-between gap-x-4',
+                besideButtons ? 'gap-y-4 py-1.5' : 'gap-y-2.5',
+              )
             : 'grid min-w-0 gap-0.5'
         }
       >
@@ -185,15 +192,19 @@ export function HandoffSummaryRow({
             className="flex min-w-0 flex-wrap items-baseline gap-x-1 text-content-primary"
             title={title}
           >
-            {/* When both do not fit, "· result" goes to a second line; neither is cut unless it
-                alone is wider than the row. */}
-            <span className="min-w-0 max-w-full truncate">{step}</span>{' '}
+            {/* When both do not fit, the result goes to a second line and the separator stays on the
+                first; neither is cut unless it alone is wider than the row. */}
+            <span className="flex min-w-0 max-w-full gap-x-1">
+              <span className="min-w-0 truncate">{step}</span> <span>·</span>
+            </span>{' '}
             <span
               className={cn(
                 'min-w-0 max-w-full',
                 wrapResult ? '[overflow-wrap:anywhere]' : 'truncate',
               )}
-            >{`· ${result}`}</span>
+            >
+              {result}
+            </span>
           </Typography>
           {secondary ? (
             <Typography
@@ -206,7 +217,15 @@ export function HandoffSummaryRow({
           ) : null}
         </div>
         {actions ? (
-          <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
+          <div
+            className={cn(
+              'flex shrink-0 flex-wrap items-center gap-2',
+              // Out of the line's own height, which the row's inset gives back.
+              besideButtons && '-my-1.5',
+            )}
+          >
+            {actions}
+          </div>
         ) : null}
       </div>
     </NavigationRow>

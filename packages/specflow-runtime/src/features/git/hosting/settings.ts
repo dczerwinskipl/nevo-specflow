@@ -1,7 +1,8 @@
 import type { HostingProvider } from '@nevo/specflow-contracts/specs';
 import type { ProjectHosting } from '@nevo/specflow-engine';
 
-import { readHostingCredential, type Environment, type ProgramRunner } from './credentials';
+import type { RuntimeEnvironment } from '../../../config/local-environment';
+import { readHostingCredential, type ProgramRunner } from './credentials';
 import { chooseHosting, type HostingChoice } from './registry';
 
 type Named = Pick<HostingFacts, 'provider' | 'host'>;
@@ -28,7 +29,7 @@ export interface HostingFacts {
 /** Looks for a token on this computer and sends no request: whether the host takes it is not asked. */
 export async function readHostingFacts(
   hosting: ProjectHosting,
-  environment: Environment,
+  environment: RuntimeEnvironment,
   run?: ProgramRunner,
 ): Promise<HostingFacts> {
   const choice = chooseHosting(hosting);

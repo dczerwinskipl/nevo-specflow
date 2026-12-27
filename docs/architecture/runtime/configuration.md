@@ -217,8 +217,8 @@ By default, **local configuration overrides project configuration** per key (whi
 
 ### Keys of outside services
 
-Configuration names a key, in upper-case letters, digits and `_`, and never holds it: `sessions.photos.apiKeyEnv` (default `PIXABAY_API_KEY`) and
-`apiKeyEnv` of `ai.embeddings` and `ai.reranking`. The Runtime looks for that name in its own environment
+Configuration names a key, in upper-case letters, digits and `_`, and never holds it: `sessions.photos.apiKeyEnv` (default `PIXABAY_API_KEY`),
+`apiKeyEnv` of `ai.embeddings` and `ai.reranking`, and `git.hosting.tokenEnv` for the [Git host](../../reference/configuration/git-hosting.md). The Runtime looks for that name in its own environment
 and then in `.nevo/local/.env`:
 
 ```dotenv

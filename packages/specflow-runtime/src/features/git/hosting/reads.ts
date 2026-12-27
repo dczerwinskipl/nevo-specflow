@@ -1,6 +1,7 @@
 import type { HostingFailure } from '@nevo/specflow-contracts/specs';
 import type { GitHostingSettings } from '@nevo/specflow-engine';
 
+import type { RuntimeEnvironment } from '../../../config/local-environment';
 import { readHostingCredential } from './credentials';
 import type {
   GitHostingProvider,
@@ -55,6 +56,8 @@ export interface HostingReads {
 }
 
 export interface HostingReadsOptions {
+  /** Where a configured variable is looked up; default: the environment of the process. */
+  readonly environment?: RuntimeEnvironment;
   readonly now?: () => number;
   readonly credential?: (target: HostingTarget) => ReturnType<typeof readHostingCredential>;
 }
@@ -73,8 +76,9 @@ interface Entry {
  */
 export function createHostingReads({
   now = Date.now,
+  environment = process.env,
   credential = ({ provider, repository, settings }) =>
-    readHostingCredential(repository.host, settings, provider.program, process.env),
+    readHostingCredential(repository.host, settings, provider.program, environment),
 }: HostingReadsOptions = {}): HostingReads {
   const entries = new Map<string, Entry>();
   /** Hosts that said to wait, with the time they named. */

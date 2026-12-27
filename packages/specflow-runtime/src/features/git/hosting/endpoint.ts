@@ -23,6 +23,7 @@ import {
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
 import { Type } from 'typebox';
 
+import type { RuntimeEnvironment } from '../../../config/local-environment';
 import { contractRef } from '../../../server/shared-contracts';
 import { requireCapability } from '../../auth';
 import {
@@ -39,6 +40,7 @@ import { findSkipHint } from './skip-hint';
 export interface HostingEndpointOptions {
   readonly engine?: SpecFlowEngine;
   readonly projectId: ProjectIdSource;
+  readonly environment?: RuntimeEnvironment;
 }
 
 const errors = {
@@ -77,11 +79,11 @@ function shownCheck({ definition: _definition, ...check }: HostedCheck): ChangeR
  */
 export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
   app,
-  { engine, projectId },
+  { engine, projectId, environment },
   done,
 ) => {
   const typed = app.withTypeProvider<TypeBoxTypeProvider>();
-  const reads = createHostingReads();
+  const reads = createHostingReads(environment ? { environment } : {});
 
   const projectScope = (): Scope => {
     const project = projectId();

@@ -648,7 +648,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       ...(taskDocuments ? { taskDocuments } : {}),
     }),
     // The owner's Git state and commit of a checkout; the demo Runtime has no checkout.
-    createGitFeature({ ...(engine && !demo ? { engine } : {}), projectId }),
+    createGitFeature({ ...(engine && !demo ? { engine } : {}), projectId, environment }),
     createWorkflowFeature({
       ...(taskEngine ? { openWorkflow: taskEngine.openWorkflow } : {}),
       // What only the Runtime knows of the agent option; the demo runs no agent.

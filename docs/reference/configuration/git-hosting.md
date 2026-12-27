@@ -63,11 +63,11 @@ git:
       git.example.com: COMPANY_GITHUB_TOKEN
 ```
 
-| Key                    | File       | Effect                                                                                                                                                  |
-| ---------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `git.hosting.provider` | Both       | `github`, `gitlab` or `none`. Needed for an own server. `none` switches pull requests off                                                               |
-| `git.hosting.host`     | Both       | The web address of the server without `https://`, with a port if it has one. Needed only when the remote uses another name, for example a host for SSH  |
-| `git.hosting.tokenEnv` | Local only | For each host, the name of the environment variable that holds its token: capital letters, digits and `_`. The variable must be set where SpecFlow runs |
+| Key                    | File       | Effect                                                                                                                                                                          |
+| ---------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `git.hosting.provider` | Both       | `github`, `gitlab` or `none`. Needed for an own server. `none` switches pull requests off                                                                                       |
+| `git.hosting.host`     | Both       | The web address of the server without `https://`, with a port if it has one. Needed only when the remote uses another name, for example a host for SSH                          |
+| `git.hosting.tokenEnv` | Local only | For each host, the name of the environment variable that holds its token: capital letters, digits and `_`. The value is in the environment of SpecFlow or in `.nevo/local/.env` |
 
 The local file overrides the project file key by key. The keys are read on every request, without a
 restart. An invalid value refuses the `git` section with `GIT_POLICY_INVALID`, and the message never
@@ -76,8 +76,16 @@ repeats the value.
 ## Token from a variable
 
 With `tokenEnv` for a host, SpecFlow uses this variable for exactly this host and does not ask the
-GitHub CLI. A variable that is not set is a missing sign-in: SpecFlow does not use the login of the CLI
-in its place. `GH_TOKEN` and `GITHUB_TOKEN` are not used unless `tokenEnv` names them.
+GitHub CLI. It looks in its own environment and then in `.nevo/local/.env`
+([keys of outside services](../../architecture/runtime/configuration.md#keys-of-outside-services)):
+
+```dotenv
+# .nevo/local/.env (ignored by Git)
+COMPANY_GITHUB_TOKEN=...
+```
+
+A value in that file reaches no other program that SpecFlow starts. A variable that is not set is a
+missing sign-in: SpecFlow does not use the login of the CLI in its place. `GH_TOKEN` and `GITHUB_TOKEN` are not used unless `tokenEnv` names them.
 
 SpecFlow withholds a variable named here from the Git commands it runs, so that no hook of the repository
 gets it. If a credential helper of Git reads the same variable for fetch and push, give SpecFlow another one.

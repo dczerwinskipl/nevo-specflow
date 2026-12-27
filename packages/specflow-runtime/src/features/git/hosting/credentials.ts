@@ -3,15 +3,14 @@ import { dirname } from 'node:path';
 
 import type { GitHostingSettings } from '@nevo/specflow-engine';
 
+import type { RuntimeEnvironment } from '../../../config/local-environment';
 import type { HostingProgram } from './port';
-
-export type Environment = Readonly<Record<string, string | undefined>>;
 
 /** Runs a program and gives what it printed, or `undefined` when it failed for any reason. */
 export type ProgramRunner = (
   command: string,
   args: readonly string[],
-  environment: Environment,
+  environment: RuntimeEnvironment,
 ) => Promise<string | undefined>;
 
 /** Where the token of a host comes from; `token` absent: the user has to sign in or set it. */
@@ -28,13 +27,14 @@ const TOKEN = /^[\x21-\x7e]{1,4096}$/u;
  * provider's own program. A configured variable that is not set is not replaced by the login: the
  * user chose a token with other rights.
  *
- * It is read for every request to the host and kept nowhere, so a new login counts at once.
+ * `environment` finds the configured variable, also in `.nevo/local/.env`. The program gets the
+ * environment of this process, without the file. The token is read for every request to the host and kept nowhere, so a new login counts at once.
  */
 export async function readHostingCredential(
   host: string,
   { tokenEnv = {} }: GitHostingSettings,
   program: HostingProgram,
-  environment: Environment,
+  environment: RuntimeEnvironment,
   run: ProgramRunner = runProgram,
 ): Promise<HostingCredential> {
   if (Object.hasOwn(tokenEnv, host)) {
@@ -49,7 +49,7 @@ export async function readHostingCredential(
     program.tokenArguments(host),
     // Names of variables are not case-sensitive on Windows.
     Object.fromEntries(
-      Object.entries(environment).filter(([name]) => !withheld.has(name.toUpperCase())),
+      Object.entries(process.env).filter(([name]) => !withheld.has(name.toUpperCase())),
     ),
   );
 

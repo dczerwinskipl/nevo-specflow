@@ -1,6 +1,7 @@
 import { RepositoryCapabilities } from '@nevo/specflow-contracts/documents';
 import { openAgentAttempts, type SpecFlowEngine } from '@nevo/specflow-engine';
 
+import type { RuntimeEnvironment } from '../../config/local-environment';
 import type { RuntimeFeature } from '../runtime-feature';
 import type { ProjectIdSource } from '../specs';
 import { commitChangesEndpoint } from './commit-changes/endpoint';
@@ -18,13 +19,15 @@ export interface GitFeatureDependencies {
   /** Explicit source (tests). Wins over the Engine. */
   readonly source?: CheckoutGitSource;
   readonly projectId?: ProjectIdSource;
+  /** Where the token variables of the Git host are looked up (default `process.env`). */
+  readonly environment?: RuntimeEnvironment;
 }
 
 /**
  * The owner's Git of a Specification's checkout (ADR 0029): the state behind the Repository block,
  * the commit of chosen files, the changes of a commit (ADR 0039, which owns `repository.view`), the
- * project's remote (ADR 0044) and the pull requests on its host (ADR 0046). The demo Runtime has no checkout: without an Engine the routes
- * are unavailable, and the Repository block stays hidden.
+ * project's remote (ADR 0044) and the pull requests on its host (ADR 0046). The demo Runtime has no
+ * checkout: without an Engine the routes are unavailable, and the Repository block stays hidden.
  */
 export function createGitFeature(dependencies: GitFeatureDependencies = {}): RuntimeFeature {
   return {
@@ -41,7 +44,11 @@ export function createGitFeature(dependencies: GitFeatureDependencies = {}): Run
       app.register(checkoutGitRoutes, { ...(source ? { source } : {}), projectId });
       app.register(commitChangesEndpoint, { ...(source ? { source } : {}), projectId });
       app.register(remoteEndpoint, { ...(engine ? { engine } : {}), projectId });
-      app.register(hostingEndpoint, { ...(engine ? { engine } : {}), projectId });
+      app.register(hostingEndpoint, {
+        ...(engine ? { engine } : {}),
+        ...(dependencies.environment ? { environment: dependencies.environment } : {}),
+        projectId,
+      });
     },
   };
 }

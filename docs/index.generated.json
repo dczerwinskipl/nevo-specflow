@@ -3792,6 +3792,39 @@
       ]
     },
     {
+      "id": "adr.0046-pull-requests-of-the-git-host",
+      "type": "adr",
+      "title": "The Runtime reads pull requests and checks through one provider port, with the credentials the user already has",
+      "status": "current",
+      "file": "docs/architecture/decisions/0046-pull-requests-of-the-git-host.md",
+      "read_when": [],
+      "summary": "Pull requests and their checks are read from the project's Git host by the Runtime, through a port with one provider for each host product. The provider is recognised from the remote or named in git.hosting; an unknown host is never asked. The token is the login of the provider's own program, or an environment variable configured for exactly one host; SpecFlow stores none. Reads only: a failure is part of the answer, and without a host SpecFlow works as before. GitHub is implemented, GitLab is recognised.",
+      "related": [
+        "adr.0039-branch-commits-readable-with-repository-view",
+        "adr.0044-git-remote",
+        "architecture.runtime.authorization",
+        "reference.api.change-requests",
+        "reference.configuration.git-hosting"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "configuration",
+        "security",
+        "ui"
+      ],
+      "tags": [
+        "git",
+        "github",
+        "gitlab",
+        "pull-request",
+        "merge-request",
+        "ci",
+        "checks",
+        "credentials"
+      ]
+    },
+    {
       "id": "design-system.implementation.library-packaging",
       "type": "engineering",
       "title": "UI library packaging boundary",
@@ -8150,6 +8183,38 @@
       ]
     },
     {
+      "id": "reference.api.change-requests",
+      "type": "reference",
+      "title": "Pull requests HTTP API",
+      "status": "current",
+      "file": "docs/reference/api/change-requests.md",
+      "read_when": [
+        "calling or changing the change-requests endpoints",
+        "showing a pull request, its checks or the result of CI",
+        "adding a provider of a Git host"
+      ],
+      "summary": "Three reads of the project's Git host: the pull requests of a Specification's branch, one of them with its checks and error messages, and the newest one of every active Specification. When there is nothing to read, how a failed read is answered, what the result of CI counts and how often to ask.",
+      "related": [
+        "adr.0046-pull-requests-of-the-git-host",
+        "reference.configuration.git-hosting",
+        "architecture.runtime.authorization",
+        "reference.api.openapi"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "server",
+        "ui"
+      ],
+      "tags": [
+        "git",
+        "github",
+        "pull-request",
+        "ci",
+        "checks"
+      ]
+    },
+    {
       "id": "reference.api.openapi",
       "type": "reference",
       "title": "Runtime OpenAPI document",
@@ -8292,6 +8357,7 @@
         "architecture.runtime.configuration",
         "architecture.runtime.authorization",
         "reference.configuration.authorization",
+        "reference.configuration.git-hosting",
         "reference.api.openapi"
       ],
       "scope": "specflow",
@@ -8714,6 +8780,38 @@
       ]
     },
     {
+      "id": "reference.configuration.git-hosting",
+      "type": "reference",
+      "title": "Git host configuration",
+      "status": "current",
+      "file": "docs/reference/configuration/git-hosting.md",
+      "read_when": [
+        "connecting SpecFlow to GitHub, or to a GitHub server of a company",
+        "pull requests or CI do not appear for a Specification",
+        "using a token from an environment variable instead of the GitHub CLI"
+      ],
+      "summary": "How SpecFlow finds the Git host it reads pull requests and checks from, how to sign in with the GitHub CLI or an environment variable, and the keys of git.hosting in the project and the local file.",
+      "related": [
+        "adr.0046-pull-requests-of-the-git-host",
+        "reference.api.change-requests",
+        "reference.configuration.specflow-git-worktrees",
+        "architecture.runtime.configuration"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "configuration",
+        "runtime",
+        "security"
+      ],
+      "tags": [
+        "git",
+        "github",
+        "gitlab",
+        "pull-request",
+        "credentials"
+      ]
+    },
+    {
       "id": "reference.configuration.specflow-git-worktrees",
       "type": "reference",
       "title": "SpecFlow Git/worktree policy reference",
@@ -8727,7 +8825,8 @@
       "related": [
         "adr.0018-engine-commit-policy-and-manual-commit",
         "architecture.runtime.specflow-project-home",
-        "architecture.runtime.specflow-lifecycle"
+        "architecture.runtime.specflow-lifecycle",
+        "reference.configuration.git-hosting"
       ],
       "scope": "specflow",
       "areas": [

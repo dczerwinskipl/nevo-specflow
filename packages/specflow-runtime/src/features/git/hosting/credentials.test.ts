@@ -1,10 +1,20 @@
-import { describe, expect, it, vi } from 'vitest';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { localEnvironment } from '../../../config/local-environment';
 
 import { readHostingCredential, type ProgramRunner } from './credentials';
 import { HOSTING_PROVIDERS } from './registry';
 
 const { program } = HOSTING_PROVIDERS[0]!;
 const TOKEN = 'token-of-the-login';
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe('the token of a Git host', () => {
   it('is the one in the variable of exactly this host, without asking the program', async () => {
@@ -46,28 +56,56 @@ describe('the token of a Git host', () => {
     ).toEqual({ kind: 'program' });
   });
 
+  it('is found in .nevo/local/.env, and that file does not reach the program', async () => {
+    vi.stubEnv('TEST_KEPT', 'kept');
+    const root = await mkdtemp(join(tmpdir(), 'specflow-token-'));
+    try {
+      await mkdir(join(root, '.nevo/local'), { recursive: true });
+      await writeFile(join(root, '.nevo/local/.env'), 'MY_TOKEN=from-the-file\nOTHER_KEY=key\n');
+      const settings = { tokenEnv: { 'github.com': 'MY_TOKEN' } };
+      const environment = localEnvironment(root);
+      const run = vi.fn<ProgramRunner>().mockResolvedValue(TOKEN);
+
+      expect(
+        await readHostingCredential('github.com', settings, program, environment, run),
+      ).toMatchObject({ token: 'from-the-file' });
+
+      await readHostingCredential('git.example.com', settings, program, environment, run);
+      const given = run.mock.lastCall![2];
+      expect(Object.keys(given)).toContain('TEST_KEPT');
+      expect(Object.keys(given)).not.toContain('OTHER_KEY');
+      expect(Object.values(given)).not.toContain('from-the-file');
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('runs the program without any variable that holds a token', async () => {
     const run = vi.fn<ProgramRunner>().mockResolvedValue(`${TOKEN}\n`);
-    const environment = {
-      PATH: '/bin',
-      GH_TOKEN: '1',
-      gh_token: '2',
-      GITHUB_TOKEN: '3',
-      GH_ENTERPRISE_TOKEN: '4',
-      GITHUB_ENTERPRISE_TOKEN: '5',
-      OTHER_HOST: '6',
-    };
+    const tokens = [
+      'GH_TOKEN',
+      'GITHUB_TOKEN',
+      'GH_ENTERPRISE_TOKEN',
+      'GITHUB_ENTERPRISE_TOKEN',
+      'OTHER_HOST',
+    ];
+    for (const name of tokens) {
+      vi.stubEnv(name, 'secret');
+    }
+
+    vi.stubEnv('TEST_KEPT', 'kept');
     const settings = { tokenEnv: { 'git.example.com': 'OTHER_HOST' } };
 
-    expect(await readHostingCredential('github.com', settings, program, environment, run)).toEqual({
+    expect(await readHostingCredential('github.com', settings, program, process.env, run)).toEqual({
       kind: 'program',
       token: TOKEN,
     });
-    expect(run).toHaveBeenCalledExactlyOnceWith(
-      'gh',
-      ['auth', 'token', '--hostname', 'github.com'],
-      { PATH: '/bin' },
-    );
+    const [command, args, environment] = run.mock.lastCall!;
+    expect([command, ...args]).toEqual(['gh', 'auth', 'token', '--hostname', 'github.com']);
+    expect(environment).toMatchObject({ TEST_KEPT: 'kept' });
+    for (const name of tokens) {
+      expect(environment).not.toHaveProperty(name);
+    }
   });
 
   it('is absent when the program is not installed', async () => {

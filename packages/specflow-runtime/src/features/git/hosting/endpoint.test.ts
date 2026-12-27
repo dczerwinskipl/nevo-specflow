@@ -40,7 +40,10 @@ interface Check {
   readonly scope: Readonly<Record<string, string>>;
 }
 
-function appFor(granted: readonly string[] = DEVELOPER, options = { engine }) {
+function appFor(
+  granted: readonly string[] = DEVELOPER,
+  options: Parameters<typeof createGitFeature>[0] = { engine },
+) {
   const holds = ({ capability, scope }: Check) =>
     scope.specId !== FOREIGN &&
     granted.includes(capability) &&
@@ -193,7 +196,7 @@ describe('access', () => {
   });
 
   it('is unavailable without an Engine', async () => {
-    const app = appFor(DEVELOPER, {} as { engine: SpecFlowEngine });
+    const app = appFor(DEVELOPER, {});
 
     expect((await app.inject(LIST)).statusCode).toBe(503);
   });
@@ -239,6 +242,15 @@ describe('the token', () => {
 
     expect(bodies.join()).not.toContain(TOKEN);
     expect(printed.flatMap((spy) => spy.mock.calls)).toEqual([]);
+  });
+
+  it('is looked up in the environment the Runtime was given', async () => {
+    answers(list([]));
+    const environment = { TEST_TOKEN: 'from-the-file' };
+    await appFor(DEVELOPER, { engine, environment }).inject(LIST);
+
+    const [, init] = fetched.mock.lastCall!;
+    expect(new Headers(init!.headers).get('authorization')).toBe('Bearer from-the-file');
   });
 
   it('that is missing is named by its variable', async () => {

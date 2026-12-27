@@ -56,7 +56,8 @@ the shapes.
    unknown host gets no request, not even one that asks what it is.
 4. **SpecFlow has no token of its own.** It uses the login of the provider's program (`gh auth token`
    for the host). `git.hosting.tokenEnv` names an environment variable for a host instead, only in the
-   local file, because the variables of a computer are not a fact of the project. A configured variable
+   local file, because the variables of a computer are not a fact of the project. Its value may stand in
+   `.nevo/local/.env`, like the keys of outside services. A configured variable
    without a value is a missing sign-in and does not fall back to the program: the user chose a token
    with other rights.
 5. **A token belongs to one host.** The variable is found by the exact host. The program runs without

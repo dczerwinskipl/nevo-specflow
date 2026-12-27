@@ -6,8 +6,8 @@
 import { GitCapabilityError } from '../../git/errors';
 
 /**
- * - `transient`: a blocker that passes by itself (index lock, a busy Git, a timed-out step, an
- *   effective set that changed under the attempt);
+ * - `transient`: a blocker that passes by itself (index lock, a busy Git, a timed-out step, a
+ *   branch, a file or an effective set that changed under the attempt);
  * - `permanent`: the commit cannot happen without a decision (a protected branch, a detached HEAD,
  *   a failed Git commit that provably left nothing);
  * - `uncertain`: the commit may or may not exist; the repository decides, or an operator does.
@@ -32,10 +32,12 @@ export interface ClassifiedCommitFailure {
 /** `COMMIT_BLOCKED` reasons of the port that pass by themselves. */
 export const TRANSIENT_BLOCKED_REASONS: readonly string[] = [
   'commit-timed-out',
+  'content-changed',
   'deadline-exceeded',
   'effective-set-changed',
   'index-locked',
   'git-busy',
+  'head-changed',
   'unmerged-paths',
 ];
 
@@ -61,6 +63,25 @@ export const NOT_TERMINATED = 'not-terminated';
  */
 export function isBlockedBeforeCommit(reason: string): boolean {
   return TRANSIENT_BLOCKED_REASONS.includes(reason);
+}
+
+/** How often a commit is tried again because another commit moved the branch under it. */
+export const HEAD_CHANGED_RETRIES = 3;
+
+/**
+ * Runs a commit of pinned contents again when another commit moved the branch meanwhile: the port
+ * checks the checkout and the contents anew every time.
+ */
+export async function retryHeadChanged<T>(commit: () => Promise<T>): Promise<T> {
+  for (let retries = HEAD_CHANGED_RETRIES; ; retries--) {
+    try {
+      return await commit();
+    } catch (error) {
+      if (retries === 0 || classifyCommitError(error)?.reason !== 'head-changed') {
+        throw error;
+      }
+    }
+  }
 }
 
 const KEBAB = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/u;

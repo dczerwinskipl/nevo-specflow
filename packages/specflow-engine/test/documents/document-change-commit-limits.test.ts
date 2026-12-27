@@ -1,6 +1,5 @@
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { join } from 'node:path';
@@ -15,7 +14,7 @@ import { executeGit } from '../../src/git/process';
 import { bootstrapProjectHome, type SpecFlowEngine } from '../../src/testing';
 import { createGitCommitPort } from '../../src/version-control/commits/git-adapter';
 import type { EngineCommitRequest } from '../../src/version-control/commits/port';
-import { commitStaged, createGitTestProject, git } from '../support/git-project';
+import { commitStaged, contentsOnDisk, createGitTestProject, git } from '../support/git-project';
 
 const roots: string[] = [];
 
@@ -59,6 +58,7 @@ function request(
     root,
     expectedBranch: 'feature/work',
     paths,
+    contents: contentsOnDisk(root, paths),
     operationId: randomUUID(),
     kind: 'document-change',
     subject: 'docs: change documents',
@@ -119,14 +119,6 @@ describe.skipIf(!onPosix)('a large document batch (real Git)', () => {
     const longest = Math.max(...spawns.map((args) => args.join(' ').length));
     expect(spawns.length).toBeGreaterThan(20);
     expect(longest).toBeLessThan(16_000);
-    // the mutations carry their paths in a file
-    const mutations = spawns.filter((args) =>
-      ['add', 'commit'].some((verb) => args.includes(verb)),
-    );
-    expect(mutations.length).toBeGreaterThanOrEqual(2);
-    for (const args of mutations) {
-      expect(args.join(' ')).toContain('--pathspec-from-file=');
-    }
   }, 240_000);
 });
 
@@ -170,108 +162,77 @@ describe('a directory where a document is expected, and the reverse (real Git)',
   });
 });
 
-describe('an add that gets killed (real Git)', () => {
-  it('takes back the entries it may have made, because ownership is recorded before the add', async () => {
-    const { root, engine } = await project();
-    await write(root, 'docs/fresh-1.md', 'one\n');
-    await write(root, 'docs/fresh-2.md', 'two\n');
-    const parent = git(root, 'rev-parse', 'HEAD');
-    const commits = createGitCommitPort(engine, {
-      // The add runs to the end, then reports that it had to be killed.
-      mutate: async (cwd, args, options) => {
-        const result = await executeGitMutation(cwd, args, options);
-        if (args.includes('add')) {
-          throw new GitCapabilityError('GIT_OPERATION_UNCERTAIN', 'killed', 'terminated');
-        }
+/** Runs the real step, then reports that it had to be killed. */
+const killedAfter =
+  (isStep: (args: readonly string[], env: unknown) => boolean): typeof executeGitMutation =>
+  async (cwd, args, options) => {
+    const result = await executeGitMutation(cwd, args, options);
+    if (isStep(args, options?.env)) {
+      throw new GitCapabilityError('GIT_OPERATION_UNCERTAIN', 'killed', 'terminated');
+    }
 
-        return result;
-      },
+    return result;
+  };
+
+describe('a step that gets killed (real Git)', () => {
+  it('takes back the index entries when the update of the index was killed', async () => {
+    const { root, engine } = await project();
+    await write(root, 'docs/fresh.md', 'one\n');
+    await write(root, 'docs/a.md', 'a changed\n');
+    const parent = git(root, 'rev-parse', 'HEAD');
+    const indexBefore = git(root, 'ls-files', '--stage');
+    const commits = createGitCommitPort(engine, {
+      mutate: killedAfter((args, env) => args.includes('update-index') && env === undefined),
     });
 
     await expect(
-      commits.commit(request(root, ['docs/fresh-1.md', 'docs/fresh-2.md'])),
+      commits.commit(request(root, ['docs/a.md', 'docs/fresh.md'])),
     ).rejects.toMatchObject({ code: 'COMMIT_BLOCKED', reason: 'commit-timed-out' });
 
     expect(git(root, 'rev-parse', 'HEAD')).toBe(parent);
-    expect(git(root, 'ls-files', '--stage', '--', 'docs/fresh-1.md', 'docs/fresh-2.md')).toBe('');
-    expect(existsSync(join(root, '.git/index.lock'))).toBe(false);
+    expect(git(root, 'ls-files', '--stage')).toBe(indexBefore);
 
-    // the retry works
     const retry = await createGitCommitPort(engine).commit(
-      request(root, ['docs/fresh-1.md', 'docs/fresh-2.md']),
+      request(root, ['docs/a.md', 'docs/fresh.md']),
     );
     expect(retry.parentHead).toBe(parent);
+    expect(git(root, 'status', '--porcelain=v1', '--untracked-files=all')).toBe('');
   });
-});
 
-describe('a user commit on the same branch after the preflight read HEAD (real Git)', () => {
-  /** Advances HEAD right after its first read; the Engine's `git commit` then ends as `outcome`. */
-  async function raced(outcome: 'completes' | 'killed after it landed' | 'killed before it began') {
+  it('knows its commit when the move of the branch was killed after it happened', async () => {
     const { root, engine } = await project();
     await write(root, 'docs/a.md', 'a changed\n');
-    await write(root, 'docs/b.md', 'b changed by the user\n');
-    const parent = git(root, 'rev-parse', 'HEAD');
-    let userCommit: string | undefined;
     const commits = createGitCommitPort(engine, {
-      read: async (cwd, args, options) => {
-        const result = await executeGit(cwd, args, options);
-        if (userCommit === undefined && args.includes('HEAD^{commit}')) {
-          git(root, 'add', 'docs/b.md');
-          commitStaged(root, 'user commit');
-          userCommit = git(root, 'rev-parse', 'HEAD');
-        }
-
-        return result;
-      },
-      mutate: async (cwd, args, options) => {
-        const isCommit = args.includes('commit');
-        if (isCommit && outcome === 'killed before it began') {
-          throw new GitCapabilityError('GIT_OPERATION_UNCERTAIN', 'killed', 'terminated');
-        }
-
-        const result = await executeGitMutation(cwd, args, options);
-        if (isCommit && outcome === 'killed after it landed') {
-          throw new GitCapabilityError('GIT_OPERATION_UNCERTAIN', 'killed', 'terminated');
-        }
-
-        return result;
-      },
-    });
-    const input = request(root, ['docs/a.md']);
-
-    return { root, parent, input, commits, userCommit: () => userCommit! };
-  }
-
-  it.each(['completes', 'killed after it landed'] as const)(
-    'attributes only its own commit when the commit %s',
-    async (outcome) => {
-      const { root, parent, input, commits, userCommit } = await raced(outcome);
-
-      const result = await commits.commit(input);
-
-      expect(result.parentHead).toBe(parent);
-      expect(result.sha).toBe(git(root, 'rev-parse', 'HEAD'));
-      expect(git(root, 'rev-parse', 'HEAD~1')).toBe(userCommit());
-      expect(git(root, 'rev-parse', 'HEAD~2')).toBe(parent);
-      await expect(
-        commits.findByOperation(root, input.operationId, result.parentHead),
-      ).resolves.toEqual({ status: 'found', sha: result.sha, paths: ['docs/a.md'] });
-    },
-  );
-
-  it('never claims the user commit when its own commit was killed before it began', async () => {
-    const { root, parent, input, commits, userCommit } = await raced('killed before it began');
-
-    // HEAD moved, so nothing proves what the killed commit did: a person decides.
-    await expect(commits.commit(input)).rejects.toMatchObject({
-      code: 'GIT_OPERATION_UNCERTAIN',
-      reason: 'commit-interrupted',
+      mutate: killedAfter((args) => args.includes('update-ref')),
     });
 
-    expect(git(root, 'rev-parse', 'HEAD')).toBe(userCommit());
-    await expect(commits.findByOperation(root, input.operationId, parent)).resolves.toEqual({
-      status: 'absent',
+    const { sha } = await commits.commit(request(root, ['docs/a.md']));
+
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(sha);
+    expect(git(root, 'status', '--porcelain=v1', '--untracked-files=all')).toBe('');
+  });
+
+  it('takes the entries back when the move of the branch was killed before it began', async () => {
+    const { root, engine } = await project();
+    await write(root, 'docs/a.md', 'a changed\n');
+    await write(root, 'docs/fresh.md', 'one\n');
+    const parent = git(root, 'rev-parse', 'HEAD');
+    const indexBefore = git(root, 'ls-files', '--stage');
+    const commits = createGitCommitPort(engine, {
+      mutate: (cwd, args, options) =>
+        args.includes('update-ref')
+          ? Promise.reject(
+              new GitCapabilityError('GIT_OPERATION_UNCERTAIN', 'killed', 'terminated'),
+            )
+          : executeGitMutation(cwd, args, options),
     });
+
+    await expect(
+      commits.commit(request(root, ['docs/a.md', 'docs/fresh.md'])),
+    ).rejects.toMatchObject({ code: 'COMMIT_BLOCKED', reason: 'commit-timed-out' });
+
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(parent);
+    expect(git(root, 'ls-files', '--stage')).toBe(indexBefore);
   });
 });
 

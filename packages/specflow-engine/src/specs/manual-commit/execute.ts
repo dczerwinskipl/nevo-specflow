@@ -1,14 +1,15 @@
 /**
  * Execution of a reserved manual commit (ADR 0018 decision 8): the lease of the checkout, the journal
- * at `committing`, one commit through the same port as the document queue, its verification, the
- * ledger prune and the completion. Every step is idempotent and a stop between two of them is
- * finished by the next call with the same operation id, which finds the commit by its trailer and
- * never makes a second one.
+ * at `committing`, one commit through the same port as the document queue, the ledger prune and the
+ * completion. Every step is idempotent and a stop between two of them is finished by the next call
+ * with the same operation id: the ID of the commit is in the journal before the branch moves, so the
+ * next call knows whether it landed and never makes a second one. One that did not land is made
+ * again from the files, with every check.
  *
- *   reserved --lease--> committing --commit--> verify --> prune ledger --> completed --> settled/
+ *   reserved --lease--> committing --commit--> prune ledger --> completed --> settled/
  *
- * The order of the last steps is the contract: the commit exists first, the ledger is pruned only
- * after the commit was proven to hold every recorded post-image, and the journal completes last, so
+ * The order of the last steps is the contract: the commit exists first (the port makes it of the
+ * recorded post-images alone), then the ledger is pruned, and the journal completes last, so
  * a stop at any point leaves either a ledger that still names a path HEAD holds (the next prune or
  * this operation's repeat removes it) or a journal that still says `committing`.
  */
@@ -18,6 +19,7 @@ import { removeFileWindowsSafe } from '../../project/fs/windows-safe-fs';
 import { GitCapabilityError } from '../../git/errors';
 import {
   classifyCommitError,
+  HEAD_CHANGED_RETRIES,
   isBlockedBeforeCommit,
   NOT_TERMINATED,
   type ClassifiedCommitFailure,
@@ -40,12 +42,6 @@ import {
 import { ledgerOwnerOfKey } from '../durable/ledger/model';
 import { MANUAL_COMMIT_BUSY_RETRY_AFTER_MS } from './admission';
 import { gitRefusal, manualCommitError } from './errors';
-import {
-  commitHoldsEntries,
-  lookUpCommit,
-  provablyNotCommitted,
-  type CommitEvidence,
-} from './evidence';
 import {
   MANUAL_COMMIT_JOURNAL_KIND,
   ManualCommitMovedError,
@@ -503,9 +499,13 @@ const kebab = (value: string | undefined): string | undefined =>
     ? value
     : undefined;
 
+/** The checkout changed under the port: the attempt goes back to its own checks. */
+const CHECKOUT_CHANGED: readonly string[] = ['head-changed', 'content-changed'];
+
 async function attempt(
   rt: ManualCommitRuntime,
   started: ManualCommitJournal,
+  retries = HEAD_CHANGED_RETRIES,
 ): Promise<ManualCommitDone> {
   const root = started.workspaceRoot;
   let journal = started;
@@ -513,14 +513,10 @@ async function attempt(
   const message = await readMessage(rt.context, journal);
   const paths = entries.map((entry) => entry.path);
   try {
-    // An earlier attempt may have committed: the commit with this operation's trailer is accepted when
-    // it is the whole manual commit, and never repeated.
-    if (journal.commitStartedAt !== undefined) {
-      const evidence = await lookUpCommit(rt.commits, journal, entries);
-      const resolved = await resolveEvidence(rt, journal, entries, evidence);
-      if (resolved !== undefined) {
-        return resolved;
-      }
+    // An earlier attempt may have committed: it is completed, never repeated.
+    const landed = await landedOf(rt, journal);
+    if (landed !== undefined) {
+      return await complete(rt, journal, entries, landed);
     }
 
     const head = await rt.commits.head(root);
@@ -532,8 +528,7 @@ async function attempt(
       );
     }
 
-    // No commit was started, so none can be lost: a parent that history left behind is read again.
-    if (journal.commitStartedAt === undefined && head !== journal.parentHead) {
+    if (head !== journal.parentHead) {
       journal = await updateOwn(rt, journal, { parentHead: head });
     }
 
@@ -570,14 +565,17 @@ async function attempt(
     }
 
     await rt.hooks.beforeCommit?.(journal);
-    // Recorded before Git runs: from here on a commit may exist.
-    journal = await updateOwn(rt, journal, { commitStartedAt: rt.nowIso() });
     const ownerOfPath = new Map(entries.map((entry) => [entry.path, entry.owner]));
     const request: EngineCommitRequest = {
       root,
       expectedBranch: journal.branch,
       paths: split.effective,
       droppedPaths: split.dropped,
+      contents: new Map(entries.map((entry) => [entry.path, entry.postSha256])),
+      // From here on the commit may exist.
+      onPrepared: async (preparedCommit) => {
+        journal = await updateOwn(rt, journal, { commitStartedAt: rt.nowIso(), preparedCommit });
+      },
       operationId: journal.operationId,
       kind: 'manual-commit',
       subject: message.subject,
@@ -598,12 +596,6 @@ async function attempt(
     };
     const committed = await rt.commits.commit(request);
     await rt.hooks.afterCommit?.(journal, committed.sha);
-    // A foreign write between the check and the add is inside the commit: it is not the recorded content.
-    if (!(await commitHoldsEntries(rt.commits, root, entries, split.effective, committed.sha))) {
-      return await needsRecovery(rt, journal, 'uncertain', 'commit-content-mismatch');
-    }
-
-    await rt.hooks.afterVerify?.(journal, committed.sha);
 
     return await complete(rt, journal, entries, { sha: committed.sha, paths: split.effective });
   } catch (error) {
@@ -612,96 +604,77 @@ async function attempt(
       throw error;
     }
 
-    return handleFailure(rt, journal, entries, classified);
+    return handleFailure(rt, journal, entries, classified, retries);
   }
 }
 
-/**
- * What the evidence of an earlier attempt decides: a commit that is the whole manual commit completes
- * it; a commit that carries the trailer but is not it, or rewritten history, needs recovery; no commit
- * leaves the attempt to go on.
- */
-async function resolveEvidence(
+/** The commit an earlier attempt prepared, when the branch of the journal holds it. */
+async function landedOf(
   rt: ManualCommitRuntime,
   journal: ManualCommitJournal,
-  entries: readonly SnapshotEntry[],
-  evidence: CommitEvidence,
-): Promise<ManualCommitDone | undefined> {
-  switch (evidence.kind) {
-    case 'committed':
-      return complete(rt, journal, entries, { sha: evidence.sha, paths: evidence.paths });
-    case 'foreign-commit':
-      return needsRecovery(rt, journal, 'uncertain', 'foreign-commit');
-    case 'history-changed':
-      return needsRecovery(rt, journal, 'history-changed');
-    case 'absent':
-      return undefined;
-  }
+): Promise<{ readonly sha: string; readonly paths: readonly string[] } | undefined> {
+  const sha = journal.preparedCommit;
+  const paths =
+    sha === undefined
+      ? undefined
+      : await rt.commits.landedCommit(journal.workspaceRoot, journal.branch, sha);
+
+  return sha !== undefined && paths !== undefined ? { sha, paths } : undefined;
 }
 
 /**
- * A failed attempt (the port's error, classified). Once the commit was started a failure that does not
- * prove the commit never ran is checked against the repository FIRST: a commit that is the whole manual
- * commit completes it, whatever the failure was. Only provably no commit (no trailer, HEAD unchanged, no
- * index lock, and a Git process known to have ended) is an ordinary refusal; anything else, or a
- * repository that cannot be asked, stays for the operator.
+ * A failed attempt (the port's error, classified). A checkout that changed under the port goes back to
+ * the checks of the attempt, which commit or say what changed. An outcome that is not known is read
+ * from the branch: a commit that landed completes the manual commit. Only a Git process that may
+ * still run, or a repository that cannot be asked, stays for the operator; everything else is an
+ * ordinary refusal.
  */
 async function handleFailure(
   rt: ManualCommitRuntime,
   journal: ManualCommitJournal,
   entries: readonly SnapshotEntry[],
   failure: ClassifiedCommitFailure,
+  retries: number,
 ): Promise<ManualCommitDone> {
   const latest = (await readManualCommitJournal(rt.context, journal.operationId)) ?? journal;
-  const started = latest.commitStartedAt !== undefined;
-  const maybeLanded =
-    started &&
-    (failure.kind === 'uncertain' ||
-      (failure.kind === 'transient' && !isBlockedBeforeCommit(failure.reason)));
-  const refusal = (): Promise<never> =>
-    refuse(
-      rt,
-      latest,
-      kebab(failure.reason) ?? 'commit-failed',
-      refusalError(failure),
-      failure.blockedBy,
-    );
-  if (!maybeLanded) {
-    return failure.kind === 'uncertain'
-      ? needsRecovery(rt, latest, kebab(failure.reason) ?? 'uncertain', failure.blockedBy)
-      : refusal();
+  if (retries > 0 && CHECKOUT_CHANGED.includes(failure.reason)) {
+    return attempt(rt, latest, retries - 1);
   }
 
-  let evidence: CommitEvidence;
-  try {
-    evidence = await lookUpCommit(rt.commits, latest, entries);
-  } catch (error) {
-    if (classifyCommitError(error) === undefined) {
-      throw error;
+  // The port's own blockers prove that nothing landed; any other failure may come after an earlier
+  // attempt that did.
+  const maybeLanded =
+    failure.kind === 'uncertain' ||
+    (failure.kind === 'transient' && !isBlockedBeforeCommit(failure.reason));
+  if (maybeLanded && latest.preparedCommit !== undefined) {
+    const blockedBy = kebab(failure.blockedBy ?? failure.reason);
+    let landed: Awaited<ReturnType<typeof landedOf>>;
+    try {
+      landed = await landedOf(rt, latest);
+    } catch (error) {
+      if (classifyCommitError(error) === undefined) {
+        throw error;
+      }
+
+      return needsRecovery(rt, latest, 'uncertain', blockedBy);
     }
 
-    // The repository cannot be asked whether the commit landed.
-    return needsRecovery(rt, latest, 'uncertain', kebab(failure.reason));
+    if (landed !== undefined) {
+      return complete(rt, latest, entries, landed);
+    }
+
+    if (failure.blockedBy === NOT_TERMINATED) {
+      return needsRecovery(rt, latest, 'uncertain', blockedBy);
+    }
   }
 
-  const resolved = await resolveEvidence(rt, latest, entries, evidence);
-  if (resolved !== undefined) {
-    return resolved;
-  }
-
-  // No commit. A Git process that may still be running makes that no proof.
-  if (
-    failure.blockedBy !== NOT_TERMINATED &&
-    (await provablyNotCommitted(
-      rt.commits,
-      latest,
-      entries.map((entry) => entry.path),
-    ))
-  ) {
-    return refusal();
-  }
-
-  return needsRecovery(rt, latest, 'uncertain', kebab(failure.blockedBy ?? failure.reason));
+  return refuse(
+    rt,
+    latest,
+    kebab(failure.reason) ?? 'commit-failed',
+    refusalError(failure),
+    failure.blockedBy,
+  );
 }
 
 /** The error a classified failure is for the caller of a synchronous request. */
@@ -731,8 +704,8 @@ function refusalError(failure: ClassifiedCommitFailure): Error {
 
 /**
  * Gives the checkout back after an error that is neither a commit failure nor a stop: the lease goes
- * (when it is this executor's); a journal whose commit was started cannot say what happened and
- * needs recovery; an earlier journal stays resumable.
+ * (when it is this executor's); a journal whose commit may exist needs recovery; an earlier journal
+ * stays resumable.
  */
 async function releaseAfterError(rt: ManualCommitRuntime, operationId: string): Promise<void> {
   const own = await rt.executor();
@@ -742,7 +715,7 @@ async function releaseAfterError(rt: ManualCommitRuntime, operationId: string): 
   }
 
   if (journal.stage === 'committing' && isDeepStrictEqual(journal.executor, own)) {
-    if (journal.commitStartedAt !== undefined) {
+    if (journal.preparedCommit !== undefined) {
       await finish(rt, journal, 'recovery-required', {
         reason: 'uncertain',
         blockedBy: 'engine-error',

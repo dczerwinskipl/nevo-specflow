@@ -27,12 +27,10 @@ export interface ManualCommitHooks {
   inClaimAfterLease?(): Promise<void>;
   /** The journal is `committing` (lease, executor and parent recorded); no Git has run. */
   afterClaim?(journal: ManualCommitJournal): Promise<void>;
-  /** Just before the commit port is called (the start of the commit is recorded). */
+  /** Just before the commit port is called; the ID of the commit is not recorded yet. */
   beforeCommit?(journal: ManualCommitJournal): Promise<void>;
-  /** The commit exists; nothing is recorded or verified yet. */
+  /** The commit exists; its outcome is not recorded yet. */
   afterCommit?(journal: ManualCommitJournal, sha: string): Promise<void>;
-  /** The commit holds the recorded content of every path. */
-  afterVerify?(journal: ManualCommitJournal, sha: string): Promise<void>;
   /** The ledger no longer holds the paths; the journal is not `completed` yet. */
   afterLedgerPruned?(journal: ManualCommitJournal): Promise<void>;
   /** The journal is `completed`; the lease is not released yet. */

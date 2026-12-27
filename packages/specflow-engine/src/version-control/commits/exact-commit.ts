@@ -1,0 +1,694 @@
+/**
+ * The one way the Engine commits files of a checkout: from contents that were checked, never from a
+ * second read of the working tree (ADR 0013). Each file is read once, compared with the hash its
+ * caller recorded and stored as a Git object; the tree, the commit and the entries of the user's
+ * index are made of those objects. A file edited meanwhile is neither read again nor written: it is
+ * an ordinary uncommitted change afterwards.
+ */
+import { createHash } from 'node:crypto';
+import { lstat, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+import { GitCapabilityError } from '../../git/errors';
+import { MUTATION_NOT_TERMINATED, MUTATION_TERMINATED } from '../../git/mutation';
+import { PATH_LIST_MAX_OUTPUT_BYTES, type GitCommandResult } from '../../git/process';
+import type { GitProcessInput } from '../../git/process-shared';
+import { sha256Hex } from '../../hash';
+import { retryTransientFs } from '../../project/fs/windows-safe-fs';
+import { isAbsent } from '../../specs/document-rules/errno';
+import { COMMITTED_FILE_MAX_BYTES } from '../../specs/document-rules/limits';
+import { readWorkingFile } from '../../specs/document-rules/working-file';
+import { lockRefused, withLockRetry } from './checkout-locks';
+import { blocked, failed, inspectionFailed } from './commit-errors';
+import { gitMessageOf } from './git-message';
+import { chunkPaths, PathFactsError, readAutoCrlfPaths, type GitReader } from './path-facts';
+import { withPathspecFile } from './pathspec-file';
+
+export interface ExactCommit {
+  readonly root: string;
+  /** The full name of the branch the commit moves (`refs/heads/...`). */
+  readonly ref: string;
+  /** The commit the branch points at: the parent. The branch moves only while this is true. */
+  readonly parent: string;
+  /** What each path must hold: the sha256 of the file, `null` for a deletion. */
+  readonly contents: ReadonlyMap<string, string | null>;
+  /**
+   * Paths that are not committed; the intent-to-add entry of one that is neither on disk nor in the
+   * parent is removed from the index.
+   */
+  readonly droppedPaths?: readonly string[];
+  /** The line-ending configuration the files are stored under (`-c` arguments). */
+  readonly conversion: readonly string[];
+  /** The whole message, tidied (`tidyMessage`). */
+  readonly message: string;
+  /** Author and committer. */
+  readonly identity: GitProcessInput['env'];
+}
+
+export interface ExactCommitDeps {
+  readonly read: GitReader;
+  /** The mutating Git runner in the checkout, hooks off. */
+  readonly write: (args: readonly string[], input?: GitProcessInput) => Promise<GitCommandResult>;
+  /** Checks the checkout once more; runs when the commit object exists and nothing has changed yet. */
+  readonly recheck: () => Promise<void>;
+  /** Records the ID of the commit before the branch can move. */
+  readonly onPrepared?: (sha: string) => Promise<void>;
+  /** Test seam: the files were read and stored, nothing else was done. */
+  readonly afterContentsRead?: () => Promise<void>;
+  /** Test seam: the user's index holds the committed files, the branch has not moved. */
+  readonly afterIndex?: () => Promise<void>;
+}
+
+interface Entry {
+  readonly mode: string;
+  readonly id: string;
+}
+
+/** The blob Git shows for an intent-to-add entry (SHA-1 and SHA-256 repositories). */
+const EMPTY_BLOBS = new Set([
+  'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391',
+  '473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813',
+]);
+const EXECUTABLE = '100755';
+const REGULAR = '100644';
+
+/**
+ * Commits exactly `contents` on top of `parent` and returns the ID.
+ *
+ * `COMMIT_BLOCKED` and `COMMIT_FAILED` prove that the branch did not move; the index entries this
+ * call set are taken back. `GIT_OPERATION_UNCERTAIN` is only a Git process that may still run, or a
+ * branch that cannot be read after the move was tried: the recorded ID tells what happened.
+ */
+export async function commitExactly(commit: ExactCommit, deps: ExactCommitDeps): Promise<string> {
+  const { root, contents, parent } = commit;
+  const { read } = deps;
+  const paths = [...contents.keys()];
+  const named = [...paths, ...(commit.droppedPaths ?? [])];
+  const [settings, head] = await Promise.all([
+    readCoreSettings(read, root),
+    treeEntries(read, root, parent, named),
+  ]);
+  const index = await indexEntries(read, root, named, settings.ignoreCase);
+  if (paths.some((path) => head.has(path) && !isFile(head.get(path)!))) {
+    throw blocked('path-kind-conflict');
+  }
+
+  // Git would keep both spellings of a name in the tree, while the file system holds one file.
+  const kept = new Map(
+    [...index.keys()]
+      .filter((path) => contents.get(path) !== null)
+      .map((path) => [path.toLowerCase(), path]),
+  );
+  if (
+    settings.ignoreCase &&
+    paths.some((path) => {
+      const other = kept.get(path.toLowerCase());
+
+      return !index.has(path) && contents.get(path) !== null && other !== undefined;
+    })
+  ) {
+    throw blocked('case-variant');
+  }
+
+  const stored = await storeContents(commit, deps, index);
+  await deps.afterContentsRead?.();
+
+  const wanted = new Map<string, Entry | undefined>();
+  for (const path of paths) {
+    const file = stored.get(path);
+    const known = index.get(path) ?? head.get(path);
+    const mode = settings.fileMode
+      ? file?.executable === true
+        ? EXECUTABLE
+        : REGULAR
+      : known?.mode === EXECUTABLE
+        ? EXECUTABLE
+        : REGULAR;
+    const entry = file && { mode, id: file.id };
+    if (sameEntry(entry, head.get(path))) {
+      throw blocked('effective-set-changed');
+    }
+
+    wanted.set(path, entry);
+  }
+
+  const tree = await treeOf(commit, deps, wanted);
+  const [sha] = await Promise.all([
+    object(commit, deps, ['commit-tree', tree, '-p', parent, '-F', '-'], {
+      stdin: commit.message,
+      env: commit.identity,
+    }),
+    assertChangesOnly(commit, deps, tree),
+  ]);
+
+  await deps.recheck();
+  await deps.onPrepared?.(sha);
+
+  const stale = (commit.droppedPaths ?? []).filter(
+    (path) => !head.has(path) && EMPTY_BLOBS.has(index.get(path)?.id ?? ''),
+  );
+  const changes = new Map(wanted);
+  for (const path of stale) {
+    if ((await entryKind(join(root, path))) === 'absent') {
+      changes.set(path, undefined);
+    }
+  }
+
+  // The index goes before the branch: a stop in between leaves the files staged as they were checked,
+  // and the next attempt does the same again. The other order would leave an index with which the
+  // user's next commit undoes this one.
+  try {
+    await updateIndex(deps, changes, parent, (stderr) => gitMessageOf(stderr, root, named));
+    await deps.afterIndex?.();
+    await moveBranch(commit, deps, sha);
+  } catch (error) {
+    if (isRefusal(error)) {
+      await restoreIndex(commit, deps, { wanted, before: index, head }).catch(() => undefined);
+    }
+
+    throw error;
+  }
+
+  await refreshIndex(
+    deps,
+    commit.conversion,
+    paths.filter((path) => contents.get(path) !== null),
+  );
+
+  return sha;
+}
+
+/** The message as `git commit -m` stores its paragraphs: no trailing blanks, single blank lines. */
+export function tidyMessage(paragraphs: readonly string[]): string {
+  return (
+    paragraphs
+      .join('\n\n')
+      .replace(/[ \t\r\f\v]+$/gmu, '')
+      .replace(/\n{3,}/gu, '\n\n')
+      .replace(/^\n+|\n+$/gu, '') + '\n'
+  );
+}
+
+/** The entries of `paths` in the tree of a commit. */
+async function treeEntries(
+  read: GitReader,
+  root: string,
+  at: string,
+  paths: readonly string[],
+): Promise<Map<string, Entry>> {
+  const entries = new Map<string, Entry>();
+  const known = new Set(paths);
+  for (const chunk of chunkPaths(paths)) {
+    const listed = await read(root, ['ls-tree', '-z', at, '--', ...chunk.map(literal)]);
+    if (listed.exitCode !== 0) {
+      throw inspectionFailed('ls-tree');
+    }
+
+    for (const record of listed.stdout.split('\0').filter(Boolean)) {
+      const tab = record.indexOf('\t');
+      const [mode = '', , id = ''] = record.slice(0, tab).split(' ');
+      if (known.has(record.slice(tab + 1))) {
+        entries.set(record.slice(tab + 1), { mode, id });
+      }
+    }
+  }
+
+  return entries;
+}
+
+/** The index entries of `paths`, and with `ignoreCase` those that differ from one only in case. */
+async function indexEntries(
+  read: GitReader,
+  root: string,
+  paths: readonly string[],
+  ignoreCase = false,
+): Promise<Map<string, Entry>> {
+  const entries = new Map<string, Entry>();
+  for (const chunk of chunkPaths(paths)) {
+    const listed = await read(root, [
+      'ls-files',
+      '--stage',
+      '-z',
+      '--',
+      ...chunk.map((path) => (ignoreCase ? ':(icase,literal)' + path : literal(path))),
+    ]);
+    if (listed.exitCode !== 0) {
+      throw inspectionFailed('ls-files');
+    }
+
+    for (const record of listed.stdout.split('\0').filter(Boolean)) {
+      const tab = record.indexOf('\t');
+      const [mode = '', id = '', stage] = record.slice(0, tab).split(' ');
+      if (stage !== '0') {
+        throw blocked('unmerged-paths');
+      }
+
+      entries.set(record.slice(tab + 1), { mode, id });
+    }
+  }
+
+  return entries;
+}
+
+interface StoredFile {
+  readonly id: string;
+  readonly executable: boolean;
+}
+
+/** What Git may store for a checked file without a filter of the repository. */
+interface CheckedFile {
+  readonly path: string;
+  /** The ID of the bytes as they are. */
+  readonly raw: string;
+  /** The ID of the bytes with CRLF turned into LF, when there are any. */
+  readonly lineFeeds?: string;
+  readonly executable: boolean;
+}
+
+/**
+ * Stores every file and proves each stored object from the checked bytes. Git reads the files by
+ * name (one process for many), so its answer is compared with the ID computed from the bytes that
+ * were checked. Any other answer (a filter, another encoding, an edit in between) is stored again
+ * from the checked bytes themselves.
+ */
+async function storeContents(
+  commit: ExactCommit,
+  deps: ExactCommitDeps,
+  index: ReadonlyMap<string, Entry>,
+): Promise<Map<string, StoredFile>> {
+  const algorithm = commit.parent.length === 64 ? 'sha256' : 'sha1';
+  const blobId = (bytes: Buffer): string =>
+    createHash(algorithm)
+      .update(`blob ${String(bytes.length)}\0`)
+      .update(bytes)
+      .digest('hex');
+  const folders = new Map<string, Promise<boolean>>();
+  const files: CheckedFile[] = [];
+  for (const path of commit.contents.keys()) {
+    if (await behindLink(commit.root, path, folders)) {
+      throw blocked('path-kind-conflict');
+    }
+
+    const file = await readChecked(commit, path);
+    if (file === undefined) {
+      continue;
+    }
+
+    const text = file.bytes.includes('\r\n') ? file.bytes.toString('latin1') : undefined;
+    files.push({
+      path,
+      raw: blobId(file.bytes),
+      ...(text !== undefined
+        ? { lineFeeds: blobId(Buffer.from(text.replaceAll('\r\n', '\n'), 'latin1')) }
+        : {}),
+      executable: file.executable,
+    });
+  }
+
+  // `git add` keeps the CRLF of a tracked `text=auto` file, `hash-object` does not read the index.
+  const tracked = files.filter((file) => index.has(file.path)).map((file) => file.path);
+  const autoCrlf = await readAutoCrlfPaths(
+    { run: deps.read, exactBytes: commit.conversion },
+    commit.root,
+    tracked,
+  ).catch((error: unknown) => {
+    throw error instanceof PathFactsError ? inspectionFailed(error.reason) : error;
+  });
+  if (autoCrlf.transformed.length > 0) {
+    throw blocked('path-kind-conflict');
+  }
+
+  const kept = new Set(autoCrlf.plain);
+  const asIs = (file: CheckedFile): boolean => file.lineFeeds !== undefined && kept.has(file.path);
+  const stored = new Map<string, StoredFile>();
+  for (const unfiltered of [true, false]) {
+    const group = files.filter((file) => asIs(file) === unfiltered);
+    const byPath = new Map(group.map((file) => [file.path, file]));
+    const hash = [
+      ...commit.conversion,
+      'hash-object',
+      '-w',
+      ...(unfiltered ? ['--no-filters'] : []),
+    ];
+    for (const chunk of chunkPaths([...byPath.keys()])) {
+      const result = await objectStep(() => deps.write([...hash, '--', ...chunk]));
+      const ids = result.exitCode === 0 ? result.stdout.split('\n').filter(Boolean) : [];
+      for (const [position, path] of chunk.entries()) {
+        const file = byPath.get(path)!;
+        const id = ids[position]?.trim();
+        const proven =
+          id === file.raw || (!unfiltered && id !== undefined && id === file.lineFeeds);
+        stored.set(path, {
+          id: proven ? id : await storeFromBytes(commit, deps, path, hash, unfiltered),
+          executable: file.executable,
+        });
+      }
+    }
+  }
+
+  return stored;
+}
+
+async function storeFromBytes(
+  commit: ExactCommit,
+  deps: ExactCommitDeps,
+  path: string,
+  hash: readonly string[],
+  unfiltered: boolean,
+): Promise<string> {
+  const file = await readChecked(commit, path);
+
+  return object(commit, deps, [...hash, '--stdin', ...(unfiltered ? [] : ['--path=' + path])], {
+    stdin: file!.bytes,
+  });
+}
+
+/** The bytes of a file when they are the expected ones; `undefined` for an expected deletion. */
+async function readChecked(
+  commit: ExactCommit,
+  path: string,
+): Promise<{ readonly bytes: Buffer; readonly executable: boolean } | undefined> {
+  const expected = commit.contents.get(path) ?? null;
+  const file = await retryTransientFs(() =>
+    readWorkingFile(join(commit.root, path), COMMITTED_FILE_MAX_BYTES),
+  ).catch(() => {
+    throw failed('file-unreadable');
+  });
+  if (file.kind === 'not-regular') {
+    throw blocked('path-kind-conflict');
+  }
+
+  if (file.kind === 'absent' && expected === null) {
+    return undefined;
+  }
+
+  if (file.kind !== 'file' || sha256Hex(file.bytes) !== expected) {
+    throw blocked('content-changed');
+  }
+
+  return file;
+}
+
+/** Whether a folder above the path is a symbolic link: Git keeps nothing behind one. */
+async function behindLink(
+  root: string,
+  path: string,
+  known: Map<string, Promise<boolean>>,
+): Promise<boolean> {
+  const folder = dirname(path);
+  if (folder === '.') {
+    return false;
+  }
+
+  const answer =
+    known.get(folder) ??
+    behindLink(root, folder, known).then(
+      async (above) => above || (await entryKind(join(root, folder))) === 'link',
+    );
+  known.set(folder, answer);
+
+  return answer;
+}
+
+async function entryKind(absolutePath: string): Promise<'absent' | 'link' | 'other'> {
+  try {
+    return (await lstat(absolutePath)).isSymbolicLink() ? 'link' : 'other';
+  } catch (error) {
+    if (isAbsent(error)) {
+      return 'absent';
+    }
+
+    throw error;
+  }
+}
+
+/** The tree of the parent with `entries`, written through a temporary index. */
+async function treeOf(
+  commit: ExactCommit,
+  deps: ExactCommitDeps,
+  entries: ReadonlyMap<string, Entry | undefined>,
+): Promise<string> {
+  const { parent } = commit;
+  const directory = await mkdtemp(join(tmpdir(), 'nevo-index-'));
+  try {
+    const env = { GIT_INDEX_FILE: join(directory, 'index') };
+    await run(commit, deps, ['read-tree', parent], { env });
+    await run(commit, deps, ['update-index', '-z', '--index-info'], {
+      env,
+      stdin: indexInfo(entries, parent),
+    });
+
+    return await object(commit, deps, ['write-tree'], { env });
+  } finally {
+    await rm(directory, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+/** The tree differs from the parent in exactly the paths of the commit. */
+async function assertChangesOnly(
+  commit: ExactCommit,
+  deps: ExactCommitDeps,
+  tree: string,
+): Promise<void> {
+  const changed = await deps.read(
+    commit.root,
+    ['diff-tree', '-r', '-z', '--name-only', '--no-renames', commit.parent, tree],
+    { maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES },
+  );
+  const names = new Set(changed.stdout.split('\0').filter(Boolean));
+  if (
+    changed.exitCode !== 0 ||
+    names.size !== commit.contents.size ||
+    ![...commit.contents.keys()].every((path) => names.has(path))
+  ) {
+    throw failed('unexpected-commit-content');
+  }
+}
+
+/** Input of `update-index --index-info`; deletions first, so a folder can take the place of a file. */
+function indexInfo(entries: ReadonlyMap<string, Entry | undefined>, parent: string): string {
+  const gone = '0 ' + '0'.repeat(parent.length);
+  const lines = [...entries].sort(
+    ([, a], [, b]) => Number(a !== undefined) - Number(b !== undefined),
+  );
+
+  return lines
+    .map(([path, entry]) => (entry ? `${entry.mode} ${entry.id}` : gone) + `\t${path}\0`)
+    .join('');
+}
+
+async function updateIndex(
+  deps: Pick<ExactCommitDeps, 'write'>,
+  entries: ReadonlyMap<string, Entry | undefined>,
+  parent: string,
+  gitMessage: (stderr: string) => string | undefined,
+): Promise<void> {
+  const result = await objectStep(() =>
+    withLockRetry(() =>
+      deps.write(['update-index', '-z', '--index-info'], { stdin: indexInfo(entries, parent) }),
+    ),
+  );
+  if (result.exitCode !== 0) {
+    throw lockRefused(result.stderr)
+      ? blocked('index-locked')
+      : failed('update-index', gitMessage(result.stderr));
+  }
+}
+
+/** Moves the branch from the parent to the commit, or proves that it did not move. */
+async function moveBranch(commit: ExactCommit, deps: ExactCommitDeps, sha: string): Promise<void> {
+  const { root, ref, parent } = commit;
+  const subject = commit.message.slice(0, commit.message.indexOf('\n'));
+  const tip = async (): Promise<string | undefined> => {
+    const result = await deps.read(root, ['rev-parse', '--verify', '--quiet', ref + '^{commit}']);
+
+    return result.exitCode === 0 ? result.stdout.trim() : undefined;
+  };
+
+  let interrupted = false;
+  let result: GitCommandResult | undefined;
+  try {
+    result = await withLockRetry(
+      () => deps.write(['update-ref', '-m', 'commit: ' + subject, ref, sha, parent]),
+      async () => (await tip()) === parent,
+    );
+  } catch (error) {
+    if (!isUncertain(error, MUTATION_TERMINATED)) {
+      throw error;
+    }
+
+    interrupted = true;
+  }
+
+  if (result?.exitCode === 0) {
+    return;
+  }
+
+  let now: string | undefined;
+  try {
+    now = await tip();
+    if (now !== undefined && now !== parent) {
+      // Another commit may already stand on top of this one.
+      const landed = await deps.read(root, ['merge-base', '--is-ancestor', sha, now]);
+      if (landed.exitCode === 0) {
+        return;
+      }
+    }
+  } catch {
+    throw new GitCapabilityError(
+      'GIT_OPERATION_UNCERTAIN',
+      'The branch cannot be read after the Engine commit.',
+      'commit-interrupted',
+    );
+  }
+
+  if (now !== parent) {
+    throw blocked('head-changed');
+  }
+
+  throw interrupted
+    ? blocked('commit-timed-out')
+    : failed('update-ref', gitMessageOf(result?.stderr ?? '', root, [...commit.contents.keys()]));
+}
+
+/**
+ * Takes back the index entries of a commit that did not land. Only an entry that still holds what
+ * this commit put there, while HEAD still has the parent's version of the path: anything else is the
+ * user's staging or already part of the user's own commit. An intent-to-add entry becomes untracked.
+ */
+async function restoreIndex(
+  commit: ExactCommit,
+  deps: ExactCommitDeps,
+  state: {
+    readonly wanted: ReadonlyMap<string, Entry | undefined>;
+    readonly before: ReadonlyMap<string, Entry>;
+    readonly head: ReadonlyMap<string, Entry>;
+  },
+): Promise<void> {
+  const paths = [...state.wanted.keys()];
+  const now = await indexEntries(deps.read, commit.root, paths);
+  const head = await treeEntries(deps.read, commit.root, 'HEAD', paths);
+  const entries = new Map<string, Entry | undefined>();
+  for (const path of paths) {
+    if (
+      sameEntry(now.get(path), state.wanted.get(path)) &&
+      sameEntry(head.get(path), state.head.get(path))
+    ) {
+      const before = state.before.get(path);
+      const intentToAdd =
+        before !== undefined && !state.head.has(path) && EMPTY_BLOBS.has(before.id);
+      entries.set(path, intentToAdd ? undefined : before);
+    }
+  }
+
+  if (entries.size > 0) {
+    await updateIndex(deps, entries, commit.parent, () => undefined);
+  }
+}
+
+/** Records the file times in the index, so `git status` need not read the files. Stages nothing. */
+async function refreshIndex(
+  deps: Pick<ExactCommitDeps, 'write'>,
+  conversion: readonly string[],
+  paths: readonly string[],
+): Promise<void> {
+  if (paths.length > 0) {
+    await withPathspecFile(paths, (fileArguments) =>
+      deps.write([...conversion, '--literal-pathspecs', 'add', '--refresh', ...fileArguments]),
+    ).catch(() => undefined);
+  }
+}
+
+/** One Git step that writes objects or the index: the branch cannot have moved, so it may be repeated. */
+async function objectStep(step: () => Promise<GitCommandResult>): Promise<GitCommandResult> {
+  try {
+    return await step();
+  } catch (error) {
+    if (isUncertain(error, MUTATION_TERMINATED) || isUncertain(error, MUTATION_NOT_TERMINATED)) {
+      throw blocked('commit-timed-out');
+    }
+
+    if (error instanceof GitCapabilityError && error.code === 'GIT_OPERATION_UNCERTAIN') {
+      throw new GitCapabilityError('GIT_UNAVAILABLE', 'Git could not be started.', error.reason);
+    }
+
+    throw error;
+  }
+}
+
+async function run(
+  commit: ExactCommit,
+  deps: ExactCommitDeps,
+  args: readonly string[],
+  input: GitProcessInput,
+): Promise<string> {
+  const result = await objectStep(() => deps.write(args, input));
+  if (result.exitCode !== 0) {
+    throw failed(
+      args.find((arg) => /^[a-z]+(-[a-z]+)+$/u.test(arg)) ?? 'git',
+      gitMessageOf(result.stderr, commit.root, [
+        ...commit.contents.keys(),
+        ...(commit.droppedPaths ?? []),
+      ]),
+    );
+  }
+
+  return result.stdout.trim();
+}
+
+/** A step whose answer is an object ID. */
+async function object(
+  commit: ExactCommit,
+  deps: ExactCommitDeps,
+  args: readonly string[],
+  input: GitProcessInput,
+): Promise<string> {
+  const id = await run(commit, deps, args, input);
+  if (id.length !== commit.parent.length || !/^[0-9a-f]+$/u.test(id)) {
+    throw failed('unexpected-answer');
+  }
+
+  return id;
+}
+
+async function readCoreSettings(
+  read: GitReader,
+  root: string,
+): Promise<{ readonly fileMode: boolean; readonly ignoreCase: boolean }> {
+  const result = await read(root, [
+    'config',
+    '--type=bool',
+    '-z',
+    '--get-regexp',
+    '^core\\.(filemode|ignorecase)$',
+  ]);
+  const values = new Map(
+    result.stdout
+      .split('\0')
+      .filter(Boolean)
+      .map((entry) => entry.split('\n') as [string, string]),
+  );
+
+  return {
+    fileMode: values.get('core.filemode') !== 'false',
+    ignoreCase: values.get('core.ignorecase') === 'true',
+  };
+}
+
+const literal = (path: string): string => ':(literal)' + path;
+
+const isFile = (entry: Entry): boolean =>
+  entry.mode === REGULAR || entry.mode === EXECUTABLE || entry.mode === '100664';
+
+const sameEntry = (left: Entry | undefined, right: Entry | undefined): boolean =>
+  left?.id === right?.id && left?.mode === right?.mode;
+
+const isUncertain = (error: unknown, reason: string): boolean =>
+  error instanceof GitCapabilityError &&
+  error.code === 'GIT_OPERATION_UNCERTAIN' &&
+  error.reason === reason;
+
+const isRefusal = (error: unknown): boolean =>
+  error instanceof GitCapabilityError &&
+  (error.code === 'COMMIT_BLOCKED' || error.code === 'COMMIT_FAILED');

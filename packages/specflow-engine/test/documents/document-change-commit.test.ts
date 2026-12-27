@@ -12,8 +12,8 @@ import { resolveGitExecutable } from '../../src/git/executable';
 import { executeGitMutation } from '../../src/git/mutation';
 import { bootstrapProjectHome, type SpecFlowEngine } from '../../src/testing';
 import { createGitCommitPort } from '../../src/version-control/commits/git-adapter';
-import type { EngineCommitRequest } from '../../src/version-control/commits/port';
-import { commitStaged, createGitTestProject, git } from '../support/git-project';
+import type { CommitPort, EngineCommitRequest } from '../../src/version-control/commits/port';
+import { commitStaged, contentsOnDisk, createGitTestProject, git } from '../support/git-project';
 
 const roots: string[] = [];
 
@@ -65,12 +65,25 @@ function request(
     root,
     expectedBranch: 'feature/work',
     paths,
+    contents: contentsOnDisk(root, paths),
     operationId: randomUUID(),
     kind: 'document-change',
     subject: 'docs: change documents',
     trailers: { 'Nevo-Spec': randomUUID() },
     ...overrides,
   };
+}
+
+/** Whether the commit holds what Git stores for the working file. */
+async function holdsWorkingFile(
+  commits: CommitPort,
+  root: string,
+  sha: string,
+  path: string,
+): Promise<boolean> {
+  const [fact] = await commits.pathFacts(root, [path], sha);
+
+  return fact!.head !== null && fact!.head === fact!.working;
 }
 
 const changedIn = (root: string, sha: string): string =>
@@ -403,7 +416,7 @@ describe('Engine commit port: document-change (real Git)', () => {
     const afterCommit = await commits.pathFacts(root, ['src/legacy.cs'], result.sha);
     expect(afterCommit[0]!.head).not.toBeNull();
     expect(afterCommit[0]!.working).toBe(afterCommit[0]!.head);
-    expect(await commits.blobMatchesWorkingFile(root, result.sha, 'src/legacy.cs')).toBe(true);
+    expect(await holdsWorkingFile(commits, root, result.sha, 'src/legacy.cs')).toBe(true);
     expect(await commits.inspectPaths(root, ['src/legacy.cs'])).toEqual({
       state: 'committed',
       sha: result.sha,
@@ -413,7 +426,7 @@ describe('Engine commit port: document-change (real Git)', () => {
     await write(root, 'src/legacy.cs', 'class A { int Y; }\r\n');
     const modifiedAgain = await commits.pathFacts(root, ['src/legacy.cs'], result.sha);
     expect(modifiedAgain[0]!.working).not.toBe(modifiedAgain[0]!.head);
-    expect(await commits.blobMatchesWorkingFile(root, result.sha, 'src/legacy.cs')).toBe(false);
+    expect(await holdsWorkingFile(commits, root, result.sha, 'src/legacy.cs')).toBe(false);
   }, 120000);
 
   it('handles tracked mixed-EOL files and never false-matches a historical LF commit under text=auto', async () => {
@@ -445,15 +458,15 @@ describe('Engine commit port: document-change (real Git)', () => {
     expect(againstHead[0]!.working).toBe(againstHead[0]!.head);
     expect(againstHistorical[0]!.working).toBe(againstHead[0]!.working);
     expect(againstHistorical[0]!.working).not.toBe(againstHistorical[0]!.head);
-    expect(await commits.blobMatchesWorkingFile(root, mixedHeadSha, 'src/mixed.cs')).toBe(true);
-    expect(await commits.blobMatchesWorkingFile(root, historicalLfSha, 'src/mixed.cs')).toBe(false);
+    expect(await holdsWorkingFile(commits, root, mixedHeadSha, 'src/mixed.cs')).toBe(true);
+    expect(await holdsWorkingFile(commits, root, historicalLfSha, 'src/mixed.cs')).toBe(false);
 
     // Editing while keeping mixed EOL and committing must verify cleanly.
     await write(root, 'src/mixed.cs', 'line1\r\nline2\nline3\r\n');
     const committed = await commits.commit(request(root, ['src/mixed.cs']));
     const after = await commits.pathFacts(root, ['src/mixed.cs'], committed.sha);
     expect(after[0]!.working).toBe(after[0]!.head);
-    expect(await commits.blobMatchesWorkingFile(root, committed.sha, 'src/mixed.cs')).toBe(true);
+    expect(await holdsWorkingFile(commits, root, committed.sha, 'src/mixed.cs')).toBe(true);
   }, 120000);
 
   it.each([
@@ -478,7 +491,7 @@ describe('Engine commit port: document-change (real Git)', () => {
 
       const [fact] = await commits.pathFacts(root, ['src/transformed.cs'], headSha);
       expect(fact!.working).not.toBe(fact!.head);
-      expect(await commits.blobMatchesWorkingFile(root, headSha, 'src/transformed.cs')).toBe(false);
+      expect(await holdsWorkingFile(commits, root, headSha, 'src/transformed.cs')).toBe(false);
     },
     120000,
   );
@@ -527,12 +540,8 @@ describe('Engine commit port: document-change (real Git)', () => {
     );
     expect(facts[0]!.working).not.toBe(facts[0]!.head);
     expect(facts[1]!.working).not.toBe(facts[1]!.head);
-    expect(await commits.blobMatchesWorkingFile(root, historicalLfSha, 'src/filtered.txt')).toBe(
-      false,
-    );
-    expect(await commits.blobMatchesWorkingFile(root, historicalLfSha, 'src/utf16.txt')).toBe(
-      false,
-    );
+    expect(await holdsWorkingFile(commits, root, historicalLfSha, 'src/filtered.txt')).toBe(false);
+    expect(await holdsWorkingFile(commits, root, historicalLfSha, 'src/utf16.txt')).toBe(false);
   }, 120000);
 });
 
@@ -590,14 +599,15 @@ describe.skipIf(!onPosix)('hung clean filter (real Git, POSIX)', () => {
     expect(existsSync(join(root, '.git/index.lock'))).toBe(false);
   }, 60000);
 
-  it('turns a hung commit into a retryable failure when the evidence is decisive', async () => {
+  it('turns a hung filter into a retryable failure', async () => {
     const { root, engine, pidFile, hang } = await filterProject();
     await write(root, 'docs/x.slow', 'content\n');
     await write(root, 'docs/a.md', 'a changed\n');
     const parent = git(root, 'rev-parse', 'HEAD');
-    const commits = createGitCommitPort(engine, { afterRecheck: hang });
+    await hang();
+    const commits = createGitCommitPort(engine);
 
-    // A slow runner may use up the budget before the commit starts: both reasons are retryable and
+    // A slow runner may use up the budget before the filter starts: both reasons are retryable and
     // leave nothing behind.
     const error = await commits
       .commit(request(root, ['docs/a.md', 'docs/x.slow'], { deadlineMs: 5000 }))

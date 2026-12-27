@@ -44,7 +44,6 @@ function hooksFor(cut: string, signal: string): ManualCommitHooks {
       }
     },
     afterCommit: at('after-commit'),
-    afterVerify: at('after-verify'),
     afterLedgerPruned: at('after-ledger-pruned'),
     afterCompleted: at('after-completed'),
   };

@@ -5,7 +5,13 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+
+import { onceAt } from '../support/commit-seams';
+
+vi.mock('../../src/version-control/commits/git-adapter', async (original) =>
+  (await import('../support/commit-seams')).withCommitSeams(original),
+);
 
 import { sha256Hex } from '../../src/hash';
 import { recordLedgerEntries } from '../../src/specs/durable';
@@ -563,6 +569,31 @@ it('reports the commit a crash left unrecorded, also when an operation started b
 
   expect(await waiting.run()).toMatchObject([{ status: 'completed', commit: { sha } }]);
   expect(commitsOf(waiting.attemptId)).toEqual([sha]);
+}, 600_000);
+
+it('commits the files as the agent left them, not what a person typed during the commit', async () => {
+  const attemptId = '6d0c7a52-41b7-4b0e-9a55-3f4b1f0f6c11';
+  const files = { 'src/window.ts': 'by the agent\n', [`${directory}/window.md`]: 'agent notes\n' };
+  const invocation = '0b4f7d1e-7f8f-4c36-8a1c-5e0a8f5f7d22';
+  await recorded(`${directory}/window.md`, files[`${directory}/window.md`]!, invocation);
+  const sha256 = await put('src/window.ts', files['src/window.ts']);
+  await finishedAttempt(attemptId, invocation, 'window', [{ path: 'src/window.ts', sha256 }]);
+  onceAt('afterRecheck', async () => {
+    for (const path of Object.keys(files)) {
+      await put(path, 'typed by a person\n');
+    }
+  });
+
+  expect(await runAgentPostActions(dependencies, attemptId)).toMatchObject([
+    { status: 'completed' },
+  ]);
+
+  for (const [path, content] of Object.entries(files)) {
+    expect(git(root, 'show', `HEAD:${path}`)).toBe(content.trim());
+    expect(await readFile(join(root, path), 'utf8')).toBe('typed by a person\n');
+  }
+
+  expect(git(root, 'diff', '--cached', '--name-only')).toBe('');
 }, 600_000);
 
 it("reports and records Git's own message when Git refuses the commit", async () => {

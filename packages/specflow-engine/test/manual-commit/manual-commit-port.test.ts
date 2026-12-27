@@ -12,7 +12,7 @@ import { useSlowGitTestTimeouts } from '../support/platform';
 import { bootstrapProjectHome, type SpecFlowEngine } from '../../src/testing';
 import { createGitCommitPort } from '../../src/version-control/commits/git-adapter';
 import type { EngineCommitRequest } from '../../src/version-control/commits/port';
-import { commitStaged, createGitTestProject, git } from '../support/git-project';
+import { commitStaged, contentsOnDisk, createGitTestProject, git } from '../support/git-project';
 
 useSlowGitTestTimeouts();
 
@@ -50,6 +50,7 @@ function request(root: string, overrides: Partial<EngineCommitRequest>): EngineC
     root,
     expectedBranch: 'feature/work',
     paths: ['docs/a.md'],
+    contents: contentsOnDisk(root, overrides.paths ?? ['docs/a.md']),
     operationId: randomUUID(),
     kind: 'manual-commit',
     subject: 'Update the notes',

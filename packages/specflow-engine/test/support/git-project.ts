@@ -1,9 +1,11 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { resolveGitExecutable } from '../../src/git/executable';
+import { sha256Hex } from '../../src/hash';
 
 const gitExecutable = resolveGitExecutable();
 
@@ -64,4 +66,17 @@ export function commitStaged(root: string, message: string): boolean {
   );
 
   return true;
+}
+
+/** What the paths hold on disk now (sha256, `null` when there is no file): the `contents` of a commit. */
+export function contentsOnDisk(root: string, paths: readonly string[]): Map<string, string | null> {
+  return new Map(
+    paths.map((path) => {
+      try {
+        return [path, sha256Hex(readFileSync(join(root, path)))];
+      } catch {
+        return [path, null];
+      }
+    }),
+  );
 }

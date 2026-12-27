@@ -92,6 +92,13 @@ function portWith(
 const uncertain = (reason = 'not-terminated'): GitCapabilityError =>
   new GitCapabilityError('GIT_OPERATION_UNCERTAIN', 'The outcome is not known.', reason);
 
+/** A commit whose ID was recorded and whose outcome the port cannot tell; it never landed. */
+const unprovable = async (_real: CommitPort, request: EngineCommitRequest): Promise<never> => {
+  await request.onPrepared?.('1'.repeat(40));
+
+  throw uncertain();
+};
+
 describe('a manual commit stopped at every point', () => {
   interface Cut {
     readonly hook: keyof ManualCommitHooks;
@@ -139,13 +146,6 @@ describe('a manual commit stopped at every point', () => {
       atStop: async (project, id, before) => {
         expect(await journalOf(project, id)).toMatchObject({ stage: 'committing' });
         expect((await journalOf(project, id))?.commitStartedAt).toBeDefined();
-        expect(headCount(project)).toBe(before + 1);
-        expect(await ledgerPaths(project)).toEqual([specPath(1), specPath(2)]);
-      },
-    },
-    {
-      hook: 'afterVerify',
-      atStop: async (project, _id, before) => {
         expect(headCount(project)).toBe(before + 1);
         expect(await ledgerPaths(project)).toEqual([specPath(1), specPath(2)]);
       },
@@ -255,7 +255,7 @@ describe('a manual commit whose outcome Git cannot prove', () => {
         { operationId, message: 'Unprovable' },
         {
           deps: {
-            commits: portWith(project, () => Promise.reject(uncertain())),
+            commits: portWith(project, unprovable),
           },
         },
       ),
@@ -450,9 +450,8 @@ describe('a manual commit whose outcome Git cannot prove', () => {
     });
   });
 
-  it('stays unresolved when a commit that carries its trailer holds something else', async () => {
+  it('is made once although a foreign commit carries its trailer and history was rewritten', async () => {
     const { project, operationId } = await stuck();
-    // A commit by the Engine identity names this operation but changes a file that is not in it.
     await writeFile(join(project.dir, 'unrelated.md'), 'not a ledger path\n');
     git(project.root, 'add', join(project.dir, 'unrelated.md'));
     git(
@@ -462,34 +461,18 @@ describe('a manual commit whose outcome Git cannot prove', () => {
       '-c',
       'user.email=engine@nevo.invalid',
       'commit',
+      '--amend',
       '-qm',
       'lookalike\n\nNevo-Operation: ' + operationId,
     );
     const before = headCount(project);
 
-    expect(await refusal(recover(project, operationId, 'resume'))).toMatchObject({
-      code: 'MANUAL_COMMIT_RECOVERY_REQUIRED',
-    });
+    const result = await recover(project, operationId, 'resume');
 
-    expect(headCount(project)).toBe(before);
-    expect(await journalOf(project, operationId)).toMatchObject({
-      stage: 'recovery-required',
-      blockedBy: 'foreign-commit',
-    });
-    expect(await ledgerPaths(project)).toEqual([specPath(1), specPath(2)]);
-  });
-
-  it('stays unresolved when history was rewritten after the commit was started', async () => {
-    const { project, operationId } = await stuck();
-    git(project.root, ...HUMAN, 'commit', '--amend', '-qm', 'rewritten', '--allow-empty');
-
-    expect(await refusal(recover(project, operationId, 'resume'))).toMatchObject({
-      code: 'MANUAL_COMMIT_RECOVERY_REQUIRED',
-    });
-    expect(await journalOf(project, operationId)).toMatchObject({
-      stage: 'recovery-required',
-      reason: 'history-changed',
-    });
+    expect(result.commit.state).toBe('committed');
+    expect(result.paths).toEqual([specPath(1), specPath(2)]);
+    expect(headCount(project)).toBe(before + 1);
+    expect(await ledgerPaths(project)).toEqual([]);
   });
 });
 
@@ -613,7 +596,7 @@ describe('recover of any operation', () => {
       commitUncommitted(
         project,
         { operationId },
-        { deps: { commits: portWith(project, () => Promise.reject(uncertain())) } },
+        { deps: { commits: portWith(project, unprovable) } },
       ),
     );
 

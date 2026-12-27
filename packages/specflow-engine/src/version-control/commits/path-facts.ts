@@ -157,11 +157,6 @@ const TRANSFORM_ATTRIBUTES: ReadonlySet<string> = new Set([
   'working-tree-encoding',
 ]);
 
-interface AutoCrlfIndexCandidate {
-  readonly path: string;
-  readonly workHasCrlf: boolean;
-}
-
 /**
  * Computes the blob id Git would store for each existing working-tree file, independent of which
  * commit it will be compared against.
@@ -192,17 +187,13 @@ export async function readWorkingBlobIds(
     return working;
   }
 
-  const indexCandidates = await findAutoCrlfIndexCandidates(deps, root, existingPaths);
-  const { safe: noFilterPaths, blocked: blockedPaths } =
-    indexCandidates.length === 0
-      ? { safe: [], blocked: [] }
-      : await classifyAutoCrlfCandidates(deps, root, indexCandidates);
-
-  for (const path of blockedPaths) {
+  const autoCrlf = await readAutoCrlfPaths(deps, root, existingPaths);
+  const noFilterPaths = autoCrlf.plain.filter((path) => autoCrlf.workHasCrlf.has(path));
+  for (const path of autoCrlf.transformed) {
     working.set(path, nonBlobState('auto-crlf-transform'));
   }
 
-  const handled = new Set([...noFilterPaths, ...blockedPaths]);
+  const handled = new Set([...noFilterPaths, ...autoCrlf.transformed]);
   const standardPaths = existingPaths.filter((path) => !handled.has(path));
 
   for (const chunk of chunkPaths(standardPaths)) {
@@ -248,12 +239,23 @@ export async function readWorkingBlobIds(
   return working;
 }
 
-async function findAutoCrlfIndexCandidates(
+export interface AutoCrlfPaths {
+  /** Git keeps the CRLF of these files (`hash-object --no-filters` when the file has any). */
+  readonly plain: readonly string[];
+  /** The same, but another attribute transforms the contents: the stored blob cannot be predicted. */
+  readonly transformed: readonly string[];
+  /** Which of them have a CRLF in the working tree. */
+  readonly workHasCrlf: ReadonlySet<string>;
+}
+
+/** The tracked files with CRLF in the index under `text=auto` (see {@link readWorkingBlobIds}). */
+export async function readAutoCrlfPaths(
   deps: Pick<PathFactsDeps, 'run' | 'exactBytes'>,
   root: string,
   paths: readonly string[],
-): Promise<AutoCrlfIndexCandidate[]> {
-  const candidates: AutoCrlfIndexCandidate[] = [];
+): Promise<AutoCrlfPaths> {
+  const candidates: string[] = [];
+  const workHasCrlf = new Set<string>();
   for (const chunk of chunkPaths(paths)) {
     const listed = await deps.run(root, [
       ...deps.exactBytes,
@@ -269,29 +271,26 @@ async function findAutoCrlfIndexCandidates(
 
     for (const record of listed.stdout.split('\0').filter(Boolean)) {
       const tab = record.indexOf('\t');
-      if (tab === -1) {
+      const [state = '', attributes] = record.slice(0, tab).split('attr/');
+      const [indexEol, workEol] = state.trim().split(/\s+/u);
+      if (
+        tab === -1 ||
+        (indexEol !== 'i/crlf' && indexEol !== 'i/mixed') ||
+        attributes?.trim().split(/\s+/u).includes('text=auto') !== true
+      ) {
         continue;
       }
 
-      const meta = record.slice(0, tab);
-      const name = record.slice(tab + 1);
-      const candidate = parseAutoCrlfIndexCandidate(meta, name);
-      if (candidate !== undefined) {
-        candidates.push(candidate);
+      const path = record.slice(tab + 1);
+      candidates.push(path);
+      if (workEol === 'w/crlf' || workEol === 'w/mixed') {
+        workHasCrlf.add(path);
       }
     }
   }
 
-  return candidates;
-}
-
-async function classifyAutoCrlfCandidates(
-  deps: Pick<PathFactsDeps, 'run'>,
-  root: string,
-  candidates: readonly AutoCrlfIndexCandidate[],
-): Promise<{ safe: string[]; blocked: string[] }> {
-  const hasTransform = new Set<string>();
-  for (const chunk of chunkPaths(candidates.map((candidate) => candidate.path))) {
+  const transformed = new Set<string>();
+  for (const chunk of chunkPaths(candidates)) {
     // `--all` emits only attributes that are explicitly present on the path, distinguishing
     // absence from an explicit value literally named `"unspecified"` or `"unset"`.
     const checked = await deps.run(root, ['check-attr', '-z', '--all', '--', ...chunk]);
@@ -301,51 +300,16 @@ async function classifyAutoCrlfCandidates(
 
     const parts = checked.stdout.split('\0');
     for (let index = 0; index + 2 < parts.length; index += 3) {
-      const name = parts[index]!;
-      const attr = parts[index + 1]!;
-      if (TRANSFORM_ATTRIBUTES.has(attr)) {
-        hasTransform.add(name);
+      if (TRANSFORM_ATTRIBUTES.has(parts[index + 1]!)) {
+        transformed.add(parts[index]!);
       }
     }
   }
 
-  const safe: string[] = [];
-  const blocked: string[] = [];
-  for (const candidate of candidates) {
-    if (hasTransform.has(candidate.path)) {
-      blocked.push(candidate.path);
-    } else if (candidate.workHasCrlf) {
-      safe.push(candidate.path);
-    }
-  }
-
-  return { safe, blocked };
-}
-
-function parseAutoCrlfIndexCandidate(
-  meta: string,
-  path: string,
-): AutoCrlfIndexCandidate | undefined {
-  const attrStart = meta.indexOf('attr/');
-  if (attrStart === -1) {
-    return undefined;
-  }
-
-  const eolTokens = meta.slice(0, attrStart).trim().split(/\s+/u);
-  const indexEol = eolTokens[0];
-  const workEol = eolTokens[1];
-  const attrs = meta
-    .slice(attrStart + 'attr/'.length)
-    .trim()
-    .split(/\s+/u);
-
-  if ((indexEol !== 'i/crlf' && indexEol !== 'i/mixed') || !attrs.includes('text=auto')) {
-    return undefined;
-  }
-
   return {
-    path,
-    workHasCrlf: workEol === 'w/crlf' || workEol === 'w/mixed',
+    plain: candidates.filter((path) => !transformed.has(path)),
+    transformed: [...transformed],
+    workHasCrlf,
   };
 }
 

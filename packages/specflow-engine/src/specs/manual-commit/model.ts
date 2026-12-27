@@ -133,12 +133,17 @@ export interface ManualCommitJournal {
   readonly message: PayloadEvidence;
   readonly createdAt: string;
   readonly updatedAt: string;
-  /** HEAD when the lease was taken: the commit is searched on top of it. */
+  /** HEAD when the lease was taken, or when the latest attempt began. */
   readonly parentHead?: string;
   /** The process that holds the lease, while `committing`. */
   readonly executor?: ExecutorIdentity;
-  /** Recorded before Git runs: from here on a commit may exist. */
+  /** Recorded with `preparedCommit`: from here on a commit may exist. */
   readonly commitStartedAt?: string;
+  /**
+   * The ID of the commit object the branch is about to move to. It only tells whether that commit
+   * landed; an attempt that did not land starts again from the files.
+   */
+  readonly preparedCommit?: string;
   readonly outcome?: ManualCommitOutcome;
   /** The commit, when `outcome` is `committed`. */
   readonly sha?: string;

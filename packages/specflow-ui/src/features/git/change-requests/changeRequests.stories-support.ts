@@ -168,6 +168,8 @@ interface Scenario {
   readonly nothingRead?: boolean;
   readonly behind?: number;
   readonly can?: AvailableList['can'];
+  /** What the list tells the first time: the checks were read after it. */
+  readonly listBefore?: Scenario;
 }
 
 const open = (ci: CiSummary | undefined, overrides: Partial<ChangeRequest> = {}) =>
@@ -426,6 +428,13 @@ export const changeRequestScenarios = {
   /** Merged a moment ago; nothing new on the branch. */
   'merged-now': MERGED_NOW,
   /** The merge was fetched, and the branch does not have it. */
+  /** It was merged between the read of the list and the one of its checks. */
+  'merged-list-older': {
+    ...MERGED_NOW,
+    create: 'nothing-new',
+    behind: 1,
+    listBefore: PASSED,
+  },
   'merged-behind': { ...MERGED_NOW, create: 'nothing-new', behind: 1 },
   /** New commits after the merge, and `main` with the merge is not in the branch. */
   'update-first': { ...MERGED_NOW, create: 'update-first', behind: 1 },
@@ -664,7 +673,12 @@ export function fakeChangeRequestsApi(
   };
 
   return {
-    list: () => Promise.resolve(answers(told).list),
+    list: () => {
+      const { listBefore, ...later } = told;
+      told = later;
+
+      return Promise.resolve(answers(listBefore ?? later).list);
+    },
     details: (_specId, number) =>
       told.details === 'pending'
         ? new Promise(() => undefined)

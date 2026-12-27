@@ -72,6 +72,7 @@ const creates = (
   create: () => Promise.resolve(answer),
   ...(then ? { then } : {}),
 });
+const withPush = () => Promise.resolve(newPullRequest({ kind: 'commits', commits: 5 }));
 const notCreated = (
   reason: Extract<CreateChangeRequestResult, { result: 'not-created' }>['reason'],
   pushed = true,
@@ -92,7 +93,16 @@ export const changeRequestAnswers = {
     { result: 'merged', headCommit: '1a2b3c4d'.repeat(5) },
     'merged-now',
   ),
+  /** Merged for sure, and the reads after it do not show it: old ones, or none. */
+  'merged-read-older': merges({ result: 'merged' }),
+  'merged-unread': merges({ result: 'merged' }, 'unreachable-ready'),
+  'merged-other-commit-unread': merges(
+    { result: 'merged', headCommit: '1a2b3c4d'.repeat(5) },
+    'unreachable-ready',
+  ),
   'merge-queued': merges({ result: 'queued' }, 'queued'),
+  'merge-queued-read-older': merges({ result: 'queued' }),
+  'merge-ci-changed-unread': refuses('ci-changed', {}, 'unreachable-ready'),
   'merge-not-confirmed': merges({ result: 'not-confirmed' }),
   'merge-unknown': merges({ result: 'unknown' }, 'unreachable-ready'),
   'merge-other': merges({ result: 'other-merge', method: 'rebase' }),
@@ -142,13 +152,17 @@ export const changeRequestAnswers = {
     create: rejects(refusal('CHANGE_REQUEST_UNAVAILABLE')),
     form: () => Promise.resolve(newPullRequest()),
   },
-  'create-push-first': { create: rejects(refusal('PUSH_CONFIRMATION_REQUIRED')) },
+  'create-push-first': {
+    create: rejects(refusal('PUSH_CONFIRMATION_REQUIRED')),
+    form: withPush,
+  },
   'create-push-failed': {
     create: rejects(refusal('PUSH_FAILED', { failure: { kind: 'auth', detail: 'fatal: no' } })),
   },
-  'create-push-rejected': { create: rejects(refusal('PUSH_REJECTED')) },
-  'create-hook': { create: rejects(remoteRefusal(HOOK_REFUSAL)) },
-  'form-push': { form: () => Promise.resolve(newPullRequest({ kind: 'commits', commits: 5 })) },
+  'create-push-rejected': { create: rejects(refusal('PUSH_REJECTED')), form: withPush },
+  // Nothing was sent, so the form still has the push.
+  'create-hook': { create: rejects(remoteRefusal(HOOK_REFUSAL)), form: withPush },
+  'form-push': { form: withPush },
   'form-new-branch': {
     form: () => Promise.resolve(newPullRequest({ kind: 'new-branch', commits: 5 })),
   },

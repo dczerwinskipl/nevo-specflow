@@ -160,6 +160,7 @@ export function MergeDialog({
   progress,
   outgoing,
   reading,
+  unread,
   onMerge,
   onRetry,
   onCheck,
@@ -177,6 +178,8 @@ export function MergeDialog({
   readonly outgoing: Outgoing | undefined;
   /** The pull request is read again because the user asked for it. */
   readonly reading: boolean;
+  /** Why it could not be read then. */
+  readonly unread: Message | undefined;
   readonly onMerge: (request: MergeChangeRequestRequest) => void;
   /** The same request again. */
   readonly onRetry: () => void;
@@ -196,7 +199,9 @@ export function MergeDialog({
     merge?.methods[0]?.method;
   const queue = merge?.via === 'queue';
   const request = merge && mergeRequestOf(merge, method);
-  const sending = progress?.kind === 'sending';
+  // Merged or in the queue, the dialog closes as it is.
+  const sending =
+    progress?.kind === 'sending' || progress?.kind === 'merged' || progress?.kind === 'queued';
 
   function statusOf(): { readonly status: DialogStatus; readonly next?: Next } | undefined {
     const text = (key: Message, detail?: Message): DialogStatus => ({
@@ -207,6 +212,8 @@ export function MergeDialog({
     switch (progress?.kind) {
       case undefined:
       case 'sending':
+      case 'merged':
+      case 'queued':
         return undefined;
       case 'checking':
         return {
@@ -257,7 +264,9 @@ export function MergeDialog({
         return {
           status: {
             title: say(title),
-            detail: details.map((line) => <div key={line.key}>{say(line)}</div>),
+            detail: [...details, ...(unread ? [unread] : [])].map((line) => (
+              <div key={line.key}>{say(line)}</div>
+            )),
             ...(refusal.reason === 'refused'
               ? {
                   detail: (

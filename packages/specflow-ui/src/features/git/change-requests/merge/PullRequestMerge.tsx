@@ -3,18 +3,22 @@ import { Button } from '@nevo/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import type {
   ChangeRequest,
+  HostingFailure,
   HostingProvider,
   MergeChangeRequestRequest,
 } from '@nevo/specflow-contracts/specs';
 import { useTranslation } from 'react-i18next';
 import { useAppServices } from '../../../../app/useAppServices';
-import { useMessage } from '../../../../i18n/message';
+import { message, useMessage, type Message } from '../../../../i18n/message';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
+import { hostRefusalText } from '../hostFailure';
 import { MergeDialog, type Outgoing } from './MergeDialog';
 import { MergeLine } from './MergeLine';
 import { isOffered } from './mergeRequest';
 import {
   forgetMerge,
+  isOld,
+  isShown,
   progressOf,
   startMerge,
   useMergeRun,
@@ -28,8 +32,11 @@ import { useMarkReady } from './useMarkReady';
 
 /** How the pull request was read, and how to read it again. */
 export interface PullRequestRead extends LastRead {
-  /** Answers with the pull request as it is now; nothing when it could not be read. */
-  readonly again: () => Promise<ChangeRequest | undefined>;
+  /** Answers with the pull request as it is now, or why the host did not say; neither: no Runtime. */
+  readonly again: () => Promise<{
+    readonly changeRequest?: ChangeRequest | undefined;
+    readonly failure?: HostingFailure | undefined;
+  }>;
 }
 
 interface Dialog {
@@ -55,7 +62,8 @@ function RunLine({
   readonly reference: string;
   readonly provider: HostingProvider;
   readonly reading: boolean;
-  readonly onRetry: () => void;
+  /** Absent: the user may not merge in SpecFlow. */
+  readonly onRetry: (() => void) | undefined;
   readonly onCheck: () => void;
 }) {
   const { t } = useTranslation();
@@ -76,23 +84,37 @@ function RunLine({
       return (
         <StatusLine tone="busy" title={t('git.changeRequests.mergeRun.other', { reference })} />
       );
+    case 'merged':
+      return (
+        <StatusLine
+          tone="success"
+          title={t('git.changeRequests.mergeRun.merged', { reference })}
+          detail={
+            progress.commit === undefined
+              ? undefined
+              : t('git.changeRequests.mergeRun.otherCommit', {
+                  commit: progress.commit.slice(0, 7),
+                })
+          }
+        />
+      );
+    case 'queued':
+      return <StatusLine tone="waits" title={t('git.changeRequests.headline.queued')} />;
     case 'not-confirmed':
       return (
         <StatusLine
           tone="attention"
           title={t('git.changeRequests.mergeRun.notConfirmed', { provider: provider.name })}
           detail={t('git.changeRequests.mergeRun.stillOpen', { reference })}
-          end={again(t('common.retry'), onRetry)}
+          end={onRetry ? again(t('common.retry'), onRetry) : undefined}
         />
       );
     case 'unknown':
       return (
         <StatusLine
           tone="attention"
+          // Who does not answer stands over the band.
           title={t('git.changeRequests.mergeRun.unknown')}
-          detail={t('git.changeRequests.refusal.silent', {
-            provider: progress.silent === 'host' ? provider.name : 'SpecFlow',
-          })}
           end={again(t('git.changeRequests.checkAgain'), onCheck)}
         />
       );
@@ -140,29 +162,43 @@ export function PullRequestMerge({
   // Another `opening` starts from the default method again; closed, the dialog keeps what it says.
   const [dialog, setDialog] = useState<Dialog>({ open: false, opening: 0, shown: changeRequest });
   const [reading, setReading] = useState(false);
+  /** Why the last "Check again" brought nothing. */
+  const [unread, setUnread] = useState<Message>();
 
-  // Merged, closed or in the queue: the pull request itself says how it ended.
-  const isEnded = state !== 'open' || merge?.state === 'queued';
+  const isRunShown = run !== undefined && isShown(run.run, changeRequest, read);
+  const progress = run && !isRunShown ? progressOf(run, read) : undefined;
   const mergedCommit = run?.run.mergedCommit;
-  const isRunEnded = isEnded && run !== undefined && !run.sending && mergedCommit === undefined;
+  // The name of another commit stays for a while under the result.
+  const isRunOver =
+    isRunShown && !run.sending && (mergedCommit === undefined || isOld(run.run, now));
   useEffect(() => {
-    if (isRunEnded) {
+    if (isRunOver) {
       forgetMerge(specId, number);
     }
-  }, [isRunEnded, specId, number]);
+  }, [isRunOver, specId, number]);
 
-  const show = (next: ChangeRequest | undefined) =>
+  const show = (next: ChangeRequest | undefined) => {
+    setUnread(undefined);
     setDialog(({ opening, shown }) =>
       next ? { open: true, opening: opening + 1, shown: next } : { open: false, opening, shown },
     );
+  };
+
+  // Merged, closed or in the queue, by the pull request or by the answer: the page says so.
+  const isEnded =
+    state !== 'open' ||
+    merge?.state === 'queued' ||
+    progress?.kind === 'merged' ||
+    progress?.kind === 'queued';
   if (isEnded && dialog.open) {
     show(undefined);
   }
 
-  const progress =
-    run && !isEnded && mergedCommit === undefined ? progressOf(run, read) : undefined;
-  const send = (request: MergeChangeRequestRequest) =>
+  const send = (request: MergeChangeRequestRequest) => {
+    setUnread(undefined);
     void startMerge({ api, queryClient, specId, number, request });
+  };
+
   const retry = () => (run ? send(run.run.request) : undefined);
   const readAgain = async () => {
     setReading(true);
@@ -174,11 +210,17 @@ export function PullRequestMerge({
   };
 
   const decideAnew = async () => {
-    const next = await readAgain();
+    const { changeRequest: next, failure } = await readAgain();
     if (next) {
       forgetMerge(specId, number);
       // When it cannot be merged now, the page says why.
       show(isOffered(next) ? next : undefined);
+    } else {
+      setUnread(
+        failure
+          ? hostRefusalText(failure, provider, now, i18n.language).text
+          : message('git.changeRequests.refusal.silent', { provider: 'SpecFlow' }),
+      );
     }
   };
 
@@ -209,7 +251,7 @@ export function PullRequestMerge({
         reference={reference}
         provider={provider}
         reading={reading}
-        onRetry={retry}
+        onRetry={can.merge ? retry : undefined}
         onCheck={() => void readAgain()}
       />
     ) : merge && !stale && state === 'open' ? (
@@ -257,6 +299,7 @@ export function PullRequestMerge({
         progress={progress}
         outgoing={outgoing}
         reading={reading}
+        unread={unread}
         onMerge={send}
         onRetry={retry}
         onCheck={() => void readAgain()}

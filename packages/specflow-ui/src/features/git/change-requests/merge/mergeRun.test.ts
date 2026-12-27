@@ -1,14 +1,21 @@
 // @vitest-environment jsdom
 import { QueryClient } from '@tanstack/react-query';
-import type { MergeChangeRequestRequest } from '@nevo/specflow-contracts/specs';
-import { act, renderHook } from '@testing-library/react';
+import type { ChangeRequest, MergeChangeRequestRequest } from '@nevo/specflow-contracts/specs';
+import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   changeRequestAnswers,
   type ChangeRequestAnswer,
 } from '../changeRequestAnswers.stories-support';
-import { fakeChangeRequestsApi } from '../changeRequests.stories-support';
-import { forgetMerge, mayStillCome, progressOf, startMerge, useMergeRun } from './mergeRun';
+import { changeRequestScenarios, fakeChangeRequestsApi } from '../changeRequests.stories-support';
+import {
+  forgetMerge,
+  isShown,
+  mayStillCome,
+  progressOf,
+  startMerge,
+  useMergeRun,
+} from './mergeRun';
 
 const NOW = new Date('2026-12-27T12:00:00Z').getTime();
 const MIN = 60_000;
@@ -24,14 +31,17 @@ beforeEach(() => {
   localStorage.clear();
 });
 afterEach(() => {
+  cleanup();
   act(() => forgetMerge('nevo-6', 82));
   vi.useRealTimers();
 });
 
-const start = (answer: ChangeRequestAnswer) =>
+const [open] = changeRequestScenarios.passed.changeRequests as [ChangeRequest];
+const [queued] = changeRequestScenarios.queued.changeRequests as [ChangeRequest];
+const start = (answer: ChangeRequestAnswer, queryClient = new QueryClient()) =>
   startMerge({
     api: fakeChangeRequestsApi('passed', [], changeRequestAnswers[answer]),
-    queryClient: new QueryClient(),
+    queryClient,
     specId: 'nevo-6',
     number: 82,
     request,
@@ -44,17 +54,45 @@ const progressAt = (at: number, failed?: 'host' | 'specflow') => {
 };
 
 describe('a merge that was asked for', () => {
-  it('is over when the Runtime says that it is merged or queued', async () => {
-    await act(() => start('merged'));
-    expect(current()).toBeUndefined();
-    await act(() => start('merge-queued'));
-    expect(current()).toBeUndefined();
+  it('is known at once, and stays merged until the pull request shows it', async () => {
+    await act(() => start('merged-other-commit'));
+    const merged = { kind: 'merged', commit: expect.stringMatching(/^1a2b3c4/) as unknown };
+    expect(progressAt(NOW + 3 * MIN, 'host')).toEqual(merged);
+    expect(mayStillCome('nevo-6', 82, open)).toBe(true);
+    // It waits in the queue of an older read; merged is newer.
+    expect(isShown(current()!.run, queued)).toBe(false);
+
+    vi.setSystemTime(NOW + 60 * MIN);
+    expect(progressAt(Date.now())).toEqual(merged);
+    expect(mayStillCome('nevo-6', 82, open)).toBe(true);
+    expect(mayStillCome('nevo-6', 82, { ...open, state: 'merged' })).toBe(false);
+    expect(isShown(current()!.run, { state: 'merged' })).toBe(true);
   });
 
-  it('keeps the commit that was merged in place of the confirmed one', async () => {
-    await act(() => start('merged-other-commit'));
-    expect(current()?.run.mergedCommit).toMatch(/^1a2b3c4/);
-    expect(mayStillCome('nevo-6', 82)).toBe(false);
+  it('is in the queue until a read shows it there, or long after that it left', async () => {
+    await act(() => start('merge-queued'));
+    const { run } = current()!;
+    expect(progressAt(NOW)).toEqual({ kind: 'queued' });
+    expect(isShown(run, queued)).toBe(true);
+    expect(isShown(run, open, { at: NOW + MIN })).toBe(false);
+    expect(isShown(run, open, { at: NOW + 3 * MIN, failed: 'host' })).toBe(false);
+    expect(isShown(run, open, { at: NOW + 3 * MIN })).toBe(true);
+  });
+
+  it('is known before the pull request is read again', async () => {
+    const queryClient = new QueryClient();
+    vi.spyOn(queryClient, 'invalidateQueries').mockReturnValue(new Promise(() => undefined));
+    void start('merged', queryClient);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(progressAt(NOW)).toEqual({ kind: 'merged' });
+  });
+
+  it('forgets an old refusal also in a tab that stays open', async () => {
+    await act(() => start('merge-refused'));
+    const { result } = renderHook(() => useMergeRun('nevo-6', 82));
+    expect(result.current?.run.refusal).toBeDefined();
+    await act(() => vi.advanceTimersByTimeAsync(16 * MIN));
+    expect(result.current).toBeUndefined();
   });
 
   it('did not fail because its answer was lost: a later read decides', async () => {

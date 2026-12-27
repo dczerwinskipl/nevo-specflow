@@ -103,6 +103,71 @@ describe('what came of a merge', () => {
     expect(await screen.findByText('Another commit was merged: 1a2b3c4.')).toBeTruthy();
   });
 
+  it.each<[string, ChangeRequestAnswer, ChangeRequestScenario, string, string]>([
+    ['a failed read', 'merged-unread', 'passed', 'Merge', '#82 is merged'],
+    ['an older read', 'merged-read-older', 'passed', 'Merge', '#82 is merged'],
+    [
+      'another commit and a failed read',
+      'merged-other-commit-unread',
+      'passed',
+      'Merge',
+      '#82 is mergedAnother commit was merged: 1a2b3c4.',
+    ],
+    [
+      'a queue and an older read',
+      'merge-queued-read-older',
+      'ready-queue',
+      'Add to queue',
+      'In the merge queue',
+    ],
+  ])('is known after %s', async (_read, answer, scenario, confirm, text) => {
+    await openMerge(scenario, answer);
+    pressInDialog(confirm);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const line = document.querySelector('[data-merge-state]');
+    expect(line?.textContent).toBe(text);
+    // Also when the pull request, read again, still says that it is open.
+    fireEvent.focus(window);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.querySelector('[data-merge-state]')?.textContent).toBe(text);
+    expect(screen.queryByRole('button', { name: /^(Merge|Add to queue)$/ })).toBeNull();
+    expect(screen.queryByText('Ready to merge')).toBeNull();
+  });
+
+  it('is known for longer than the browser keeps other answers', async () => {
+    const answered = Date.now();
+    const view = await openMerge('passed', 'merged-read-older');
+    pressInDialog('Merge');
+    await screen.findByText('#82 is merged');
+    view.unmount();
+
+    vi.spyOn(Date, 'now').mockReturnValue(answered + 60 * 60_000);
+    render(<ChangeRequestPage page="ci" scenario="passed" />);
+    expect(await screen.findByText('#82 is merged')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Merge' })).toBeNull();
+  });
+
+  it('is asked for again only with the right to merge', async () => {
+    const view = await openMerge('passed', 'merge-not-confirmed');
+    pressInDialog('Merge');
+    fireEvent.click(await button('Close window'));
+    expect(await button('Retry')).toBeTruthy();
+    view.unmount();
+
+    render(<ChangeRequestPage page="ci" scenario="no-merge-right" />);
+    expect(await screen.findByText('GitHub did not confirm the merge')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  it('says why the pull request could not be read again', async () => {
+    await openMerge('passed', 'merge-ci-changed-unread');
+    pressInDialog('Merge');
+    await press('Check again');
+    expect(await screen.findByText('GitHub does not answer.')).toBeTruthy();
+    expect(inDialog().getByText('Nothing was merged.')).toBeTruthy();
+  });
+
   it.each<[ChangeRequestAnswer, RegExp, string | undefined]>([
     ['merge-new-commits', /has new commitsNothing was merged/, 'Check again'],
     ['merge-ci-changed', /CI result has changed/, 'Check again'],

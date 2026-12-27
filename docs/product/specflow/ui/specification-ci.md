@@ -68,23 +68,23 @@ would merge it now, or what is missing. The Runtime works it out
 ([ADR 0048](../../../architecture/decisions/0048-what-the-git-host-merges.md)) and the page repeats
 it. The line has the only status icon of the band.
 
-| `merge.state`         | Says                                                                                                                | Action                        |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| `ready`               | "Ready to merge"                                                                                                    | **Merge** or **Add to queue** |
-| `allowed-without-ci`  | "GitHub allows the merge", with "The checks have not finished.", "Some checks failed." or that CI could not be read | The same, not in blue         |
-| `blocked`, one reason | The reason itself: "Conflict with `main`", "Waiting for review" with "1 of 2 approvals"                             | The one of the reason         |
-| `blocked`, several    | "Cannot be merged yet", then a row for each reason                                                                  | One at the end of a row       |
-| `checking`            | "GitHub is checking whether it can be merged…"                                                                      | none                          |
-| `queued`              | "In the merge queue" and the position                                                                               | none                          |
-| `auto`                | "Auto-merge is on"; "GitHub merges once CI passes." only when nothing else is missing                               | none                          |
-| `not-permitted`       | "The account `x` cannot merge"                                                                                      | none                          |
-| `stacked`             | "Part of a stack", "Merge it on GitHub."                                                                            | **View stack**, on the host   |
+| `merge.state`         | Says                                                                                    | Action                        |
+| --------------------- | --------------------------------------------------------------------------------------- | ----------------------------- |
+| `ready`               | "Ready to merge"                                                                        | **Merge** or **Add to queue** |
+| `allowed-without-ci`  | "GitHub allows the merge", with "CI is not required." or that CI could not be read      | The same, not in blue         |
+| `blocked`, one reason | The reason itself: "Conflict with `main`", "Waiting for review" with "1 of 2 approvals" | The one of the reason         |
+| `blocked`, several    | "Cannot be merged yet", then a row for each reason                                      | One at the end of a row       |
+| `checking`            | "GitHub is checking whether it can be merged…"                                          | none                          |
+| `queued`              | "In the merge queue" and the position                                                   | none                          |
+| `auto`                | "Auto-merge is on"; "GitHub merges once CI passes." only when nothing else is missing   | none                          |
+| `not-permitted`       | "The account `x` cannot merge"                                                          | none                          |
+| `stacked`             | "Part of a stack", "Merge it on GitHub."                                                | **View stack**, on the host   |
 
-Where the result is "CI passed", the line under "GitHub allows the merge" says which checks it did not
-count: "Some optional checks failed." or "Optional checks are still running."; in a repository that
-requires none, "Not every check has finished."
+"CI is not required." stands under "CI running" or "CI failed", which say the rest. Where the result is
+"CI passed", the line says which checks it did not count: "Some optional checks failed." or "Optional
+checks are still running."; in a repository that requires none, "Not every check has finished."
 
-The reasons and their actions:
+The reasons and their actions (on touch each row is 32 px tall, as is the target of its action):
 
 | Reason                                         | Action                                      |
 | ---------------------------------------------- | ------------------------------------------- |
@@ -119,15 +119,21 @@ Where the base branch has a merge queue, the same dialog adds to it. SpecFlow ne
 host blocks, and does not turn on auto-merge.
 
 A merge can take two minutes. The dialog can be closed meanwhile: the line on the page then says that
-it runs, and the browser remembers it for 15 minutes, also through a reload
-(`merge/mergeRun.ts`). When it ends, the dialog closes and the band says "Merged today" or "In the
-merge queue". Everything else stays in the dialog, or in the line of the page when the dialog is closed:
+it runs, and the browser remembers it for 15 minutes, also through a reload (`merge/mergeRun.ts`).
+
+Once the Runtime answers that it is merged, the dialog closes and nothing offers a merge any more. The
+band says "Merged today". Until a read of the pull request shows it, the line says "#82 is merged"
+instead, however long that takes, and the page goes on reading. An answer that it is in the queue
+works the same ("In the merge queue"), but a read two minutes later that does not find it there counts:
+the queue can put it out again.
+
+Everything else stays in the dialog, or in the line of the page when the dialog is closed:
 
 | What is known                      | Says                                                                                                      | Action          |
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------- | --------------- |
 | No answer reached the browser      | "Checking whether #82 is merged…", and the page reads it again                                            | none            |
 | Still open after that              | "GitHub did not confirm the merge", "#82 is still open."                                                  | **Retry**       |
-| The host or SpecFlow does not tell | "It is not known whether it was merged"                                                                   | **Check again** |
+| The host or SpecFlow does not tell | "It is not known whether it was merged"; the dialog adds who does not answer                              | **Check again** |
 | Another merge of it runs           | "#82 is already being merged"                                                                             | none            |
 | It changed since the confirmation  | "Pull request has new commits", "Pull request has changed" or "The CI result has changed", nothing merged | **Check again** |
 | The host blocks it                 | "Not merged" and the reasons                                                                              | none            |
@@ -135,8 +141,9 @@ merge queue". Everything else stays in the dialog, or in the line of the page wh
 | No access, a limit, a moved remote | "Not merged" and the reason; a sign-in command is closed at first                                         | **Retry**       |
 
 A lost answer is never told as a merge that failed. **Check again** opens the confirmation as the pull
-request is now, so the user decides again. When another commit was merged than the confirmed one, a
-plain line under the result names it.
+request is now, so the user decides again; when it cannot be read, the dialog says why. **Retry** on
+the page needs the right to merge. When another commit was merged than the confirmed one, a plain line
+under the result names it.
 
 ## After a merge
 

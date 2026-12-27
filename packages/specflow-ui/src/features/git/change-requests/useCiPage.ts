@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import {
   currentChangeRequest,
   type ChangeRequest,
@@ -115,7 +116,12 @@ export function useCiPage(specId: string, number: number | undefined) {
   // Its changes render the page, and so the interval of the read.
   useMergeRun(specId, listed?.number);
   const details = useChangeRequestDetails(specId, listed?.number, {
-    awaited: () => mayStillCome(specId, listed?.number),
+    awaited: (answer) =>
+      mayStillCome(
+        specId,
+        listed?.number,
+        answer?.status === 'available' ? answer.changeRequest : undefined,
+      ),
   });
   const read: PullRequestRead = {
     at: Math.max(details.dataUpdatedAt, details.errorUpdatedAt),
@@ -127,11 +133,26 @@ export function useCiPage(specId: string, number: number | undefined) {
     again: async () => {
       const { data, isError } = await details.refetch();
 
-      return !isError && data?.status === 'available' && !data.failure
-        ? data.changeRequest
-        : undefined;
+      return isError || data?.status !== 'available'
+        ? {}
+        : data.failure
+          ? { failure: data.failure }
+          : { changeRequest: data.changeRequest };
     },
   };
+
+  // A merge the checks show and the list does not yet: what is next comes with the list.
+  const ended =
+    details.data?.status === 'available' && listed?.state === 'open'
+      ? details.data.changeRequest?.state
+      : undefined;
+  const isListBehind = ended !== undefined && ended !== 'open';
+  const { refetch: readList } = list;
+  useEffect(() => {
+    if (isListBehind) {
+      void readList();
+    }
+  }, [isListBehind, readList]);
 
   return {
     read,

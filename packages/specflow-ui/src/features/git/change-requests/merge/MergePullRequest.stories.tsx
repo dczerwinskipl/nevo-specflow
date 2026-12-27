@@ -98,6 +98,25 @@ export const OtherMerge: Story = answered('merge-other');
 export const AnswerLost: Story = answered('merge-lost');
 export const Queued: Story = answered('merge-queued');
 export const MergedAnotherCommit: Story = answered('merged-other-commit');
+/* The answer is known, and the pull request does not show it yet: an older read, or none. */
+export const MergedNotReadYet: Story = answered('merged-read-older');
+export const MergedAndUnread: Story = answered('merged-unread');
+export const MergedAnotherCommitAndUnread: Story = answered('merged-other-commit-unread');
+export const QueuedNotReadYet: Story = {
+  ...answered('merge-queued-read-older'),
+  args: { scenario: 'ready-queue', answer: 'merge-queued-read-older' },
+};
+/** "Check again" after a refusal brought nothing. */
+export const CheckedAgainUnread: Story = {
+  args: { answer: 'merge-ci-changed-unread' },
+  play: async (context) => {
+    await confirmMerge(context);
+    const dialog = within(context.canvasElement.ownerDocument.body).getByRole('dialog');
+    await context.userEvent.click(
+      await within(dialog).findByRole('button', { name: /^(Sprawdź ponownie|Check again)$/ }),
+    );
+  },
+};
 
 /** The dialog closes on the result, which is the pull request itself. */
 export const Merged: Story = {

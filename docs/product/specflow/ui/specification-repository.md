@@ -253,7 +253,7 @@ actions wait.
 The Engine's checks are shown apart from the owner's judgement:
 
 - **Checks**: no conflict markers; files with no markers to show them resolved (binary,
-  delete/modify, rename), each with **Keep this version** or **Keep deletion**, or the owner stages
+  delete/modify, rename, or text Git does not merge, such as a lock file marked `-merge`), each with **Keep this version** or **Keep deletion**, or the owner stages
   the version to keep; resolved files are staged on Continue (shown as done on Continue, never as
   passed before it runs).
 - **Changes outside the conflicts**: each changed file can be included in the merge commit; staged

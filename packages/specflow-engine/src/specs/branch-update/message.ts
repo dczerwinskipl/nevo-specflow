@@ -21,7 +21,7 @@ export interface BranchUpdateMessageInput {
   readonly resolvers: readonly ResolverRecord[];
   /** How many paths outside C the owner included. */
   readonly included: number;
-  /** The conflicts of C the owner accepted as Git left them (binary, delete/modify, rename). */
+  /** The conflicts of C the owner accepted as Git left them (none of them has markers). */
   readonly accepted?: readonly { readonly path: string; readonly kind: ConflictKind }[];
 }
 

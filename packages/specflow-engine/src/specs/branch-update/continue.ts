@@ -81,8 +81,8 @@ export interface ContinueRequest {
   /** Changed paths outside the conflict set the owner includes in the merge commit (ADR 0038 D6). */
   readonly include?: readonly string[];
   /**
-   * Binary, delete/modify or rename conflicts the owner keeps as Git left them in the working tree
-   * (a conflict whose resolution is staged needs none). Recorded in the merge commit.
+   * Conflicts without markers (binary, delete/modify, rename, or a text file Git left unmerged) the
+   * owner keeps as Git left them in the working tree (a conflict whose resolution is staged needs none). Recorded in the merge commit.
    */
   readonly acceptedAsIs?: readonly string[];
   /** The owner's confirmation that the resolution is correct: the reviewed state's fingerprint. */
@@ -145,7 +145,7 @@ export async function continueBranchUpdate(
     if (readiness.invalidAccept.length > 0) {
       throw branchUpdateError(
         'BRANCH_UPDATE_INVALID',
-        'Only binary, delete/modify or rename conflicts Git left unresolved can be kept as they are.',
+        'Only conflicts without markers that Git left unresolved can be kept as they are.',
         { paths: readiness.invalidAccept },
       );
     }

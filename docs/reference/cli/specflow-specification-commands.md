@@ -64,8 +64,8 @@ uses the preview as it is now; `--start-point --confirm-integrated <sha>` merges
 start point, confirming that the integration branch already contains that start commit. A merge
 with conflicts stops: resolve them, then `continue` (`--include` adds a changed path outside the
 conflicts; `--confirm` takes the checkout as it is now, `--fingerprint` the reviewed state) or
-`abort` (`--confirm` discards resolution edits). A binary, delete/modify or rename conflict has no
-markers to show it resolved: keep it as Git left it in the working tree with `--accept <path>`
+`abort` (`--confirm` discards resolution edits). A binary, delete/modify or rename conflict, or a
+text file Git does not merge (`-merge` in `.gitattributes`), has no markers to show it resolved: keep it as Git left it in the working tree with `--accept <path>`
 (repeatable; recorded in the merge commit), or stage the version to keep with Git. `recover` checks the open update again from Git
 evidence; `--release` ends a `recovery-required` update without any Git effect, and
 `--confirmed-stopped` confirms that the process that ran it has stopped where that cannot be proven. Without `--operation-id` the commands act on the

@@ -199,9 +199,9 @@ export const ContinueReadinessSchema = Type.Object(
           kind: ConflictKindSchema,
           /**
            * Where it stands for Continue, the one rule every client renders: `open` (a text file
-           * with markers), `resolved` (a text file without markers, or a resolution staged in the
-           * index), `choice-required` (a binary, delete/modify or rename conflict as Git left it:
-           * stage the version to keep or accept it as it is), `accepted` (accepted as it is).
+           * with markers), `resolved` (a text file edited until it has no markers, or a resolution
+           * staged in the index), `choice-required` (a conflict without markers as Git left it: binary,
+           * delete/modify, rename, or a text file Git does not merge; stage the version to keep or accept it as it is), `accepted` (accepted as it is).
            */
           resolution: Type.Union([
             Type.Literal('open'),
@@ -534,7 +534,7 @@ export const BranchUpdateReadinessQuerySchema = Type.Object(
   {
     /** Changed paths outside the conflicts to include: repeat the parameter for each. */
     include: Type.Optional(Type.Union([Path, Paths])),
-    /** Conflicts kept as Git left them (binary, delete/modify, rename): repeat for each. */
+    /** Conflicts without markers kept as Git left them: repeat for each. */
     accept: Type.Optional(Type.Union([Path, Paths])),
   },
   closed,
@@ -544,7 +544,7 @@ export const BranchUpdateContinueRequestSchema = Type.Object(
   {
     include: Type.Optional(Paths),
     /**
-     * Binary, delete/modify or rename conflicts the owner keeps as Git left them in the working
+     * Conflicts without markers the owner keeps as Git left them in the working
      * tree; recorded in the merge commit.
      */
     acceptedAsIs: Type.Optional(Paths),

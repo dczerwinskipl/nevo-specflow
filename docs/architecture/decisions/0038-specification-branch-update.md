@@ -96,8 +96,9 @@ evidence and ledger heads. Any update has to keep those SHAs valid.
    when Git names one) and a fingerprint of the index entries outside C.
 5. **One readiness semantics.** The Engine computes Continue's readiness once
    (`readContinueReadiness`) and the CLI and the UI show it as it is. Per conflict: `open`
-   (markers left), `resolved`, `choice-required` (binary, delete/modify and rename conflicts as
-   Git left them: no marker can show them resolved) or `accepted`. Outside C: changes in the
+   (markers left), `resolved`, `choice-required` (binary, delete/modify and rename conflicts, and
+   text files Git wrote no markers into, such as `*.lock -merge` in `.gitattributes`, as Git left
+   them: no marker can show them resolved) or `accepted`. Outside C: changes in the
    working tree or the index since the merge, each refusing until included or undone. Plus a
    running Turn, an `index.lock`, the invalid includes and acceptances, and the review
    fingerprint. `ready` means only that the merge can be concluded; whether it was resolved

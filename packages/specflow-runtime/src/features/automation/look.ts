@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import type { AutomationCause } from '@nevo/specflow-contracts/automation';
 import {
+  GIT_OPERATION_IN_PROGRESS,
   SpecificationError,
   type AutomationCarryOut,
   type AutomationStart,
@@ -22,7 +23,7 @@ import type { StartJudgement } from './start';
 import type { Starter } from './starter';
 import type { StoredAutomation } from './store';
 import { turnsOf } from './turns';
-import type { AutomationView } from './view';
+import { readOutsideGitOperation, type AutomationView } from './view';
 
 /** What one look did. */
 export type Look = 'done' | 'started' | 'changed';
@@ -51,6 +52,7 @@ export function createLook({
   views,
   agents,
   changesDigest,
+  gitOperation,
   recheckProviders: recheck,
   now,
   updateLooked,
@@ -60,7 +62,7 @@ export function createLook({
   starter: { start, carryOut: startForDecision, settle },
 }: Pick<
   AutomationLoopDependencies,
-  'store' | 'views' | 'agents' | 'changesDigest' | 'recheckProviders'
+  'store' | 'views' | 'agents' | 'changesDigest' | 'gitOperation' | 'recheckProviders'
 > &
   Pick<AutomationRecord, 'updateLooked'> &
   Standings & {
@@ -81,13 +83,23 @@ export function createLook({
       return 'done';
     }
 
-    const view = await views(specId).catch((error: unknown) => {
-      if (error instanceof SpecificationError && error.code === 'SPEC_NOT_FOUND') {
-        return undefined;
+    const read = await readOutsideGitOperation({ views, gitOperation }, specId);
+    if (read.kind === 'git-operation') {
+      // Paused has nothing to say about it.
+      if (record.state === 'on') {
+        await updateLooked(record, (stored) =>
+          stood(stored, { kind: 'waiting', cause: GIT_OPERATION_IN_PROGRESS }, stored.needsYou),
+        );
       }
 
-      throw error;
-    });
+      return 'done';
+    }
+
+    if (read.kind === 'failed' && !isMissing(read.error)) {
+      throw read.error;
+    }
+
+    const view = read.kind === 'view' ? read.view : undefined;
     if (!view) {
       await updateLooked(record, (stored) => switchedOff(stored, stored.progress));
 
@@ -333,6 +345,9 @@ export function createLook({
 
   return lookOnce;
 }
+
+const isMissing = (error: unknown) =>
+  error instanceof SpecificationError && error.code === 'SPEC_NOT_FOUND';
 
 /** The agent of one Task cannot start: that says nothing about a Task with another agent. */
 const AGENT_NOT_READY: ReadonlySet<AutomationCause> = new Set([

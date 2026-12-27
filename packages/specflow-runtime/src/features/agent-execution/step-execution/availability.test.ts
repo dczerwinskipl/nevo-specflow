@@ -187,6 +187,19 @@ describe('the agent option with the Runtime reasons', () => {
     ).toMatchObject({ reason: 'checkout-busy', detail: 'x' });
   });
 
+  it('names an unfinished Git operation before the agent in the checkout, whatever it left there', () => {
+    const gitOperation = { kind: 'merge', startedBy: 'specflow' } as const;
+    expect(
+      withRuntimeReasons(available, { ...ready, gitOperation, busy: { detail: 'x' } }),
+    ).toMatchObject({
+      reason: 'git-operation-in-progress',
+      gitOperation,
+      detail:
+        'No agent can start: a merge in this checkout is not finished. Finish or abort it, then try again.',
+      launch: available.launch,
+    });
+  });
+
   it('names the demo and Sessions that are off before the busy checkout', () => {
     const busy = { detail: 'x' };
     expect(withRuntimeReasons(available, { ...ready, demo: true, busy })).toMatchObject({

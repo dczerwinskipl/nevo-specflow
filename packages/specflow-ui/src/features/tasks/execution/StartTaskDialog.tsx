@@ -33,6 +33,8 @@ export interface StartTaskDialogProps {
   readonly confirmed?: PinPreview;
   readonly pending: boolean;
   readonly error: unknown;
+  /** Its refusals lead to the Repository screen of this Specification. */
+  readonly specId?: string | undefined;
   readonly onConfirm: () => void;
   /** The lifecycle actions offered when the Task Type is no longer allowed (when allowed). */
   readonly onCancelTask?: () => void;
@@ -54,6 +56,7 @@ export function StartTaskDialog({
   confirmed,
   pending,
   error,
+  specId,
   onConfirm,
   onCancelTask,
   onRemoveTask,
@@ -107,7 +110,7 @@ export function StartTaskDialog({
               </InlineNote>
             </DialogDescription>
           ) : error ? (
-            <WorkflowRefusalAlert inDialog error={error} />
+            <WorkflowRefusalAlert inDialog error={error} specId={specId} />
           ) : null}
           <DescriptionList>
             <DescriptionList.Item>

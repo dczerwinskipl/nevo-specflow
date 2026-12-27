@@ -21,6 +21,7 @@ import {
   readAgentNoteForRead,
   readCheckoutChangesDigest,
   setTaskStatus,
+  specificationGitOperationOf,
   startSpecificationExecution,
   type OwnerActor,
 } from '@nevo/specflow-engine';
@@ -460,6 +461,7 @@ it('is given back by the agent the owner starts, then carried out by the one aut
     agents: { ...f.execution, refusal: agentStartRefusal },
     decisions: f.decisions,
     changesDigest: (id) => readCheckoutChangesDigest(engine, id),
+    gitOperation: (id) => specificationGitOperationOf(engine, id),
     authorizePrincipal: () => ({ can: () => true }) as unknown as RequestAuthorization,
     onFailure: (_specId, error) => failures.push(error),
   });

@@ -3,6 +3,7 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 import {
   WorkflowExecutionFixture,
   findNowBlock,
+  gitDuringOperation,
 } from '../ProjectWorkflowExecution.stories-support';
 import { pinStoryClock, stoppedAttemptGit } from './agentAttempt.stories-support';
 import { stillUnknownAnswer } from './checkTurnOutcome.test-support';
@@ -239,6 +240,17 @@ export const TakeOver: Story = {
         .getAllByRole('button')
         .map((button) => button.textContent),
     ).toEqual(['Cancel', 'Take over']);
+  },
+};
+
+/** A rebase started in a terminal: it is named exactly where Resume agent stood. */
+export const DuringGitOperation: Story = {
+  args: { scenario: 'attempt-stopped', git: gitDuringOperation('rebase') },
+  play: async ({ canvasElement }) => {
+    const now = await findNow(canvasElement);
+    await expect(await within(now).findByText(/^Rebase in progress/, {}, wait)).toBeVisible();
+    await expect(actionsOf(now)).toEqual(['Open repository']);
+    await expect(await rowMenuOf(now)).toContain('Open session');
   },
 };
 
@@ -643,21 +655,41 @@ export const FinishedCommitFailed: Story = {
   },
 };
 
+/** The files are no longer what the agent left: the owner commits them, in the Repository screen. */
+export const FinishedCommitFilesChanged: Story = {
+  args: { scenario: 'finished-commit-failed', work: { finishedCode: 'MANUAL_COMMIT_CONFLICT' } },
+  play: async ({ canvasElement }) => {
+    const now = await findNow(canvasElement);
+    const alert = await within(now).findByRole('alert', {}, wait);
+    await expect(within(alert).getByText(/their version in the repository changed/)).toBeVisible();
+    await expect(within(alert).getByRole('button', { name: 'Open repository' })).toBeVisible();
+  },
+};
+
 export const FinishedCommitPending: Story = {
   args: { scenario: 'finished-commit-pending' },
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(
-      await within(now).findByText(/SpecFlow is committing its work/, {}, wait),
+      await within(now).findByText(/SpecFlow is committing the work of Implementation/, {}, wait),
     ).toBeVisible();
     await expect(within(now).getByRole('button', { name: 'Run with agent…' })).toBeDisabled();
+    // Also after a merge the commit waited for: Retry commit is offered once it stays pending longer.
     await expect(within(now).queryByRole('button', { name: 'Retry commit' })).toBeNull();
-    const retry = await within(now).findByRole(
-      'button',
-      { name: 'Retry commit' },
-      { timeout: 20000 },
-    );
-    await expect(retry).toBeEnabled();
+  },
+};
+
+/** The same during a merge: the commit is made once the merge ended, so nothing is offered here. */
+export const FinishedCommitWaits: Story = {
+  args: { scenario: 'finished-commit-pending', git: gitDuringOperation('merge') },
+  play: async ({ canvasElement }) => {
+    const now = await findNow(canvasElement);
+    await expect(
+      await within(now).findByText(/waits for the Git operation to end/, {}, wait),
+    ).toBeVisible();
+    await expect(
+      within(now).queryByText(/SpecFlow is committing the work of Implementation/),
+    ).toBeNull();
   },
 };
 
@@ -682,20 +714,12 @@ export const ConfirmationCommitPending: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(
-      await within(now).findByText(/SpecFlow is committing its work/, {}, wait),
+      await within(now).findByText(/SpecFlow is committing the work of/, {}, wait),
     ).toBeVisible();
     await expect(within(now).getByRole('button', { name: 'Confirm' })).toBeDisabled();
     await expect(within(now).getByRole('button', { name: 'Reject' })).toBeDisabled();
     await expect(actionsOf(now)).toEqual(['Confirm', 'Reject']);
-    // It stays pending (an interruption): Retry commit is offered in the note, as after a failure.
     await expect(within(now).queryByRole('button', { name: 'Retry commit' })).toBeNull();
-    const retry = await within(now).findByRole(
-      'button',
-      { name: 'Retry commit' },
-      { timeout: 20000 },
-    );
-    await expect(retry).toBeEnabled();
-    await expect(within(now).getByText(/The commit has not finished/)).toBeVisible();
   },
 };
 

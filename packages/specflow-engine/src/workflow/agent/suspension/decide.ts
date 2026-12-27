@@ -18,6 +18,7 @@ import {
   type WorkflowSubject,
 } from '../../state/model';
 import type { ExecutionSnapshot } from '../../state/store';
+import { assertNoGitOperation } from '../boundary/git-operation';
 import type { AgentAttemptDependencies } from '../dependencies';
 import { agentRefusalOf } from '../finalize/refusal';
 import {
@@ -434,6 +435,12 @@ export async function confirmHeldSuspension(
           );
         }
 
+        // Whatever happens to the agent's work, SpecFlow's records are committed.
+        await assertNoGitOperation(
+          dependencies,
+          journal.workspaceId,
+          'The suspension was not confirmed',
+        );
         await assertHeldWorkUnchanged(dependencies, journal);
         if (isSecuredWorkDisposition(work)) {
           await assertWorkSecurable(dependencies, journal.workspaceId, heldDeclaredOf(journal));

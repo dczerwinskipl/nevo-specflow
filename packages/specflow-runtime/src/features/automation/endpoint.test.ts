@@ -100,7 +100,11 @@ function setup({
   const events = createEventBus<SessionEvents>({ onFailure: () => undefined });
   const feature = createAutomationFeature({
     events,
-    engine: { context: { project: { stateRoot: directory } } } as unknown as SpecFlowEngine,
+    engine: {
+      context: { project: { stateRoot: directory } },
+      readRegistry: () =>
+        Promise.resolve({ primaryWorkspaceId: 'primary', workspaces: [], specBindings: [] }),
+    } as unknown as SpecFlowEngine,
     openWorkflow: () => Promise.reject(new Error('not used')),
     agentStepExecution: {
       check: () => Promise.reject(new Error('nothing starts here')),

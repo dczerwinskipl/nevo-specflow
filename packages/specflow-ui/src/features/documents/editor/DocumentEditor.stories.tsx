@@ -19,6 +19,7 @@ import { invokeDocumentAction } from './documentHeaderActions.stories-support';
 import { DocumentEditor } from './DocumentEditor';
 import { DocumentEditorProvider, useDocumentEditor } from './DocumentEditorProvider';
 import { documentHeaderModel } from './documentHeaderModel';
+import { gitDuringOperation } from '../../tasks/execution/ProjectWorkflowExecution.stories-support';
 import { withLocale } from '../../../i18n/StoryLocalization';
 import { useTranslation } from 'react-i18next';
 
@@ -65,6 +66,9 @@ const heldBy: DocumentAttemptCommit = {
   paths: ['specification.md', 'specification.yaml'],
 };
 
+const { code: _code, ...heldAttempt } = heldBy;
+const waitingBy: DocumentAttemptCommit = { ...heldAttempt, reason: 'attempt-commit-pending' };
+
 function EditorFixture({
   deferred = false,
   plainText = false,
@@ -76,8 +80,8 @@ function EditorFixture({
   deferred?: boolean;
   plainText?: boolean;
   renameFormat?: boolean;
-  /** An agent attempt's commit takes the document: read-only, with Retry commit. */
-  held?: boolean;
+  /** An agent attempt's commit takes the document: it failed, or it waits for a merge to end. */
+  held?: boolean | 'waits';
 }) {
   const [textFormat, setTextFormat] = useState(plainText);
   const [release, setRelease] = useState<(() => void) | null>(null);
@@ -99,12 +103,13 @@ function EditorFixture({
               )
             : Promise.resolve(saveResultFixture('2')),
       },
+      ...(held === 'waits' ? { checkoutGitApi: gitDuringOperation('merge') } : {}),
       workflowExecutionApi: {
         ...services.workflowExecutionApi,
         retryAttemptCommit: () => Promise.resolve({ postActions: [] }),
       },
     };
-  }, [deferred]);
+  }, [deferred, held]);
   const [visible, setVisible] = useState(true);
 
   return (
@@ -133,7 +138,10 @@ function EditorFixture({
                         : { ...record, content }
                   }
                   {...(held
-                    ? { readOnlyReason: 'attempt-commit' as const, attemptCommit: heldBy }
+                    ? {
+                        readOnlyReason: 'attempt-commit' as const,
+                        attemptCommit: held === 'waits' ? waitingBy : heldBy,
+                      }
                     : {})}
                 >
                   <div className="flex h-full min-h-0 flex-col">
@@ -182,12 +190,24 @@ export const HeldByAgentAttemptCommit: Story = {
   args: { held: true },
   play: async ({ canvas, userEvent }) => {
     const note = await canvas.findByRole('alert');
-    await expect(note).toHaveTextContent('Praca agenta nad tym dokumentem w kroku Wymagania');
-    await expect(note).toHaveTextContent('MANUAL_COMMIT_CONFLICT');
+    await expect(note).toHaveTextContent('Commit pracy z kroku Wymagania się nie udał.');
+    await expect(note).toHaveTextContent('Przejrzyj i zatwierdź pliki · Otwórz repozytorium');
     await expect(canvas.queryByRole('button', { name: 'Edytuj dokument' })).toBeNull();
     const retry = within(note).getByRole('button', { name: 'Ponów commit' });
     await userEvent.click(retry);
     await waitFor(() => expect(retry).toBeEnabled());
+  },
+};
+
+/** The same work during a merge: its commit is made once the merge ended, so no retry is offered. */
+export const HeldDuringGitOperation: Story = {
+  args: { held: 'waits' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('Commit pracy z kroku Wymagania czeka na koniec operacji Git.'),
+    ).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Otwórz repozytorium' })).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: 'Ponów commit' })).toBeNull();
   },
 };
 export const RetainedDraftAndGuard: Story = {

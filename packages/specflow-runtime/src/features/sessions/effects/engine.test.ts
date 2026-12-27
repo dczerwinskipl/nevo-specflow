@@ -86,6 +86,16 @@ it.each([
       ),
     'execution-workspace-unavailable',
   ],
+  [
+    'the checkout is in the middle of a Git operation',
+    () =>
+      new WorkspaceExecutionError(
+        'EXECUTION_GIT_OPERATION_IN_PROGRESS',
+        'No agent was started: a merge in this checkout is not finished.',
+        { kind: 'merge', startedBy: 'git' },
+      ),
+    'git-operation-in-progress',
+  ],
 ])('refuses an admission that recorded nothing because %s', async (_case, failure, reason) => {
   const engine = engineIn(join(tmpdir(), 'checkout'));
   const error = failure();
@@ -130,6 +140,18 @@ it.each([
     .catch((error: unknown) => error);
   expect(refused).toMatchObject({ code: 'SESSION_RECOVERY_REQUIRED' });
   expect(isProjectBusy(refused)).toBe(expected);
+});
+
+it('settles a Turn that a crash left before its claim whatever the checkout is in the middle of', async () => {
+  const engine = engineIn(join(tmpdir(), 'checkout'));
+  const identity = { ...identityIn(engine), nativeDispatched: false };
+  const failure = new WorkspaceExecutionError('EXECUTION_CORRUPT', 'Stops here.');
+  inspect.mockResolvedValueOnce(undefined);
+  admit.mockRejectedValueOnce(failure);
+  await expect(createEngineSessionEffects(engine).reconcile(identity)).rejects.toMatchObject({
+    cause: failure,
+  });
+  expect(admit).toHaveBeenLastCalledWith(engine, expect.anything(), {}, { startsNoAgent: true });
 });
 
 it('goes on with the finalize of an attempt whose claim is settled, and answers with its receipt', async () => {

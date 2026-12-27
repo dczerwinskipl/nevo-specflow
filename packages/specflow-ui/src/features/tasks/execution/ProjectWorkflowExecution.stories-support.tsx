@@ -4,7 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router';
 import { HttpClientError } from '@nevo/http-client';
 import type { CloseMerge, RepositoryBlocker, WorktreeFiles } from '@nevo/specflow-contracts/specs';
-import type { UncommittedAttempt } from '@nevo/specflow-contracts/documents';
+import type { GitOperationKind, UncommittedAttempt } from '@nevo/specflow-contracts/documents';
 import type { WorkspaceList } from '@nevo/specflow-contracts/workspaces';
 import type { ProviderLimits, SessionListItem } from '@nevo/specflow-contracts/sessions';
 import type { SpecificationWorkspaceResponse } from '@nevo/specflow-contracts/specs/workspace';
@@ -845,10 +845,32 @@ export const INTERRUPTED_FAILED_GIT: CheckoutGitApi = {
           paths: [...INTERRUPT_PATHS],
         },
       ],
-      waits: { runWithAgent: true, close: true, confirm: false },
+      waits: { runWithAgent: 'uncommitted-files', close: 'uncommitted-files' },
     }),
   commit: () => new Promise(() => undefined),
 };
+
+/** A clean checkout in the middle of a Git operation started in a terminal, as the Engine names it. */
+export const gitDuringOperation = (kind: GitOperationKind): CheckoutGitApi => ({
+  state: () =>
+    Promise.resolve({
+      git: 'on',
+      branch: 'feature/nevo-3-single-sign-on',
+      base: 'main',
+      revision: 'revision-during-operation',
+      files: [],
+      incomplete: false,
+      attempts: [],
+      operation: { kind, startedBy: 'git' },
+      waits: {
+        runWithAgent: 'git-operation-in-progress',
+        commit: 'git-operation-in-progress',
+        confirm: 'git-operation-in-progress',
+        close: 'git-operation-in-progress',
+      },
+    }),
+  commit: () => new Promise(() => undefined),
+});
 
 function services(
   scenario: WorkflowStoryScenario,
@@ -891,7 +913,7 @@ function services(
     finished
       ? finishedAttemptProjection(
           scenario === 'finished-commit-failed'
-            ? { reason: 'attempt-commit-failed', code: 'COMMIT_BLOCKED' }
+            ? { reason: 'attempt-commit-failed', code: work.finishedCode ?? 'COMMIT_BLOCKED' }
             : scenario === 'finished-commit-pending'
               ? { reason: 'attempt-commit-pending' }
               : undefined,
@@ -1020,7 +1042,7 @@ function services(
                           ? { state: 'committed', sha: STORY_SHA, documents: 2, files: 3 }
                           : scenario === 'finished-commit-pending'
                             ? { state: 'pending' }
-                            : { state: 'failed', code: 'COMMIT_BLOCKED' },
+                            : { state: 'failed', code: work.finishedCode ?? 'COMMIT_BLOCKED' },
                       ) as never,
                     )
                   : // Any other subject: the attempt behind its Last hand-off, so View feedback opens it.
@@ -1633,6 +1655,8 @@ export interface StoryWork {
   readonly interruptedSecure?: 'set-aside' | 'discard';
   /** The finished attempt's waiting post action is a set-aside's or discard's snapshot (Retry). */
   readonly finishedSecure?: 'set-aside' | 'discard';
+  /** Why the finished attempt's commit failed (`COMMIT_BLOCKED` by default). */
+  readonly finishedCode?: string;
   /** What the agent proposed for the held suspension's work (`workflow finish --work`). */
   readonly proposedWork?: 'commit' | 'set-aside' | 'discard';
 }

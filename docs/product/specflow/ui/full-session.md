@@ -350,6 +350,11 @@ RESULT                        Copy    the original output, verbatim, no gutter
   the next writing Turn shows that writing is available again. The picker shows **Read only** with a lock while that fallback is effective;
   the user's selected mode remains saved and reappears when the lock clears. The permission scope
   of an unrestricted provider mode appears in the picker option, not as a permanent Composer banner.
+- **Unfinished Git operation.** The message above the Composer
+  [names it](workflow-execution.md#while-a-git-operation-is-unfinished) and says "Until it ends, the agent answers
+  read-only." Where it cannot answer read-only (the provider has no such mode, or the message would go to an open step
+  attempt) it says "Until it ends, the agent cannot answer." The picker behaves as for the checkout lock: the selected
+  mode is kept and returns by itself. The step notice of a stopped agent names the operation in place of Resume agent.
 - **Unusable modes are omitted**, not shown disabled (not ready, not authorized, outside the
   provider's offered safety modes). The one exception: the Session's **current** mode stays listed,
   disabled with the catalogue's reason, when it became unusable, so the picker never claims a mode

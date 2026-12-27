@@ -10,7 +10,11 @@ import {
 } from '../../../git/remote/remote.stories-support';
 import type { CloseOperation, WorkflowExecutionApi } from '../api';
 import { SESSION_ID, SESSION_TITLE } from '../agent/agentStart.stories-support';
-import { refusal, WorkflowExecutionFixture } from '../ProjectWorkflowExecution.stories-support';
+import {
+  gitDuringOperation,
+  refusal,
+  WorkflowExecutionFixture,
+} from '../ProjectWorkflowExecution.stories-support';
 import { SPEC } from '../projections.stories-support';
 import {
   askingWorktree,
@@ -526,24 +530,25 @@ export const ArchivedConflict: Story = {
 
 /** An update of the branch waits in conflicts: it is finished in Repository, not asked for again. */
 export const ArchivedUpdateNotFinished: Story = {
-  args: answers({
-    ...notMergedClose,
-    refusal: {
-      code: 'CLOSE_PREFLIGHT',
-      reason: 'repository',
-      message: '',
-      repository: [
-        { kind: 'git-operation-in-progress', checkout: 'specification' },
-        { kind: 'merge-conflict', paths: ['src/auth/session.ts'], count: 1 },
-      ],
-    },
-  }),
+  args: {
+    ...answers({
+      ...notMergedClose,
+      refusal: {
+        code: 'CLOSE_PREFLIGHT',
+        reason: 'repository',
+        message: '',
+        repository: [
+          { kind: 'git-operation-in-progress', checkout: 'specification' },
+          { kind: 'merge-conflict', paths: ['src/auth/session.ts'], count: 1 },
+        ],
+      },
+    }),
+    git: gitDuringOperation('merge'),
+  },
   play: async ({ canvasElement }) => {
     const dialog = await openFromNow(canvasElement);
     await userEvent.click(await dialog.findByRole('button', CONFIRM));
-    await expect(
-      await dialog.findByText('A merge or rebase on this branch is not finished'),
-    ).toBeVisible();
+    await expect(await dialog.findByText('Merge in progress')).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Open repository' })).toBeVisible();
   },
 };

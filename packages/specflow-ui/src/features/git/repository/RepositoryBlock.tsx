@@ -15,7 +15,12 @@ import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
 import { WorkspaceSection } from '../../../shared/workspace-section';
-import { isCommitRunning, useCheckoutGitState } from '../read-model';
+import {
+  gitOperationHolding,
+  gitOperationKey,
+  isCommitRunning,
+  useCheckoutGitState,
+} from '../read-model';
 
 type On = Extract<CheckoutGitState, { git: 'on' }>;
 
@@ -24,13 +29,14 @@ type On = Extract<CheckoutGitState, { git: 'on' }>;
  * waits is derived from the kinds of files (SpecFlow's saves never hold Run with agent).
  */
 export function blockerLine(t: TFunction, state: On): string | undefined {
+  const operation = gitOperationHolding(state, 'commit');
+  if (operation) {
+    return t(gitOperationKey(operation));
+  }
+
   // SpecFlow commits an attempt's work itself: no commit is asked of the owner meanwhile.
   if ((state.files.length === 0 && !state.waits.confirm) || isCommitRunning(state)) {
     return undefined;
-  }
-
-  if (state.merging) {
-    return t('git.panel.mergeInProgress');
   }
 
   if (state.waits.confirm) {
@@ -79,8 +85,8 @@ function Fact({ label, value }: { readonly label: string; readonly value: string
  * compact summary of the Specification's checkout, whatever the number of files. It informs; the
  * Commit panel acts. Status, Branch, Base and the pull request when one is known; when files are
  * uncommitted their count, whose they are by kind (`kindsOf`), one line of what is blocked (only
- * when something is) and Commit. During an unfinished merge there is no Commit: the Repository
- * screen says how the merge ends. Nothing when Git is off or the Runtime has no checkout.
+ * when something is) and Commit. While a Git operation holds commits there is no Commit: the
+ * Repository screen says how it ends. Nothing when Git is off or the Runtime has no checkout.
  */
 export function RepositoryBlock({
   specId,
@@ -121,7 +127,8 @@ export function RepositoryBlock({
   }
 
   const count = state?.files.length ?? 0;
-  const commitHeld = state?.merging ? undefined : heldReason;
+  const operation = gitOperationHolding(state, 'commit');
+  const commitHeld = operation ? undefined : heldReason;
   const blocker = state && !commitHeld ? blockerLine(t, state) : undefined;
 
   return (
@@ -138,12 +145,12 @@ export function RepositoryBlock({
           state && count === 0 && !state.incomplete ? (
             <span className="flex items-center gap-1.5 text-body-sm text-content-secondary">
               <Icon
-                name={state.merging ? 'triangle-alert' : 'circle-check'}
+                name={operation ? 'triangle-alert' : 'circle-check'}
                 size="sm"
-                className={state.merging ? 'text-status-attention' : 'text-status-success'}
+                className={operation ? 'text-status-attention' : 'text-status-success'}
               />
               {/* Conflicts all resolved to the branch's own version change no file. */}
-              {state.merging ? t('git.panel.mergeInProgress') : t('git.repository.upToDate')}
+              {operation ? t(gitOperationKey(operation)) : t('git.repository.upToDate')}
             </span>
           ) : undefined
         }
@@ -226,7 +233,7 @@ export function RepositoryBlock({
                   </InlineNote>
                 ) : null}
               </div>
-              {!state.incomplete && !state.merging && count > 0 ? (
+              {!state.incomplete && !operation && count > 0 ? (
                 <Button
                   size="sm"
                   // A disabled action is never the page's primary.

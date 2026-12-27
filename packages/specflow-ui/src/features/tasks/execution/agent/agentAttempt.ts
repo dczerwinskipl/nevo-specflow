@@ -3,7 +3,7 @@ import type {
   AgentOption,
   WorkflowActionProjection,
 } from '@nevo/specflow-contracts/workflow';
-import type { UnavailableAgent } from './agentOption';
+import { gitOperationOf, type UnavailableAgent } from './agentOption';
 import { workflowRefusalOf } from '../refusal';
 
 /**
@@ -74,7 +74,8 @@ export function answeredContinueRefusal(error: unknown): UnavailableAgent | unde
 /**
  * Why Continue is refused, as the Now block and the agent's Session show it: the projection's
  * reason, else the one a refused Continue, or a message that would have continued the attempt
- * (`messageRefusal`), was answered with. A shown refusal disables Continue.
+ * (`messageRefusal`), was answered with. A shown refusal disables Continue. An unfinished Git
+ * operation is never one of them: it holds every start alike and is said by its own line.
  */
 export function shownContinueRefusal(
   view: AgentAttemptView,
@@ -82,7 +83,9 @@ export function shownContinueRefusal(
   messageRefusal?: UnavailableAgent,
 ): { readonly shown?: UnavailableAgent; readonly answered?: UnavailableAgent } {
   const answered = answeredContinueRefusal(continueError);
-  const shown = continueRefusal(view) ?? answered ?? messageRefusal;
+  const shown = [continueRefusal(view), answered, messageRefusal].find(
+    (refusal) => refusal !== undefined && gitOperationOf(refusal) === undefined,
+  );
 
   return { ...(shown ? { shown } : {}), ...(answered ? { answered } : {}) };
 }

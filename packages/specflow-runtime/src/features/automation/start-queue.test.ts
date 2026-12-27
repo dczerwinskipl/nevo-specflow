@@ -68,6 +68,7 @@ function setup(specIds: readonly string[]) {
       },
       decisions: noDecisions,
       changesDigest: () => Promise.resolve('some'),
+      gitOperation: () => Promise.resolve(undefined),
       authorizePrincipal: () => ({ can: () => true }) as unknown as RequestAuthorization,
       onFailure: (_specId, error) => failures.push(error),
     }),

@@ -14,6 +14,20 @@ describe('blockerKeyOf', () => {
 });
 
 describe('agentUnavailableWhy', () => {
+  it.each([
+    ['rebase', 'Trwa rebase'],
+    [undefined, 'Trwa operacja Git'],
+  ] as const)('names the unfinished Git operation (%s)', (kind, says) => {
+    const { t } = createSpecFlowI18n('pl');
+    const option = {
+      kind: 'unavailable',
+      reason: 'git-operation-in-progress',
+      ...(kind ? { gitOperation: { kind, startedBy: 'git' as const } } : {}),
+    } as const;
+
+    expect(agentUnavailableWhy(option, t, 'Review', 'pl')).toBe(says);
+  });
+
   it('says the limit that stopped the agent, or all of them, with its reset', () => {
     const { t } = createSpecFlowI18n('en');
     const why = (provider: string) =>

@@ -236,6 +236,11 @@ export function taskWorkCommands(
      * there leads, resuming without an answer is in the ⋯.
      */
     readonly answerInSession?: boolean;
+    /**
+     * An unfinished Git operation holds the agent (said once above the rows): nothing resumes or
+     * switches it, so its Session leads. `anyone`: it holds Take over too.
+     */
+    readonly gitHold?: { readonly anyone: boolean } | undefined;
   },
 ): readonly RowCommand[] {
   const session = (label: string): RowCommand[] =>
@@ -326,9 +331,19 @@ export function taskWorkCommands(
         inMenu: true,
       }));
 
+      const answer = session(t('workflowExecution.agentAttempt.waiting.open.answer'));
+      if (handlers.gitHold) {
+        return [
+          ...(handlers.answerInSession
+            ? answer
+            : session(t('workflowExecution.nowGrammar.openSession'))),
+          ...(handlers.gitHold.anyone ? [] : [takeOver]),
+        ];
+      }
+
       if (handlers.answerInSession && handlers.openSession) {
         return [
-          ...session(t('workflowExecution.agentAttempt.waiting.open.answer')),
+          ...answer,
           {
             ...resume,
             label: t('workflowExecution.agentAttempt.continueWithoutAnswer'),

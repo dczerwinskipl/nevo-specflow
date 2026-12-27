@@ -11,7 +11,7 @@ import {
 } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { SessionWorkflowNoticeContext } from '../../../sessions';
-import { changesStack, useChangesViewerOffered } from '../../../git';
+import { changesStack, GitOperationLine, useChangesViewerOffered } from '../../../git';
 import { useAppServices } from '../../../../app/useAppServices';
 import { productIcons } from '../../../../shared/product-icons';
 import type { WorkflowSubjectRef } from '../../execution/api';
@@ -36,6 +36,7 @@ import {
 } from './handoff/HandoffRows';
 import { nextStepOffer, type NextStepStart } from './nextStep';
 import { nextStepPreviewStack, type NextStepPreviewRoot } from './NextStepPreview';
+import { useCommitGitHold, useNextStepGitHolds } from './useNextStepGitHolds';
 import { resultPreviewStack, type ResultPreviewRoot } from './ResultPreview';
 import { StepNoticeCard } from './StepNoticeCard';
 import {
@@ -192,18 +193,11 @@ export function StepOutcomeNotice({
   const openSpecification = useShowStep(specId, undefined, collection);
   const openTask = useShowStep(specId, taskId, collection);
   const subject: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
-  // Confirm and Reject of this Session's result: the Now block's own owner of them.
   const manualStart = useManualStepStart(
     subject,
     projection,
     taskId === undefined ? openSpecification : openTask,
   );
-  const confirmation = useResultConfirmation({
-    projection,
-    commands: useAgentAttemptCommands(subject),
-    size: 'sm',
-  });
-
   const end = sessionAttemptEnd(projection, {
     sessionId,
     specId,
@@ -211,6 +205,19 @@ export function StepOutcomeNotice({
     stepId: session.stepId,
     attempt: session.attempt,
   });
+  // Confirm and Reject of this Session's result: the Now block's own owner of them.
+  const attemptCommands = useAgentAttemptCommands(subject);
+  const confirmation = useResultConfirmation({
+    projection,
+    commands: attemptCommands,
+    size: 'sm',
+    enabled: end === 'confirmation',
+  });
+  const gitHolds = useNextStepGitHolds(specId, projection, {
+    enabled: end === 'handoff',
+    refresh: attemptCommands.refresh,
+  });
+  const commitHold = useCommitGitHold(specId, projection, { enabled: end !== undefined });
   const { position, attemptCommit, handoff } = projection;
   // The attempt whose commit row the notice shows: the result's, or the hand-off's.
   const shownAttempt =
@@ -289,11 +296,19 @@ export function StepOutcomeNotice({
     ) : committed ? (
       <HandoffCommitRow commit={committed.commit} onViewChanges={committed.onViewChanges} />
     ) : null;
-  const savingRow = (
-    <HandoffCommitStateRow state="saving">
-      {t('workflowExecution.sessionNotice.next.saving')}
-    </HandoffCommitStateRow>
-  );
+  const savingRow = (step: string) =>
+    commitHold ? (
+      <HandoffCommitStateRow state="waiting">
+        {t('workflowExecution.attemptCommit.waits', { step })}
+      </HandoffCommitStateRow>
+    ) : (
+      <HandoffCommitStateRow state="saving">
+        {t('workflowExecution.sessionNotice.next.saving')}
+      </HandoffCommitStateRow>
+    );
+  const commitHoldLine = commitHold ? (
+    <GitOperationLine specId={specId} operation={commitHold} size="sm" />
+  ) : undefined;
   const saveFailedRow = (
     <HandoffCommitStateRow state="failed">
       {t('workflowExecution.sessionNotice.next.saveFailed')}
@@ -325,7 +340,11 @@ export function StepOutcomeNotice({
       <>
         {notice({
           summary: { mark: 'waiting', step: position.step.title, result: agentFinished },
-          commitRow: !commitWaits ? committedRow : committing ? savingRow : saveFailedRow,
+          commitRow: !commitWaits
+            ? committedRow
+            : committing
+              ? savingRow(position.step.title)
+              : saveFailedRow,
           // The result's name opens its preview; Confirm and Reject sit inline beside it when wide
           // and wrap together when narrow.
           next: (
@@ -357,7 +376,7 @@ export function StepOutcomeNotice({
               }
             />
           ),
-          actions: commitWaits && !committing ? subjectButton : undefined,
+          actions: !commitWaits ? undefined : committing ? commitHoldLine : subjectButton,
           subjectAction: commitWaits && !committing,
           alert: confirmation.failed ? (
             <WorkflowRefusalAlert error={confirmation.failed} specId={specId} />
@@ -373,11 +392,12 @@ export function StepOutcomeNotice({
   // Every write waits for the attempt's commit: nothing to offer until it ran (it is read again).
   if (end === 'commit' && attemptCommit) {
     const pending = attemptCommit.reason === 'attempt-commit-pending';
+    const step = attemptCommit.stepTitle ?? label;
 
     return notice({
-      summary: { mark: 'waiting', step: attemptCommit.stepTitle ?? label, result: agentFinished },
-      commitRow: pending ? savingRow : saveFailedRow,
-      actions: pending ? undefined : subjectButton,
+      summary: { mark: 'waiting', step, result: agentFinished },
+      commitRow: pending ? savingRow(step) : saveFailedRow,
+      actions: pending ? commitHoldLine : subjectButton,
       subjectAction: !pending,
     });
   }
@@ -387,7 +407,7 @@ export function StepOutcomeNotice({
     return null;
   }
 
-  const offer = nextStepOffer(projection, sessionId);
+  const offer = nextStepOffer(projection, sessionId, gitHolds);
   if (offer) {
     const { next, title, canRun, hasAgent, held, target } = offer;
     const root: NextStepPreviewRoot = {
@@ -422,7 +442,11 @@ export function StepOutcomeNotice({
           prefix={t('workflowExecution.sessionNotice.next.then')}
           label={title}
           secondary={
-            held === 'attempt-commit-pending' ? (
+            held === 'attempt-commit-pending' && commitHold && attemptCommit ? (
+              t('workflowExecution.attemptCommit.waits', {
+                step: attemptCommit.stepTitle ?? attemptCommit.step,
+              })
+            ) : held === 'attempt-commit-pending' ? (
               <span className="inline-flex items-center gap-2">
                 {t('workflowExecution.sessionNotice.next.heldPending')}
                 <Spinner size="sm" />
@@ -442,6 +466,7 @@ export function StepOutcomeNotice({
                 target={target}
                 viewedSessionId={sessionId}
                 hasAgentOption={hasAgent}
+                {...(target.gitOperation ? { primaryVariant: 'secondary' as const } : {})}
                 manualDisabled={manualStart.isPending}
                 manualBusy={manualStart.isPending}
                 onSelectAgent={(selection) =>
@@ -454,9 +479,17 @@ export function StepOutcomeNotice({
           }
         />
       ),
-      actions: !canRun && held === 'attempt-commit-failed' ? subjectButton : undefined,
+      actions: canRun
+        ? undefined
+        : held === 'attempt-commit-failed'
+          ? subjectButton
+          : held === 'attempt-commit-pending'
+            ? commitHoldLine
+            : undefined,
       subjectAction: !canRun && held === 'attempt-commit-failed',
-      alert: manualStart.isError ? <WorkflowRefusalAlert error={manualStart.error} /> : undefined,
+      alert: manualStart.isError ? (
+        <WorkflowRefusalAlert error={manualStart.error} specId={specId} />
+      ) : undefined,
     });
   }
 

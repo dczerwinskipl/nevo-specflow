@@ -17,7 +17,7 @@ const git = vi.hoisted(() => ({
     files: [{ path: 'src/a.ts', status: 'M', kind: 'outside' }],
     incomplete: false,
     attempts: [],
-    waits: { runWithAgent: true, close: true, confirm: false },
+    waits: { runWithAgent: 'uncommitted-files', close: 'uncommitted-files' },
   },
 }));
 vi.mock('../../read-model', async (original) => ({

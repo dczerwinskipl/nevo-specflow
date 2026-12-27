@@ -5,9 +5,10 @@ import type {
   SessionSelection,
   WorkflowActionProjection,
 } from '@nevo/specflow-contracts/workflow';
+import type { GitOperation } from '@nevo/specflow-contracts/documents';
 import type { TFunction } from 'i18next';
 import { agentDisplayName } from '../../../../shared/agents/agentDisplayName';
-import { offersAgent, type UnavailableAgent } from './agentOption';
+import { gitOperationOf, offersAgent, type UnavailableAgent } from './agentOption';
 import type { useAgentTitles } from './modelTitles';
 import { initialSelection, menuReuse, reuseOf } from './sessionChoice';
 
@@ -74,6 +75,11 @@ export interface ExecutionTargetSummary {
    * failed, or still running; `step` when that commit is what waits (not a stash or a discard).
    */
   readonly commitWait?: { readonly failed: boolean; readonly step?: string };
+  /**
+   * The unfinished Git operation the step waits for: no agent starts, and with `manualAvailable`
+   * false nobody does. It is said by its name in place of the agent.
+   */
+  readonly gitOperation?: Partial<GitOperation> | undefined;
   /** Step title from the workflow projection for formatting fallback details. */
   readonly stepTitle?: string | undefined;
   /** Target session kind for compact display (undefined when sessionOptions are absent). */
@@ -104,6 +110,11 @@ export function resolveExecutionTarget(
     readonly viewedSessionId?: string | undefined;
     readonly agentHeld?: boolean | undefined;
     readonly agentHeldReason?: string | undefined;
+    /** The Git operation the checkout is in the middle of, by the Git state: for whom it holds the step. */
+    readonly gitOperation?: {
+      readonly agent: Partial<GitOperation> | undefined;
+      readonly anyone: Partial<GitOperation> | undefined;
+    };
   },
 ): ExecutionTargetSummary | undefined {
   const { position, actions, checkoutHold } = projection;
@@ -114,13 +125,19 @@ export function resolveExecutionTarget(
   const { next } = position;
   const startAction = actions.start;
   const offers = offersAgent(next.agent);
+  const holdsAll = options?.gitOperation?.anyone;
+  const gitOperation =
+    holdsAll ?? (offers ? (options?.gitOperation?.agent ?? gitOperationOf(next.agent)) : undefined);
+  const heldByGit = gitOperation ? { gitOperation } : {};
   const startAllowed =
     startAction !== undefined &&
     startAction.unavailable === undefined &&
+    holdsAll === undefined &&
     checkoutHold?.kind !== 'agent-outcome-unknown';
   const manualAvailable = next.human !== false && startAllowed;
   const agentAllowed =
     options?.agentHeld !== true &&
+    gitOperation === undefined &&
     checkoutHold?.kind !== 'agent-outcome-unknown' &&
     startAction?.unavailable === undefined;
 
@@ -143,6 +160,7 @@ export function resolveExecutionTarget(
   if (!offers) {
     return {
       ...commitWait,
+      ...heldByGit,
       primary: 'execute-manually',
       mode: 'manual',
       canExecutePrimary: manualAvailable,
@@ -220,6 +238,7 @@ export function resolveExecutionTarget(
 
   return {
     ...commitWait,
+    ...heldByGit,
     primary,
     mode,
     canExecutePrimary,
@@ -229,7 +248,8 @@ export function resolveExecutionTarget(
     stepTitle: next.step.title || next.step.id,
     ...(fallbackReason ? { fallbackReason } : {}),
     ...(fallbackDetail ? { fallbackDetail } : {}),
-    ...((fallbackReason || !canExecutePrimary) && next.agent.kind === 'unavailable'
+    // An operation is no fault of the agent: it is named for itself.
+    ...(!gitOperation && (fallbackReason || !canExecutePrimary) && next.agent.kind === 'unavailable'
       ? { unavailableAgent: next.agent }
       : {}),
     ...(sessionKind ? { sessionKind } : {}),

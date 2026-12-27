@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { checkoutGitKey } from '../../git/read-model';
 import { invalidateSpecificationWorkspace } from '../../specs/read-model';
 import { taskAuthoringKeys } from '../read-model/queries';
 
@@ -8,9 +9,11 @@ export { taskAuthoringKeys };
  * After a Task command: a change of one Task can change what the others may do (dependencies,
  * removal) and the Specification's groups and progress, so every Task projection and detail of
  * the Specification, its workspace and its own projection are refreshed (only the active ones
- * refetch).
+ * refetch). So is its Git state, which no command waits for: an unfinished Git operation can be what
+ * refused it.
  */
 export async function invalidateAfterTaskChange(queryClient: QueryClient, specId: string) {
+  void queryClient.invalidateQueries({ queryKey: checkoutGitKey(specId) });
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: taskAuthoringKeys.all(specId) }),
     queryClient.invalidateQueries({ queryKey: ['specifications', specId, 'task'] }),

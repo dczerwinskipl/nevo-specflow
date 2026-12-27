@@ -33,7 +33,7 @@ import { apiErrorCode } from '../../../shared/http/apiErrorCode';
 import { reasonFragment } from '../catalogue/documentTypePolicy';
 import { TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
-import { CommitUnlessMerging } from '../../git';
+import { UnlessGitOperation } from '../../git';
 import { specificationActionsKey } from '../../tasks/read-model';
 import type { DocumentCommitsApi } from '../api';
 import { documentTreeKeys } from '../read-model/queries';
@@ -249,7 +249,7 @@ function FailedCommitAlert({
     commitsApi && (primary || menu.length > 0) ? (
       <>
         {primary?.id === 'retry' ? (
-          <CommitUnlessMerging specId={specId}>{lead}</CommitUnlessMerging>
+          <UnlessGitOperation specId={specId}>{lead}</UnlessGitOperation>
         ) : (
           lead
         )}

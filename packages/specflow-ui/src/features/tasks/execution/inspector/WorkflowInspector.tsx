@@ -157,6 +157,7 @@ export function WorkflowInspector({
           targets={projection.actions.return.targets}
           pending={commands.returnTo.isPending}
           error={commands.returnTo.error}
+          specId={projection.subject.specId}
           onSubmit={({ step, reason }) =>
             commands.returnTo.mutate(
               { step, ...(reason ? { reason } : {}) },

@@ -1,4 +1,8 @@
-import type { HoldOperation, UncommittedHoldDetails } from '@nevo/specflow-contracts/documents';
+import type {
+  GitOperation,
+  HoldOperation,
+  UncommittedHoldDetails,
+} from '@nevo/specflow-contracts/documents';
 import type {
   CloseError,
   CloseRefusalBlocker,
@@ -16,6 +20,7 @@ import type {
 } from '@nevo/specflow-contracts/workflow';
 import { isApiError } from '../../../api';
 import { apiErrorCode } from '../../../shared/http/apiErrorCode';
+import { gitOperationKey } from '../../git/read-model';
 
 type Details = NonNullable<WorkflowError['details']>;
 
@@ -74,6 +79,13 @@ export interface WorkflowRefusal {
    * workflow state the start does not commit (`details.attribution`).
    */
   readonly attribution?: NonNullable<Details['attribution']>;
+  /** The unfinished Git operation of the checkout, when the refusal names it. */
+  readonly gitOperation?: Partial<GitOperation>;
+  /**
+   * `WORKFLOW_COMMIT_REFUSED`: Git takes no commit now (another Git command, or HEAD on no branch, as
+   * during a rebase). Whether an operation is unfinished only the Git state tells.
+   */
+  readonly commitBlocked?: true;
   /** The answer was lost: the request may have been applied. */
   readonly outcomeUnknown: boolean;
   /** Check outcome found no proof (`OutcomeStillUnknown`): nothing was lost, and it can be asked again. */
@@ -106,6 +118,21 @@ function isHoldOperation(value: unknown): value is HoldOperation {
   );
 }
 
+/** `blockedBy` of a refused commit an unfinished Git operation can cause. */
+const COMMIT_BLOCKERS: readonly unknown[] = ['git-busy', 'detached'];
+
+/** The operation a refusal names: its own, or the one its agent option waits for. */
+function namedOperation(details: Details | undefined): Partial<GitOperation> | undefined {
+  const agent = details?.agent;
+
+  return (
+    details?.gitOperation ??
+    (agent?.kind === 'unavailable' && agent.reason === 'git-operation-in-progress'
+      ? (agent.gitOperation ?? {})
+      : undefined)
+  );
+}
+
 export function workflowRefusalOf(error: unknown): WorkflowRefusal {
   const body = bodyOf(error);
   const details = body?.details as Details | undefined;
@@ -118,6 +145,9 @@ export function workflowRefusalOf(error: unknown): WorkflowRefusal {
       }
     | undefined;
   const documentCause = documentDetails?.cause;
+  const code = apiErrorCode(error);
+  const gitOperation =
+    namedOperation(details) ?? (code === 'WORKFLOW_GIT_OPERATION_IN_PROGRESS' ? {} : undefined);
   const closeBlockers = Array.isArray(body?.blockers)
     ? (body.blockers as readonly CloseRefusalBlocker[])
     : undefined;
@@ -128,7 +158,7 @@ export function workflowRefusalOf(error: unknown): WorkflowRefusal {
       : undefined;
 
   return {
-    code: apiErrorCode(error),
+    code,
     gates: details?.gate?.gates ?? [],
     blockers: details?.blockers ?? closeBlockers ?? [],
     repository: Array.isArray(body?.repository)
@@ -153,6 +183,8 @@ export function workflowRefusalOf(error: unknown): WorkflowRefusal {
       : {}),
     ...(details?.agent ? { agent: details.agent } : {}),
     ...(details?.attribution ? { attribution: details.attribution } : {}),
+    ...(gitOperation ? { gitOperation } : {}),
+    ...(COMMIT_BLOCKERS.includes(details?.commit?.blockedBy) ? { commitBlocked: true } : {}),
     draftConflicts: details?.draftConflicts ?? [],
     openTasks: details?.openTasks ?? [],
     undecidedTasks: details?.undecidedTasks ?? [],
@@ -177,6 +209,10 @@ export function workflowRefusalKey(refusal: WorkflowRefusal) {
 
   if (refusal.outcomeUnknown) {
     return 'workflowExecution.refusal.outcomeUnknown';
+  }
+
+  if (refusal.gitOperation) {
+    return gitOperationKey(refusal.gitOperation);
   }
 
   if (refusal.draftConflicts.length > 0) {

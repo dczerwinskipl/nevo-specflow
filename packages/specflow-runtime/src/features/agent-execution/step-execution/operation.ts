@@ -891,6 +891,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       ...(provider ? { provider } : {}),
       ...(workspaceId !== undefined
         ? {
+            gitOperation: await engine.unfinishedGitOperation(workspaceId),
             busy: await redactBusyWriter(await engine.busyWriter(workspaceId), {
               authz,
               projectId: dependencies.projectId?.(),

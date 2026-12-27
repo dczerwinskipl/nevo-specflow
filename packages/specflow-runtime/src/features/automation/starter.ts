@@ -359,8 +359,12 @@ interface Started {
 /** The owner or a changed right took a start back before its attempt was recorded. */
 class NotWanted extends Error {}
 
-/** Refusals of a start that say nothing about it: another agent has the checkout or the last place. */
+/**
+ * Refusals of a start that say nothing about it: a Git operation or another agent has the checkout, or
+ * the last place is taken.
+ */
 const NO_PLACE: ReadonlySet<AutomationCause> = new Set([
+  'git-operation-in-progress',
   'checkout-busy',
   'agent-limit',
   'agent-outcome-unknown',

@@ -75,6 +75,35 @@ describe('the choice', () => {
     expect(await change('off', [])).toEqual({ completed: 0, total: 0 });
   });
 
+  it('is not judged by the records of a Git operation, and nothing is written', async () => {
+    const w = world();
+    const loop = w.loop();
+    await switchOn(loop);
+    const before = await record();
+    const set = (state: 'on' | 'paused', tasks: string[], expectedRevision = 1) =>
+      loop.set(SPEC, { state, tasks, expectedRevision }, 'someone');
+    const refusal = {
+      code: 'WORKFLOW_GIT_OPERATION_IN_PROGRESS',
+      operation: { kind: 'rebase', startedBy: 'git' },
+    };
+    const operation = { kind: 'rebase', startedBy: 'git' } as const;
+    w.state.gitOperation = operation;
+    await expect(set('on', ['a'])).rejects.toMatchObject(refusal);
+    await expect(set('paused', ['a', 'b'])).rejects.toMatchObject(refusal);
+
+    // It begins while the workflow is read.
+    w.state.gitOperation = undefined;
+    w.state.onRead = () => {
+      w.state.gitOperation = operation;
+    };
+
+    await expect(set('on', ['a', 'b'])).rejects.toMatchObject(refusal);
+    expect(await record()).toEqual(before);
+
+    // The owner can always stop it.
+    expect(await set('paused', ['a'])).toMatchObject({ state: 'paused' });
+  });
+
   it('keeps the person of the last switch-on when another one pauses', async () => {
     const loop = world().loop();
     await switchOn(loop);

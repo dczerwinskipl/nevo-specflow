@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { DocumentAttemptCommit } from '@nevo/specflow-contracts/documents';
+import type { CheckoutGitState, DocumentAttemptCommit } from '@nevo/specflow-contracts/documents';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useTranslation } from 'react-i18next';
@@ -24,6 +24,22 @@ const hold: DocumentAttemptCommit = {
   stepTitle: 'Requirements',
   count: 2,
   paths: ['overview.md', 'specification.yaml'],
+};
+
+const merging: Extract<CheckoutGitState, { git: 'on' }> = {
+  git: 'on',
+  branch: 'feature/sign-in',
+  revision: 'r1',
+  files: [],
+  incomplete: false,
+  operation: { kind: 'merge', startedBy: 'git' },
+  attempts: [],
+  waits: {
+    commit: 'git-operation-in-progress',
+    runWithAgent: 'attempt-commit',
+    close: 'attempt-commit',
+    confirm: 'attempt-commit',
+  },
 };
 
 function SaveState() {
@@ -95,13 +111,14 @@ afterEach(cleanup);
 
 describe('a document an agent attempt commit holds', () => {
   it('says so before any edit, with Save unavailable and Retry commit of that attempt', async () => {
-    const { retryAttemptCommit } = renderHeld();
+    const { retryAttemptCommit } = renderHeld({ ...hold, code: 'ATTEMPT_COMMIT_BRANCH_CHANGED' });
 
     expect(screen.getByRole('alert').textContent).toContain(
-      "The agent's work on this document in Requirements is not committed yet",
+      "Read-only: an agent's work here is not committed yet." +
+        'Committing the work of Requirements failed.' +
+        'Cause: the checkout is on another branch' +
+        'Fix the cause, then Retry commit.',
     );
-    expect(screen.getByRole('alert').textContent).toContain('MANUAL_COMMIT_CONFLICT');
-    expect(screen.queryByText(/Read-only:/u)).toBeNull();
     // Read-only before the click: no Edit is offered and Save would be refused.
     expect(screen.getByTestId('save').textContent).toBe('blocked');
     expect(screen.getByTestId('actions').textContent).not.toMatch(/edit|save/u);
@@ -116,23 +133,52 @@ describe('a document an agent attempt commit holds', () => {
   });
 
   it('names the unfinished merge in place of Retry commit', async () => {
-    renderHeld(hold, {
-      state: () =>
-        Promise.resolve({
-          git: 'on',
-          branch: 'feature/sign-in',
-          revision: 'r1',
-          files: [],
-          incomplete: false,
-          merging: 'git',
-          attempts: [],
-          waits: { runWithAgent: true, close: true, confirm: true },
-        }),
-    });
+    renderHeld(hold, { state: () => Promise.resolve(merging) });
 
     expect(await screen.findByText(/Merge in progress/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Open repository' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Retry commit' })).toBeNull();
+  });
+
+  it('sends the owner to commit files that changed, as the Task’s note does', () => {
+    renderHeld();
+
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Cause: the agent’s files or their version in the repository changed' +
+        'Review and commit the files · Open repository',
+    );
+    expect(document.body.textContent).not.toContain('Fix the cause');
+  });
+
+  it('waits for the Git operation, then says the commit is made, and offers a retry once it stalls', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let git: CheckoutGitState = merging;
+      const { code: _code, ...rest } = hold;
+      renderHeld(
+        { ...rest, reason: 'attempt-commit-pending' },
+        { state: () => Promise.resolve(git) },
+      );
+
+      expect(
+        await screen.findByText('The commit of Requirements waits for the Git operation to end.'),
+      ).toBeTruthy();
+      expect(screen.getByText(/Merge in progress/)).toBeTruthy();
+      expect(document.body.textContent).not.toContain('SpecFlow is committing');
+      await vi.advanceTimersByTimeAsync(120_000);
+
+      git = { ...merging, operation: undefined, waits: {} };
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(
+        await screen.findByText(/SpecFlow is committing the work of Requirements…/),
+      ).toBeTruthy();
+      await vi.advanceTimersByTimeAsync(54_000);
+      expect(screen.queryByRole('button', { name: 'Retry commit' })).toBeNull();
+      await vi.advanceTimersByTimeAsync(22_000);
+      expect(await screen.findByRole('button', { name: 'Retry commit' })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('offers Retry discard, never Retry commit, while the discard of that work waits', async () => {

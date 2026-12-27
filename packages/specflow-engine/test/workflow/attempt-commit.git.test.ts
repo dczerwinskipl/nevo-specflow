@@ -11,13 +11,15 @@ import { sha256Hex } from '../../src/hash';
 import { recordLedgerEntries } from '../../src/specs/durable';
 import { ManualCommitInterrupted } from '../../src/specs/manual-commit';
 import { readableAttemptCommitHolds } from '../../src/specs/documents/attempt-commit-hold';
-import { readUncommittedHold } from '../../src/specs/uncommitted';
+import { pruneUncommitted, readUncommittedHold } from '../../src/specs/uncommitted';
 import { commitAgentAttempt } from '../../src/workflow/agent/finalize/attempt-commit/run';
+import { recoverAgentPostActions } from '../../src/workflow/agent/finalize/post-actions';
 import {
   bootstrapProjectHome,
   createSpecificationForTesting,
   installProjectDefinitions,
   openAgentAttempts,
+  openSpecFlowEngine,
   runAgentPostActions,
   retryAgentPostActions,
   withProjectControlLock,
@@ -284,6 +286,283 @@ it('refuses a file the attempt changed together with someone else, naming it', a
     message: expect.stringContaining(shared) as string,
   });
   expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+}, 600_000);
+
+/** Git as a person runs it: with an identity, no editor, and allowed to stop at a conflict. */
+const byHand = (...args: string[]): string => {
+  try {
+    return git(
+      root,
+      ...['-c', 'user.name=Owner', '-c', 'user.email=owner@example.invalid'],
+      ...['-c', 'core.editor=true', ...args],
+    );
+  } catch {
+    return 'stopped';
+  }
+};
+
+const commitAll = (message: string, ...paths: string[]) => {
+  git(root, 'add', '--', ...paths);
+  byHand('commit', '-qm', message, '--', ...paths);
+};
+
+let scenario = 0;
+
+/**
+ * A finished attempt with a document SpecFlow saved and a file it changed (`fresh`: added), and a
+ * branch `side` whose one commit conflicts with the current branch in `conflict`, a file of neither.
+ */
+async function finishedBesideConflict({ fresh = false } = {}) {
+  scenario += 1;
+  const name = `operation-${String(scenario)}`;
+  const branch = git(root, 'branch', '--show-current');
+  const conflict = `${name}/conflict.txt`;
+  const file = `src/${name}.ts`;
+  const document = `${directory}/${name}.md`;
+  await put(conflict, 'base\n');
+  await put(`${name}/kept.txt`, 'base\n');
+  if (!fresh) {
+    await put(file, 'export const agent = 0;\n');
+  }
+
+  commitAll('base', name, ...(fresh ? [] : [file]));
+  byHand('switch', '-q', '-c', `${name}-side`);
+  await put(conflict, 'side\n');
+  commitAll('side', conflict);
+  byHand('switch', '-q', branch);
+  await put(conflict, 'ours\n');
+  commitAll('ours', conflict);
+
+  const [attemptId, invocationId] = [randomUUID(), randomUUID()];
+  await recorded(document, `# ${name}\n`, invocationId);
+  const sha256 = await put(file, 'export const agent = 1;\n');
+  await finishedAttempt(attemptId, invocationId, name, [{ path: file, sha256 }]);
+  const action = async () => {
+    const journal =
+      (await dependencies.journal.read(attemptId)) ?? raise(`No journal of ${attemptId}`);
+
+    return journal.postActions![0]!;
+  };
+
+  return {
+    attemptId,
+    name,
+    side: `${name}-side`,
+    branch,
+    conflict,
+    file,
+    document,
+    action,
+    run: () => runAgentPostActions(dependencies, attemptId),
+    /** The person resolves the conflict and ends the operation with `args`. */
+    async resolve(...args: string[]) {
+      await put(conflict, 'resolved by the owner\n');
+      git(root, 'add', '--', conflict);
+      byHand(...args);
+    },
+  };
+}
+
+const raise = (message: string): never => {
+  throw new Error(message);
+};
+
+type Waiting = Awaited<ReturnType<typeof finishedBesideConflict>>;
+
+const filesOf = (commit: string) =>
+  git(root, 'show', '--name-only', '--format=', commit).split('\n').sort();
+
+async function expectWaiting({ run, action, file, document, attemptId }: Waiting) {
+  const head = git(root, 'rev-parse', 'HEAD');
+  expect(await run()).toEqual([]);
+  const waiting = await action();
+  expect(waiting).toMatchObject({
+    state: 'pending',
+    declared: [{ path: file }],
+    waited: { saved: [{ path: document }] },
+  });
+  expect(waiting.runs).toBeUndefined();
+  expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+  expect(commitsOf(attemptId)).toEqual([]);
+
+  return waiting.waited!;
+}
+
+it.each([
+  { what: 'merge', start: ['merge'], end: ['commit', '--no-edit'] },
+  { what: 'cherry-pick', start: ['cherry-pick'], end: ['cherry-pick', '--continue'] },
+  { what: 'revert', start: ['revert'], end: ['revert', '--continue'] },
+  {
+    what: 'rebase beside new files',
+    start: ['rebase'],
+    end: ['rebase', '--continue'],
+    fresh: true,
+  },
+  { what: 'rebase --autostash', start: ['rebase', '--autostash'], end: ['rebase', '--continue'] },
+])(
+  'waits for an unfinished $what, then commits the same operation once',
+  async ({ start, end, fresh = false }) => {
+    const waiting = await finishedBesideConflict({ fresh });
+    const { attemptId, conflict, file, document, name, side, run } = waiting;
+    byHand(...start, side);
+    await expectWaiting(waiting);
+
+    // A new process finds it waiting too: nothing of it is in memory.
+    const reopened = await openAgentAttempts(await openSpecFlowEngine({ cwd: root }));
+    const told: string[] = [];
+    const afterRestart = await recoverAgentPostActions({
+      ...reopened,
+      finalize: {
+        ...reopened.finalize,
+        claim: (id) => dependencies.finalize.claim(id),
+        commitWaits: (id) => told.push(id),
+      },
+    });
+    expect(afterRestart.recovered).toContainEqual({ attemptId, postActions: [] });
+    expect(told).toEqual([attemptId]);
+
+    await waiting.resolve(...end);
+    expect(git(root, 'show', `HEAD:${conflict}`)).toBe('resolved by the owner');
+    const head = git(root, 'rev-parse', 'HEAD');
+    // What the owner has not committed stays theirs, staged or not.
+    await put(`${name}/kept.txt`, 'edited by the owner\n');
+    await put(`${name}/staged.txt`, 'staged by the owner\n');
+    git(root, 'add', '--', `${name}/staged.txt`);
+
+    const [committed] = await run();
+    expect(committed).toMatchObject({ action: 'attempt-commit', status: 'completed' });
+    expect(git(root, 'rev-parse', 'HEAD~1')).toBe(head);
+    expect(filesOf('HEAD')).toEqual([document, file].sort());
+    expect(git(root, 'log', '-1', '--format=%B')).toContain(
+      `Nevo-Operation: ${agentPostActionId(attemptId, 'attempt-commit')}`,
+    );
+    expect(git(root, 'diff', '--name-only')).toBe(`${name}/kept.txt`);
+    expect(git(root, 'diff', '--cached', '--name-only')).toBe(`${name}/staged.txt`);
+    expect(await run()).toEqual([]);
+    expect(commitsOf(attemptId)).toHaveLength(1);
+    commitAll('owner', name);
+  },
+  600_000,
+);
+
+it('commits after an abort, and a second operation before that changes nothing of it', async () => {
+  const waiting = await finishedBesideConflict();
+  byHand('merge', waiting.side);
+  const waited = await expectWaiting(waiting);
+  byHand('merge', '--abort');
+  byHand('cherry-pick', waiting.side);
+  expect(await expectWaiting(waiting)).toEqual(waited);
+  byHand('cherry-pick', '--abort');
+
+  expect(await waiting.run()).toMatchObject([{ status: 'completed' }]);
+  expect(filesOf('HEAD')).toEqual([waiting.document, waiting.file].sort());
+  expect(commitsOf(waiting.attemptId)).toHaveLength(1);
+}, 600_000);
+
+it.each([
+  {
+    what: "the owner edited the agent's file",
+    change: ({ file }: Waiting) => put(file, 'export const agent = 2;\n'),
+  },
+  {
+    what: "HEAD has another version under the agent's content",
+    change: async ({ file }: Waiting) => {
+      await put(file, 'export const agent = 3;\n');
+      commitAll('another version', file);
+      await put(file, 'export const agent = 1;\n');
+    },
+  },
+  {
+    what: 'the checkout is on another branch',
+    change: ({ name }: Waiting) => Promise.resolve(byHand('switch', '-q', '-c', `${name}-other`)),
+    code: 'ATTEMPT_COMMIT_BRANCH_CHANGED',
+  },
+])(
+  'leaves the commit to the owner when $what',
+  async ({ change, code }) => {
+    const waiting = await finishedBesideConflict();
+    byHand('merge', waiting.side);
+    await expectWaiting(waiting);
+    await waiting.resolve('commit', '--no-edit');
+    await change(waiting);
+    const head = git(root, 'rev-parse', 'HEAD');
+
+    const [refused] = await waiting.run();
+    expect(refused).toMatchObject({ status: 'failed', code: code ?? 'MANUAL_COMMIT_CONFLICT' });
+    if (code === undefined) {
+      expect(refused).toMatchObject({ message: expect.stringContaining(waiting.file) as string });
+    }
+
+    expect((await waiting.action()).state).toBe('failed');
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+    expect(await waiting.run()).toEqual([]);
+    byHand('switch', '-q', waiting.branch);
+    commitAll('owner', waiting.file, waiting.document);
+  },
+  600_000,
+);
+
+it("notices the agent's files that an abort took away", async () => {
+  const waiting = await finishedBesideConflict();
+  byHand('merge', waiting.side);
+  await expectWaiting(waiting);
+  git(root, 'add', '-A');
+  byHand('merge', '--abort');
+  expect(dirty()).toEqual([]);
+  await pruneUncommitted(engine);
+
+  const [refused] = await waiting.run();
+  expect(refused).toMatchObject({ status: 'failed', code: 'MANUAL_COMMIT_CONFLICT' });
+  expect(refused).toMatchObject({ message: expect.stringContaining(waiting.document) as string });
+  expect(commitsOf(waiting.attemptId)).toEqual([]);
+}, 600_000);
+
+it.each([{ edited: false }, { edited: true }])(
+  "makes no second commit of files the owner's merge commit holds (edited: $edited)",
+  async ({ edited }) => {
+    const waiting = await finishedBesideConflict();
+    byHand('merge', waiting.side);
+    await expectWaiting(waiting);
+    if (edited) {
+      await put(waiting.file, 'export const agent = 2;\n');
+    }
+
+    git(root, 'add', '--', waiting.file, waiting.document);
+    await waiting.resolve('commit', '--no-edit');
+    const head = git(root, 'rev-parse', 'HEAD');
+
+    const [first] = await waiting.run();
+    if (edited) {
+      // Only the owner can say that the commit with their change is the one meant.
+      expect(first).toMatchObject({ status: 'failed', code: 'MANUAL_COMMIT_CONFLICT' });
+      expect(await retryAgentPostActions(dependencies, waiting.attemptId)).toMatchObject([
+        { status: 'skipped', reason: 'nothing-to-commit' },
+      ]);
+    } else {
+      expect(first?.status).not.toBe('failed');
+    }
+
+    expect((await waiting.action()).state).toBe('done');
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+  },
+  600_000,
+);
+
+it('reports the commit a crash left unrecorded, also when an operation started before the restart', async () => {
+  const waiting = await finishedBesideConflict();
+  const journal = (await dependencies.journal.read(waiting.attemptId))!;
+  await commitAgentAttempt(engine, journal, journal.postActions![0]!, {
+    deps: {
+      hooks: { afterCompleted: () => Promise.reject(new ManualCommitInterrupted('completion')) },
+    },
+  });
+  const sha = git(root, 'rev-parse', 'HEAD');
+  byHand('merge', waiting.side);
+  expect(await waiting.run()).toEqual([]);
+  await waiting.resolve('commit', '--no-edit');
+
+  expect(await waiting.run()).toMatchObject([{ status: 'completed', commit: { sha } }]);
+  expect(commitsOf(waiting.attemptId)).toEqual([sha]);
 }, 600_000);
 
 it("reports and records Git's own message when Git refuses the commit", async () => {

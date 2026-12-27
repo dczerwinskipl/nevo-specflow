@@ -53,6 +53,7 @@ function setup() {
       },
       decisions: noDecisions,
       changesDigest: () => Promise.resolve('some'),
+      gitOperation: () => Promise.resolve(undefined),
       authorizePrincipal: () => ({ can: () => true }) as unknown as RequestAuthorization,
       onFailure: (_specId, error) => failures.push({ type: 'look', handler: '', error }),
     }),

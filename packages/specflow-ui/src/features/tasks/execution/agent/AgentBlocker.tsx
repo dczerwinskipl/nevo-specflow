@@ -2,10 +2,11 @@ import type { ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Alert, Button, InlineNote, Typography } from '@nevo/ui';
 import { Details } from '../../../../shared/actions';
+import { GitOperationText } from '../../../git';
 import { useWorkspaces } from '../../../workspaces/read-model';
 import { CheckAgainButton } from './CheckAgainButton';
 import { CopyAction } from '../specification/CopyAction';
-import { NO_AGENT_REASONS, type UnavailableAgent } from './agentOption';
+import { NO_AGENT_REASONS, gitOperationOf, type UnavailableAgent } from './agentOption';
 import { providerCheckResult, providerLimitWhy } from './agentBlockerKey';
 import type { CheckoutHold } from '@nevo/specflow-contracts/workflow';
 import { AttemptSessionLine, SubjectLink } from './CheckoutHoldNote';
@@ -87,6 +88,23 @@ export function AgentBlocker({
   readonly inDialog?: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const operation = gitOperationOf(option);
+  if (operation) {
+    return (
+      <InlineNote
+        announce={urgent ? 'alert' : 'status'}
+        tone="attention"
+        actions={
+          onCheckAgain ? (
+            <CheckAgainButton checking={checking} onCheckAgain={onCheckAgain} />
+          ) : undefined
+        }
+      >
+        <GitOperationText specId={specId} operation={operation} />
+      </InlineNote>
+    );
+  }
+
   const values = { step, role, startLabel: t('workflowExecution.now.start', { step }) };
   const unnamed = role === undefined;
   let key: string;

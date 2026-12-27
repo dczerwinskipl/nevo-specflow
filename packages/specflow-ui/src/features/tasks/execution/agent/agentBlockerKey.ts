@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
+import { gitOperationKey } from '../../../git/read-model';
 import { limitResetText } from '../../../sessions';
-import { NO_AGENT_REASONS, type UnavailableAgent } from './agentOption';
+import { NO_AGENT_REASONS, gitOperationOf, type UnavailableAgent } from './agentOption';
 
 /** The blocker an unavailable agent option is explained by (`workflowExecution.agent.blocker.*`). */
 export function blockerKeyOf(option: UnavailableAgent): string {
@@ -72,6 +73,11 @@ export function agentUnavailableWhy(
 ): string {
   if (option.reason === 'provider-not-ready' && option.cause === 'provider-limit') {
     return providerLimitWhy(option, t, locale);
+  }
+
+  const operation = gitOperationOf(option);
+  if (operation) {
+    return t(gitOperationKey(operation));
   }
 
   return (

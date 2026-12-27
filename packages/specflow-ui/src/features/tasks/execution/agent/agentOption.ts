@@ -1,3 +1,4 @@
+import type { GitOperation } from '@nevo/specflow-contracts/documents';
 import type { AgentOption } from '@nevo/specflow-contracts/workflow';
 import { workflowRefusalOf } from '../refusal';
 
@@ -25,6 +26,22 @@ export function offersAgent(option: AgentOption | undefined): boolean {
   );
 }
 
+/** The unfinished Git operation an agent waits for: it passes when that ends, whoever ends it. */
+export function gitOperationOf(option: AgentOption | undefined): Partial<GitOperation> | undefined {
+  return option?.kind === 'unavailable' && option.reason === 'git-operation-in-progress'
+    ? (option.gitOperation ?? {})
+    : undefined;
+}
+
+/** An agent option while `operation` is unfinished: what the Engine would answer now. */
+export const waitingForGit = (operation: Partial<GitOperation>): UnavailableAgent => ({
+  kind: 'unavailable',
+  reason: 'git-operation-in-progress',
+  ...(operation.kind
+    ? { gitOperation: { kind: operation.kind, startedBy: operation.startedBy ?? 'git' } }
+    : {}),
+});
+
 /** The reasons whose fix is a choice of agent and model in the project's agent settings. */
 export const NO_AGENT_REASONS = [
   'archetype-missing',
@@ -40,14 +57,18 @@ const ATTRIBUTION_REASONS = {
 } as const satisfies Record<string, UnavailableAgent['reason']>;
 
 /**
- * The agent option a refused start leaves the dialog with: the refusal's own (`details.agent`), or
- * the uncommitted changes its attribution names (a dirty checkout, or the owner's work a hand to the
+ * The agent option a refused start leaves the dialog with: the refusal's own (`details.agent`), the
+ * unfinished Git operation it names, or the uncommitted changes its attribution names (a dirty checkout, or the owner's work a hand to the
  * agent would give away). Another refusal says nothing about the agent.
  */
 export function optionOfRefusal(error: unknown): AgentOption | undefined {
   const refusal = workflowRefusalOf(error);
   if (refusal.agent) {
     return refusal.agent;
+  }
+
+  if (refusal.gitOperation) {
+    return waitingForGit(refusal.gitOperation);
   }
 
   const reason =

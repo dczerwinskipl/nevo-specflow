@@ -142,9 +142,10 @@ function stateOf(git: GitWidgetCase): CheckoutGitState {
           ]
         : [],
     waits: {
-      runWithAgent: files.some((entry) => entry.kind !== 'saved'),
-      close: files.length > 0,
-      confirm: false,
+      ...(files.some((entry) => entry.kind !== 'saved')
+        ? { runWithAgent: 'uncommitted-files' }
+        : {}),
+      ...(files.length > 0 ? { close: 'uncommitted-files' } : {}),
     },
   };
 }

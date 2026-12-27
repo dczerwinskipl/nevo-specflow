@@ -119,8 +119,8 @@ The three answers about CI and the rules of the host:
 `approvals` needs somebody's review rather than one more, for example a code owner's.
 
 A check that only waits for a person or another service does not count against `ready` when the base
-branch requires others and all of those passed. Without required checks it makes `merge.ci` `unfinished`, also
-beside `ci.result: passed`: it can be a build that still runs.
+branch requires others and all of those passed. Without required checks it can be a build that still
+runs: `ci.result` is then `waiting` and `merge.ci` `unfinished`.
 
 `headCommit` is the commit the answer is about, `commits` how many the pull request brings, `methods`
 the allowed ones with the title of a squash commit, `defaultMethod` the one to offer first. `via: queue`

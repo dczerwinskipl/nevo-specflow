@@ -89,7 +89,7 @@ export type HostingFailure = Static<typeof HostingFailureSchema>;
 
 /**
  * The result of the checks that count: the required ones when the repository has any (`required`),
- * otherwise every check but those that wait.
+ * otherwise every check.
  */
 export const CiSummarySchema = Type.Object(
   {

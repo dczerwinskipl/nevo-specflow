@@ -1600,7 +1600,8 @@ id>` on `<branch>`: N documents and N files." Without an id (every path already 
 - **Commit failed**: the step is finished, so Now moves on. An attention note (alert) says what
   failed ("Committing the work of <step> failed."), the cause on its own line (Git's own message
   when there is one, "Git said: could not open 'src/a.ts': Filename too long"; else "the branch is
-  protected", "Git cannot do this in the checkout now" or "Git could not complete it"), and what
+  protected", "Git cannot do this in the checkout now", "the agent’s files changed after the step ended"
+  ("pliki agenta zmieniły się od końca kroku") or "Git could not complete it"), and what
   waits with the way on ("The workflow waits for this commit. Fix the cause, then Retry commit.").
   "N files wait for the commit" opens the details: the branch, the code, the rest of Git's message
   and the files (five, then "and N more"). **Retry commit** is inside the note (a dedicated owner
@@ -1609,6 +1610,10 @@ id>` on `<branch>`: N documents and N files." Without an id (every path already 
   **Retry commit** here, in Close, in the history and in Documents. Retry stash and Retry discard stay: they
   keep the files in a snapshot, which such an operation does not refuse. The next step's line says "Step blocked · Waits for the commit of <step>", never that its
   agent is unavailable.
+- **Commit waits for a Git operation**: "The commit of <step> waits for the Git operation to end."
+  ("Commit pracy z kroku <step> czeka na koniec operacji Git.") with
+  [the line of the operation](#while-a-git-operation-is-unfinished) under it. SpecFlow makes the commit by itself
+  within about a minute after it.
 - **Commit still being made**: an info note "The agent finished <step>. SpecFlow is committing its
   work…" with the same sentence on what waits for it; when it stays pending past a few reads it adds
   "The commit has not finished. If it does not finish by itself, Retry commit makes it now." and

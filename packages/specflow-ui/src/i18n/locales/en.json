@@ -4140,6 +4140,7 @@
       "countFiles_other": "{{count}} files",
       "and": " and ",
       "pending": "The agent finished {{step}}. SpecFlow is committing its work…",
+      "waits": "The commit of {{step}} waits for the Git operation to end.",
       "cause": "Cause: {{reason}}",
       "causeGit": "Git said: <code>{{message}}</code>",
       "filesWait_one": "{{count}} file waits for the commit",
@@ -4150,6 +4151,7 @@
       "reason": {
         "branchProtected": "the branch is protected",
         "blocked": "Git cannot do this in the checkout now",
+        "changed": "the agent’s files changed after the step ended",
         "git": "Git reported “{{message}}”",
         "other": "Git could not complete it"
       },

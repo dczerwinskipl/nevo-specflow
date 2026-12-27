@@ -7,7 +7,8 @@ import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 import { POLL_MS } from './usePolling';
 import type { SecureDisposition } from './switchAgent';
 import { productIcons } from '../../../../shared/product-icons';
-import { UnlessGitOperation } from '../../../git';
+import { GitOperationLine, UnlessGitOperation } from '../../../git';
+import { useGitOperationHolding } from '../../../git/read-model';
 
 const CODE = <span className="font-mono whitespace-nowrap text-content-primary" />;
 const STRONG = <span className="font-medium text-content-primary" />;
@@ -124,9 +125,10 @@ export type AttemptCommitView =
     };
 
 /** Why the commit failed in plain words; any other code is named, never explained by a guess. */
-const REASONS: Readonly<Record<string, 'branchProtected' | 'blocked'>> = {
+const REASONS: Readonly<Record<string, 'branchProtected' | 'blocked' | 'changed'>> = {
   BRANCH_PROTECTED: 'branchProtected',
   COMMIT_BLOCKED: 'blocked',
+  MANUAL_COMMIT_CONFLICT: 'changed',
 };
 
 /**
@@ -199,6 +201,22 @@ function Pending({
   const { t } = useTranslation();
   // The reads keep showing it pending: it may never end by itself, so Retry commit is offered.
   const stalled = useStalled(COMMIT_STALLED_MS);
+  const operation = useGitOperationHolding(specId, 'commit');
+  if (operation && commit.secure === undefined) {
+    return (
+      <InlineNote
+        tone="info"
+        icon={productIcons.commit}
+        role="status"
+        data-now-attempt-commit="waiting"
+      >
+        <span className="grid gap-2">
+          <span>{t('workflowExecution.attemptCommit.waits', { step: commit.stepTitle })}</span>
+          <GitOperationLine specId={specId} operation={operation} />
+        </span>
+      </InlineNote>
+    );
+  }
 
   return (
     <div className="grid gap-2" data-now-attempt-commit="pending">
@@ -398,7 +416,7 @@ function Failed({
             </span>
           </span>
         </InlineNote>
-        <div className="grid gap-2 pl-6 text-body-sm text-content-secondary">
+        <div className="grid gap-3 pl-6 text-body-sm text-content-secondary">
           <Collapsible density="inline">
             <Collapsible.Trigger>
               {count > 0
@@ -454,7 +472,7 @@ function Failed({
 
 /**
  * The commit of a finished agent attempt: where it landed, that it is being made (with Retry commit
- * once it stays pending past {@link COMMIT_STALLED_MS}), or why it was not and the way on.
+ * once it stays pending past {@link COMMIT_STALLED_MS}) or waits for a Git operation, or why it was not and the way on.
  */
 export function AttemptCommitNote({
   specId,

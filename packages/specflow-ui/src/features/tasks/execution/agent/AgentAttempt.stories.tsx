@@ -673,6 +673,18 @@ export const FinishedCommitPending: Story = {
   },
 };
 
+/** The same during a merge: the commit is made once the merge ended, so nothing is offered here. */
+export const FinishedCommitWaits: Story = {
+  args: { scenario: 'finished-commit-pending', git: gitDuringOperation('merge') },
+  play: async ({ canvasElement }) => {
+    const now = await findNow(canvasElement);
+    await expect(
+      await within(now).findByText(/waits for the Git operation to end/, {}, wait),
+    ).toBeVisible();
+    await expect(within(now).queryByText(/SpecFlow is committing its work/)).toBeNull();
+  },
+};
+
 /*
  * The agent's result waiting for the owner, with the commit of its work (made when it finished):
  * committed (its short id and files), still running (Confirm and Reject wait, the block keeps

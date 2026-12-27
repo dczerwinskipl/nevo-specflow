@@ -4140,6 +4140,7 @@
       "countFiles_other": "{{count}} pliku",
       "and": " i ",
       "pending": "Agent skończył krok {{step}}. SpecFlow zatwierdza jego pracę…",
+      "waits": "Commit pracy z kroku {{step}} czeka na koniec operacji Git.",
       "cause": "Przyczyna: {{reason}}",
       "causeGit": "Git zgłosił: <code>{{message}}</code>",
       "filesWait_one": "{{count}} plik czeka na commit",
@@ -4150,6 +4151,7 @@
       "reason": {
         "branchProtected": "gałąź jest chroniona",
         "blocked": "Git nie może teraz tego zrobić w checkoucie",
+        "changed": "pliki agenta zmieniły się od końca kroku",
         "git": "Git zgłosił „{{message}}”",
         "other": "Git nie mógł go dokończyć"
       },

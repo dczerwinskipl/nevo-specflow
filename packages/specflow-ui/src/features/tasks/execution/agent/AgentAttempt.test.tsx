@@ -1309,16 +1309,7 @@ describe('the commit of a finished attempt', () => {
   });
 
   it('names the unfinished merge in place of Retry commit, never of Retry discard', async () => {
-    const git: CheckoutGitState = {
-      git: 'on',
-      branch: 'feature/sign-in',
-      revision: 'r1',
-      files: [],
-      incomplete: false,
-      operation: { kind: 'merge', startedBy: 'git' },
-      attempts: [],
-      waits: { ...HELD_BY_GIT, confirm: 'git-operation-in-progress' },
-    };
+    const git = duringMerge();
     const api = { history: history({ state: 'failed', code: 'COMMIT_BLOCKED' }) };
     const hold = { reason: 'attempt-commit-failed', code: 'COMMIT_BLOCKED' } as const;
     renderNow('working', api, { git, projection: finishedAttemptProjection(hold) });
@@ -1335,6 +1326,41 @@ describe('the commit of a finished attempt', () => {
       projection: finishedAttemptProjection(hold, 'work-discard'),
     });
     expect(await screen.findByRole('button', { name: 'Retry discard' })).toBeTruthy();
+  });
+
+  it('says that a pending commit waits for the Git operation, not that it is being made', async () => {
+    renderNow(
+      'working',
+      { history: history({ state: 'pending' }) },
+      {
+        git: duringMerge(),
+        projection: finishedAttemptProjection({ reason: 'attempt-commit-pending' }),
+      },
+    );
+
+    const text = await screen.findByText(
+      'The commit of Implementation waits for the Git operation to end.',
+    );
+    expect(within(text.closest('[role=status]')!).getByText(/Merge in progress/)).toBeTruthy();
+    expect(screen.queryByText(/SpecFlow is committing its work/)).toBeNull();
+  });
+
+  it('says that the files changed when the commit no longer is the agent’s work', async () => {
+    const failed = { state: 'failed', code: 'MANUAL_COMMIT_CONFLICT' } as const;
+    renderNow(
+      'working',
+      { history: history(failed) },
+      {
+        projection: finishedAttemptProjection({
+          reason: 'attempt-commit-failed',
+          code: failed.code,
+        }),
+      },
+    );
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Cause: the agent’s files changed after the step ended',
+    );
   });
 
   it('offers Retry discard, never Retry commit, while a discard of held work failed', async () => {
@@ -1567,6 +1593,14 @@ describe('the Specification and the Task Now say an agent works the same way', (
 });
 
 /** The checkout's Git state with the stopped attempt's work `paths` (and SpecFlow's own save). */
+function duringMerge(): CheckoutGitState {
+  return {
+    ...gitState([]),
+    operation: { kind: 'merge', startedBy: 'git' },
+    waits: { ...HELD_BY_GIT, confirm: 'git-operation-in-progress' },
+  } as CheckoutGitState;
+}
+
 function gitState(paths: readonly string[]): CheckoutGitState {
   const record = 'specs/active/single-sign-on/.execution/tasks/t-04.yaml';
 

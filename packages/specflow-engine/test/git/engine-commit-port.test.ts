@@ -119,6 +119,16 @@ describe('Engine commit port (real Git)', () => {
     expect(git(root, 'log', '-1', '--format=%G?', sha)).toBe('N');
   }, 240000);
 
+  it('commits with the REBASE_HEAD that Git leaves behind a rebase that ended', async () => {
+    const { root, engine } = await project();
+    await writeScaffold(root);
+    await writeFile(join(root, '.git/REBASE_HEAD'), git(root, 'rev-parse', 'HEAD') + '\n');
+
+    const { sha } = await openVersionControl(engine).commits.commit(request(root));
+
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(sha);
+  }, 240000);
+
   it('falls back to the Engine identity for the author when none is configured', async () => {
     const { root, engine } = await project();
     const home = await mkdtemp(join(tmpdir(), 'engine-commit-home-'));

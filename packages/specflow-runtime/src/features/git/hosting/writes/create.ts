@@ -30,7 +30,7 @@ const creating = new Set<string>();
 /** Refused before anything was sent. */
 export class CreationRefusedError extends Error {
   readonly code: 'CHANGE_REQUEST_BUSY' | 'CHANGE_REQUEST_STALE' | 'CHANGE_REQUEST_UNAVAILABLE';
-  readonly reason: 'fork' | HostingUnavailableReason | undefined;
+  readonly reason: 'fork' | 'pull-first' | HostingUnavailableReason | undefined;
 
   /**
    * `CHANGE_REQUEST_BUSY`: another request creates one of the branch already. `reason` is for
@@ -124,6 +124,10 @@ async function create(
         'The remote has other commits and cannot be fetched.',
         { failure },
       );
+    }
+
+    if ((await source.creatable(specId, mergedOf(before))) === 'pull-first') {
+      throw new CreationRefusedError('CHANGE_REQUEST_UNAVAILABLE', 'pull-first');
     }
 
     throw new CreationRefusedError('CHANGE_REQUEST_STALE');

@@ -123,6 +123,7 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
       draft: () => Promise.resolve(undefined),
       publish: unavailable,
       fetch: unavailable,
+      fetchHeads: () => Promise.resolve(),
       async branches(visible) {
         const own = await Promise.all(
           (await specIds()).filter(visible).map(async (specId) => {

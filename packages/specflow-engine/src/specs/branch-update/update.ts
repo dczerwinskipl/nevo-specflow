@@ -23,12 +23,7 @@ import {
   publishReservedBranchUpdate,
   withBranchUpdateLock,
 } from './journal-store';
-import {
-  treeOfUpdate,
-  type MergedFacts,
-  type MergedUpdate,
-  type TakenBackChoice,
-} from './merged-changes';
+import { treeOfUpdate, type MergedFacts, type MergedUpdate } from './merged-changes';
 import { bridgeMessage } from './message';
 import {
   BRANCH_UPDATE_JOURNAL_VERSION,
@@ -38,6 +33,7 @@ import {
   type BranchUpdateFrom,
   type BranchUpdateJournal,
   type BranchUpdatePlan,
+  type TakenBackChoice,
 } from './model';
 import { backfillCreatedFor } from './created-for';
 import { mergedOf, previewForTarget, type BranchUpdatePreview } from './preview';

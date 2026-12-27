@@ -50,17 +50,18 @@ function setUp(
     sent ?? (() => Promise.resolve({ ok: true, value: { outcome: 'done', value: shown(7) } })),
   );
   const publish = vi.fn<ChangeRequestSource['publish']>(() => Promise.resolve({ pushed }));
+  const creatable = vi.fn<ChangeRequestSource['creatable']>(() => Promise.resolve('available'));
   const fetch = vi.fn<ChangeRequestSource['fetch']>(() => Promise.resolve(undefined));
   const create = () =>
     createChangeRequest(
-      { publish, fetch } as unknown as ChangeRequestSource,
+      { publish, fetch, creatable } as unknown as ChangeRequestSource,
       { ofBranch: look, create: send } as unknown as ChangeRequestHost,
       'spec',
       input,
       1,
     );
 
-  return { create, look, send, publish, fetch };
+  return { create, look, send, publish, fetch, creatable };
 }
 
 const lost: ChangeRequestHost['create'] = () =>
@@ -171,6 +172,15 @@ it('creates none when the host has other commits of the branch than the user saw
   // The next form is about the branch as it is there.
   expect(moved.fetch).toHaveBeenCalledOnce();
   expect(moved.send).not.toHaveBeenCalled();
+
+  // Somebody added a commit there: this one has to come here before a form makes sense.
+  const behind = setUp([at('e'.repeat(40))]);
+  behind.creatable.mockResolvedValue('pull-first');
+  await expect(behind.create()).rejects.toMatchObject({
+    code: 'CHANGE_REQUEST_UNAVAILABLE',
+    reason: 'pull-first',
+  });
+  expect(behind.send).not.toHaveBeenCalled();
 
   expect(await setUp([at(input.head)]).create()).toMatchObject({ result: 'created' });
   // Before a push it has an older one.

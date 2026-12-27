@@ -1,6 +1,7 @@
 import type { SpecFlowEngine } from '../../application';
 import { mapBounded, READ_GIT_CONCURRENCY } from '../../concurrency';
 import { runReadRequest } from '../../project/request-verification-memo';
+import { gitOperationIn } from '../../version-control/git/unfinished-operation';
 import { matchesBranchPattern } from '../../version-control/commits/branch-patterns';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import type { GitWorktreePolicy } from '../../version-control/worktrees/policy';
@@ -13,7 +14,8 @@ export interface ChangeRequestBranch {
   /** The checkout. */
   readonly root: string;
   /**
-   * Absent: a detached HEAD, the integration branch or a protected one. Change requests from these
+   * Also while a rebase of it stops: that detaches HEAD, and the host knows nothing of it.
+   * Absent: another detached HEAD, the integration branch or a protected one. Change requests from these
    * do not belong to one Specification.
    */
   readonly branch?: string;
@@ -34,7 +36,7 @@ export function readChangeRequestBranch(
   return runReadRequest(async () => {
     const { root, integration, policy } = await resolveBranchUpdateTarget(engine, specId);
     const target = 'missing' in integration ? undefined : integration.branch;
-    const branch = ownBranch(await attachedBranch(root), target, policy);
+    const branch = ownBranch(await currentBranch(root), target, policy);
 
     return {
       root,
@@ -56,7 +58,7 @@ export function readCommitsBehind(
     const { root, integration, policy } = await resolveBranchUpdateTarget(engine, specId);
     if (
       'missing' in integration ||
-      ownBranch(await attachedBranch(root), integration.branch, policy) === undefined
+      ownBranch(await currentBranch(root), integration.branch, policy) === undefined
     ) {
       return undefined;
     }
@@ -92,7 +94,7 @@ export function listChangeRequestBranches(
     const roots = [...new Set(active.map((entry) => entry.workspaceRoot))];
     const attached = new Map(
       await mapBounded(roots, READ_GIT_CONCURRENCY, async (root) => {
-        return [root, await attachedBranch(root)] as const;
+        return [root, await currentBranch(root)] as const;
       }),
     );
 
@@ -109,6 +111,10 @@ export function listChangeRequestBranches(
     );
   });
 }
+
+/** The branch HEAD is on, or the one an unfinished rebase works on. */
+const currentBranch = async (root: string): Promise<string | undefined> =>
+  (await attachedBranch(root)) ?? (await gitOperationIn(root))?.branch;
 
 export function ownBranch(
   branch: string | undefined,

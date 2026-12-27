@@ -5,6 +5,7 @@ import { readTargetRemoteState } from '../branch-remote';
 import {
   attachedBranch,
   containsCommit,
+  hasHead,
   isAncestor,
   isObjectId,
   resolveBranchUpdateTarget,
@@ -17,11 +18,13 @@ import { changesCode } from './records';
 
 /**
  * Whether a new change request of the branch makes sense now. `agent-working`: it has to be pushed
- * first, and a push waits for the agent. `update-first`: it has new work after a merged one and not
- * yet the merge, so a new one would show the merged changes again. `nothing-new`: it has no code, or
- * none after the merged one.
+ * first, and a push waits for the agent. `update-first`: it does not have the merge of an earlier one
+ * yet, and it has new work or that cannot be told, so a new one would show the merged changes again.
+ * `pull-first`: the remote's branch has commits that are not here, and the host would propose them
+ * too. `nothing-new`: it has no code, or none after the merged one.
  */
-export type NewChangeRequest = 'available' | 'agent-working' | 'update-first' | 'nothing-new';
+export type NewChangeRequest =
+  'available' | 'agent-working' | 'update-first' | 'pull-first' | 'nothing-new';
 
 /** A branch whose code can be proposed to its integration branch, as of the last fetch. */
 export interface ProposedBranch {
@@ -45,8 +48,8 @@ export interface ChangeRequestPush {
 }
 
 /**
- * `undefined`: the branch is none of its own, there is no remote to compare with, a push could not send
- * it, or the remote's branch has commits to pull first. `merged`: the merged change requests of the
+ * `undefined`: the branch is none of its own (also while it is rebased, as its commits are being
+ * rewritten), there is no remote to compare with, or a push could not send it. `merged`: the merged change requests of the
  * branch, as the host process read them. Whether one is open already is for the
  * caller to know. A pure read as of the last fetch; refuses as {@link resolveBranchUpdateTarget}.
  */
@@ -79,8 +82,7 @@ export function readProposedBranch(
       branch === undefined ||
       ownBranch(branch, integration, policy) === undefined ||
       state.remote === null ||
-      state.branch === undefined ||
-      state.branch.state === 'diverged'
+      state.branch === undefined
     ) {
       return undefined;
     }
@@ -92,6 +94,10 @@ export function readProposedBranch(
     }
 
     const notInBranch = await mergedWithoutHistory(root, head, integration, merged);
+    if (notInBranch === 'unknown') {
+      return 'update-first';
+    }
+
     if (notInBranch.length > 0) {
       const hasNewWork = await Promise.all(
         notInBranch.map((last) => changesCode(root, last, head)),
@@ -109,9 +115,8 @@ export function readProposedBranch(
       return proposed;
     }
 
-    if (state.branch.state === 'to-pull') {
-      // The host would propose the newer commits of the remote, which the user has not seen here.
-      return undefined;
+    if (state.branch.state === 'to-pull' || state.branch.state === 'diverged') {
+      return 'pull-first';
     }
 
     const [blocker, ...others] = state.blockers;
@@ -132,18 +137,23 @@ export function readProposedBranch(
 /**
  * The last commit of each change request squashed or rebased from the branch whose merge the branch
  * does not have yet, or that was not fetched. After a merge commit the host itself sees what is new.
+ * `unknown`: the commits of one are not here, as the host can merge what somebody added there.
  */
 async function mergedWithoutHistory(
   root: string,
   head: string,
   integration: string,
   merged: readonly MergedChange[],
-): Promise<readonly string[]> {
+): Promise<readonly string[] | 'unknown'> {
   const found = await Promise.all(
     merged.map(async (change) => {
       const { base, mergeCommit } = change;
       if (base !== integration || (await containsCommit(root, head, mergeCommit))) {
         return [];
+      }
+
+      if (!(await hasHead(root, change))) {
+        return 'unknown';
       }
 
       const last = await sharedPart(root, head, change);
@@ -155,5 +165,5 @@ async function mergedWithoutHistory(
     }),
   );
 
-  return found.flat();
+  return found.includes('unknown') ? 'unknown' : found.flat();
 }

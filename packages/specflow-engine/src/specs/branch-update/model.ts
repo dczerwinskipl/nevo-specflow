@@ -11,7 +11,9 @@
 import type { ExecutorIdentity } from '../../project/process/executor-identity';
 import type { PayloadEvidence } from '../durable/payload-store';
 import type { IntegrationBranch } from '../integration-branch';
-import type { TakenBackChoice } from './merged-changes';
+
+/** What happens to work of a merged change request that the integration branch no longer has. */
+export type TakenBackChoice = 'keep' | 'remove';
 
 /** The only journal format this Engine writes and interprets. */
 export const BRANCH_UPDATE_JOURNAL_VERSION = 1;

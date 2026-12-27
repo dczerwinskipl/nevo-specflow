@@ -13,6 +13,7 @@ export function shownChange(
     branch: _branch,
     headCommit: _head,
     baseCommit: _base,
+    headRef: _headRef,
     mergeCommit: _mergeCommit,
     ...change
   }: HostedChangeRequest,

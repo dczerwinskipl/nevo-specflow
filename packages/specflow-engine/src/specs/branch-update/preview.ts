@@ -30,7 +30,12 @@ import {
   type WaitingAttemptCommit,
 } from '../uncommitted/attempts';
 import { sha256Hex } from '../../hash';
-import { readMergedChanges, type MergedChanges, type MergedFacts } from './merged-changes';
+import {
+  isWithoutHead,
+  readMergedChanges,
+  type MergedChanges,
+  type MergedFacts,
+} from './merged-changes';
 import {
   aheadBehind,
   attachedBranch,
@@ -881,7 +886,11 @@ export async function previewForTarget(
       from === 'integration' && counts.behind > 0
         ? await mergedOf(target, head, { ...integration, commit }, mergedChanges)
         : undefined;
-    mergedUnknown = from === 'integration' && counts.behind > 0 && mergedChanges === 'unknown';
+    mergedUnknown =
+      from === 'integration' &&
+      counts.behind > 0 &&
+      (mergedChanges === 'unknown' ||
+        (await isWithoutHead(root, head, { ...integration, commit }, mergedChanges)));
     const mode = merged?.takenBack?.keep ?? merged?.update;
     const base = mode?.base ?? mergeBaseOfHead;
     const incoming =

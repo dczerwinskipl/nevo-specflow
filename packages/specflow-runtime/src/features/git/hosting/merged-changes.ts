@@ -13,7 +13,7 @@ import type { ChangeRequestSource } from './source';
 export interface MergedChanges {
   /**
    * Waits a moment for the host; one that is slow or fails leaves what it said last. `fresh`: asked
-   * now, for an operation that decides by it. `unknown`: it never answered about the branch.
+   * now, for an operation that decides by it. The commits they brought are fetched when they are not here. `unknown`: it never answered about the branch.
    */
   readonly read: (specId: string, options?: { readonly fresh?: boolean }) => Promise<MergedFacts>;
   /**
@@ -28,9 +28,17 @@ const WAIT_MS = 3_000;
 
 /** Of what was read last, also when the newest read failed: a merge stays merged. */
 export const mergedOf = (read: HostedBranch | undefined): readonly MergedChange[] =>
-  (read?.changes ?? []).flatMap(({ state, reference, headCommit, mergeCommit, base }) =>
+  (read?.changes ?? []).flatMap(({ state, reference, headCommit, headRef, mergeCommit, base }) =>
     state === 'merged' && mergeCommit !== undefined
-      ? [{ reference, headCommit, mergeCommit, base }]
+      ? [
+          {
+            reference,
+            headCommit,
+            ...(headRef !== undefined ? { headRef } : {}),
+            mergeCommit,
+            base,
+          },
+        ]
       : [],
   );
 
@@ -63,7 +71,15 @@ export function createMergedChanges(source: ChangeRequestSource, waitMs = WAIT_M
         return factsOf(known.value);
       }
 
-      return factsOf((await Promise.race([reading, delay(waitMs, known, { ref: false })]))?.value);
+      const facts = factsOf(
+        (await Promise.race([reading, delay(waitMs, known, { ref: false })]))?.value,
+      );
+      if (use !== 'last' && facts !== 'unknown') {
+        // Without them the operation itself says that the merged work is not known.
+        await source.fetchHeads(specId, facts).catch(() => undefined);
+      }
+
+      return facts;
     } catch {
       return [];
     }

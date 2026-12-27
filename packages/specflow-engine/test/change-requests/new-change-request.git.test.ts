@@ -7,9 +7,16 @@ import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 
 import { abandonWorkspaceExecutionAdmission, admitWorkspaceExecution } from '../../src/execution';
-import type { MergedChange } from '../../src/specs/branch-update';
+import { fetchMergedHeads } from '../../src/specs/branch-remote';
 import {
+  previewBranchUpdate,
+  updateBranch,
+  type MergedChange,
+} from '../../src/specs/branch-update';
+import {
+  listChangeRequestBranches,
   publishChangeRequestBranch,
+  readChangeRequestBranch,
   readChangeRequestDraft,
   readCommitsBehind,
   readNewChangeRequest,
@@ -154,7 +161,10 @@ it('offers a change request only for code that a push can send and no merge brou
   git(work, 'switch', '-c', 'theirs', `origin/${branch}`);
   await commit(work, 'theirs.txt', 'theirs\n');
   git(work, 'push', 'origin', `theirs:${branch}`);
-  expect(await read(change)).toBeUndefined();
+  expect(await read(change)).toBe('pull-first');
+  // Also with new work here: both sides have commits.
+  await commit(root, 'app.txt', 'three\n');
+  expect(await read(change)).toBe('pull-first');
 }, 120_000);
 
 it('pushes the branch as the user saw it, once, and proposes texts from what is new', async () => {
@@ -257,9 +267,10 @@ it('pushes the branch as the user saw it, once, and proposes texts from what is 
   git(work, 'switch', '--detach', head);
   await commit(work, 'theirs.txt', 'theirs\n');
   git(work, 'push', 'origin', `HEAD:${branch}`);
-  expect(await readNewChangeRequest(engine, specId, [])).toBeUndefined();
+  expect(await readNewChangeRequest(engine, specId, [])).toBe('pull-first');
   await expect(publish({ push: 'commits' })).rejects.toMatchObject({
     code: 'CHANGE_REQUEST_UNAVAILABLE',
+    reason: 'pull-first',
   });
   git(work, 'push', '--force', 'origin', `${head}:refs/heads/${branch}`);
   git(work, 'switch', 'main');
@@ -294,3 +305,141 @@ it('pushes the branch as the user saw it, once, and proposes texts from what is 
     typedTitles: true,
   });
 }, 180_000);
+
+it('never offers merged work again when the host merged a commit that is not here', async () => {
+  const { work, origin, engine, specId, root, branch } = await setUp('foreign', 'Merged there');
+  git(work, 'remote', 'add', 'origin', origin);
+  git(work, 'push', 'origin', 'main');
+  const host = join(directory, 'foreign', 'host');
+  git(directory, 'clone', '-q', origin, host);
+  git(host, 'config', 'user.name', 'Host');
+  git(host, 'config', 'user.email', 'host@example.org');
+
+  /** Adds a commit to the branch on the host, squashes it into main and deletes it, as GitHub can. */
+  const mergeThere = async (number: number, add: () => Promise<unknown>): Promise<MergedChange> => {
+    git(root, 'push', 'origin', branch);
+    git(host, 'fetch', '-q', 'origin');
+    git(host, 'switch', '-q', '--detach', `origin/${branch}`);
+    await add();
+    const headCommit = git(host, 'rev-parse', 'HEAD');
+    const headRef = `refs/pull/${String(number)}/head`;
+    git(host, 'push', '-q', 'origin', `HEAD:${headRef}`);
+    git(host, 'switch', '-q', '--detach', 'origin/main');
+    git(host, 'merge', '-q', '--squash', headCommit);
+    git(host, 'commit', '-qm', `feat: merged there (#${String(number)})`);
+    git(host, 'push', '-q', 'origin', 'HEAD:main', `:refs/heads/${branch}`);
+    const mergeCommit = git(host, 'rev-parse', 'HEAD');
+
+    return { reference: `#${String(number)}`, headCommit, headRef, mergeCommit, base: 'main' };
+  };
+
+  const refused = (merged: readonly MergedChange[]) =>
+    expect(
+      publishChangeRequestBranch(engine, {
+        specId,
+        branch,
+        head: git(root, 'rev-parse', 'HEAD'),
+        base: 'main',
+        push: 'new-branch',
+        merged,
+      }),
+    ).rejects.toMatchObject({ code: 'CHANGE_REQUEST_UNAVAILABLE', reason: 'update-first' });
+
+  await commit(root, 'app.txt', 'one\n');
+  const first = await mergeThere(1, () => commit(host, 'theirs.txt', 'theirs\n'));
+
+  // Nothing was fetched since the merge; then main was, and the branch is gone there.
+  expect(await readNewChangeRequest(engine, specId, [first])).toBe('update-first');
+  git(work, 'fetch', '-q', '--prune', 'origin');
+  expect(await readNewChangeRequest(engine, specId, [first])).toBe('update-first');
+  await refused([first]);
+
+  // Without its commits nobody can tell the records in the squash from somebody else's.
+  const preview = () => previewBranchUpdate(engine, specId, 'integration', [first]);
+  expect(await preview()).toMatchObject({
+    blockers: [{ kind: 'spec-records-changed' }],
+    mergedUnknown: true,
+  });
+
+  // A remote that cannot be reached changes no answer.
+  git(work, 'remote', 'set-url', 'origin', join(directory, 'nowhere.git'));
+  await fetchMergedHeads(engine, specId, [first]);
+  expect(await readNewChangeRequest(engine, specId, [first])).toBe('update-first');
+  git(work, 'remote', 'set-url', 'origin', origin);
+
+  const update = async (merged: readonly MergedChange[]) => {
+    const refs = git(work, 'for-each-ref');
+    await fetchMergedHeads(engine, specId, merged, { retryAfterMs: 0 });
+    expect(git(work, 'for-each-ref')).toBe(refs);
+    const seen = await previewBranchUpdate(engine, specId, 'integration', merged);
+    expect(seen).toMatchObject({ blockers: [], merged: { references: [merged[0]!.reference] } });
+    expect(seen).not.toHaveProperty('mergedUnknown');
+    expect(seen.merged).not.toHaveProperty('takenBack');
+
+    return updateBranch(engine, {
+      specId,
+      operationId: randomUUID(),
+      base: 'git',
+      previewFingerprint: seen.fingerprint,
+      merged,
+    });
+  };
+
+  expect(await update([first])).toMatchObject({ operation: { stage: 'completed' } });
+  expect(git(root, 'ls-files', '*.txt').split('\n')).toEqual(['app.txt', 'theirs.txt']);
+  expect(await readNewChangeRequest(engine, specId, [first])).toBe('nothing-new');
+  await commit(root, 'app.txt', 'two\n');
+  expect(await readNewChangeRequest(engine, specId, [first])).toBe('available');
+
+  // The same after the host itself brought main into the branch ("Update branch").
+  git(host, 'switch', '-q', '--detach', 'origin/main');
+  await commit(host, 'main.txt', 'main\n');
+  git(host, 'push', '-q', 'origin', 'HEAD:main');
+  const second = await mergeThere(2, () =>
+    Promise.resolve(git(host, 'merge', '-q', '--no-edit', 'origin/main')),
+  );
+  git(work, 'fetch', '-q', '--prune', 'origin');
+  await commit(root, 'next.txt', 'next\n');
+  expect(await readNewChangeRequest(engine, specId, [second, first])).toBe('update-first');
+  await refused([second, first]);
+  expect(await update([second, first])).toMatchObject({ operation: { stage: 'completed' } });
+  expect(await readNewChangeRequest(engine, specId, [second, first])).toBe('available');
+  expect(git(root, 'diff', '--name-only', 'origin/main', 'HEAD', '--', '*.txt')).toBe('next.txt');
+}, 180_000);
+
+it('reads the branch a rebase works on, and proposes nothing from it meanwhile', async () => {
+  const { work, origin, engine, specId, root, branch } = await setUp('rebase', 'Rebased');
+  git(work, 'remote', 'add', 'origin', origin);
+  await commit(work, 'app.txt', 'main\n');
+  git(work, 'push', 'origin', 'main');
+  await commit(root, 'app.txt', 'mine\n');
+  const read = async () => ({
+    own: (await readChangeRequestBranch(engine, specId)).branch,
+    listed: (await listChangeRequestBranches(engine, () => true)).get(specId)?.branch,
+    create: await readNewChangeRequest(engine, specId, []),
+  });
+  const stopped = (...args: string[]) => {
+    expect(() => git(root, ...args)).toThrow();
+  };
+
+  const attached = { own: branch, listed: branch, create: 'available' };
+  expect(await read()).toEqual(attached);
+  stopped('rebase', 'main');
+  expect(await read()).toEqual({ own: branch, listed: branch, create: undefined });
+  git(root, 'rebase', '--abort');
+
+  // These leave HEAD on the branch.
+  stopped('cherry-pick', 'main');
+  expect(await read()).toEqual(attached);
+  git(root, 'cherry-pick', '--abort');
+  stopped('merge', 'main');
+  expect(await read()).toEqual(attached);
+  git(root, 'merge', '--abort');
+  await commit(root, 'app.txt', 'mine again\n');
+  stopped('revert', 'HEAD~1');
+  expect(await read()).toEqual(attached);
+  git(root, 'revert', '--abort');
+
+  git(root, 'switch', '-q', '--detach');
+  expect(await read()).toEqual({ own: undefined, listed: undefined, create: undefined });
+}, 120_000);

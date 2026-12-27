@@ -55,6 +55,16 @@ export interface RemotePort {
    */
   fetch(root: string, remote: GitRemote, timeoutMs?: number): Promise<RemoteFetchResult>;
   /**
+   * Brings the commits of one ref of the remote, `refs/pull/82/head`, that no branch there may have.
+   * It writes no ref here.
+   */
+  fetchObjects(
+    root: string,
+    remote: GitRemote,
+    ref: string,
+    timeoutMs: number,
+  ): Promise<RemoteFetchResult>;
+  /**
    * Sends one commit to the branch of the same name on `remote`. It never forces: the remote's
    * branch only moves forward. The user's `pre-push` hook runs.
    */

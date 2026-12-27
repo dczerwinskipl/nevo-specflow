@@ -1,5 +1,6 @@
 import type { ChangeRequestReference, HostingProvider } from '@nevo/specflow-contracts/specs';
 import {
+  fetchMergedHeads,
   fetchProjectRemote,
   listChangeRequestBranches,
   publishChangeRequestBranch,
@@ -85,6 +86,8 @@ export interface ChangeRequestSource {
   publish(publication: ChangeRequestPublication): Promise<{ readonly pushed: boolean }>;
   /** Fetches the project's remote. A failure is recorded and is the answer, not thrown. */
   fetch(): Promise<BranchRemoteErrorDetails['failure']>;
+  /** Brings the commits merged from the branch that no branch of the remote has. A failure is no error. */
+  fetchHeads(specId: string, merged: readonly MergedChange[]): Promise<void>;
   /** Of every active Specification `visible` lets through. */
   branches(visible: (specId: string) => boolean): Promise<ReadonlyMap<string, ChangeRequestBranch>>;
 }
@@ -145,6 +148,7 @@ export function createEngineChangeRequestSource(
 
       return state.remote === null ? undefined : state.fetch?.failure;
     },
+    fetchHeads: (specId, merged) => fetchMergedHeads(engine, specId, merged),
     branches: (visible) => listChangeRequestBranches(engine, visible),
   };
 }

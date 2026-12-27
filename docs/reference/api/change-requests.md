@@ -46,7 +46,8 @@ It looks at the three newest of each branch. It names the integration branch of 
 (`integration`), so that a merge into another branch can be told from one that brings the work in.
 
 Pull requests from forks are left out. The integration branch, a protected branch and a detached HEAD
-belong to no Specification, so they have none. An id of no Specification is 404 `SPEC_NOT_FOUND`, a
+belong to no Specification, so they have none. An unfinished rebase detaches HEAD too, but its branch is
+known: its pull requests are read, marked as ready and merged as before, and none is created. An id of no Specification is 404 `SPEC_NOT_FOUND`, a
 text that is no id 400 `SPEC_VALIDATION_ERROR`.
 
 These are for writing to the host. They are for the user: agents have no way to them.
@@ -153,12 +154,17 @@ means that a merge adds it to the merge queue.
 | --------------- | -------------------------------------------------------------------------------------- |
 | `available`     | There is code to propose, and it is pushed or can be                                   |
 | `agent-working` | It needs a push first, and a push waits for the agent                                  |
-| `update-first`  | New work after a squash or rebase merge that the branch does not have: update it first |
+| `update-first`  | The branch does not have the squash or rebase merge of an earlier one: update it first |
+| `pull-first`    | The remote has commits of the branch that are not here: pull them first                |
 | `nothing-new`   | No code to propose: only SpecFlow's records, or nothing after the merged pull request  |
 
-It is absent when a pull request is open, when a push could not send it (a diverged or protected
-branch), when the remote has newer commits of the branch, which have to be pulled first, when the repository is a fork, for a caller without `spec.push-branch`, and when the host
-could not be read. It is worked out from the last fetch.
+`update-first` needs new work. When the host merged a commit that is not here, for example one that
+somebody added there, nobody can tell whether there is new work, and it is `update-first` too. Opening
+Update branch fetches that commit.
+
+`create` is absent when a pull request is open, while the branch is rebased, when a push could not send it
+(a protected branch), when the repository is a fork, for a caller without `spec.push-branch`, and when
+the host could not be read. It is worked out from the last fetch.
 
 `behind` beside it counts the commits of the `integration` branch that the branch does not have, which
 is what Update branch brings. It comes from Git as of the last fetch, so it is there also when the host
@@ -209,13 +215,13 @@ the next form offers to push the branch again.
 
 A refusal is a 409 unless the table says otherwise, and then no pull request was asked for:
 
-| `code`                       | Meaning                                                                                                                                                                                 |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CHANGE_REQUEST_STALE`       | The branch, its commit or the integration branch is another one now, here or on the host. When it is the host's, SpecFlow has fetched it. Read the form again                           |
-| `CHANGE_REQUEST_UNAVAILABLE` | None makes sense now. `reason` is a state of `create`, `fork` or why there is no host. Without it a push could not send the branch, or the remote has newer commits of it to pull first |
-| `CHANGE_REQUEST_BUSY`        | Another request creates one of the branch                                                                                                                                               |
-| `PUSH_CONFIRMATION_REQUIRED` | It needs a push that `push` does not allow                                                                                                                                              |
-| `PUSH_…`                     | The push failed, as in a push of the branch. 503 `PUSH_FAILED` also when the host has another commit and the remote cannot be fetched                                                   |
+| `code`                       | Meaning                                                                                                                                                                                              |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CHANGE_REQUEST_STALE`       | The branch, its commit or the integration branch is another one now, here or on the host. When it is the host's, SpecFlow has fetched it. Read the form again                                        |
+| `CHANGE_REQUEST_UNAVAILABLE` | None makes sense now. `reason` is a state of `create`, `fork` or why there is no host. It is `pull-first` also when the host's commit is found only now. Without it a push could not send the branch |
+| `CHANGE_REQUEST_BUSY`        | Another request creates one of the branch                                                                                                                                                            |
+| `PUSH_CONFIRMATION_REQUIRED` | It needs a push that `push` does not allow                                                                                                                                                           |
+| `PUSH_…`                     | The push failed, as in a push of the branch. 503 `PUSH_FAILED` also when the host has another commit and the remote cannot be fetched                                                                |
 
 ## Ready for review
 

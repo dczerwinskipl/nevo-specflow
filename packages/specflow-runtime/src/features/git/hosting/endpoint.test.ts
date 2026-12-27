@@ -63,6 +63,14 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
+const MERGED_540 = {
+  reference: '#540',
+  headCommit: HEAD,
+  headRef: 'refs/pull/540/head',
+  mergeCommit: 'c'.repeat(40),
+  base: 'main',
+};
+
 describe('the pull requests of a Specification', () => {
   it('are answered without what only SpecFlow uses, and never stored', async () => {
     answers(list([pull([run('build')], { baseRef: base.ruleset('build') })]));
@@ -154,10 +162,7 @@ describe('a new pull request', () => {
     vi.mocked(readNewChangeRequest).mockResolvedValue('update-first');
 
     expect(await createOf(list([merged]))).toBe('update-first');
-    expect(vi.mocked(readNewChangeRequest).mock.lastCall?.slice(1)).toEqual([
-      SPEC,
-      [{ reference: '#540', headCommit: HEAD, mergeCommit: 'c'.repeat(40), base: 'main' }],
-    ]);
+    expect(vi.mocked(readNewChangeRequest).mock.lastCall?.slice(1)).toEqual([SPEC, [MERGED_540]]);
     vi.mocked(readNewChangeRequest).mockResolvedValue(undefined);
     expect(await createOf(list([]))).toBeUndefined();
   });
@@ -235,7 +240,7 @@ it('the state of the branch on the remote learns what was merged', async () => {
   await appFor(['spec.view']).inject(`/api/specs/${SPEC}/branch/remote`);
   expect(vi.mocked(readBranchRemoteState).mock.lastCall?.[2]).toEqual({
     commits: false,
-    merged: [{ reference: '#540', headCommit: HEAD, mergeCommit: 'c'.repeat(40), base: 'main' }],
+    merged: [MERGED_540],
   });
 });
 

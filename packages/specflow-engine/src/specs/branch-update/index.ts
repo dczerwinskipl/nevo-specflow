@@ -53,6 +53,7 @@ export {
   type ConflictKind,
   type ResolverAgent,
   type ResolverRecord,
+  type TakenBackChoice,
 } from './model';
 export {
   readBranchUpdateOccupants,
@@ -62,12 +63,7 @@ export {
 } from './target';
 export { abortBranchUpdate, type BranchUpdateAbortReport } from './abort';
 export { continueBranchUpdate, type ContinueRequest } from './continue';
-export {
-  sharedPart,
-  type MergedChange,
-  type MergedFacts,
-  type TakenBackChoice,
-} from './merged-changes';
+export { hasHead, sharedPart, type MergedChange, type MergedFacts } from './merged-changes';
 export { type BranchUpdateOperationView } from './operation-view';
 export {
   readContinueReadiness,

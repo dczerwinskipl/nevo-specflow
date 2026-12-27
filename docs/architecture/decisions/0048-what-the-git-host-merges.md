@@ -65,7 +65,10 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
    send them. The Engine uses one only when its base is the integration branch and M is in that branch
    and not in the Specification's. When the host merged commits that were never pulled, H is the last
    one of them the Specification's branch has. That commit must not have been in the integration branch
-   before M, so an older branch of the same name says nothing. With Git older than 2.43 an update works
+   before M, so an older branch of the same name says nothing. H can be missing here: somebody added a
+   commit on the host, or used its own "Update branch", and the branch was deleted. That is "not known",
+   never "nothing merged". Update branch then fetches H by the ref the provider names
+   (`refs/pull/82/head`), as an object only, without a ref here. With Git older than 2.43 an update works
    as before.
 5. **A decision rests on a fresh answer.** The update asks the host anew, so a merge since the preview
    makes the preview stale. The preview can use an answer of the last 15 seconds, which ends early when
@@ -96,7 +99,8 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
 10. **A new pull request is offered when it makes sense.** The branch has code that the integration
     branch of the remote does not have, no pull request of it is open, and a push can send it. After a
     squash or a rebase the branch has to be updated before new work can be proposed, or the new pull
-    request would show the merged changes again. After a merge commit the host itself sees what is new.
+    request would show the merged changes again. The same holds while H is not here. Commits of the
+    remote's branch are pulled first. After a merge commit the host itself sees what is new.
 11. **Writing to the host.** The Runtime sends it, as it sends the reads. Creating needs the capability
     to push. Merging needs one of its own, `spec.merge-change-request`, because it changes the
     integration branch for everybody, and agents get neither.
@@ -117,7 +121,9 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
     goes in.
 16. **An unfinished Git operation in the checkout does not stop them.** A push sends an existing commit
     and does not touch the checkout, and the end of a draft and a merge change only the host. So the
-    rule of ADR 0047 does not apply here, as it does not to an ordinary push.
+    rule of ADR 0047 does not apply here, as it does not to an ordinary push. A rebase detaches HEAD, so
+    the pull requests are the ones of the branch it works on. None is created meanwhile, because the
+    commits of that branch are being replaced.
 
 ## Consequences
 
@@ -139,7 +145,9 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
   asks.
 - A file with the attribute `merge=union` never conflicts and can be asked about although nothing is lost.
 - When the host does not answer and was never read since the Runtime started, the update works from Git's
-  own history. The preview says it (`mergedUnknown`), and the update is not blocked.
+  own history. The preview says it (`mergedUnknown`), and the update is not blocked. The preview says the
+  same when H could not be fetched. The records of the Specification then look like somebody else's and
+  do block it, until H is fetched.
 - GitHub Enterprise Server has no merge in the background, so SpecFlow uses the merge that answers when it
   is done and cannot add to a merge queue there. That request has no counterpart of `bypass_rules`, and
   its documentation does not say what happens for an account that may bypass rules. GitHub documents that

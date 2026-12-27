@@ -99418,6 +99418,26 @@
                           "type": "string",
                           "minLength": 1
                         },
+                        "head": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{40,64}$"
+                        },
+                        "holder": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "operation"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "agent"
+                              ]
+                            }
+                          ]
+                        },
                         "base": {
                           "type": "string",
                           "minLength": 1

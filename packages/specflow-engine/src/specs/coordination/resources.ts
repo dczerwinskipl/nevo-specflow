@@ -234,12 +234,39 @@ export async function assertCheckoutNotHeld(
   requested: readonly MutationResource[],
 ): Promise<void> {
   await assertNoForeignExecutionClaim(context, undefined, requested);
-  await assertClaimsAvailable(
+  await assertNoCloseOrUpdate(context, requested);
+}
+
+const assertNoCloseOrUpdate = (
+  context: ResolvedProjectHome,
+  requested: readonly MutationResource[],
+): Promise<void> =>
+  assertClaimsAvailable(
     context,
     [claimCheckOf(closeClaims), claimCheckOf(branchUpdateClaims)],
     requested,
     undefined,
   );
+
+/**
+ * What {@link assertCheckoutNotHeld} refuses for, for a read that does not take the project control
+ * lock. Claims that cannot be read count as an operation: nothing is admitted then either.
+ */
+export async function readCheckoutHolder(
+  context: ResolvedProjectHome,
+  requested: readonly MutationResource[],
+): Promise<'agent' | 'operation' | undefined> {
+  try {
+    if ((await readExecutionClaimOn(context, requested)) !== undefined) {
+      return 'agent';
+    }
+
+    await assertNoCloseOrUpdate(context, requested);
+
+    return undefined;
+  } catch {
+    return 'operation';
+  }
 }
 
 /**

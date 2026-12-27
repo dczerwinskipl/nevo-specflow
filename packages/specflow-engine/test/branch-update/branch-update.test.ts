@@ -531,11 +531,11 @@ describe('branch update against real Git', () => {
         f.specId,
       );
 
-      return state.git === 'on' ? state.operation : 'git off';
+      return state.git === 'on' ? [state.operation, state.holder] : 'git off';
     };
 
     // The checkout's Git state names SpecFlow's own update, not a merge started in Git.
-    expect(await mergeOf()).toEqual({ kind: 'merge', startedBy: 'specflow' });
+    expect(await mergeOf()).toEqual([{ kind: 'merge', startedBy: 'specflow' }, 'operation']);
 
     await writeFile(join(f.work, 'c.txt'), 'resolved\n');
     await writeFile(join(f.work, 'scratch.txt'), 'notes\n');
@@ -553,7 +553,7 @@ describe('branch update against real Git', () => {
       modifiedLeft: [],
     });
     expect(git(f.work, 'rev-parse', 'HEAD')).toBe(head);
-    expect(await mergeOf()).toBeUndefined();
+    expect(await mergeOf()).toEqual([undefined, undefined]);
   }, 150000);
 
   it('recovers each crash cut from Git evidence', async () => {

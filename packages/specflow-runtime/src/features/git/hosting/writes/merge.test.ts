@@ -211,6 +211,11 @@ describe('a merge', () => {
     expect(await setUp({ looks: [change(), other], sent: unknown }).run()).toEqual(result);
   });
 
+  it('is merged when the host said so, also when the next look is older', async () => {
+    const queued = change({ state: 'queued' });
+    expect(await setUp({ looks: [change(), queued] }).run()).toEqual({ result: 'merged' });
+  });
+
   it('is merged only when the host says so', async () => {
     const { run, mergeResult } = setUp({
       looks: [change()],

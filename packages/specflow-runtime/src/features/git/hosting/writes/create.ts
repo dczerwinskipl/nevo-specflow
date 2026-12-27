@@ -7,6 +7,7 @@ import type {
   HostingFailure,
   HostingUnavailableReason,
 } from '@nevo/specflow-contracts/specs';
+import { BranchRemoteError } from '@nevo/specflow-engine';
 
 import { mergedOf } from '../merged-changes';
 import type { HostedChangeRequest } from '../port';
@@ -115,7 +116,15 @@ async function create(
   });
   if (!pushed && before.head !== undefined && before.head !== head) {
     // Somebody pushed since the last fetch, and the host would propose their commits too.
-    await source.fetch();
+    const failure = await source.fetch();
+    if (failure !== undefined) {
+      // Without the fetch the next form would show the same commit again.
+      throw new BranchRemoteError(
+        'PUSH_FAILED',
+        'The remote has other commits and cannot be fetched.',
+        { failure },
+      );
+    }
 
     throw new CreationRefusedError('CHANGE_REQUEST_STALE');
   }
@@ -140,6 +149,11 @@ async function create(
 
   const write = sent.value;
   if (write.outcome === 'refused') {
+    if (write.reason === 'branch-not-found') {
+      // Deleted there since the last fetch: the next form then offers to push it. The answer stays.
+      await source.fetch().catch(() => undefined);
+    }
+
     return { result: 'not-created', pushed, reason: write.reason };
   }
 

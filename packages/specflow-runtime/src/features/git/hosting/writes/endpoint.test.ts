@@ -74,7 +74,7 @@ function setUp(granted: readonly string[] = DEVELOPER) {
       }),
     ),
     publish: vi.fn<ChangeRequestSource['publish']>(),
-    fetch: vi.fn<ChangeRequestSource['fetch']>(() => Promise.resolve()),
+    fetch: vi.fn<ChangeRequestSource['fetch']>(() => Promise.resolve(undefined)),
   };
   const engine = { context: { project: { projectId: PROJECT } } } as unknown as SpecFlowEngine;
   const app = gitAppFor(granted, { engine, changeRequests: source });

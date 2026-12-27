@@ -75,14 +75,14 @@ The answer is still 200. `failure` says why the last read failed, and the rest i
 as of `readAt`, without `merge` and `create`: an old answer must not offer a merge or a new pull
 request. Without `readAt` nothing was read yet.
 
-| `failure.kind`                    | Meaning                                                                                                                         |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `no-credentials`                  | No sign-in. `signIn` has the `command` to run or the name of the `variable` to set                                              |
-| `auth`                            | The host refused the token. `signIn` as above                                                                                   |
-| `forbidden`, `not-found`          | The account may not read the repository, or there is none                                                                       |
-| `moved`                           | Only of creating and merging: the repository was renamed or moved. The host did nothing. Update the URL of the project's remote |
-| `rate-limited`                    | The host said to wait. SpecFlow sends nothing to it before `retryAt`                                                            |
-| `unreachable`, `timeout`, `other` | No connection or an error of the host, no answer in 10 seconds, an answer SpecFlow cannot use                                   |
+| `failure.kind`                    | Meaning                                                                                                                                                 |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no-credentials`                  | No sign-in. `signIn` has the `command` to run or the name of the `variable` to set                                                                      |
+| `auth`                            | The host refused the token. `signIn` as above                                                                                                           |
+| `forbidden`, `not-found`          | The account may not read the repository, or there is none                                                                                               |
+| `moved`                           | Only of creating, its form (`GET …/new`) and merging: the repository was renamed or moved. The host did nothing. Update the URL of the project's remote |
+| `rate-limited`                    | The host said to wait. SpecFlow sends nothing to it before `retryAt`                                                                                    |
+| `unreachable`, `timeout`, `other` | No connection or an error of the host, no answer in 10 seconds, an answer SpecFlow cannot use                                                           |
 
 One pull request the host cannot give does not take the others away: the list of all Specifications
 leaves its Specification out, and a single read of it fails with `other`.
@@ -204,9 +204,10 @@ The request to create repeats `branch`, `head` and `base`, and has the `title`, 
 
 `pushed` says whether commits were sent. They stay on the remote whatever the result is. SpecFlow
 repeats no step, and the same request can be sent again after every result: an open pull request is
-found first, and the host refuses a second one of a branch.
+found first, and the host refuses a second one of a branch. After `branch-not-found` SpecFlow fetches, so
+the next form offers to push the branch again.
 
-A refusal is a 409, and then no pull request was asked for:
+A refusal is a 409 unless the table says otherwise, and then no pull request was asked for:
 
 | `code`                       | Meaning                                                                                                                                                                                 |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -214,7 +215,7 @@ A refusal is a 409, and then no pull request was asked for:
 | `CHANGE_REQUEST_UNAVAILABLE` | None makes sense now. `reason` is a state of `create`, `fork` or why there is no host. Without it a push could not send the branch, or the remote has newer commits of it to pull first |
 | `CHANGE_REQUEST_BUSY`        | Another request creates one of the branch                                                                                                                                               |
 | `PUSH_CONFIRMATION_REQUIRED` | It needs a push that `push` does not allow                                                                                                                                              |
-| `PUSH_…`                     | The push failed, as in a push of the branch                                                                                                                                             |
+| `PUSH_…`                     | The push failed, as in a push of the branch. 503 `PUSH_FAILED` also when the host has another commit and the remote cannot be fetched                                                   |
 
 ## Ready for review
 

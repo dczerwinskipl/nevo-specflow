@@ -127,6 +127,24 @@ export function useNewestChangeRequests({ enabled }: { readonly enabled: boolean
   });
 }
 
+/** What the list of Specifications read about one, if it did; `null`: its branch has none. */
+export function useKnownChangeRequest(specId: string) {
+  const answer = useQueryClient().getQueryData<ChangeRequestOverview>(changeRequestKeys.newest);
+  if (answer?.status !== 'available' || answer.failure || !answer.readAt) {
+    return undefined;
+  }
+
+  const known = answer.specifications.find((one) => one.specId === specId);
+
+  return known
+    ? {
+        provider: answer.provider,
+        changeRequest: known.changeRequest,
+        integration: known.integration,
+      }
+    : null;
+}
+
 /** One pull request with its checks. */
 export function useChangeRequestDetails(specId: string, number: number | undefined) {
   const { changeRequestsApi } = useAppServices();

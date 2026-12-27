@@ -22,6 +22,10 @@ function namedParts(progress: TaskProgressData, t: TFunction): string[] {
   ];
 }
 
+/** Whether there were Tasks and none is left to do; the cancelled ones are not in the total. */
+export const allTasksDone = ({ completed, total }: TaskProgressData): boolean =>
+  total > 0 && completed === total;
+
 /**
  * A terminal Specification's Tasks: "All 6 tasks done · 1 cancelled", or after an abandon "6 tasks
  * cancelled · 1 done". Undefined without Tasks.

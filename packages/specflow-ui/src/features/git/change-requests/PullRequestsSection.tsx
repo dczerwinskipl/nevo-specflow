@@ -2,9 +2,9 @@ import { Icon, Typography } from '@nevo/ui';
 import type { ChangeRequest, HostingProvider } from '@nevo/specflow-contracts/specs';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { message, useMessage } from '../../../i18n/message';
+import { useMessage } from '../../../i18n/message';
 import { useNow } from '../../../shared/operations/panel/relativeTime';
-import { ciResult, endedText, openText, titleOf } from './changeRequestView';
+import { stateText, titleOf } from './changeRequestView';
 import { HostNotice } from './HostNotice';
 import { ChangeRequestIcon, CiStateIcon } from './stateIcons';
 import type { PullRequests } from './usePullRequests';
@@ -32,26 +32,19 @@ function State({
   const say = useMessage();
   const now = useNow();
   const { state, draft, ci } = changeRequest;
+  const text = say(stateText(changeRequest, integration, now, i18n.language));
   if (state === 'open' && ci) {
-    const result = ciResult(ci.result);
-
     return (
       <span className="flex min-w-0 items-center gap-1.5 pl-6.5 text-body-sm text-content-primary @lg:shrink-0 @lg:pl-0">
         <CiStateIcon state={ci.result} />
-        {say(draft ? message('git.changeRequests.draftWithResult', { result }) : result)}
+        {text}
       </span>
     );
   }
 
   // Its icon says open already.
   return state === 'open' && !draft ? null : (
-    <span className="pl-6.5 text-body-sm text-content-secondary @lg:shrink-0 @lg:pl-0">
-      {say(
-        state === 'open'
-          ? openText(changeRequest)
-          : endedText(changeRequest, integration, now, i18n.language),
-      )}
-    </span>
+    <span className="pl-6.5 text-body-sm text-content-secondary @lg:shrink-0 @lg:pl-0">{text}</span>
   );
 }
 

@@ -10,6 +10,7 @@ import type {
 import type { NoteAction } from '../../../../app/navigation/noteAction';
 import { useSpecificationWorkspace, type TaskProgressData } from '../../../specs/read-model';
 import { TextAction } from '../../../../shared/actions';
+import { PullRequestInNow } from '../../../git';
 import { useCheckoutGitState } from '../../../git/read-model';
 import {
   leftToOwnerOf,
@@ -19,7 +20,7 @@ import {
 } from '../automation/automationModel';
 import { useAutomationControls } from '../automation/useAutomationControls';
 import { useOverviewTaskList } from '../../list/useOverviewTaskList';
-import { terminalSummary } from '../../overview/progress';
+import { allTasksDone, terminalSummary } from '../../overview/progress';
 import { NowTaskProgress, TaskProgress, taskWorkStatesOf } from '../progress/TaskProgress';
 import { taskStepTitlesOf } from '../../read-model';
 import { WorkflowNow } from '../WorkflowNow';
@@ -281,6 +282,13 @@ function SpecificationNowBlock({
   // An unknown outcome holds every agent start in the checkout, the step's own too (SD5).
   const heldBy = holdingUnknownWork(activeWorks)?.taskTitle;
 
+  // The pull request matters here once the work itself is finished; before that it is the Repository
+  // block's alone.
+  const pullRequest =
+    progress && allTasksDone(progress) && !abandonment && workspace.data?.hasCheckout ? (
+      <PullRequestInNow specId={specId} />
+    ) : undefined;
+
   const waitingContent = (ownRow: ReactNode | undefined) => (
     <>
       {progress && progress.total > 0 ? (
@@ -302,6 +310,7 @@ function SpecificationNowBlock({
           />
         )
       ) : null}
+      {pullRequest}
       {attentionFailed ? (
         <InlineNote tone="attention" data-now-attention-unreadable="">
           {t('workflowExecution.nowGrammar.attentionUnreadable')}
@@ -373,11 +382,17 @@ function SpecificationNowBlock({
     terminal && progress ? terminalSummary(progress, position.outcome, t) : undefined;
   // The step's purpose lives on the Workflow panel's current step card, not in Now: Now says
   // where the work is and what to do next.
-  const summary = terminalText ? (
-    <Typography as="p" variant="body-sm" className="text-content-secondary">
-      {terminalText}
-    </Typography>
-  ) : undefined;
+  const summary =
+    terminalText || (pullRequest && position.kind !== 'waiting') ? (
+      <div className="grid gap-1 empty:hidden">
+        {terminalText ? (
+          <Typography as="p" variant="body-sm" className="text-content-secondary">
+            {terminalText}
+          </Typography>
+        ) : null}
+        {pullRequest}
+      </div>
+    ) : undefined;
   const gateAction = (gate: GateStatus) => {
     // The breakdown's drafts: open the first one that fails, where its scope is prepared.
     const drafts = draftsGateFix(t, gate);

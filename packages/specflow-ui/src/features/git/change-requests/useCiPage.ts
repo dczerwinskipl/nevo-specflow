@@ -1,9 +1,10 @@
-import type {
-  ChangeRequest,
-  ChangeRequestDetails,
-  HostingFailure,
-  HostingProvider,
-  SpecChangeRequests,
+import {
+  currentChangeRequest,
+  type ChangeRequest,
+  type ChangeRequestDetails,
+  type HostingFailure,
+  type HostingProvider,
+  type SpecChangeRequests,
 } from '@nevo/specflow-contracts/specs';
 import { useChangeRequestDetails, useChangeRequests } from '../read-model';
 
@@ -37,15 +38,13 @@ export type CiPageContent =
       readonly unread: boolean;
     };
 
-/** The one the address names, else the newest open one, else the newest. */
+/** The one the address names, else the Specification's current one. */
 export function selectedOf(
   changeRequests: readonly ChangeRequest[],
   number: number | undefined,
 ): ChangeRequest | undefined {
   return (
-    changeRequests.find((one) => one.number === number) ??
-    changeRequests.find(({ state }) => state === 'open') ??
-    changeRequests[0]
+    changeRequests.find((one) => one.number === number) ?? currentChangeRequest(changeRequests)
   );
 }
 

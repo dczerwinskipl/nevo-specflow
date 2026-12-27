@@ -17,5 +17,6 @@ export {
   followBranchPush,
   useChangeRequestDetails,
   useChangeRequests,
+  useKnownChangeRequest,
   useNewestChangeRequests,
 } from './useChangeRequests';

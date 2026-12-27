@@ -69,6 +69,27 @@ export function endedText(
 export const openText = ({ draft }: ChangeRequest): Message =>
   message(draft ? 'git.changeRequests.draft' : 'git.changeRequests.open');
 
+/** The state in one phrase: the result of CI of an open one, else how it stands or how it ended. */
+export function stateText(
+  changeRequest: ChangeRequest,
+  integration: string | undefined,
+  now: number,
+  locale: string,
+): Message {
+  const { state, draft, ci } = changeRequest;
+  if (state !== 'open') {
+    return endedText(changeRequest, integration, now, locale);
+  }
+
+  if (!ci) {
+    return openText(changeRequest);
+  }
+
+  const result = ciResult(ci.result);
+
+  return draft ? message('git.changeRequests.draftWithResult', { result }) : result;
+}
+
 /** What the icon of a pull request says; `undefined` for an open one, the usual state. */
 export const iconText = (
   changeRequest: ChangeRequest,

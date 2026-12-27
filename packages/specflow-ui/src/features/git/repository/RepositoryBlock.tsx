@@ -10,6 +10,7 @@ import {
   Typography,
 } from '@nevo/ui';
 import type { TFunction } from 'i18next';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
@@ -17,12 +18,6 @@ import { WorkspaceSection } from '../../../shared/workspace-section';
 import { isCommitRunning, useCheckoutGitState } from '../read-model';
 
 type On = Extract<CheckoutGitState, { git: 'on' }>;
-
-/** The pull request of the branch, when the Runtime knows one. */
-export interface RepositoryPullRequest {
-  readonly number: number;
-  readonly onViewChanges: () => void;
-}
 
 /**
  * The one line that says what is blocked, only when something is (owner review 2026-11-30): what
@@ -82,11 +77,10 @@ function Fact({ label, value }: { readonly label: string; readonly value: string
 /**
  * The Repository block of the Overview and the Task page (ADR 0029, owner review 2026-11-30): a
  * compact summary of the Specification's checkout, whatever the number of files. It informs; the
- * Commit panel acts. Status, Branch and Base; when files are uncommitted their count, whose they
- * are by kind (`kindsOf`), one line of what is blocked (only when something is) and Commit; the
- * pull request when one is known. During an unfinished merge there is no Commit: the Repository
- * screen says how the merge ends. Nothing when Git is off or the Runtime has no
- * checkout.
+ * Commit panel acts. Status, Branch, Base and the pull request when one is known; when files are
+ * uncommitted their count, whose they are by kind (`kindsOf`), one line of what is blocked (only
+ * when something is) and Commit. During an unfinished merge there is no Commit: the Repository
+ * screen says how the merge ends. Nothing when Git is off or the Runtime has no checkout.
  */
 export function RepositoryBlock({
   specId,
@@ -100,7 +94,8 @@ export function RepositoryBlock({
 }: {
   readonly specId: string;
   readonly onCommit: () => void;
-  readonly pullRequest?: RepositoryPullRequest;
+  /** One more fact, after Branch and Base (`PullRequestFact`). */
+  readonly pullRequest?: ReactNode;
   /** Opens the Specification's Repository screen (the Overview's link to it, like All tasks). */
   readonly onOpenRepository?: () => void;
   readonly headingTag?: 'h2' | 'h3';
@@ -158,6 +153,7 @@ export function RepositoryBlock({
           <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-body-sm">
             <Fact label={t('git.repository.branch')} value={state.branch} />
             {state.base ? <Fact label={t('git.repository.base')} value={state.base} /> : null}
+            {pullRequest}
           </dl>
           {count > 0 || state.incomplete ? (
             <div className="flex min-w-0 items-start gap-3 border-t border-divider pt-3">
@@ -242,16 +238,6 @@ export function RepositoryBlock({
                   {t('git.repository.commit')}
                 </Button>
               ) : null}
-            </div>
-          ) : null}
-          {pullRequest ? (
-            <div className="flex min-w-0 items-center justify-between gap-3 border-t border-divider pt-3 text-body-sm">
-              <span className="text-content-primary">
-                {t('common.pullRequestNumber', { number: pullRequest.number })}
-              </span>
-              <TextAction onClick={pullRequest.onViewChanges}>
-                {t('git.repository.viewChanges')}
-              </TextAction>
             </div>
           ) : null}
         </>

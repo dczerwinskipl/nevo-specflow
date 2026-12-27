@@ -1,0 +1,34 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { OverviewPullRequest } from './OverviewPullRequest.stories-support';
+
+const meta = {
+  title: 'SpecFlow/Screens/Specification Overview/Pull request',
+  component: OverviewPullRequest,
+  parameters: { layout: 'fullscreen' },
+  args: { phase: 'closing', pullRequest: 'running', locale: 'pl' },
+  argTypes: { locale: { control: 'inline-radio', options: ['pl', 'en'] } },
+  render: (args) => <OverviewPullRequest key={JSON.stringify(args)} {...args} />,
+} satisfies Meta<typeof OverviewPullRequest>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const visual = {
+  tags: ['visual'],
+  parameters: { chromatic: { disableSnapshot: false } },
+} satisfies Partial<Story>;
+
+/** While Tasks are open only the Repository block names it. */
+export const Working: Story = { args: { phase: 'working' } };
+
+/** All Tasks are finished: Now names it too, on one neutral line. */
+export const ClosingRunning: Story = visual;
+export const ClosingFailed: Story = { args: { pullRequest: 'failed' } };
+export const ClosingPassed: Story = { args: { pullRequest: 'passed' } };
+export const ClosingMerged: Story = { args: { pullRequest: 'merged' } };
+/** The host cannot be reached: the result it gave before is not repeated as if it were current. */
+export const ClosingUnreachable: Story = { args: { pullRequest: 'unreachable' } };
+export const ClosingReading: Story = { args: { pullRequest: 'reading' } };
+export const NoPullRequest: Story = { args: { pullRequest: 'none' } };
+export const NoHost: Story = { args: { pullRequest: 'no-host' } };
+export const LongBranch: Story = { args: { longBranch: true, pullRequest: 'waiting' } };

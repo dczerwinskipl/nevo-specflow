@@ -245,6 +245,14 @@ export const ChangeRequestDetailsSchema = Type.Union([
 ]);
 export type ChangeRequestDetails = Static<typeof ChangeRequestDetailsSchema>;
 
+/**
+ * The one a Specification is about, of the change requests of its branch, newest first: the open one,
+ * also when a newer one is merged or closed; without an open one the newest.
+ */
+export const currentChangeRequest = <T extends Pick<ChangeRequest, 'state'>>(
+  changeRequests: readonly T[],
+): T | undefined => changeRequests.find(({ state }) => state === 'open') ?? changeRequests[0];
+
 /** The newest change request of each active Specification the caller may see that has one. */
 export const ChangeRequestOverviewSchema = Type.Union([
   Unavailable,

@@ -66,6 +66,8 @@ export interface MergedChanges {
    * merge, only without the records.
    */
   readonly changes: readonly MergedChange[];
+  /** The branch may have the work of others too ({@link partHere}); nothing here takes them into account. */
+  readonly unsure: boolean;
   /** The Specifications' own records in a version neither the branch nor the base had. */
   readonly foreignRecords: readonly string[];
   /** The update when nothing was taken back, else the one that removes it from the branch too. */
@@ -127,11 +129,11 @@ export async function readMergedChanges(
     merged,
     isRecord,
   );
+  const onlyUnsure = async () =>
+    unsure.length === 0 ? undefined : withoutRecords(root, head, commit, { unsure, isRecord });
   const newest = pending.at(-1);
   if (newest === undefined) {
-    return unsure.length === 0
-      ? undefined
-      : withoutRecords(root, head, commit, { unsure, isRecord });
+    return onlyUnsure();
   }
 
   // The branch does not have the first merge yet, so what it had of main then is where its work starts.
@@ -142,13 +144,13 @@ export async function readMergedChanges(
     startOf(newest.lastHere),
   ]);
   if (mergeBaseOfHead === undefined || start === undefined || startHere === undefined) {
-    return undefined;
+    return onlyUnsure();
   }
 
   const work = { base: start, last: newest.headCommit, isRecord };
   const fate = await fateOf(root, commit, work, pending);
   if (fate === undefined) {
-    return undefined;
+    return onlyUnsure();
   }
 
   const foreignRecords = await foreignRecordsOf(root, head, commit, {
@@ -173,6 +175,7 @@ export async function readMergedChanges(
   const takenBack = [...fate.takenBack].sort();
   const answer = {
     changes: pending.map(({ lastHere, ...change }) => ({ ...change, headCommit: lastHere })),
+    unsure: unsure.length > 0,
     foreignRecords,
     update: await onto(tree),
     rewritten: [...fate.rewritten].sort(),
@@ -237,6 +240,7 @@ async function withoutRecords(
 
   return {
     changes: [],
+    unsure: true,
     foreignRecords: await foreignRecordsOf(root, head, commit, { isRecord, base, known }),
     update: await updateOf(root, isRecord, base, await treeOf(root, commit)),
     rewritten: [],
@@ -331,7 +335,7 @@ export const wasHere = async (
  * The merged change requests the branch still has to learn of, oldest first: into the integration
  * branch and in it, not merged back yet, and with commits of this branch. The host can have merged
  * later commits that were never pulled: the branch has a part of it then. `unsure`: the ones the
- * branch may have the work of.
+ * branch may have the work of, unless a pending one brought it too.
  */
 async function pendingChanges(
   root: string,
@@ -366,7 +370,24 @@ async function pendingChanges(
     }
   }
 
-  return { pending: pending.sort((a, b) => a.age - b.age).map(({ change }) => change), unsure };
+  const uncovered: MergedChange[] = [];
+  for (const change of unsure) {
+    const covered = await Promise.all(
+      pending.map(
+        async ({ change: { headCommit, mergeCommit } }) =>
+          (await isAncestor(root, change.headCommit, headCommit)) &&
+          !(await containsBefore(root, mergeCommit, change.headCommit)),
+      ),
+    );
+    if (!covered.includes(true)) {
+      uncovered.push(change);
+    }
+  }
+
+  return {
+    pending: pending.sort((a, b) => a.age - b.age).map(({ change }) => change),
+    unsure: uncovered,
+  };
 }
 
 /**

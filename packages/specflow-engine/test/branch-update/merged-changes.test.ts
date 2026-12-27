@@ -784,6 +784,36 @@ describe('a branch that was rebased since', () => {
   });
 
   it(
+    'says that one of two is not known, also when main reverted it',
+    { timeout: 60_000 },
+    async () => {
+      const f = await repository();
+      await f.commit('work', { 'a.txt': WORK['a.txt'] });
+      const first = f.merge('squash');
+      await f.commit('work', { 'b.txt': 'b\n' });
+      const second = f.merge('squash');
+      // Both commits are replaced, the second one together with new work.
+      git(f.root, 'checkout', '-q', '-B', 'work', 'main~2');
+      const lastKnown = await f.commit('work', { 'a.txt': WORK['a.txt'] });
+      await f.commit('work', { 'b.txt': 'b\nown\n' });
+
+      const known = { changes: [{ reference: '#1', headCommit: lastKnown }], unsure: true };
+      expect(await f.read(first, second)).toMatchObject(known);
+      f.revert('main');
+      expect(await f.read(first, second)).toMatchObject(known);
+      expect(await f.read(first)).toMatchObject({ unsure: false });
+
+      // One commit with both is the second one, which has the first in it.
+      git(f.root, 'checkout', '-q', '-B', 'work', 'main~3');
+      const joined = await f.commit('work', { 'a.txt': WORK['a.txt'], 'b.txt': 'b\n' });
+      expect(await f.read(first, second)).toMatchObject({
+        changes: [{ reference: '#2', headCommit: joined }],
+        unsure: false,
+      });
+    },
+  );
+
+  it(
     'has its own records in every version it once had, and no other',
     { timeout: 60_000 },
     async () => {

@@ -265,7 +265,7 @@ export interface BranchUpdatePreview {
   /**
    * The host never said whether the branch was merged, or the branch may have merged work in commits
    * that were rewritten since: the update works from Git alone, so it can lose work that was reverted
-   * after a merge, or merge squashed work again.
+   * after a merge, or merge squashed work again. With `merged`: only for the ones it does not name.
    */
   readonly mergedUnknown?: true;
   readonly blockers: readonly BranchUpdateBlocker[];
@@ -895,7 +895,7 @@ export async function previewForTarget(
       from === 'integration' &&
       counts.behind > 0 &&
       (mergedChanges === 'unknown' ||
-        merged?.changes.length === 0 ||
+        merged?.unsure === true ||
         (await isWithoutHead(root, tip, { ...integration, commit }, mergedChanges)));
     const mode = merged?.takenBack?.keep ?? merged?.update;
     const base = mode?.base ?? mergeBaseOfHead;

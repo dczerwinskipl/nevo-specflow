@@ -196,13 +196,31 @@ export async function commitExactly(commit: ExactCommit, deps: ExactCommitDeps):
 
 /** The message as `git commit -m` stores its paragraphs: no trailing blanks, single blank lines. */
 export function tidyMessage(paragraphs: readonly string[]): string {
-  return (
-    paragraphs
-      .join('\n\n')
-      .replace(/[ \t\r\f\v]+$/gmu, '')
-      .replace(/\n{3,}/gu, '\n\n')
-      .replace(/^\n+|\n+$/gu, '') + '\n'
-  );
+  const lines: string[] = [];
+  let blankBefore = false;
+  for (const raw of paragraphs.join('\n\n').split('\n')) {
+    const line = withoutTrailingBlanks(raw);
+    if (line !== '') {
+      lines.push(...(blankBefore ? ['', line] : [line]));
+    }
+
+    blankBefore = line === '' && lines.length > 0;
+  }
+
+  return lines.join('\n') + '\n';
+}
+
+/** Exactly what Git takes for a blank at the end of a line; `trimEnd` would strip more. */
+const LINE_BLANKS = new Set([' ', '\t', '\r']);
+
+/** A loop and no pattern: `[ \t\r]+$` takes quadratic time on long blanks inside a line. */
+function withoutTrailingBlanks(line: string): string {
+  let end = line.length;
+  while (end > 0 && LINE_BLANKS.has(line[end - 1]!)) {
+    end -= 1;
+  }
+
+  return line.slice(0, end);
 }
 
 /** The entries of `paths` in the tree of a commit. */
@@ -523,13 +541,21 @@ export interface BranchMove {
   readonly paths: readonly string[];
 }
 
-/** Moves the branch from one commit to its child, or proves that it did not move. */
+/**
+ * Moves the branch from one commit to its child, or proves that it did not move. A repository that
+ * cannot be read proves nothing: that is `GIT_OPERATION_UNCERTAIN`, never a refusal.
+ */
 export async function moveBranch(
   { root, ref, from, to, reflog, paths }: BranchMove,
   deps: Pick<ExactCommitDeps, 'read' | 'write'>,
 ): Promise<void> {
   const tip = async (): Promise<string | undefined> => {
     const result = await deps.read(root, ['rev-parse', '--verify', '--quiet', ref + '^{commit}']);
+
+    // Only 1 says that there is no such commit; anything else is a repository that cannot be read.
+    if (result.exitCode > 1 || result.exitCode < 0) {
+      throw inspectionFailed('rev-parse');
+    }
 
     return result.exitCode === 0 ? result.stdout.trim() : undefined;
   };
@@ -539,7 +565,8 @@ export async function moveBranch(
   try {
     result = await withLockRetry(
       () => deps.write(['update-ref', '-m', reflog, ref, to, from]),
-      async () => (await tip()) === from,
+      // A branch that cannot be read is no reason to try again; it is read once more below.
+      async () => (await tip().catch(() => undefined)) === from,
     );
   } catch (error) {
     if (!isUncertain(error, MUTATION_TERMINATED)) {
@@ -561,6 +588,10 @@ export async function moveBranch(
       const landed = await deps.read(root, ['merge-base', '--is-ancestor', to, now]);
       if (landed.exitCode === 0) {
         return;
+      }
+
+      if (landed.exitCode !== 1) {
+        throw inspectionFailed('merge-base');
       }
     }
   } catch {

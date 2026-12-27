@@ -7,12 +7,15 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { executeGitMutation } from '../../src/git/mutation';
+import { executeGitMutation, MUTATION_TERMINATED } from '../../src/git/mutation';
+import { GitCapabilityError } from '../../src/git/errors';
+import { executeGit } from '../../src/git/process';
 import { bootstrapProjectHome, type SpecFlowEngine } from '../../src/testing';
 import {
   createGitCommitPort,
   type CommitPortSeams,
 } from '../../src/version-control/commits/git-adapter';
+import { tidyMessage } from '../../src/version-control/commits/exact-commit';
 import type { EngineCommitRequest } from '../../src/version-control/commits/port';
 import { changesIndex, movesBranch, stuckGit } from '../support/commit-seams';
 import { commitStaged, contentsOnDisk, createGitTestProject, git } from '../support/git-project';
@@ -302,7 +305,11 @@ describe('the result against `git commit --only` (real Git)', () => {
     const plain = root + '-plain';
     roots.push(plain);
     await cp(root, plain, { recursive: true });
-    const body = 'First line  \n\n\n\nafter blank lines\t\n';
+    const body = [
+      'First line  \n\n\n\nafter blank lines\t',
+      `inner${' '.repeat(300)}blanks`,
+      '',
+    ].join('\n');
     const { sha } = await createGitCommitPort(engine).commit(request(root, paths, { body }));
     const added = paths.filter((path) => path !== 'docs/gone.md');
     const exact = ['-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false'];
@@ -331,6 +338,23 @@ describe('the result against `git commit --only` (real Git)', () => {
     expect(git(root, 'log', '-1', '--format=%B')).toBe(git(plain, 'log', '-1', '--format=%B'));
     expect(status(root)).toEqual(status(plain));
     expect(git(root, 'reflog', '-1', '--format=%gs')).toBe('commit: Update the notes');
+  });
+
+  it('tidies a message to the byte as `git commit -m` does', async () => {
+    const { root } = await project();
+    const paragraphs = [
+      '\n \n  Subject \t',
+      `inner${' \t'.repeat(2000)}blanks \t \r\n\n \n\t\n\nnext`,
+      // Blanks for JavaScript, not for Git.
+      ...['\f', '\v', '\u00a0', '\u2028', '\u3000', '\ufeff'].map(
+        (kept) => `kept${kept} \n${kept}`,
+      ),
+      ' \n\n',
+    ];
+    git(root, 'commit', '--allow-empty', '-q', ...paragraphs.flatMap((text) => ['-m', text]));
+
+    const commit = (await executeGit(root, ['cat-file', 'commit', 'HEAD'])).stdout;
+    expect(tidyMessage(paragraphs)).toBe(commit.slice(commit.indexOf('\n\n') + 2));
   });
 
   it('refuses a name that differs from a tracked file only in case', async () => {
@@ -373,6 +397,51 @@ describe('the result against `git commit --only` (real Git)', () => {
       expect(git(root, 'ls-tree', 'HEAD', 'run.sh')).toMatch(/^100644 /u);
       expect(git(root, 'ls-tree', 'HEAD', 'plain.sh')).toMatch(/^100755 /u);
       expect(status(root)).toEqual([]);
+    },
+  );
+});
+
+describe('a repository that cannot be read once the branch may have moved (real Git)', () => {
+  it.each(['rev-parse', 'merge-base'])(
+    'is an unknown outcome, not a branch without the commit (%s)',
+    async (unreadable) => {
+      const { root, engine } = await project();
+      await write(root, 'docs/a.md', 'checked\n');
+      let moved = false;
+      const prepared: string[] = [];
+      const commits = createGitCommitPort(engine, {
+        // The move lands, a commit of the user follows, and the answer of Git is lost.
+        mutate: async (cwd, args, options) => {
+          const result = await executeGitMutation(cwd, args, options);
+          if (movesBranch(args)) {
+            userCommit(root, '--allow-empty', '--only', '-m', 'mine');
+            moved = true;
+
+            throw new GitCapabilityError('GIT_OPERATION_UNCERTAIN', 'Killed.', MUTATION_TERMINATED);
+          }
+
+          return result;
+        },
+        read: (cwd, args, options) =>
+          moved && args.includes(unreadable)
+            ? Promise.resolve({ exitCode: 128, stdout: '', stderr: 'fatal: bad object' })
+            : executeGit(cwd, args, options),
+      });
+
+      await expect(
+        commits.commit(
+          request(root, ['docs/a.md'], {
+            onPrepared: (sha) => {
+              prepared.push(sha);
+
+              return Promise.resolve();
+            },
+          }),
+        ),
+      ).rejects.toMatchObject({ code: 'GIT_OPERATION_UNCERTAIN', reason: 'commit-interrupted' });
+
+      expect(git(root, 'rev-parse', 'HEAD~1')).toBe(prepared[0]);
+      expect(git(root, 'diff', '--cached', '--name-only')).toBe('');
     },
   );
 });

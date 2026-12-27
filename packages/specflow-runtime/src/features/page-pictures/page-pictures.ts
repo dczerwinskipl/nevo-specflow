@@ -103,10 +103,20 @@ export function createPagePictures(options: {
           );
         }
 
+        const since = drawing?.browserSince();
+        // Most of the limit went to a wait for other pictures or to the start of the browser.
+        if (since === undefined || performance.now() - since < limitMs / 2) {
+          return new PictureRefusal(
+            `There was no picture within ${seconds}. The browser ${
+              since === undefined
+                ? 'did not start in time'
+                : 'started late, so there was little time left to draw the page'
+            }. Look once more. If that fails too, go on without a picture, and say in your answer that you have not seen how it looks.`,
+          );
+        }
+
         return new PictureRefusal(
-          !drawing?.hasBrowser()
-            ? `The browser did not start within ${seconds}. Its first start on a computer takes longest, so look once more. If that fails too, go on without a picture, and say in your answer that you have not seen how it looks.`
-            : `There was no picture within ${seconds}. A script of the page may never end, or the page may be too heavy to draw. Correct it, or look at a smaller part with area "screen".`,
+          `There was no picture within ${seconds}. A script of the page may never end, or the page may be too heavy to draw. Correct it, or look at a smaller part with area "screen".`,
         );
       };
 

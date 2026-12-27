@@ -178,7 +178,7 @@ describe('the browsers of a Runtime', () => {
 
       return Promise.resolve({
         answer: Promise.resolve(taken),
-        hasBrowser: () => true,
+        browserSince: () => 0,
         end: () =>
           new Promise<void>((resolve) =>
             ends.push(() => {
@@ -210,7 +210,7 @@ describe('the browsers of a Runtime', () => {
   it('ends at the limit, and says so when only the wait or the browser took too long', async () => {
     const end = vi.fn(never);
     const busy = service(
-      () => Promise.resolve({ answer: never(), hasBrowser: () => true, end }),
+      () => Promise.resolve({ answer: never(), browserSince: () => 0, end }),
       100,
     );
     const calls = [1, 2].map(() => busy.take(request(), running));
@@ -221,11 +221,14 @@ describe('the browsers of a Runtime', () => {
     ]);
     expect(end).toHaveBeenCalledTimes(2);
 
-    const late = service(
-      () => Promise.resolve({ answer: never(), hasBrowser: () => false, end }),
-      100,
-    );
-    await expect(late.take(request(), running)).rejects.toThrow('browser did not start within');
+    const withBrowser = (browserSince: Drawing['browserSince']) =>
+      service(() => Promise.resolve({ answer: never(), browserSince, end }), 100).take(
+        request(),
+        running,
+      );
+    await expect(withBrowser(() => undefined)).rejects.toThrow('did not start in time');
+    // It came just before the limit, so the page is not to blame.
+    await expect(withBrowser(() => performance.now())).rejects.toThrow('started late');
   });
 
   it('waits at its end for a call that still runs, and takes no more', async () => {
@@ -241,7 +244,7 @@ describe('the browsers of a Runtime', () => {
     expect(closed).toBe(false);
     starting.resolve({
       answer: never(),
-      hasBrowser: () => false,
+      browserSince: () => undefined,
       end: () => Promise.resolve(),
     });
     await closing;

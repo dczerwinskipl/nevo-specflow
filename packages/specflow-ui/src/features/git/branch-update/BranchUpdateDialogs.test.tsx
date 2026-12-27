@@ -159,6 +159,18 @@ describe('one status with an icon in Update branch', () => {
     },
   );
 
+  it.each(['taken-back', 'taken-back-rewritten', 'rewritten'] as const)(
+    'says beside the merged work what could not be checked, without another icon (%s)',
+    (scenario) => {
+      expect(statusIcons({ merged: mergedOf(scenario), mergedUnknown: true })).toHaveLength(1);
+      expect(
+        screen.getAllByText(
+          'It could not be checked which changes of this branch are already in main.',
+        ),
+      ).toHaveLength(1);
+    },
+  );
+
   it('is the outdated preview before everything else', () => {
     expect(statusIcons({ consequences: CONSEQUENCES }, true)).toHaveLength(1);
     expect(screen.getByText('The branch changed since this preview.')).toBeTruthy();

@@ -419,6 +419,9 @@ export const branchUpdateScenarios = {
   rewritten: () => statusOf(afterMerge(undefined, REWRITTEN)),
   /** Both: some of it is gone, some was changed. */
   'taken-back-rewritten': () => statusOf(afterMerge(takenBackOf(), REWRITTEN)),
+  /** One merge was read, whether another is there could not be checked. */
+  'taken-back-unknown': () =>
+    statusOf({ ...afterMerge(takenBackOf(), REWRITTEN), mergedUnknown: true }),
   /** More files than a dialog has room for. */
   'taken-back-long': () =>
     statusOf(

@@ -328,6 +328,11 @@ export function BranchUpdatePreviewDialog({
       integration={integrationBranch}
     />
   ) : null;
+  const mergedUnknown = preview.mergedUnknown ? (
+    <p className="text-content-secondary" data-branch-update-merged-unknown="">
+      {t('git.branchUpdate.mergedUnknown', { integration })}
+    </p>
+  ) : null;
   const questionId = useId();
   const upstream = preview.integration?.source === 'upstream';
   const bothSides = preview.relation?.bothSides.count ?? 0;
@@ -409,7 +414,10 @@ export function BranchUpdatePreviewDialog({
               plain
             />
           </div>
-          {rewritten}
+          <div className="grid gap-2 empty:hidden">
+            {mergedUnknown}
+            {rewritten}
+          </div>
         </div>
       ) : (
         <>
@@ -445,11 +453,7 @@ export function BranchUpdatePreviewDialog({
               <p className="text-content-secondary">{t('git.remote.mergeConflicts')}</p>
             ) : null}
             <ConsequenceNotes consequences={shared} integration={integration} plain />
-            {preview.mergedUnknown ? (
-              <p className="text-content-secondary" data-branch-update-merged-unknown="">
-                {t('git.branchUpdate.mergedUnknown', { integration })}
-              </p>
-            ) : null}
+            {mergedUnknown}
             {rewritten}
           </div>
         </>

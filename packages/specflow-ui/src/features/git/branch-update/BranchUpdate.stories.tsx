@@ -158,6 +158,20 @@ export const TakenBack: Story = {
   },
 };
 
+/** Beside the question: what could not be checked, and the files `main` has newer. */
+export const TakenBackUnknown: Story = {
+  tags: ['contract'],
+  args: { scenario: 'taken-back-unknown', locale: 'pl' },
+  globals: phone,
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await userEvent.click(block.getByRole('button', { name: 'Aktualizuj gałąź' }));
+    const confirm = within(await dialog());
+    await waitFor(() => expect(confirm.getByText(/^Nie udało się sprawdzić/)).toBeVisible());
+    await expect(confirm.getByRole('radio', { name: 'Zostaw je na gałęzi' })).toBeChecked();
+  },
+};
+
 /** The dialog with "remove" chosen, after the window got the focus back and read the branch again. */
 const removeThenReturn: NonNullable<Story['play']> = async ({ canvasElement }) => {
   const block = await section(canvasElement);

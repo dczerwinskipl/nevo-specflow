@@ -93,8 +93,8 @@ after 5 minutes, the hook included, and then asks the remote whether it has the 
 When the branch and the remote's have diverged, `specs branch update <spec-id> --upstream` merges the
 remote's branch, as last fetched, into the branch. It is the same update as from the integration
 branch, with `status --upstream` as its preview and the same `continue`, `abort` and `recover`. It is
-refused when the remote's commits have this Specification's own records in a version the branch never
-had: merge those with Git. Otherwise the branch keeps its own version of them.
+refused when somebody else's commits there change this Specification's own records: merge those with
+Git. Commits that a rebase replaced here do not count, and the branch keeps its own version.
 Afterwards push the branch. For a diverged branch `status` counts the commits that are not on the
 remote's branch of the same name, also when another branch of the remote has them.
 

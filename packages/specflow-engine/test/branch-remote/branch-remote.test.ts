@@ -460,10 +460,10 @@ describe.concurrent('push and pull', { timeout: 120_000 }, () => {
     expect(await readNewChangeRequest(engine, specId, merged)).toBe('available');
     expect((await push()).state).toMatchObject({ branch: { state: 'in-sync' } });
 
-    // A version this branch never had is somebody else's, also after a rebase.
+    // Put back by somebody else, a version this branch once had is not its own.
     git(colleague, 'fetch', 'origin');
     git(colleague, 'switch', branch);
-    await commit(colleague, record, 'theirs\n');
+    await commit(colleague, record, 'first\n');
     git(colleague, 'push', 'origin', branch);
     git(root, 'commit', '--amend', '--reset-author', '--no-edit');
     await fetchProjectRemote(engine);

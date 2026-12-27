@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   readMergedChanges,
+  readUpstream,
   treeOfUpdate,
   type MergedChange,
   type MergedUpdate,
@@ -813,30 +814,26 @@ describe('a branch that was rebased since', () => {
     },
   );
 
-  it(
-    'has its own records in every version it once had, and no other',
-    { timeout: 60_000 },
-    async () => {
-      const { f, change } = await setUp('squash');
-      const joined = async () => {
-        git(f.root, 'checkout', '-q', 'work');
-        git(f.root, 'reset', '-q', '--hard', 'main~1');
+  it('knows by its log which records are its own', { timeout: 60_000 }, async () => {
+    const { f, change } = await setUp('squash');
+    const joined = async () => {
+      git(f.root, 'checkout', '-q', 'work');
+      git(f.root, 'reset', '-q', '--hard', 'main~1');
 
-        return f.commit('work', { 'a.txt': text({ 3: 'joined' }), [record]: '3\n' });
-      };
+      return f.commit('work', { 'a.txt': text({ 3: 'joined' }), [record]: '3\n' });
+    };
 
-      // No commit has the merged version any more; the log of the branch still knows it was here.
-      git(f.root, 'checkout', '-q', '-B', 'work', change.headCommit);
-      const work = await joined();
-      expect(await f.read(change)).toMatchObject({ changes: [], foreignRecords: [] });
+    // No commit has the merged version any more; the log of the branch still knows it was here.
+    git(f.root, 'checkout', '-q', '-B', 'work', change.headCommit);
+    const work = await joined();
+    expect(await f.read(change)).toMatchObject({ changes: [], foreignRecords: [] });
 
-      // Without the log, as in another clone.
-      git(f.root, 'checkout', '-q', '--detach');
-      git(f.root, 'branch', '-q', '-D', 'work');
-      git(f.root, 'checkout', '-q', '-b', 'work', work);
-      expect(await f.read(change)).toMatchObject({ changes: [], foreignRecords: [record] });
-    },
-  );
+    // Without the log, as in another clone.
+    git(f.root, 'checkout', '-q', '--detach');
+    git(f.root, 'branch', '-q', '-D', 'work');
+    git(f.root, 'checkout', '-q', '-b', 'work', work);
+    expect(await f.read(change)).toMatchObject({ changes: [], foreignRecords: [record] });
+  });
 
   it('blocks on a record that main changed itself', { timeout: 60_000 }, async () => {
     const { f, change } = await setUp('squash');
@@ -907,7 +904,9 @@ describe("the Specification's own records", () => {
     const shared = await f.commit('work', { ...WORK, [record]: '1\n' });
     await f.commit('work', { [record]: 'theirs\n' });
     const change = f.merge('squash');
-    git(f.root, 'branch', '-f', 'work', shared);
+    // Its commit was never on the branch here, so the log of the branch does not have it.
+    git(f.root, 'branch', '-q', '-D', 'work');
+    git(f.root, 'branch', '-q', 'work', shared);
 
     expect((await f.read(change))!.foreignRecords).toEqual([record]);
   });
@@ -920,6 +919,120 @@ describe("the Specification's own records", () => {
 
     expect((await f.read(change))!.foreignRecords).toEqual([record]);
   });
+});
+
+describe('a record that somebody returned to an earlier version', () => {
+  const record = 'specs/active/one/state.json';
+  const versions = async () => {
+    const f = await repository();
+    await f.commit('work', { [record]: '1\n' });
+    await f.commit('work', { ...WORK, [record]: '2\n' });
+
+    return f;
+  };
+
+  it.each(['squash', 'merge', 'rebase'] as const)(
+    'on main is foreign after a %s, unless the work was taken back with it',
+    { timeout: 60_000 },
+    async (method) => {
+      const f = await versions();
+      await f.commit('main', { 'other.txt': 'main\n' });
+      const change = f.merge(method);
+      for (const version of ['1\n', null]) {
+        await f.commit('main', { [record]: version });
+        expect(await f.read(change)).toMatchObject({ foreignRecords: [record] });
+        git(f.root, 'reset', '-q', '--hard', change.mergeCommit);
+      }
+
+      if (method !== 'rebase') {
+        f.revert('main', ...(method === 'merge' ? ['-m', '1'] : []));
+        expect(await f.read(change)).toMatchObject({ foreignRecords: [], takenBack: {} });
+      }
+    },
+  );
+
+  it('is not foreign when the last of two was taken back', { timeout: 60_000 }, async () => {
+    const f = await repository();
+    await f.commit('work', { 'a.txt': WORK['a.txt'], [record]: '1\n' });
+    const first = f.merge('squash');
+    git(f.root, 'checkout', '-q', 'work');
+    git(f.root, 'merge', '-q', '--no-edit', 'main');
+    git(f.root, 'checkout', '-q', 'main');
+    await f.commit('work', { 'new.txt': WORK['new.txt'], [record]: '2\n' });
+    const second = f.merge('squash');
+    f.revert('main');
+
+    expect(await f.read(first, second)).toMatchObject({
+      foreignRecords: [],
+      takenBack: { references: ['#2'] },
+    });
+  });
+
+  it('is told apart also where the work is not known', { timeout: 60_000 }, async () => {
+    const f = await versions();
+    const change = f.merge('squash');
+    git(f.root, 'checkout', '-q', '-B', 'work', 'main~1');
+    await f.commit('work', { 'a.txt': text({ 3: 'joined' }), [record]: '3\n' });
+    const read = async () => {
+      // The log that counts is the one of the branch checked out.
+      git(f.root, 'checkout', '-q', 'work');
+      const found = await f.read(change);
+      git(f.root, 'checkout', '-q', 'main');
+
+      return found;
+    };
+
+    const unsure = { changes: [], unsure: true };
+    expect(await read()).toMatchObject({ ...unsure, foreignRecords: [] });
+
+    await f.commit('main', { [record]: null });
+    expect(await read()).toMatchObject({ ...unsure, foreignRecords: [record] });
+    git(f.root, 'reset', '-q', '--hard', 'main~1');
+    git(f.root, 'revert', '--no-edit', 'main');
+    expect(await read()).toMatchObject({ ...unsure, foreignRecords: [] });
+  });
+
+  it(
+    'on the branch of the remote is foreign after a rebase here',
+    { timeout: 60_000 },
+    async () => {
+      const f = await versions();
+      git(f.root, 'branch', '-q', 'theirs', 'work');
+      await f.commit('main', { 'other.txt': 'main\n' });
+      git(f.root, 'checkout', '-q', 'work');
+      vi.stubEnv('GIT_COMMITTER_DATE', '2020-01-01T00:00:00Z');
+      git(f.root, 'rebase', '-q', 'main');
+      vi.unstubAllEnvs();
+      const read = async () => {
+        git(f.root, 'checkout', '-q', 'work');
+
+        return readUpstream(f.root, {
+          head: git(f.root, 'rev-parse', 'work'),
+          commit: git(f.root, 'rev-parse', 'theirs'),
+          isRecord: (path) => path === record,
+        });
+      };
+
+      expect(await read()).toMatchObject({ foreignRecords: [], update: { records: [record] } });
+      for (const version of ['1\n', null, 'theirs\n']) {
+        git(f.root, 'checkout', '-q', 'theirs');
+        await f.commit('theirs', { [record]: version });
+        expect(await read()).toMatchObject({ foreignRecords: [record] });
+        git(f.root, 'branch', '-q', '-f', 'theirs', 'theirs~1');
+      }
+
+      git(f.root, 'checkout', '-q', 'theirs');
+      await f.commit('theirs', { 'theirs.txt': 'theirs\n' });
+      expect(await read()).toMatchObject({ foreignRecords: [] });
+
+      // Without the log, as in another clone, nobody can tell whose they are.
+      const work = git(f.root, 'rev-parse', 'work');
+      git(f.root, 'checkout', '-q', '--detach');
+      git(f.root, 'branch', '-q', '-D', 'work');
+      git(f.root, 'branch', '-q', 'work', work);
+      expect(await read()).toMatchObject({ foreignRecords: [record] });
+    },
+  );
 });
 
 describe('a merged change request does not concern the update', () => {

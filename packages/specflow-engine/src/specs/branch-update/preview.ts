@@ -36,6 +36,7 @@ import {
   readUpstream,
   type MergedChanges,
   type MergedFacts,
+  type UpstreamChanges,
 } from './merged-changes';
 import {
   aheadBehind,
@@ -431,9 +432,7 @@ export async function claimBlocker(
 }
 
 /** Whether a path is one of the occupants' own records (ADR 0038 D2): SpecFlow never merges them. */
-function isRecordOf({
-  occupants,
-}: Pick<BranchUpdateTarget, 'occupants'>): (path: string) => boolean {
+function isRecordOf({ occupants }: BranchUpdateTarget): (path: string) => boolean {
   const directories = occupants.flatMap(({ directory, formerDirectory }) =>
     formerDirectory === undefined ? [directory] : [directory, formerDirectory],
   );
@@ -444,27 +443,27 @@ function isRecordOf({
 const specRecordsChanged = (target: BranchUpdateTarget, incoming: readonly string[]): string[] =>
   incoming.filter(isRecordOf(target)).sort();
 
-/**
- * What the update makes of the merged change requests of the branch, or, from the branch's counterpart
- * on the remote, of its own earlier commits there.
- */
-export function mergedOf(
-  { root, ...target }: BranchUpdateTarget,
+/** What the update from the integration branch makes of the merged change requests of the branch. */
+export const mergedOf = (
+  target: BranchUpdateTarget,
   head: string,
-  { branch, commit, source }: MergedBranch & { readonly commit: string },
+  { branch, commit }: { readonly branch: string; readonly commit: string },
   merged: MergedFacts,
-): Promise<MergedChanges | undefined> {
-  const isRecord = isRecordOf(target);
+): Promise<MergedChanges | undefined> =>
+  readMergedChanges(target.root, {
+    head,
+    integration: { branch, commit },
+    merged: merged === 'unknown' ? [] : merged,
+    isRecord: isRecordOf(target),
+  });
 
-  return source === 'upstream'
-    ? readUpstream(root, { head, commit, isRecord })
-    : readMergedChanges(root, {
-        head,
-        integration: { branch, commit },
-        merged: merged === 'unknown' ? [] : merged,
-        isRecord,
-      });
-}
+/** What the update from the branch's counterpart on the remote makes of its commit there. */
+export const upstreamOf = (
+  target: BranchUpdateTarget,
+  head: string,
+  commit: string,
+): Promise<UpstreamChanges | undefined> =>
+  readUpstream(target.root, { head, commit, isRecord: isRecordOf(target) });
 
 async function mergedPreviewOf(
   engine: SpecFlowEngine,
@@ -899,16 +898,18 @@ export async function previewForTarget(
     const counts = await aheadBehind(root, tip, commit);
     const mergeBaseOfHead = await mergeBase(root, tip, commit);
     const merged =
-      counts.behind > 0
+      from === 'integration' && counts.behind > 0
         ? await mergedOf(target, tip, { ...integration, commit }, mergedChanges)
         : undefined;
+    const upstream =
+      from === 'upstream' && counts.behind > 0 ? await upstreamOf(target, tip, commit) : undefined;
     mergedUnknown =
       from === 'integration' &&
       counts.behind > 0 &&
       (mergedChanges === 'unknown' ||
         merged?.unsure === true ||
         (await isWithoutHead(root, tip, { ...integration, commit }, mergedChanges)));
-    const mode = merged?.takenBack?.keep ?? merged?.update;
+    const mode = merged?.takenBack?.keep ?? (merged ?? upstream)?.update;
     const base = mode?.base ?? mergeBaseOfHead;
     const incoming =
       mode?.incoming ?? (base !== undefined ? await changedPaths(root, base, commit) : []);
@@ -922,7 +923,7 @@ export async function previewForTarget(
           : { count: 0, paths: [] },
     };
     if (!relation.upToDate) {
-      const records = merged?.foreignRecords ?? specRecordsChanged(target, incoming);
+      const records = (merged ?? upstream)?.foreignRecords ?? specRecordsChanged(target, incoming);
       if (records.length > 0) {
         blockers.push(
           blocker(

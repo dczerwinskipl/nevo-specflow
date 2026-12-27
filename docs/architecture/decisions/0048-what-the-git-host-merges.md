@@ -107,12 +107,15 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
    earlier commit of the integration branch since the merge. Other conflicts are ordinary edits of the
    merged lines. The preview names their files (`rewritten`) and asks nothing.
 9. **A Specification's records are never merged.** The branch keeps its own version, and one that the
-   integration branch got from it does not block the update. The branch had a version when one of its
-   commits has it, or H when the log of the branch says that it was there. A version that the branch
-   never had still does (ADR 0038, decision 2), also when somebody else changed the record in the pull
-   request itself. Leaving that change out without a word would be worse. The same rule holds when the
-   branch is merged with its counterpart on the remote (ADR 0044, decision 8), which after a rebase
-   still has the replaced commits with their versions of the records.
+   integration branch got from it does not block the update. The Engine takes the newest commit up to H
+   that the log of the branch knows, else K. A record that differs between that commit and the
+   integration branch was changed by somebody else and still blocks (ADR 0038, decision 2), also when
+   they did it in the pull request itself, deleted the record or put an earlier version of the branch
+   back. Leaving that change out without a word would be worse: the next merge would overwrite it. A
+   record that went back to its version from before a pull request together with the work of decision 7
+   does not block. The same rule holds when the branch is merged with its counterpart on the remote
+   (ADR 0044, decision 8), which after a rebase still has the replaced commits with their records. When
+   the log knows none of the commits, as in another clone, every changed record blocks.
 10. **A new pull request is offered when it makes sense.** The branch has code that the integration
     branch of the remote does not have, no pull request of it is open, and a push can send it. After a
     squash or a rebase the branch has to be updated before new work can be proposed, or the new pull
@@ -164,6 +167,8 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
   into the second pull request, changes others made there meanwhile count as work of the pull requests.
   If the integration branch takes one of these back, the preview asks about it, and keeping the work
   then also brings those changes of others back.
+- When somebody takes a part of the work back and, apart from that, also returns a record to its version
+  from before the pull request, the preview asks about the work and does not name the record.
 - A file the pull request added and the integration branch renamed since counts as taken back. `keep`
   then leaves both files.
 - A line of the work that one commit replaced with another line looks the same whether it was edited or

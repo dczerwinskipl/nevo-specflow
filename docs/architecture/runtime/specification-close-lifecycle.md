@@ -113,10 +113,9 @@ commit: its clean-tree check and the ledger hold accept exactly those paths of t
 untracked or removed), the archive inventory admits them as untracked or removed files, and the archive commit
 and its proof expect the paths of the source directory at the pinned commit plus every archived file. Any other
 staged, modified or untracked path still refuses with `CLOSE_PREFLIGHT`, and the refusal names the paths.
-So does a file below `tasks/` that was staged and then changed or removed: the archive takes the file, and
-its staged version would be left nowhere. Commit it, stage it again or unstage it. The run records in
-`.execution` are written by SpecFlow only, so a later version simply replaces a staged one. A version staged
-between this check and the archive commit stays in the index, and the Close stops with `CLOSE_RECOVERY_REQUIRED`.
+The archive takes the files as they are on disk, so a version that was staged before the file was changed,
+removed or put back is replaced, as `git commit --only` does. An entry staged after this check, for a path
+the pinned commit lacks, stays in the index, and the Close stops with `CLOSE_RECOVERY_REQUIRED`.
 Worktree and Workspace Close archive nothing and keep the strict check. In a Close that removes the
 worktree, untracked files outside the Specification's folder are
 [decided about](specification-close-admission.md#files-of-the-worktree) instead of refused. So an Abandon followed by Close needs no manual commit. The `uncommitted-changes` blocker

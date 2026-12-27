@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { chmod, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, join, relative } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -69,6 +69,23 @@ afterEach(async () => {
 async function put(root: string, path: string, text: string): Promise<void> {
   await mkdir(dirname(join(root, path)), { recursive: true });
   await writeFile(join(root, path), text);
+}
+
+/** Every file below `folder` with its content, trimmed as `git()` trims its output. */
+async function filesBelow(folder: string): Promise<Record<string, string>> {
+  const entries = await readdir(folder, { recursive: true, withFileTypes: true });
+  const files = entries
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name));
+
+  return Object.fromEntries(
+    await Promise.all(
+      files.map(async (path) => [
+        relative(folder, path).replaceAll('\\', '/'),
+        (await readFile(path, 'utf8')).trim(),
+      ]),
+    ),
+  ) as Record<string, string>;
 }
 
 async function fixture(includeUnicodeFile = false) {
@@ -528,41 +545,42 @@ describe('E2.T14 physical archive and exact scoped Git commit', () => {
     expect(git(root, 'status', '--porcelain')).toBe('');
   }, 120000);
 
-  it('refuses a Task file whose staged version is nowhere else, before anything moves', async () => {
-    const { engine, spec } = await linkedFixture();
+  it('closes with Task files changed, removed or put back since they were staged', async () => {
+    const { root, engine, spec } = await linkedFixture();
     const worktree = spec.workspaceRoot;
-    const folder = `specs/active/${spec.slug}/tasks`;
-    const [changed, removed] = [`${folder}/t-01/task.md`, `${folder}/t-02/task.md`];
-    const operationId = randomUUID();
-    const request = { operationId, specId: spec.specId };
-    const stage = async () => {
-      await put(worktree, changed, 'staged by a person\n');
-      await put(worktree, removed, 'staged only\n');
-      git(worktree, 'add', folder);
-      await put(worktree, changed, 'edited since\n');
-      await rm(join(worktree, removed));
-    };
+    const folder = `specs/active/${spec.slug}`;
+    const task = (id: string) => `${folder}/tasks/${id}/task.md`;
+    await put(worktree, task('t-03'), 'committed\n');
+    git(worktree, 'add', folder);
+    commitStaged(worktree, 'a Task');
+    for (const id of ['t-01', 't-02', 't-03']) {
+      await put(worktree, task(id), 'staged\n');
+    }
 
-    await stage();
-    await expect(closeSpecification(engine, request)).rejects.toMatchObject({
-      code: 'CLOSE_PREFLIGHT',
-      repository: [{ kind: 'uncommitted-changes', paths: [{ path: changed }, { path: removed }] }],
+    git(worktree, 'add', folder);
+    await put(worktree, task('t-01'), 'edited since\n');
+    await rm(join(worktree, task('t-02')));
+    await put(worktree, task('t-03'), 'committed\n');
+    expect(git(worktree, 'status', '--porcelain').split('\n')).toEqual([
+      `AM ${task('t-01')}`,
+      `AD ${task('t-02')}`,
+      `MM ${task('t-03')}`,
+    ]);
+    const files = await filesBelow(join(worktree, folder));
+
+    const closed = await closeSpecification(engine, {
+      operationId: randomUUID(),
+      specId: spec.specId,
     });
 
-    // Staged after the admission: checked once more right before the folder moves.
-    git(worktree, 'reset', '-q');
-    await rm(join(worktree, folder), { recursive: true });
-    await reserveCloseOperation(engine, { kind: 'specification-close', ...request });
-    await stage();
-    await expect(archiveSpecificationWithCommit(engine, operationId)).rejects.toMatchObject({
-      code: 'CLOSE_PREFLIGHT',
-      paths: [changed, removed],
-    });
-
-    expect((await inspectCloseOperation(engine, operationId))?.stage).toBe('reserved');
-    expect(git(worktree, 'show', `:${changed}`)).toBe('staged by a person');
-    expect(git(worktree, 'show', `:${removed}`)).toBe('staged only');
-    expect(await readFile(join(worktree, changed), 'utf8')).toBe('edited since\n');
+    expect(closed.status).toBe('completed');
+    const archive = `specs/archive/${spec.slug}`;
+    const tree = git(root, 'ls-tree', '-r', '--name-only', `HEAD:${archive}`).split('\n');
+    expect(
+      Object.fromEntries(tree.map((path) => [path, git(root, 'show', `HEAD:${archive}/${path}`)])),
+    ).toEqual(files);
+    expect(files).toMatchObject({ 'tasks/t-01/task.md': 'edited since' });
+    expect(git(root, 'status', '--porcelain')).toBe('');
   }, 120000);
 
   it('keeps a version staged after the check, and stops the Close', async () => {

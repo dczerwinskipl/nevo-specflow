@@ -345,20 +345,6 @@ export function isAcceptedDirtyPath(path: string, check: CleanTreeCheck): boolea
   return siblingDirectories?.some((sibling) => isExecutionStatePathOf(sibling, path)) ?? false;
 }
 
-/**
- * A Task file of the closing Specification staged in one version and changed or removed since. The
- * archive takes the file, so the staged version would be left nowhere: the owner commits or unstages
- * it first. Run records (`.execution`) are SpecFlow's own, and a later one replaces the earlier.
- */
-function losesStagedVersion({ status, path }: UncleanPath, check: CleanTreeCheck): boolean {
-  return (
-    check.acceptExecutionState === true &&
-    check.specificationDirectory !== undefined &&
-    path.startsWith(check.specificationDirectory + '/tasks/') &&
-    /^[AMTRC][MTD]$/u.test(status)
-  );
-}
-
 function isHeld(path: string, check: CleanTreeCheck): boolean {
   // Folded like every other held-path check (`attemptCommitHeld`): a spelling that differs in case
   // only is the same file on a case-insensitive file system.
@@ -406,9 +392,8 @@ export async function inspectCleanGitWorkspace(
   const unclean = (await listUncleanPaths(root))
     .filter(
       (entry) =>
-        losesStagedVersion(entry, check) ||
-        (!isAcceptedDirtyPath(entry.path, check) &&
-          (isHeld(entry.path, check) || !isUntrackedOutside(entry, check.acceptUntrackedOutside))),
+        !isAcceptedDirtyPath(entry.path, check) &&
+        (isHeld(entry.path, check) || !isUntrackedOutside(entry, check.acceptUntrackedOutside)),
     )
     .map((entry) => entry.path);
   if (unclean.length > 0) {

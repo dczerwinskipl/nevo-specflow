@@ -272,7 +272,8 @@ and consolidation. 0013 receives a pointer to this relaxation.
   a link at a document path is not supported.
 - If the Engine process itself dies between its change of the index and the move of the branch, the checked files stay
   staged until the next attempt for the same paths. A person who then edits one by hand keeps that staged version until
-  they stage or unstage it.
+  they stage or unstage it; a new file they then delete by hand stays staged too, so their next plain `git commit`
+  would include it.
 - After a leader exits, the interval between Node reaping it and the sweep is not zero; a recycled process group id
   inside it is theoretically possible and practically requires the whole group to be gone and the id reused at once.
 

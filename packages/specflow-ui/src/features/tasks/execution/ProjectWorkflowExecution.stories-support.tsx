@@ -4,7 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router';
 import { HttpClientError } from '@nevo/http-client';
 import type { CloseMerge, RepositoryBlocker, WorktreeFiles } from '@nevo/specflow-contracts/specs';
-import type { UncommittedAttempt } from '@nevo/specflow-contracts/documents';
+import type { GitOperationKind, UncommittedAttempt } from '@nevo/specflow-contracts/documents';
 import type { WorkspaceList } from '@nevo/specflow-contracts/workspaces';
 import type { ProviderLimits, SessionListItem } from '@nevo/specflow-contracts/sessions';
 import type { SpecificationWorkspaceResponse } from '@nevo/specflow-contracts/specs/workspace';
@@ -849,6 +849,28 @@ export const INTERRUPTED_FAILED_GIT: CheckoutGitApi = {
     }),
   commit: () => new Promise(() => undefined),
 };
+
+/** A clean checkout in the middle of a Git operation started in a terminal, as the Engine names it. */
+export const gitDuringOperation = (kind: GitOperationKind): CheckoutGitApi => ({
+  state: () =>
+    Promise.resolve({
+      git: 'on',
+      branch: 'feature/nevo-3-single-sign-on',
+      base: 'main',
+      revision: 'revision-during-operation',
+      files: [],
+      incomplete: false,
+      attempts: [],
+      operation: { kind, startedBy: 'git' },
+      waits: {
+        runWithAgent: 'git-operation-in-progress',
+        commit: 'git-operation-in-progress',
+        confirm: 'git-operation-in-progress',
+        close: 'git-operation-in-progress',
+      },
+    }),
+  commit: () => new Promise(() => undefined),
+});
 
 function services(
   scenario: WorkflowStoryScenario,

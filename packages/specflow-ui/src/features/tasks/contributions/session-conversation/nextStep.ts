@@ -32,7 +32,8 @@ export interface NextStepStart {
  * What the workflow offers next and whether Run with agent may start it, from the projection alone,
  * the same for the Session's notice and the next step's preview (and the Now block's rules):
  * - `canRun`: the step's executors include an agent and the start action exists; an agent that
- *   cannot start yet (no agent chosen, a dirty checkout…) is explained by the dialog;
+ *   cannot start yet (no agent chosen, a dirty checkout…) is explained by the dialog. While a Git
+ *   operation is unfinished only a person's start is left, and `target` names the operation;
  * - `held`: only the commit of an agent's work holds every start in the Specification, still running
  *   (it is read again) or failed (its retry is on its own step).
  */
@@ -40,7 +41,7 @@ export interface NextStepOffer {
   readonly next: StartableStep;
   readonly title: string;
   readonly canRun: boolean;
-  /** True when the step has an agent option (as opposed to manual-only). */
+  /** True when the step has an agent option now (as opposed to manual-only). */
   readonly hasAgent: boolean;
   readonly held: 'attempt-commit-pending' | 'attempt-commit-failed' | 'held-suspension' | undefined;
   readonly start: NextStepStart;
@@ -50,6 +51,7 @@ export interface NextStepOffer {
 export function nextStepOffer(
   projection: WorkflowActionProjection,
   viewedSessionId?: string,
+  gitOperation?: NonNullable<Parameters<typeof resolveExecutionTarget>[1]>['gitOperation'],
 ): NextStepOffer | undefined {
   const { position, actions } = projection;
   if (position.kind !== 'ready' && position.kind !== 'not-started') {
@@ -62,16 +64,19 @@ export function nextStepOffer(
   const hasAgent = offersAgent(next.agent);
   const offered = (hasAgent || next.human === true) && start !== undefined;
   const held = offered ? start.unavailable?.reason : undefined;
-  const target = resolveExecutionTarget(projection, { viewedSessionId });
+  const target = resolveExecutionTarget(projection, { viewedSessionId, gitOperation });
   if (!target) {
     return undefined;
   }
 
+  // An unfinished Git operation leaves only what a person can still start.
+  const heldByGit = target.gitOperation !== undefined;
+
   return {
     next,
     title,
-    canRun: offered && held === undefined,
-    hasAgent,
+    canRun: offered && held === undefined && !(heldByGit && !target.manualAvailable),
+    hasAgent: hasAgent && !heldByGit,
     held,
     start: {
       id: next.step.id,

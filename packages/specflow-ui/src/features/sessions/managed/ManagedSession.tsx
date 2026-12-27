@@ -111,6 +111,7 @@ import {
 } from './conversation/SessionWorkflowNotices';
 import { AttemptMessageStatus, UndeliveredAttemptMessages } from './conversation/AttemptMessages';
 import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
+import { GitOperationText } from '../../git';
 import type { ManagedSessionsApi } from './api';
 import { newId } from '../../../shared/ids/newId';
 import { agentNameParts } from '../../../shared/agents/agentDisplayName';
@@ -1322,6 +1323,24 @@ function ManagedSessionConversation({
                                 </InlineNote>
                               </ComposerNotice>
                             ) : null
+                          ) : nextTurnWrites && snapshot.checkoutWriteLock?.gitOperation ? (
+                            <ComposerNotice className="mb-3 px-4 py-3">
+                              <InlineNote
+                                tone={
+                                  snapshot.checkoutWriteLock.readOnlyFallback ? 'info' : 'attention'
+                                }
+                                title={
+                                  <GitOperationText
+                                    specId={workflowSpecification?.specId}
+                                    operation={snapshot.checkoutWriteLock.gitOperation}
+                                  />
+                                }
+                              >
+                                {snapshot.checkoutWriteLock.readOnlyFallback
+                                  ? t('managedSession.checkoutWriteLock.gitOperationReadOnly')
+                                  : t('managedSession.checkoutWriteLock.gitOperationNoReadOnly')}
+                              </InlineNote>
+                            </ComposerNotice>
                           ) : nextTurnWrites && snapshot.checkoutWriteLock?.active ? (
                             <ComposerNotice className="mb-3 px-4 py-3">
                               <InlineNote

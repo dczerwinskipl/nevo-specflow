@@ -69,6 +69,7 @@ const CAUSE_TITLES: Readonly<Record<string, Title>> = {
   'agent-limit': 'on',
   'provider-checking': 'on',
   'context-awaited': 'on',
+  'git-operation-in-progress': 'waits',
 };
 
 /** Causes with a sentence of their own; the row of the Task or the title says the others. */
@@ -83,6 +84,7 @@ const CAUSE_FACTS = [
   'agent-limit',
   'provider-checking',
   'context-awaited',
+  'git-operation-in-progress',
   'agent-stopped',
   'agent-interrupted',
   'agent-no-result',

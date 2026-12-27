@@ -54,6 +54,9 @@ import {
 import { focusInitial } from '../focusInitial';
 import type { WorkflowSubjectRef } from '../api';
 import type { AnswerSummary } from '../findings/answersModel';
+import { GitOperationText } from '../../../git';
+import { useGitOperationHolding } from '../../../git/read-model';
+import { workflowRefusalOf } from '../refusal';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 import { AgentBlocker } from './AgentBlocker';
 import { CheckAgainButton } from './CheckAgainButton';
@@ -74,7 +77,7 @@ import {
 } from './sessionChoice';
 import { SessionPicker } from './SessionPicker';
 import { useSessionWait } from './useSessionWait';
-import { NO_AGENT_REASONS, archetypeTitle, optionOfRefusal } from './agentOption';
+import { NO_AGENT_REASONS, archetypeTitle, gitOperationOf, optionOfRefusal } from './agentOption';
 import { useAgentStart, type AgentStartOutcome } from './useAgentStart';
 import type { StartedSessionIntent } from './startedSessionIntent';
 import { reuseSessionDisplayTitle } from './executionTarget';
@@ -93,7 +96,7 @@ import {
   type StartDefault,
 } from './startDefault';
 import { providerChecking } from './agentAttempt';
-import { usePolling } from './usePolling';
+import { OPERATION_POLL_MS, usePolling } from './usePolling';
 
 export interface AgentStartDialogProps {
   readonly subject: WorkflowSubjectRef;
@@ -208,11 +211,17 @@ function withChoicesOf(
 }
 
 /**
- * What holds the checkout, when that is why nothing can start in it: whatever is selected waits. Its
+ * What holds the checkout, when that is why nothing can start in it (an agent, or an unfinished Git
+ * operation, which has no Session): whatever is selected waits. The agent's
  * Session is the holder the Runtime names, else (a Turn without an agent attempt has none) the listed
  * Session that is busy.
  */
 function checkoutHoldOf(option: AgentOption | undefined, specId: string) {
+  const operation = gitOperationOf(option);
+  if (operation) {
+    return { unknown: false, session: undefined, operation };
+  }
+
   if (option?.kind !== 'unavailable' || option.reason !== 'checkout-busy') {
     return undefined;
   }
@@ -231,7 +240,7 @@ function checkoutHoldOf(option: AgentOption | undefined, specId: string) {
       ? { specId: holder.subject.specId, sessionId: holder.sessionId }
       : listed && { specId, sessionId: listed.sessionId };
 
-  return { unknown, session };
+  return { unknown, session, operation: undefined };
 }
 
 /** The dialog links nowhere: a gate of the next attempt is named, its fix is on its page. */
@@ -355,7 +364,17 @@ export function AgentStartDialog({
   const resolvedNotes =
     switchFrom?.attemptId !== undefined ? notesResolvedBy(notes.entries, switchFrom.attemptId) : [];
 
-  const refusal = start.isError ? optionOfRefusal(start.error) : undefined;
+  const startRefusal = start.isError ? optionOfRefusal(start.error) : undefined;
+  // During a Git operation a switch is refused whatever becomes of A's work, so its whole dialog
+  // waits for it, as the Git state has it now: a refusal it caused says nothing once it ended.
+  const operationNow = useGitOperationHolding(subject.specId, 'commit');
+  const operationRead = interrupted ? undefined : gitOperationOf(successor?.agent);
+  const switchHold = switching ? (operationNow ?? operationRead) : undefined;
+  const interruptError =
+    interrupt.isError && !workflowRefusalOf(interrupt.error).gitOperation
+      ? interrupt.error
+      : undefined;
+  const refusal = switching && gitOperationOf(startRefusal) ? undefined : startRefusal;
   // The Runtime judged the chosen Session again at the start and refused it: said in the dialog, and
   // the check is read again, so the list shows how the Sessions are now and not only at the refusal.
   const sessionRefused =
@@ -365,7 +384,9 @@ export function AgentStartDialog({
   // An agent took the checkout first: the dialog waits for it as it does before a start. (A switch
   // reads another check, which its own Check again repeats.)
   const checkoutRefused =
-    !switching && refusal?.kind === 'unavailable' && refusal.reason === 'checkout-busy';
+    !switching &&
+    refusal?.kind === 'unavailable' &&
+    (refusal.reason === 'checkout-busy' || gitOperationOf(refusal) !== undefined);
   const refusedOption =
     (sessionRefused || checkoutRefused) && check.dataUpdatedAt > start.submittedAt
       ? undefined
@@ -623,6 +644,7 @@ export function AgentStartDialog({
   // picker's empty choice, not a blocker.
   const blocked =
     option?.kind === 'unavailable' &&
+    switchHold === undefined &&
     // The whole dialog waits for the checkout and says so once.
     checkoutHold === undefined &&
     // The selected Session says on its card why it cannot be continued; the new Session's agent is
@@ -647,17 +669,18 @@ export function AgentStartDialog({
         ((option?.kind === 'available' && chosenReady) || (pickable && chosenReady)));
   const switchReady =
     !switching ||
-    interrupted ||
-    (interruptOption?.kind === 'available' &&
-      secureRefusal === undefined &&
-      !interrupt.isPending &&
-      !interrupt.isError);
+    (switchHold === undefined &&
+      (interrupted ||
+        (interruptOption?.kind === 'available' &&
+          secureRefusal === undefined &&
+          !interrupt.isPending &&
+          interruptError === undefined)));
   // The next attempt's own readiness and entry gates: the new agent would not start, so the switch
   // that starts it waits (the interrupt alone stays available).
   const successorGates = switching && !interrupted ? (successor?.blockers ?? []) : [];
   const successorBlocked =
     switching && (option?.kind === 'unavailable' || successorGates.length > 0);
-  const otherRefusal = start.isError && !refusal;
+  const otherRefusal = start.isError && !startRefusal;
   // The limits the picker shows, for the selected agent whatever Session it works in.
   const limits = useProviderLimitsState(
     open && catalogue.status === 'ready' ? catalogue.limits : undefined,
@@ -886,7 +909,8 @@ export function AgentStartDialog({
   // Once the checkout is free, the refusal is over only when the start can run; whatever blocks it
   // by then is the one message.
   const startRefused =
-    (checkoutRefused && (checkoutHold !== undefined || canStart)) ||
+    (checkoutRefused &&
+      (checkoutHold !== undefined || (canStart && gitOperationOf(refusal) === undefined))) ||
     (sessionRefused && (continued !== undefined || !refusedOption));
   // One status in the dialog: a switch says what happens to the work as a fact under any other.
   const switchHasStatus =
@@ -902,7 +926,9 @@ export function AgentStartDialog({
   );
   // Why nothing can start in the checkout now, in one place whatever is selected.
   const checkoutWait =
-    checkoutHold === undefined ? undefined : checkoutHold.unknown ? (
+    checkoutHold === undefined ? undefined : checkoutHold.operation ? (
+      <GitOperationText specId={subject.specId} operation={checkoutHold.operation} />
+    ) : checkoutHold.unknown ? (
       <>
         {t('workflowExecution.agent.session.checkout.unknown')}
         {checkoutHold.session ? (
@@ -952,6 +978,13 @@ export function AgentStartDialog({
       start.reset();
     }
   });
+
+  // The check met an operation the Git state never saw: it is read until both agree.
+  usePolling(
+    open && operationRead !== undefined && operationNow === undefined,
+    interruptCheck.refetch,
+    OPERATION_POLL_MS,
+  );
 
   // The owner closing the dialog (Cancel, Esc, outside): a start still being sent is not followed.
   const close = (next: boolean) => {
@@ -1014,6 +1047,7 @@ export function AgentStartDialog({
             refused?.kind === 'unavailable' &&
             (refused.reason === 'session-unavailable' ||
               refused.reason === 'checkout-busy' ||
+              refused.reason === 'git-operation-in-progress' ||
               refused.cause === 'provider-limit' ||
               refused.cause === 'agent-unavailable')
           ) {
@@ -1185,11 +1219,16 @@ export function AgentStartDialog({
                 ) : null}
               </div>
             ) : null}
-            {switchFrom ? (
+            {switchHold && !unsecured && !launching ? (
+              <InlineNote tone="attention" role="status">
+                <GitOperationText specId={subject.specId} operation={switchHold} />
+              </InlineNote>
+            ) : null}
+            {switchFrom && (!switchHold || interrupted || launching) ? (
               <SwitchState
                 switchFrom={switchFrom}
                 check={interruptCheck}
-                interruptError={interrupt.isError ? interrupt.error : undefined}
+                interruptError={interruptError}
                 interrupted={interrupted}
                 securing={interrupt.isPending}
                 startFailed={interrupted && start.isError}
@@ -1228,7 +1267,7 @@ export function AgentStartDialog({
             ) : null}
             {checkoutHold && !startRefused && !launching ? (
               <InlineNote
-                tone={checkoutHold.unknown ? 'attention' : 'info'}
+                tone={checkoutHold.unknown || checkoutHold.operation ? 'attention' : 'info'}
                 role="status"
                 data-checkout-wait=""
               >
@@ -1249,7 +1288,9 @@ export function AgentStartDialog({
                 </InlineNote>
               </div>
             ) : null}
-            {otherRefusal ? <WorkflowRefusalAlert inDialog error={start.error} /> : null}
+            {otherRefusal ? (
+              <WorkflowRefusalAlert inDialog error={start.error} specId={subject.specId} />
+            ) : null}
             {launching ? (
               <div
                 className="grid gap-0.5 text-body-sm text-content-secondary [overflow-wrap:anywhere]"
@@ -1299,7 +1340,10 @@ export function AgentStartDialog({
                 </span>
               </div>
             ) : null}
-            {switchFrom && securing !== undefined && secureRefusal && !interrupted ? (
+            {switchHold && !launching ? null : switchFrom &&
+              securing !== undefined &&
+              secureRefusal &&
+              !interrupted ? (
               <SwitchSecureRefusal
                 secure={securing}
                 attempt={switchFrom.attempt}
@@ -1319,7 +1363,7 @@ export function AgentStartDialog({
                 }
               />
             ) : null}
-            {switchFrom && successorBlocked && !interrupted ? (
+            {switchFrom && successorBlocked && !switchHold && !interrupted ? (
               <div className="grid gap-2" role="status" data-switch-successor-blocked="">
                 {successorGates.length > 0 ? (
                   <InlineNote tone="attention">
@@ -1471,7 +1515,12 @@ export function AgentStartDialog({
               variant="secondary"
               onClick={() => void commitWithoutStarting()}
               // A refused or unanswered interrupt is read again (Check again), never sent again.
-              disabled={busy || interrupt.isError || secureRefusal !== undefined}
+              disabled={
+                busy ||
+                switchHold !== undefined ||
+                interruptError !== undefined ||
+                secureRefusal !== undefined
+              }
             >
               {securing === 'set-aside'
                 ? t('switchAgent.dialog.setAsideWithoutStarting')
@@ -1490,6 +1539,7 @@ export function AgentStartDialog({
               // comes back.
               variant={
                 checkoutHold ||
+                switchHold ||
                 (reusingSession && !continued?.available) ||
                 (fresh &&
                   (catalogue.status === 'loading' ||

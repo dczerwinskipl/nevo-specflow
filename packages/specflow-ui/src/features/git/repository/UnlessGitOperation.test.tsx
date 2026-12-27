@@ -9,7 +9,7 @@ import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { createSpecFlowAppServices } from '../../../services';
 import { checkoutGitKey } from '../read-model';
-import { CommitUnlessMerging } from './CommitUnlessMerging';
+import { UnlessGitOperation } from './UnlessGitOperation';
 
 afterEach(cleanup);
 
@@ -34,9 +34,9 @@ function renderRetry(first: Promise<CheckoutGitState>) {
         history={history}
       >
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
-          <CommitUnlessMerging specId="sso">
+          <UnlessGitOperation specId="sso">
             <button type="button">Retry commit</button>
-          </CommitUnlessMerging>
+          </UnlessGitOperation>
         </LocalizationProvider>
       </TestServicesRouterContext>
     </QueryClientProvider>,
@@ -47,29 +47,66 @@ function renderRetry(first: Promise<CheckoutGitState>) {
     return act(() => client.invalidateQueries({ queryKey: checkoutGitKey('sso') }));
   };
 
-  return { state, history, readAgain };
+  return { client, state, history, readAgain };
 }
 
 const retry = () => screen.queryByRole('button', { name: 'Retry commit' });
 
-describe('CommitUnlessMerging', () => {
-  it.each(['git', 'specflow'] as const)(
-    'says a merge (%s) is in progress in place of the retry, which returns once it ended',
-    async (startedBy) => {
+describe('UnlessGitOperation', () => {
+  it.each([
+    ['merge', 'specflow', 'Merge in progress'],
+    ['merge', 'git', 'Merge in progress'],
+    ['rebase', 'git', 'Rebase in progress'],
+    ['cherry-pick', 'git', 'Cherry-pick in progress'],
+    ['revert', 'git', 'Revert in progress'],
+    ['other', 'git', 'Git operation in progress'],
+  ] as const)(
+    'names an unfinished %s (%s) in place of the retry, which returns once it ended',
+    async (kind, startedBy, text) => {
       const { history, readAgain } = renderRetry(
-        Promise.resolve({ ...clean, operation: { kind: 'merge' as const, startedBy } }),
+        Promise.resolve({
+          ...clean,
+          operation: { kind, startedBy },
+          waits: { commit: 'git-operation-in-progress' },
+        }),
       );
 
-      expect(await screen.findByText(/Merge in progress/)).toBeTruthy();
+      expect(await screen.findByText(new RegExp(text))).toBeTruthy();
       expect(retry()).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Open repository' }));
       await waitFor(() => expect(history.location.pathname).toBe('/specs/sso/repository'));
 
       await readAgain(clean);
       await waitFor(() => expect(retry()).toBeTruthy());
-      expect(screen.queryByText(/Merge in progress/)).toBeNull();
+      expect(screen.queryByText(new RegExp(text))).toBeNull();
     },
   );
+
+  it('asks the Engine what waits, not the operation', async () => {
+    const { state } = renderRetry(
+      Promise.resolve({ ...clean, operation: { kind: 'merge', startedBy: 'specflow' }, waits: {} }),
+    );
+
+    await waitFor(() => expect(state).toHaveBeenCalled());
+    expect(retry()).toBeTruthy();
+  });
+
+  it('reads the workflow again when an operation ended without SpecFlow', async () => {
+    const { client, readAgain } = renderRetry(
+      Promise.resolve({
+        ...clean,
+        operation: { kind: 'rebase', startedBy: 'git' },
+        waits: { commit: 'git-operation-in-progress' },
+      }),
+    );
+    await screen.findByText(/Rebase in progress/);
+    client.setQueryData(['workflow', 'next'], 'stale');
+
+    await readAgain({ ...clean, revision: 'r2' });
+    await waitFor(() =>
+      expect(client.getQueryState(['workflow', 'next'])?.isInvalidated).toBe(true),
+    );
+  });
 
   it('keeps the retry while the Git state is not known', async () => {
     const { state } = renderRetry(new Promise(() => undefined));

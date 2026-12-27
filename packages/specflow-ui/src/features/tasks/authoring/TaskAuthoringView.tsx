@@ -26,7 +26,7 @@ import type { DependencyTask } from './dependencies/dependencyModel';
 import { TaskDocumentsSection } from './documents/TaskDocumentsSection';
 import { TaskScopeRow } from './identity/TaskScopeRow';
 import { CheckoutRepository } from '../../git';
-import { useCheckoutGitState } from '../../git/read-model';
+import { useGitOperationHolding } from '../../git/read-model';
 import { RefusalAlert } from './RefusalAlert';
 import { StashDropFailed, stashDropFailedText } from '../execution/secured-work/stashDropFailed';
 import { TaskNow, type LifecyclePrimary } from '../execution/TaskNow';
@@ -109,7 +109,7 @@ export function TaskAuthoringView({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const collection = useApplicationCollection();
-  const merging = useCheckoutGitState(specId).state?.operation?.kind === 'merge';
+  const commitHeldByGit = useGitOperationHolding(specId, 'commit') !== undefined;
   const lifecycle = projection?.task;
   // O5 (ADR 0036): while an interrupted attempt's work in progress waits for its own commit, the
   // Repository's Commit waits too, and says why. A failed one leaves it open: the owner's commit is
@@ -362,8 +362,8 @@ export function TaskAuthoringView({
           title={workspace?.title ?? specId}
           commitHeld={commitHeld}
           commitHeldHint={outcomeUnknown ? t('git.repository.agentUnknownHint') : undefined}
-          // Only a merge has something to do there: it leaves the block without its Commit.
-          {...(merging
+          // Only a Git operation has something to do there: it leaves the block without its Commit.
+          {...(commitHeldByGit
             ? {
                 onOpenRepository: () =>
                   void navigate({

@@ -114,6 +114,7 @@ describe('RepositoryBlock', () => {
       const merge = {
         ...state([{ path: 'src/a.ts', status: 'M', kind: 'outside' }]),
         operation: { kind: 'merge', startedBy: 'git' },
+        waits: { commit: 'git-operation-in-progress' },
       } as CheckoutGitState;
       renderBlock(merge, undefined, held);
 
@@ -126,6 +127,7 @@ describe('RepositoryBlock', () => {
     renderBlock({
       ...state([]),
       operation: { kind: 'merge', startedBy: 'git' },
+      waits: { commit: 'git-operation-in-progress' },
     } as CheckoutGitState);
 
     expect(await screen.findByText('Merge in progress')).toBeTruthy();

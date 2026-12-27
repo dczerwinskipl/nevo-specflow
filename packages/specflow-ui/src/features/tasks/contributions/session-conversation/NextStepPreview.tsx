@@ -16,6 +16,7 @@ import {
   useSubjectProjection,
   type SessionAttempt,
 } from './sessionStepState';
+import { useNextStepGitHolds } from './useNextStepGitHolds';
 import { useNextStepStart } from './useNextStepStart';
 
 /**
@@ -78,10 +79,9 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
     attempt: root.sessionStep.attempt,
   };
   // Still the step the Session's attempt handed over to: the same check as the notice's.
-  const offer =
-    sessionAttemptEnd(projection, attempt) === 'handoff'
-      ? nextStepOffer(projection, sessionId)
-      : undefined;
+  const handedOver = sessionAttemptEnd(projection, attempt) === 'handoff';
+  const gitHolds = useNextStepGitHolds(specId, projection, { enabled: handedOver });
+  const offer = handedOver ? nextStepOffer(projection, sessionId, gitHolds) : undefined;
   const current = offer?.next.step.id === root.nextStepId ? offer : undefined;
   // No reading of its own: the Session's notice under it reads this same projection again (the
   // preview opens only from it, within the Session), and the cache it shares brings the changes.
@@ -172,7 +172,9 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
                 : t('workflowExecution.sessionNotice.next.heldFailed')}
           </Typography>
         ) : null}
-        {manualStart.isError ? <WorkflowRefusalAlert error={manualStart.error} /> : null}
+        {manualStart.isError ? (
+          <WorkflowRefusalAlert error={manualStart.error} specId={specId} />
+        ) : null}
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* The notice's own way to the subject, named the same and without a chevron. */}
           <TextAction className="w-fit text-body-sm" onClick={showStep}>
@@ -184,6 +186,7 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
               target={current.target}
               viewedSessionId={sessionId}
               hasAgentOption={current.hasAgent}
+              {...(current.target.gitOperation ? { primaryVariant: 'secondary' as const } : {})}
               manualDisabled={manualStart.isPending}
               manualBusy={manualStart.isPending}
               onSelectAgent={(selection) =>

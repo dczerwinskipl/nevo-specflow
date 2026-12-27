@@ -41,6 +41,8 @@ export interface TakeOverDialogProps {
   readonly sessionGone: boolean;
   readonly pending: boolean;
   readonly error: unknown;
+  /** Its refusals lead to the Repository screen of this Specification. */
+  readonly specId?: string | undefined;
   readonly onConfirm: () => void;
 }
 
@@ -60,6 +62,7 @@ export function TakeOverDialog({
   sessionGone,
   pending,
   error,
+  specId,
   onConfirm,
 }: TakeOverDialogProps) {
   const { t } = useTranslation();
@@ -81,7 +84,7 @@ export function TakeOverDialog({
         </DialogHeader>
         <DialogBody>
           <div className="grid gap-4">
-            {error ? <WorkflowRefusalAlert inDialog error={error} /> : null}
+            {error ? <WorkflowRefusalAlert inDialog error={error} specId={specId} /> : null}
             {mayRunElsewhere ? (
               <InlineNote tone="attention" {...(error ? { icon: null } : {})}>
                 {t('workflowExecution.agentAttempt.takeOverDialog.elsewhere')}

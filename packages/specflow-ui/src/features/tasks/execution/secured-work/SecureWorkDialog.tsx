@@ -31,6 +31,7 @@ export function SecureWorkDialog({
   confirmLabel,
   pending,
   error,
+  specId,
   onConfirm,
 }: {
   readonly disposition: SecureDisposition;
@@ -44,6 +45,8 @@ export function SecureWorkDialog({
   readonly confirmLabel: string;
   readonly pending: boolean;
   readonly error?: unknown;
+  /** Its refusals lead to the Repository screen of this Specification. */
+  readonly specId?: string | undefined;
   readonly onConfirm: () => void;
 }) {
   const { t } = useTranslation();
@@ -63,7 +66,9 @@ export function SecureWorkDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="grid gap-3">
-          {error !== undefined ? <WorkflowRefusalAlert inDialog error={error} /> : null}
+          {error !== undefined ? (
+            <WorkflowRefusalAlert inDialog error={error} specId={specId} />
+          ) : null}
           {shown.length > 0 ? (
             <Details label={t('workflowExecution.work.viewFiles', { count })}>
               <ul className="grid gap-0.5 font-mono text-body-sm text-content-secondary">

@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { Button, InlineNote } from '@nevo/ui';
 import { useAppServices } from '../../../app/useAppServices';
-import { CommitUnlessMerging } from '../../git';
+import { UnlessGitOperation } from '../../git';
 import { specificationActionsKey } from '../../tasks/read-model';
 import { documentTreeKeys } from '../read-model/queries';
 import { productIcons } from '../../../shared/product-icons';
@@ -129,7 +129,7 @@ export function AttemptCommitDocumentNote({
         {setAside || discard ? (
           button
         ) : (
-          <CommitUnlessMerging specId={specId}>{button}</CommitUnlessMerging>
+          <UnlessGitOperation specId={specId}>{button}</UnlessGitOperation>
         )}
       </div>
     </InlineNote>

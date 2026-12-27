@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
 import { useAppServices } from '../../../app/useAppServices';
 import { isApiError } from '../../../api';
@@ -15,17 +15,52 @@ export const isCommitRunning = ({
   attempts.some(({ state }) => state === 'commit-pending') &&
   !attempts.some(({ state }) => state === 'commit-failed');
 
+const operationOf = (state: CheckoutGitState | undefined) =>
+  state?.git === 'on' && state.operation
+    ? `${state.operation.kind}:${state.operation.startedBy}`
+    : undefined;
+
+/**
+ * Reads the Git state. A Git operation starts and ends in a terminal without SpecFlow, and no event
+ * says so: when the answer differs from the last one in that, what the workflow offers is read again.
+ */
+async function readCheckout(
+  specId: string,
+  read: () => Promise<CheckoutGitState>,
+  client: QueryClient,
+): Promise<CheckoutGitState> {
+  const before = client.getQueryData<CheckoutGitState>(checkoutGitKey(specId));
+  const state = await read();
+  if (before !== undefined && operationOf(before) !== operationOf(state)) {
+    void client.invalidateQueries({ queryKey: ['workflow'] });
+    void client.invalidateQueries({ queryKey: ['specifications', specId] });
+  }
+
+  return state;
+}
+
 /**
  * The Git state of a Specification's checkout. `hidden`: Git is off, or this Runtime has no
- * checkout to read (the demo); then nothing about the repository is shown.
+ * checkout to read (the demo); then nothing about the repository is shown. With
+ * `onlyDuringOperation` (a place that shows nothing else of it, such as a Session) it is read again
+ * on an interval only while a Git operation is unfinished; focus reads it always.
  */
-export function useCheckoutGitState(specId: string) {
+export function useCheckoutGitState(
+  specId: string,
+  {
+    onlyDuringOperation = false,
+    enabled = true,
+  }: { readonly onlyDuringOperation?: boolean; readonly enabled?: boolean } = {},
+) {
   const { checkoutGitApi } = useAppServices();
   const query = useQuery({
     queryKey: checkoutGitKey(specId),
-    queryFn: ({ signal }) => checkoutGitApi.state(specId, signal),
+    queryFn: ({ signal, client }) =>
+      readCheckout(specId, () => checkoutGitApi.state(specId, signal), client),
+    enabled,
     retry: false,
-    refetchInterval: REFRESH_MS,
+    refetchInterval: ({ state }) =>
+      onlyDuringOperation && operationOf(state.data) === undefined ? false : REFRESH_MS,
     refetchOnWindowFocus: true,
   });
   // Shown only once it answered: before that, and when no Runtime answered (no code), nothing.

@@ -1,3 +1,4 @@
+import type { GitOperationKind } from '@nevo/specflow-contracts/documents';
 import type { WorkspaceCheckout } from '@nevo/specflow-contracts/specs/workspace';
 import { DescriptionList, Icon, Typography, cn } from '@nevo/ui';
 import type { ReactNode } from 'react';
@@ -12,17 +13,19 @@ import {
   workspaceSectionDivider,
 } from '../../../shared/workspace-section';
 import { type RepoContext } from '../../specs/read-model';
+import { gitOperationKey } from '../read-model';
 
 /** What the Working tree section states, when the caller knows more than the repo context. */
 export interface RepositoryWorkingTree {
-  readonly state: 'clean' | 'dirty' | 'merge';
+  /** The kind of the Git operation the checkout is in the middle of comes before its files. */
+  readonly state: 'clean' | 'dirty' | GitOperationKind;
   readonly count: number;
   /**
    * More files than SpecFlow can tell apart (the checkout's Git state): `count` is a lower bound,
    * so the line says so instead of a number (as the Overview's Repository block does).
    */
   readonly incomplete?: boolean;
-  /** A merge SpecFlow did not start: this screen has no Continue or Abort for it, Git has. */
+  /** An operation SpecFlow did not start: this screen has no Continue or Abort for it, Git has. */
   readonly startedInGit?: boolean;
 }
 
@@ -56,7 +59,7 @@ export interface RepositoryViewProps {
    * beside the heading and the lines under it.
    */
   readonly branchStatus?: ((heading: ReactNode) => ReactNode) | undefined;
-  /** The working tree as the operation knows it (a merge in progress is never Clean). */
+  /** The working tree as the operation knows it (one in progress is never Clean). */
   readonly workingTree?: RepositoryWorkingTree;
 }
 
@@ -148,11 +151,11 @@ export function RepositoryView({
   const syncStatus = unknown ? t('specification.gitSyncUnknown') : repoContext?.syncStatus;
   const treeLine = [
     ...(known && tree.incomplete ? [t('git.repository.incomplete')] : []),
-    // Every conflict resolved to the branch's own version leaves a merge without a changed file.
+    // An operation can leave no changed file (every conflict resolved to the branch's own version).
     ...(known && !tree.incomplete && !(tree.startedInGit && tree.count === 0)
       ? [t('git.repository.uncommitted', { count: tree.count })]
       : []),
-    ...(known && tree.startedInGit ? [t('git.panel.mergeStartedInGit')] : []),
+    ...(known && tree.startedInGit ? [t('git.panel.startedInGit')] : []),
     ...(syncStatus ? [syncStatus] : []),
   ].join(' · ');
 
@@ -291,9 +294,9 @@ export function RepositoryView({
                         ? t('specification.gitLocalChangesUnknown')
                         : tree.state === 'clean'
                           ? t('git.panel.clean')
-                          : tree.state === 'merge'
-                            ? t('git.panel.mergeInProgress')
-                            : t('git.panel.uncommittedChanges')}
+                          : tree.state === 'dirty'
+                            ? t('git.panel.uncommittedChanges')
+                            : t(gitOperationKey({ kind: tree.state }))}
                     </span>
                     {treeLine ? (
                       <span className="text-body-sm text-content-secondary">{treeLine}</span>

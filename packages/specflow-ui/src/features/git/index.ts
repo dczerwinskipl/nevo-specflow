@@ -2,8 +2,12 @@
 export { RepositoryBlock } from './repository/RepositoryBlock';
 export { CommitPanel } from './commit/CommitPanel';
 export { CheckoutRepository } from './repository/CheckoutRepository';
-/** A commit or its retry, and what stands in its place while a merge is unfinished. */
-export { CommitUnlessMerging, MergeInProgressLine } from './repository/CommitUnlessMerging';
+/** What stands in place of an action while a Git operation in the checkout holds it. */
+export {
+  GitOperationLine,
+  GitOperationText,
+  UnlessGitOperation,
+} from './repository/UnlessGitOperation';
 /** The integration branch on the remote, fetched before a dialog reads it. */
 export { useFreshIntegration, type IntegrationPull } from './remote/useFreshIntegration';
 /** The pull request of a Specification in a list of Specifications. */

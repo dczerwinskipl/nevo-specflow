@@ -31,6 +31,8 @@ export interface ReturnStepDialogProps {
   readonly targets: readonly Target[];
   readonly pending: boolean;
   readonly error: unknown;
+  /** Its refusals lead to the Repository screen of this Specification. */
+  readonly specId?: string | undefined;
   readonly onSubmit: (input: { readonly step: string; readonly reason: string }) => void;
 }
 
@@ -54,6 +56,7 @@ function ReturnForm({
   targets,
   pending,
   error,
+  specId,
   onSubmit,
 }: ReturnStepDialogProps) {
   const { t } = useTranslation();
@@ -88,7 +91,7 @@ function ReturnForm({
       </DialogHeader>
       <DialogBody>
         <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
-          {error ? <WorkflowRefusalAlert inDialog error={error} /> : null}
+          {error ? <WorkflowRefusalAlert inDialog error={error} specId={specId} /> : null}
           <div className="grid gap-2">
             <Typography as="p" variant="label-sm" id={labelId}>
               {t('workflowExecution.return.to')}

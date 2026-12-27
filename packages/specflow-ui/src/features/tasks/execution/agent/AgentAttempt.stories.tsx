@@ -3,6 +3,7 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 import {
   WorkflowExecutionFixture,
   findNowBlock,
+  gitDuringOperation,
 } from '../ProjectWorkflowExecution.stories-support';
 import { pinStoryClock, stoppedAttemptGit } from './agentAttempt.stories-support';
 import { stillUnknownAnswer } from './checkTurnOutcome.test-support';
@@ -239,6 +240,17 @@ export const TakeOver: Story = {
         .getAllByRole('button')
         .map((button) => button.textContent),
     ).toEqual(['Cancel', 'Take over']);
+  },
+};
+
+/** A rebase started in a terminal: it is named in place of Resume agent, and the Session leads. */
+export const DuringGitOperation: Story = {
+  args: { scenario: 'attempt-stopped', git: gitDuringOperation('rebase') },
+  play: async ({ canvasElement }) => {
+    const now = await findNow(canvasElement);
+    await expect(await within(now).findByText(/^Rebase in progress/, {}, wait)).toBeVisible();
+    await expect(within(now).getByRole('button', { name: 'Open repository' })).toBeVisible();
+    await expect(actionsOf(now)).toEqual(['Open session']);
   },
 };
 

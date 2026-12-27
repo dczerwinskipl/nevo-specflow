@@ -7,7 +7,7 @@ import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 import { POLL_MS } from './usePolling';
 import type { SecureDisposition } from './switchAgent';
 import { productIcons } from '../../../../shared/product-icons';
-import { CommitUnlessMerging } from '../../../git';
+import { UnlessGitOperation } from '../../../git';
 
 const CODE = <span className="font-mono whitespace-nowrap text-content-primary" />;
 const STRONG = <span className="font-medium text-content-primary" />;
@@ -67,7 +67,7 @@ function RetryButton({
 
   // A snapshot is no commit on the branch: a merge does not refuse it.
   return secure === undefined ? (
-    <CommitUnlessMerging specId={specId}>{button}</CommitUnlessMerging>
+    <UnlessGitOperation specId={specId}>{button}</UnlessGitOperation>
   ) : (
     button
   );
@@ -239,7 +239,7 @@ function Pending({
           </>
         ) : null}
       </InlineNote>
-      {error ? <WorkflowRefusalAlert error={error} /> : null}
+      {error ? <WorkflowRefusalAlert error={error} specId={specId} /> : null}
     </div>
   );
 }
@@ -356,7 +356,7 @@ function Failed({
             </div>
           </div>
         </div>
-        {error ? <WorkflowRefusalAlert error={error} /> : null}
+        {error ? <WorkflowRefusalAlert error={error} specId={specId} /> : null}
       </div>
     );
   }
@@ -447,7 +447,7 @@ function Failed({
           </div>
         </div>
       </div>
-      {error ? <WorkflowRefusalAlert error={error} /> : null}
+      {error ? <WorkflowRefusalAlert error={error} specId={specId} /> : null}
     </div>
   );
 }

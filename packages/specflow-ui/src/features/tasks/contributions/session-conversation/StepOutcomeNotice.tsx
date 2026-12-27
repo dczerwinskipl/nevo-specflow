@@ -36,6 +36,7 @@ import {
 } from './handoff/HandoffRows';
 import { nextStepOffer, type NextStepStart } from './nextStep';
 import { nextStepPreviewStack, type NextStepPreviewRoot } from './NextStepPreview';
+import { useNextStepGitHolds } from './useNextStepGitHolds';
 import { resultPreviewStack, type ResultPreviewRoot } from './ResultPreview';
 import { StepNoticeCard } from './StepNoticeCard';
 import {
@@ -192,24 +193,29 @@ export function StepOutcomeNotice({
   const openSpecification = useShowStep(specId, undefined, collection);
   const openTask = useShowStep(specId, taskId, collection);
   const subject: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
-  // Confirm and Reject of this Session's result: the Now block's own owner of them.
   const manualStart = useManualStepStart(
     subject,
     projection,
     taskId === undefined ? openSpecification : openTask,
   );
-  const confirmation = useResultConfirmation({
-    projection,
-    commands: useAgentAttemptCommands(subject),
-    size: 'sm',
-  });
-
   const end = sessionAttemptEnd(projection, {
     sessionId,
     specId,
     taskId,
     stepId: session.stepId,
     attempt: session.attempt,
+  });
+  // Confirm and Reject of this Session's result: the Now block's own owner of them.
+  const attemptCommands = useAgentAttemptCommands(subject);
+  const confirmation = useResultConfirmation({
+    projection,
+    commands: attemptCommands,
+    size: 'sm',
+    enabled: end === 'confirmation',
+  });
+  const gitHolds = useNextStepGitHolds(specId, projection, {
+    enabled: end === 'handoff',
+    refresh: attemptCommands.refresh,
   });
   const { position, attemptCommit, handoff } = projection;
   // The attempt whose commit row the notice shows: the result's, or the hand-off's.
@@ -387,7 +393,7 @@ export function StepOutcomeNotice({
     return null;
   }
 
-  const offer = nextStepOffer(projection, sessionId);
+  const offer = nextStepOffer(projection, sessionId, gitHolds);
   if (offer) {
     const { next, title, canRun, hasAgent, held, target } = offer;
     const root: NextStepPreviewRoot = {
@@ -442,6 +448,7 @@ export function StepOutcomeNotice({
                 target={target}
                 viewedSessionId={sessionId}
                 hasAgentOption={hasAgent}
+                {...(target.gitOperation ? { primaryVariant: 'secondary' as const } : {})}
                 manualDisabled={manualStart.isPending}
                 manualBusy={manualStart.isPending}
                 onSelectAgent={(selection) =>
@@ -456,7 +463,9 @@ export function StepOutcomeNotice({
       ),
       actions: !canRun && held === 'attempt-commit-failed' ? subjectButton : undefined,
       subjectAction: !canRun && held === 'attempt-commit-failed',
-      alert: manualStart.isError ? <WorkflowRefusalAlert error={manualStart.error} /> : undefined,
+      alert: manualStart.isError ? (
+        <WorkflowRefusalAlert error={manualStart.error} specId={specId} />
+      ) : undefined,
     });
   }
 

@@ -1639,6 +1639,30 @@ describe('waiting for the checkout', () => {
     expect(dialog.querySelector('[data-session-availability]')?.textContent).not.toBe('');
   });
 
+  it('waits for an unfinished Git operation and starts once it ended', async () => {
+    const check = checking({
+      kind: 'unavailable',
+      reason: 'git-operation-in-progress',
+      gitOperation: { kind: 'cherry-pick', startedBy: 'git' },
+      detail: 'A cherry-pick is in progress.',
+    });
+    renderNoticeDialog(undefined, { checkAgentExecution: check, startAgentExecution: never });
+    const dialog = await screen.findByRole('dialog');
+
+    expect(await within(dialog).findByText(/^Cherry-pick in progress/)).toBeTruthy();
+    expect(dialog.querySelectorAll('[data-checkout-wait]')).toHaveLength(1);
+    expect(submitOf(dialog).disabled).toBe(true);
+
+    // It ended in a terminal: the owner comes back to the window.
+    check.mockResolvedValue(checkOf(option));
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+    });
+    await waitFor(() => expect(submitOf(dialog).disabled).toBe(false));
+    expect(within(dialog).queryByText(/in progress/)).toBeNull();
+  });
+
   it('reads once more when the stream opens: the Turn may have ended before it', async () => {
     const stream = sessionStream();
     const check = checking(held);
@@ -1740,6 +1764,7 @@ function renderSwitchDialog(
     'checkAgentInterrupt' | 'interruptAgentExecution' | 'startAgentExecution'
   >,
   secure?: 'set-aside' | 'discard',
+  git?: CheckoutGitApi['state'],
 ) {
   stubLayoutApis();
   const defaults = createSpecFlowAppServices();
@@ -1755,6 +1780,7 @@ function renderSwitchDialog(
       checkAgentExecution: never,
       ...api,
     },
+    ...(git ? { checkoutGitApi: { ...INTERRUPTED_FAILED_GIT, state: git } } : {}),
   });
   const { history } = pushedLocations();
 
@@ -1822,6 +1848,38 @@ const switchButton = async (dialog: HTMLElement, name: string | RegExp = / & swi
 };
 
 describe('Switch agent…', () => {
+  it('waits as a whole for an unfinished Git operation, whatever happens to the work', async () => {
+    renderSwitchDialog(
+      {
+        // The check still offers every choice: only the Git state knows of the operation.
+        checkAgentInterrupt: interruptCheck(),
+        interruptAgentExecution: never,
+        startAgentExecution: never,
+      },
+      undefined,
+      async (...args) => ({
+        ...((await INTERRUPTED_FAILED_GIT.state(...args)) as Extract<
+          CheckoutGitState,
+          { git: 'on' }
+        >),
+        operation: { kind: 'revert', startedBy: 'git' },
+        waits: {
+          runWithAgent: 'git-operation-in-progress',
+          commit: 'git-operation-in-progress',
+          close: 'git-operation-in-progress',
+        },
+      }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Switch agent' });
+
+    expect(await within(dialog).findByText(/^Revert in progress/)).toBeTruthy();
+    expect(within(dialog).getAllByRole('status')).toHaveLength(1);
+    const commands = within(dialog)
+      .getAllByRole<HTMLButtonElement>('button')
+      .filter((button) => /switch$|only$/.test(button.textContent ?? ''));
+    expect(commands.map((button) => button.disabled)).toEqual([true, true]);
+  });
+
   it('discards the work it read instead of committing it, confirmed by the dialog', async () => {
     const check = vi.fn<WorkflowExecutionApi['checkAgentInterrupt']>(async () => {
       const read = await interruptCheck()({ specId: SPEC }, { step: 'implement', attempt: 2 });
@@ -2134,7 +2192,13 @@ describe('Commit as owner…', () => {
           ...args,
         )) as Extract<CheckoutGitState, { git: 'on' }>;
 
-        return merging ? { ...state, operation: { kind: 'merge', startedBy: 'git' } } : state;
+        return merging
+          ? {
+              ...state,
+              operation: { kind: 'merge', startedBy: 'git' },
+              waits: { ...state.waits, commit: 'git-operation-in-progress' },
+            }
+          : state;
       },
     });
 

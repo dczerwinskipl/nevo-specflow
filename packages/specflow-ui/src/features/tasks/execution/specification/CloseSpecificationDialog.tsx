@@ -22,6 +22,7 @@ import type {
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../../app/useAppServices';
 import { useFreshIntegration } from '../../../git';
+import { useCheckoutGitState } from '../../../git/read-model';
 import type { DocumentItem } from '../../../specs/read-model';
 import { taskKeys } from '../../queries';
 import { workflowRefusalOf } from '../refusal';
@@ -349,6 +350,13 @@ function OpenCloseDialog({
     settled.kind === 'unfinished' && latest?.operationId === settled.operation.operationId
       ? { ...settled, operation: latest }
       : settled;
+  // The check says that a Git operation is in the way, the Git state which one.
+  const git = useCheckoutGitState(specId, {
+    onlyDuringOperation: true,
+    enabled:
+      'repository' in outcome &&
+      outcome.repository.some(({ kind: of }) => of === 'git-operation-in-progress'),
+  });
   // What is slow is said about the part that runs.
   const slow = useIsSlow(
     outcome.kind === 'checking' ? (integration.ready ? 'check' : 'fetch') : undefined,
@@ -399,7 +407,12 @@ function OpenCloseDialog({
   const removesOnly = merging && (merge ? mergesNothing(merge) : onlyWorktree);
   const targetBranch = merge?.status === 'integrates' ? merge.targetBranch : integrationBranch;
   /** What the texts about the repository name. */
-  const about = { archived, specTitle, ...(targetBranch !== undefined ? { targetBranch } : {}) };
+  const about = {
+    archived,
+    specTitle,
+    ...(targetBranch !== undefined ? { targetBranch } : {}),
+    operation: git.state?.operation,
+  };
 
   const pullFor = (repository: readonly RepositoryBlocker[]) => {
     const behind = repository.find(({ kind: of }) => of === 'target-behind-upstream');
@@ -549,6 +562,7 @@ function OpenCloseDialog({
                 repository={repository}
                 pull={pullFor(repository)}
                 onRetried={checkAgain}
+                {...openRepository}
               />
             ) : undefined,
           // The projection's blockers end elsewhere; what the check found is checked again here.
@@ -768,6 +782,7 @@ function OpenCloseDialog({
                 repository={repository}
                 pull={pullFor(repository)}
                 onRetried={planMerge}
+                {...openRepository}
               />
             ) : undefined,
           footer: explained ? (

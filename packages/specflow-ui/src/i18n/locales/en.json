@@ -1965,6 +1965,8 @@
     },
     "checkoutWriteLock": {
       "readOnly": "Another agent is working on this checkout. You can continue in read-only mode.",
+      "gitOperationReadOnly": "Until it ends, the agent answers read-only.",
+      "gitOperationNoReadOnly": "Until it ends, the agent cannot answer.",
       "activeTurnReadOnly": "This turn is read-only.",
       "noReadOnly": "Another agent is working on this checkout. Writing is temporarily unavailable."
     },
@@ -2356,6 +2358,7 @@
       },
       "claude-policy-check-failed": "SpecFlow could not check Claude's settings on this computer. Try again; if it keeps failing, restart the Runtime.",
       "project-busy": "The agent did not start: another SpecFlow operation was changing the project at that moment. Nothing was written. Try again.",
+      "git-operation-in-progress": "The agent did not start: a Git operation was in progress.",
       "execution-workspace-unavailable": "The agent did not start: the workspace it was started for was not available (moved, removed or no longer bound to this specification). Nothing was written. Check the workspace, then try again.",
       "checkout-write-locked-no-readonly": "Another agent is still writing to this checkout, and this provider does not support read-only mode. Wait until that work finishes, then send the message again.",
       "native-resume-refused": "The provider refused to resume this conversation: it may be gone, or only not resumable now. Switch agent, resume the agent again or take over the step.",
@@ -3540,14 +3543,8 @@
           "line": "Switch it from {{branch}} back to {{expected}}."
         },
         "gitOperation": {
-          "specification": {
-            "title": "A merge or rebase on this branch is not finished",
-            "line": "Finish or abort it."
-          },
-          "integrationTarget": {
-            "title": "A merge or rebase is not finished in the folder this branch merges into",
-            "line": "Finish or abort it."
-          }
+          "line": "Finish or abort it.",
+          "integrationTarget": "A Git operation is not finished in the folder this branch merges into"
         },
         "detached": {
           "title": "Not on a branch",
@@ -5321,6 +5318,13 @@
         "merge-request": "No merge requests."
       }
     },
+    "operation": {
+      "merge": "Merge in progress",
+      "rebase": "Rebase in progress",
+      "cherry-pick": "Cherry-pick in progress",
+      "revert": "Revert in progress",
+      "other": "Git operation in progress"
+    },
     "repository": {
       "heading": "Repository",
       "upToDate": "All changes committed",
@@ -5438,7 +5442,6 @@
       "blockerUncommitted_few": "{{count}} uncommitted files. Commit or stash them first.",
       "blockerUncommitted_many": "{{count}} uncommitted files. Commit or stash them first.",
       "blockerUncommitted_other": "{{count}} uncommitted files. Commit or stash them first.",
-      "blockerGitOperation": "A Git rebase is in progress. Finish or abort it in Git.",
       "openChanges": "Open changes",
       "openSession": "Open session",
       "advanced": "Advanced",
@@ -5668,8 +5671,7 @@
       "workingTree": "Working tree",
       "clean": "Clean",
       "uncommittedChanges": "Uncommitted changes",
-      "mergeInProgress": "Merge in progress",
-      "mergeStartedInGit": "Finish or abort it in Git",
+      "startedInGit": "Finish or abort it in Git",
       "localOnly": "Local only"
     },
     "history": {
@@ -6698,6 +6700,7 @@
       "held-suspension": "an agent asks to suspend its step",
       "attempt-commit-pending": "the finished step is being committed",
       "checkout-busy": "waits until the checkout is free",
+      "git-operation-in-progress": "a Git operation is in progress",
       "agent-limit": "waits for a free place: the project runs as many agents as it allows",
       "provider-checking": "the agent provider is being checked",
       "context-awaited": "waits for a document that another task writes",

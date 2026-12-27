@@ -1965,6 +1965,8 @@
     },
     "checkoutWriteLock": {
       "readOnly": "Inny agent pracuje na tym checkoutcie. Możesz kontynuować rozmowę w trybie tylko do odczytu.",
+      "gitOperationReadOnly": "Dopóki trwa, agent odpowiada w trybie tylko do odczytu.",
+      "gitOperationNoReadOnly": "Dopóki trwa, agent nie odpowie.",
       "activeTurnReadOnly": "Ta tura działa w trybie tylko do odczytu.",
       "noReadOnly": "Inny agent pracuje na tym checkoutcie. Zapisy są tymczasowo niedostępne."
     },
@@ -2356,6 +2358,7 @@
       },
       "claude-policy-check-failed": "SpecFlow nie mógł sprawdzić ustawień Claude na tym komputerze. Spróbuj ponownie; jeśli to się powtarza, uruchom Runtime ponownie.",
       "project-busy": "Agent nie wystartował: w tym momencie inna operacja SpecFlow zmieniała projekt. Nic nie zostało zapisane. Spróbuj ponownie.",
+      "git-operation-in-progress": "Agent nie wystartował: trwała operacja Git.",
       "execution-workspace-unavailable": "Agent nie wystartował: obszar roboczy, dla którego go uruchomiono, był niedostępny (przeniesiony, usunięty albo nie jest już powiązany z tą specyfikacją). Nic nie zostało zapisane. Sprawdź obszar roboczy, a potem spróbuj ponownie.",
       "checkout-write-locked-no-readonly": "Inny agent wciąż zapisuje w tym checkoucie, a ten dostawca nie obsługuje trybu tylko do odczytu. Poczekaj, aż ta praca się zakończy, a potem wyślij wiadomość ponownie.",
       "native-resume-refused": "Dostawca odmówił wznowienia tej rozmowy: mogło jej już nie być albo nie da się jej teraz wznowić. Zmień agenta, wznów agenta ponownie albo przejmij krok.",
@@ -3540,14 +3543,8 @@
           "line": "Przełącz go z {{branch}} na {{expected}}."
         },
         "gitOperation": {
-          "specification": {
-            "title": "Merge albo rebase na tej gałęzi nie jest dokończony",
-            "line": "Dokończ go albo przerwij."
-          },
-          "integrationTarget": {
-            "title": "W folderze, do którego trafia ta gałąź, trwa merge albo rebase",
-            "line": "Dokończ go albo przerwij."
-          }
+          "line": "Dokończ lub przerwij.",
+          "integrationTarget": "W folderze, do którego trafia ta gałąź, trwa operacja Git"
         },
         "detached": {
           "title": "Poza gałęzią",
@@ -5321,6 +5318,13 @@
         "merge-request": "Brak merge requestów."
       }
     },
+    "operation": {
+      "merge": "Trwa scalanie",
+      "rebase": "Trwa rebase",
+      "cherry-pick": "Trwa cherry-pick",
+      "revert": "Trwa revert",
+      "other": "Trwa operacja Git"
+    },
     "repository": {
       "heading": "Repozytorium",
       "upToDate": "Wszystko zapisane w commitach",
@@ -5438,7 +5442,6 @@
       "blockerUncommitted_few": "{{count}} niezacommitowane pliki. Najpierw je zacommituj lub odłóż.",
       "blockerUncommitted_many": "{{count}} niezacommitowanych plików. Najpierw je zacommituj lub odłóż.",
       "blockerUncommitted_other": "{{count}} niezacommitowanego pliku. Najpierw je zacommituj lub odłóż.",
-      "blockerGitOperation": "Trwa rebase w Gicie. Dokończ go lub przerwij w Gicie.",
       "openChanges": "Otwórz zmiany",
       "openSession": "Otwórz sesję",
       "advanced": "Zaawansowane",
@@ -5668,8 +5671,7 @@
       "workingTree": "Drzewo robocze",
       "clean": "Czyste",
       "uncommittedChanges": "Niezacommitowane zmiany",
-      "mergeInProgress": "Trwa scalanie",
-      "mergeStartedInGit": "Dokończ je lub przerwij w Gicie",
+      "startedInGit": "Dokończ lub przerwij w Gicie",
       "localOnly": "Tylko lokalnie"
     },
     "history": {
@@ -6698,6 +6700,7 @@
       "held-suspension": "agent prosi o zawieszenie swojego kroku",
       "attempt-commit-pending": "trwa commit ukończonego kroku",
       "checkout-busy": "czeka, aż checkout będzie wolny",
+      "git-operation-in-progress": "trwa operacja Git",
       "agent-limit": "czeka na wolne miejsce: pracuje tylu agentów, ilu pozwala projekt",
       "provider-checking": "trwa sprawdzanie dostawcy agenta",
       "context-awaited": "czeka na dokument, który tworzy inne zadanie",

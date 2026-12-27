@@ -1,8 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import type { UncommittedAttempt } from '@nevo/specflow-contracts/documents';
 import { useAppServices } from '../../../../../app/useAppServices';
-import { MergeInProgressLine } from '../../../../git';
-import { useCheckoutGitState } from '../../../../git/read-model';
+import { GitOperationLine } from '../../../../git';
+import { useGitOperationHolding } from '../../../../git/read-model';
 import { useSpecificationWorkspace } from '../../../../specs/read-model';
 import { commitReason } from '../../agent/AttemptCommitNote';
 import { useAgentAttemptCommands } from '../../agent/useAgentAttemptCommands';
@@ -26,7 +26,7 @@ export function AgentCommitRow({
   readonly namesTask: boolean;
   /** The commit was made: the Close is checked again. */
   readonly onRetried: () => void;
-  /** Leaves the dialog for the Repository screen, where an unfinished merge ends. */
+  /** Leaves the dialog for the Repository screen, where the unfinished Git operation is. */
   readonly onOpenRepository?: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
@@ -49,8 +49,7 @@ export function AgentCommitRow({
       : 'workflowExecution.close.agentCommit.stepTask',
     { step: attempt.stepTitle, task: taskName, attempt: attempt.attempt },
   );
-  // Git refuses every commit until the merge ends.
-  const merging = useCheckoutGitState(attempt.specId).state?.operation?.kind === 'merge';
+  const operation = useGitOperationHolding(attempt.specId, 'commit');
   const refused = retryCommit.isError ? workflowRefusalOf(retryCommit.error) : undefined;
 
   return (
@@ -65,7 +64,7 @@ export function AgentCommitRow({
       })}
       show={t('workflowExecution.close.showFiles')}
       action={
-        merging
+        operation
           ? undefined
           : {
               label: retryCommit.isPending
@@ -80,8 +79,12 @@ export function AgentCommitRow({
             }
       }
       outcome={
-        merging ? (
-          <MergeInProgressLine specId={attempt.specId} onOpenRepository={onOpenRepository} />
+        operation ? (
+          <GitOperationLine
+            specId={attempt.specId}
+            operation={operation}
+            onOpenRepository={onOpenRepository}
+          />
         ) : refused ? (
           <p role="alert" className="text-body-sm text-content-secondary">
             {t(workflowRefusalKey(refused), { tasks: openTasksText(t, refusedTasks(refused)) })}

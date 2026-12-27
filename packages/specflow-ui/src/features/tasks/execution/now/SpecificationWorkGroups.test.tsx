@@ -52,7 +52,12 @@ vi.mock('../../../git/read-model', async (original) => ({
   ...(await original<object>()),
   useCheckoutGitState: () => ({ state: git.state }),
 }));
-vi.mock('../../../git', () => ({ CommitPanel: () => null }));
+vi.mock('../../../git', () => ({
+  CommitPanel: () => null,
+  GitOperationText: ({ operation }: { readonly operation: { readonly kind: string } }) => (
+    <span>{`Operation: ${operation.kind}`}</span>
+  ),
+}));
 vi.mock('../../../../app/useAppServices', () => ({
   useAppServices: () => ({ specificationApi: {} }),
 }));
@@ -462,19 +467,33 @@ describe('SpecificationWorkGroups', () => {
     ).toEqual(asked);
   });
 
-  it('asks for no commit while a merge is unfinished, and says what agents wait for', () => {
-    git.state = {
-      waits: { runWithAgent: 'git-operation-in-progress' },
+  it('says an unfinished Git operation once above everything it holds, and asks for no commit', () => {
+    const held = 'git-operation-in-progress';
+    const during = (waits: object) => ({
+      waits: { runWithAgent: held, commit: held, close: held, ...waits },
       files: [{}, {}],
       attempts: [],
-      operation: { kind: 'merge', startedBy: 'git' },
-    };
-    renderGroups({ activeWorks: [work('T-4', 'working')] });
+      operation: { kind: 'rebase', startedBy: 'git' },
+    });
+    const show = () =>
+      renderGroups({
+        activeWorks: [work('T-4', 'stopped')],
+        next: { rows: [fresh('T-3')], count: 1 },
+      });
+    git.state = during({});
+    show();
 
-    expect(screen.getByText(/Agents wait for a clean checkout · Merge in progress/)).toBeTruthy();
+    expect(screen.getAllByText('Operation: rebase')).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Commit changes…' })).toBeNull();
-    // The one primary of the page is not left to the hidden command.
-    expect(filled()).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Resume agent' })).toBeNull();
+    expect(disabled(screen.getByRole('button', { name: 'Run with agent…' }))).toBe(true);
+    // Its Session leads, with Take over in the menu beside it.
+    expect(filled().map((button) => button.textContent)).toEqual(['Open session', '']);
+    cleanup();
+
+    // A working agent ends its own step; nothing of the owner waits.
+    renderGroups({ activeWorks: [work('T-4', 'working')] });
+    expect(screen.queryByText('Operation: rebase')).toBeNull();
   });
 
   it('asks for no commit while it is not known whether an agent still works', () => {

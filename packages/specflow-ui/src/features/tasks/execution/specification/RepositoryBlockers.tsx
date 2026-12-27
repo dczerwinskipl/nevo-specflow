@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import type { UncommittedHoldDetails } from '@nevo/specflow-contracts/documents';
+import type { GitOperation, UncommittedHoldDetails } from '@nevo/specflow-contracts/documents';
 import type { RepositoryBlocker } from '@nevo/specflow-contracts/specs';
 import type { IntegrationPull } from '../../../git';
+import { gitOperationKey } from '../../../git/read-model';
 import { useWorkspaces } from '../../../workspaces/read-model';
 import { TextAction } from '../../../../shared/actions';
 import { AgentCommitRow } from './close/AgentCommitRow';
@@ -132,7 +133,7 @@ type Simple = Exclude<RepositoryBlocker, { kind: 'integration-target-missing' }>
 function describe(
   t: TFunction,
   blocker: Simple,
-  { archived, targetBranch }: { readonly archived: boolean; readonly targetBranch?: string },
+  { archived, targetBranch, operation }: RepositoryContext,
 ): Blocker {
   const named = targetBranch !== undefined;
   const branch = { branch: targetBranch ?? '' };
@@ -162,17 +163,14 @@ function describe(
       };
     }
 
-    case 'git-operation-in-progress': {
-      const checkout =
-        blocker.checkout === 'specification'
-          ? ('specification' as const)
-          : ('integrationTarget' as const);
-
+    case 'git-operation-in-progress':
       return {
-        title: t(`workflowExecution.close.repository.gitOperation.${checkout}.title`),
-        line: t(`workflowExecution.close.repository.gitOperation.${checkout}.line`),
+        title:
+          blocker.checkout === 'specification'
+            ? t(gitOperationKey(operation))
+            : t('workflowExecution.close.repository.gitOperation.integrationTarget'),
+        line: t('workflowExecution.close.repository.gitOperation.line'),
       };
-    }
 
     case 'branch-detached':
       return {
@@ -271,6 +269,8 @@ interface RepositoryContext {
   readonly specTitle: string;
   /** The integration branch, to name it; without it the texts say "the integration branch". */
   readonly targetBranch?: string;
+  /** What the Specification's checkout is in the middle of, to name it. */
+  readonly operation?: GitOperation | undefined;
 }
 
 /**
@@ -319,6 +319,7 @@ export function RepositoryBlockers({
   repository,
   pull,
   onRetried,
+  onOpenRepository,
   ...context
 }: RepositoryContext & {
   readonly repository: readonly RepositoryBlocker[];
@@ -329,6 +330,8 @@ export function RepositoryBlockers({
   readonly pull?: IntegrationPull | undefined;
   /** A failed commit was made, or the integration branch pulled: the Close is checked again. */
   readonly onRetried: () => void;
+  /** Leaves the dialog for the Repository screen, where the unfinished Git operation is. */
+  readonly onOpenRepository?: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
   const { attempts, others, only } = shownOf(repository);
@@ -344,6 +347,7 @@ export function RepositoryBlockers({
           attempt={attempt}
           namesTask={attempts.length > 1}
           onRetried={onRetried}
+          onOpenRepository={onOpenRepository}
         />
       ))}
       {others.map((blocker, index) => {

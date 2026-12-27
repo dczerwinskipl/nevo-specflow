@@ -10,10 +10,11 @@ import type {
 } from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../../app/useAppServices';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
-import { CommitUnlessMerging } from '../../../git';
-import { useCheckoutGitState } from '../../../git/read-model';
+import { GitOperationLine, UnlessGitOperation } from '../../../git';
+import { useCheckoutGitState, useGitOperationHolding } from '../../../git/read-model';
 import type { WorkflowSubjectRef } from '../api';
 import { actorLabel, agentOfActor, formatWhen, humanizeId, transitionLabel } from '../presentation';
+import { gitOperationOf } from './agentOption';
 import { useAgentTitles } from './modelTitles';
 import type { NowLinks } from '../StartBlockerLines';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
@@ -24,16 +25,16 @@ import { SessionLink } from '../../../sessions';
 import { useCheckContinueAgain } from './useCheckContinueAgain';
 import {
   agentStageOf,
+  continueRefusal,
   openTaskChangeOf,
   continuableAttemptOf,
-  continueRefusal,
   needsPolling,
   ownRefusal,
   providerChecking,
   shownContinueRefusal,
   waitsForAnswer,
 } from './agentAttempt';
-import { usePolling } from './usePolling';
+import { OPERATION_POLL_MS, usePolling } from './usePolling';
 import { useSessionFacts } from './useSessionFacts';
 import { AttemptCommitNote } from './AttemptCommitNote';
 import { mayNotCheckOutcome } from './checkTurnOutcome';
@@ -176,6 +177,7 @@ function TakeOverDialogFor({
       open={open}
       paths={paths}
       mayRunElsewhere={!recorded}
+      specId={specId}
       sessionGone={gone}
       sessionNamed={named !== undefined}
       session={
@@ -387,6 +389,22 @@ function useAgentAttemptNowParts({
       commands.continueAttempt.reset();
     }
   });
+  // Git holds every start alike: the operation is said once, in place of what it refuses. The
+  // projection may have met an operation the Git state never saw: it is read until both agree.
+  const operationNow = useGitOperationHolding(subject.specId, 'runWithAgent');
+  const operationRead = gitOperationOf(view?.continue);
+  const nextAgent =
+    position.kind === 'ready' || position.kind === 'not-started' ? position.next.agent : undefined;
+  const operation = operationNow ?? operationRead;
+  const takeOverHeld = useGitOperationHolding(subject.specId, 'confirm') !== undefined;
+  usePolling(
+    operationNow === undefined &&
+      [view?.continue, nextAgent, actions.handToAgent?.agent].some(
+        (option) => gitOperationOf(option) !== undefined,
+      ),
+    commands.refresh,
+    OPERATION_POLL_MS,
+  );
   // Confirm and Reject, the same in the agent's Session (its notice reuses this owner).
   const confirmation = useResultConfirmation({ projection, commands, size: 'sm' });
   // A suspension the agent proposed with unfinished work waits for the same decision (#328).
@@ -725,12 +743,12 @@ function useAgentAttemptNowParts({
           {commit.state !== 'failed' ? null : secureWaits ? (
             retry
           ) : (
-            <CommitUnlessMerging specId={subject.specId} className="pl-5.5">
+            <UnlessGitOperation specId={subject.specId} className="pl-5.5">
               {retry}
-            </CommitUnlessMerging>
+            </UnlessGitOperation>
           )}
           {commands.retryCommit.isError ? (
-            <WorkflowRefusalAlert error={commands.retryCommit.error} />
+            <WorkflowRefusalAlert error={commands.retryCommit.error} specId={subject.specId} />
           ) : null}
         </div>
       ),
@@ -790,7 +808,6 @@ function useAgentAttemptNowParts({
         ? commands.checkOutcome.error
         : undefined;
   const failedStillUnknown = workflowRefusalOf(failed).stillUnknown === true;
-  const refusal = continueRefusal(view);
   const canTakeOver = view.takeOver.kind === 'available';
   const takeOverDialog = canTakeOver ? (
     <TakeOverDialogFor
@@ -979,7 +996,9 @@ function useAgentAttemptNowParts({
               ) : null}
             </>
           )}
-          {suspension.failed ? <WorkflowRefusalAlert error={suspension.failed} /> : null}
+          {suspension.failed ? (
+            <WorkflowRefusalAlert error={suspension.failed} specId={subject.specId} />
+          ) : null}
         </div>
       ),
       actions: false,
@@ -1049,7 +1068,8 @@ function useAgentAttemptNowParts({
       <InlineNote tone="info" icon="loader">
         {t('workflowExecution.agentAttempt.applying', { result })}
       </InlineNote>
-    ) : refusal || waits ? null : view.ownerMessageWaits && view.turn.end?.cause === 'no-result' ? (
+    ) : (!operation && continueRefusal(view)) || waits ? null : view.ownerMessageWaits &&
+      view.turn.end?.cause === 'no-result' ? (
       // The agent ended its Turn itself before it got what the owner wrote or answered.
       <InlineNote tone="info">{t('workflowExecution.agentAttempt.messageWaits')}</InlineNote>
     ) : (
@@ -1123,7 +1143,7 @@ function useAgentAttemptNowParts({
         : undefined;
     // Waiting for an answer, the Session leads and every other command is in the ⋯.
     const lead =
-      applying || waits
+      applying || waits || operation
         ? undefined
         : missing
           ? 'resume'
@@ -1144,7 +1164,7 @@ function useAgentAttemptNowParts({
       ...(view.turn.end?.limit ? { limit: view.turn.end.limit.kind } : {}),
     };
     const resumeCommand: RowCommand | undefined =
-      applying || (resumeRefused && lead !== 'resume')
+      applying || operation || (resumeRefused && lead !== 'resume')
         ? undefined
         : {
             id: 'resume',
@@ -1178,24 +1198,28 @@ function useAgentAttemptNowParts({
                 : {}),
             ...(lead === 'resume' ? {} : { inMenu: true }),
           };
-    const switchCommand: RowCommand | undefined = applying
-      ? undefined
-      : {
-          id: 'switch',
-          label: t('switchAgent.action'),
-          icon: ArrowLeftRight,
-          onPress: () => openSwitch(switchRequest),
-          act: true,
-          ...(view.interrupt.kind === 'unavailable'
-            ? { disabled: true, hint: interruptUnavailableHint(t, view.interrupt.reason) }
-            : {}),
-          ...(lead === 'switch' ? {} : { inMenu: true }),
-        };
+    const switchCommand: RowCommand | undefined =
+      applying || operation
+        ? undefined
+        : {
+            id: 'switch',
+            label: t('switchAgent.action'),
+            icon: ArrowLeftRight,
+            onPress: () => openSwitch(switchRequest),
+            act: true,
+            ...(view.interrupt.kind === 'unavailable'
+              ? { disabled: true, hint: interruptUnavailableHint(t, view.interrupt.reason) }
+              : {}),
+            ...(lead === 'switch' ? {} : { inMenu: true }),
+          };
     // Switch agent, set work aside… / discard work… (ADR 0037): the same switch, A's files set back
     // and kept recoverable instead of committed; only when A left work. Why it cannot run is said
     // in the dialog, read from the interrupt's check (the projection does not read the files).
     const withWork =
-      !applying && view.interrupt.kind === 'available' && view.interrupt.work === 'commit';
+      !applying &&
+      !operation &&
+      view.interrupt.kind === 'available' &&
+      view.interrupt.work === 'commit';
     const switchSecureCommands: RowCommand[] = withWork
       ? [
           {
@@ -1217,7 +1241,7 @@ function useAgentAttemptNowParts({
         ]
       : [];
     const checkAgainCommand: RowCommand | undefined =
-      resumeRefused && lead !== 'resume'
+      resumeRefused && !operation && lead !== 'resume'
         ? {
             id: 'check-again',
             label: t('workflowExecution.agent.checkAgain'),
@@ -1228,16 +1252,17 @@ function useAgentAttemptNowParts({
             inMenu: true,
           }
         : undefined;
-    const takeOverCommand: RowCommand | undefined = canTakeOver
-      ? {
-          id: 'take-over',
-          label: t('workflowExecution.nowGrammar.takeOver'),
-          icon: productIcons.ownerWorking,
-          onPress: () => setTakingOver(true),
-          act: true,
-          inMenu: true,
-        }
-      : undefined;
+    const takeOverCommand: RowCommand | undefined =
+      canTakeOver && !(operation && takeOverHeld)
+        ? {
+            id: 'take-over',
+            label: t('workflowExecution.nowGrammar.takeOver'),
+            icon: productIcons.ownerWorking,
+            onPress: () => setTakingOver(true),
+            act: true,
+            inMenu: true,
+          }
+        : undefined;
     const leading = [resumeCommand, switchCommand].find(
       (command) => command !== undefined && command.inMenu !== true,
     );
@@ -1263,12 +1288,15 @@ function useAgentAttemptNowParts({
           })
         : row(rowState, rowAt, view, {
             commands: rowCommands,
-            sessionInMenu: !applying,
+            sessionInMenu: !applying && !operation,
             primary: applying || leading !== undefined,
           }),
       note: (
         <div className="grid gap-2">
           {explanation}
+          {operation && !applying ? (
+            <GitOperationLine specId={subject.specId} operation={operation} />
+          ) : null}
           {returnRequest?.state === 'refused' ? (
             <InlineNote tone="attention">
               {t('workflowExecution.agentAttempt.returnRefused', {

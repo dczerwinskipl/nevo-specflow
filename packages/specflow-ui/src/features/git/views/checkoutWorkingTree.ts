@@ -3,7 +3,7 @@ import type { RepositoryWorkingTree } from './RepositoryView';
 
 /**
  * The working tree from the checkout's Git state, where the branch update status shows no open
- * update (`useMergeWorkingTree`). The Git state itself says whose merge is unfinished, so an older
+ * update (`useMergeWorkingTree`). The Git state itself says whose operation is unfinished, so an older
  * status never sends SpecFlow's own update to Git.
  */
 export function checkoutWorkingTree(
@@ -14,16 +14,9 @@ export function checkoutWorkingTree(
   }
 
   return {
-    state:
-      git.operation?.kind === 'merge'
-        ? 'merge'
-        : git.files.length > 0 || git.incomplete
-          ? 'dirty'
-          : 'clean',
+    state: git.operation?.kind ?? (git.files.length > 0 || git.incomplete ? 'dirty' : 'clean'),
     count: git.files.length,
-    ...(git.operation?.kind === 'merge' && git.operation.startedBy === 'git'
-      ? { startedInGit: true }
-      : {}),
+    ...(git.operation?.startedBy === 'git' ? { startedInGit: true } : {}),
     ...(git.incomplete ? { incomplete: true } : {}),
   };
 }

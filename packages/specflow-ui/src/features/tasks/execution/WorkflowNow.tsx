@@ -33,7 +33,8 @@ import { ExecutionTargetLine } from './agent/ExecutionTargetLine';
 import { resolveExecutionTarget } from './agent/executionTarget';
 import { SecuredWorkNote } from './secured-work/SecuredWorkNote';
 import { CheckoutHoldNote } from './agent/CheckoutHoldNote';
-import { offersAgent } from './agent/agentOption';
+import { gitOperationOf, offersAgent } from './agent/agentOption';
+import type { GitOperation } from '@nevo/specflow-contracts/documents';
 import type { SessionSelection } from '@nevo/specflow-contracts/workflow';
 import type { AgentStartOutcome } from './agent/useAgentStart';
 import { useOpenSession } from './agent/useOpenSession';
@@ -48,8 +49,12 @@ import { CommitResultNote } from './CommitResultNote';
 import { useLatestCommitResult } from './commitResult';
 import { useViewer } from './useViewer';
 import { WorkflowRefusalAlert } from './WorkflowRefusalAlert';
-import { CommitPanel } from '../../git';
-import { uncommittedArtifacts, useCheckoutGitState } from '../../git/read-model';
+import { CommitPanel, GitOperationLine } from '../../git';
+import {
+  gitOperationHolding,
+  uncommittedArtifacts,
+  useCheckoutGitState,
+} from '../../git/read-model';
 
 export interface WorkflowNowProps {
   readonly subject: WorkflowSubjectRef;
@@ -186,10 +191,18 @@ export function WorkflowNow({
   const { actions, position } = projection;
   // The Commit panel over the page: Finish's "Commit first" (the Finish draft stays as it was) and
   // an interrupted attempt's Commit as owner… (ADR 0029's recovery, after its own commit failed).
-  // Neither is offered while a merge in the checkout is unfinished: Git refuses such a commit.
+  // Neither is offered while a Git operation in the checkout is unfinished: Git refuses the commit.
   const [committing, setCommitting] = useState(false);
   const git = useCheckoutGitState(subject.specId);
-  const canCommit = git.state?.operation?.kind !== 'merge';
+  const canCommit = gitOperationHolding(git.state, 'commit') === undefined;
+  // An attempt's commit that waits says the operation itself, in place of its retry.
+  const gitHolds = {
+    agent: gitOperationHolding(git.state, 'runWithAgent'),
+    anyone: projection.attemptCommit ? undefined : gitOperationHolding(git.state, 'confirm'),
+  };
+  const gitLine = (operation: Partial<GitOperation>) => (
+    <GitOperationLine specId={subject.specId} operation={operation} />
+  );
   const agentNow = useAgentAttemptNow({
     subject,
     projection,
@@ -471,6 +484,7 @@ export function WorkflowNow({
   const heldBy = specification?.agentHeldBy;
   const executionTarget = showStart
     ? resolveExecutionTarget(projection, {
+        gitOperation: gitHolds,
         agentHeld: heldBy !== undefined,
         ...(heldBy !== undefined
           ? {
@@ -508,7 +522,9 @@ export function WorkflowNow({
   const secondaryGateStatus = secondary?.kind === 'gate' ? secondary.gate : undefined;
   const secondaryGate = secondaryGateStatus ? finishGateAction(secondaryGateStatus) : undefined;
   const secondaryButton =
-    secondary?.kind === 'finish' ? (
+    secondary?.kind === 'finish' && gitHolds.anyone ? (
+      gitLine(gitHolds.anyone)
+    ) : secondary?.kind === 'finish' ? (
       // The main action is the fix; Finish step stays reachable and its dialog says what is missing.
       <Button key="finish" variant="secondary" onClick={openFinish} disabled={busy}>
         {t('workflowExecution.now.finish')}
@@ -530,7 +546,10 @@ export function WorkflowNow({
     actions.handToAgent && offersAgent(actions.handToAgent.agent) ? actions.handToAgent : undefined;
   const handInRow =
     hand !== undefined && secondaryButton === undefined && primaryAction === undefined;
-  const handButton = handInRow ? (
+  const handHeldByGit = hand && (gitHolds.agent ?? gitOperationOf(hand.agent));
+  const handButton = !handInRow ? undefined : handHeldByGit ? (
+    gitLine(handHeldByGit)
+  ) : (
     <Button
       key="hand-to-agent"
       variant="secondary"
@@ -540,10 +559,13 @@ export function WorkflowNow({
     >
       {t('workflowExecution.now.handToAgent')}
     </Button>
-  ) : undefined;
+  );
 
   const offeredActions =
-    (waitAttempt ? (
+    (waitAttempt && gitHolds.anyone ? (
+      // The line above the Overview's groups says the operation.
+      false
+    ) : waitAttempt ? (
       <Button
         key="reevaluate-wait"
         {...demote}
@@ -559,17 +581,26 @@ export function WorkflowNow({
     // Distinct keys: the button that opened Finish must never become Start. When a finish whose
     // answer was lost closes its dialog, the dialog returns focus to its opener; a reused element
     // would then be the next step's Start, and one Enter or Space would start a step nobody chose.
-    (showStart && executionTarget ? (
+    (showStart &&
+    executionTarget?.gitOperation &&
+    !executionTarget.manualAvailable ? undefined : showStart && executionTarget ? ( // The line of the execution target says the operation; nothing can start here.
       // One recommended primary action as SplitButton; execution alternatives live in its menu.
       <>
         <ExecutionSplitButton
           key={executionTarget.mode === 'agent' ? 'run-with-agent' : 'start'}
           specId={subject.specId}
           target={executionTarget}
-          hasAgentOption={next !== undefined && offersAgent(next.agent)}
+          hasAgentOption={
+            next !== undefined && offersAgent(next.agent) && !executionTarget.gitOperation
+          }
           size="md"
           primaryVariant={
-            heldBy !== undefined || stale || executionTarget.commitWait ? 'secondary' : 'primary'
+            heldBy !== undefined ||
+            stale ||
+            executionTarget.commitWait ||
+            executionTarget.gitOperation
+              ? 'secondary'
+              : 'primary'
           }
           primaryDescribedBy={heldBy !== undefined ? AGENT_HELD_ID : undefined}
           agentDisabled={busy || heldBy !== undefined}
@@ -588,6 +619,11 @@ export function WorkflowNow({
             {t('workflowExecution.nowGrammar.waitsForOutcome', { subject: heldBy })}
           </Typography>
         ) : null}
+      </>
+    ) : showFinish && gitHolds.anyone ? (
+      <>
+        {gitLine(gitHolds.anyone)}
+        {secondaryButton}
       </>
     ) : showFinish ? (
       <>
@@ -620,7 +656,7 @@ export function WorkflowNow({
                 id: 'hand-to-agent',
                 label: t('workflowExecution.now.handToAgent'),
                 onSelect: () => setDialog('hand'),
-                disabled: busy,
+                disabled: busy || handHeldByGit !== undefined,
               },
             ]
           : []),
@@ -741,7 +777,8 @@ export function WorkflowNow({
   const handBlocked =
     personActor !== undefined &&
     actorName === t('workflowExecution.actor.you') &&
-    hand?.agent.kind === 'unavailable'
+    hand?.agent.kind === 'unavailable' &&
+    !handHeldByGit
       ? t('workflowExecution.now.handUnavailable', {
           why: t(
             `workflowExecution.agent.blocker.${blockerKeyOf(hand.agent)}.title` as 'workflowExecution.agent.blocker.dirty.title',
@@ -825,7 +862,7 @@ export function WorkflowNow({
       ) : null}
       {shownCommitNote ? <CommitResultNote result={shownCommitNote} /> : null}
       {dialog !== 'start' && commands.start.isError ? (
-        <WorkflowRefusalAlert error={commands.start.error} />
+        <WorkflowRefusalAlert error={commands.start.error} specId={subject.specId} />
       ) : null}
     </>
   );
@@ -903,6 +940,7 @@ export function WorkflowNow({
           {...(confirmed ? { confirmed } : {})}
           pending={commands.start.isPending}
           error={commands.start.error}
+          specId={subject.specId}
           onConfirm={confirmStart}
           {...(firstStart.onCancelTask
             ? {
@@ -1016,6 +1054,7 @@ export function WorkflowNow({
           targets={actions.return.targets}
           pending={commands.returnTo.isPending}
           error={commands.returnTo.error}
+          specId={subject.specId}
           onSubmit={({ step: target, reason }) =>
             commands.returnTo.mutate(
               { step: target, ...(reason ? { reason } : {}) },

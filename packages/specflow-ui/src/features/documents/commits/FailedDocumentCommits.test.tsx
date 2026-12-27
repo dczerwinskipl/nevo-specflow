@@ -113,7 +113,7 @@ describe('FailedDocumentCommits', () => {
         incomplete: false,
         operation: { kind: 'merge', startedBy: 'git' },
         attempts: [],
-        waits: { close: 'uncommitted-files' },
+        waits: { commit: 'git-operation-in-progress', close: 'git-operation-in-progress' },
       }),
     );
 

@@ -121,8 +121,12 @@ describe('TaskAuthoringView layout', () => {
           files: [],
           incomplete: false,
           attempts: [],
-          ...(merging ? { operation: { kind: 'merge', startedBy: 'git' } as const } : {}),
-          waits: {},
+          ...(merging
+            ? {
+                operation: { kind: 'merge', startedBy: 'git' } as const,
+                waits: { commit: 'git-operation-in-progress' as const },
+              }
+            : { waits: {} }),
         }),
       );
       renderTask(fakeTaskAuthoringApi(), undefined, taskResourceFixture(), {

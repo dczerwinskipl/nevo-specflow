@@ -4,6 +4,12 @@ import { useEffect, useRef } from 'react';
 export const POLL_MS = 4000;
 
 /**
+ * How often a refusal for an unfinished Git operation is read again while the Git state shows none:
+ * the operation ended before that state was read, so its own interval says nothing.
+ */
+export const OPERATION_POLL_MS = 20_000;
+
+/**
  * Runs `tick` every few seconds while `active`, only while the page is visible (a hidden tab does
  * not poll), and stops as soon as `active` is false.
  */

@@ -112,6 +112,16 @@ describe('the row of automation', () => {
     ).toContain('Check now');
   });
 
+  it('waits for an unfinished Git operation as for any other wait, not as a problem', () => {
+    const waiting = situation({ standing: standing('waiting', 'git-operation-in-progress') });
+    expect(automationRowView(t, waiting)?.look).toBe('pending');
+    expect(text(waiting)).toBe(
+      'Automation is waiting · 2 of 6 chosen tasks done · a Git operation is in progress',
+    );
+    expect(text(waiting, polish)).toMatch(/ · trwa operacja Git$/);
+    expect(buttons(waiting)).toEqual(['Pause automation']);
+  });
+
   it('is never empty for a cause it does not know', () => {
     const unknown = situation({ standing: standing('stopped', 'newer', 'T-1') });
     expect(text(unknown)).toBe(

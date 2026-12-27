@@ -1,3 +1,4 @@
+import type { GitOperation } from '@nevo/specflow-contracts/documents';
 import type {
   BranchUpdateBlocker,
   BranchUpdateOperation,
@@ -132,4 +133,6 @@ export interface BranchStatusActions {
   readonly onInclude: (path: string, included: boolean) => void;
   readonly onAccept: (path: string, accepted: boolean) => void;
   readonly onReviewed: (reviewed: boolean) => void;
+  /** What holds the update (`git-operation-in-progress`), by name; the blocker does not carry it. */
+  readonly gitOperation?: Partial<GitOperation> | undefined;
 }

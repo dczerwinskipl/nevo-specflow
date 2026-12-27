@@ -52,6 +52,22 @@ describe('resolveExecutionTarget & primaryExecutionLabel', () => {
     expect(primaryExecutionLabel(plT, target!.primary)).toBe('Kontynuuj z agentem…');
   });
 
+  it('leaves an unfinished Git operation only what a person can still start', () => {
+    const rebase = { kind: 'rebase', startedBy: 'git' } as const;
+    const agentOnly = resolveExecutionTarget(readyProjection(agentOptions.fresh), {
+      gitOperation: { agent: rebase, anyone: undefined },
+    });
+    expect(agentOnly).toMatchObject({
+      gitOperation: rebase,
+      primary: 'execute-manually',
+      manualAvailable: true,
+    });
+    const everyone = resolveExecutionTarget(readyProjection(agentOptions.fresh), {
+      gitOperation: { agent: rebase, anyone: rebase },
+    });
+    expect(everyone).toMatchObject({ gitOperation: rebase, manualAvailable: false });
+  });
+
   it('continues a preferred session although a new one would still need a model', () => {
     const target = resolveExecutionTarget(
       readyProjection({ ...agentOptions.reuse, modelRequired: true }),

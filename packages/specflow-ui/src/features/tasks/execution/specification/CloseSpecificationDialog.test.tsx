@@ -577,6 +577,7 @@ describe('agent work whose commit failed', () => {
           operation: { kind: 'merge', startedBy: 'git' },
           attempts: [],
           waits: {
+            commit: 'git-operation-in-progress',
             runWithAgent: 'attempt-commit',
             close: 'attempt-commit',
             confirm: 'attempt-commit',

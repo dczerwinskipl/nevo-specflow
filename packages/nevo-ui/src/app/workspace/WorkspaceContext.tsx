@@ -21,6 +21,7 @@ import {
   startFlow,
   type SecondaryFlowModel,
 } from './secondaryNavigationModel';
+import { Spinner } from '../../components/feedback/Spinner';
 import { CompactWorkspaceActions, WorkspaceHeader, WorkspaceHeaderFrame } from './WorkspaceHeader';
 import type {
   WorkspaceHeaderAction,
@@ -454,6 +455,16 @@ function resolveFocusTarget(target: WorkspaceFocusTarget) {
   });
 }
 
+/** While a screen without a `presentation` of its own reads its data: a spinner in the middle. */
+function ScreenLoading() {
+  return (
+    <div role="status" className="grid h-full min-h-[85svh] w-full place-items-center p-6">
+      <Spinner />
+      <span className="sr-only">Loading…</span>
+    </div>
+  );
+}
+
 function ScreenOutlet({
   flow,
   entry,
@@ -489,8 +500,7 @@ function ScreenOutlet({
 
   let notice: ReactNode = null;
   if (result.status === 'loading') {
-    notice =
-      result.presentation !== undefined ? result.presentation : <div role="status">Loading…</div>;
+    notice = result.presentation !== undefined ? result.presentation : <ScreenLoading />;
   } else if (result.status === 'unavailable') {
     notice = <div role="status">{result.message ?? 'This item is no longer available.'}</div>;
   } else if (result.status === 'access-denied') {

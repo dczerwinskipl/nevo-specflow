@@ -17,7 +17,7 @@ import {
   removeDocumentBatch,
   transitionDocumentBatch,
 } from './batch-store';
-import { lookUpBatchCommit } from './evidence';
+import { landedBatchCommit } from './evidence';
 import { inspectBatch } from './inspect';
 import { removeQueueLeaseOf } from './lease';
 import { createQueueRuntime, type QueueRuntime } from './runtime';
@@ -253,13 +253,9 @@ export async function recoverDocumentOperation(
     );
   }
 
-  const evidence = await lookUpBatchCommit(rt, batch, expectations);
-  if (evidence.kind === 'committed') {
-    return finishCommitted(rt, batch, evidence.sha);
-  }
-
-  if (evidence.kind === 'foreign-commit') {
-    throw unresolved();
+  const landed = await landedBatchCommit(rt, batch);
+  if (landed !== undefined) {
+    return finishCommitted(rt, batch, landed.sha);
   }
 
   if (await whole()) {

@@ -58,7 +58,7 @@ describe('the trailers of a batch commit', () => {
       'checkout-root',
       [member(1)],
       { effective: ['specs/active/demo/a.md'], dropped: ['specs/active/demo/b.md'] },
-      1000,
+      { contents: new Map([['specs/active/demo/a.md', 'f'.repeat(64)]]), deadlineMs: 1000 },
     );
     expect(request).toMatchObject({
       root: 'checkout-root',

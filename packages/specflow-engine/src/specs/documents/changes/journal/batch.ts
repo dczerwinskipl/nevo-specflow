@@ -53,11 +53,13 @@ export interface DocumentBatchRecord {
   readonly branch: string;
   /** Recorded at claim, before any Git effect. Absent only while `formed`. */
   readonly parentHead?: string;
-  /**
-   * Written just before the commit port is called. Absent: no commit of this batch can exist, so a
-   * parent that history has since rewritten is simply read again. Present: a commit may exist.
-   */
+  /** Recorded with `preparedCommit`: from here on a commit may exist. */
   readonly commitStartedAt?: string;
+  /**
+   * The ID of the commit object the branch is about to move to. It only tells whether that commit
+   * landed; an attempt that did not land starts again from the files.
+   */
+  readonly preparedCommit?: string;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly attempts: number;
@@ -83,6 +85,7 @@ const BATCH_KEYS = [
   'branch',
   'parentHead',
   'commitStartedAt',
+  'preparedCommit',
   'createdAt',
   'updatedAt',
   'attempts',
@@ -91,7 +94,15 @@ const BATCH_KEYS = [
   'sha',
   'executor',
 ];
-const BATCH_OPTIONAL = ['parentHead', 'commitStartedAt', 'reason', 'blockedBy', 'sha', 'executor'];
+const BATCH_OPTIONAL = [
+  'parentHead',
+  'commitStartedAt',
+  'preparedCommit',
+  'reason',
+  'blockedBy',
+  'sha',
+  'executor',
+];
 const SPEC_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
 export function invalidBatchRecord(): Error {
@@ -130,6 +141,8 @@ export function parseDocumentBatchRecord(
     (value.reason !== undefined && !isReason(value.reason)) ||
     (value.blockedBy !== undefined && !isReason(value.blockedBy)) ||
     (value.commitStartedAt !== undefined && !isIsoInstant(value.commitStartedAt)) ||
+    (value.preparedCommit !== undefined &&
+      !(typeof value.preparedCommit === 'string' && OBJECT_ID.test(value.preparedCommit))) ||
     !isValidStateFields(value, value.state)
   ) {
     throw invalidBatchRecord();
@@ -177,7 +190,7 @@ function isValidPaths(value: unknown): boolean {
 function isValidStateFields(value: Record<string, unknown>, state: DocumentBatchState): boolean {
   const has = (key: string): boolean => value[key] !== undefined;
   if (state === 'formed') {
-    return !has('parentHead') && !has('executor') && !has('sha') && !has('commitStartedAt');
+    return !['parentHead', 'executor', 'sha', 'commitStartedAt', 'preparedCommit'].some(has);
   }
 
   if (typeof value.parentHead !== 'string' || !OBJECT_ID.test(value.parentHead)) {

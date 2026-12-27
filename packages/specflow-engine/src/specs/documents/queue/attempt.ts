@@ -16,12 +16,7 @@ import {
   readDocumentBatch,
 } from './batch-store';
 import { batchCommitRequest, type BatchCommitMember } from './commit-request';
-import {
-  lookUpBatchCommit,
-  pathsRefusedWith,
-  provablyNotCommitted,
-  type BatchEvidence,
-} from './evidence';
+import { landedBatchCommit, pathsRefusedWith } from './evidence';
 import {
   NOT_TERMINATED,
   classifyCommitError,
@@ -32,7 +27,6 @@ import { inspectBatch } from './inspect';
 import type { QueueRuntime } from './runtime';
 import { QueueInterrupted } from './types';
 import { planOfJournal } from './uncommitted';
-import { commitHoldsPaths } from './verify';
 
 /** How one attempt to commit a claimed batch ended. */
 export type Attempt =
@@ -43,7 +37,7 @@ export type Attempt =
 
 export interface AttemptResult {
   readonly attempt: Attempt;
-  /** The batch record as it is now (the parent may have been read again, the start of the commit recorded). */
+  /** The batch record as it is now (the prepared commit may have been recorded). */
   readonly batch: DocumentBatchRecord;
 }
 
@@ -75,17 +69,16 @@ async function updateOwnRecord(
 }
 
 /**
- * Executes one attempt of a claimed batch: (after a stop, or after failed attempts) the look-up of
- * a commit that already carries the batch's trailer, the effective set, the guard against foreign
- * edits and directories where documents belong, the commit and its verification. The commit port's
- * errors become a classified failure; anything else (the queue's own storage, a bug) propagates and
- * leaves the claim for the caller to give back.
+ * Executes one attempt of a claimed batch: the look-up of the commit an earlier attempt prepared, the
+ * effective set, the guard against foreign edits and directories where documents belong, and the
+ * commit of exactly the recorded contents. The commit port's errors become a classified failure;
+ * anything else (the queue's own storage, a bug) propagates and leaves the claim for the caller to
+ * give back.
  */
 export async function attemptCommit(
   rt: QueueRuntime,
   start: DocumentBatchRecord,
   held: readonly DocumentChangeJournal[],
-  resumed: boolean,
 ): Promise<AttemptResult> {
   const { commits, checkout } = rt;
   const root = checkout.root;
@@ -95,34 +88,10 @@ export async function attemptCommit(
     const expectations = await readBatchPaths(rt.context, batch);
     const paths = expectations.map((entry) => entry.path);
 
-    // After a stop or a failed attempt a commit with the batch's trailer on top of the recorded parent
-    // may exist: it is accepted when it is the whole batch, never repeated.
-    if (resumed || batch.attempts > 0) {
-      let evidence: BatchEvidence = await lookUpBatchCommit(rt, batch, expectations);
-      if (evidence.kind === 'history-changed') {
-        if (batch.commitStartedAt !== undefined) {
-          return result(failed({ kind: 'uncertain', reason: 'history-changed' }));
-        }
-
-        // No commit was started, so none can be lost: the rewritten parent is read again.
-        const head = await commits.head(root);
-        if (head === undefined) {
-          return result(failed({ kind: 'permanent', reason: 'no-commits' }));
-        }
-
-        batch = await updateOwnRecord(rt, batch, () => ({ parentHead: head }));
-        evidence = await lookUpBatchCommit(rt, batch, expectations);
-      }
-
-      if (evidence.kind === 'committed') {
-        return result({ kind: 'committed', sha: evidence.sha, paths: evidence.paths });
-      }
-
-      if (evidence.kind === 'foreign-commit' || evidence.kind === 'history-changed') {
-        return result(
-          failed({ kind: 'uncertain', reason: 'uncertain', blockedBy: 'foreign-commit' }),
-        );
-      }
+    // An earlier attempt may have committed before it stopped: it is accepted, never repeated.
+    const landed = await landedBatchCommit(rt, batch);
+    if (landed !== undefined) {
+      return result({ kind: 'committed', ...landed });
     }
 
     const split = await commits.effectivePaths(root, paths);
@@ -159,18 +128,22 @@ export async function attemptCommit(
 
     const members = await Promise.all(held.map((journal) => commitMember(rt, journal)));
     await rt.hooks.beforeCommit?.(batch);
-    // Recorded before Git runs: from here on a commit may exist.
-    batch = await updateOwnRecord(rt, batch, () => ({ commitStartedAt: rt.nowIso() }));
     const committed = await commits.commit(
-      batchCommitRequest(batch, root, members, split, rt.options.commitDeadlineMs),
+      batchCommitRequest(batch, root, members, split, {
+        contents: new Map(expectations.map((entry) => [entry.path, entry.post?.sha256 ?? null])),
+        // From here on the commit may exist.
+        onPrepared: async (preparedCommit) => {
+          batch = await updateOwnRecord(rt, batch, () => ({
+            commitStartedAt: rt.nowIso(),
+            preparedCommit,
+          }));
+        },
+        ...(rt.options.commitDeadlineMs !== undefined
+          ? { deadlineMs: rt.options.commitDeadlineMs }
+          : {}),
+      }),
     );
     await rt.hooks.afterCommit?.(batch, committed.sha);
-    // A foreign write between the guard and the add is inside the commit: it is not the recorded content.
-    if (!(await commitHoldsPaths(commits, root, expectations, split.effective, committed.sha))) {
-      return result(
-        failed({ kind: 'uncertain', reason: 'uncertain', blockedBy: 'commit-content-mismatch' }),
-      );
-    }
 
     return result({ kind: 'committed', sha: committed.sha, paths: split.effective });
   } catch (error) {
@@ -206,20 +179,18 @@ async function commitMember(
 /**
  * Sharpens a classified failure with what the repository can still tell:
  * - an ignored path is found (by halving, within a budget), so the rest of the batch is committed;
- * - once the commit was started, a failure that does not prove the commit never ran (anything but
- *   the port's own blockers, which come before it) is checked against the repository FIRST: a commit
- *   that is the whole batch completes it, whatever the failure was. Only provably no commit (no
- *   trailer, HEAD unchanged, no index lock, and a Git process that is known to have ended) is a
- *   retryable failure; anything else, or a repository that cannot be asked, stays for the operator.
+ * - a failure that may come after a commit of this batch landed (anything but the port's own blockers,
+ *   which prove the opposite) is checked against the branch FIRST: a prepared commit it holds
+ *   completes the batch, whatever the failure was. Without one it is a retryable failure, unless a
+ *   Git process may still run or the repository cannot be asked: that stays for the operator.
  */
 async function refined(
   rt: QueueRuntime,
   batch: DocumentBatchRecord,
   failure: ClassifiedCommitFailure,
 ): Promise<Attempt> {
-  const started = batch.commitStartedAt !== undefined;
   const maybeLanded =
-    started &&
+    batch.preparedCommit !== undefined &&
     (failure.kind === 'uncertain' ||
       (failure.kind === 'transient' && !isBlockedBeforeCommit(failure.reason)));
   try {
@@ -239,32 +210,15 @@ async function refined(
     }
 
     if (maybeLanded) {
-      const evidence = await lookUpBatchCommit(rt, batch, expectations);
-      if (evidence.kind === 'committed') {
-        return { kind: 'committed', sha: evidence.sha, paths: evidence.paths };
-      }
-
-      if (evidence.kind === 'foreign-commit') {
-        return failed({ kind: 'uncertain', reason: 'uncertain', blockedBy: 'foreign-commit' });
-      }
-
-      if (evidence.kind === 'history-changed') {
-        return failed({ kind: 'uncertain', reason: 'history-changed' });
-      }
-
-      // No commit. A Git process that may still be running (`not-terminated`) makes that no proof.
-      if (failure.blockedBy !== NOT_TERMINATED && (await provablyNotCommitted(rt, batch, paths))) {
-        return failed(
-          failure.kind === 'transient'
-            ? failure
-            : { kind: 'transient', reason: 'git-timeout', blockedBy: 'uncertain' },
-        );
+      const landed = await landedBatchCommit(rt, batch);
+      if (landed !== undefined) {
+        return { kind: 'committed', ...landed };
       }
 
       return failed(
-        failure.kind === 'transient'
-          ? { kind: 'uncertain', reason: 'uncertain', blockedBy: failure.reason }
-          : failure,
+        failure.kind === 'transient' || failure.blockedBy === NOT_TERMINATED
+          ? failure
+          : { kind: 'transient', reason: 'git-timeout', blockedBy: 'uncertain' },
       );
     }
   } catch (error) {

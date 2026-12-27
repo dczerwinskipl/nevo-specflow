@@ -157,6 +157,7 @@ export function LongDialog({
   title,
   description,
   describedBy,
+  onCloseAutoFocus,
   children,
   footer,
 }: {
@@ -166,13 +167,18 @@ export function LongDialog({
   readonly description?: string;
   /** The id of the content that describes the dialog, where there is no `description`. */
   readonly describedBy?: string;
+  /** Moves the focus once the dialog is gone (`preventDefault` first). */
+  readonly onCloseAutoFocus?: (event: Event) => void;
   readonly children: ReactNode;
   readonly footer: ReactNode;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* Without a description: what describes it instead, or no dangling reference to one. */}
-      <DialogContent {...(description === undefined ? { 'aria-describedby': describedBy } : {})}>
+      <DialogContent
+        onCloseAutoFocus={onCloseAutoFocus}
+        {...(description === undefined ? { 'aria-describedby': describedBy } : {})}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description === undefined ? null : <DialogDescription>{description}</DialogDescription>}

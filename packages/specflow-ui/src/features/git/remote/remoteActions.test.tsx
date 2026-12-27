@@ -178,6 +178,42 @@ describe('Push', () => {
     await waitFor(() => expect(screen.getByText('In sync with origin')).toBeTruthy());
     expect(pushes()).toEqual([SEEN, { ...SEEN, publish: true }]);
   });
+
+  it('keeps the focus at what is pushed once its dialog closes', async () => {
+    let answer: () => void = () => undefined;
+    const pushed = new Promise<void>((resolve) => (answer = resolve));
+    const remote = fakeBranchRemoteApi(remoteOf('unpublished'));
+    renderScreen(
+      remoteOf('unpublished'),
+      {},
+      { remote: { ...remote, push: (...input) => pushed.then(() => remote.push(...input)) } },
+    );
+    const section = () => document.querySelector('[data-repository-section="remote"]')!;
+    const open = async () => {
+      const button = await screen.findByRole('button', { name: 'Push' });
+      button.focus();
+      fireEvent.click(button);
+
+      return within(await screen.findByRole('dialog'));
+    };
+
+    fireEvent.click((await open()).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Push' })),
+    );
+
+    fireEvent.click((await open()).getByRole('button', { name: 'Publish branch' }));
+    // The button gives way to the progress, and that to the result.
+    await screen.findByText('Pushing…');
+    await waitFor(() => expect(section().contains(document.activeElement)).toBe(true));
+    await act(() => {
+      answer();
+
+      return pushed;
+    });
+    await screen.findByText('In sync with origin');
+    expect(section().contains(document.activeElement)).toBe(true);
+  });
 });
 
 describe('Pull', () => {

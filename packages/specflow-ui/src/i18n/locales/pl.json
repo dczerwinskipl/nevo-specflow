@@ -5710,20 +5710,26 @@
       "continueChoiceStale": "Część Twoich wyborów już nie obowiązuje. Sprawdź pliki ponownie.",
       "diffLocally": "Aby zobaczyć różnice w pliku lokalnie, uruchom to polecenie z jego ścieżką:",
       "copyDiff": "Kopiuj polecenie git diff",
-      "takenBack": {
-        "title": "{{integration}} nie ma już części zmian z {{changes}}",
-        "body": "Usunięto je po merge'u.",
-        "onlyRemove": "Aktualizacja usunie je też z gałęzi.",
+      "merged": {
         "show": "Pokaż",
-        "choice": "Zmiany z {{changes}}",
-        "keep": "Zostaw je na gałęzi",
-        "remove": "Usuń je też z gałęzi",
-        "keepInGit": "Te same miejsca zmieniły się później w {{integration}}. Żeby zostawić zmiany, zmerguj {{integration}} w Git.",
-        "confirmRemove": "Aktualizuj i usuń",
+        "rewritten_one": "{{integration}} zmienił potem {{count}} plik z {{changes}}",
+        "rewritten_few": "{{integration}} zmienił potem {{count}} pliki z {{changes}}",
+        "rewritten_many": "{{integration}} zmienił potem {{count}} plików z {{changes}}",
+        "rewritten_other": "{{integration}} zmienił potem {{count}} pliku z {{changes}}",
         "more_one": "i jeszcze {{count}} plik",
         "more_few": "i jeszcze {{count}} pliki",
         "more_many": "i jeszcze {{count}} plików",
         "more_other": "i jeszcze {{count}} pliku"
+      },
+      "takenBack": {
+        "title": "{{integration}} nie ma już części zmian z {{changes}}",
+        "body": "Usunięto je po merge'u.",
+        "onlyRemove": "Aktualizacja usunie je też z gałęzi.",
+        "choice": "Zmiany z {{changes}}",
+        "keep": "Zostaw je na gałęzi",
+        "remove": "Usuń je też z gałęzi",
+        "keepInGit": "Te same miejsca zmieniły się później w {{integration}}. Żeby zostawić zmiany, zmerguj {{integration}} w Git.",
+        "confirmRemove": "Aktualizuj i usuń"
       }
     },
     "panel": {

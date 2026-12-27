@@ -29,12 +29,15 @@ export interface RowAction {
  */
 export function Row({
   name,
+  quiet = false,
   show,
   action,
   outcome,
   children,
 }: {
   readonly name: string;
+  /** A plain fact among others, in their size and colour. */
+  readonly quiet?: boolean;
   /** What the disclosure of `children` is called when it is all the row offers. */
   readonly show?: string;
   readonly action?: RowAction | undefined;
@@ -50,7 +53,9 @@ export function Row({
 
   return (
     <li className="grid min-w-0 gap-2" data-dialog-row="">
-      <div className="flex min-w-0 items-baseline justify-between gap-x-4 text-body-md">
+      <div
+        className={`flex min-w-0 items-baseline justify-between gap-x-4 ${quiet ? 'text-body-sm text-content-secondary' : 'text-body-md'}`}
+      >
         {discloses && action ? (
           <DisclosureToggle
             id={nameId}

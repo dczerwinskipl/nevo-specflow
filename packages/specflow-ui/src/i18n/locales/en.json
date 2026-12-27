@@ -5710,20 +5710,26 @@
       "continueChoiceStale": "Some of your choices no longer apply. Check the files again.",
       "diffLocally": "To see a file's differences locally, run this with its path:",
       "copyDiff": "Copy the git diff command",
-      "takenBack": {
-        "title": "{{integration}} no longer has some of the changes from {{changes}}",
-        "body": "They were removed after the merge.",
-        "onlyRemove": "The update removes them from the branch too.",
+      "merged": {
         "show": "Show",
-        "choice": "Changes from {{changes}}",
-        "keep": "Keep them on the branch",
-        "remove": "Remove them from the branch too",
-        "keepInGit": "{{integration}} changed the same places later. To keep the changes, merge {{integration}} in Git.",
-        "confirmRemove": "Update and remove",
+        "rewritten_one": "{{integration}} later changed {{count}} file from {{changes}}",
+        "rewritten_few": "{{integration}} later changed {{count}} files from {{changes}}",
+        "rewritten_many": "{{integration}} later changed {{count}} files from {{changes}}",
+        "rewritten_other": "{{integration}} later changed {{count}} files from {{changes}}",
         "more_one": "and {{count}} more file",
         "more_few": "and {{count}} more files",
         "more_many": "and {{count}} more files",
         "more_other": "and {{count}} more files"
+      },
+      "takenBack": {
+        "title": "{{integration}} no longer has some of the changes from {{changes}}",
+        "body": "They were removed after the merge.",
+        "onlyRemove": "The update removes them from the branch too.",
+        "choice": "Changes from {{changes}}",
+        "keep": "Keep them on the branch",
+        "remove": "Remove them from the branch too",
+        "keepInGit": "{{integration}} changed the same places later. To keep the changes, merge {{integration}} in Git.",
+        "confirmRemove": "Update and remove"
       }
     },
     "panel": {

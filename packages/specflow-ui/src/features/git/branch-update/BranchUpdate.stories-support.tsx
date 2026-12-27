@@ -148,7 +148,10 @@ type Merged = NonNullable<BranchUpdatePreview['merged']>;
 type TakenBack = NonNullable<Merged['takenBack']>;
 
 /** The branch when `main` has its merged pull requests and it does not have them back yet. */
-const afterMerge = (takenBack?: TakenBack): BranchUpdatePreview =>
+const afterMerge = (
+  takenBack?: TakenBack,
+  rewritten?: NonNullable<BranchUpdatePreview['merged']>['rewritten'],
+): BranchUpdatePreview =>
   previewOf({
     relation: {
       ahead: 12,
@@ -160,8 +163,14 @@ const afterMerge = (takenBack?: TakenBack): BranchUpdatePreview =>
     merged: {
       references: takenBack?.references ?? ['#82'],
       ...(takenBack ? { takenBack } : {}),
+      ...(rewritten ? { rewritten } : {}),
     },
   });
+
+const REWRITTEN = {
+  count: 2,
+  paths: ['src/booking/Calendar.tsx', 'src/booking/calendar.css'],
+};
 
 const takenBackOf = (overrides: Partial<TakenBack> = {}): TakenBack => ({
   references: ['#82'],
@@ -388,6 +397,23 @@ export const branchUpdateScenarios = {
   behind: () => statusOf(previewOf()),
   /** After the branch's pull request was merged on the host. */
   'behind-merged': () => statusOf(afterMerge()),
+  /** `main` has other text by now where the merged work was. */
+  rewritten: () => statusOf(afterMerge(undefined, REWRITTEN)),
+  /** Both: some of it is gone, some was changed. */
+  'taken-back-rewritten': () => statusOf(afterMerge(takenBackOf(), REWRITTEN)),
+  /** More files than a dialog has room for. */
+  'taken-back-long': () =>
+    statusOf(
+      afterMerge(
+        takenBackOf({
+          count: 260,
+          paths: Array.from(
+            { length: 200 },
+            (_, index) => `src/booking/reservations/steps/step-${index + 1}/ReservationStep.tsx`,
+          ),
+        }),
+      ),
+    ),
   /** `main` no longer has a part of the merged work, for example after a revert. */
   'taken-back': () => statusOf(afterMerge(takenBackOf())),
   'taken-back-several': () =>

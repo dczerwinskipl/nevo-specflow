@@ -163,6 +163,21 @@ export const TakenBackOnlyRemove: Story = {
   },
 };
 
+/** `main` changed some of the merged files later: told, and nothing is asked. */
+export const Rewritten: Story = {
+  tags: ['contract'],
+  args: { scenario: 'rewritten', locale: 'pl' },
+  globals: phone,
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await userEvent.click(block.getByRole('button', { name: 'Aktualizuj gałąź' }));
+    const confirm = within(await dialog());
+    await userEvent.click(confirm.getByRole('button', { name: 'Pokaż' }));
+    await waitFor(() => expect(confirm.getByText('Calendar.tsx')).toBeVisible());
+    await expect(confirm.getByRole('button', { name: 'Aktualizuj gałąź' })).toBeEnabled();
+  },
+};
+
 export const StartPoint: Story = {
   tags: ['contract'],
   args: { scenario: 'behind-advanced' },

@@ -21,7 +21,9 @@ const actions = {
   onOpenDocuments: () => undefined,
 };
 
-const mergedOf = (scenario: 'taken-back' | 'taken-back-several') => {
+const mergedOf = (
+  scenario: 'rewritten' | 'taken-back' | 'taken-back-several' | 'taken-back-rewritten',
+) => {
   const status = branchUpdateScenarios[scenario]();
 
   return status.kind === 'preview' ? status.preview.merged : undefined;
@@ -118,6 +120,21 @@ describe('one status with an icon in Update branch', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show' }));
     expect(screen.getByText('and 200 more files')).toBeTruthy();
   });
+
+  it.each(['rewritten', 'taken-back-rewritten'] as const)(
+    'says which merged files main changed later, without another icon (%s)',
+    (scenario) => {
+      expect(statusIcons({ merged: mergedOf(scenario) })).toHaveLength(1);
+      expect(screen.queryByText('Calendar.tsx')).toBeNull();
+
+      const name = screen.getByText('main later changed 2 files from #82');
+      const show = screen
+        .getAllByRole('button', { name: 'Show' })
+        .find((button) => button.getAttribute('aria-describedby') === name.id);
+      fireEvent.click(show!);
+      expect(screen.getByText('Calendar.tsx')).toBeTruthy();
+    },
+  );
 
   it('is the outdated preview before everything else', () => {
     expect(statusIcons({ consequences: CONSEQUENCES }, true)).toHaveLength(1);

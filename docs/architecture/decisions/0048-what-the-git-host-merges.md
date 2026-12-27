@@ -12,7 +12,8 @@ summary: >
   failed is a warning where the host allows the merge, and a refusal of the host is given with its
   reasons. The merged pull requests of a branch are an input of Update branch, so work the
   integration branch has under other commits is not merged twice. When that branch took some of the
-  work back, the user decides whether the Specification's branch keeps it.
+  work back, the user decides whether the Specification's branch keeps it. SpecFlow creates and merges
+  a pull request only as the user confirmed it, asks once, and says when the result is unknown.
 related:
   - adr.0038-specification-branch-update
   - adr.0044-git-remote
@@ -24,9 +25,8 @@ related:
 
 ## Status
 
-Current. The owner accepted the direction for issue #477 on 2026-12-27. Decisions 1 to 10 are
-implemented. Decision 11 sets the rules for creating and merging a pull request from SpecFlow, which
-are not implemented yet.
+Current. The owner accepted the direction for issue #477 on 2026-12-27. All decisions
+are implemented for GitHub.
 
 It **extends** [ADR 0046](0046-pull-requests-of-the-git-host.md), which left creating and merging
 undecided, and changes its decision 10: Update branch now uses what the host says was merged. It
@@ -98,9 +98,21 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
     squash or a rebase the branch has to be updated before new work can be proposed, or the new pull
     request would show the merged changes again. After a merge commit the host itself sees what is new.
 11. **Writing to the host.** The Runtime sends it, as it sends the reads. Creating needs the capability
-    to push. Merging needs one of its own, because it changes the integration branch for everybody, and
-    agents get neither. A merge names the commit the user saw, so the host refuses another one. SpecFlow
-    never repeats a write by itself: after a lost answer it reads the host to see what happened.
+    to push. Merging needs one of its own, `spec.merge-change-request`, because it changes the
+    integration branch for everybody, and agents get neither.
+12. **A request names what the user saw.** To create: the branch, its commit, the base and the push that
+    was shown. To merge: the commit, the base, the way and, where CI has not passed, its state. When one
+    of them is different now, nothing is sent and the user decides again. The host gets the commit of a
+    merge too, because it can change after the last read.
+13. **A write is asked for once.** SpecFlow does not repeat it. After a lost answer it reads the host to
+    see what happened, and says "unknown" when that does not tell. GitHub merges in the background, so
+    SpecFlow watches the merge for two minutes and says "merged" only when the host does. The user can
+    send the same request again: an open pull request, or a merge that still runs, is found first.
+14. **After a merge** SpecFlow fetches the remote. It deletes no branch, closes no Specification and does
+    not update the branch.
+15. **The texts of a pull request** come from the Specification, the titles of its finished Tasks and the
+    repository's own template. The user can change them before anything is sent. Nothing of a Session
+    goes in.
 
 ## Consequences
 
@@ -123,6 +135,10 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
 - A file with the attribute `merge=union` never conflicts and can be asked about although nothing is lost.
 - When the host does not answer and was never read since the Runtime started, the update works from Git's
   own history. The preview says it (`mergedUnknown`), and the update is not blocked.
+- GitHub Enterprise Server has no merge in the background, so SpecFlow uses the merge that answers when it
+  is done and cannot add to a merge queue there.
+- A request to merge can last two minutes. When the connection of the browser ends before, the merge goes
+  on and the pull request shows the result.
 - The CLI asks no host, so `specs branch update` works from Git's own history.
 
 ## Rejected

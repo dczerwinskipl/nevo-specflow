@@ -650,7 +650,10 @@ export const HistoryCursorSchema = Type.Object(
 export const CheckoutWriteLockSchema = Type.Object(
   {
     active: Type.Boolean(),
-    /** Whether the Session's provider supports running a read-only Turn while writes are locked. */
+    /**
+     * Whether a message is answered in a read-only Turn meanwhile: the Session's provider supports it
+     * and no agent attempt is open here (`agentAttempt.open`), whose messages are the attempt's.
+     */
     readOnlyFallback: Type.Boolean(),
     /**
      * The Git operation the checkout is in the middle of: no agent writes there until it ends,

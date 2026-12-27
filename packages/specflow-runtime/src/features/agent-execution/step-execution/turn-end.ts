@@ -6,6 +6,7 @@ import {
   type TurnOutcome,
 } from '@nevo/specflow-contracts/sessions';
 import type { AgentTurnEnd } from '@nevo/specflow-contracts/workflow';
+import { GIT_OPERATION_IN_PROGRESS } from '@nevo/specflow-engine';
 
 /** Error codes of a failure of the provider or its process, with no finer classification. */
 const PROVIDER_ERROR_CODES: ReadonlySet<string> = new Set([
@@ -69,6 +70,11 @@ export function turnEndOf(ending: TurnEndingRecord, proposed: boolean): AgentTur
   // A refused resume is the adapter's classification by phase, never by text (ADR 0036).
   if (error?.reason === NATIVE_RESUME_REFUSED_REASON) {
     return { cause: 'native-resume-refused' };
+  }
+
+  // Refused its place in the checkout: the operation began after the start was checked.
+  if (error?.reason === GIT_OPERATION_IN_PROGRESS) {
+    return { cause: GIT_OPERATION_IN_PROGRESS };
   }
 
   if (error?.code === 'PROVIDER_AUTH_REQUIRED') {

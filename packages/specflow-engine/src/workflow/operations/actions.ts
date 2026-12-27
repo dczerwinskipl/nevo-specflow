@@ -500,6 +500,7 @@ export interface AgentAttemptView {
         | 'provider-auth'
         | 'provider-error'
         | 'failed'
+        | 'git-operation-in-progress'
         | 'no-result'
         | 'native-resume-refused';
       readonly limit?: {

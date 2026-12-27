@@ -185,6 +185,8 @@ const END_CAUSES: Record<AgentTurnEnd['cause'], AutomationCause> = {
   'provider-error': 'agent-failed',
   'native-resume-refused': 'agent-failed',
   failed: 'agent-failed',
+  // No agent ran. Automation never continues an attempt, so it does not wait for the operation.
+  'git-operation-in-progress': 'start-refused',
   'no-result': 'agent-no-result',
 };
 

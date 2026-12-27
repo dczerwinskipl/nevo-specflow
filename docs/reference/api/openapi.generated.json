@@ -33100,6 +33100,12 @@
                           {
                             "type": "string",
                             "enum": [
+                              "git-operation-in-progress"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
                               "no-result"
                             ]
                           },
@@ -162300,6 +162306,12 @@
                                                     "type": "string",
                                                     "enum": [
                                                       "failed"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "git-operation-in-progress"
                                                     ]
                                                   },
                                                   {

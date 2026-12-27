@@ -3961,6 +3961,7 @@
       "provider-auth": "Dostawca wymagał ponownego zalogowania.",
       "provider-error": "Dostawca zgłosił błąd.",
       "failed": "Tura nie powiodła się.",
+      "git-operation-in-progress": "Agent nie wystartował: trwała operacja Git.",
       "no-result": "Zakończono bez wyniku.",
       "native-resume-refused": "Dostawca odmówił wznowienia rozmowy.",
       "named": {

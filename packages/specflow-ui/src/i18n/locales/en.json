@@ -3961,6 +3961,7 @@
       "provider-auth": "The provider required signing in again.",
       "provider-error": "The provider reported an error.",
       "failed": "The turn failed.",
+      "git-operation-in-progress": "The agent did not start: a Git operation was in progress.",
       "no-result": "Finished without a result.",
       "native-resume-refused": "The provider refused to resume the conversation.",
       "named": {

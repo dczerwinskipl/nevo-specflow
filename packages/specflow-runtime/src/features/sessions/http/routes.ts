@@ -304,7 +304,7 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
                   .attemptMessaging(identity.specId, identity.sessionId)
                   .catch(() => undefined)
               : undefined;
-          withAgentAttempt(snapshot.session, attempt, request, identity);
+          withAgentAttempt(snapshot, attempt, request, identity);
 
           return readableBy(snapshot, request, identity);
         },

@@ -100,6 +100,16 @@ describe('stops', () => {
     expect(w.sent).toHaveLength(1);
   });
 
+  it('blames no agent for a start that a Git operation cut short', async () => {
+    const w = world();
+    await switchOn(w.loop());
+    w.attempts[0]!.turn = { end: { cause: 'git-operation-in-progress' } };
+    await w.loop().lookAtAll();
+
+    expect((await record()).standing).toMatchObject({ kind: 'stopped', cause: 'start-refused' });
+    expect(w.sent).toHaveLength(1);
+  });
+
   it('leaves a Task without a default agent to the owner', async () => {
     const w = world();
     w.state.option = {

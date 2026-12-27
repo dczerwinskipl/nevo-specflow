@@ -689,6 +689,8 @@ export type AgentAttemptWork = Static<typeof AgentAttemptWorkSchema>;
  * when the provider reported that), `provider-auth` (the provider needs signing in again),
  * `provider-error` (the provider or its process failed without a finer classification),
  * `failed` (it failed for a reason that is not the provider's, its Session says which),
+ * `git-operation-in-progress` (its agent never ran: a Git operation began in the checkout while it
+ * was starting; `continue` names the operation while it lasts),
  * `no-result` (the agent finished its Turn without proposing a result; not an error),
  * `native-resume-refused` (the provider refused to resume the attempt's native conversation in this
  * Turn, by the phase of its answer: the conversation may be missing or only not resumable now,
@@ -706,6 +708,7 @@ export const AGENT_TURN_END_CAUSES = [
   'provider-auth',
   'provider-error',
   'failed',
+  'git-operation-in-progress',
   'no-result',
   'native-resume-refused',
 ] as const;

@@ -2,6 +2,7 @@ import type { FastifyRequest } from 'fastify';
 import {
   SessionLimits,
   type AgentStepOrigin,
+  type CheckoutWriteLock,
   type SessionInfo,
   type SessionStepAttempt,
 } from '@nevo/specflow-contracts/sessions';
@@ -58,9 +59,14 @@ function viewableSpecification(
  * Puts the Session's agent attempt on its read. One that waits for the owner's answer to the change of its
  * Task (ADR 0026 D24) makes the Session require attention, as a question of its Turn does. Whether this caller answers the change of its Task the
  * agent asks for (`capabilities.taskChange`) is a right on the Specification, never on the Session.
+ * A message in the Session of an open attempt is the attempt's: while the checkout is locked it is
+ * never answered by a read-only Turn.
  */
 export function withAgentAttempt(
-  session: SessionInfo,
+  read: {
+    readonly session: SessionInfo;
+    checkoutWriteLock?: CheckoutWriteLock | undefined;
+  },
   attempt: SessionInfo['agentAttempt'],
   request: FastifyRequest,
   { projectId, specId }: SessionScopeIdentity,
@@ -69,7 +75,12 @@ export function withAgentAttempt(
     return;
   }
 
+  const { session, checkoutWriteLock } = read;
   session.agentAttempt = attempt;
+  if (attempt.open && checkoutWriteLock) {
+    read.checkoutWriteLock = { ...checkoutWriteLock, readOnlyFallback: false };
+  }
+
   if (
     attempt.taskChanges?.some((change) => change.state === 'open') &&
     (session.readiness === 'ready' || session.readiness === 'busy')

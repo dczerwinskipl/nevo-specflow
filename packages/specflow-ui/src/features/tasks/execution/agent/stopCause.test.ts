@@ -14,6 +14,7 @@ describe('stopCauseText', () => {
       'provider-auth',
       'provider-error',
       'failed',
+      'git-operation-in-progress',
       'no-result',
       'provider-limit',
       'native-resume-refused',

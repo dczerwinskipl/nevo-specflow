@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Automation, SetAutomationRequest } from '@nevo/specflow-contracts/automation';
 import { useAppServices } from '../../../../app/useAppServices';
-import { checkoutGitKey } from '../../../git/read-model';
 import { invalidateAfterTaskChange } from '../../authoring/queries';
 import { POLL_MS, usePolling } from '../agent/usePolling';
 import { workflowRefusalOf } from '../refusal';
@@ -56,8 +55,8 @@ export function useAutomation(specId: string, enabled = true) {
     const before = seen.current;
     seen.current = digest;
     if (before !== undefined && before !== digest) {
+      // The checkout too: the work before the next start is committed.
       void invalidateAfterTaskChange(queryClient, specId);
-      void queryClient.invalidateQueries({ queryKey: checkoutGitKey(specId) });
       void queryClient.invalidateQueries({ queryKey: automationKeys.options(specId) });
     }
   }, [digest, queryClient, specId]);

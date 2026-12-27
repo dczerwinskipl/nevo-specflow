@@ -296,6 +296,7 @@ export {
   NewChangeRequestError,
   publishChangeRequestBranch,
   readChangeRequestBranch,
+  readCommitsBehind,
   readChangeRequestDraft,
   readNewChangeRequest,
   readProjectHosting,

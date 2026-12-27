@@ -18,9 +18,10 @@ import { changesCode } from './records';
 /**
  * Whether a new change request of the branch makes sense now. `agent-working`: it has to be pushed
  * first, and a push waits for the agent. `update-first`: it has new work after a merged one and not
- * yet the merge, so a new one would show the merged changes again.
+ * yet the merge, so a new one would show the merged changes again. `nothing-new`: it has no code, or
+ * none after the merged one.
  */
-export type NewChangeRequest = 'available' | 'agent-working' | 'update-first';
+export type NewChangeRequest = 'available' | 'agent-working' | 'update-first' | 'nothing-new';
 
 /** A branch whose code can be proposed to its integration branch, as of the last fetch. */
 export interface ProposedBranch {
@@ -44,7 +45,7 @@ export interface ChangeRequestPush {
 }
 
 /**
- * `undefined`: there is nothing to propose, or a push could not send it. `merged`: the merged change
+ * `undefined`: the branch is none of its own, there is no remote to compare with, or a push could not send it. `merged`: the merged change
  * requests of the branch, as the host process read them. Whether one is open already is for the
  * caller to know. A pure read as of the last fetch; refuses as {@link resolveBranchUpdateTarget}.
  */
@@ -95,11 +96,11 @@ export function readProposedBranch(
         notInBranch.map((last) => changesCode(root, last, head)),
       );
 
-      return hasNewWork.every(Boolean) ? 'update-first' : undefined;
+      return hasNewWork.every(Boolean) ? 'update-first' : 'nothing-new';
     }
 
     if (!(await changesCode(root, baseCommit, head))) {
-      return undefined;
+      return 'nothing-new';
     }
 
     const proposed = { root, branch, head, base: integration, baseCommit };

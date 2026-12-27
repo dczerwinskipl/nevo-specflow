@@ -3,6 +3,7 @@ import {
   listChangeRequestBranches,
   readBranchRemoteState,
   readChangeRequestBranch,
+  readCommitsBehind,
   readNewChangeRequest,
   readProjectHosting,
   SpecificationError,
@@ -18,6 +19,7 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   listChangeRequestBranches: vi.fn(),
   readBranchRemoteState: vi.fn(),
   readChangeRequestBranch: vi.fn(),
+  readCommitsBehind: vi.fn(),
   readNewChangeRequest: vi.fn(),
   readProjectHosting: vi.fn(),
 }));
@@ -157,6 +159,23 @@ describe('a new pull request', () => {
     ]);
     vi.mocked(readNewChangeRequest).mockResolvedValue(undefined);
     expect(await createOf(list([]))).toBeUndefined();
+  });
+
+  it('comes with how far the branch is behind, beside a merged one or when the host is down', async () => {
+    vi.mocked(readNewChangeRequest).mockResolvedValue('nothing-new');
+    vi.mocked(readCommitsBehind).mockResolvedValue(3);
+    answers(list([merged]));
+    expect((await appFor(PUSHING).inject(LIST)).json()).toMatchObject({
+      changeRequests: [{ number: 540, state: 'merged' }],
+      create: 'nothing-new',
+      integration: 'main',
+      behind: 3,
+    });
+
+    answers({}, { status: 502 });
+    const failed = (await appFor(PUSHING).inject(LIST)).json<object>();
+    expect(failed).toMatchObject({ integration: 'main', behind: 3 });
+    expect(failed).not.toHaveProperty('create');
   });
 
   it('is not offered beside an open one, in a fork or to someone who may not push', async () => {

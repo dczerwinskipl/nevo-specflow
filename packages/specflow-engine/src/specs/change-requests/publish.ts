@@ -18,8 +18,8 @@ export interface ChangeRequestPublication extends Pick<ProposedBranch, 'branch' 
 /** Nothing was sent: the branch cannot be proposed, or is not the one the user saw. */
 export class NewChangeRequestError extends Error {
   readonly code: 'CHANGE_REQUEST_UNAVAILABLE' | 'CHANGE_REQUEST_STALE';
-  /** With `CHANGE_REQUEST_UNAVAILABLE`; `nothing-new` also when a push could not send it. */
-  readonly reason?: Exclude<NewChangeRequest, 'available'> | 'nothing-new';
+  /** With `CHANGE_REQUEST_UNAVAILABLE`; absent: a push could not send the branch. */
+  readonly reason?: Exclude<NewChangeRequest, 'available'>;
 
   constructor(
     code: NewChangeRequestError['code'],
@@ -49,7 +49,7 @@ export async function publishChangeRequestBranch(
     throw new NewChangeRequestError(
       'CHANGE_REQUEST_UNAVAILABLE',
       'A change request cannot be created from the branch now.',
-      found ?? 'nothing-new',
+      found,
     );
   }
 

@@ -54,6 +54,7 @@ function setUp(granted: readonly string[] = DEVELOPER) {
     branchOf: vi.fn<ChangeRequestSource['branchOf']>(() =>
       Promise.resolve({ branch: 'feature/a', integration: 'main' }),
     ),
+    behind: vi.fn<ChangeRequestSource['behind']>(),
     creatable: vi.fn<ChangeRequestSource['creatable']>(),
     branches: vi.fn<ChangeRequestSource['branches']>(),
     draft: vi.fn<ChangeRequestSource['draft']>(() =>

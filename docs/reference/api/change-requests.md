@@ -138,11 +138,15 @@ means that a merge adds it to the merge queue.
 | `available`     | There is code to propose, and it is pushed or can be                                   |
 | `agent-working` | It needs a push first, and a push waits for the agent                                  |
 | `update-first`  | New work after a squash or rebase merge that the branch does not have: update it first |
+| `nothing-new`   | No code to propose: only SpecFlow's records, or nothing after the merged pull request  |
 
-It is absent when a pull request is open, when the branch has only SpecFlow's records or nothing new,
-when a push could not send it (a diverged or protected branch), when the repository is a fork, for a
+It is absent when a pull request is open, when a push could not send it (a diverged or protected branch), when the repository is a fork, for a
 caller without `spec.push-branch`, and when the host could not be read. It is worked out from the last
 fetch.
+
+`behind` beside it counts the commits of the `integration` branch that the branch does not have, which
+is what Update branch brings. It comes from Git as of the last fetch, so it is there also when the host
+could not be read, and it can be 0 beside a pull request whose merge was not fetched yet.
 
 ## Checks
 

@@ -339,9 +339,15 @@ const read = {
 /**
  * Whether a change request can be created from the branch now. `agent-working`: commits must be
  * pushed first, and a push waits for the agent. `update-first`: the branch has new work after a
- * merged one and not yet the merge, so a new one would show the merged changes again.
+ * merged one and not yet the merge, so a new one would show the merged changes again. `nothing-new`:
+ * there is nothing to create one for, because it has no code, or none after the merged one.
  */
-export const CREATE_CHANGE_REQUEST_STATES = ['available', 'agent-working', 'update-first'] as const;
+export const CREATE_CHANGE_REQUEST_STATES = [
+  'available',
+  'agent-working',
+  'update-first',
+  'nothing-new',
+] as const;
 export type CreateChangeRequestState = (typeof CREATE_CHANGE_REQUEST_STATES)[number];
 
 export const SpecChangeRequestsSchema = Type.Union([
@@ -355,13 +361,19 @@ export const SpecChangeRequestsSchema = Type.Union([
        */
       changeRequests: Type.Array(ChangeRequestSchema),
       /**
-       * Absent: there is nothing to create one for, or it cannot be done here (an open one exists,
-       * the branch has no code of its own, it diverged from its remote branch, the repository is a
-       * fork, the caller may not push, or the host could not be read).
+       * Absent: it cannot be done here or is not known (an open one exists, the branch diverged from
+       * its remote branch, the repository is a fork, the caller may not push, or the host could not be
+       * read).
        */
       create: Type.Optional(closedUnion(CREATE_CHANGE_REQUEST_STATES)),
       /** The Specification's integration branch: a merge into another `base` is named. */
       integration: Type.Optional(Type.String()),
+      /**
+       * Commits of `integration` that the branch does not have, as of the last fetch: what Update
+       * branch brings. Read from Git, so it is there also with a `failure`. A merge that was not
+       * fetched yet does not count. Absent: it cannot be counted.
+       */
+      behind: Type.Optional(Count),
     },
     closed,
   ),

@@ -175,7 +175,7 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
         tags: ['Specifications'],
         summary: "Read the pull requests of a Specification's branch",
         description:
-          "The pull requests from the branch of the Specification's checkout, newest first (at most 20, none from forks), read from the Git host of the project's remote. `status: unavailable` with a `reason` when there is no supported host; nothing is sent then. `ci` is the result of the checks that count: the required ones, or all of them in a repository that requires none. A host that cannot be read is 200 with `failure` and what was read before, as of `readAt`. An answer is repeated for 15 seconds. `create` says whether a new pull request makes sense: `available`, `agent-working` (it needs a push first, which waits for the agent) or `update-first` (new work after a merged pull request that the branch does not have yet); it is absent when one is open, when there is no code to propose or a push could not send it, in a fork, for a caller without `spec.push-branch`, and with `failure`. Needs `spec.view`, and `repository.view` at the project scope `{projectId}`. A Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
+          "The pull requests from the branch of the Specification's checkout, newest first (at most 20, none from forks), read from the Git host of the project's remote. `status: unavailable` with a `reason` when there is no supported host; nothing is sent then. `ci` is the result of the checks that count: the required ones, or all of them in a repository that requires none. A host that cannot be read is 200 with `failure` and what was read before, as of `readAt`. An answer is repeated for 15 seconds. `create` says whether a new pull request makes sense: `available`, `agent-working` (it needs a push first, which waits for the agent), `update-first` (new work after a merged pull request that the branch does not have yet) or `nothing-new` (no code to propose, or none after the merged one); it is absent when one is open, when a push could not send it, in a fork, for a caller without `spec.push-branch`, and with `failure`. `behind` counts the commits of `integration` that the branch does not have, as of the last fetch. Needs `spec.view`, and `repository.view` at the project scope `{projectId}`. A Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
         params: BranchUpdateSpecParamsSchema,
         response: { 200: SpecChangeRequestsSchema, ...specErrors },
       },
@@ -189,14 +189,17 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
 
         const { branch, integration } = await current.branchOf(request.params.specId);
         const read = branch === undefined ? {} : await host.ofBranch(branch);
-
-        const create = await creatable(request, current, read);
+        const [create, behind] = await Promise.all([
+          creatable(request, current, read),
+          current.behind(request.params.specId),
+        ]);
 
         return {
           ...available(host, read),
           changeRequests: (read.value?.changes ?? []).map((change) => shownChange(change, read)),
           ...(create !== undefined ? { create } : {}),
           ...(integration !== undefined ? { integration } : {}),
+          ...(behind !== undefined ? { behind } : {}),
         };
       }),
   );

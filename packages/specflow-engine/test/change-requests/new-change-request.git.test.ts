@@ -11,6 +11,7 @@ import type { MergedChange } from '../../src/specs/branch-update';
 import {
   publishChangeRequestBranch,
   readChangeRequestDraft,
+  readCommitsBehind,
   readNewChangeRequest,
   type ChangeRequestPublication,
 } from '../../src/specs/change-requests';
@@ -94,7 +95,7 @@ it('offers a change request only for code that a push can send and no merge brou
   // Of the Specification's records alone.
   git(root, 'reset', '--hard', 'HEAD~1');
   await commit(root, 'specs/active/first.md', 'record\n');
-  expect(await read()).toBeUndefined();
+  expect(await read()).toBe('nothing-new');
   git(root, 'cherry-pick', code);
 
   // A push waits for the agent; what is pushed already does not.
@@ -117,7 +118,7 @@ it('offers a change request only for code that a push can send and no merge brou
     mergeCommit: git(work, 'rev-parse', 'HEAD'),
     base: 'main',
   };
-  expect(await read(joined)).toBeUndefined();
+  expect(await read(joined)).toBe('nothing-new');
   await commit(root, 'app.txt', 'next\n');
   expect(await read(joined)).toBe('available');
   git(root, 'reset', '--hard', head);
@@ -132,17 +133,20 @@ it('offers a change request only for code that a push can send and no merge brou
     mergeCommit: git(work, 'rev-parse', 'main'),
     base: 'main',
   };
-  expect(await read(change)).toBeUndefined();
+  expect(await read(change)).toBe('nothing-new');
   await commit(root, 'specs/active/note.md', 'record\n');
-  expect(await read(change)).toBeUndefined();
+  expect(await read(change)).toBe('nothing-new');
   await commit(root, 'app.txt', 'two\n');
   expect(await read(change)).toBe('update-first');
+  // The merge was not fetched yet.
+  expect(await readCommitsBehind(engine, specId)).toBe(0);
   // Into another branch: it says nothing about this one.
   expect(await read({ ...change, base: 'release/1' })).toBe('available');
   // Merged on the host and not fetched here.
   expect(await read({ ...change, mergeCommit: 'a'.repeat(40) })).toBe('update-first');
 
   git(work, 'push', 'origin', 'main');
+  expect(await readCommitsBehind(engine, specId)).toBe(1);
   git(root, 'merge', '-X', 'ours', '--no-edit', 'main');
   expect(await read(change)).toBe('available');
 

@@ -4,6 +4,7 @@ import {
   publishChangeRequestBranch,
   readChangeRequestBranch,
   readChangeRequestDraft,
+  readCommitsBehind,
   readNewChangeRequest,
   readProjectHosting,
   type ChangeRequestDraft,
@@ -54,6 +55,8 @@ export interface ChangeRequestSource {
   host(): Promise<ChangeRequestHost | Exclude<HostingChoice, { readonly status: 'ready' }>>;
   /** `branch` absent: it is on none of its own. `root` is its checkout. Rejects without one. */
   branchOf(specId: string): Promise<Partial<ChangeRequestBranch> & { readonly root?: string }>;
+  /** Commits of the integration branch that its branch does not have, as of the last fetch. */
+  behind(specId: string): Promise<number | undefined>;
   /** Whether a new one of its branch makes sense; whether one is open is for the caller to know. */
   creatable(specId: string, merged: readonly MergedChange[]): Promise<NewChangeRequest | undefined>;
   /** As `creatable`, with what the form of one starts from when it is available. */
@@ -107,6 +110,7 @@ export function createEngineChangeRequestSource(
       };
     },
     branchOf: (specId) => readChangeRequestBranch(engine, specId),
+    behind: (specId) => readCommitsBehind(engine, specId),
     creatable: (specId, merged) => readNewChangeRequest(engine, specId, merged),
     draft: (specId, merged) => readChangeRequestDraft(engine, specId, merged),
     publish: (publication) => publishChangeRequestBranch(engine, publication),

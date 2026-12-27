@@ -95,7 +95,9 @@ it started. The profile of a Runtime that was killed stays, and the next start o
 Session store removes it, by a name that belongs to that store.
 
 A page can go to another address at any moment, which ends what the program does in it. The program then
-begins that part again with what is there now. After ten times the page is refused, with this reason.
+begins that part again with what is there now. After ten documents during one part the page is refused, with
+this reason. Only documents that arrived count: until the next one is there every attempt fails at once, and
+a slow browser takes longer.
 
 ## Steps
 

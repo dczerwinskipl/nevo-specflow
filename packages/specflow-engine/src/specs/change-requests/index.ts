@@ -4,5 +4,15 @@
  */
 export { listChangeRequestBranches, readChangeRequestBranch } from './branches';
 export { readProjectHosting, type ProjectHosting } from './hosting';
-export { readNewChangeRequest, type NewChangeRequest } from './new-change-request';
+export { readChangeRequestDraft, type ChangeRequestDraft } from './draft';
+export {
+  readNewChangeRequest,
+  type ChangeRequestPush,
+  type NewChangeRequest,
+} from './new-change-request';
+export {
+  NewChangeRequestError,
+  publishChangeRequestBranch,
+  type ChangeRequestPublication,
+} from './publish';
 export { changesOnlyRecords, namesRecords } from './records';

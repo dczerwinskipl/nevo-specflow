@@ -409,6 +409,62 @@ describe('merged work the integration branch took back is asked about', () => {
     },
   );
 
+  it.each(['merge', 'squash'] as const)(
+    'when the host and the branch were updated from the same main, after a %s',
+    { timeout: 60_000 },
+    async (method) => {
+      const f = await repository();
+      const pushed = await f.commit('work', WORK);
+      // Of two best common ancestors Git names the newer one first.
+      vi.stubEnv('GIT_COMMITTER_DATE', '2090-01-01T00:00:00Z');
+      await f.commit('main', { 'other.txt': 'main\n' });
+      vi.unstubAllEnvs();
+      const update = (message: string) => {
+        git(f.root, 'checkout', '-q', 'work');
+        git(f.root, 'merge', '-q', '--no-ff', '-m', message, 'main');
+
+        return git(f.root, 'rev-parse', 'HEAD');
+      };
+
+      const local = update('updated here');
+      git(f.root, 'reset', '-q', '--hard', pushed);
+      const atHost = update('updated on the host');
+      git(f.root, 'checkout', '-q', 'main');
+      git(
+        f.root,
+        'merge',
+        '-q',
+        method === 'squash' ? '--squash' : '--no-ff',
+        '--no-commit',
+        atHost,
+      );
+      git(f.root, 'commit', '-q', '-m', `a ${method}`);
+      const change = {
+        reference: '#1',
+        headCommit: atHost,
+        mergeCommit: git(f.root, 'rev-parse', 'HEAD'),
+        base: 'main',
+      };
+      git(f.root, 'branch', '-f', 'work', local);
+      expect(git(f.root, 'merge-base', '--all', local, atHost).split('\n')).toEqual([
+        expect.not.stringMatching(pushed),
+        pushed,
+      ]);
+
+      const intact = (await f.read(change))!;
+      expect(intact.changes).toMatchObject([{ headCommit: pushed }]);
+      expect(intact).not.toHaveProperty('takenBack');
+      const kept = [WORK['a.txt'], WORK['new.txt'], 'main\n'];
+      expect(await f.merged(intact.update, 'a.txt', 'new.txt', 'other.txt')).toEqual(kept);
+      git(f.root, 'reset', '-q', '--hard', local);
+
+      f.revert('HEAD', ...(method === 'merge' ? ['-m', '1'] : []));
+      const { takenBack } = (await f.read(change))!;
+      expect(takenBack).toMatchObject({ references: ['#1'], paths: ['a.txt', 'new.txt'] });
+      expect(await f.merged(takenBack!.keep!, 'a.txt', 'new.txt', 'other.txt')).toEqual(kept);
+    },
+  );
+
   it('when main had changed the file before the merge', { timeout: 60_000 }, async () => {
     const f = await repository();
     await f.commit('work', WORK);

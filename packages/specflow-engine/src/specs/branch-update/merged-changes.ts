@@ -20,6 +20,7 @@ import {
   isAncestor,
   isObjectId,
   mergeBase,
+  mergeBases,
   resolveCommit,
   treeOf,
 } from './git';
@@ -214,10 +215,14 @@ export async function sharedPart(
     return undefined;
   }
 
-  const shared = await mergeBase(root, head, headCommit);
-  const isOlder = shared !== undefined && (await containsBefore(root, mergeCommit, shared));
+  // When both sides were updated from the same main, its commit is one of the best, too.
+  for (const shared of await mergeBases(root, head, headCommit)) {
+    if (!(await containsBefore(root, mergeCommit, shared))) {
+      return shared;
+    }
+  }
 
-  return isOlder ? undefined : shared;
+  return undefined;
 }
 
 /** Whether main had `commit` before `mergeCommit`; `false` when that one was not fetched. */

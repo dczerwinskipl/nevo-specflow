@@ -10,7 +10,7 @@ import {
 } from '../CloseSpecificationDialog';
 import { SessionLinks, useSessionsEnd } from './AgentWorking';
 import { asksAboutFiles, CleanupActions, pendingStatus, workingSessions } from './CleanupPending';
-import { Behind } from './Row';
+import { Behind } from '../../../../../shared/dialog-status';
 import { pendingStateOf, type PendingState } from './pendingState';
 import { useContinueClose, usePendingClose } from './usePendingClose';
 

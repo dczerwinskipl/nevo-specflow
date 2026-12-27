@@ -5,7 +5,7 @@ import { useAppServices } from '../../../../../app/useAppServices';
 import type { SessionSummary } from '../../../../specs/read-model';
 import { useOpenSession } from '../../agent/useOpenSession';
 import { usePolling } from '../../agent/usePolling';
-import { Row, Rows } from './Row';
+import { Row, Rows } from '../../../../../shared/dialog-status';
 
 /** A Session of the Specification, to name the one that works and to see it end. */
 export type SpecificationSession = Pick<SessionSummary, 'id' | 'title' | 'navigationStatus'>;

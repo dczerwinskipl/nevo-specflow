@@ -9,8 +9,7 @@ import { TextAction } from '../../../../shared/actions';
 import { AgentCommitRow } from './close/AgentCommitRow';
 import { MONO, PathList } from './close/PathList';
 import { pullAction, shownBlockers } from './close/RepositoryActions';
-import { Row, Rows } from './close/Row';
-import type { DialogStatus } from './close/StatusFact';
+import { Row, Rows, type DialogStatus } from '../../../../shared/dialog-status';
 import { CopyAction } from './CopyAction';
 import { IntegrationBranchChoice } from './IntegrationBranchChoice';
 

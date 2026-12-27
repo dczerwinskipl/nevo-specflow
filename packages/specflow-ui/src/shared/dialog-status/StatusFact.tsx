@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import { InlineNote, Spinner, type InlineNoteTone } from '@nevo/ui';
-import { DisclosureToggle } from '../../../../../shared/actions';
+import { DisclosureToggle } from '../actions';
 import { Behind } from './Row';
 
-/** What the Close dialog says is going on. */
+/** What a dialog says is going on. */
 export interface DialogStatus {
-  /** `attention` unless given; `busy` while it waits. */
-  readonly tone?: InlineNoteTone | 'busy';
+  /** `attention` unless given; `busy` while it waits; `plain` under a status that has the icon. */
+  readonly tone?: InlineNoteTone | 'busy' | 'plain';
   readonly title: string;
   readonly detail?: ReactNode;
   /** What the disclosure of `behind` is called. */
@@ -18,7 +18,7 @@ export interface DialogStatus {
 }
 
 /**
- * The status of the Close dialog, with what else there is to know behind a disclosure at its end, as
+ * The status of a dialog, with what else there is to know behind a disclosure at its end, as
  * at a {@link Row}. It stays mounted while the status changes, so that a state that changes by itself
  * is announced: its title and its line, never what the person opens.
  */
@@ -41,7 +41,11 @@ export function StatusFact({
   return (
     <InlineNote
       announce="status"
-      {...(tone === 'busy' ? { icon: <Spinner size="sm" /> } : { tone })}
+      {...(tone === 'busy'
+        ? { icon: <Spinner size="sm" /> }
+        : tone === 'plain'
+          ? { icon: null }
+          : { tone })}
       title={title}
       end={
         behind ? (

@@ -75606,6 +75606,52 @@
                               },
                               "additionalProperties": false
                             },
+                            "merged": {
+                              "type": "object",
+                              "required": [
+                                "changes"
+                              ],
+                              "properties": {
+                                "changes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "headCommit",
+                                      "mergeCommit"
+                                    ],
+                                    "properties": {
+                                      "headCommit": {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                                      },
+                                      "mergeCommit": {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "takenBack": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "keep"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "remove"
+                                      ]
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
                             "conflicts": {
                               "type": "array",
                               "items": {
@@ -76496,6 +76542,52 @@
                               },
                               "additionalProperties": false
                             },
+                            "merged": {
+                              "type": "object",
+                              "required": [
+                                "changes"
+                              ],
+                              "properties": {
+                                "changes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "headCommit",
+                                      "mergeCommit"
+                                    ],
+                                    "properties": {
+                                      "headCommit": {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                                      },
+                                      "mergeCommit": {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "takenBack": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "keep"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "remove"
+                                      ]
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
                             "conflicts": {
                               "type": "array",
                               "items": {
@@ -77028,6 +77120,52 @@
                             "startCommit": {
                               "type": "string",
                               "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "merged": {
+                          "type": "object",
+                          "required": [
+                            "changes"
+                          ],
+                          "properties": {
+                            "changes": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "headCommit",
+                                  "mergeCommit"
+                                ],
+                                "properties": {
+                                  "headCommit": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                                  },
+                                  "mergeCommit": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
+                            },
+                            "takenBack": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "keep"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "remove"
+                                  ]
+                                }
+                              ]
                             }
                           },
                           "additionalProperties": false
@@ -77598,6 +77736,52 @@
                         "startCommit": {
                           "type": "string",
                           "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "merged": {
+                      "type": "object",
+                      "required": [
+                        "changes"
+                      ],
+                      "properties": {
+                        "changes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "headCommit",
+                              "mergeCommit"
+                            ],
+                            "properties": {
+                              "headCommit": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                              },
+                              "mergeCommit": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "takenBack": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "keep"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "remove"
+                              ]
+                            }
+                          ]
                         }
                       },
                       "additionalProperties": false
@@ -78576,6 +78760,52 @@
                       },
                       "additionalProperties": false
                     },
+                    "merged": {
+                      "type": "object",
+                      "required": [
+                        "changes"
+                      ],
+                      "properties": {
+                        "changes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "headCommit",
+                              "mergeCommit"
+                            ],
+                            "properties": {
+                              "headCommit": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                              },
+                              "mergeCommit": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "takenBack": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "keep"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "remove"
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
                     "conflicts": {
                       "type": "array",
                       "items": {
@@ -79171,6 +79401,52 @@
                           },
                           "additionalProperties": false
                         },
+                        "merged": {
+                          "type": "object",
+                          "required": [
+                            "changes"
+                          ],
+                          "properties": {
+                            "changes": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "headCommit",
+                                  "mergeCommit"
+                                ],
+                                "properties": {
+                                  "headCommit": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                                  },
+                                  "mergeCommit": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
+                            },
+                            "takenBack": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "keep"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "remove"
+                                  ]
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
                         "conflicts": {
                           "type": "array",
                           "items": {
@@ -79730,6 +80006,52 @@
                             "startCommit": {
                               "type": "string",
                               "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "merged": {
+                          "type": "object",
+                          "required": [
+                            "changes"
+                          ],
+                          "properties": {
+                            "changes": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "headCommit",
+                                  "mergeCommit"
+                                ],
+                                "properties": {
+                                  "headCommit": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                                  },
+                                  "mergeCommit": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
+                            },
+                            "takenBack": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "keep"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "remove"
+                                  ]
+                                }
+                              ]
                             }
                           },
                           "additionalProperties": false

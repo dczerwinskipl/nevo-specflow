@@ -132,7 +132,14 @@ describe('Update branch after its pull request was merged', { timeout: 120_000 }
     const operationId = randomUUID();
     expect(await update([change], { operationId })).toMatchObject({
       kind: 'operation',
-      operation: { stage: 'completed', outcome: 'merged', conflicts: [] },
+      operation: {
+        stage: 'completed',
+        outcome: 'merged',
+        conflicts: [],
+        merged: {
+          changes: [{ headCommit: change.headCommit, mergeCommit: change.mergeCommit }],
+        },
+      },
     });
     expect(await readFile(join(work, 'app.txt'), 'utf8')).toBe('work, continued\n');
     expect(await readFile(join(work, 'main.txt'), 'utf8')).toBe('main\n');

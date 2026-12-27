@@ -126,6 +126,10 @@ export const BranchUpdateHolderSchema = Type.Union([
   ),
 ]);
 
+/** What the owner decides about merged work the integration branch no longer has. */
+export const TakenBackChoiceSchema = Type.Union([Type.Literal('keep'), Type.Literal('remove')]);
+export type TakenBackChoice = Static<typeof TakenBackChoiceSchema>;
+
 /** An update as the owner sees it. */
 export const BranchUpdateOperationSchema = Type.Object(
   {
@@ -139,6 +143,16 @@ export const BranchUpdateOperationSchema = Type.Object(
     integration: IntegrationSchema,
     base: BranchUpdateBaseSchema,
     bridge: Type.Optional(Type.Object({ commit: Sha, startCommit: Sha }, closed)),
+    /** The merged change requests it took into account (ADR 0048), and what the owner decided. */
+    merged: Type.Optional(
+      Type.Object(
+        {
+          changes: Type.Array(Type.Object({ headCommit: Sha, mergeCommit: Sha }, closed)),
+          takenBack: Type.Optional(TakenBackChoiceSchema),
+        },
+        closed,
+      ),
+    ),
     conflicts: Type.Array(BranchUpdateConflictSchema),
     resolvers: Type.Array(ResolverRecordSchema),
     outcome: Type.Optional(
@@ -416,10 +430,6 @@ export const BranchUpdateStartPointSchema = Type.Union([
     closed,
   ),
 ]);
-
-/** What the owner decides about merged work the integration branch no longer has. */
-export const TakenBackChoiceSchema = Type.Union([Type.Literal('keep'), Type.Literal('remove')]);
-export type TakenBackChoice = Static<typeof TakenBackChoiceSchema>;
 
 const Reference = Type.String({ minLength: 1, maxLength: 64 });
 /** The merged change requests of the branch that an update takes into account (ADR 0048). */

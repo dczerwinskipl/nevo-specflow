@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, within } from 'storybook/test';
+import { expect, waitFor, within } from 'storybook/test';
 import type { AppLocale } from '../../../i18n';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import { SettingFilesProvider } from '../parts/SettingOrigin';
@@ -49,7 +49,8 @@ export const UnknownServerOpen: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', { name: 'Provider, source: SpecFlow' }));
     const levels = within(canvasElement.ownerDocument.body);
-    await expect(await levels.findByText('Add to .nevo/config.yaml:')).toBeVisible();
+    // The popover fades in.
+    await waitFor(() => expect(levels.getByText('Add to .nevo/config.yaml:')).toBeVisible());
   },
 };
 

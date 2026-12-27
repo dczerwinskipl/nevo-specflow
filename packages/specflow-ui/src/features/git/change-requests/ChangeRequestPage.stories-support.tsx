@@ -28,7 +28,7 @@ import {
   type ChangeRequestScenario,
 } from './changeRequests.stories-support';
 
-const SPEC_ID = 'nevo-6';
+const OPENED = { id: 'nevo-6', key: 'nevo-6', title: 'Calendar and reservations' };
 
 const localSession: AuthSessionResponse = {
   authenticationRequired: false,
@@ -86,19 +86,20 @@ const LISTED = {
 function createApplication({ page, scenario, unpushed = false, number }: ChangeRequestPageProps) {
   const queryClient = createSpecFlowQueryClient();
   queryClient.setQueryDefaults(specificationKeys.all, { staleTime: Infinity });
-  // As the project Runtime answers: a checkout, and no repository projection.
-  const { repoContext: _none, ...workspace } = createSpecificationWorkspaceFixture(
-    'working',
-    SPEC_ID,
-  );
-  queryClient.setQueryData(specificationKeys.detail(SPEC_ID), {
-    ...workspace,
-    key: SPEC_ID,
-    title: 'Calendar and reservations',
-    checkout: { kind: 'linked' },
-    hasGit: false,
-    hasCheckout: true,
-  });
+  // The listed ones too: the list leads to their pages.
+  for (const { id, key, title } of [OPENED, ...LISTED.items]) {
+    // As the project Runtime answers: a checkout, and no repository projection.
+    const { repoContext: _none, ...workspace } = createSpecificationWorkspaceFixture('working', id);
+    queryClient.setQueryData(specificationKeys.detail(id), {
+      ...workspace,
+      key,
+      title,
+      checkout: { kind: 'linked' },
+      hasGit: false,
+      hasCheckout: true,
+    });
+  }
+
   const services = createSpecFlowAppServices({
     authStore: createAuthStore(
       {
@@ -134,7 +135,7 @@ function createApplication({ page, scenario, unpushed = false, number }: ChangeR
   const address =
     page === 'specifications'
       ? '/'
-      : `/specs/${SPEC_ID}/${page}${number === undefined ? '' : `?number=${number}`}`;
+      : `/specs/${OPENED.id}/${page}${number === undefined ? '' : `?number=${number}`}`;
 
   return {
     queryClient,

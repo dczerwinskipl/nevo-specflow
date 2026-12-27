@@ -74,6 +74,7 @@ export const SpecificationsOpenChecks: Story = {
       '/specs/admission/ci?collection=current&number=82',
     );
     await userEvent.click(number);
+    await expect(await canvas.findByRole('heading', { name: 'CI passed' })).toBeVisible();
     await expect(await canvas.findByRole('link', { name: 'CI/CD' })).toHaveAttribute(
       'aria-current',
       'page',

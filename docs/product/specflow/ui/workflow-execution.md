@@ -1565,7 +1565,10 @@ id>` on `<branch>`: N documents and N files." Without an id (every path already 
   "N files wait for the commit" opens the details: the branch, the code, the rest of Git's message
   and the files (five, then "and N more"). **Retry commit** is inside the note (a dedicated owner
   action; the same button in Close and in the history). A refused retry shows its reason under the
-  note. The next step's line says "Step blocked · Waits for the commit of <step>", never that its
+  note. While a merge in the checkout is unfinished Git refuses every commit: "Merge in progress · Open
+  repository" stands in place of **Retry commit** here, in Close, in the history and in Documents, and the
+  button returns once the merge ended. Retry stash and Retry discard stay: they keep the files in a
+  snapshot, which a merge does not refuse. The next step's line says "Step blocked · Waits for the commit of <step>", never that its
   agent is unavailable.
 - **Commit still being made**: an info note "The agent finished <step>. SpecFlow is committing its
   work…" with the same sentence on what waits for it; when it stays pending past a few reads it adds
@@ -1877,7 +1880,8 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   failed, a danger note names the code, Run with agent waits, **Retry commit** is the action, and
   **Commit as owner…** in its ⋯ opens the Commit panel (the owner's commit of the files, ADR 0029's
   recovery exception; the history then says "You committed its work yourself"). While a merge in the checkout is
-  unfinished, Commit as owner… and Finish's **Commit first** are not offered: Git refuses that commit.
+  unfinished, Retry commit gives way to the same line, and Commit as owner… and Finish's **Commit first**
+  are not offered: Git refuses that commit.
 - **Elsewhere.** The attempt history marks the attempt "Interrupted by you" with what became of its
   work ("Work in progress committed: unfinished, not verified", "No work to commit"), how many of
   the owner's messages had not reached the agent, and "Continued in attempt 3"; attempt 3 reads

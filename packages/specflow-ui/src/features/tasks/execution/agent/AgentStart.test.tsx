@@ -24,7 +24,7 @@ import type { ManagedSessionsApi } from '../../../sessions';
 import type { WorkflowExecutionApi } from '../api';
 import { SPEC, TASK, taskWorkflowProjection } from '../projections.stories-support';
 import { INTERRUPTED_FAILED_GIT, refusal } from '../ProjectWorkflowExecution.stories-support';
-import type { CheckoutGitApi } from '../../../git/read-model';
+import { checkoutGitKey, type CheckoutGitApi } from '../../../git/read-model';
 import { ApiError } from '../../../../api';
 import { SESSION_WAIT_REFRESH_MS } from './useSessionWait';
 import {
@@ -2066,8 +2066,8 @@ describe('Switch agent…', () => {
 });
 
 describe('Commit as owner…', () => {
-  /** Opens the ⋯ of the failed commit of an interrupted attempt. */
-  const openMore = async (git: Partial<CheckoutGitApi>) => {
+  /** An interrupted attempt whose commit failed. */
+  const renderInterrupted = (git: Partial<CheckoutGitApi>) => {
     stubLayoutApis();
     const defaults = createSpecFlowAppServices();
     const services = createSpecFlowAppServices({
@@ -2097,9 +2097,10 @@ describe('Commit as owner…', () => {
         commit: { state: 'failed', code: 'COMMIT_BLOCKED' },
       },
     };
+    const client = createSpecFlowQueryClient();
     const { history } = pushedLocations();
     render(
-      <QueryClientProvider client={createSpecFlowQueryClient()}>
+      <QueryClientProvider client={client}>
         <TestServicesRouterContext services={services} history={history}>
           <LocalizationProvider instance={createSpecFlowI18n('en')}>
             <WorkflowNow
@@ -2114,24 +2115,39 @@ describe('Commit as owner…', () => {
       </QueryClientProvider>,
     );
 
+    return client;
+  };
+
+  /** Finds the ⋯ beside its Retry commit. */
+  const openMore = async (git: Partial<CheckoutGitApi>) => {
+    renderInterrupted(git);
     const retry = await screen.findByRole('button', { name: 'Retry commit' });
 
     return () => retry.parentElement!.querySelector<HTMLElement>('button[aria-haspopup="menu"]');
   };
 
-  it('is not offered while a merge in the checkout is unfinished', async () => {
-    const more = await openMore({
-      state: async (...args) => ({
-        ...((await INTERRUPTED_FAILED_GIT.state(...args)) as Extract<
-          CheckoutGitState,
-          { git: 'on' }
-        >),
-        merging: true,
-      }),
+  it('gives way with Retry commit to the unfinished merge that refuses both, until it ends', async () => {
+    let merging = true;
+    const client = renderInterrupted({
+      state: async (...args) => {
+        const { merging: _none, ...state } = (await INTERRUPTED_FAILED_GIT.state(
+          ...args,
+        )) as Extract<CheckoutGitState, { git: 'on' }>;
+
+        return merging ? { ...state, merging: 'git' } : state;
+      },
     });
 
-    await waitFor(() => expect(more()).toBeNull());
+    expect(await screen.findByText(/Merge in progress/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open repository' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Retry commit' })).toBeNull();
     expect(screen.queryByText(/Commit as owner/)).toBeNull();
+
+    // The merge ended; the next read of the checkout says so.
+    merging = false;
+    await act(() => client.invalidateQueries({ queryKey: checkoutGitKey(SPEC) }));
+    expect(await screen.findByRole('button', { name: 'Retry commit' })).toBeTruthy();
+    expect(screen.queryByText(/Merge in progress/)).toBeNull();
   });
 
   it('commits the interrupted attempt’s files through the owner’s commit after its own commit failed', async () => {

@@ -569,6 +569,7 @@ export function AgentAttemptHistory({
         />
       ) : commit ? (
         <AttemptCommitNote
+          specId={subject.specId}
           commit={commit}
           retrying={commands.retryCommit.isPending}
           error={commands.retryCommit.error}

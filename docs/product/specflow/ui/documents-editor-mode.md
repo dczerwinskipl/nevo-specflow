@@ -148,7 +148,8 @@ Use the shell's 840 px split threshold; smaller workspaces stack. The screen doe
   "The agent's work on this document in <step> is not committed yet, so it cannot be edited until it is…",
   then "SpecFlow is committing it…" (info, the tree is read again every 3 s until it ends) or "Its commit
   failed (<code>): fix the cause, then Retry commit." (attention, role `alert`), and **Retry commit**, the
-  same action as the workflow's notice of that attempt. After it the tree is read again; once the commit
+  same action as the workflow's notice of that attempt, which likewise gives way to "Merge in progress ·
+  Open repository" while a merge in the checkout is unfinished. After it the tree is read again; once the commit
   ran the document is editable. The other documents of the specification stay editable.
 - The first line of the document content is an `InlineNote` (info): `Read-only: <reason>` plus the remedy
   for that reason. It is in the document flow, not sticky, not a box. The Edit action is not

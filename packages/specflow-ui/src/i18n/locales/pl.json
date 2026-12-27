@@ -6700,7 +6700,6 @@
       "held-suspension": "agent prosi o zawieszenie swojego kroku",
       "attempt-commit-pending": "trwa commit ukończonego kroku",
       "checkout-busy": "czeka, aż checkout będzie wolny",
-      "git-operation-in-progress": "trwa operacja Git",
       "agent-limit": "czeka na wolne miejsce: pracuje tylu agentów, ilu pozwala projekt",
       "provider-checking": "trwa sprawdzanie dostawcy agenta",
       "context-awaited": "czeka na dokument, który tworzy inne zadanie",

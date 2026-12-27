@@ -248,7 +248,8 @@ export function resolveExecutionTarget(
     stepTitle: next.step.title || next.step.id,
     ...(fallbackReason ? { fallbackReason } : {}),
     ...(fallbackDetail ? { fallbackDetail } : {}),
-    ...((fallbackReason || !canExecutePrimary) && next.agent.kind === 'unavailable'
+    // An operation is no fault of the agent: it is named for itself.
+    ...(!gitOperation && (fallbackReason || !canExecutePrimary) && next.agent.kind === 'unavailable'
       ? { unavailableAgent: next.agent }
       : {}),
     ...(sessionKind ? { sessionKind } : {}),

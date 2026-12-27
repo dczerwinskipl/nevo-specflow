@@ -66,6 +66,20 @@ describe('resolveExecutionTarget & primaryExecutionLabel', () => {
       gitOperation: { agent: rebase, anyone: rebase },
     });
     expect(everyone).toMatchObject({ gitOperation: rebase, manualAvailable: false });
+
+    // Who runs the step stays said, and the agent is not called unavailable.
+    const { launch } = agentOptions.fresh;
+    const refused = resolveExecutionTarget(
+      readyProjection({
+        ...agentOptions.fresh,
+        kind: 'unavailable',
+        reason: 'git-operation-in-progress',
+        gitOperation: rebase,
+      }),
+      { gitOperation: { agent: rebase, anyone: rebase } },
+    );
+    expect(refused).toMatchObject({ launch, sessionKind: 'new-session' });
+    expect(refused?.unavailableAgent).toBeUndefined();
   });
 
   it('continues a preferred session although a new one would still need a model', () => {

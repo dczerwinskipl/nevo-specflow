@@ -201,7 +201,7 @@ export function WorkflowNow({
     anyone: projection.attemptCommit ? undefined : gitOperationHolding(git.state, 'confirm'),
   };
   const gitLine = (operation: Partial<GitOperation>) => (
-    <GitOperationLine specId={subject.specId} operation={operation} />
+    <GitOperationLine specId={subject.specId} operation={operation} size="md" />
   );
   const agentNow = useAgentAttemptNow({
     subject,
@@ -495,6 +495,15 @@ export function WorkflowNow({
           : {}),
       })
     : undefined;
+  // Nothing can start: the operation stands in place of the button, and who runs the step stays said.
+  const startHeldByGit =
+    executionTarget?.manualAvailable || executionTarget?.commitWait
+      ? undefined
+      : executionTarget?.gitOperation;
+  const shownTarget =
+    executionTarget && startHeldByGit
+      ? { ...executionTarget, gitOperation: undefined }
+      : executionTarget;
   const showFinish = finish !== undefined && !finishBlocked;
   // The actions around the main one, from projection facts (never a step id).
   const plan = nowActionPlan(
@@ -581,9 +590,12 @@ export function WorkflowNow({
     // Distinct keys: the button that opened Finish must never become Start. When a finish whose
     // answer was lost closes its dialog, the dialog returns focus to its opener; a reused element
     // would then be the next step's Start, and one Enter or Space would start a step nobody chose.
-    (showStart &&
-    executionTarget?.gitOperation &&
-    !executionTarget.manualAvailable ? undefined : showStart && executionTarget ? ( // The line of the execution target says the operation; nothing can start here.
+    (startHeldByGit ? (
+      gitLine(startHeldByGit)
+    ) : showStart && executionTarget?.gitOperation && !executionTarget.manualAvailable ? (
+      // The commit of the step before waits; its own note says the operation.
+      false
+    ) : showStart && executionTarget ? (
       // One recommended primary action as SplitButton; execution alternatives live in its menu.
       <>
         <ExecutionSplitButton
@@ -814,13 +826,13 @@ export function WorkflowNow({
         ? agentWhy
         : t('workflowExecution.now.firstStepNotStartedWhy', { why: agentWhy });
   const compactTarget =
-    stepHeading && executionTarget && !agentNow?.executor ? (
-      <ExecutionTargetLine specId={subject.specId} target={executionTarget} layout="stacked" />
+    stepHeading && shownTarget && !agentNow?.executor ? (
+      <ExecutionTargetLine specId={subject.specId} target={shownTarget} layout="stacked" />
     ) : undefined;
   const note = (
     <>
-      {!stepHeading && executionTarget ? (
-        <ExecutionTargetLine specId={subject.specId} target={executionTarget} />
+      {!stepHeading && shownTarget ? (
+        <ExecutionTargetLine specId={subject.specId} target={shownTarget} />
       ) : null}
       {refusedFirstStep ? (
         <InlineNote tone="attention" data-now-first-step-not-started="">

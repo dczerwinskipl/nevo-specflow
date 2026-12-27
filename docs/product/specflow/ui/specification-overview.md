@@ -422,8 +422,8 @@ panel. Where the Runtime has no automation (the demo) nothing about it is shown,
   does not know reads "Automation has stopped", that the cause is not known and that SpecFlow can check
   again, or "Automation is waiting". When the Specification could not be read the Runtime tries again by
   itself, so the row says that it waits and Check now is in the `⋯`.
-- **An unfinished Git operation**: the row reads "Automation is waiting" with "a Git operation is in progress" in
-  its neutral form. The note above the groups names the operation. Automation goes on by itself when it ends, without a
+- **An unfinished Git operation**: the row reads "Automation is waiting" in its neutral form, without the
+  cause: the note above the groups names the operation. Automation goes on by itself when it ends, without a
   notification.
 - **One start left to the owner** (`owner-action`): the Task's row reads "Automation leaves this start
   to you" in place of "Ready to continue". When it is all that automation waits for, its row says that

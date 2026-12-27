@@ -743,9 +743,7 @@ function useAgentAttemptNowParts({
           {commit.state !== 'failed' ? null : secureWaits ? (
             retry
           ) : (
-            <UnlessGitOperation specId={subject.specId} className="pl-5.5">
-              {retry}
-            </UnlessGitOperation>
+            <UnlessGitOperation specId={subject.specId}>{retry}</UnlessGitOperation>
           )}
           {commands.retryCommit.isError ? (
             <WorkflowRefusalAlert error={commands.retryCommit.error} specId={subject.specId} />
@@ -1288,15 +1286,19 @@ function useAgentAttemptNowParts({
           })
         : row(rowState, rowAt, view, {
             commands: rowCommands,
-            sessionInMenu: !applying && !operation,
+            sessionInMenu: !applying,
+            ...(operation && !applying
+              ? {
+                  actions: (
+                    <GitOperationLine specId={subject.specId} operation={operation} size="sm" />
+                  ),
+                }
+              : {}),
             primary: applying || leading !== undefined,
           }),
       note: (
         <div className="grid gap-2">
           {explanation}
-          {operation && !applying ? (
-            <GitOperationLine specId={subject.specId} operation={operation} />
-          ) : null}
           {returnRequest?.state === 'refused' ? (
             <InlineNote tone="attention">
               {t('workflowExecution.agentAttempt.returnRefused', {

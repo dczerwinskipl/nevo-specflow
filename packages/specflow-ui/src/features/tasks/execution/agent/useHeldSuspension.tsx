@@ -162,7 +162,7 @@ export function useHeldSuspension({
         : { count: held.count, paths: held.paths },
     ...(proposalUnavailable !== undefined ? { proposalUnavailable } : {}),
     confirm: workHeld ? (
-      <GitOperationLine specId={subject.specId} operation={workHeld} />
+      <GitOperationLine specId={subject.specId} operation={workHeld} size="sm" />
     ) : proposed === 'commit' ? (
       <Button
         size="sm"

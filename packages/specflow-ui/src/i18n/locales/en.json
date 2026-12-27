@@ -6700,7 +6700,6 @@
       "held-suspension": "an agent asks to suspend its step",
       "attempt-commit-pending": "the finished step is being committed",
       "checkout-busy": "waits until the checkout is free",
-      "git-operation-in-progress": "a Git operation is in progress",
       "agent-limit": "waits for a free place: the project runs as many agents as it allows",
       "provider-checking": "the agent provider is being checked",
       "context-awaited": "waits for a document that another task writes",

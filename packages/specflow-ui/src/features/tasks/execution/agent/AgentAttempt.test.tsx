@@ -1614,8 +1614,10 @@ describe('while a Git operation is unfinished', () => {
 
     expect(await screen.findByText(/^Rebase in progress/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Open repository' })).toBeTruthy();
-    expect(actions(container)).toEqual(['Open session']);
+    // Where Resume agent stood; the rest of the row stays as it was.
+    expect(actions(container)).toEqual(['Open repository']);
     const menu = rowMenu(container);
+    expect(menu).toContain('Open session');
     expect(menu).not.toContain('Switch agent…');
     // A person may still work on: nothing SpecFlow commits waits for the operation.
     expect(menu).toContain('Take over…');

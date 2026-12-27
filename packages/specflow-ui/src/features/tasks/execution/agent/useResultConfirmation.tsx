@@ -123,7 +123,9 @@ export function useResultConfirmation({
     onlyReject,
     failed: rejecting ? undefined : failed,
     ...(heldByGit
-      ? { confirm: <GitOperationLine specId={specId} operation={heldByGit} /> }
+      ? {
+          confirm: <GitOperationLine specId={specId} operation={heldByGit} size={size ?? 'md'} />,
+        }
       : actions.confirm && !onlyReject
         ? {
             confirm: (

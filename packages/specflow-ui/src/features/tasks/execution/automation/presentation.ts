@@ -84,7 +84,6 @@ const CAUSE_FACTS = [
   'agent-limit',
   'provider-checking',
   'context-awaited',
-  'git-operation-in-progress',
   'agent-stopped',
   'agent-interrupted',
   'agent-no-result',

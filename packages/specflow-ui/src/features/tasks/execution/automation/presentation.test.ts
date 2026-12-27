@@ -115,10 +115,8 @@ describe('the row of automation', () => {
   it('waits for an unfinished Git operation as for any other wait, not as a problem', () => {
     const waiting = situation({ standing: standing('waiting', 'git-operation-in-progress') });
     expect(automationRowView(t, waiting)?.look).toBe('pending');
-    expect(text(waiting)).toBe(
-      'Automation is waiting · 2 of 6 chosen tasks done · a Git operation is in progress',
-    );
-    expect(text(waiting, polish)).toMatch(/ · trwa operacja Git$/);
+    // The line above the row names the operation.
+    expect(text(waiting)).toBe('Automation is waiting · 2 of 6 chosen tasks done');
     expect(buttons(waiting)).toEqual(['Pause automation']);
   });
 

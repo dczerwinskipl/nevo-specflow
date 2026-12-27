@@ -8,7 +8,7 @@ import type {
   WorkflowActionProjection,
 } from '@nevo/specflow-contracts/workflow';
 import type { ComposerBusyReason, SessionWorkflowNoticeContext } from '../../../sessions';
-import { GitOperationText } from '../../../git';
+import { GitOperationLine } from '../../../git';
 import { useGitOperationHolding } from '../../../git/read-model';
 import type { WorkflowSubjectRef } from '../../execution/api';
 import { WorkflowRefusalAlert } from '../../execution/WorkflowRefusalAlert';
@@ -540,11 +540,8 @@ export function StepContinueNotice({
     result: state,
     lines: [
       ...(stopped?.reset ? [stopped.reset] : []),
-      ...(operation
-        ? [
-            <GitOperationText key="git-operation" specId={specId} operation={operation} />,
-            ...(messageRefusal ? [t('workflowExecution.sessionNotice.blocked.messageKept')] : []),
-          ]
+      ...(operation && messageRefusal
+        ? [t('workflowExecution.sessionNotice.blocked.messageKept')]
         : []),
       ...(composerWaiting ? [composerWaiting] : []),
       ...(messageWaits ? [t('workflowExecution.agentAttempt.messageWaits')] : []),
@@ -559,17 +556,18 @@ export function StepContinueNotice({
         ? [t('workflowExecution.sessionNotice.withMessage')]
         : []),
     ],
-    actions:
-      lead.length > 0 ? (
-        <RowCommands
-          commands={commandList}
-          // Waiting for the Composer's own send it is not the action to take: no strong fill.
-          primary={!(composerBusy && !continuing)}
-          stale={false}
-          subject={stepTitle}
-          splitAlternatives
-        />
-      ) : undefined,
+    actions: operation ? (
+      <GitOperationLine specId={specId} operation={operation} size="sm" />
+    ) : lead.length > 0 ? (
+      <RowCommands
+        commands={commandList}
+        // Waiting for the Composer's own send it is not the action to take: no strong fill.
+        primary={!(composerBusy && !continuing)}
+        stale={false}
+        subject={stepTitle}
+        splitAlternatives
+      />
+    ) : undefined,
     alert: failed ? <WorkflowRefusalAlert error={failed} specId={specId} /> : undefined,
   });
 }

@@ -92,6 +92,8 @@ Specification.
   `commit` holds commits and their retries, Switch agent and Confirm and suspend. `confirm` is there only
   with automatic commits: then Confirm, Reject, Finish, Take over and a start by hand are held too. Without
   them a person can still do the step by hand.
+- The line stands where the button stood and is as tall as the button, and the text around it stays (who
+  runs the step, the row's `⋯`). So nothing moves when the operation ends.
 - It is said once per block. A page with several held rows says it above them.
 - It is not an error: the line is plain text or an attention note, never red.
 - Changes, history, documents and Sessions stay available.
@@ -1112,8 +1114,8 @@ Every other subject in the same checkout shows one note above its own content in
 
 ### After the agent stops
 
-While a Git operation is unfinished, [its line](#while-a-git-operation-is-unfinished) replaces Resume agent,
-Retry start and Switch agent…, and **Open session** leads. A Switch agent dialog that is open waits as a whole
+While a Git operation is unfinished, [its line](#while-a-git-operation-is-unfinished) takes the place of
+Resume agent, Retry start and Switch agent…; **Open session** stays in the `⋯`. A Switch agent dialog that is open waits as a whole
 for the operation: every choice for the work would be refused. The Run with agent dialog waits the same way.
 Both become ready by themselves when the operation ends.
 

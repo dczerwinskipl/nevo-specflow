@@ -11,7 +11,7 @@ import { isAbsolute, join } from 'node:path';
 import { GitCapabilityError } from '../../git/errors';
 import { sha256Hex } from '../../hash';
 import { executeGitMutation, MUTATION_TERMINATED } from '../../git/mutation';
-import { executeGit, type GitCommandResult } from '../../git/process';
+import { executeGit, type GitCommandResult, type GitReadOptions } from '../../git/process';
 import {
   BUSY_STATE,
   ENGINE_EMAIL,
@@ -24,6 +24,8 @@ import { isBinaryContent } from './markers';
 import type { ConflictEntry, ConflictKind } from './model';
 
 const OBJECT_ID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u;
+export const isObjectId = (value: unknown): value is string =>
+  typeof value === 'string' && OBJECT_ID.test(value);
 /** Git state files of another Git operation than a merge. */
 const OTHER_OPERATIONS = BUSY_STATE.filter((name) => name !== 'MERGE_HEAD');
 /** A merge of a large history can take longer than a commit. */
@@ -37,8 +39,12 @@ function failed(args: readonly string[], result: GitCommandResult): GitCapabilit
 }
 
 /** A read that must succeed. */
-export async function gitRead(root: string, args: readonly string[]): Promise<string> {
-  const result = await executeGit(root, args);
+export async function gitRead(
+  root: string,
+  args: readonly string[],
+  options: GitReadOptions = {},
+): Promise<string> {
+  const result = await executeGit(root, args, options);
   if (result.exitCode !== 0) {
     throw failed(args, result);
   }
@@ -98,7 +104,7 @@ export async function mergeBase(
     return undefined;
   }
 
-  if (result.exitCode !== 0 || !OBJECT_ID.test(sha)) {
+  if (result.exitCode !== 0 || !isObjectId(sha)) {
     throw failed(['merge-base'], result);
   }
 

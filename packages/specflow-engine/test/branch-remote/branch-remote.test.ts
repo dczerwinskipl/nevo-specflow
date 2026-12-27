@@ -142,6 +142,32 @@ describe.concurrent('a branch against its remote', { timeout: 120_000 }, () => {
     expect((await read()).branch).toMatchObject({ state: 'to-pull', outgoing: { code: 0 } });
   });
 
+  it('has nothing to send again after the host squashed the branch and deleted it', async () => {
+    const { work } = await openRepositories();
+    git(work, 'switch', '-c', 'feature/a');
+    await commit(work, 'app.txt', 'code\n');
+    const change = {
+      reference: '#1',
+      headCommit: git(work, 'rev-parse', 'HEAD'),
+      mergeCommit: git(work, 'rev-parse', 'main'),
+      base: 'main',
+    };
+    // Merged from another checkout, and never fetched here.
+    const unknown = { ...change, headCommit: 'a'.repeat(40) };
+    const outgoing = async (...merged: (typeof change)[]) => {
+      const input = { integration: 'main', occupants: [], commits: true, merged };
+      const { branch } = await readBranchAgainstRemote(work, 'origin', input);
+      expect(branch?.state).toBe('unpublished');
+
+      return [branch?.outgoing.code, branch?.outgoing.commits?.length];
+    };
+
+    expect(await outgoing()).toEqual([1, 1]);
+    expect(await outgoing(change, unknown)).toEqual([0, 0]);
+    await commit(work, 'app.txt', 'more\n');
+    expect(await outgoing(change)).toEqual([1, 1]);
+  });
+
   it('fetches without moving a local branch or a file, whatever refspec is configured', async () => {
     const { work, colleague } = await openRepositories();
     const read = readerOf(work);

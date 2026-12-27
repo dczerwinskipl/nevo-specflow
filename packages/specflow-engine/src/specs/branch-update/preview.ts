@@ -30,6 +30,7 @@ import {
   type WaitingAttemptCommit,
 } from '../uncommitted/attempts';
 import { sha256Hex } from '../../hash';
+import { readMergedChanges, type MergedChange, type MergedChanges } from './merged-changes';
 import {
   aheadBehind,
   attachedBranch,
@@ -180,6 +181,27 @@ export interface SkippedFile {
   readonly integrationUnchanged: boolean;
 }
 
+/** The merged change requests an update takes into account (ADR 0048). */
+export interface MergedPreview {
+  /** As the host names them, oldest first. */
+  readonly references: readonly string[];
+  /**
+   * The integration branch no longer has all of their work: the update asks whether the branch
+   * keeps it. The rest of the preview is then the one of `keep`, or of `remove` when it cannot.
+   */
+  readonly takenBack?: {
+    readonly references: readonly string[];
+    readonly count: number;
+    readonly paths: readonly string[];
+    /** `false`: the integration branch changed the same places since, so it cannot be put back. */
+    readonly canKeep: boolean;
+    readonly remove: {
+      readonly bothSides: BothSides;
+      readonly consequences: readonly BranchUpdateConsequence[];
+    };
+  };
+}
+
 export type BranchUpdateStartPoint =
   | Exclude<StartPointVerdict, { readonly status: 'available' }>
   | {
@@ -226,7 +248,9 @@ export interface BranchUpdatePreview {
     readonly mergeBase?: string;
     readonly bothSides: BothSides;
   };
+  /** Absent with `merged`. */
   readonly startPoint?: BranchUpdateStartPoint;
+  readonly merged?: MergedPreview;
   readonly blockers: readonly BranchUpdateBlocker[];
   /** Of the standard update. */
   readonly consequences: readonly BranchUpdateConsequence[];
@@ -388,15 +412,58 @@ export async function claimBlocker(
   }
 }
 
-/** The occupants' own records the incoming side changes (ADR 0038 D2): SpecFlow never merges them. */
-function specRecordsChanged(target: BranchUpdateTarget, incoming: readonly string[]): string[] {
-  const directories = target.occupants.flatMap(({ directory, formerDirectory }) =>
+/** Whether a path is one of the occupants' own records (ADR 0038 D2): SpecFlow never merges them. */
+function isRecordOf({ occupants }: BranchUpdateTarget): (path: string) => boolean {
+  const directories = occupants.flatMap(({ directory, formerDirectory }) =>
     formerDirectory === undefined ? [directory] : [directory, formerDirectory],
   );
 
-  return incoming
-    .filter((path) => directories.some((directory) => path.startsWith(directory + '/')))
-    .sort();
+  return (path) => directories.some((directory) => path.startsWith(directory + '/'));
+}
+
+const specRecordsChanged = (target: BranchUpdateTarget, incoming: readonly string[]): string[] =>
+  incoming.filter(isRecordOf(target)).sort();
+
+/** What the update from the integration branch makes of the merged change requests of the branch. */
+export const mergedOf = (
+  target: BranchUpdateTarget,
+  head: string,
+  { branch, commit }: { readonly branch: string; readonly commit: string },
+  merged: readonly MergedChange[],
+): Promise<MergedChanges | undefined> =>
+  readMergedChanges(target.root, {
+    head,
+    integration: { branch, commit },
+    merged,
+    isRecord: isRecordOf(target),
+  });
+
+async function mergedPreviewOf(
+  engine: SpecFlowEngine,
+  target: BranchUpdateTarget,
+  head: string,
+  { changes, takenBack, update }: MergedChanges,
+): Promise<MergedPreview> {
+  return {
+    references: changes.map(({ reference }) => reference),
+    ...(takenBack !== undefined
+      ? {
+          takenBack: {
+            references: takenBack.references,
+            count: takenBack.paths.length,
+            paths: named(takenBack.paths),
+            canKeep: takenBack.keep !== undefined,
+            remove: {
+              bothSides: bothSidesOf(
+                await changedPaths(target.root, update.base, head),
+                update.incoming,
+              ),
+              consequences: await consequencesOf(engine, target, update.incoming),
+            },
+          },
+        }
+      : {}),
+  };
 }
 
 /** The consequences of merging `incoming` (paths the integration side changed since the base). */
@@ -711,6 +778,7 @@ export async function previewForTarget(
   engine: SpecFlowEngine,
   target: BranchUpdateTarget,
   from: BranchUpdateFrom,
+  mergedChanges: readonly MergedChange[],
 ): Promise<BranchUpdatePreview> {
   const { root } = target;
   const blockers: BranchUpdateBlocker[] = [];
@@ -789,23 +857,31 @@ export async function previewForTarget(
 
   let relation: BranchUpdatePreview['relation'];
   let startPoint: BranchUpdateStartPoint | undefined;
+  let mergedPreview: MergedPreview | undefined;
   let consequences: BranchUpdateConsequence[] = [];
   if (head !== undefined && integration?.commit !== undefined) {
     const commit = integration.commit;
     const counts = await aheadBehind(root, head, commit);
-    const base = await mergeBase(root, head, commit);
-    const incoming = base !== undefined ? await changedPaths(root, base, commit) : [];
+    const mergeBaseOfHead = await mergeBase(root, head, commit);
+    const merged =
+      from === 'integration' && counts.behind > 0
+        ? await mergedOf(target, head, { ...integration, commit }, mergedChanges)
+        : undefined;
+    const mode = merged?.takenBack?.keep ?? merged?.update;
+    const base = mode?.base ?? mergeBaseOfHead;
+    const incoming =
+      mode?.incoming ?? (base !== undefined ? await changedPaths(root, base, commit) : []);
     relation = {
       ...counts,
       upToDate: counts.behind === 0,
-      ...(base !== undefined ? { mergeBase: base } : {}),
+      ...(mergeBaseOfHead !== undefined ? { mergeBase: mergeBaseOfHead } : {}),
       bothSides:
         base !== undefined
           ? bothSidesOf(await changedPaths(root, base, head), incoming)
           : { count: 0, paths: [] },
     };
     if (!relation.upToDate) {
-      const records = specRecordsChanged(target, incoming);
+      const records = merged?.foreignRecords ?? specRecordsChanged(target, incoming);
       if (records.length > 0) {
         blockers.push(
           blocker(
@@ -821,14 +897,16 @@ export async function previewForTarget(
       }
 
       consequences = await consequencesOf(engine, target, incoming);
-      if (from === 'integration') {
+      if (merged !== undefined) {
+        mergedPreview = await mergedPreviewOf(engine, target, head, merged);
+      } else if (from === 'integration') {
         startPoint = await startPointOf(
           engine,
           target,
           branch,
           head,
           { ...integration, commit },
-          base,
+          mergeBaseOfHead,
         );
       }
     }
@@ -855,6 +933,7 @@ export async function previewForTarget(
     ...(integration !== undefined ? { integration } : {}),
     ...(relation !== undefined ? { relation } : {}),
     ...(startPoint !== undefined ? { startPoint } : {}),
+    ...(mergedPreview !== undefined ? { merged: mergedPreview } : {}),
     blockers,
     consequences,
   };
@@ -952,6 +1031,7 @@ export async function previewBranchUpdate(
   engine: SpecFlowEngine,
   specId: string,
   from: BranchUpdateFrom = 'integration',
+  merged: readonly MergedChange[] = [],
 ): Promise<BranchUpdatePreview> {
-  return previewForTarget(engine, await resolveBranchUpdateTarget(engine, specId), from);
+  return previewForTarget(engine, await resolveBranchUpdateTarget(engine, specId), from, merged);
 }

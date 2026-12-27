@@ -6,6 +6,7 @@ import { readMergeEvidence } from './git';
 import { openBranchUpdateOf } from './journal-store';
 import { decideFromEvidence } from './evidence';
 import { BRANCH_UPDATE_STAGE_FACTS, type BranchUpdateFrom } from './model';
+import type { MergedChange } from './merged-changes';
 import { previewForTarget, type BranchUpdatePreview } from './preview';
 import { resolveBranchUpdateTarget } from './target';
 import { type BranchUpdateOperationView, viewOf } from './operation-view';
@@ -39,17 +40,19 @@ export interface BranchUpdateReadOptions {
 /**
  * A pure read: the open update with what Git shows against it, or the preview. Queued document
  * changes are named (`documents-pending`), never committed here. An open update is the answer
- * whatever it merges; `from` only chooses the preview.
+ * whatever it merges; `from` only chooses the preview. `merged`: the merged change requests of the
+ * branch, as the host process read them (ADR 0048).
  */
 export async function readBranchUpdateStatus(
   engine: SpecFlowEngine,
   specId: string,
   from: BranchUpdateFrom = 'integration',
+  merged: readonly MergedChange[] = [],
 ): Promise<BranchUpdateStatus> {
   const target = await resolveBranchUpdateTarget(engine, specId);
   const open = await openBranchUpdateOf(engine.context, target.workspace.workspaceId);
   if (open === undefined) {
-    return { kind: 'preview', preview: await previewForTarget(engine, target, from) };
+    return { kind: 'preview', preview: await previewForTarget(engine, target, from, merged) };
   }
 
   const operation = await viewOf(engine, open);

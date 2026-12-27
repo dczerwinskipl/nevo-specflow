@@ -24,6 +24,8 @@ export {
   attachedBranch,
   gitOperationState,
   gitRead,
+  isAncestor,
+  isObjectId,
   resolveCommit,
   statusEntries,
 } from './git';
@@ -59,6 +61,7 @@ export {
 } from './target';
 export { abortBranchUpdate, type BranchUpdateAbortReport } from './abort';
 export { continueBranchUpdate, type ContinueRequest } from './continue';
+export { type MergedChange, type TakenBackChoice } from './merged-changes';
 export { type BranchUpdateOperationView } from './operation-view';
 export {
   readContinueReadiness,
@@ -89,6 +92,7 @@ export {
   type BranchUpdateConsequence,
   type BranchUpdatePreview,
   type BranchUpdateStartPoint,
+  type MergedPreview,
   type SkippedFile,
 } from './preview';
 export type { BranchUpdateHooks } from './steps';

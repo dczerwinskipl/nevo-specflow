@@ -243,14 +243,14 @@ export const TakeOver: Story = {
   },
 };
 
-/** A rebase started in a terminal: it is named in place of Resume agent, and the Session leads. */
+/** A rebase started in a terminal: it is named exactly where Resume agent stood. */
 export const DuringGitOperation: Story = {
   args: { scenario: 'attempt-stopped', git: gitDuringOperation('rebase') },
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(await within(now).findByText(/^Rebase in progress/, {}, wait)).toBeVisible();
-    await expect(within(now).getByRole('button', { name: 'Open repository' })).toBeVisible();
-    await expect(actionsOf(now)).toEqual(['Open session']);
+    await expect(actionsOf(now)).toEqual(['Open repository']);
+    await expect(await rowMenuOf(now)).toContain('Open session');
   },
 };
 

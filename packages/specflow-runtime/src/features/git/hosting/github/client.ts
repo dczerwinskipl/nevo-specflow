@@ -40,14 +40,14 @@ interface Exchange {
 async function exchange(
   token: string,
   url: string,
-  body: object,
+  { method, body }: { readonly method: 'GET' | 'POST' | 'PUT'; readonly body?: object },
   now: () => number,
 ): Promise<HostingResult<Exchange>> {
   let response: Response;
   let text: string | undefined;
   try {
     response = await fetch(url, {
-      method: 'POST',
+      method,
       redirect: 'manual',
       signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: {
@@ -56,7 +56,7 @@ async function exchange(
         'Content-Type': 'application/json',
         'User-Agent': 'nevo-specflow',
       },
-      body: JSON.stringify(body),
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
     text = await boundedText(response);
   } catch (error) {
@@ -82,7 +82,12 @@ export async function askGitHub<T extends TSchema>(
   schema: T,
   now: () => number = Date.now,
 ): Promise<HostingResult<GitHubAnswer<Static<T>>>> {
-  const sent = await exchange(token, gitHubApi(repository.host).graphql, { query, variables }, now);
+  const sent = await exchange(
+    token,
+    gitHubApi(repository.host).graphql,
+    { method: 'POST', body: { query, variables } },
+    now,
+  );
   if (!sent.ok) {
     return sent;
   }
@@ -100,24 +105,24 @@ export async function askGitHub<T extends TSchema>(
   return failed({ kind: errors.some(({ type }) => type === 'FORBIDDEN') ? 'forbidden' : 'other' });
 }
 
-/** What GitHub answered to a write: its status and the parsed body. */
+/** What GitHub answered over REST: its status and the parsed body. */
 export interface GitHubReply {
   readonly status: number;
   readonly body: unknown;
 }
 
 /**
- * Sends one write to `path` below the repository, once. `no-answer`: it may have happened. A failure
- * is certain: GitHub refused the login, or said to wait.
+ * Sends one REST request to `path` below the repository, once. `no-answer`: a write may have happened.
+ * A failure is certain: GitHub refused the login, or said to wait.
  */
-export async function writeToGitHub(
+export async function sendToGitHub(
   { repository, token }: HostingRequest,
   path: string,
-  body: object,
+  content: { readonly method: 'GET' | 'POST' | 'PUT'; readonly body?: object },
   now: () => number,
 ): Promise<HostingResult<GitHubReply | 'no-answer'>> {
   const url = `${gitHubApi(repository.host).rest}/repos/${repository.path}/${path}`;
-  const sent = await exchange(token, url, body, now);
+  const sent = await exchange(token, url, content, now);
   if (!sent.ok) {
     return sent.failure.kind === 'rate-limited' ? sent : { ok: true, value: 'no-answer' };
   }
@@ -128,7 +133,7 @@ export async function writeToGitHub(
     return failed({ kind: 'auth' });
   }
 
-  // With 404 GitHub hides that the login may not write: the repository itself could be read.
+  // With 404 GitHub hides that the login may not write: what it is about could be read.
   if (status === 403 || status === 404) {
     return failed({ kind: 'forbidden' });
   }

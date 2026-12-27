@@ -10,7 +10,7 @@ import {
   RefusalSchema,
   TemplateAnswerSchema,
 } from './answers';
-import { askGitHub, writeToGitHub } from './client';
+import { askGitHub, sendToGitHub } from './client';
 import { referenceOf } from './mapping';
 import { DRAFT_QUERY, READY_MUTATION, TEMPLATE_QUERY } from './queries';
 
@@ -45,10 +45,10 @@ export async function createPullRequest(
   { branch, base, title, description, draft }: NewChangeRequestInput,
   now: () => number,
 ): Promise<HostingResult<HostWrite<ChangeRequestReference | 'exists'>>> {
-  const sent = await writeToGitHub(
+  const sent = await sendToGitHub(
     request,
     'pulls',
-    { title, body: description, head: branch, base, draft },
+    { method: 'POST', body: { title, body: description, head: branch, base, draft } },
     now,
   );
   if (!sent.ok) {

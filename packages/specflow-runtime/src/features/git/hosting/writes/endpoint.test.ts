@@ -26,6 +26,7 @@ const body = {
   description: '',
   draft: false,
 };
+const decision = { headCommit: HEAD, base: 'main', via: 'merge', method: 'rebase' };
 const open = { number: 7, state: 'open', reference: '#7' } as HostedChangeRequest;
 
 afterEach(() => {
@@ -38,7 +39,7 @@ function setUp(granted: readonly string[] = DEVELOPER) {
     status: 'ready' as const,
     provider,
     lastOfBranch: vi.fn(),
-    details: vi.fn(),
+    details: vi.fn<ChangeRequestHost['details']>(),
     current: vi.fn(),
     ofBranch: vi.fn<ChangeRequestHost['ofBranch']>(() =>
       Promise.resolve({ value: { changes: [], fork: false }, readAt }),
@@ -48,6 +49,9 @@ function setUp(granted: readonly string[] = DEVELOPER) {
     ),
     create: vi.fn<ChangeRequestHost['create']>(),
     markReady: vi.fn<ChangeRequestHost['markReady']>(),
+    merge: vi.fn<ChangeRequestHost['merge']>(),
+    mergeResult: vi.fn<ChangeRequestHost['mergeResult']>(),
+    expire: vi.fn<ChangeRequestHost['expire']>(),
   };
   const source = {
     host: vi.fn<ChangeRequestSource['host']>(() => Promise.resolve(host)),
@@ -70,6 +74,7 @@ function setUp(granted: readonly string[] = DEVELOPER) {
       }),
     ),
     publish: vi.fn<ChangeRequestSource['publish']>(),
+    fetch: vi.fn<ChangeRequestSource['fetch']>(() => Promise.resolve()),
   };
   const engine = { context: { project: { projectId: PROJECT } } } as unknown as SpecFlowEngine;
   const app = gitAppFor(granted, { engine, changeRequests: source });
@@ -79,6 +84,8 @@ function setUp(granted: readonly string[] = DEVELOPER) {
     source,
     form: () => app.inject(`${ROUTE}/new`),
     create: (payload: object = body) => app.inject({ method: 'POST', url: ROUTE, payload }),
+    merge: (payload: object = decision) =>
+      app.inject({ method: 'POST', url: `${ROUTE}/7/merge`, payload }),
     ready: (number = '7') => app.inject({ method: 'POST', url: `${ROUTE}/${number}/ready` }),
   };
 }
@@ -235,5 +242,85 @@ describe('ready for review', () => {
     expect((await ready()).statusCode).toBe(404);
     expect((await ready('0')).statusCode).toBe(400);
     expect(host.markReady).toHaveBeenCalledOnce();
+  });
+});
+
+describe('merging', () => {
+  const MERGER = ['spec.merge-change-request', 'repository.view'];
+  const merged: HostedChangeRequest = {
+    number: 7,
+    reference: '#7',
+    title: 'feat: a page',
+    url: 'https://github.com/team/app/pull/7',
+    state: 'merged',
+    draft: false,
+    base: 'main',
+    openedAt: readAt,
+    branch: 'feature/a',
+    headCommit: HEAD,
+    baseCommit: 'b'.repeat(40),
+  };
+
+  it('needs a capability of its own, on every Specification of the checkout', async () => {
+    const { source, merge } = setUp(DEVELOPER);
+    expect((await merge()).statusCode).toBe(403);
+    const shared = setUp(MERGER);
+    occupants.mockResolvedValue([{ specId: SPEC }, { specId: FOREIGN }]);
+    expect((await shared.merge()).statusCode).toBe(403);
+    expect(source.host).not.toHaveBeenCalled();
+    expect(shared.source.host).not.toHaveBeenCalled();
+  });
+
+  it('makes every read new and fetches when it is merged, and only then', async () => {
+    const { host, source, merge } = setUp(MERGER);
+    host.details.mockResolvedValue({ value: { change: merged }, readAt });
+    source.fetch.mockImplementation(() => {
+      expect(host.expire).toHaveBeenCalledOnce();
+
+      return Promise.reject(new Error('no network'));
+    });
+    expect((await merge()).json()).toEqual({ result: 'merged' });
+    expect(source.fetch).toHaveBeenCalledOnce();
+
+    host.details.mockResolvedValue({ value: { change: { ...merged, state: 'closed' } }, readAt });
+    expect((await merge()).json()).toMatchObject({ result: 'not-merged', reason: 'not-open' });
+    expect(source.fetch).toHaveBeenCalledOnce();
+  });
+
+  it('answers 409 while it is merged and 404 for one of another branch', async () => {
+    const { host, merge } = setUp(MERGER);
+    let answer: (() => void) | undefined;
+    host.details.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = () => {
+            resolve({ readAt });
+          };
+        }),
+    );
+    const first = merge();
+    await vi.waitFor(() => {
+      expect(answer).toBeDefined();
+    });
+    const second = await merge();
+    expect([second.statusCode, second.json<{ code: string }>().code]).toEqual([
+      409,
+      'CHANGE_REQUEST_BUSY',
+    ]);
+    answer!();
+    expect((await first).statusCode).toBe(404);
+  });
+
+  it.each([
+    { bypassRules: true },
+    { method: 'octopus' },
+    { commitTitle: 'only for a squash' },
+    { via: 'queue' },
+    { withoutCi: 'passed' },
+    { headCommit: 'main' },
+  ])('refuses a request with %j', async (fields) => {
+    const { source, merge } = setUp(MERGER);
+    expect((await merge({ ...decision, ...fields })).statusCode).toBe(400);
+    expect(source.host).not.toHaveBeenCalled();
   });
 });

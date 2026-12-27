@@ -374,6 +374,11 @@ export const SpecChangeRequestsSchema = Type.Union([
        * fetched yet does not count. Absent: it cannot be counted.
        */
       behind: Type.Optional(Count),
+      /**
+       * What the caller may do in SpecFlow: `push` creates one and marks a draft as ready. Whether the
+       * host's account may merge is said by `merge`.
+       */
+      can: Type.Object({ push: Type.Boolean(), merge: Type.Boolean() }, closed),
     },
     closed,
   ),
@@ -386,6 +391,8 @@ const Branch = Type.String({ minLength: 1, maxLength: 1024 });
 const CommitId = Type.String({ pattern: '^(?:[a-f0-9]{40}|[a-f0-9]{64})$' });
 /** The branch a new change request is about, as the user saw it. */
 const proposed = { branch: Branch, head: CommitId, base: Branch };
+
+const ONE_LINE_WITH_TEXT = '^[^\\r\\n]*\\S[^\\r\\n]*$';
 
 /** GitHub takes no more; the limits of the other hosts are higher. */
 const TITLE_MAX = 256;
@@ -436,7 +443,7 @@ export const CreateChangeRequestRequestSchema = Type.Object(
     title: Type.String({
       minLength: 1,
       maxLength: TITLE_MAX,
-      pattern: '^[^\\r\\n]*\\S[^\\r\\n]*$',
+      pattern: ONE_LINE_WITH_TEXT,
     }),
     description: Type.String({ maxLength: DESCRIPTION_MAX }),
     draft: Type.Boolean(),
@@ -515,6 +522,88 @@ export const ReadyChangeRequestResultSchema = Type.Union([
   Type.Object({ result: Type.Literal('unknown') }, closed),
 ]);
 export type ReadyChangeRequestResult = Static<typeof ReadyChangeRequestResultSchema>;
+
+const decided = {
+  /** `merge.headCommit` and `merge.base` the user saw. */
+  headCommit: CommitId,
+  base: Branch,
+  /**
+   * Needed with `allowed-without-ci`: the state of CI the user saw and accepted, `merge.ci`, or
+   * `unknown` when that is absent. Another state now is `ci-changed`.
+   */
+  withoutCi: Type.Optional(closedUnion(['unfinished', 'failed', 'unknown'] as const)),
+};
+
+/** The merge as the user saw and confirmed it. */
+export const MergeChangeRequestRequestSchema = Type.Union([
+  Type.Object(
+    {
+      ...decided,
+      via: Type.Literal('merge'),
+      method: Type.Literal('squash'),
+      /** `methods[].commitTitle` as shown; absent: the host makes one. */
+      commitTitle: Type.Optional(
+        Type.String({ minLength: 1, maxLength: 1024, pattern: ONE_LINE_WITH_TEXT }),
+      ),
+    },
+    closed,
+  ),
+  Type.Object(
+    { ...decided, via: Type.Literal('merge'), method: closedUnion(['merge', 'rebase'] as const) },
+    closed,
+  ),
+  /** The queue chooses the method and the text. */
+  Type.Object({ ...decided, via: Type.Literal('queue') }, closed),
+]);
+export type MergeChangeRequestRequest = Static<typeof MergeChangeRequestRequestSchema>;
+
+/** Why it was surely not merged. */
+export const MERGE_REFUSALS = [
+  /** `failure` says what happened; the host did nothing. */
+  'host-failure',
+  /** The newest commit is another one than the user saw. */
+  'new-commits',
+  /** The base branch, the allowed methods or the merge queue are not as the user saw them. */
+  'changed',
+  /** CI has not passed, and not in the way the user accepted. `changeRequest.merge.ci` says how. */
+  'ci-changed',
+  /** The host does not allow it: `changeRequest.merge` has the reasons, or `ci` when that is all. */
+  'blocked',
+  /** The host still works out whether it can be merged. */
+  'checking',
+  'not-open',
+  /** The host refused it for a reason it gives only as a text. */
+  'refused',
+] as const;
+export type MergeRefusal = (typeof MERGE_REFUSALS)[number];
+
+export const MergeChangeRequestResultSchema = Type.Union([
+  /** Also when it was merged already, by whomever. */
+  Type.Object({ result: Type.Literal('merged') }, closed),
+  /** It waits in the merge queue. */
+  Type.Object({ result: Type.Literal('queued') }, closed),
+  Type.Object(
+    {
+      result: Type.Literal('not-merged'),
+      reason: closedUnion(MERGE_REFUSALS),
+      /** With `host-failure`. */
+      failure: Type.Optional(HostingFailureSchema),
+      /** As it is now, to decide again; absent when it could not be read. */
+      changeRequest: Type.Optional(ChangeRequestSchema),
+    },
+    closed,
+  ),
+  /** The host runs a merge that somebody asked for with another commit or `method`. */
+  Type.Object(
+    { result: Type.Literal('other-merge'), method: Type.Optional(closedUnion(MERGE_METHODS)) },
+    closed,
+  ),
+  /** Still open after two minutes; it can still be merged. Sending the same request again is safe. */
+  Type.Object({ result: Type.Literal('not-confirmed') }, closed),
+  /** The host does not answer, so it is not known whether it was merged. Read it again. */
+  Type.Object({ result: Type.Literal('unknown') }, closed),
+]);
+export type MergeChangeRequestResult = Static<typeof MergeChangeRequestResultSchema>;
 
 export const ChangeRequestDetailsSchema = Type.Union([
   Unavailable,

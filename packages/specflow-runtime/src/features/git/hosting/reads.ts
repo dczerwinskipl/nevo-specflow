@@ -53,6 +53,11 @@ export interface HostedBranch {
   readonly fork: boolean;
 }
 
+type Sending<T> = (
+  provider: GitHostingProvider,
+  request: HostingRequest,
+) => Promise<HostingResult<T>>;
+
 export interface HostingReads {
   /** `fresh`: sent now, for a decision that must not rest on an earlier answer. */
   ofBranch(
@@ -67,6 +72,7 @@ export interface HostingReads {
     target: HostingTarget,
     number: number,
     branch: string,
+    options?: { readonly fresh?: boolean },
   ): Promise<HostingRead<HostedDetails | undefined>>;
   /** The change request each branch is about (`currentChangeRequest`), of the branches with one. */
   current(
@@ -75,11 +81,10 @@ export interface HostingReads {
   ): Promise<HostingRead<ReadonlyMap<string, HostedChangeRequest>>>;
   /** `readAt` without a `value`: the repository has no template. */
   template(target: HostingTarget): Promise<HostingRead<string | undefined>>;
+  /** Sends one request whose answer is not kept. */
+  ask<T>(target: HostingTarget, send: Sending<T>): Promise<HostAnswer<T>>;
   /** Sends a write once. Whatever comes of it, what was read before is old then. */
-  write<T>(
-    target: HostingTarget,
-    change: (provider: GitHostingProvider, request: HostingRequest) => Promise<HostingResult<T>>,
-  ): Promise<HostAnswer<T>>;
+  write<T>(target: HostingTarget, change: Sending<T>): Promise<HostAnswer<T>>;
   /** Something changed at the host: every next read is sent, and keeps what is known if it fails. */
   expire(): void;
 }
@@ -268,9 +273,13 @@ export function createHostingReads({
         ? undefined
         : (last as HostingRead<HostedBranch>);
     },
-    details: (target, number, branch) =>
-      read(target, ['details', number, branch], MIN_AGE_MS, (request) =>
-        target.provider.read(request, number, branch),
+    details: (target, number, branch, { fresh } = {}) =>
+      read(
+        target,
+        ['details', number, branch],
+        MIN_AGE_MS,
+        (request) => target.provider.read(request, number, branch),
+        fresh,
       ),
     current: (target, branches) => {
       const asked = [...new Set(branches)].sort();
@@ -296,6 +305,7 @@ export function createHostingReads({
       read(target, ['template'], OVERVIEW_MIN_AGE_MS, (request) =>
         target.provider.template(request),
       ),
+    ask: (target, load) => ask(target, (request) => load(target.provider, request)),
     write: async (target, change) => {
       try {
         return await ask(target, (request) => change(target.provider, request));

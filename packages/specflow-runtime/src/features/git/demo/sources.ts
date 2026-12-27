@@ -64,6 +64,9 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
     // Without an Engine the routes that write answer 503 before they come here.
     create: unavailable,
     markReady: unavailable,
+    merge: unavailable,
+    mergeResult: unavailable,
+    expire: () => undefined,
   };
 
   function answered<T>(pick: (all: ReturnType<typeof demoPullRequests>) => T) {
@@ -119,6 +122,7 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
       creatable: () => Promise.resolve(undefined),
       draft: () => Promise.resolve(undefined),
       publish: unavailable,
+      fetch: unavailable,
       async branches(visible) {
         const own = await Promise.all(
           (await specIds()).filter(visible).map(async (specId) => {

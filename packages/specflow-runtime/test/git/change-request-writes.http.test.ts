@@ -12,7 +12,7 @@ import {
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { gitAppFor } from '../../src/features/git/hosting/app.test-support';
-import { list, pull } from '../../src/features/git/hosting/github/answers.test-support';
+import { details, list, pull } from '../../src/features/git/hosting/github/answers.test-support';
 
 const TOKEN = 'token-nobody-may-see';
 
@@ -73,17 +73,36 @@ async function setUp() {
   return { directory, engine, specId, origin, root: workspaceRoot };
 }
 
-/** GitHub with one repository that knows the pushed branches of `origin`. */
+/** GitHub with one repository that knows the pushed branches of `origin` and merges into it. */
 function gitHub(origin: string, branch: string) {
-  const open: object[] = [];
+  const open: Record<string, unknown>[] = [];
   const sent: { readonly url: string; readonly body: Record<string, unknown> }[] = [];
   let next: 'answer' | 'refuse' | 'lose' = 'answer';
   vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+    if (init.method === 'GET') {
+      return Promise.resolve(Response.json({ status: 'merged', details: { sha: 'x' } }));
+    }
+
     const body = JSON.parse(init.body as string) as Record<string, unknown>;
+    const query = (body.query ?? '') as string;
+    if (query.includes('markPullRequestReadyForReview')) {
+      open[0]!.isDraft = false;
+
+      return Promise.resolve(
+        Response.json({
+          data: { markPullRequestReadyForReview: { pullRequest: { isDraft: false } } },
+        }),
+      );
+    }
+
+    if (query.includes('pullRequest(number')) {
+      return Promise.resolve(Response.json(details({ ...open[0], id: 'PR_7' })));
+    }
+
     if (url.endsWith('/graphql')) {
       return Promise.resolve(
         Response.json(
-          (body.query as string).includes('pullRequestTemplates')
+          query.includes('pullRequestTemplates')
             ? {
                 data: {
                   repository: {
@@ -99,6 +118,27 @@ function gitHub(origin: string, branch: string) {
     }
 
     sent.push({ url, body });
+    if (init.method === 'PUT') {
+      const clone = join(origin, '..', 'merging');
+      git(origin, 'clone', '-q', origin, clone);
+      git(clone, 'merge', '-q', '--squash', body.sha as string);
+      git(
+        clone,
+        ...['-c', 'user.name=Host', '-c', 'user.email=host@example.org'],
+        ...['commit', '-q', '-m', body.commit_title as string],
+      );
+      git(clone, 'push', '-q', 'origin', 'main');
+      Object.assign(open[0]!, {
+        state: 'MERGED',
+        closedAt: '2026-12-27T12:00:00Z',
+        mergeCommit: { oid: git(clone, 'rev-parse', 'HEAD') },
+      });
+
+      return Promise.resolve(
+        Response.json({ status: 'pending', details: { uuid: 'id-1' } }, { status: 202 }),
+      );
+    }
+
     const now = next;
     next = 'answer';
     if (now === 'refuse') {
@@ -121,7 +161,8 @@ function gitHub(origin: string, branch: string) {
     }
 
     const created = { number: 7, title: body.title };
-    open.push(pull([], { ...created, headRefName: branch, isDraft: body.draft }));
+    const headRefOid = git(origin, 'rev-parse', branch);
+    open.push(pull([], { ...created, headRefName: branch, headRefOid, isDraft: body.draft }));
 
     return now === 'lose'
       ? Promise.reject(new TypeError('reset'))
@@ -137,12 +178,15 @@ function gitHub(origin: string, branch: string) {
   };
 }
 
-it('pushes and creates one pull request, whatever fails on the way', async () => {
+it('creates one pull request, whatever fails on the way, and merges it', async () => {
   const { directory, engine, specId, origin, root } = await setUp();
   const branch = git(root, 'branch', '--show-current');
   vi.stubEnv('TEST_TOKEN', TOKEN);
   const host = gitHub(origin, branch);
-  const app = gitAppFor(['spec.push-branch', 'repository.view'], { engine });
+  const app = gitAppFor(
+    ['spec.view', 'spec.push-branch', 'spec.merge-change-request', 'repository.view'],
+    { engine },
+  );
   const route = `/api/specs/${specId}/change-requests`;
   const read = async () => {
     const answer = (await app.inject(`${route}/new`)).json<NewChangeRequest>();
@@ -228,4 +272,54 @@ it('pushes and creates one pull request, whatever fails on the way', async () =>
   });
   expect(JSON.stringify(host.sent)).not.toContain(JSON.stringify(directory).slice(1, -1));
   expect(await read()).toBeUndefined();
+
+  // A draft is not merged; after its end the squash has the title the user saw.
+  const merge = (method: string, withoutCi?: string) =>
+    app
+      .inject({
+        method: 'POST',
+        url: `${route}/7/merge`,
+        payload: {
+          headCommit: form.head,
+          base: 'main',
+          via: 'merge',
+          method,
+          ...(method === 'squash' ? { commitTitle: 'Team calendar (#7)' } : {}),
+          ...(withoutCi !== undefined ? { withoutCi } : {}),
+        },
+      })
+      .then((response) => response.json<object>());
+  expect(await merge('squash')).toMatchObject({
+    result: 'not-merged',
+    reason: 'blocked',
+    changeRequest: { merge: { blockers: [{ kind: 'draft' }] } },
+  });
+  const ready = await app.inject({ method: 'POST', url: `${route}/7/ready` });
+  expect(ready.json()).toEqual({ result: 'ready' });
+  expect(await merge('rebase')).toMatchObject({ result: 'not-merged', reason: 'changed' });
+  // Its checks have not started, which the user has to accept.
+  expect(await merge('squash')).toMatchObject({
+    result: 'not-merged',
+    reason: 'ci-changed',
+    changeRequest: { merge: { state: 'allowed-without-ci', ci: 'unfinished' } },
+  });
+  expect(host.sent).toHaveLength(2);
+  expect(await merge('squash', 'unfinished')).toEqual({ result: 'merged' });
+  expect(await merge('squash')).toEqual({ result: 'merged' });
+  expect(host.sent).toHaveLength(3);
+  expect(git(origin, 'log', '-1', '--format=%s', 'main')).toBe('Team calendar (#7)');
+
+  // The merge is fetched, and one answer says what is next. The branch stays everywhere.
+  expect((await app.inject(route)).json()).toMatchObject({
+    changeRequests: [{ number: 7, state: 'merged' }],
+    integration: 'main',
+    behind: 1,
+    create: 'nothing-new',
+    can: { push: true, merge: true },
+  });
+  expect(onRemote()).toBe(form.head);
+  expect(git(root, 'branch', '--show-current')).toBe(branch);
+  await writeFile(join(root, 'app.txt'), 'two\n');
+  git(root, 'commit', '-am', 'feat: more');
+  expect((await app.inject(route)).json()).toMatchObject({ create: 'update-first', behind: 1 });
 }, 180_000);

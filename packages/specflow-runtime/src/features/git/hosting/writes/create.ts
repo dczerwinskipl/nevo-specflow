@@ -28,13 +28,17 @@ const creating = new Set<string>();
 
 /** Refused before anything was sent. */
 export class CreationRefusedError extends Error {
+  readonly code: 'CHANGE_REQUEST_BUSY' | 'CHANGE_REQUEST_UNAVAILABLE';
+  readonly reason: 'fork' | HostingUnavailableReason | undefined;
+
+  /** `CHANGE_REQUEST_BUSY`: another request creates one of the branch already. `reason` is for the other. */
   constructor(
-    /** `CHANGE_REQUEST_BUSY`: another request creates one of the branch already. */
-    readonly code: 'CHANGE_REQUEST_BUSY' | 'CHANGE_REQUEST_UNAVAILABLE',
-    /** With `CHANGE_REQUEST_UNAVAILABLE`. */
-    readonly reason?: 'fork' | HostingUnavailableReason,
+    code: CreationRefusedError['code'],
+    reason?: NonNullable<CreationRefusedError['reason']>,
   ) {
     super(code);
+    this.code = code;
+    this.reason = reason;
   }
 }
 

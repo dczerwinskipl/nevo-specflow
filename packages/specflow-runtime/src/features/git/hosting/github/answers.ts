@@ -237,3 +237,19 @@ export const CreatedSchema = Type.Object({
 export const RefusalSchema = Type.Object({
   errors: Type.Array(Type.Object({ code: MaybeText, field: MaybeText, message: MaybeText })),
 });
+
+/**
+ * A [merge in the background](https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request-asynchronously):
+ * the answer to the request and its result. The details of a pending one are there with `pending`.
+ */
+export const MergeAnswerSchema = Type.Object({
+  status: Type.String(),
+  details: Maybe(
+    Type.Object({
+      uuid: MaybeText,
+      merge_method: MaybeText,
+      merge_action: MaybeText,
+      expected_head_sha: MaybeText,
+    }),
+  ),
+});

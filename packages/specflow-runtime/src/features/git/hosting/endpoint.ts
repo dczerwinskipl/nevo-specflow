@@ -11,7 +11,6 @@ import {
   ChangeRequestErrorSchema,
   ChangeRequestOverviewSchema,
   SpecChangeRequestsSchema,
-  type ChangeRequest,
   type ChangeRequestCheck,
 } from '@nevo/specflow-contracts/specs';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
@@ -25,10 +24,10 @@ import {
   specScope,
   type ProjectIdSource,
 } from '../../specs';
-import { headlineOf } from './merge-rule';
 import { mergedOf } from './merged-changes';
-import type { HostedChangeRequest, HostedCheck } from './port';
+import type { HostedCheck } from './port';
 import type { HostedBranch, HostingRead } from './reads';
+import { shownChange } from './shown-change';
 import { findSkipHint } from './skip-hint';
 import type { ChangeRequestHost, ChangeRequestSource } from './source';
 
@@ -55,30 +54,6 @@ const DetailsParamsSchema = Type.Object({
   /** Parameters are not converted to numbers. */
   number: Type.String({ pattern: '^[1-9][0-9]{0,8}$' }),
 });
-
-/**
- * What the caller gets of a change request, without what only SpecFlow uses. After a failed read what
- * was known of the merge is left out: an old "ready" must not offer one.
- */
-function shownChange(
-  {
-    branch: _branch,
-    headCommit: _head,
-    baseCommit: _base,
-    mergeCommit: _mergeCommit,
-    ...change
-  }: HostedChangeRequest,
-  { failure }: HostingRead<unknown>,
-): ChangeRequest {
-  if (failure === undefined) {
-    return change;
-  }
-
-  const { merge: _merge, headline: _headline, ...rest } = change;
-  const headline = headlineOf(rest);
-
-  return { ...rest, ...(headline ? { headline } : {}) };
-}
 
 function shownCheck({ definition: _definition, ...check }: HostedCheck): ChangeRequestCheck {
   return check;
@@ -175,7 +150,7 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
         tags: ['Specifications'],
         summary: "Read the pull requests of a Specification's branch",
         description:
-          "The pull requests from the branch of the Specification's checkout, newest first (at most 20, none from forks), read from the Git host of the project's remote. `status: unavailable` with a `reason` when there is no supported host; nothing is sent then. `ci` is the result of the checks that count: the required ones, or all of them in a repository that requires none. A host that cannot be read is 200 with `failure` and what was read before, as of `readAt`. An answer is repeated for 15 seconds. `create` says whether a new pull request makes sense: `available`, `agent-working` (it needs a push first, which waits for the agent), `update-first` (new work after a merged pull request that the branch does not have yet) or `nothing-new` (no code to propose, or none after the merged one); it is absent when one is open, when a push could not send it, in a fork, for a caller without `spec.push-branch`, and with `failure`. `behind` counts the commits of `integration` that the branch does not have, as of the last fetch. Needs `spec.view`, and `repository.view` at the project scope `{projectId}`. A Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
+          "The pull requests from the branch of the Specification's checkout, newest first (at most 20, none from forks), read from the Git host of the project's remote. `status: unavailable` with a `reason` when there is no supported host; nothing is sent then. `ci` is the result of the checks that count: the required ones, or all of them in a repository that requires none. A host that cannot be read is 200 with `failure` and what was read before, as of `readAt`. An answer is repeated for 15 seconds. `create` says whether a new pull request makes sense: `available`, `agent-working` (it needs a push first, which waits for the agent), `update-first` (new work after a merged pull request that the branch does not have yet) or `nothing-new` (no code to propose, or none after the merged one); it is absent when one is open, when a push could not send it, in a fork, for a caller without `spec.push-branch`, and with `failure`. `behind` counts the commits of `integration` that the branch does not have, as of the last fetch. `can` says what the caller may do with them. Needs `spec.view`, and `repository.view` at the project scope `{projectId}`. A Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
         params: BranchUpdateSpecParamsSchema,
         response: { 200: SpecChangeRequestsSchema, ...specErrors },
       },
@@ -200,6 +175,10 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
           ...(create !== undefined ? { create } : {}),
           ...(integration !== undefined ? { integration } : {}),
           ...(behind !== undefined ? { behind } : {}),
+          can: {
+            push: can(request, 'PushBranch', request.params.specId),
+            merge: can(request, 'MergeChangeRequest', request.params.specId),
+          },
         };
       }),
   );
@@ -301,7 +280,7 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
 
   const can = (
     request: FastifyRequest,
-    capability: 'View' | 'PushBranch',
+    capability: 'View' | 'PushBranch' | 'MergeChangeRequest',
     specId: string,
   ): boolean =>
     request.authz.can({

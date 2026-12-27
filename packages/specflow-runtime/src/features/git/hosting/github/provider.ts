@@ -19,6 +19,7 @@ import {
 import { askGitHub } from './client';
 import { changeRequestOf, checksOf } from './mapping';
 import { hasNoChecks, mergeFactsOf } from './merge';
+import { mergeNow, readMergeResult, requestMerge } from './merging';
 import { createPullRequest, markPullRequestReady, readTemplate } from './writes';
 import { detailsQuery, listQuery, PAGE } from './queries';
 
@@ -66,7 +67,7 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
     for (let page = 0; page < PAGES_MAX; page += 1) {
       const answer = await askGitHub(
         request,
-        detailsQuery(hasStacks(request)),
+        detailsQuery(isOnGitHubServers(request)),
         { ...repository, number, branch, after },
         DetailsAnswerSchema,
         now,
@@ -155,6 +156,16 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
         ? markPullRequestReady(request, repository, number, branch, now)
         : Promise.resolve(failure('not-found'));
     },
+    merge: (request, input) => {
+      if (!repositoryVariables(request)) {
+        return Promise.resolve(failure('not-found'));
+      }
+
+      return isOnGitHubServers(request)
+        ? requestMerge(request, input, now)
+        : mergeNow(request, input, now);
+    },
+    mergeResult: (request, number, id) => readMergeResult(request, number, id, now),
     async list(request, branches, limit) {
       const repository = repositoryVariables(request);
       if (repository === undefined) {
@@ -167,7 +178,7 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
         const asked = branches.slice(start, start + PAGE);
         const answer = await askGitHub(
           request,
-          listQuery(asked.length, limit, hasStacks(request)),
+          listQuery(asked.length, limit, isOnGitHubServers(request)),
           {
             ...repository,
             ...Object.fromEntries(asked.map((branch, index) => [`b${String(index)}`, branch])),
@@ -245,8 +256,8 @@ function hidesChecks(path: ErrorPath): boolean {
   );
 }
 
-/** Stacks of pull requests are on GitHub's own servers only. */
-const hasStacks = ({ repository: { host } }: HostingRequest) =>
+/** Only these have stacks of pull requests and merge in the background. */
+const isOnGitHubServers = ({ repository: { host } }: HostingRequest) =>
   host === 'github.com' || host.endsWith('.ghe.com');
 
 /** GitHub has no groups: any other path is not one of its repositories. */

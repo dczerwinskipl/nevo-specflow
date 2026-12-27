@@ -5,6 +5,7 @@ import type {
   HostingFailure,
   HostingProvider,
   HostRefusal,
+  MergeMethod,
 } from '@nevo/specflow-contracts/specs';
 
 /** A repository on a Git host. `path` is one text: GitLab allows any number of groups. */
@@ -85,6 +86,25 @@ export type HostWrite<T> =
   | { readonly outcome: 'refused'; readonly reason: Exclude<HostRefusal, 'host-failure'> }
   | { readonly outcome: 'unknown' };
 
+/** The merge the user confirmed. The host must refuse it when `headCommit` is not the newest one. */
+export interface MergeInput {
+  readonly number: number;
+  readonly headCommit: string;
+  readonly via: 'merge' | 'queue';
+  /** With `via: merge`. */
+  readonly method?: MergeMethod;
+  /** The first line of a squash commit; absent: the host makes one. */
+  readonly commitTitle?: string;
+}
+
+/** How far a merge is that the host took on. */
+export type HostedMerge =
+  | { readonly state: 'merged' | 'queued' }
+  /** It runs at the host; `id` asks for its result. */
+  | { readonly state: 'running'; readonly id: string }
+  /** The host runs one with another commit or method and did not take this one. */
+  | { readonly state: 'other'; readonly method?: MergeMethod };
+
 /** The provider's own program, whose login SpecFlow uses. */
 export interface HostingProgram {
   readonly command: string;
@@ -139,4 +159,12 @@ export interface GitHostingProvider extends RecognisedHost {
     number: number,
     branch: string,
   ): Promise<HostingResult<HostWrite<'ready'> | undefined>>;
+  /** Asks for the merge, once. It never asks the host to bypass a rule. */
+  merge(request: HostingRequest, input: MergeInput): Promise<HostingResult<HostWrite<HostedMerge>>>;
+  /** What became of a `running` one. */
+  mergeResult(
+    request: HostingRequest,
+    number: number,
+    id: string,
+  ): Promise<HostingResult<HostWrite<HostedMerge>>>;
 }

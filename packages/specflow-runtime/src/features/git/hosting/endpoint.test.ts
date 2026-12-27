@@ -74,6 +74,7 @@ describe('the pull requests of a Specification', () => {
       provider: { id: 'github', name: 'GitHub', term: 'pull-request' },
       readAt: expect.any(String) as string,
       integration: 'main',
+      can: { push: false, merge: false },
       changeRequests: [
         {
           number: 540,
@@ -165,11 +166,13 @@ describe('a new pull request', () => {
     vi.mocked(readNewChangeRequest).mockResolvedValue('nothing-new');
     vi.mocked(readCommitsBehind).mockResolvedValue(3);
     answers(list([merged]));
-    expect((await appFor(PUSHING).inject(LIST)).json()).toMatchObject({
+    const granted = [...PUSHING, 'spec.merge-change-request'];
+    expect((await appFor(granted).inject(LIST)).json()).toMatchObject({
       changeRequests: [{ number: 540, state: 'merged' }],
       create: 'nothing-new',
       integration: 'main',
       behind: 3,
+      can: { push: true, merge: true },
     });
 
     answers({}, { status: 502 });

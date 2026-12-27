@@ -81,7 +81,7 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
           files: [],
           incomplete: false,
           attempts: [],
-          waits: { runWithAgent: false, close: false, confirm: false },
+          waits: {},
         };
       },
       commit: unavailable,

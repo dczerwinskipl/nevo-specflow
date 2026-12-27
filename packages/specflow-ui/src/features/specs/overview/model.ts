@@ -1,4 +1,5 @@
 import type { StatusTone } from '@nevo/ui';
+import type { ReactNode } from 'react';
 
 import type {
   CurrentSpecSectionId,
@@ -23,6 +24,12 @@ export type {
   SpecsCollection,
   SpecsOverview,
 } from '@nevo/specflow-contracts/specs/overview';
+
+/** The pull request of a row: what a search finds it by, and what the row shows of it. */
+export interface SpecPullRequest {
+  readonly reference: string;
+  readonly fact: ReactNode;
+}
 
 export interface SpecsOverviewState {
   readonly collection: SpecsCollection;

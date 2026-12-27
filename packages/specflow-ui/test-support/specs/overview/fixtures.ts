@@ -205,7 +205,6 @@ export function createSpecsFixture(collection: SpecsCollection = 'current'): Spe
           running: 1,
         }),
         classification: { section: 'requires-attention', reason: 'input' },
-        pullRequests: [{ number: 27, url: 'https://example.test/pull/27' }],
         tags: ['Auth'],
         signals: [
           signal(
@@ -305,7 +304,6 @@ export function createSpecsFixture(collection: SpecsCollection = 'current'): Spe
         workflow: workflowFixtures.agentWorking,
         classification: { section: 'in-progress' },
         key: 'RT-104',
-        pullRequests: [{ number: 31, url: 'https://example.test/pull/31' }],
         tags: ['Provider'],
         title: 'Provider diagnostics and replay',
         progress: { completed: 2, total: 8 },

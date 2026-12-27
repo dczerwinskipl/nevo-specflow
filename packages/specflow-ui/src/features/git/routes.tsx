@@ -13,7 +13,12 @@ import {
 } from './branch-update/CommitHistoryPanel';
 import { useBranchUpdateStatus, useMergeWorkingTree } from './branch-update/queries';
 import { changesStack } from './changes/changesStack';
+import { CiView } from './change-requests/CiView';
+import { PullRequestsSection } from './change-requests/PullRequestsSection';
+import { useCiPage } from './change-requests/useCiPage';
+import { usePullRequests } from './change-requests/usePullRequests';
 import { useCheckoutGitState } from './read-model';
+import { useRemoteState } from './remote/queries';
 import { useRepositoryRemote } from './remote/useRepositoryRemote';
 import { ChangesView } from './views/ChangesView';
 import { integrationBranchOf, liveCurrentBranch } from './views/currentBranch';
@@ -42,6 +47,23 @@ export const changesRoute = createRoute({
     source: parseChangesSource(search.source),
   }),
   component: ChangesRouteScreen,
+});
+
+/** One pull request of the Specification's branch with its checks; `number` names which. */
+export const ciRoute = createRoute({
+  getParentRoute: () => specificationRoute,
+  path: 'ci',
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { collection: 'current' | 'archive'; number?: number } => {
+    const number = Number(search.number);
+
+    return {
+      collection: parseSpecificationCollection(search),
+      ...(Number.isInteger(number) && number > 0 ? { number } : {}),
+    };
+  },
+  component: CiRouteScreen,
 });
 
 function RepositoryRouteScreen() {
@@ -135,6 +157,7 @@ function RepositoryScreen({
     onOpenDocuments,
     onOpenComparison,
   });
+  const pullRequests = usePullRequests(specId);
   const integrationBranch = integrationBranchOf(status) ?? remote?.integrationBranch;
   const workingTree = useMergeWorkingTree(specId) ?? checkoutWorkingTree(git);
 
@@ -147,6 +170,15 @@ function RepositoryScreen({
       {...(integrationBranch ? { integrationBranch } : {})}
       remote={remote?.label}
       remoteSection={remote?.section}
+      pullRequests={
+        pullRequests ? (
+          <PullRequestsSection
+            specId={specId}
+            collection={collection}
+            pullRequests={pullRequests}
+          />
+        ) : undefined
+      }
       attention={remote?.panel}
       onGoToChanges={goToChanges ? () => goToChanges('base') : undefined}
       branchStatus={(heading) => (
@@ -171,6 +203,46 @@ function RepositoryScreen({
         />
       )}
       {...(workingTree ? { workingTree } : {})}
+    />
+  );
+}
+
+function CiRouteScreen() {
+  const { specId } = ciRoute.useParams();
+  const { t } = useTranslation();
+
+  return (
+    <SpecificationAggregatePage
+      specId={specId}
+      title={t('specification.viewCi')}
+      view="ci"
+      loadingShape="summary"
+    >
+      {() => <CiScreen key={specId} specId={specId} />}
+    </SpecificationAggregatePage>
+  );
+}
+
+function CiScreen({ specId }: { readonly specId: string }) {
+  const { collection, number } = ciRoute.useSearch();
+  const navigate = ciRoute.useNavigate();
+  const { content, refresh, refreshing } = useCiPage(specId, number);
+  const unpushedCode = useRemoteState(specId)?.branch?.outgoing.code ?? 0;
+
+  return (
+    <CiView
+      content={content}
+      unpushedCode={unpushedCode}
+      onSelect={(next) => void navigate({ search: { collection, number: next }, replace: true })}
+      onRefresh={refresh}
+      refreshing={refreshing}
+      onOpenRepository={() =>
+        void navigate({
+          to: '/specs/$specId/repository',
+          params: { specId },
+          search: { collection },
+        })
+      }
     />
   );
 }
@@ -202,4 +274,4 @@ function ChangesRouteScreen() {
   );
 }
 
-export const gitAppRoutes = [repositoryRoute, changesRoute] as const;
+export const gitAppRoutes = [repositoryRoute, changesRoute, ciRoute] as const;

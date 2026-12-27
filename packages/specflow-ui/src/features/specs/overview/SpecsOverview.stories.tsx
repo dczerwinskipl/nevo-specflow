@@ -445,10 +445,6 @@ const pullRequestContractPlay: NonNullable<Story['play']> = async ({
   }
 };
 
-export const CurrentPullRequestContract: Story = {
-  tags: ['contract', '!autodocs'],
-  play: pullRequestContractPlay,
-};
 export const ArchivePullRequestContract: Story = {
   args: { state: { ...loaded, collection: 'archive', projection: createSpecsFixture('archive') } },
   tags: ['contract', '!autodocs'],
@@ -887,11 +883,11 @@ export const WorkflowPhases: Story = {
     ).toBe('');
     await expect(
       canvasElement.querySelector('[data-spec-id="done"] [data-spec-progress]')?.textContent,
-    ).toBe('4 of 4 tasks done');
+    ).toBe('Tasks: 4 of 4');
     // The waiting step's Tasks that can start stand with its Task progress, not its workflow.
     await expect(
       canvasElement.querySelector('[data-spec-id="waiting"] [data-spec-progress]')?.textContent,
-    ).toBe('0 of 12 tasks done5 ready');
+    ).toBe('Tasks: 0 of 125 ready');
     for (const [specId, situation] of [
       ['stuck', 'Resolve 2 blocking tasks | Step 6 of 7 | 1 more item requires attention'],
       ['confirm', 'Start Review the breakdown | Step 5 of 7'],
@@ -1488,10 +1484,6 @@ export const MetadataOverflow: Story = {
         items: [
           createSpecItem({
             ...createLongContentFixture().items[0]!,
-            pullRequests: [27, 31, 34].map((number) => ({
-              number,
-              url: `https://example.test/pull/${number}`,
-            })),
             tags: [
               'Very long stable product area label with realistic content',
               'Runtime',
@@ -1504,11 +1496,7 @@ export const MetadataOverflow: Story = {
     },
   },
   play: ({ canvas, canvasElement }) => {
-    canvas.getByText('3 PRs');
-    if (canvas.queryByRole('link', { name: /Open pull request/ })) {
-      throw new Error('Multiple PRs must never choose a representative link.');
-    }
-
+    canvas.getByText('+2');
     if (canvasElement.textContent?.includes('TASK-')) {
       throw new Error('Source-specific Task text must stay out of bounded rows.');
     }

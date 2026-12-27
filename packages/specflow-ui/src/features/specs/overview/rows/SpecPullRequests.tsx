@@ -1,9 +1,9 @@
 import { Link, cn, hitAreaClassName } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
-import type { SpecRowModel } from '../presentation';
+import type { ArchiveSpecRowModel } from '../presentation';
 
-/** The pull request(s) of a row: a link for one, a count for several, nothing for none. */
-export function SpecPullRequests({ item }: { readonly item: SpecRowModel }) {
+/** The pull request(s) of an archived Specification: a link for one, a count for several, nothing for none. */
+export function SpecPullRequests({ item }: { readonly item: ArchiveSpecRowModel }) {
   const { t } = useTranslation();
   const pr = item.pullRequests;
   if (pr?.kind === 'multiple') {

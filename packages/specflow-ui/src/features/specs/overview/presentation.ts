@@ -42,7 +42,6 @@ interface RowIdentity {
   readonly progress: { completed: number; total: number } | null;
   readonly tags: Tags;
   readonly omittedTags: number;
-  readonly pullRequests?: PullRequests;
   /** When the specification last changed; shown in its own column when the list has no work status. */
   readonly updatedAt?: string;
 }
@@ -60,6 +59,7 @@ export interface CurrentSpecRowModel extends RowIdentity {
 
 export interface ArchiveSpecRowModel extends RowIdentity {
   readonly collection: 'archive';
+  readonly pullRequests?: PullRequests;
   readonly history:
     { kind: 'completed'; timestamp: string } | { kind: 'archived'; timestamp?: string };
 }
@@ -69,8 +69,6 @@ export type SpecRowModel = CurrentSpecRowModel | ArchiveSpecRowModel;
 function identity(item: SpecOverviewItem): RowIdentity {
   const [first, second] = item.tags ?? [];
   const tags: Tags = first === undefined ? [] : second === undefined ? [first] : [first, second];
-  const prs = item.pullRequests ?? [];
-  const pr = prs[0];
 
   return {
     id: item.id,
@@ -79,12 +77,6 @@ function identity(item: SpecOverviewItem): RowIdentity {
     progress: item.progress,
     tags,
     omittedTags: Math.max(0, (item.tags?.length ?? 0) - 2),
-    pullRequests:
-      prs.length > 1
-        ? { kind: 'multiple', count: prs.length }
-        : pr
-          ? { kind: 'single', number: pr.number, href: pr.url }
-          : undefined,
   };
 }
 
@@ -113,8 +105,17 @@ export function currentRow(item: CurrentSpecOverviewItem): CurrentSpecRowModel {
 }
 
 export function archiveRow(item: ArchivedSpecOverviewItem): ArchiveSpecRowModel {
+  const prs = item.pullRequests ?? [];
+  const pr = prs[0];
+
   return {
     ...identity(item),
+    pullRequests:
+      prs.length > 1
+        ? { kind: 'multiple', count: prs.length }
+        : pr
+          ? { kind: 'single', number: pr.number, href: pr.url }
+          : undefined,
     collection: 'archive',
     history:
       item.completedAt !== undefined
@@ -197,17 +198,18 @@ export function rowProgress(
       : 'ready';
 }
 
-type RowMetadataFact =
-  { id: string; kind: 'key' | 'tag' | 'omitted'; value: string } | { id: 'pr'; kind: 'pr' };
+interface RowMetadataFact {
+  readonly id: string;
+  readonly kind: 'key' | 'tag' | 'omitted';
+  readonly value: string;
+}
+
 export function rowMetadata(item: SpecRowModel): readonly RowMetadataFact[] {
   return [
     ...(item.key ? [{ id: 'key', kind: 'key' as const, value: item.key }] : []),
     ...item.tags.map((tag, index) => ({ id: `tag-${index}`, kind: 'tag' as const, value: tag })),
     ...(item.omittedTags
       ? [{ id: 'omitted', kind: 'omitted' as const, value: `+${item.omittedTags}` }]
-      : []),
-    ...(item.collection === 'current' && item.pullRequests
-      ? [{ id: 'pr' as const, kind: 'pr' as const }]
       : []),
   ];
 }

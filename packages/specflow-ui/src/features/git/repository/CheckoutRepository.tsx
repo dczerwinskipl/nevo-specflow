@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CommitPanel } from '../commit/CommitPanel';
-import { RepositoryBlock, type RepositoryPullRequest } from './RepositoryBlock';
+import { RepositoryBlock } from './RepositoryBlock';
 
 /**
  * The Repository block with the Commit panel it opens: what the Overview and the Task page show.
@@ -18,7 +18,8 @@ export function CheckoutRepository({
 }: {
   readonly specId: string;
   readonly title: string;
-  readonly pullRequest?: RepositoryPullRequest;
+  /** The pull request among the facts (`RepositoryBlock`). */
+  readonly pullRequest?: ReactNode;
   /** Commit's weight (`RepositoryBlock`): `secondary` while NOW leads with the commit. */
   readonly commitEmphasis?: 'primary' | 'secondary';
   /** Why Commit waits (`RepositoryBlock`). */
@@ -36,7 +37,7 @@ export function CheckoutRepository({
       <RepositoryBlock
         specId={specId}
         onCommit={() => setOpen(true)}
-        {...(pullRequest ? { pullRequest } : {})}
+        pullRequest={pullRequest}
         {...(commitEmphasis ? { commitEmphasis } : {})}
         {...(commitHeld ? { commitHeld, commitHeldHint } : {})}
         {...(onOpenRepository ? { onOpenRepository } : {})}

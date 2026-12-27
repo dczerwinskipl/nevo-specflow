@@ -221,6 +221,12 @@ dashboard configuration). The Overview renders what the reads deliver.
   control is never filled. Away from the wait step the Specification step keeps its own actions (the
   page's primary) and the Tasks' open attempts follow its lines as Needs you and In progress.
 
+  **The pull request** is in Now only when all Tasks are finished: one neutral line under the Tasks'
+  summary, "Pull request #82 · CI running ›" ("CI failed" the same way), which leads to the
+  [CI/CD page](specification-ci.md). It has no status icon or colour of its own, as Now has a status
+  and a primary action already. A merged or closed one is left out: Now is then about the next action
+  alone.
+
   **Last completed** closes Now: the newest completed result of the Specification or one of its
   Tasks (the workspace's `recentResults`): the Task's title (a link to the Task), then "step ·
   result · executor · age" ("Design · Design approved · You · 1 hour ago"; the executor is the
@@ -529,6 +535,12 @@ Runtime stops), and its documents, Sessions and history are the demo data
   SpecFlow · 3 changed outside SpecFlow" (ADR 0029 kinds `attempt`, `saved`, `outside`). The agent's
   files are the ones the take-over dialog lists; "1 uncommitted file · 1 saved by SpecFlow" after a
   take-over is SpecFlow's own record, not the agent's work.
+  After Branch and Base, in every phase, **Pull request** says "#82 · CI running ›" and leads to the
+  CI/CD page; it is absent without a pull request or a host that can be read. The open one is named,
+  also when a newer one is merged; without an open one the newest ("#80 · Merged yesterday"). While
+  the host cannot be read, the result of CI is left out here and in Now ("#82 · Open"): the CI/CD and
+  Repository pages give the time of the old one. Both places share one read, which follows the checks
+  as the CI/CD page does, and keep the place of their line until its first answer.
 
 ## One or two columns
 

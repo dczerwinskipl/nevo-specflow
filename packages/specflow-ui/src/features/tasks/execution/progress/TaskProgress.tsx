@@ -3,6 +3,7 @@ import type { TFunction } from 'i18next';
 import { RUNNING_WORK_STATES, type ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import { useTranslation } from 'react-i18next';
 import { ProgressDistribution, Typography, cn, type ProgressDistributionPart } from '@nevo/ui';
+import { collectionWide } from '../../../../shared/operational-list';
 import type { TaskProgressData } from '../../../specs/read-model';
 import { progressBlockMeasure } from './measure';
 
@@ -91,6 +92,48 @@ export function taskWorkParts(
   ];
 }
 
+/**
+ * The Tasks of a Specifications list row: "Tasks: 5 of 9" and what else matters about them on one
+ * line, over the bar. In columns the header says "Tasks". The bar's name says it in full, so the
+ * short line is not read out as well.
+ */
+function CompactTaskProgress({
+  progress,
+  side,
+  parts,
+  summary,
+}: {
+  readonly progress: TaskProgressData;
+  readonly side: string;
+  readonly parts: readonly ProgressDistributionPart[];
+  readonly summary: string;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <span className="flex min-w-0 flex-col gap-1" data-task-progress="">
+      <span
+        aria-hidden="true"
+        className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3"
+      >
+        <span className="min-w-0 text-content-secondary">
+          <span className={collectionWide.hidden}>{t('taskOverview.progress.tasksLabel')} </span>
+          {t('taskOverview.progress.completedOf', {
+            completed: progress.completed,
+            total: progress.total,
+          })}
+        </span>
+        {side ? (
+          <span className="min-w-0 text-content-muted" data-task-progress-side="">
+            {side}
+          </span>
+        ) : null}
+      </span>
+      <ProgressDistribution parts={parts} size="compact" aria-label={summary} />
+    </span>
+  );
+}
+
 /** The counts of a line that ends with an action: beside it, and under both where it is narrow. */
 const besideAction =
   'order-last basis-full @min-[40rem]/app-content:order-none @min-[40rem]/app-content:ml-auto @min-[40rem]/app-content:basis-auto';
@@ -100,8 +143,7 @@ const besideAction =
  * "1 running · 4 ready"; the bar over the full width of NOW, the same width as the phase bar above
  * it. `ready` counts every Task Next may start (started ones ready to continue included).
  *
- * `compact`: the same words and bar on a Specifications list row, in the row's grammar (body text,
- * the compact bar, as `TaskProgress` compact); `label` names the Specification for assistive
+ * `compact`: the same states and bar on a Specifications list row ({@link CompactTaskProgress}); `label` names the Specification for assistive
  * technology, which does not see the row. The list's `ready` is the Runtime's Ready to start group.
  */
 export function NowTaskProgress({
@@ -141,21 +183,12 @@ export function NowTaskProgress({
 
   if (variant === 'compact') {
     return (
-      <span className="flex min-w-0 flex-col gap-1" data-task-progress="">
-        <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
-          <span className="min-w-0 text-content-secondary">{count}</span>
-          {side ? (
-            <span className="min-w-0 text-content-muted" data-task-progress-side="">
-              {side}
-            </span>
-          ) : null}
-        </span>
-        <ProgressDistribution
-          parts={parts}
-          size="compact"
-          aria-label={label ? `${label}. ${summary}` : summary}
-        />
-      </span>
+      <CompactTaskProgress
+        progress={progress}
+        side={side}
+        parts={parts}
+        summary={label ? `${label}. ${summary}` : summary}
+      />
     );
   }
 
@@ -193,7 +226,7 @@ export function NowTaskProgress({
  * - `block` (the Now): the count as the region's primary content (`title-sm`), at most
  *   {@link progressBlockMeasure} wide once the workspace pane is 48rem wide (container query
  *   `@min-[48rem]/app-content`), as the step track above it;
- * - `compact` (a list row): body text and the compact bar, in the grammar of the row's workflow
+ * - `compact` (a list row): {@link CompactTaskProgress}, in the grammar of the row's workflow
  *   (`StepProgress` compact); `label` names the Specification for assistive technology, which does
  *   not see the row.
  */
@@ -234,21 +267,12 @@ export function TaskProgress({
 
   if (variant === 'compact') {
     return (
-      <span className="flex min-w-0 flex-col gap-1" data-task-progress="">
-        <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
-          <span className="min-w-0 text-content-secondary">{count}</span>
-          {side ? (
-            <span className="min-w-0 text-content-muted" data-task-progress-side="">
-              {side}
-            </span>
-          ) : null}
-        </span>
-        <ProgressDistribution
-          parts={parts}
-          size="compact"
-          aria-label={label ? `${label}. ${summary}` : summary}
-        />
-      </span>
+      <CompactTaskProgress
+        progress={progress}
+        side={side}
+        parts={parts}
+        summary={label ? `${label}. ${summary}` : summary}
+      />
     );
   }
 

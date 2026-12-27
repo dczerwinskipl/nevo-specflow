@@ -10,6 +10,7 @@ tags:
     repository,
     git,
     remote,
+    pull-request,
     fetch,
     push,
     pull,
@@ -23,10 +24,11 @@ tags:
 read_when:
   - changing the Repository page of a Specification at /specs/:specId/repository
   - changing fetch, push, pull or the diverged panel on the Repository page
+  - changing the pull requests shown on the Repository page
   - changing the branch update flow, its conflicts, dialogs, recovery or the branch commit history
 summary: >
   The Repository page of one Specification: its sections (Repository & checkout, Branch status,
-  Remote, Working tree, Pull requests) in one column or two from 1 040 px, View branch changes and
+  Pull requests, Remote, Working tree) in one column or two from 1 040 px, View branch changes and
   View incoming changes, the branch commit history behind the header's history control, the
   project's Git remote (fetch, push, pull, a branch that diverged), and the branch update flow
   shown in Branch status: the preview and its blockers, Update branch and Update from start point,
@@ -34,6 +36,8 @@ summary: >
   Continue, Abort, Stop agent & abort, recovery and the result.
 related:
   - adr.0044-git-remote
+  - adr.0046-pull-requests-of-the-git-host
+  - product.specflow.ui.specification-ci
   - adr.0038-specification-branch-update
   - reference.cli.specflow-specification-commands
   - product.specflow.ui.specification-overview
@@ -46,7 +50,8 @@ related:
 `/specs/:specId/repository` (page title **Repository**) shows the Git facts of a Specification's
 checkout and is where the owner updates its branch from the integration branch. The rules of the
 operation itself are in [ADR 0038](../../../architecture/decisions/0038-specification-branch-update.md),
-those of the Git remote in [ADR 0044](../../../architecture/decisions/0044-git-remote.md);
+those of the Git remote in [ADR 0044](../../../architecture/decisions/0044-git-remote.md), those
+of pull requests in [ADR 0046](../../../architecture/decisions/0046-pull-requests-of-the-git-host.md);
 this page describes what the screen shows and offers.
 
 The page is reached from the Specification's navigation (**Repository**) and from the Overview's
@@ -70,16 +75,16 @@ One flat panel of sections with headings and separators, not cards:
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Repository & checkout | The repository, the checkout (dedicated worktree or the main folder), the current branch, the integration branch and the Git remote. |
 | Branch status         | Ahead and behind with Update branch right after them, the comparison line, the comparisons and the branch update.                    |
+| Pull requests         | The branch's pull requests with the result of CI, only with something to say ([below](#pull-requests)).                              |
 | Remote                | Only with a Git remote: what to push or to pull, with Push or Pull. "In sync with origin" alone when nothing waits.                  |
 | Working tree          | Clean, uncommitted changes (with View changes) or a merge in progress; one started in Git says "Finish or abort it in Git".          |
-| Pull requests         | Linked pull requests, with neutral icons; no remote state is read (#419). Only where a source knows pull requests.                   |
 
 From 1 040 px of content width the page takes two columns, as the Overview does (the same
 Main and Secondary arrangement): Repository & checkout is a band across both, its facts on one row;
-Branch status is in Main; Remote, Working tree and Pull requests are in the 320 px Secondary. Below that
+Branch status and Pull requests are in Main; Remote and Working tree are in the 320 px Secondary. Below that
 width, back to one column at 1 024 px so a crossing never flickers, the sections keep one reading
 column, and a phone (375 px) shows them as before. The DOM order is the same in both arrangements:
-Repository & checkout, Branch status, Remote, Working tree, Pull requests. The page has no width cap in two
+Repository & checkout, Branch status, Pull requests, Remote, Working tree. The page has no width cap in two
 columns; in one column it keeps its narrow reading width.
 
 The commit history is not part of the page: the header's
@@ -99,8 +104,10 @@ github.com`), left out without a remote.
 
 A fact without a source is left out rather than shown as unknown. In project mode the repository's
 name has none, so the checkout line (Dedicated worktree or Main folder) stands alone as the title;
-the Working tree names no sync status; and Pull requests is not shown, as no source knows pull
-requests. A Runtime with a repository projection (the demo) shows them as before.
+and the Working tree names no sync status.
+
+The demo Runtime has this page too: a clean checkout that is up to date, its commits and its pull
+requests, all from memory. It has no remote, and no commit or comparison opens there.
 
 Facts always match the operation: while an update is open the Working tree says Merge in progress
 and Branch status shows the update instead of the preview.
@@ -154,6 +161,28 @@ how many files changed on both sides, and that conflicts are resolved before the
 **Show changes** opens the remote's side in the Changes viewer. Update branch is not the primary
 action meanwhile. When the remote's side changed this Specification's own records, the panel says to
 merge with Git and offers no merge.
+
+## Pull requests
+
+The pull requests of the Specification's branch, newest first, as the Git host has them ("Merge
+requests" on GitLab). Each row is a link to its checks on the [CI/CD page](specification-ci.md): its
+icon says open, draft, merged or closed, then the number, the title and at the end
+
+- of an open one the result of CI with its icon ("CI running"; a draft says "Draft, CI passed"),
+  or nothing where the host gives no result;
+- of another one how it ended: "Merged yesterday", "Closed today", or "Merged into `release/1.4`"
+  for another branch than the integration one.
+
+In a narrow column the state is a line of its own under the title. The chevron follows the
+[rule for rows](../../../design-system/principles/information-row-hierarchy.md).
+
+When the host does not answer, one line under the heading says why, as on the
+[CI/CD page](specification-ci.md#when-the-host-does-not-answer), and the last rows stay. The section
+is absent without a pull request, and where there is no host to read: no remote, an unsupported host,
+the host turned off. Two things are said even before any pull request is known: that somebody has to
+sign in, and that the host has never answered ("Cannot reach GitHub." with Refresh), as there may be
+pull requests then.
+The page reads them again as the CI/CD page does.
 
 ## Branch status before an update
 

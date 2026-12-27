@@ -18,7 +18,7 @@ import {
 } from '@nevo/specflow-engine';
 import cookie from '@fastify/cookie';
 import type { LightMyRequestResponse } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   loadRuntimeConfig,
@@ -318,6 +318,7 @@ git:
   integrationTargetBranch: main
   worktrees: { branchPattern: 'work/{key}', baseRef: main, buildOutput: [publish] }
   commits: { protectedBranches: [main], allowedBranches: [work/*], auto: { documents: true } }
+  hosting: { provider: github, host: git.example.test }
 docs: { root: guides, search: { semantic: true } }
 ai:
   embeddings:
@@ -709,6 +710,103 @@ describe('GET /api/settings', () => {
         'cross-module',
       ]);
     });
+  });
+});
+
+describe('the Git host in GET /api/settings', () => {
+  const TOKEN = 'token-nobody-may-see';
+
+  /** Settings of a project with a remote at `host`; the program answers with `printed`. */
+  async function hostingOf(host: string, local = '', printed?: string) {
+    await write('.nevo/local/config.yaml', `${NO_LOCAL_SETTING}\ngit: { hosting: { ${local} } }`);
+    await write('.nevo/config.yaml', `${NO_SETTING}\ngit: { enabled: true }`);
+    const runProgram = vi.fn(() => Promise.resolve(printed));
+    let body = '';
+    const app: typeof projectApp = (loaded, store) => {
+      const source = projectSource(loaded);
+
+      return projectApp(loaded, store, {
+        source: {
+          ...source,
+          environment: { MY_TOKEN: TOKEN },
+          runProgram,
+          git: async () => {
+            const git = await source.git();
+
+            return { ...git, hosting: { ...git.hosting, repository: { host, path: 'team/app' } } };
+          },
+        },
+      });
+    };
+
+    await withApp(app, async ({ read }) => {
+      ({ body } = await read('ada'));
+    });
+    expect(body).not.toContain(TOKEN);
+    const { git } = JSON.parse(body) as Settings;
+
+    return { hosting: git.status === 'available' ? git.hosting : undefined, runProgram };
+  }
+
+  it('is recognised from the remote, with whether the program has a login', async () => {
+    const recognised = {
+      status: 'ready',
+      provider: { value: 'github', source: 'default' },
+      providerName: 'GitHub',
+      host: { value: 'github.com', source: 'default' },
+      signIn: {
+        kind: 'program',
+        name: 'GitHub CLI',
+        command: 'gh auth login --hostname github.com',
+        signedIn: true,
+      },
+    };
+
+    expect((await hostingOf('github.com', '', TOKEN)).hosting).toEqual(recognised);
+    expect((await hostingOf('github.com')).hosting).toEqual({
+      ...recognised,
+      signIn: { ...recognised.signIn, signedIn: false },
+    });
+  });
+
+  it('names the variable of an own host and whether it is set, without running a program', async () => {
+    const own = 'provider: github, tokenEnv: { git.example.test: MY_TOKEN }';
+    const { hosting, runProgram } = await hostingOf('git.example.test', own);
+
+    expect(hosting).toEqual({
+      status: 'ready',
+      provider: { value: 'github', source: 'local' },
+      providerName: 'GitHub',
+      host: { value: 'git.example.test', source: 'default' },
+      signIn: { kind: 'variable', variable: { value: 'MY_TOKEN', source: 'local' }, present: true },
+    });
+    expect(runProgram).not.toHaveBeenCalled();
+  });
+
+  it('says why there is none to read, and looks for no token then', async () => {
+    const off = await hostingOf('github.com', 'provider: none', TOKEN);
+    const unsupported = await hostingOf('gitlab.com', '', TOKEN);
+    const unknown = await hostingOf('git.example.test', '', TOKEN);
+
+    expect(off.hosting).toEqual({
+      status: 'switched-off',
+      provider: { value: 'none', source: 'local', defaultValue: 'github' },
+      host: { value: 'github.com', source: 'default' },
+    });
+    expect(unsupported.hosting).toEqual({
+      status: 'unsupported',
+      provider: { value: 'gitlab', source: 'default' },
+      providerName: 'GitLab',
+      host: { value: 'gitlab.com', source: 'default' },
+    });
+    expect(unknown.hosting).toEqual({
+      status: 'unknown-host',
+      provider: { source: 'unset' },
+      host: { value: 'git.example.test', source: 'default' },
+    });
+    for (const { runProgram } of [off, unsupported, unknown]) {
+      expect(runProgram).not.toHaveBeenCalled();
+    }
   });
 });
 

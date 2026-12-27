@@ -1,0 +1,159 @@
+import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
+import type { AuthSessionResponse } from '@nevo/specflow-contracts/authentication';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
+import { useState } from 'react';
+import {
+  createSpecItem,
+  createSpecsFixture,
+} from '../../../../test-support/specs/overview/fixtures';
+import { createSpecificationWorkspaceFixture } from '../../../../test-support/specs/workspace/fixtures';
+import { createSpecFlowQueryClient } from '../../../app/queryClient';
+import { createSpecFlowRouter } from '../../../app/router';
+import { builtInUiModuleRegistry } from '../../../app/ui-modules/builtInUiModules';
+import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
+import { createAuthStore } from '../../../auth/store';
+import type { AppLocale } from '../../../i18n';
+import { StoryLocalization } from '../../../i18n/StoryLocalization';
+import { createSpecFlowAppServices } from '../../../services';
+import { specificationKeys } from '../../specs/read-model';
+import {
+  branchUpdateScenarios,
+  fakeBranchUpdateApi,
+} from '../branch-update/BranchUpdate.stories-support';
+import { fakeBranchRemoteApi, remoteScenarios } from '../remote/remote.stories-support';
+import {
+  fakeChangeRequestsApi,
+  listedChangeRequests,
+  type ChangeRequestScenario,
+} from './changeRequests.stories-support';
+
+const OPENED = { id: 'nevo-6', key: 'nevo-6', title: 'Calendar and reservations' };
+
+const localSession: AuthSessionResponse = {
+  authenticationRequired: false,
+  authenticated: false,
+  user: { id: 'anna', name: 'Anna Nowak' },
+  loginMethods: { password: { enabled: false }, oidc: [] },
+};
+
+const CLEAN: CheckoutGitState = {
+  git: 'on',
+  branch: 'feature/session-refresh',
+  revision: 'clean',
+  files: [],
+  incomplete: false,
+  attempts: [],
+  waits: { runWithAgent: false, close: false, confirm: false },
+};
+
+export interface ChangeRequestPageProps {
+  readonly page: 'ci' | 'repository' | 'specifications';
+  readonly scenario?: ChangeRequestScenario;
+  /** Commits with code wait for a push. */
+  readonly unpushed?: boolean;
+  /** The pull request the address names. */
+  readonly number?: number;
+  readonly locale?: AppLocale;
+}
+
+/** With every Task done, a merged pull request is this work's own. */
+const closing = (id: string, key: string, title: string) =>
+  createSpecItem({
+    id,
+    key,
+    title,
+    tags: ['Booking'],
+    workflow: {
+      kind: 'step',
+      state: 'ready',
+      step: { title: 'Check the result', position: 7, count: 7 },
+    },
+    classification: { section: 'in-progress' },
+    progress: { completed: 6, total: 6 },
+  });
+
+const overview = createSpecsFixture();
+const LISTED = {
+  ...overview,
+  items: [
+    ...overview.items,
+    closing('calendar', 'UI-1240', 'Calendar with a day and a week view'),
+    closing('reminders', 'UI-1241', 'Reminders in the time zone of the guest'),
+  ],
+};
+
+function createApplication({ page, scenario, unpushed = false, number }: ChangeRequestPageProps) {
+  const queryClient = createSpecFlowQueryClient();
+  queryClient.setQueryDefaults(specificationKeys.all, { staleTime: Infinity });
+  // The listed ones too: the list leads to their pages.
+  for (const { id, key, title } of [OPENED, ...LISTED.items]) {
+    // As the project Runtime answers: a checkout, and no repository projection.
+    const { repoContext: _none, ...workspace } = createSpecificationWorkspaceFixture('working', id);
+    queryClient.setQueryData(specificationKeys.detail(id), {
+      ...workspace,
+      key,
+      title,
+      checkout: { kind: 'linked' },
+      hasGit: false,
+      hasCheckout: true,
+    });
+  }
+
+  const services = createSpecFlowAppServices({
+    authStore: createAuthStore(
+      {
+        getSession: () => Promise.resolve(localSession),
+        loginWithPassword: () => Promise.reject(new Error('No sign-in in this story')),
+        startOidc: () => Promise.reject(new Error('No sign-in in this story')),
+        logout: () => Promise.reject(new Error('No sign-out in this story')),
+      },
+      localSession,
+    ),
+    runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
+    specsOverviewApi: { getOverview: () => Promise.resolve(LISTED) },
+    workspaceApi: { list: () => Promise.resolve({ projectFolderId: 'project', workspaces: [] }) },
+    checkoutGitApi: {
+      state: () => Promise.resolve(CLEAN),
+      commit: () => Promise.reject(new Error('Nothing to commit in this story')),
+    },
+    branchUpdateApi: fakeBranchUpdateApi(branchUpdateScenarios['up-to-date']()),
+    branchRemoteApi: fakeBranchRemoteApi(remoteScenarios[unpushed ? 'to-push' : 'in-sync']()),
+    changeRequestsApi: fakeChangeRequestsApi(
+      scenario,
+      listedChangeRequests({
+        admission: 'failed',
+        security: 'draft',
+        review: 'running',
+        packaging: 'passed',
+        providers: 'no-result',
+        calendar: 'merged',
+        reminders: 'other-base',
+      }),
+    ),
+  });
+  const address =
+    page === 'specifications'
+      ? '/'
+      : `/specs/${OPENED.id}/${page}${number === undefined ? '' : `?number=${number}`}`;
+
+  return {
+    queryClient,
+    router: createSpecFlowRouter(createMemoryHistory({ initialEntries: [address] }), services),
+  };
+}
+
+/** The application at a page that shows pull requests, with the host's answers in place of the Runtime's. */
+export function ChangeRequestPage(props: ChangeRequestPageProps) {
+  const [{ queryClient, router }] = useState(() => createApplication(props));
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <UiModulesProvider modules={builtInUiModuleRegistry}>
+        <StoryLocalization locale={props.locale ?? 'en'}>
+          <RouterProvider router={router} />
+        </StoryLocalization>
+      </UiModulesProvider>
+    </QueryClientProvider>
+  );
+}

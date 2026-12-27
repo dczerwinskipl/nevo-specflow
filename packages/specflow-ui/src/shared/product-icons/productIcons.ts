@@ -20,6 +20,7 @@ import {
   Glasses,
   History,
   Home,
+  Infinity as InfinityLoop,
   Laptop,
   Library,
   ListChecks,
@@ -111,6 +112,8 @@ export const productIcons = {
    * 2026-12-01: one concept, so one glyph).
    */
   repository: GitBranch,
+  /** The checks of a pull request: the CI/CD page. */
+  ci: InfinityLoop,
   /** The files of a checkout that are not committed yet (the Repository block's count). */
   uncommittedFiles: FileDiff,
   /** Activity, Work and attempt history (the clock is the Waiting state). */

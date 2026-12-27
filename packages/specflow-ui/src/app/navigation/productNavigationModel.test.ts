@@ -75,6 +75,18 @@ describe('product navigation model', () => {
       ),
     ).not.toContain('repository');
   });
+  it('shows CI/CD only once a pull request is known to exist', () => {
+    const ids = (changeRequests: boolean | undefined) =>
+      productNavigationItems('a', '/specs/a/ci', {
+        git: false,
+        checkout: true,
+        changeRequests,
+      }).map((item) => item.id);
+
+    expect(ids(undefined)).not.toContain('ci');
+    expect(ids(false)).not.toContain('ci');
+    expect(ids(true).slice(-2)).toEqual(['repository', 'ci']);
+  });
   it('hides the select-a-specification hint only while creating a specification', () => {
     expect(showsNoSpecificationHint('/specs/new')).toBe(false);
     expect(showsNoSpecificationHint('/specs/new/')).toBe(false);

@@ -7,7 +7,7 @@ import type {
 } from '@nevo/specflow-contracts/specs';
 import { useAppServices } from '../../../app/useAppServices';
 import { branchUpdateKeys, invalidateAfterBranchUpdate } from '../branch-update/queries';
-import { useRemoteFetch } from '../read-model';
+import { followBranchPush, useRemoteFetch } from '../read-model';
 import type { RemoteState } from './remoteView';
 
 /** How often a visible screen follows a push another window or agent started. */
@@ -88,6 +88,7 @@ export function useBranchPush(specId: string) {
 
   return useMutation({
     mutationFn: (input: BranchPushRequest) => branchRemoteApi.push(specId, input),
+    onSuccess: () => followBranchPush(queryClient, specId),
     onSettled: () => queryClient.invalidateQueries({ queryKey: branchUpdateKeys.all(specId) }),
   });
 }

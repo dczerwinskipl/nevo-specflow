@@ -2,6 +2,7 @@ import type {
   SpecificationReadModel,
   SpecificationWorkspaceRepository,
   WorkspaceContributions,
+  WorkspaceReadModel,
 } from '../workspace/repository';
 import { createSampleSpecsOverviewRepository } from '../overview/repository/sample-repository';
 import type { SpecsOverviewRepository } from '../overview/repository/read-repository';
@@ -72,6 +73,8 @@ export interface DemoSpecsRepositoriesDeps {
     readonly section: NonNullable<WorkspaceContributions['tasks']>;
     readonly execution: OverviewExecution;
   };
+  /** The checkout each Specification is in; without it there is no Repository screen. */
+  readonly checkout?: (specId: string) => WorkspaceReadModel['checkout'];
 }
 
 export function createDemoSpecsRepositories(deps?: DemoSpecsRepositoriesDeps): {
@@ -156,10 +159,12 @@ export function createDemoSpecsRepositories(deps?: DemoSpecsRepositoriesDeps): {
 
         const specification = buildSpecification(record);
         const created = state?.specifications.get(specId);
+        const checkout = deps?.checkout?.(specId);
 
         return {
           ...specification,
           ...(created ? { workspaceId: created.workspaceId } : {}),
+          ...(checkout ? { checkout } : {}),
           specification: {
             ...specification.specification,
             preparationState: created

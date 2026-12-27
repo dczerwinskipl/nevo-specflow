@@ -95,7 +95,7 @@ Activity history in the Secondary, open by default only when the history has ent
 Project
 ├── Specifications                        default entry; Current / Archive are collection views
 │   └── Specification overview            /specs/:specId
-│       ├── Documents, Sessions, Changes, Repository   Primary pages under the Specification
+│       ├── Documents, Sessions, Changes, Repository, CI/CD   Primary pages under the Specification
 │       ├── Tasks                         /specs/:specId/tasks (optional ?blocking or ?group filter)
 │       └── Full Task                     /specs/:specId/tasks/:taskId
 ├── Session                               /sessions/:sessionId, top-level route
@@ -113,7 +113,7 @@ not ownership or execution authority.
 
 Global navigation is deliberately small: the Specification switcher (with **Browse all
 specifications**), inside a Specification its views (Overview, Sessions, Tasks, Documents,
-Changes, Repository), Documentation, and last [Settings](settings.md), a section that expands in
+Changes, Repository, CI/CD), Documentation, and last [Settings](settings.md), a section that expands in
 place and is offered only with `settings.view`.
 UI Playground is development-only direct navigation.
 
@@ -220,7 +220,7 @@ product does not promise to restore a Task or other Secondary selection there.
 
 ## Back and Close
 
-**Peer areas and stacked screens.** Overview, Sessions, Tasks, Documents, Changes and Repository
+**Peer areas and stacked screens.** Overview, Sessions, Tasks, Documents, Changes, Repository and CI/CD
 are equal areas of a Specification, reached from the navigation. On Narrow they keep the navigation
 trigger in the header and have no Back in their body; the Specifications list stays reachable from
 the navigation (the Specification switcher and its list). A peer area never replaces the navigation
@@ -348,6 +348,7 @@ and since 2026-12-25 marks a value of the project's configuration) and added Unc
 | Commit                | GitCommitHorizontal            | A recorded Git commit.                                                |
 | Changes               | GitCompare                     | Uncommitted or compared workspace changes.                            |
 | Repository and branch | GitBranch                      | A Specification's checkout: Repository and its branch.                |
+| CI/CD                 | Infinity                       | The checks of a Specification's pull requests: the CI/CD page.        |
 | Uncommitted files     | FileDiff                       | The files of a checkout not committed yet.                            |
 | History               | History                        | Activity, Work and attempt history (Clock is Waiting).                |
 | Overview              | Home                           | A Specification's Overview area.                                      |

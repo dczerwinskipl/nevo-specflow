@@ -151,6 +151,18 @@ export const repositorySettings: Settings = {
     protectedBranches: project(['main'], []),
     allowedBranches: unset,
     autoCommitDocuments: byDefault(false),
+    hosting: {
+      status: 'ready',
+      provider: byDefault('github'),
+      providerName: 'GitHub',
+      host: byDefault('github.com'),
+      signIn: {
+        kind: 'program',
+        name: 'GitHub CLI',
+        signedIn: true,
+        command: 'gh auth login --hostname github.com',
+      },
+    },
     yaml: yaml({
       git: {
         enabled: true,
@@ -269,6 +281,7 @@ export const minimalSettings: Settings = {
     protectedBranches: byDefault([]),
     allowedBranches: unset,
     autoCommitDocuments: byDefault(false),
+    hosting: { status: 'git-off', provider: unset, host: unset },
     yaml: yaml(),
   },
   documentation: {
@@ -350,6 +363,17 @@ export const fullSettings: Settings = {
     protectedBranches: project(['main', 'develop', 'release/2027.1-long-term-support'], []),
     allowedBranches: project(['team/platform/specifications/*', 'hotfix/*']),
     autoCommitDocuments: project(true, false),
+    hosting: {
+      status: 'ready',
+      provider: project('github'),
+      providerName: 'GitHub',
+      host: project('git.internal.nevo.example:8443', 'ssh.git.internal.nevo.example'),
+      signIn: {
+        kind: 'variable',
+        variable: { value: 'NEVO_GITHUB_ENTERPRISE_TOKEN', source: 'local' },
+        present: false,
+      },
+    },
     yaml: yaml(
       {
         git: {

@@ -14,6 +14,7 @@ related:
   - adr.0018-engine-commit-policy-and-manual-commit
   - architecture.runtime.specflow-project-home
   - architecture.runtime.specflow-lifecycle
+  - reference.configuration.git-hosting
 ---
 
 # SpecFlow Git/worktree policy reference
@@ -53,8 +54,9 @@ overlapping reservations) and an existing branch is never overwritten. The effec
 returned as `branchPattern` by create-options. The key of a new Specification is allocated only at the
 reservation, so a client preview cannot know its number before the Create runs.
 
-The workstation-local config cannot override committed `git` policy, with two exceptions: the
-machine-specific worktree folder and `git.commits.auto` (see below).
+The workstation-local config cannot override committed `git` policy, with three exceptions: the
+machine-specific worktree folder, `git.commits.auto` (see below) and `git.hosting`, where pull
+requests are read from ([Git host configuration](git-hosting.md)).
 
 ## Engine commits and protected branches
 

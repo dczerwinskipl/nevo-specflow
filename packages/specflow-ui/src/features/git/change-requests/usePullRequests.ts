@@ -1,0 +1,37 @@
+import type { SpecChangeRequests } from '@nevo/specflow-contracts/specs';
+import { useChangeRequests } from '../read-model';
+
+type Available = Extract<SpecChangeRequests, { status: 'available' }>;
+
+export interface PullRequests extends Available {
+  readonly refresh: () => void;
+  readonly refreshing: boolean;
+}
+
+/**
+ * Whether there is something to say about pull requests: there are some, somebody has to sign in, or
+ * the host has never said whether there are any.
+ */
+export function hasPullRequestNews(answer: SpecChangeRequests | undefined): answer is Available {
+  if (answer?.status !== 'available') {
+    return false;
+  }
+
+  const { changeRequests, failure, readAt } = answer;
+
+  return (
+    changeRequests.length > 0 ||
+    failure?.kind === 'no-credentials' ||
+    failure?.kind === 'auth' ||
+    (failure !== undefined && readAt === undefined)
+  );
+}
+
+/** The pull requests the Repository page shows; `undefined`: the page says nothing about them. */
+export function usePullRequests(specId: string): PullRequests | undefined {
+  const { data, isFetching, refetch } = useChangeRequests(specId, { follow: true });
+
+  return hasPullRequestNews(data)
+    ? { ...data, refresh: () => void refetch(), refreshing: isFetching }
+    : undefined;
+}

@@ -121,7 +121,7 @@ describe('target-aware demo create', () => {
       body(1, { target: { kind: 'existing', workspaceId: ids.platform } }),
     );
     expect(result.workspaceId).toBe(ids.platform);
-    expect([count(ids.platform), count(ids.main), count(ids.architecture)]).toEqual([3, 1, 3]);
+    expect([count(ids.platform), count(ids.main), count(ids.architecture)]).toEqual([3, 1, 2]);
   });
   it('new-worktree registers a linked workspace and its branch for later options', () => {
     const { env, body, count } = setup();
@@ -208,7 +208,7 @@ describe('target-aware demo create', () => {
 
     expect(env.state.specifications.size).toBe(0);
     expect(count(ids.main)).toBe(1);
-    expect(env.specs.createOptions().workspaces).toHaveLength(6);
+    expect(env.specs.createOptions().workspaces).toHaveLength(7);
   });
   it('honours scenarios for options and forced failures', () => {
     const { env, body } = setup();

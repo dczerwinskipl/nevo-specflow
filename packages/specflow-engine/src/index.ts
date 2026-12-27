@@ -287,6 +287,15 @@ export {
   type IntegrationPullResult,
   type RepositoryRemoteState,
 } from './specs/branch-remote';
+export {
+  changesOnlyRecords,
+  namesRecords,
+  listChangeRequestBranches,
+  readChangeRequestBranch,
+  readProjectHosting,
+  type ProjectHosting,
+} from './specs/change-requests';
+export type { GitHostingSettings } from './version-control/hosting/settings';
 export type { ControlLockTakeoverResult } from './project/control-lock-takeover';
 /** Windows-safe state-file primitives, for host-owned state records next to the Engine's. */
 export {

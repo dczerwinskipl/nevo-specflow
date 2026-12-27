@@ -122,6 +122,7 @@
     "viewNotes": "Notatki",
     "viewSessions": "Sesje",
     "viewRepository": "Repozytorium",
+    "viewCi": "CI/CD",
     "historyAriaLabel": "Historia aktywności",
     "activityHistory": "Historia aktywności",
     "activityHistoryEmptyTitle": "Brak historii tej specyfikacji",
@@ -4927,6 +4928,8 @@
     },
     "progress": {
       "tasksDone": "ukończone zadania: {{completed}} z {{total}}",
+      "tasksLabel": "Zadania:",
+      "completedOf": "{{completed}} z {{total}}",
       "done": "ukończone {{completed}} z {{total}}",
       "cancelled_one": "{{count}} anulowane",
       "cancelled_few": "{{count}} anulowane",
@@ -5222,6 +5225,101 @@
     }
   },
   "git": {
+    "changeRequests": {
+      "title": {
+        "pull-request": "Pull requesty",
+        "merge-request": "Merge requesty"
+      },
+      "one": {
+        "pull-request": "Pull request",
+        "merge-request": "Merge request"
+      },
+      "result": {
+        "not-started": "CI jeszcze nie ruszyło",
+        "running": "CI w toku",
+        "failed": "CI nie przeszło",
+        "passed": "CI przeszło",
+        "waiting": "CI czeka na inną usługę"
+      },
+      "open": "Otwarty",
+      "draft": "Draft",
+      "draftWithResult": "Draft, {{result}}",
+      "merged": "Zmergowany {{day}}",
+      "mergedInto": "Zmergowany do {{branch}}",
+      "closed": "Zamknięty {{day}}",
+      "day": {
+        "today": "dziś",
+        "yesterday": "wczoraj"
+      },
+      "checks_one": "{{passed}} z {{count}} sprawdzenia",
+      "checks_few": "{{passed}} z {{count}} sprawdzeń",
+      "checks_many": "{{passed}} z {{count}} sprawdzeń",
+      "checks_other": "{{passed}} z {{count}} sprawdzeń",
+      "requiredChecks_one": "{{passed}} z {{count}} wymaganego sprawdzenia",
+      "requiredChecks_few": "{{passed}} z {{count}} wymaganych sprawdzeń",
+      "requiredChecks_many": "{{passed}} z {{count}} wymaganych sprawdzeń",
+      "requiredChecks_other": "{{passed}} z {{count}} wymaganych sprawdzeń",
+      "runningFor": "trwa {{duration}}",
+      "folded": {
+        "passed_one": "{{count}} zaliczone",
+        "passed_few": "{{count}} zaliczone",
+        "passed_many": "{{count}} zaliczonych",
+        "passed_other": "{{count}} zaliczonych",
+        "skipped_one": "{{count}} pominięte",
+        "skipped_few": "{{count}} pominięte",
+        "skipped_many": "{{count}} pominiętych",
+        "skipped_other": "{{count}} pominiętych",
+        "waiting_one": "{{count}} czeka",
+        "waiting_few": "{{count}} czekają",
+        "waiting_many": "{{count}} czeka",
+        "waiting_other": "{{count}} czeka"
+      },
+      "check": {
+        "notStarted": "czeka na start",
+        "optional": "opcjonalne",
+        "skipped": "pominięte",
+        "waiting": "czeka",
+        "cancelled": "anulowane",
+        "cancelledOptional": "anulowane, opcjonalne"
+      },
+      "log": "Log",
+      "openPage": "Otwórz",
+      "openOn": {
+        "github": "Otwórz na GitHubie",
+        "gitlab": "Otwórz w GitLabie"
+      },
+      "unpushed_one": "{{count}} commit z kodem czeka na push.",
+      "unpushed_few": "{{count}} commity z kodem czekają na push.",
+      "unpushed_many": "{{count}} commitów z kodem czeka na push.",
+      "unpushed_other": "{{count}} commitów z kodem czeka na push.",
+      "skipHint": {
+        "text": "Zmieniły się tylko pliki w specs/, a CI trwało {{duration}}",
+        "required": "Wymagane sprawdzenia pomijaj warunkiem w zadaniu:",
+        "optional": "Takie uruchomienia pomijaj filtrem ścieżek:"
+      },
+      "host": {
+        "signIn": {
+          "program": "Zaloguj się do {{provider}} CLI, żeby je zobaczyć.",
+          "token": "Ustaw ważny token {{provider}}a, żeby je zobaczyć."
+        },
+        "signInAgain": {
+          "program": "Dane z {{time}}. Zaloguj się do {{provider}} CLI.",
+          "token": "Dane z {{time}}. Ustaw ważny token {{provider}}a."
+        },
+        "command": "Polecenie",
+        "variable": "Zmienna",
+        "noAccess": "Konto {{provider}}a nie ma dostępu do repozytorium.",
+        "limit": "Limit zapytań do {{provider}}a.",
+        "limitUntil": "Limit zapytań do {{provider}}a. Nowe dane o {{time}}.",
+        "unreachable": "Brak połączenia z {{provider}}em.",
+        "dataFrom": "Dane z {{time}}."
+      },
+      "unread": "Nie udało się odczytać danych.",
+      "none": {
+        "pull-request": "Brak pull requestów.",
+        "merge-request": "Brak merge requestów."
+      }
+    },
     "repository": {
       "heading": "Repozytorium",
       "upToDate": "Wszystko zapisane w commitach",
@@ -5571,9 +5669,6 @@
       "uncommittedChanges": "Niezacommitowane zmiany",
       "mergeInProgress": "Trwa scalanie",
       "mergeStartedInGit": "Dokończ je lub przerwij w Gicie",
-      "pullRequests": "Pull requesty",
-      "prOpen": "Otwarty",
-      "prNone": "Brak powiązanego pull requesta",
       "localOnly": "Tylko lokalnie"
     },
     "history": {
@@ -6844,7 +6939,19 @@
       "invalidHelp": "Nie utworzysz teraz specyfikacji ani nie zapiszesz dokumentu. Popraw błąd w: {{files}}.",
       "notServed": "Brak ustawień Git",
       "notServedHelp": "SpecFlow działa na przykładowych danych.",
-      "limits": "Folder na worktree ustawisz tylko lokalnie, a chronione i dozwolone gałęzie tylko w projekcie."
+      "limits": "Folder na worktree i zmienną logowania ustawisz tylko lokalnie, a chronione i dozwolone gałęzie tylko w projekcie.",
+      "hosting": {
+        "title": "Hosting Git",
+        "provider": "Dostawca",
+        "server": "Serwer",
+        "signIn": "Logowanie",
+        "unknown": "Nierozpoznany",
+        "unsupported": "Jeszcze nieobsługiwany",
+        "signedOut": "Niezalogowany",
+        "variableSet": "Zmienna ustawiona",
+        "variableMissing": "Zmienna nieustawiona",
+        "addTo": "Dodaj w {{file}}:"
+      }
     },
     "docs": {
       "meaningText": "Znajduje dokumenty, które odpowiadają na pytanie, nawet jeśli używają innych słów.",

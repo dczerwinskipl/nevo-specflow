@@ -1,9 +1,12 @@
 import { RepositoryCapabilities } from '@nevo/specflow-contracts/documents';
 import { openAgentAttempts, type SpecFlowEngine } from '@nevo/specflow-engine';
 
+import type { RuntimeEnvironment } from '../../config/local-environment';
 import type { RuntimeFeature } from '../runtime-feature';
 import type { ProjectIdSource } from '../specs';
 import { commitChangesEndpoint } from './commit-changes/endpoint';
+import { hostingEndpoint } from './hosting/endpoint';
+import { createEngineChangeRequestSource, type ChangeRequestSource } from './hosting/source';
 import { remoteEndpoint } from './remote/endpoint';
 import { checkoutGitRoutes } from './routes';
 import { createEngineCheckoutGitSource, type CheckoutGitSource } from './source';
@@ -16,14 +19,18 @@ export interface GitFeatureDependencies {
   readonly engine?: SpecFlowEngine;
   /** Explicit source (tests). Wins over the Engine. */
   readonly source?: CheckoutGitSource;
+  /** Explicit source of the pull requests (the demo). Wins over the Engine. */
+  readonly changeRequests?: ChangeRequestSource;
   readonly projectId?: ProjectIdSource;
+  /** Where the token variables of the Git host are looked up (default `process.env`). */
+  readonly environment?: RuntimeEnvironment;
 }
 
 /**
  * The owner's Git of a Specification's checkout (ADR 0029): the state behind the Repository block,
- * the commit of chosen files, the changes of a commit (ADR 0039, which owns `repository.view`) and
- * the project's remote (ADR 0044). The demo Runtime has no checkout: without an Engine the routes
- * are unavailable, and the Repository block stays hidden.
+ * the commit of chosen files, the changes of a commit (ADR 0039, which owns `repository.view`), the
+ * project's remote (ADR 0044) and the pull requests on its host (ADR 0046). Without an Engine the
+ * routes are unavailable; the demo Runtime brings sources of its own for the ones it can answer.
  */
 export function createGitFeature(dependencies: GitFeatureDependencies = {}): RuntimeFeature {
   return {
@@ -40,6 +47,13 @@ export function createGitFeature(dependencies: GitFeatureDependencies = {}): Run
       app.register(checkoutGitRoutes, { ...(source ? { source } : {}), projectId });
       app.register(commitChangesEndpoint, { ...(source ? { source } : {}), projectId });
       app.register(remoteEndpoint, { ...(engine ? { engine } : {}), projectId });
+      const changeRequests =
+        dependencies.changeRequests ??
+        (engine ? createEngineChangeRequestSource(engine, dependencies.environment) : undefined);
+      app.register(hostingEndpoint, {
+        ...(changeRequests ? { source: changeRequests } : {}),
+        projectId,
+      });
     },
   };
 }

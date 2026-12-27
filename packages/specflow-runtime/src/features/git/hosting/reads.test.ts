@@ -1,0 +1,192 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import type { GitHostingProvider, HostedChangeRequest } from './port';
+import { createHostingReads, type HostingReadsOptions } from './reads';
+import { HOSTING_PROVIDERS } from './registry';
+
+const START = Date.parse('2026-12-26T12:00:00Z');
+const change = (branch: string, number = 1): HostedChangeRequest => ({
+  number,
+  reference: `#${String(number)}`,
+  title: 'A title',
+  url: 'https://github.com/team/app/pull/1',
+  state: 'open',
+  draft: false,
+  base: 'main',
+  openedAt: '2026-12-26T10:00:00.000Z',
+  branch,
+  headCommit: 'a'.repeat(40),
+  baseCommit: 'b'.repeat(40),
+});
+
+function setUp(options: HostingReadsOptions = {}) {
+  let time = START;
+  const list = vi.fn<GitHostingProvider['list']>((_, branches) =>
+    Promise.resolve({ ok: true, value: new Map(branches.map((name) => [name, [change(name)]])) }),
+  );
+  const read = vi.fn<GitHostingProvider['read']>(() =>
+    Promise.resolve({ ok: true, value: undefined }),
+  );
+  const provider: GitHostingProvider = { ...HOSTING_PROVIDERS[0]!, list, read };
+
+  return {
+    list,
+    read,
+    target: { provider, repository: { host: 'github.com', path: 'team/app' }, settings: {} },
+    pass: (seconds: number) => {
+      time += seconds * 1000;
+    },
+    reads: createHostingReads({
+      now: () => time,
+      credential: () => Promise.resolve({ kind: 'program', token: 'token' }),
+      ...options,
+    }),
+  };
+}
+
+const failing = (failure: { kind: 'unreachable' | 'auth' | 'rate-limited'; retryAt?: number }) =>
+  ({ ok: false, failure }) as const;
+
+describe('reads of the Git host', () => {
+  it('are shared while they run and given again for 15 seconds', async () => {
+    const { reads, target, list, pass } = setUp();
+
+    const both = await Promise.all([reads.ofBranch(target, 'a'), reads.ofBranch(target, 'a')]);
+    pass(14);
+    const later = await reads.ofBranch(target, 'a');
+    expect(both).toEqual([later, later]);
+    expect(later).toEqual({ value: [change('a')], readAt: '2026-12-26T12:00:00.000Z' });
+    expect(list).toHaveBeenCalledOnce();
+
+    pass(1);
+    expect(await reads.ofBranch(target, 'a')).toMatchObject({ readAt: '2026-12-26T12:00:15.000Z' });
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it('are kept apart by branch and by repository', async () => {
+    const { reads, target, list } = setUp();
+    await reads.ofBranch(target, 'a');
+    await reads.ofBranch(target, 'b');
+    await reads.ofBranch({ ...target, repository: { host: 'github.com', path: 'team/b' } }, 'a');
+
+    expect(list).toHaveBeenCalledTimes(3);
+  });
+
+  it('ask about all branches of the overview once in a minute, in any order', async () => {
+    const { reads, target, list, pass } = setUp();
+    await reads.current(target, ['b', 'a', 'b']);
+    pass(59);
+    const { value } = await reads.current(target, ['a', 'b']);
+
+    expect([...value!.keys()]).toEqual(['a', 'b']);
+    expect(list).toHaveBeenCalledExactlyOnceWith(expect.anything(), ['a', 'b'], 3);
+  });
+
+  it('name of each branch the open one, also when a newer one is merged, else the newest', async () => {
+    const { reads, target, list } = setUp();
+    const merged = (branch: string, number: number) =>
+      ({ ...change(branch, number), state: 'merged' }) as const;
+    list.mockResolvedValue({
+      ok: true,
+      value: new Map([
+        ['a', [merged('a', 9), change('a', 7), merged('a', 5)]],
+        ['b', [merged('b', 8), merged('b', 6)]],
+        ['c', []],
+      ]),
+    });
+
+    const { value } = await reads.current(target, ['a', 'b', 'c']);
+    expect([...value!].map(([branch, { number }]) => [branch, number])).toEqual([
+      ['a', 7],
+      ['b', 8],
+    ]);
+  });
+
+  it('keep the last answer when a newer read fails, and try again after 3 seconds', async () => {
+    const { reads, target, list, pass } = setUp();
+    await reads.ofBranch(target, 'a');
+    pass(20);
+    list.mockResolvedValueOnce(failing({ kind: 'unreachable' }));
+
+    expect(await reads.ofBranch(target, 'a')).toEqual({
+      value: [change('a')],
+      readAt: '2026-12-26T12:00:00.000Z',
+      failure: { kind: 'unreachable' },
+    });
+    pass(2);
+    expect(await reads.ofBranch(target, 'a')).toHaveProperty('failure');
+    expect(list).toHaveBeenCalledTimes(2);
+    pass(1);
+    expect(await reads.ofBranch(target, 'a')).toEqual({
+      value: [change('a')],
+      readAt: '2026-12-26T12:00:23.000Z',
+    });
+  });
+
+  it('send nothing to a host that said to wait, whatever is asked', async () => {
+    const { reads, target, list, read, pass } = setUp();
+    list.mockResolvedValueOnce(failing({ kind: 'rate-limited', retryAt: START + 60_000 }));
+    const failure = { kind: 'rate-limited', retryAt: '2026-12-26T12:01:00.000Z' };
+
+    expect(await reads.ofBranch(target, 'a')).toEqual({ failure });
+    pass(59);
+    expect(await reads.ofBranch(target, 'a')).toEqual({ failure });
+    expect(await reads.details(target, 1)).toEqual({ failure });
+    expect(list).toHaveBeenCalledOnce();
+    expect(read).not.toHaveBeenCalled();
+
+    pass(1);
+    expect(await reads.ofBranch(target, 'a')).not.toHaveProperty('failure');
+  });
+
+  it('say how to sign in without a token, sending nothing, and with one the host refuses', async () => {
+    const credential = vi
+      .fn<NonNullable<HostingReadsOptions['credential']>>()
+      .mockResolvedValueOnce({ kind: 'program' })
+      .mockResolvedValueOnce({ kind: 'variable', variable: 'MY_TOKEN' })
+      .mockResolvedValue({ kind: 'program', token: 'token' });
+    const { reads, target, list, pass } = setUp({ credential });
+    const signIn = { command: 'gh auth login --hostname github.com' };
+
+    expect(await reads.ofBranch(target, 'a')).toEqual({
+      failure: { kind: 'no-credentials', signIn },
+    });
+    expect(await reads.ofBranch(target, 'a')).toEqual({
+      failure: { kind: 'no-credentials', signIn: { variable: 'MY_TOKEN' } },
+    });
+    expect(list).not.toHaveBeenCalled();
+
+    list.mockResolvedValueOnce(failing({ kind: 'auth' }));
+    expect(await reads.ofBranch(target, 'a')).toEqual({ failure: { kind: 'auth', signIn } });
+    pass(3);
+    expect(await reads.ofBranch(target, 'a')).toHaveProperty('value');
+  });
+
+  it('tell "there is none" from "nothing was read"', async () => {
+    const { reads, target } = setUp();
+
+    expect(await reads.details(target, 7)).toEqual({ readAt: '2026-12-26T12:00:00.000Z' });
+  });
+
+  it('fail for a branch the host could not read, which the overview leaves out', async () => {
+    const { reads, target, list } = setUp();
+    list.mockResolvedValue({ ok: true, value: new Map([['b', [change('b')]]]) });
+
+    expect(await reads.ofBranch(target, 'a')).toEqual({ failure: { kind: 'other' } });
+    const { value } = await reads.current(target, ['a', 'b']);
+    expect([...value!.keys()]).toEqual(['b']);
+  });
+
+  it('forget the oldest answers', async () => {
+    const { reads, target, list } = setUp();
+    for (let index = 0; index <= 200; index += 1) {
+      await reads.ofBranch(target, String(index));
+    }
+
+    list.mockClear();
+    await reads.ofBranch(target, '200');
+    expect(list).not.toHaveBeenCalled();
+    await reads.ofBranch(target, '0');
+    expect(list).toHaveBeenCalledOnce();
+  });
+});

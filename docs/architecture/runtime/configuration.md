@@ -68,6 +68,7 @@ shareable about Git (`git.enabled`, `git.worktrees.*`, `git.integrationTargetBra
 `git.commits.protectedBranches`/`allowedBranches`) lives in the committed project config; the local
 config holds only machine-local values such as `git.worktreesRoot`, plus `git.commits.auto.<capability>`: the
 second explicit exception (ADR 0018), allowed because turning auto-commit off never loosens a safety control.
+The third is `git.hosting` (ADR 0046): it only says where pull requests are read from.
 
 Current shape:
 
@@ -203,6 +204,7 @@ By default, **local configuration overrides project configuration** per key (whi
   - `sessions.providers.codex.logErrorOutput` (default `false`): when a Codex Turn stops without a result, the Runtime log also holds the end of what Codex wrote to its error output, see [Codex provider](../../reference/providers/codex-provider.md#settlement).
   - `sessions.browser.executable`: the absolute path of the browser that [draws pages for agents](page-pictures.md#which-browser).
   - `git.worktreesRoot`.
+  - `git.hosting.tokenEnv`: names of environment variables, never a token ([Git host configuration](../../reference/configuration/git-hosting.md)).
   - Secrets in `ai.embeddings` / `ai.reranking` (only `apiKeyEnv` naming an environment variable is permitted).
 - **Overridable locally (`Local > Project > Product default`):**
   - `runtime.server`: `host`, `port`, `publicOrigin`, `tls.enabled`, `rateLimit`. When `authentication.mode` is `none` and `host` or `publicOrigin` is non-loopback, Runtime logs a startup warning.
@@ -210,13 +212,13 @@ By default, **local configuration overrides project configuration** per key (whi
   - `sessions`: `enabled`, `maxConcurrentAgents`, `agentInstructions`, `photos.apiKeyEnv` (see [keys of outside services](#keys-of-outside-services)), and `providers.<id>.enabled` (legacy project `allowed` is accepted during migration).
   - `sessions.web.enabled` only restricts: `false` in either file switches the web off, and a local `true` does not bring back what the project switched off.
   - `sessions.providers.<id>.defaultModeId` overrides the product's verified default native provider mode for new workflow Sessions; a local value overrides the project choice. The mode id must be one offered by that provider. Existing Sessions keep their saved mode until a user changes it. Writing modes require `session.execute-write`; the UI identifies Full access/Bypass permissions modes and explains their broader local access before selection.
-  - `git`: `enabled`, `integrationTargetBranch`, `worktrees.branchPattern`, `worktrees.baseRef`, and `commits.auto.<capability>`.
+  - `git`: `enabled`, `integrationTargetBranch`, `worktrees.branchPattern`, `worktrees.baseRef`, `commits.auto.<capability>`, `hosting.provider` and `hosting.host`.
   - `docs` (`root`, `search.semantic`) and `ai.embeddings` / `ai.reranking`.
 
 ### Keys of outside services
 
-Configuration names a key, in upper-case letters, digits and `_`, and never holds it: `sessions.photos.apiKeyEnv` (default `PIXABAY_API_KEY`) and
-`apiKeyEnv` of `ai.embeddings` and `ai.reranking`. The Runtime looks for that name in its own environment
+Configuration names a key, in upper-case letters, digits and `_`, and never holds it: `sessions.photos.apiKeyEnv` (default `PIXABAY_API_KEY`),
+`apiKeyEnv` of `ai.embeddings` and `ai.reranking`, and `git.hosting.tokenEnv` for the [Git host](../../reference/configuration/git-hosting.md). The Runtime looks for that name in its own environment
 and then in `.nevo/local/.env`:
 
 ```dotenv

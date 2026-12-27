@@ -2,11 +2,12 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Setting } from '@nevo/specflow-contracts/settings';
 import { isHidden } from './hidden';
-import { SettingOrigin } from './SettingOrigin';
+import { SettingOrigin, type SettingOriginProps } from './SettingOrigin';
 import { SettingRow, type SettingRowProps } from './SettingRow';
 import { settingLevels } from './settingLevels';
 
-export interface ValueRowProps<T> extends Pick<SettingRowProps, 'code' | 'problem' | 'prose'> {
+export interface ValueRowProps<T>
+  extends Pick<SettingRowProps, 'code' | 'problem' | 'prose'>, Pick<SettingOriginProps, 'notes'> {
   readonly label: string;
   readonly setting: Setting<T>;
   /** The value in words; the value itself when absent. */
@@ -40,6 +41,7 @@ export function ValueRow<T>({
   notSet,
   unsetHelp,
   file,
+  notes,
   code = false,
   prose,
 }: ValueRowProps<T>) {
@@ -84,7 +86,7 @@ export function ValueRow<T>({
       help={hidden ? t('settings.value.hiddenHelp') : missing ? (unsetHelp ?? help) : help}
       origin={
         missing && byDefault === undefined ? undefined : (
-          <SettingOrigin label={label} levels={levels} file={file} />
+          <SettingOrigin label={label} levels={levels} file={file} notes={notes} />
         )
       }
     />

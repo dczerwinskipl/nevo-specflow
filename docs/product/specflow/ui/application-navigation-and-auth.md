@@ -87,7 +87,8 @@ in three structural regions:
 Product navigation starts with the Specification switcher (`SpecificationSwitcher`, with **Browse
 all specifications** leading to the list). Within a selected Specification it shows that
 Specification's views in this order: Overview, Sessions, Tasks (the Tasks page, also the parent
-of a Full Task's Back), Documents, then Changes and Repository when Git is available
+of a Full Task's Back), Documents, then Changes and Repository when Git is available,
+and [CI/CD](specification-ci.md) from the branch's first pull request on
 (`productNavigationModel.ts`).
 Full Task is not a sidebar list page.
 

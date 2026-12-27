@@ -1,0 +1,293 @@
+import { Type, type Static } from 'typebox';
+
+import { closedUnion } from '../documents/vocabulary';
+
+/**
+ * The pull requests of a Specification's branch with their checks, read from the project's Git host
+ * (ADR 0046). "Change request" is the neutral word of the code and the API: the interface says pull
+ * request or merge request, by the provider's `term`.
+ *
+ * Titles, names and messages were written outside SpecFlow. They are plain text of a bounded length,
+ * and every link is `https`.
+ */
+
+const closed = { additionalProperties: false } as const;
+const Count = Type.Integer({ minimum: 0 });
+
+/** The Git hosts SpecFlow recognises; `gitlab` is recognised and not supported yet. */
+export const GIT_HOSTING_PROVIDERS = ['github', 'gitlab'] as const;
+export type GitHostingProviderId = (typeof GIT_HOSTING_PROVIDERS)[number];
+
+export const HostingProviderSchema = Type.Object(
+  {
+    id: closedUnion(GIT_HOSTING_PROVIDERS),
+    /** `GitHub`. */
+    name: Type.String(),
+    /** What the provider calls a change request. */
+    term: closedUnion(['pull-request', 'merge-request'] as const),
+  },
+  closed,
+);
+export type HostingProvider = Static<typeof HostingProviderSchema>;
+
+/**
+ * Why there is nothing to read, without any request sent. The screens of a Specification then look
+ * as they do without a Git host; Settings says why.
+ */
+export const HOSTING_UNAVAILABLE_REASONS = [
+  'git-off',
+  'no-remote',
+  /** `git.hosting.provider: none`. */
+  'switched-off',
+  'unknown-host',
+  /** A recognised provider SpecFlow cannot read yet; `provider` names it. */
+  'unsupported',
+] as const;
+export type HostingUnavailableReason = (typeof HOSTING_UNAVAILABLE_REASONS)[number];
+
+const Unavailable = Type.Object(
+  {
+    status: Type.Literal('unavailable'),
+    reason: closedUnion(HOSTING_UNAVAILABLE_REASONS),
+    provider: Type.Optional(HostingProviderSchema),
+  },
+  closed,
+);
+
+/**
+ * How the user signs in: `command` for the provider's own program, or `variable`, the name of the
+ * configured environment variable that is not set or holds no valid token.
+ */
+export const HostingSignInHintSchema = Type.Object(
+  { command: Type.Optional(Type.String()), variable: Type.Optional(Type.String()) },
+  closed,
+);
+
+/** Why the last read failed. The answer then holds what was read before, as of `readAt`. */
+export const HostingFailureSchema = Type.Object(
+  {
+    kind: closedUnion([
+      'no-credentials',
+      /** The host refused the token. */
+      'auth',
+      /** The token may not read this repository. */
+      'forbidden',
+      'not-found',
+      /** Nothing is sent before `retryAt`. */
+      'rate-limited',
+      'unreachable',
+      'timeout',
+      'other',
+    ] as const),
+    retryAt: Type.Optional(Type.String()),
+    /** With `no-credentials` and `auth`. */
+    signIn: Type.Optional(HostingSignInHintSchema),
+  },
+  closed,
+);
+export type HostingFailure = Static<typeof HostingFailureSchema>;
+
+/**
+ * The result of the checks that count: the required ones when the repository has any (`required`),
+ * otherwise every check but those that wait.
+ */
+export const CiSummarySchema = Type.Object(
+  {
+    result: closedUnion([
+      /** No check has reported yet. A repository without CI looks the same. */
+      'not-started',
+      'running',
+      'failed',
+      'passed',
+      /** Nothing runs, and a check waits for a person, another service or a report that never came. */
+      'waiting',
+    ] as const),
+    required: Type.Boolean(),
+    /** Of `total`, the ones that passed or were skipped. */
+    passed: Count,
+    total: Count,
+    /**
+     * How long CI ran, as of `readAt`: the time in which at least one check ran. A check repeated
+     * hours later adds only its own time. Absent when no check says when it ran.
+     */
+    seconds: Type.Optional(Count),
+  },
+  closed,
+);
+export type CiSummary = Static<typeof CiSummarySchema>;
+
+export const ChangeRequestSchema = Type.Object(
+  {
+    number: Type.Integer({ minimum: 1 }),
+    /** As the provider writes it: `#544`, `!544`. */
+    reference: Type.String(),
+    title: Type.String(),
+    /** Its page on the host. */
+    url: Type.String(),
+    state: closedUnion(['open', 'merged', 'closed'] as const),
+    draft: Type.Boolean(),
+    /** The branch it is merged into. */
+    base: Type.String(),
+    openedAt: Type.String(),
+    /** When it was merged or closed. */
+    endedAt: Type.Optional(Type.String()),
+    /** Absent: the token may read the change request but not its checks. */
+    ci: Type.Optional(CiSummarySchema),
+  },
+  closed,
+);
+export type ChangeRequest = Static<typeof ChangeRequestSchema>;
+
+/** What a failed check says about the error, when it is more than an exit code. */
+export const FailureNoteSchema = Type.Object(
+  {
+    message: Type.String(),
+    /** For a test, usually its file and name. */
+    title: Type.Optional(Type.String()),
+    path: Type.Optional(Type.String()),
+    line: Type.Optional(Type.Integer({ minimum: 1 })),
+  },
+  closed,
+);
+export type FailureNote = Static<typeof FailureNoteSchema>;
+
+export const ChangeRequestCheckSchema = Type.Object(
+  {
+    id: Type.String(),
+    name: Type.String(),
+    /**
+     * The workflow or the stage it belongs to. Checks with the same name have different groups: the
+     * group then also says what tells them apart, for example what started it, `CI (push)`.
+     */
+    group: Type.Optional(Type.String()),
+    /** Without this check the change request cannot be merged. */
+    required: Type.Boolean(),
+    state: closedUnion([
+      /** Required by the branch's rules and not reported yet. */
+      'expected',
+      'queued',
+      'running',
+      /** Waits for a person or another service. */
+      'waiting',
+      'passed',
+      'failed',
+      'cancelled',
+      'skipped',
+    ] as const),
+    /** Its log, or its page at the service that reports it. */
+    url: Type.Optional(Type.String()),
+    /** Absent for a check that has not started. */
+    startedAt: Type.Optional(Type.String()),
+    endedAt: Type.Optional(Type.String()),
+    /** Only for a failed check; absent: the log is all there is. */
+    notes: Type.Optional(Type.Array(FailureNoteSchema)),
+  },
+  closed,
+);
+export type ChangeRequestCheck = Static<typeof ChangeRequestCheckSchema>;
+
+/**
+ * CI ran for long although the change request changes only `specs/`, and the `file` that defines the
+ * checks names no such path. `required`: a check of it is required, so leaving out the whole file would block the
+ * merge, and its jobs need a condition instead.
+ */
+export const CiSkipHintSchema = Type.Object(
+  {
+    /** The name of the file, without its folder: `ci.yml`. */
+    file: Type.String(),
+    /** How long the checks it defines ran. */
+    seconds: Count,
+    required: Type.Boolean(),
+  },
+  closed,
+);
+export type CiSkipHint = Static<typeof CiSkipHintSchema>;
+
+const read = {
+  status: Type.Literal('available'),
+  provider: HostingProviderSchema,
+  /** When what is shown was read; absent: nothing was read yet. */
+  readAt: Type.Optional(Type.String()),
+  failure: Type.Optional(HostingFailureSchema),
+};
+
+export const SpecChangeRequestsSchema = Type.Union([
+  Unavailable,
+  Type.Object(
+    {
+      ...read,
+      /**
+       * Newest first. Empty also on the integration branch, on a protected branch and on a detached
+       * HEAD, which have none by definition.
+       */
+      changeRequests: Type.Array(ChangeRequestSchema),
+      /** The Specification's integration branch: a merge into another `base` is named. */
+      integration: Type.Optional(Type.String()),
+    },
+    closed,
+  ),
+]);
+export type SpecChangeRequests = Static<typeof SpecChangeRequestsSchema>;
+
+export const ChangeRequestDetailsSchema = Type.Union([
+  Unavailable,
+  Type.Object(
+    {
+      ...read,
+      /** Absent with a `failure` when nothing was read before. */
+      changeRequest: Type.Optional(ChangeRequestSchema),
+      /** In the provider's order. Absent: not read, or the token may not read checks. */
+      checks: Type.Optional(Type.Array(ChangeRequestCheckSchema)),
+      skipHint: Type.Optional(CiSkipHintSchema),
+    },
+    closed,
+  ),
+]);
+export type ChangeRequestDetails = Static<typeof ChangeRequestDetailsSchema>;
+
+/**
+ * The one a Specification is about, of the change requests of its branch, newest first: the open one,
+ * also when a newer one is merged or closed; without an open one the newest.
+ */
+export const currentChangeRequest = <T extends Pick<ChangeRequest, 'state'>>(
+  changeRequests: readonly T[],
+): T | undefined => changeRequests.find(({ state }) => state === 'open') ?? changeRequests[0];
+
+/** The `currentChangeRequest` of each active Specification the caller may see that has one. */
+export const ChangeRequestOverviewSchema = Type.Union([
+  Unavailable,
+  Type.Object(
+    {
+      ...read,
+      specifications: Type.Array(
+        Type.Object(
+          {
+            specId: Type.String(),
+            changeRequest: ChangeRequestSchema,
+            /** The Specification's integration branch: a merge into another `base` is named. */
+            integration: Type.Optional(Type.String()),
+          },
+          closed,
+        ),
+      ),
+    },
+    closed,
+  ),
+]);
+export type ChangeRequestOverview = Static<typeof ChangeRequestOverviewSchema>;
+
+/**
+ * `CHANGE_REQUEST_NOT_FOUND`: the host has none with this number, or it is not one of the
+ * Specification's branch. `SPEC_NOT_FOUND`: no Specification has the id. Otherwise a code of the branch
+ * update (`BRANCH_UPDATE_*`).
+ */
+export const ChangeRequestErrorSchema = Type.Object(
+  {
+    error: Type.String(),
+    code: Type.String(),
+    message: Type.Optional(Type.String()),
+    reason: Type.Optional(Type.String()),
+  },
+  { $id: 'ChangeRequestError', additionalProperties: false },
+);
+export type ChangeRequestError = Static<typeof ChangeRequestErrorSchema>;

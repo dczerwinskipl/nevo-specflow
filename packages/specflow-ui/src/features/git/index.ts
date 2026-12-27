@@ -1,11 +1,15 @@
 /** The owner's Git of a Specification's checkout (ADR 0029): the Repository block and the Commit panel. */
-export { RepositoryBlock, type RepositoryPullRequest } from './repository/RepositoryBlock';
+export { RepositoryBlock } from './repository/RepositoryBlock';
 export { CommitPanel } from './commit/CommitPanel';
 export { CheckoutRepository } from './repository/CheckoutRepository';
 /** A commit or its retry, and what stands in its place while a merge is unfinished. */
 export { CommitUnlessMerging, MergeInProgressLine } from './repository/CommitUnlessMerging';
 /** The integration branch on the remote, fetched before a dialog reads it. */
 export { useFreshIntegration, type IntegrationPull } from './remote/useFreshIntegration';
+/** The pull request of a Specification in a list of Specifications. */
+export { ListedPullRequest, useListedPullRequests } from './change-requests/ListedPullRequest';
+/** The open pull request in Now, once the Tasks are finished. */
+export { PullRequestInNow } from './change-requests/CurrentPullRequest';
 /** One file's difference, from its patch. */
 export { DiffPane } from './changes/diff/DiffPane';
 /** The Changes viewer of a commit (#418): the viewer, its Secondary stack and their inputs. */

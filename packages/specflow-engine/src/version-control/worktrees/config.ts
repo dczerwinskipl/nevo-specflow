@@ -4,6 +4,7 @@ import { parse as parseYaml, YAMLParseError } from 'yaml';
 
 import type { ResolvedProjectHome } from '../../project/home/home';
 import { GitCapabilityError } from '../../git/errors';
+import { withholdFromGit } from '../../git/process-shared';
 import { defaultBaseRef } from './default-base';
 import { parseGitWorktreePolicy, resolveWorktreesRoot, type GitWorktreePolicy } from './policy';
 
@@ -26,12 +27,23 @@ export function effectiveWorktreesRoot(
   );
 }
 
+/**
+ * Whatever fetches, pushes or commits reads the policy first, so this is where the variables with
+ * tokens of the Git host are withheld from Git, for every command after it.
+ */
+function homePolicy(project: unknown, local: unknown): GitWorktreePolicy {
+  const policy = parseGitWorktreePolicy(project, local);
+  withholdFromGit(Object.values(policy.hosting?.tokenEnv ?? {}));
+
+  return policy;
+}
+
 /** Effective Project Home Git policy, pinning project config and any local Git overrides. */
 export async function readProjectGitPolicy(
   context: ResolvedProjectHome,
 ): Promise<{ readonly policy: GitWorktreePolicy; readonly revision: string }> {
   const { raw, project, local } = await readHomeConfig(context);
-  const policy = parseGitWorktreePolicy(project, local);
+  const policy = homePolicy(project, local);
 
   const hasher = createHash('sha256').update(raw, 'utf8');
   const localGit = isRecord(local) && isRecord(local.git) ? local.git : undefined;
@@ -70,7 +82,7 @@ export async function readProjectGitSettings(
   context: ResolvedProjectHome,
 ): Promise<ProjectGitSettings> {
   const { project, local } = await readHomeConfig(context);
-  const policy = parseGitWorktreePolicy(project, local);
+  const policy = homePolicy(project, local);
   const worktreesRoot = acceptedWorktreesRoot(context, policy);
 
   return {

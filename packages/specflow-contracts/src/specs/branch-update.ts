@@ -1,5 +1,6 @@
 import { Type, type Static } from 'typebox';
 
+import { SpecIdSchema } from '../identifiers';
 import { SessionSelectionSchema } from '../workflow/projection';
 import { CloseUuidSchema, RepositoryBlockerSchema } from './close';
 
@@ -16,7 +17,7 @@ const Path = Type.String({ minLength: 1, maxLength: 4096 });
 const Paths = Type.Array(Path, { maxItems: 1000 });
 const Hash = Type.String({ pattern: '^[0-9a-f]{64}$' });
 
-export const BranchUpdateSpecParamsSchema = Type.Object({ specId: CloseUuidSchema }, closed);
+export const BranchUpdateSpecParamsSchema = Type.Object({ specId: SpecIdSchema }, closed);
 export const BranchUpdateOperationParamsSchema = Type.Object(
   { specId: CloseUuidSchema, operationId: CloseUuidSchema },
   closed,

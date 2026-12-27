@@ -1,0 +1,101 @@
+import type {
+  ChangeRequest,
+  ChangeRequestDetails,
+  ChangeRequestOverview,
+  HostingFailure,
+  SpecChangeRequests,
+} from '@nevo/specflow-contracts/specs';
+
+/** The host is not asked more often: the Runtime repeats an answer for as long. */
+export const FOLLOW_MS = 15_000;
+/** The same for the answer about every Specification. */
+export const OVERVIEW_FOLLOW_MS = 60_000;
+/** How long a check that has not come yet is waited for; it may never come. */
+export const WAIT_FOR_CHECKS_MS = 2 * 60_000;
+
+/** `running`: a check runs or is queued; `pending`: nothing does, and one may still come. */
+export type CiActivity = 'running' | 'pending' | 'settled';
+
+const activityOfResult = ({ state, ci }: ChangeRequest): CiActivity =>
+  ci?.result === 'running'
+    ? 'running'
+    : state === 'open' && (ci?.result === 'not-started' || ci?.result === 'waiting')
+      ? 'pending'
+      : 'settled';
+
+/** Of several: only an open one shows its result in a list. */
+function activityOfOpen(changeRequests: readonly ChangeRequest[]): CiActivity {
+  const activities = changeRequests.filter(({ state }) => state === 'open').map(activityOfResult);
+
+  return (
+    (['running', 'pending'] as const).find((activity) => activities.includes(activity)) ?? 'settled'
+  );
+}
+
+/** Of the ones of a Specification. */
+export const listActivity = (answer: SpecChangeRequests): CiActivity =>
+  answer.status === 'unavailable' ? 'settled' : activityOfOpen(answer.changeRequests);
+
+/** Of the current ones of all Specifications. */
+export const overviewActivity = (answer: ChangeRequestOverview): CiActivity =>
+  answer.status === 'unavailable'
+    ? 'settled'
+    : activityOfOpen(answer.specifications.map(({ changeRequest }) => changeRequest));
+
+/** Of one with its checks, which tell a check that waits for a person from one still to come. */
+export function detailsActivity(answer: ChangeRequestDetails): CiActivity {
+  if (answer.status === 'unavailable' || !answer.changeRequest) {
+    return 'settled';
+  }
+
+  const { changeRequest, checks } = answer;
+  if (!checks) {
+    return activityOfResult(changeRequest);
+  }
+
+  if (checks.some(({ state }) => state === 'queued' || state === 'running')) {
+    return 'running';
+  }
+
+  return changeRequest.state === 'open' &&
+    (changeRequest.ci?.result === 'not-started' ||
+      checks.some(({ state, required }) => required && state === 'expected'))
+    ? 'pending'
+    : 'settled';
+}
+
+/**
+ * When a visible screen reads again, in milliseconds; `false`: only when it opens or gets the focus
+ * back. `waitingSince` is when it last had a reason to expect new checks: nothing ran any more, or
+ * a push.
+ */
+export function nextRefresh({
+  activity,
+  failure,
+  waitingSince,
+  now,
+  pause = FOLLOW_MS,
+}: {
+  readonly activity: CiActivity;
+  readonly failure: HostingFailure | undefined;
+  readonly waitingSince: number | undefined;
+  readonly now: number;
+  /** Between two reads. */
+  readonly pause?: number;
+}): number | false {
+  if (failure?.kind === 'rate-limited') {
+    const wait = failure.retryAt === undefined ? NaN : Date.parse(failure.retryAt) - now;
+
+    return Number.isNaN(wait) ? false : Math.max(pause, wait);
+  }
+
+  // Somebody has to act first: sign in, or get access.
+  if (failure && !['unreachable', 'timeout', 'other'].includes(failure.kind)) {
+    return false;
+  }
+
+  return activity === 'running' ||
+    (waitingSince !== undefined && now - waitingSince < WAIT_FOR_CHECKS_MS)
+    ? pause
+    : false;
+}

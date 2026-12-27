@@ -6,6 +6,7 @@ import {
   pushBranch,
   readBranchRemoteState,
   readBranchUpdateOccupants,
+  SpecificationError,
   type BranchRemoteState,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
@@ -132,6 +133,19 @@ describe('the project remote', () => {
     vi.mocked(readBranchRemoteState).mockResolvedValue({ remote: null });
 
     expect((await appFor(['spec.view']).inject(REMOTE_URL)).json()).toEqual({ remote: null });
+  });
+
+  it.each([
+    ['SPEC_NOT_FOUND', 404],
+    ['SPEC_VALIDATION_ERROR', 400],
+  ] as const)('answers %s of an unknown or invalid id with %i', async (code, status) => {
+    vi.mocked(readBranchRemoteState).mockRejectedValue(new SpecificationError(code, 'No such.'));
+    const response = await appFor(['spec.view']).inject(REMOTE_URL);
+
+    expect([response.statusCode, response.json()]).toEqual([
+      status,
+      { error: code, code, message: 'No such.' },
+    ]);
   });
 
   it('fetches with repository.fetch only, and answers a failed fetch as a state', async () => {

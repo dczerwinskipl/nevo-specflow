@@ -1,9 +1,13 @@
-import type { SpecOverviewItem, SpecsCollection, SpecsOverview } from '../model';
+import type { SpecOverviewItem, SpecPullRequest, SpecsCollection, SpecsOverview } from '../model';
 
 /** From this many rows the list is long enough to offer a search (always in the archive). */
 const searchThreshold = 12;
 
-export function filterSpecsOverview(projection: SpecsOverview, query: string): SpecsOverview {
+export function filterSpecsOverview(
+  projection: SpecsOverview,
+  query: string,
+  pullRequests?: ReadonlyMap<string, SpecPullRequest>,
+): SpecsOverview {
   const term = query.trim().toLowerCase();
   if (!term) {
     return projection;
@@ -14,7 +18,9 @@ export function filterSpecsOverview(projection: SpecsOverview, query: string): S
       item.title,
       item.key ?? '',
       ...(item.tags ?? []),
-      ...(item.pullRequests ?? []).map((pr) => `PR #${pr.number}`),
+      ...(projection.collection === 'archive'
+        ? (item.pullRequests ?? []).map((pr) => `PR #${pr.number}`)
+        : [pullRequests?.get(item.id)?.reference ?? '']),
     ].some((field) => field.toLowerCase().includes(term));
 
   // Narrowed per collection: the item type differs between the two projections.

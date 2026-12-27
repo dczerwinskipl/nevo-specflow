@@ -21,6 +21,7 @@ related:
   - product.specflow.ui.data-loading-and-integration
   - architecture.runtime.configuration
   - reference.api.settings
+  - reference.configuration.git-hosting
 ---
 
 # Settings
@@ -114,6 +115,14 @@ its own part.
 SpecFlow does not send the project's API key to an address the local file sets, and the answer does not
 say that it dropped one. So an API key that is not set for such an address has no origin, and its help
 says that the project's key is not sent there.
+
+The Git page ends with **Git hosting**: the provider, the server and the sign-in SpecFlow reads pull
+requests with ([configuration](../../../reference/configuration/git-hosting.md)). The host of the remote
+stands at the SpecFlow level, without "built-in default", because it is recognised and not built in.
+What to do is only in the popover: an own server nobody named has the lines to add under its project
+level, a missing sign-in has the command. The section is left out without a remote or with Git off,
+unless a file names a provider. It says whether a login or a variable is there, not whether the host
+accepts it: opening Settings sends the host nothing.
 
 Only settings have a level. The project's folder, the state of an agent, account limits, the models and
 the content of definitions have none, and neither have headings.

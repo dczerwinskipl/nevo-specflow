@@ -1,0 +1,119 @@
+import { Icon, Skeleton, cn, hitAreaClassName } from '@nevo/ui';
+import { Link } from '@tanstack/react-router';
+import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useApplicationCollection } from '../../../app/navigation/ApplicationLocation';
+import { useMessage } from '../../../i18n/message';
+import { textActionClassName } from '../../../shared/actions';
+import { useNow } from '../../../shared/operations/panel/relativeTime';
+import { stateText } from './changeRequestView';
+import { useCurrentPullRequest, type CurrentPullRequest } from './useCurrentPullRequest';
+
+/** `#82 · CI running`, the way to its checks. */
+function PullRequestLink({
+  specId,
+  pullRequest: { changeRequest, integration },
+  before,
+  className,
+  chevronClassName,
+}: {
+  readonly specId: string;
+  readonly pullRequest: CurrentPullRequest;
+  readonly before?: ReactNode;
+  readonly className: string;
+  readonly chevronClassName?: string;
+}) {
+  const { i18n } = useTranslation();
+  const say = useMessage();
+  const now = useNow();
+  const collection = useApplicationCollection();
+
+  return (
+    <Link
+      to="/specs/$specId/ci"
+      params={{ specId }}
+      search={{ collection, number: changeRequest.number }}
+      className={cn(className, 'inline-flex w-fit max-w-full items-center gap-1')}
+      data-current-pull-request={changeRequest.number}
+    >
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {before}
+        {changeRequest.reference} · {say(stateText(changeRequest, integration, now, i18n.language))}
+      </span>
+      <Icon
+        name="chevron-right"
+        size="sm"
+        aria-hidden="true"
+        className={cn('shrink-0', chevronClassName)}
+      />
+    </Link>
+  );
+}
+
+/**
+ * The Specification's pull request among the facts of its Repository block: label and value for a
+ * description list. It is the one reader of the Overview that follows the checks.
+ */
+export function PullRequestFact({ specId }: { readonly specId: string }) {
+  const { t } = useTranslation();
+  const pullRequest = useCurrentPullRequest(specId, { enabled: true, follow: true });
+  if (!pullRequest) {
+    return null;
+  }
+
+  return pullRequest === 'reading' ? (
+    // Keeps the place of the row, and the width of the labels, until it is known whether there is one.
+    <>
+      <dt className="flex h-[1lh] items-center" aria-hidden="true">
+        <Skeleton className="flex h-3.5 items-center">
+          <span className="invisible">{t('git.changeRequests.one.pull-request')}</span>
+        </Skeleton>
+      </dt>
+      <dd className="m-0 flex h-[1lh] items-center" aria-hidden="true">
+        <Skeleton className="h-3.5 w-28" />
+      </dd>
+    </>
+  ) : (
+    <>
+      <dt className="text-content-secondary">
+        {t(`git.changeRequests.one.${pullRequest.provider.term}`)}
+      </dt>
+      <dd className="m-0 min-w-0">
+        <PullRequestLink
+          specId={specId}
+          pullRequest={pullRequest}
+          className={textActionClassName}
+        />
+      </dd>
+    </>
+  );
+}
+
+/**
+ * The open pull request in Now once the Tasks are finished: one neutral line, as Now has a status
+ * and a primary action already. A merged or closed one asks for nothing here.
+ */
+export function PullRequestInNow({ specId }: { readonly specId: string }) {
+  const { t } = useTranslation();
+  // The Repository block of the same screen follows the checks.
+  const pullRequest = useCurrentPullRequest(specId, { enabled: true });
+  if (pullRequest === 'reading') {
+    return (
+      <div className="flex h-[1lh] items-center text-body-sm" aria-hidden="true">
+        <Skeleton className="h-3.5 w-48" />
+      </div>
+    );
+  }
+
+  return pullRequest?.changeRequest.state === 'open' ? (
+    <p className="flex text-body-sm">
+      <PullRequestLink
+        specId={specId}
+        pullRequest={pullRequest}
+        before={`${t(`git.changeRequests.one.${pullRequest.provider.term}`)} `}
+        className={`${hitAreaClassName} rounded-control-inline font-medium text-content-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring`}
+        chevronClassName="text-content-muted"
+      />
+    </p>
+  ) : null;
+}

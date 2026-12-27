@@ -46,6 +46,7 @@ export function SpecificationAggregatePage({
   title,
   icon,
   section,
+  view = sectionViews[section ?? 'activity'],
   children,
   loading,
   loadingShape = 'list',
@@ -72,6 +73,8 @@ export function SpecificationAggregatePage({
   specId: string;
   title: string;
   section?: SpecificationSectionId;
+  /** The screen the header names, when no section of the workspace is its own (CI/CD). */
+  view?: ApplicationView;
   headerActions?: (
     data?: SpecificationWorkspaceData,
   ) => readonly WorkspaceHeaderAction[] | undefined;
@@ -134,11 +137,7 @@ export function SpecificationAggregatePage({
               ? { actions: [...resolvedActions] }
               : {})}
             identityContent={
-              <ApplicationLocationIdentity
-                title={title}
-                specId={specId}
-                view={sectionViews[section ?? 'activity']}
-              />
+              <ApplicationLocationIdentity title={title} specId={specId} view={view} />
             }
           />
         }

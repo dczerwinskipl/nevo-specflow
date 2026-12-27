@@ -1,0 +1,150 @@
+import type { ProjectHosting } from '@nevo/specflow-engine';
+import { describe, expect, it } from 'vitest';
+
+import type { GitHostingProvider } from './port';
+import { createHostingReads } from './reads';
+import { chooseHosting, HOSTING_PROVIDERS } from './registry';
+
+const project = (
+  host: string | undefined,
+  settings: ProjectHosting['settings'] = {},
+): ProjectHosting => ({
+  enabled: true,
+  settings,
+  ...(host === undefined ? {} : { repository: { host, path: 'team/app' } }),
+});
+
+/** The status with the host, and the provider of a host that can be read. */
+function chosen(hosting: ProjectHosting) {
+  const choice = chooseHosting(hosting);
+
+  return choice.status === 'ready'
+    ? [choice.status, choice.repository.host, choice.provider.identity.id]
+    : [choice.status, choice.host, choice.provider?.id];
+}
+
+describe('the provider of a project', () => {
+  it.each([
+    ['github.com', 'github.com'],
+    ['ssh.github.com', 'github.com'],
+    ['company.ghe.com', 'company.ghe.com'],
+  ])('is recognised by the public host %s', (remote, host) => {
+    expect(chosen(project(remote))).toEqual(['ready', host, 'github']);
+  });
+
+  it.each(['gitlab.com', 'altssh.gitlab.com'])('is not supported yet on %s', (remote) => {
+    expect(chosen(project(remote))).toEqual(['unsupported', 'gitlab.com', 'gitlab']);
+  });
+
+  it.each([
+    'git.example.com',
+    'github.com.example.com',
+    'evil-github.com',
+    'github.com:8443',
+    'a.b.ghe.com',
+    'ghe.com',
+  ])('is unknown for %s', (remote) => {
+    expect(chosen(project(remote))).toEqual(['unknown-host', remote, undefined]);
+  });
+
+  it('is the configured one on an own host', () => {
+    expect(chosen(project('git.example.com', { provider: 'github' }))).toEqual([
+      'ready',
+      'git.example.com',
+      'github',
+    ]);
+    expect(
+      chosen(project('ssh.example.com', { provider: 'github', host: 'git.example.com:8443' })),
+    ).toEqual(['ready', 'git.example.com:8443', 'github']);
+    expect(chosen(project('git.example.com', { provider: 'gitlab' }))).toEqual([
+      'unsupported',
+      'git.example.com',
+      'gitlab',
+    ]);
+  });
+
+  it('is absent without Git, a remote or the wish for one', () => {
+    expect(chooseHosting({ ...project('github.com'), enabled: false })).toEqual({
+      status: 'git-off',
+    });
+    expect(chooseHosting(project('github.com', { provider: 'none' }))).toEqual({
+      status: 'switched-off',
+    });
+    expect(chooseHosting(project(undefined, { provider: 'github' }))).toEqual({
+      status: 'no-remote',
+    });
+  });
+});
+
+/**
+ * GitLab as the port would take it: groups in the path, `!12`, stages, a manual job. Only this test
+ * has it; it fails to compile or to read when the port fits GitHub alone.
+ */
+const gitLab: GitHostingProvider = {
+  identity: { id: 'gitlab', name: 'GitLab', term: 'merge-request' },
+  recognises: (host) => (host === 'gitlab.com' ? host : undefined),
+  program: {
+    command: 'glab',
+    name: 'GitLab CLI',
+    tokenArguments: (host) => ['config', 'get', 'token', '--host', host],
+    signInCommand: (host) => `glab auth login --hostname ${host}`,
+    tokenVariables: ['GITLAB_TOKEN', 'GITLAB_ACCESS_TOKEN', 'OAUTH_TOKEN'],
+  },
+  list: ({ repository }, branches) =>
+    Promise.resolve({
+      ok: true,
+      value: new Map(branches.map((branch) => [branch, [mergeRequest(repository, branch)]])),
+    }),
+  read: ({ repository }) =>
+    Promise.resolve({
+      ok: true,
+      value: {
+        change: mergeRequest(repository, 'feature/a'),
+        checks: [
+          { id: '1', name: 'unit', group: 'test', required: true, state: 'passed' },
+          { id: '2', name: 'production', group: 'deploy', required: false, state: 'waiting' },
+        ],
+      },
+    }),
+};
+
+function mergeRequest(
+  { host, path }: { readonly host: string; readonly path: string },
+  branch: string,
+) {
+  return {
+    number: 12,
+    reference: '!12',
+    title: 'Add a page',
+    url: `https://${host}/${path}/-/merge_requests/12`,
+    state: 'open',
+    draft: false,
+    base: 'main',
+    openedAt: '2026-12-26T10:00:00.000Z',
+    branch,
+    headCommit: 'a'.repeat(40),
+    baseCommit: 'b'.repeat(40),
+  } as const;
+}
+
+it('a provider for GitLab fits the port', async () => {
+  const hosting: ProjectHosting = {
+    enabled: true,
+    settings: {},
+    repository: { host: 'gitlab.com', path: 'group/team/app' },
+  };
+  const choice = chooseHosting(hosting, [...HOSTING_PROVIDERS, gitLab]);
+  if (choice.status !== 'ready') {
+    throw new Error(choice.status);
+  }
+
+  const reads = createHostingReads({
+    credential: () => Promise.resolve({ kind: 'program', token: 'token' }),
+  });
+  const target = { ...choice, settings: {} };
+
+  expect((await reads.ofBranch(target, 'feature/a')).value).toMatchObject([
+    { reference: '!12', url: 'https://gitlab.com/group/team/app/-/merge_requests/12' },
+  ]);
+  expect((await reads.details(target, 12)).value?.checks).toHaveLength(2);
+});

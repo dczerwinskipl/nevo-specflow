@@ -109,7 +109,9 @@ The current feature-owned resources are:
   from the Specification's branch, not only its agent attempt commits, and the range reads of the
   branch against its integration branch (#428 B4), which have no other route; all of them still
   require `spec.view` ([ADR 0039](../../decisions/0039-branch-commits-readable-with-repository-view.md)).
-  It also lists the commits to push and to pull. `repository.fetch` (fetch from the project's Git
+  It also lists the commits to push and to pull, and admits the pull requests of a Specification and
+  their checks together with `spec.view` ([ADR 0046](../../decisions/0046-pull-requests-of-the-git-host.md)).
+  `repository.fetch` (fetch from the project's Git
   remote) has the same roles and the same scope rule ([ADR 0044](../../decisions/0044-git-remote.md)).
 
 There is intentionally no `spec.list` capability. A Specs collection endpoint requires the subject

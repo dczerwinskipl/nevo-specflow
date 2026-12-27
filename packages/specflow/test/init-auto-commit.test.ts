@@ -130,3 +130,18 @@ describe('init: an existing documentation configuration', () => {
     );
   });
 });
+
+describe('init: CI', () => {
+  it('ends with how to skip the runs of a change of Specifications alone', async () => {
+    await repository();
+    await mkdir(join(root, '.github', 'workflows'), { recursive: true });
+    await writeFile(join(root, '.github', 'workflows', 'ci.yml'), 'on: push\n');
+    const { ui } = scripted({ confirm: [false, true, true] });
+    const notes: string[] = [];
+    (ui as { note: (message: string, title?: string) => void }).note = (message, title) =>
+      notes.push(`${title}: ${message}`);
+    await runInit(ui);
+
+    expect(notes.at(-1)).toMatch(/^CI: ci\.yml also runs when only specs\/ changes\./u);
+  });
+});

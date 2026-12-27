@@ -21,6 +21,7 @@ related:
   - architecture.runtime.configuration
   - architecture.runtime.authorization
   - reference.configuration.authorization
+  - reference.configuration.git-hosting
   - reference.api.openapi
 ---
 
@@ -101,6 +102,9 @@ The Runtime removes secrets before it answers; a client never receives them.
 
 - Password hashes and client secrets are not in the structured fields. The answer says only whether a client secret is present.
 - An API key is described by the name of its environment variable and whether the variable has a value.
+- `git.hosting.signIn` says whether the provider's program has a login for the host, or whether the
+  configured variable is set. The Runtime asks the program for that and drops the token at once. It sends
+  no request, so `signedIn` does not mean that the host accepts the token.
 - The `yaml` of a configuration page is written from the parsed files, without comments. Only keys
   the Runtime lists as safe keep their value. A known secret keeps its name and shows `<hidden>`; for any
   other key the name is hidden too (`<hidden>`, `<hidden> 2` and so on).

@@ -6,6 +6,7 @@ import { PageIntro } from '../parts/PageIntro';
 import { Section } from '../parts/Section';
 import { ConfigurationFiles } from '../parts/TechnicalDetails';
 import { ValueRow } from '../parts/ValueRow';
+import { GitHosting } from './GitHosting';
 
 type AvailableGit = Extract<GitSettings, { status: 'available' }>;
 
@@ -213,6 +214,7 @@ export function GitPage({ settings }: { settings: Settings }) {
         <>
           <Work git={git} files={files} />
           <Commits git={git} />
+          <GitHosting hosting={git.hosting} files={files} />
           <ConfigurationFiles
             files={files}
             yaml={git.yaml}
@@ -226,6 +228,9 @@ export function GitPage({ settings }: { settings: Settings }) {
               'git.commits.protectedBranches',
               'git.commits.allowedBranches',
               'git.commits.auto.documents',
+              'git.hosting.provider',
+              'git.hosting.host',
+              'git.hosting.tokenEnv',
             ]}
             limits={t('settings.git.limits')}
             restart={null}

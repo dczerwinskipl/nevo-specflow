@@ -1,6 +1,5 @@
 import type { WorkspaceCheckout } from '@nevo/specflow-contracts/specs/workspace';
 import { DescriptionList, Icon, Typography, cn } from '@nevo/ui';
-import { GitPullRequest } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../shared/actions';
@@ -44,6 +43,8 @@ export interface RepositoryViewProps {
   /** What to push to or pull from the remote, above Working tree (no title: nothing waits). */
   readonly remoteSection?:
     { readonly title?: string | undefined; readonly body: ReactNode } | undefined;
+  /** The pull requests of the branch, as the Git host has them; absent: nothing is said. */
+  readonly pullRequests?: ReactNode;
   /** What needs a decision before the rest of the screen: the branch and the remote diverged. */
   readonly attention?: ReactNode;
   /** Opens the Changes page; absent where it is not available (no link offered). */
@@ -99,12 +100,13 @@ function Fact({ label, value }: { readonly label: string; readonly value: string
 /**
  * The Repository screen of a Specification (#264 owner concept, 2026-12-16): one flat panel of
  * sections, related facts in columns and each action beside the data it acts on. Repository and
- * checkout; Branch status (with the branch update, while one is open); Working tree; Pull requests.
+ * checkout; Branch status (with the branch update, while one is open); Pull requests; Remote; Working
+ * tree.
  *
  * On a wide screen (#428, layout A) the work screens' Main + Secondary arrangement
  * (`useMainSecondaryLayout`, from 1040 px of content width, down to 1024 px shrinking): Repository
- * and checkout spans both columns, Branch status is Main, Working tree and Pull requests are the
- * 320 px Secondary. Below it one column of `content-narrow`, in the same DOM order.
+ * and checkout spans both columns, Branch status and Pull requests are Main, Remote and Working tree
+ * are the 320 px Secondary. Below it one column of `content-narrow`, in the same DOM order.
  */
 export function RepositoryView({
   repoContext,
@@ -117,6 +119,7 @@ export function RepositoryView({
   workingTree,
   remote,
   remoteSection,
+  pullRequests,
   attention,
 }: RepositoryViewProps) {
   const { t } = useTranslation();
@@ -152,10 +155,6 @@ export function RepositoryView({
     ...(known && tree.startedInGit ? [t('git.panel.mergeStartedInGit')] : []),
     ...(syncStatus ? [syncStatus] : []),
   ].join(' · ');
-  const pullRequests = [
-    ...(repoContext?.linkedPr ? [{ ...repoContext.linkedPr, status: t('git.panel.prOpen') }] : []),
-    ...(repoContext?.otherPrs ?? []),
-  ];
 
   return (
     <div className="min-w-0">
@@ -230,18 +229,27 @@ export function RepositoryView({
             </DescriptionList>
           </Section>
 
-          <Section
-            key="branch-status"
-            marker="branch-status"
-            {...(branchStatus ? {} : { title: t('git.panel.branchStatus') })}
-            className={cn(workspaceSectionDivider, twoColumns && cn(mainColumnItem, 'self-start'))}
+          <div
+            key="main"
+            className={twoColumns ? cn(mainColumnItem, 'row-start-2 self-start') : 'contents'}
           >
-            {branchStatus?.(<SectionHeading>{t('git.panel.branchStatus')}</SectionHeading>) ?? (
-              <p className="text-body-sm text-content-secondary">
-                {t('specification.repoNotChecked')}
-              </p>
-            )}
-          </Section>
+            <Section
+              marker="branch-status"
+              {...(branchStatus ? {} : { title: t('git.panel.branchStatus') })}
+              className={workspaceSectionDivider}
+            >
+              {branchStatus?.(<SectionHeading>{t('git.panel.branchStatus')}</SectionHeading>) ?? (
+                <p className="text-body-sm text-content-secondary">
+                  {t('specification.repoNotChecked')}
+                </p>
+              )}
+            </Section>
+            {pullRequests ? (
+              <Section marker="pull-requests" className={workspaceSectionDivider}>
+                {pullRequests}
+              </Section>
+            ) : null}
+          </div>
 
           {/* Secondary: one column-2 child beside Main; in one column its sections continue it. */}
           <div
@@ -303,37 +311,6 @@ export function RepositoryView({
                 </div>
               </div>
             </Section>
-
-            {/* Only a source that knows pull requests (a repository projection) says there are none. */}
-            {repoContext ? (
-              <Section
-                marker="pull-requests"
-                title={t('git.panel.pullRequests')}
-                className={workspaceSectionDivider}
-              >
-                {pullRequests.length > 0 ? (
-                  <ul className="grid gap-3">
-                    {pullRequests.map((pr) => (
-                      <li key={pr.number} className="flex min-w-0 items-center gap-2">
-                        <GitPullRequest
-                          aria-hidden="true"
-                          // Neutral: no read model carries a pull request's state.
-                          className="block size-icon-md shrink-0 text-content-secondary"
-                        />
-                        <div className="grid min-w-0 gap-0.5">
-                          <span className="text-content-primary [overflow-wrap:anywhere]">
-                            {`#${pr.number} ${pr.title}`}
-                          </span>
-                          <span className="text-body-sm text-content-secondary">{pr.status}</span>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-body-sm text-content-secondary">{t('git.panel.prNone')}</p>
-                )}
-              </Section>
-            ) : null}
           </div>
         </div>
       </div>

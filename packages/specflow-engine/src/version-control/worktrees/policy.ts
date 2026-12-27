@@ -4,6 +4,11 @@ import { GitCapabilityError } from '../../git/errors';
 import { validateBaseRef, validateBranchName } from '../git/refs';
 import { BRANCH_PATTERN_MAX_ENTRIES, branchPatternProblem } from '../commits/branch-patterns';
 import {
+  mergeHostingSettings,
+  parseHostingSettings,
+  type GitHostingSettings,
+} from '../hosting/settings';
+import {
   BUILD_OUTPUT_MAX_ENTRIES,
   DEFAULT_BUILD_OUTPUT,
   isBuildOutputPattern,
@@ -66,6 +71,8 @@ export interface GitWorktreePolicy {
    * the only local `git.commits` key and never loosens a safety control.
    */
   readonly localAutoCommit?: AutoCommitSettings;
+  /** `git.hosting`, the local file over the project's; absent when neither sets it. */
+  readonly hosting?: GitHostingSettings;
 }
 
 /** The effective `git.commits.auto.<capability>`: local, else committed, else `false` (ADR 0018 decisions 1 and 2, default off). */
@@ -103,6 +110,10 @@ export function parseGitWorktreePolicy(
   const localGit = parseLocalGit(localConfig);
 
   const value = projectConfig.git;
+  const hosting = mergeHostingSettings(
+    parseHostingSettings(isRecord(value) ? value.hosting : undefined, 'project'),
+    localGit.hosting,
+  );
   if (value === undefined) {
     return {
       enabled: localGit.enabled ?? false,
@@ -115,6 +126,7 @@ export function parseGitWorktreePolicy(
       commits: { protectedBranches: [] },
       ...(localGit.worktreesRoot !== undefined ? { worktreesRoot: localGit.worktreesRoot } : {}),
       ...(localGit.auto !== undefined ? { localAutoCommit: localGit.auto } : {}),
+      ...(hosting !== undefined ? { hosting } : {}),
     };
   }
 
@@ -128,7 +140,8 @@ export function parseGitWorktreePolicy(
         key !== 'enabled' &&
         key !== 'worktrees' &&
         key !== 'integrationTargetBranch' &&
-        key !== 'commits',
+        key !== 'commits' &&
+        key !== 'hosting',
     )
   ) {
     throw invalid('Unsupported Git policy key.');
@@ -177,6 +190,7 @@ export function parseGitWorktreePolicy(
     commits: parseCommitsPolicy(value.commits),
     ...(localGit.worktreesRoot !== undefined ? { worktreesRoot: localGit.worktreesRoot } : {}),
     ...(localGit.auto !== undefined ? { localAutoCommit: localGit.auto } : {}),
+    ...(hosting !== undefined ? { hosting } : {}),
   };
 }
 
@@ -325,9 +339,10 @@ function parseLocalGit(localConfig: unknown): {
   readonly integrationTargetBranch?: string;
   readonly worktreesRoot?: string;
   readonly auto?: AutoCommitSettings;
+  readonly hosting: GitHostingSettings;
 } {
   if (!isRecord(localConfig) || localConfig.git === undefined) {
-    return {};
+    return { hosting: {} };
   }
 
   const local = localConfig.git;
@@ -339,7 +354,8 @@ function parseLocalGit(localConfig: unknown): {
         key !== 'worktrees' &&
         key !== 'integrationTargetBranch' &&
         key !== 'worktreesRoot' &&
-        key !== 'commits',
+        key !== 'commits' &&
+        key !== 'hosting',
     )
   ) {
     throw invalid('Unsupported workstation-local Git configuration key.');
@@ -427,6 +443,7 @@ function parseLocalGit(localConfig: unknown): {
     ...(integrationTargetBranch !== undefined ? { integrationTargetBranch } : {}),
     ...(value !== undefined ? { worktreesRoot: value } : {}),
     ...(auto !== undefined ? { auto } : {}),
+    hosting: parseHostingSettings(local.hosting, 'local'),
   };
 }
 

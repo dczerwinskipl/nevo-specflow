@@ -149,15 +149,6 @@ export interface RepoContext {
   readonly syncStatus?: string;
   readonly conflictStatus?: string;
   readonly repositoryName?: string;
-  readonly linkedPr?: {
-    readonly number: number;
-    readonly title: string;
-  };
-  readonly otherPrs?: readonly {
-    readonly number: number;
-    readonly title: string;
-    readonly status: string;
-  }[];
   readonly isDirty?: boolean;
   readonly freshness?: 'fresh' | 'stale' | 'unknown';
 }

@@ -26,7 +26,7 @@ import { createSpecFlowAppServices } from '../../../services';
 import type { DocumentApi } from '../../documents/api';
 import type { AgentNotesApi } from '../../notes/read-model';
 import { createFixtureAgentNotesApi } from '../../notes/page/noteEntries.stories-support';
-import type { CheckoutGitApi } from '../../git/read-model';
+import type { ChangeRequestsApi, CheckoutGitApi } from '../../git/read-model';
 import type { ManagedSessionsApi } from '../../sessions';
 import type { SessionAssociationsApi } from '../../sessions/associations/api';
 import { managedProviders } from '../../sessions/start/catalogue/providerDescriptors.stories-support';
@@ -64,6 +64,8 @@ export interface ControlCenterSource {
   readonly findings?: () => FindingList;
   /** The checkout's Git (the Repository block); absent: Git is off. */
   readonly git?: CheckoutGitApi;
+  /** The pull requests of the branch; absent: their reads never answer. */
+  readonly changeRequests?: ChangeRequestsApi;
   /** The agent notes of the Specification (their list read and the owner's changes); absent: none. */
   readonly notes?: AgentNotesApi;
   /** Automation of the Specification; absent: its reads never answer, so nothing about it shows. */
@@ -168,6 +170,7 @@ function services(source: ControlCenterSource) {
     },
     documentApi: source.documents ?? taskDocumentApi,
     ...(source.git ? { checkoutGitApi: source.git } : {}),
+    ...(source.changeRequests ? { changeRequestsApi: source.changeRequests } : {}),
     automationApi: source.automation ?? noAutomation,
     agentNotesApi: source.notes ?? createFixtureAgentNotesApi([]),
     ...(source.sessions

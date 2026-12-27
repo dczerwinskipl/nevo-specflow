@@ -2,7 +2,9 @@ import {
   BranchUpdateError,
   GitCapabilityError,
   ProjectControlLockError,
+  SpecificationError,
   type BranchUpdateErrorCode,
+  type SpecificationErrorCode,
 } from '@nevo/specflow-engine';
 
 import { SessionError } from '../../sessions';
@@ -56,6 +58,12 @@ const DETAIL_KEYS = [
   'startPoint',
 ] as const;
 
+/** Broken Specification files are a failure of the Runtime, not a refusal of the request. */
+const SPECIFICATION_STATUS: Partial<Record<SpecificationErrorCode, BranchUpdateHttpStatus>> = {
+  SPEC_NOT_FOUND: 404,
+  SPEC_VALIDATION_ERROR: 400,
+};
+
 export interface BranchUpdateRefusal {
   readonly status: BranchUpdateHttpStatus;
   readonly body: Readonly<Record<string, unknown>> & { readonly code: string };
@@ -64,7 +72,8 @@ export interface BranchUpdateRefusal {
 /**
  * A branch update refusal as an HTTP answer: the Engine's code, its message (what, why and what to
  * do) and the details that name it. A Session refusal of the resolver's Turn keeps its own code and
- * reason; a busy project lock is `BRANCH_UPDATE_BUSY`. Anything else is not a refusal.
+ * reason; a busy project lock is `BRANCH_UPDATE_BUSY`; an id of no Specification, or one that is not
+ * an id, keeps the Specification's code. Anything else is not a refusal.
  */
 export function branchUpdateRefusal(error: unknown): BranchUpdateRefusal | undefined {
   if (error instanceof BranchUpdateError) {
@@ -91,6 +100,14 @@ export function branchUpdateRefusal(error: unknown): BranchUpdateRefusal | undef
         reason: 'project-busy',
       },
     };
+  }
+
+  if (error instanceof SpecificationError) {
+    const status = SPECIFICATION_STATUS[error.code];
+
+    return status === undefined
+      ? undefined
+      : { status, body: { error: error.code, code: error.code, message: error.message } };
   }
 
   if (error instanceof SessionError) {

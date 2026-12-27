@@ -31,6 +31,7 @@ import {
   type InitializeProjectOptions,
   type InitializeProjectResult,
 } from './initialize-project';
+import { ciSkipHint } from './ci-skip-hint';
 import {
   chooseAutoCommit,
   chooseBranchPattern,
@@ -337,6 +338,11 @@ export function createProjectInitCommand(context: ProjectInitCommandContext): Co
             { cause: error },
           );
         }
+      }
+
+      const ciHint = await ciSkipHint(result.root);
+      if (ciHint !== undefined) {
+        ui.note(ciHint, 'CI');
       }
     });
 }

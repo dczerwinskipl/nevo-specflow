@@ -1,6 +1,7 @@
 import { Type, type Static } from 'typebox';
 
 import { closedUnion } from '../documents/vocabulary';
+import { GIT_HOSTING_PROVIDERS, HOSTING_UNAVAILABLE_REASONS } from '../specs/change-requests';
 import { CurrentSpecSectionIdSchema } from '../specs/overview/current';
 import { settingSchema, SettingsYamlSchema } from './setting';
 
@@ -20,6 +21,45 @@ export const ProjectSettingsSchema = Type.Object(
     hostName: Type.String({ minLength: 1 }),
     overviewSections: settingSchema(Type.Array(CurrentSpecSectionIdSchema)),
     yaml: SettingsYamlSchema,
+  },
+  closed,
+);
+
+/**
+ * Where pull requests are read from (ADR 0046). Reading this sends no request: `signedIn` and
+ * `present` only say that there is a token, never what it is or whether the host accepts it.
+ */
+export const GitHostingSettingsSchema = Type.Object(
+  {
+    /** `ready`: SpecFlow can read this host once there is a token. */
+    status: closedUnion(['ready', ...HOSTING_UNAVAILABLE_REASONS] as const),
+    /** `default`: recognised from the remote. `unset`: there is no remote, or its host is unknown. */
+    provider: settingSchema(closedUnion([...GIT_HOSTING_PROVIDERS, 'none'] as const)),
+    /** The provider's name, `GitHub`; absent without one. */
+    providerName: Type.Optional(Type.String()),
+    /** The server. `default`: the host of the remote. */
+    host: text(),
+    /** Only with `ready`. */
+    signIn: Type.Optional(
+      Type.Union([
+        /** The login of the provider's own program, `GitHub CLI`. */
+        Type.Object(
+          {
+            kind: Type.Literal('program'),
+            name: Type.String(),
+            signedIn: Type.Boolean(),
+            /** The command that signs in. */
+            command: Type.String(),
+          },
+          closed,
+        ),
+        /** `git.hosting.tokenEnv` names a variable for this host. */
+        Type.Object(
+          { kind: Type.Literal('variable'), variable: text(), present: Type.Boolean() },
+          closed,
+        ),
+      ]),
+    ),
   },
   closed,
 );
@@ -45,6 +85,7 @@ export const GitSettingsSchema = Type.Union([
       protectedBranches: settingSchema(Type.Array(Type.String())),
       allowedBranches: settingSchema(Type.Array(Type.String())),
       autoCommitDocuments: flag(),
+      hosting: GitHostingSettingsSchema,
       yaml: SettingsYamlSchema,
     },
     closed,
@@ -210,6 +251,7 @@ export const ServerSettingsSchema = Type.Object(
 );
 
 export type ProjectSettings = Static<typeof ProjectSettingsSchema>;
+export type GitHostingSettings = Static<typeof GitHostingSettingsSchema>;
 export type GitSettings = Static<typeof GitSettingsSchema>;
 export type ApiKeySetting = Static<typeof ApiKeySettingSchema>;
 export type SemanticSearchState = (typeof SEMANTIC_SEARCH_STATES)[number];

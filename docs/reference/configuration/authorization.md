@@ -106,9 +106,12 @@ Session capabilities at `{projectId, sessionId}` for a standalone Session and
 `repository.view` (read the project's repository content and history) is checked at
 `{projectId}` only: a `{projectId: P}` or global `developer` or `admin` assignment opens the changes
 of every commit of a Specification's branch and its comparison with the integration branch (View
-branch changes, View incoming changes), while a Specification- or Session-scoped assignment keeps
+branch changes, View incoming changes) and its pull requests with their checks
+([ADR 0046](../../architecture/decisions/0046-pull-requests-of-the-git-host.md)), while a Specification- or Session-scoped assignment keeps
 the attempt-only rule, its agent attempt commits, and compares nothing
 ([ADR 0039](../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)).
+Pull requests are read with the Git host account of the computer that runs SpecFlow, not with one of
+the reader: whoever has the capability sees what that account may read.
 `repository.fetch` (fetch from the project's Git remote) is checked at `{projectId}` only as well
 ([ADR 0044](../../architecture/decisions/0044-git-remote.md)). `spec.push-branch` (push a
 Specification's branch to that remote) and `spec.update-branch` (update it, and pull it from the

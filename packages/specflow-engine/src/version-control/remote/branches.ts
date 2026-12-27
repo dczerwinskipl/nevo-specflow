@@ -3,7 +3,14 @@ import { executeGit } from '../../git/process';
 import { refCommit } from '../git/ref-commit';
 import { remoteBranchRef } from '../git/refs';
 import type { GitRemote } from './port';
-import { chooseRemote, hostOfRemoteUrl, pushesElsewhere, remoteUrlsOf } from './remote-choice';
+import {
+  chooseRemote,
+  hostOfRemoteUrl,
+  pushesElsewhere,
+  remoteRepositoryOf,
+  remoteUrlsOf,
+  type RemoteRepository,
+} from './remote-choice';
 
 /** A branch of the project's remote as the last fetch left it. */
 export interface RemoteBranch {
@@ -21,6 +28,31 @@ export async function readProjectRemote(
   root: string,
   integration: string | undefined,
 ): Promise<GitRemote | undefined> {
+  const remote = await projectRemoteUrl(root, integration);
+  if (remote === undefined) {
+    return undefined;
+  }
+
+  const host = hostOfRemoteUrl(remote.url);
+
+  return { name: remote.name, ...(host !== undefined ? { host } : {}) };
+}
+
+/** The repository {@link readProjectRemote} points at; `undefined` also for a local path. */
+export async function readProjectRemoteRepository(
+  root: string,
+  integration: string | undefined,
+): Promise<RemoteRepository | undefined> {
+  const remote = await projectRemoteUrl(root, integration);
+
+  return remote && remoteRepositoryOf(remote.url);
+}
+
+/** Internal: the URL may hold credentials, so it never leaves this module. */
+async function projectRemoteUrl(
+  root: string,
+  integration: string | undefined,
+): Promise<{ readonly name: string; readonly url: string } | undefined> {
   const [listed, tracked] = await Promise.all([
     listRemotes(root),
     integration === undefined
@@ -29,13 +61,8 @@ export async function readProjectRemote(
   ]);
   const urls = remoteUrlsOf(listed);
   const name = chooseRemote([...urls.keys()], tracked?.stdout.trim());
-  if (name === undefined) {
-    return undefined;
-  }
 
-  const host = hostOfRemoteUrl(urls.get(name)!);
-
-  return { name, ...(host !== undefined ? { host } : {}) };
+  return name === undefined ? undefined : { name, url: urls.get(name)! };
 }
 
 /** {@link pushesElsewhere} for the configuration Git uses at `root`. */

@@ -61,7 +61,8 @@ export function useCheckoutGitState(
     retry: false,
     refetchInterval: ({ state }) =>
       onlyDuringOperation && operationOf(state.data) === undefined ? false : REFRESH_MS,
-    refetchOnWindowFocus: true,
+    // However recent the last read: what happened meanwhile happened in a terminal.
+    refetchOnWindowFocus: 'always',
   });
   // Shown only once it answered: before that, and when no Runtime answered (no code), nothing.
   const code = isApiError(query.error) ? query.error.code : undefined;

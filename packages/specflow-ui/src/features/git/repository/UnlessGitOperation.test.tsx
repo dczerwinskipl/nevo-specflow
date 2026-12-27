@@ -108,6 +108,22 @@ describe('UnlessGitOperation', () => {
     );
   });
 
+  it('names an operation started in a terminal once the owner comes back, however recent the last read', async () => {
+    const { state } = renderRetry(Promise.resolve(clean));
+    await waitFor(() => expect(state).toHaveBeenCalledTimes(1));
+    state.mockResolvedValue({
+      ...clean,
+      operation: { kind: 'rebase', startedBy: 'git' },
+      waits: { commit: 'git-operation-in-progress' },
+    });
+
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(await screen.findByText(/Rebase in progress/)).toBeTruthy();
+  });
+
   it('keeps the retry while the Git state is not known', async () => {
     const { state } = renderRetry(new Promise(() => undefined));
 

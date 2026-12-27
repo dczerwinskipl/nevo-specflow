@@ -88,14 +88,14 @@ function OpenRepository({
   );
 }
 
-/** {@link GitOperationText} as the plain line that stands in place of an action. */
+/** {@link GitOperationText} as the plain line that stands in place of an action, beside its buttons. */
 export function GitOperationLine({
   className,
   ...text
 }: Parameters<typeof GitOperationText>[0] & { readonly className?: string | undefined }) {
   return (
     <span
-      className={cn('block text-body-sm text-content-secondary', className)}
+      className={cn('block self-center text-body-sm text-content-secondary', className)}
       data-git-operation=""
     >
       <GitOperationText {...text} />

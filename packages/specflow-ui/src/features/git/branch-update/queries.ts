@@ -10,7 +10,7 @@ import { useRef } from 'react';
 import type { BranchUpdateStatusView } from '@nevo/specflow-contracts/specs';
 import { useAppServices } from '../../../app/useAppServices';
 import { specificationKeys } from '../../specs/read-model';
-import { branchUpdateKeys, readCheckoutAgain } from '../read-model';
+import { branchUpdateKeys, changeRequestKeys, readCheckoutAgain } from '../read-model';
 import type { BranchUpdateApi, ContinueChoice } from './api';
 
 /** While an update runs or an agent resolves, how often a visible screen reads it again. */
@@ -53,7 +53,16 @@ export function useBranchUpdateStatus(specId: string) {
 
   return useQuery({
     queryKey: branchUpdateKeys.status(specId),
-    queryFn: ({ signal }) => api.status(specId, signal),
+    queryFn: async ({ signal, client }) => {
+      const before = client.getQueryData<BranchUpdateStatusView>(branchUpdateKeys.status(specId));
+      const status = await api.status(specId, signal);
+      // One of another window, or from before a reload, ended: no command of this page follows it.
+      if (isActive(before) && !isActive(status)) {
+        void client.invalidateQueries({ queryKey: changeRequestKeys.list(specId) });
+      }
+
+      return status;
+    },
     retry: false,
     refetchOnWindowFocus: true,
     refetchInterval: (query) => (isActive(query.state.data) ? ACTIVE_REFRESH_MS : false),

@@ -20,13 +20,10 @@ const operationOf = (state: CheckoutGitState | undefined) =>
     ? `${state.operation.kind}:${state.operation.startedBy}`
     : undefined;
 
-const isStartedInGit = (state: CheckoutGitState) =>
-  state.git === 'on' && state.operation?.startedBy === 'git';
-
 /**
- * Reads the Git state. A Git operation starts and ends in a terminal without SpecFlow, and no event
- * says so: when the answer differs from the last one in that, what the workflow and the branch offer is
- * read again. The branch only for one of Git: SpecFlow's own is followed by its command.
+ * Reads the Git state. A Git operation starts and ends without this page: in a terminal, or as an
+ * update of another window. No event says so: when the answer differs from the last one in that, what
+ * the workflow and the branch offer is read again.
  */
 async function readCheckout(
   specId: string,
@@ -38,9 +35,7 @@ async function readCheckout(
   if (before !== undefined && operationOf(before) !== operationOf(state)) {
     void client.invalidateQueries({ queryKey: ['workflow'] });
     void client.invalidateQueries({ queryKey: ['specifications', specId] });
-    if (isStartedInGit(before) || isStartedInGit(state)) {
-      void readBranchAgain(client, specId);
-    }
+    void readBranchAgain(client, specId);
   }
 
   return state;

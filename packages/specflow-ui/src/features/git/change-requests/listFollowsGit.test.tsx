@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
-import type { SpecChangeRequests } from '@nevo/specflow-contracts/specs';
+import type { BranchUpdateStatusView, SpecChangeRequests } from '@nevo/specflow-contracts/specs';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
@@ -11,8 +11,9 @@ import { createSpecFlowAppServices } from '../../../services';
 import {
   branchUpdateScenarios,
   fakeBranchUpdateApi,
+  operationOf,
 } from '../branch-update/BranchUpdate.stories-support';
-import { useBranchUpdateCommands } from '../branch-update/queries';
+import { useBranchUpdateCommands, useBranchUpdateStatus } from '../branch-update/queries';
 import { useChangeRequests, useCheckoutGitState, type ChangeRequestsApi } from '../read-model';
 import { useBranchPush, useFetchFromRemote, usePulls } from '../remote/queries';
 import { fakeBranchRemoteApi, remoteScenarios } from '../remote/remote.stories-support';
@@ -33,7 +34,10 @@ beforeEach(() => stubLayoutApis());
 afterEach(cleanup);
 
 /** The Repository page's list beside its Git actions; `reads`: how often the list was asked for. */
-async function besideList(remote: Parameters<typeof fakeBranchRemoteApi>[1] = {}) {
+async function besideList(
+  remote: Parameters<typeof fakeBranchRemoteApi>[1] = {},
+  opened: { checkout?: typeof CHECKOUT; branch?: BranchUpdateStatusView } = {},
+) {
   let create: Extract<SpecChangeRequests, { status: 'available' }>['create'] = 'update-first';
   const list = vi.fn<ChangeRequestsApi['list']>(() =>
     Promise.resolve({
@@ -44,11 +48,12 @@ async function besideList(remote: Parameters<typeof fakeBranchRemoteApi>[1] = {}
       ...(create === undefined ? {} : { create }),
     }),
   );
-  let checkout = CHECKOUT;
+  let { checkout = CHECKOUT, branch = branchUpdateScenarios.behind() } = opened;
+  const status = vi.fn(() => Promise.resolve(branch));
   const state = remoteScenarios['to-push']();
   const services = createSpecFlowAppServices({
     changeRequestsApi: { ...fakeChangeRequestsApi('none'), list },
-    branchUpdateApi: fakeBranchUpdateApi(branchUpdateScenarios.behind()),
+    branchUpdateApi: { ...fakeBranchUpdateApi(branch), status },
     branchRemoteApi: fakeBranchRemoteApi(state, remote),
     checkoutGitApi: {
       state: () => Promise.resolve(checkout),
@@ -60,6 +65,7 @@ async function besideList(remote: Parameters<typeof fakeBranchRemoteApi>[1] = {}
     () => ({
       list: useChangeRequests(SPEC),
       checkout: useCheckoutGitState(SPEC),
+      branch: useBranchUpdateStatus(SPEC),
       update: useBranchUpdateCommands(SPEC),
       push: useBranchPush(SPEC),
       pull: usePulls(SPEC),
@@ -81,6 +87,7 @@ async function besideList(remote: Parameters<typeof fakeBranchRemoteApi>[1] = {}
 
   await waitFor(() => expect(shown()).toBe('update-first'));
   await waitFor(() => expect(result.current.checkout.state).toBeDefined());
+  await waitFor(() => expect(result.current.branch.data).toBeDefined());
 
   return {
     actions: () => result.current,
@@ -88,7 +95,11 @@ async function besideList(remote: Parameters<typeof fakeBranchRemoteApi>[1] = {}
     changeTo: (next: typeof create) => {
       create = next;
     },
-    /** Something happened in a terminal, and the page reads the checkout by itself. */
+    /** What the checkout and the branch say from now on. */
+    becomes: (now: { checkout?: typeof checkout; branch?: typeof branch }) => {
+      ({ checkout = checkout, branch = branch } = now);
+    },
+    /** Something happened elsewhere, and the page reads the checkout by itself. */
     readCheckout: (now: typeof checkout) => {
       checkout = now;
 
@@ -164,5 +175,64 @@ it('follows a rebase that began and ended in a terminal, and not every file that
   page.changeTo('available');
   await page.readCheckout(CHECKOUT);
   await waitFor(() => expect(page.shown()).toBe('available'));
+  expect(page.reads()).toBe(3);
+});
+
+describe('an update of another window, or from before a reload', () => {
+  const MERGING = { ...CHECKOUT, operation: { kind: 'merge', startedBy: 'specflow' } } as const;
+
+  it('is followed when it completes', async () => {
+    const page = await besideList({}, { checkout: MERGING });
+    page.changeTo('available');
+    await page.readCheckout(CHECKOUT);
+
+    await waitFor(() => expect(page.shown()).toBe('available'));
+    expect(page.reads()).toBe(2);
+  });
+
+  it('is followed when it stops in a conflict', async () => {
+    const page = await besideList();
+    page.changeTo(undefined);
+    await page.readCheckout(MERGING);
+
+    await waitFor(() => expect(page.shown()).toBeUndefined());
+    expect(page.reads()).toBe(2);
+  });
+
+  it('is followed when the checkout was not read during its merge', async () => {
+    const page = await besideList(
+      {},
+      {
+        branch: {
+          kind: 'operation',
+          operation: operationOf({ stage: 'reserved', conflicts: [] }),
+          canUpdate: true,
+          canCompare: true,
+        },
+      },
+    );
+    page.changeTo('available');
+    page.becomes({ branch: branchUpdateScenarios['up-to-date']() });
+    await act(() => page.actions().branch.refetch());
+
+    await waitFor(() => expect(page.shown()).toBe('available'));
+    expect(page.reads()).toBe(2);
+  });
+});
+
+it('ends an action with the conflict it left on the page', async () => {
+  const page = await besideList();
+  const conflict = branchUpdateScenarios.conflicts();
+  page.becomes({
+    checkout: { ...CHECKOUT, operation: { kind: 'merge', startedBy: 'specflow' } },
+    branch: conflict,
+  });
+  page.changeTo(undefined);
+  act(() => ACTIONS['Update branch']!(page.actions()));
+
+  await waitFor(() => expect(page.actions().update.update.isSuccess).toBe(true));
+  expect(page.actions().branch.data).toEqual(conflict);
+  await waitFor(() => expect(page.shown()).toBeUndefined());
+  // Its command and the checkout, where the merge is new, each ask for it.
   expect(page.reads()).toBe(3);
 });

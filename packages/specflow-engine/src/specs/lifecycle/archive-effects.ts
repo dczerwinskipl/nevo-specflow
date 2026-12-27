@@ -172,6 +172,13 @@ async function archiveCommitContents(
   ]);
 }
 
+/** The index entries below `directory`, each with its mode, object, stage and path. */
+async function indexRecords(root: string, directory: string): Promise<ReadonlySet<string>> {
+  const listed = await gitRaw(root, ['ls-files', '--stage', '-z', '--', ':(literal)' + directory]);
+
+  return new Set(listed.split('\0').filter(Boolean));
+}
+
 const archiveCommitPaths = async (root: string, archive: CloseArchiveEvidence): Promise<string[]> =>
   [...(await archiveCommitContents(root, archive)).keys()].sort();
 
@@ -415,6 +422,8 @@ export async function archiveSpecificationWithCommit(
     registry,
     record.plan.specId,
   );
+  // Read before the check below, so it judged every entry named here.
+  const indexed = await indexRecords(source.root, oldPath);
   const facts = await inspectCleanGitWorkspace(actual.workspace, {
     specificationDirectory: oldPath,
     acceptExecutionState: true,
@@ -473,14 +482,17 @@ export async function archiveSpecificationWithCommit(
 
     await checkSource();
     const contents = await archiveCommitContents(source.root, archive);
-    const indexed = await gitRaw(source.root, ['ls-files', '-z', '--', ':(literal)' + oldPath]);
+    // An entry staged since the check stays, and the proof below then stops the Close.
+    const moved = [...(await indexRecords(source.root, oldPath))]
+      .filter((record) => indexed.has(record))
+      .map((record) => record.slice(record.indexOf('\t') + 1));
     await commitExactly(
       {
         root: source.root,
         ref,
         parent: source.head,
         contents,
-        movedPaths: indexed.split('\0').filter((path) => path !== '' && !contents.has(path)),
+        movedPaths: moved.filter((path) => !contents.has(path)),
         conversion: NO_LINE_ENDING_WARNINGS,
         message: tidyMessage([`archive(spec): ${record.plan.slug} [operation:${operationId}]`]),
         identity: commitIdentity(),

@@ -66,6 +66,11 @@ afterEach(async () => {
   }
 });
 
+async function put(root: string, path: string, text: string): Promise<void> {
+  await mkdir(dirname(join(root, path)), { recursive: true });
+  await writeFile(join(root, path), text);
+}
+
 async function fixture(includeUnicodeFile = false) {
   const root = await createGitTestProject(
     'archive-in-primary-Ż ',
@@ -501,6 +506,81 @@ describe('E2.T14 physical archive and exact scoped Git commit', () => {
       'archive-commit-initiated',
     );
     expect(git(root, 'rev-parse', 'HEAD')).toBe(primaryHead);
+  }, 120000);
+
+  it('takes staged Task files the commit before lacks, and leaves nothing staged', async () => {
+    const { root, engine, spec, operationId } = await fixture();
+    const folder = `specs/active/${spec.slug}`;
+    await put(root, `${folder}/tasks/t-01/task.md`, 'as staged\n');
+    await put(root, `${folder}/.execution/tasks/t-01.yaml`, 'record: 1\n');
+    git(root, 'add', folder);
+    // SpecFlow wrote the record again since: the later one replaces the staged one.
+    await put(root, `${folder}/.execution/tasks/t-01.yaml`, 'record: 2\n');
+
+    expect((await archiveSpecificationWithCommit(engine, operationId)).stage).toBe(
+      'archive-committed',
+    );
+
+    const archived = `HEAD:specs/archive/${spec.slug}`;
+    expect(git(root, 'show', `${archived}/tasks/t-01/task.md`)).toBe('as staged');
+    expect(git(root, 'show', `${archived}/.execution/tasks/t-01.yaml`)).toBe('record: 2');
+    expect(git(root, 'ls-files', folder)).toBe('');
+    expect(git(root, 'status', '--porcelain')).toBe('');
+  }, 120000);
+
+  it('refuses a Task file whose staged version is nowhere else, before anything moves', async () => {
+    const { engine, spec } = await linkedFixture();
+    const worktree = spec.workspaceRoot;
+    const folder = `specs/active/${spec.slug}/tasks`;
+    const [changed, removed] = [`${folder}/t-01/task.md`, `${folder}/t-02/task.md`];
+    const operationId = randomUUID();
+    const request = { operationId, specId: spec.specId };
+    const stage = async () => {
+      await put(worktree, changed, 'staged by a person\n');
+      await put(worktree, removed, 'staged only\n');
+      git(worktree, 'add', folder);
+      await put(worktree, changed, 'edited since\n');
+      await rm(join(worktree, removed));
+    };
+
+    await stage();
+    await expect(closeSpecification(engine, request)).rejects.toMatchObject({
+      code: 'CLOSE_PREFLIGHT',
+      repository: [{ kind: 'uncommitted-changes', paths: [{ path: changed }, { path: removed }] }],
+    });
+
+    // Staged after the admission: checked once more right before the folder moves.
+    git(worktree, 'reset', '-q');
+    await rm(join(worktree, folder), { recursive: true });
+    await reserveCloseOperation(engine, { kind: 'specification-close', ...request });
+    await stage();
+    await expect(archiveSpecificationWithCommit(engine, operationId)).rejects.toMatchObject({
+      code: 'CLOSE_PREFLIGHT',
+      paths: [changed, removed],
+    });
+
+    expect((await inspectCloseOperation(engine, operationId))?.stage).toBe('reserved');
+    expect(git(worktree, 'show', `:${changed}`)).toBe('staged by a person');
+    expect(git(worktree, 'show', `:${removed}`)).toBe('staged only');
+    expect(await readFile(join(worktree, changed), 'utf8')).toBe('edited since\n');
+  }, 120000);
+
+  it('keeps a version staged after the check, and stops the Close', async () => {
+    const { root, engine, spec, operationId } = await fixture();
+    const path = `specs/active/${spec.slug}/tasks/t-01/task.md`;
+    await put(root, path, 'archived\n');
+    git(root, 'add', path);
+
+    await expect(
+      archiveSpecificationWithCommit(engine, operationId, async () => {
+        await put(root, path, 'staged by a person\n');
+        git(root, 'add', path);
+        await put(root, path, 'archived\n');
+      }),
+    ).rejects.toMatchObject({ code: 'CLOSE_RECOVERY_REQUIRED' });
+
+    expect(git(root, 'show', `:${path}`)).toBe('staged by a person');
+    expect(git(root, 'show', `HEAD:${path.replace('/active/', '/archive/')}`)).toBe('archived');
   }, 120000);
 
   it('refuses dirty unrelated files before publishing any archive intent', async () => {

@@ -18,6 +18,7 @@ import {
   type WorkflowSubject,
 } from '../../state/model';
 import type { ExecutionSnapshot } from '../../state/store';
+import { assertNoGitOperation } from '../boundary/git-operation';
 import type { AgentAttemptDependencies } from '../dependencies';
 import { agentRefusalOf } from '../finalize/refusal';
 import {
@@ -431,6 +432,14 @@ export async function confirmHeldSuspension(
           throw new WorkflowError(
             'WORKFLOW_CONFIRMATION_CHANGED',
             `The suspension of ${named(input)} changed since you were shown it. Read it again and confirm what you see.`,
+          );
+        }
+
+        if (!isSecuredWorkDisposition(work)) {
+          await assertNoGitOperation(
+            dependencies,
+            journal.workspaceId,
+            'The suspension was not confirmed',
           );
         }
 

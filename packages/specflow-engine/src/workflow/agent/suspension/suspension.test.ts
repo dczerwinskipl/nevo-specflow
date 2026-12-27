@@ -473,6 +473,21 @@ describe('a suspension with uncommitted work (#328 S3a)', () => {
     expect(fixture.state.postActionRuns).toEqual([]);
   });
 
+  it('Confirm that commits the work waits for an unfinished Git operation, undecided', async () => {
+    const fixture = await suspendedTurn();
+    await finalizeAgentAttempt(fixture.dependencies, finalizeInput());
+    fixture.state.gitOperation = { kind: 'merge', startedBy: 'git' };
+
+    await expect(confirm(fixture)).rejects.toMatchObject({
+      code: 'WORKFLOW_GIT_OPERATION_IN_PROGRESS',
+    });
+    expect(journalOf(fixture)?.suspension?.state).toBe('held');
+
+    fixture.state.gitOperation = undefined;
+    await confirm(fixture);
+    expect(journalOf(fixture)?.suspension?.state).toBe('confirmed');
+  });
+
   it('Confirm of work too large to verify names Reject and Take over, never "confirm again"', async () => {
     const fixture = await suspendedTurn({ oversize: true });
     await finalizeAgentAttempt(fixture.dependencies, finalizeInput());

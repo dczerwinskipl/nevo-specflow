@@ -198,6 +198,18 @@ function notAdmitted(error: unknown): SessionError | undefined {
     );
   }
 
+  if (
+    error instanceof WorkspaceExecutionError &&
+    error.code === 'EXECUTION_GIT_OPERATION_IN_PROGRESS'
+  ) {
+    return new SessionError(
+      'TURN_CONFLICT',
+      error.message,
+      { reason: 'git-operation-in-progress' },
+      { cause: error },
+    );
+  }
+
   if (error instanceof WorkspaceExecutionError && error.code === 'EXECUTION_CONFLICT') {
     return new SessionError(
       'TURN_CONFLICT',
@@ -498,7 +510,9 @@ export function createEngineSessionEffects(
         // durably under Engine's writer lock before retiring it as not dispatched.
         // Admission revalidates the current incarnation and conflicts; missing
         // journal data alone never authorizes a canonical terminal transition.
-        record = await guarded(() => admitWorkspaceExecution(engine, intent(identity), target));
+        record = await guarded(() =>
+          admitWorkspaceExecution(engine, intent(identity), target, { startsNoAgent: true }),
+        );
       }
 
       if (

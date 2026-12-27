@@ -115,6 +115,27 @@ it('keeps project diagnostics available after workspace verification fails witho
   );
   await abandonWorkspaceExecutionAdmission(engine, intent);
 });
+it('admits no agent in the middle of a Git operation, but a claim that only settles', async () => {
+  const { root, engine, intent } = await fixture();
+  const head = join(root, '.git/CHERRY_PICK_HEAD');
+  await writeFile(head, git(root, 'rev-parse', 'HEAD') + '\n');
+  // A Turn that names a branch update is no exception to an operation SpecFlow did not start.
+  for (const refused of [intent, { ...intent, branchUpdateOperationId: randomUUID() }]) {
+    await expect(admitWorkspaceExecution(engine, refused)).rejects.toMatchObject({
+      code: 'EXECUTION_GIT_OPERATION_IN_PROGRESS',
+      operation: { kind: 'cherry-pick', startedBy: 'git' },
+    });
+  }
+
+  expect(await inspectWorkspaceExecution(engine, intent.operationId)).toBeUndefined();
+
+  await admitWorkspaceExecution(engine, intent, {}, { startsNoAgent: true });
+  await abandonWorkspaceExecutionAdmission(engine, intent);
+  await rm(head);
+  const next = { ...intent, operationId: randomUUID() };
+  expect((await admitWorkspaceExecution(engine, next)).phase).toBe('admitted');
+  await abandonWorkspaceExecutionAdmission(engine, next);
+});
 it('admits only one concurrent external writer under the existing Project Home lock', async () => {
   const { engine, intent } = await fixture();
   const second = { ...intent, operationId: randomUUID() };

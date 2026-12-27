@@ -447,6 +447,32 @@ describe('agent attempt start', () => {
     expect(await positionOf(workflow, specification)).toBeUndefined();
   });
 
+  it('neither starts nor continues an attempt in the middle of a Git operation, writing nothing', async () => {
+    const { dependencies, journal, state } = agentDependencies();
+    const refusal = {
+      code: 'WORKFLOW_GIT_OPERATION_IN_PROGRESS',
+      operation: { kind: 'rebase', startedBy: 'git' },
+      message: expect.stringMatching(/^No agent was started: a rebase /u) as unknown,
+    };
+    state.gitOperation = { kind: 'rebase', startedBy: 'git' };
+    await expect(startAgentAttempt(dependencies, startInput())).rejects.toMatchObject(refusal);
+    expect(journal.journals.size).toBe(0);
+
+    state.gitOperation = undefined;
+    await startAgentAttempt(dependencies, startInput());
+    state.gitOperation = { kind: 'rebase', startedBy: 'git' };
+    await expect(
+      startAgentAttempt(
+        dependencies,
+        startInput({
+          expected: { step: 'requirements', attempt: 1 },
+          turn: { invocationId: INVOCATION_2, turnId: 'turn-2' },
+        }),
+      ),
+    ).rejects.toMatchObject(refusal);
+    expect((await readAgentAttempt(dependencies, ATTEMPT_ID))?.turns).toHaveLength(1);
+  });
+
   it('does not advance the Run when a Turn ends without a proposal', async () => {
     const { dependencies, workflow, state } = agentDependencies();
     await startAgentAttempt(dependencies, startInput());

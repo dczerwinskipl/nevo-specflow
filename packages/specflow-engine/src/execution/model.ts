@@ -1,6 +1,7 @@
 import { Type, type Static } from 'typebox';
 import { Value } from 'typebox/value';
 import type { ResolvedProjectHome } from '../project/home/home';
+import type { UnfinishedGitOperation } from '../specs/coordination/git-operation';
 import { overlaps } from '../specs/durable/claims';
 
 const closed = { additionalProperties: false } as const;
@@ -77,13 +78,27 @@ export class WorkspaceExecutionError extends Error {
   /**
    * `EXECUTION_LIMIT`: the project's limit of agents writing at once is reached; nothing was
    * claimed, and the execution may be admitted once another one settles.
+   * `EXECUTION_GIT_OPERATION_IN_PROGRESS`: the checkout is in the middle of a Git operation; nothing
+   * was claimed, and the execution may be admitted once it ended.
    */
   readonly code:
-    'EXECUTION_CONFLICT' | 'EXECUTION_CORRUPT' | 'EXECUTION_RECOVERY_REQUIRED' | 'EXECUTION_LIMIT';
-  constructor(code: WorkspaceExecutionError['code'], message: string) {
+    | 'EXECUTION_CONFLICT'
+    | 'EXECUTION_CORRUPT'
+    | 'EXECUTION_RECOVERY_REQUIRED'
+    | 'EXECUTION_LIMIT'
+    | 'EXECUTION_GIT_OPERATION_IN_PROGRESS';
+  /** The unfinished Git operation of `EXECUTION_GIT_OPERATION_IN_PROGRESS`. */
+  readonly operation: Pick<UnfinishedGitOperation, 'kind' | 'startedBy'> | undefined;
+
+  constructor(
+    code: WorkspaceExecutionError['code'],
+    message: string,
+    operation?: WorkspaceExecutionError['operation'],
+  ) {
     super(message);
     this.name = 'WorkspaceExecutionError';
     this.code = code;
+    this.operation = operation;
   }
 }
 /**

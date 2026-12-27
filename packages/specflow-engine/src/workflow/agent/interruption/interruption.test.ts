@@ -587,6 +587,23 @@ describe('interrupt refusals before anything is recorded', () => {
   });
 });
 
+it('refuses to commit the work in the middle of a Git operation, before the decision is recorded', async () => {
+  const fixture = await stoppedAttempt();
+  fixture.claims.set(INVOCATION_1, { phase: 'settled' });
+  const digest = await digestOf(fixture);
+  fixture.state.gitOperation = { kind: 'merge', startedBy: 'git' };
+
+  expect(await refusalOf(interrupt(fixture, { digest }))).toBe(
+    'WORKFLOW_GIT_OPERATION_IN_PROGRESS',
+  );
+  expect(journalOf(fixture).interruption).toBeUndefined();
+
+  // The same decision goes through once the operation ended.
+  fixture.state.gitOperation = undefined;
+  await interrupt(fixture, { digest });
+  expect(journalOf(fixture).interruption?.state).toBe('interrupted');
+});
+
 describe('the lock-out of an interrupted attempt', () => {
   const journal = (
     interruption: AgentAttemptJournal['interruption'],

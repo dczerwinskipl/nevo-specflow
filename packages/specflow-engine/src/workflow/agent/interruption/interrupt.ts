@@ -24,6 +24,7 @@ import {
   type AgentDeclaredPath,
   isSecuredWorkDisposition,
 } from '../journal/model';
+import { assertNoGitOperation } from '../boundary/git-operation';
 import { currentTurnClaim } from '../owner/claim';
 import { leaveTaskChangeAsNote } from '../task-change/leave-note';
 import { assertWorkSecurable, securePostActions } from '../work-snapshot/decide';
@@ -280,6 +281,14 @@ async function judgeAndRecord(
   const refused = await interruptJournalRefusal(dependencies, journal);
   if (refused !== undefined) {
     throw refused.error;
+  }
+
+  if (input.work === 'commit') {
+    await assertNoGitOperation(
+      dependencies,
+      journal.workspaceId,
+      'The attempt was not interrupted',
+    );
   }
 
   await dependencies.admission(undefined).admitWrite({ specId: input.subject.specId });

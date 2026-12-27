@@ -1,5 +1,7 @@
 import { WORKFLOW_CORE_ERROR_CODES, WorkflowError as CoreWorkflowError } from '@nevo/workflow';
 
+import type { UnfinishedGitOperation } from '../specs/coordination/git-operation';
+
 /**
  * Machine-readable workflow failures: the core's codes (thrown by the coordinator) and the ones the
  * SpecFlow adapter adds. Every contradiction fails closed with one of these codes and never falls
@@ -168,10 +170,27 @@ export const WORKFLOW_ERROR_CODES = [
    * thrown as `AttributionRefusalError` naming them. The owner commits them from Repository first.
    */
   'WORKFLOW_OWNER_STATE_UNCOMMITTED',
+  /**
+   * The checkout is in the middle of a Git operation (a merge, rebase, cherry-pick or revert): no
+   * agent starts or continues, and no decision that commits the agent's work is recorded. Nothing
+   * was written; it can be tried again once the operation ended. Thrown as
+   * {@link GitOperationInProgressError}, which names the operation.
+   */
+  'WORKFLOW_GIT_OPERATION_IN_PROGRESS',
 ] as const;
 export type WorkflowErrorCode = (typeof WORKFLOW_ERROR_CODES)[number];
 
 export class WorkflowError extends CoreWorkflowError<WorkflowErrorCode> {}
+
+/** `WORKFLOW_GIT_OPERATION_IN_PROGRESS`, and the operation. */
+export class GitOperationInProgressError extends WorkflowError {
+  readonly operation: Pick<UnfinishedGitOperation, 'kind' | 'startedBy'>;
+
+  constructor(message: string, { kind, startedBy }: GitOperationInProgressError['operation']) {
+    super('WORKFLOW_GIT_OPERATION_IN_PROGRESS', message);
+    this.operation = { kind, startedBy };
+  }
+}
 
 /**
  * Why a Specification is busy (`WORKFLOW_SPECIFICATION_BUSY`): an agent Turn's claim (`agent-turn`,

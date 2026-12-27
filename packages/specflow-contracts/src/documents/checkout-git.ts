@@ -51,6 +51,19 @@ const WaitSchema = Type.Optional(closedUnion(CHECKOUT_WAIT_REASONS));
 export const GIT_OPERATION_KINDS = ['merge', 'rebase', 'cherry-pick', 'revert', 'other'] as const;
 export type GitOperationKind = (typeof GIT_OPERATION_KINDS)[number];
 
+/**
+ * An unfinished Git operation: the merge of SpecFlow's own branch update (`specflow`), continued or
+ * aborted there, or an operation started outside it (`git`).
+ */
+export const GitOperationSchema = Type.Object(
+  {
+    kind: closedUnion(GIT_OPERATION_KINDS),
+    startedBy: closedUnion(['specflow', 'git'] as const),
+  },
+  { additionalProperties: false },
+);
+export type GitOperation = Static<typeof GitOperationSchema>;
+
 export const CheckoutFileSchema = Type.Object(
   {
     /** Checkout-relative path. */
@@ -114,19 +127,10 @@ export const CheckoutGitStateSchema = Type.Union([
       /** More files than SpecFlow can tell apart: nothing can be committed from the UI. */
       incomplete: Type.Boolean(),
       /**
-       * A Git operation in the checkout is unfinished and nothing can be committed: the merge of
-       * SpecFlow's own branch update (`specflow`), continued or aborted there, or an operation
-       * started outside it (`git`). During a rebase `branch` is the branch it works on.
+       * The Git operation the checkout is in the middle of: nothing can be committed until it ends.
+       * During a rebase `branch` is the branch it works on.
        */
-      operation: Type.Optional(
-        Type.Object(
-          {
-            kind: closedUnion(GIT_OPERATION_KINDS),
-            startedBy: closedUnion(['specflow', 'git'] as const),
-          },
-          { additionalProperties: false },
-        ),
-      ),
+      operation: Type.Optional(GitOperationSchema),
       attempts: Type.Array(CheckoutAttemptSchema, { maxItems: 100 }),
       waits: Type.Object(
         { runWithAgent: WaitSchema, commit: WaitSchema, confirm: WaitSchema, close: WaitSchema },

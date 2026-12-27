@@ -37589,6 +37589,12 @@
               {
                 "type": "string",
                 "enum": [
+                  "WORKFLOW_GIT_OPERATION_IN_PROGRESS"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
                   "WORKFLOW_AGENT_UNAVAILABLE"
                 ]
               },
@@ -37966,6 +37972,12 @@
                 "type": "string",
                 "enum": [
                   "WORKFLOW_OWNER_STATE_UNCOMMITTED"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "WORKFLOW_GIT_OPERATION_IN_PROGRESS"
                 ]
               },
               {
@@ -40190,6 +40202,66 @@
                     }
                   }
                 ]
+              },
+              "gitOperation": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "startedBy"
+                ],
+                "properties": {
+                  "kind": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "merge"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "rebase"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "cherry-pick"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "revert"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "other"
+                        ]
+                      }
+                    ]
+                  },
+                  "startedBy": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "specflow"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "git"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
               },
               "cause": {
                 "anyOf": [

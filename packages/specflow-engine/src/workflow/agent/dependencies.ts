@@ -13,6 +13,10 @@ import { readWorkspaceRegistry } from '../../project/workspace/registry/registry
 import { readLedgerRecord, type OwnedExecutionClaim } from '../../specs/durable';
 import type { LedgerEntry } from '../../specs/durable/ledger/model';
 import type { AttemptCommitHolds } from '../../specs/uncommitted/attempts';
+import {
+  unfinishedGitOperationOf,
+  type UnfinishedGitOperation,
+} from '../../specs/coordination/git-operation';
 import { listUncleanPaths } from '../../specs/lifecycle/preflight';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import { engineExecutionStore, openWorkflow, type OpenWorkflowOptions } from '../composition';
@@ -134,6 +138,8 @@ export interface AgentBoundaryDependencies {
    * off. Lock-free.
    */
   facts(workspaceId: string): Promise<AttributionFacts | undefined>;
+  /** The Git operation the checkout is in the middle of (`unfinishedGitOperationOf`). Lock-free. */
+  unfinishedGitOperation(workspaceId: string): Promise<UnfinishedGitOperation | undefined>;
   /**
    * Which of `paths` (tracked, modified files of the checkout) changed only in whitespace or line
    * endings, for the finish's informational notice; none when Git cannot tell. Never throws.
@@ -172,6 +178,12 @@ export interface AgentFinalizeDependencies {
   readonly faults?: (boundary: FinalizeBoundary) => void | Promise<void>;
 }
 
+async function registeredWorkspace(engine: SpecFlowEngine, workspaceId: string) {
+  return (await readWorkspaceRegistry(engine.context)).workspaces.find(
+    (entry) => entry.workspaceId === workspaceId,
+  );
+}
+
 /** The dirty set of a registered checkout, from its Git status; none with Git off. */
 async function engineDirtySet(
   engine: SpecFlowEngine,
@@ -181,9 +193,7 @@ async function engineDirtySet(
     return undefined;
   }
 
-  const workspace = (await readWorkspaceRegistry(engine.context)).workspaces.find(
-    (entry) => entry.workspaceId === workspaceId,
-  );
+  const workspace = await registeredWorkspace(engine, workspaceId);
   if (!workspace) {
     return undefined;
   }
@@ -229,6 +239,11 @@ export async function openAgentAttempts(
     },
     boundary: {
       facts: (workspaceId) => engineAttributionFacts(engine, workspaceId),
+      async unfinishedGitOperation(workspaceId) {
+        const workspace = await registeredWorkspace(engine, workspaceId);
+
+        return workspace && unfinishedGitOperationOf(engine.context, workspace);
+      },
       whitespaceOnly: (workspaceId, paths) => engineWhitespaceOnlyPaths(engine, workspaceId, paths),
     },
     finishDocuments: engineFinishDocuments(engine),

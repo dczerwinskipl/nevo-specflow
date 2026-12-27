@@ -146,6 +146,10 @@ it('reads the Git state: clean, each kind of file with what waits, and off', asy
     close: 'git-operation-in-progress',
   } as const;
   expect(merging.waits).toEqual(waits);
+  const { boundary } = await openAgentAttempts(engine);
+  expect(await boundary.unfinishedGitOperation(engine.workspace.workspaceId)).toEqual(
+    merging.operation,
+  );
 
   // The same with no changed file, and Confirm too once SpecFlow commits its saves itself. An
   // update journal that cannot be read leaves the merge SpecFlow's.

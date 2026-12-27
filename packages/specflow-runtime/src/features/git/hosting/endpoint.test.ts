@@ -170,14 +170,18 @@ describe('one pull request', () => {
 it('the overview asks about the Specifications the caller may see', async () => {
   vi.mocked(listChangeRequestBranches).mockImplementation((_, isIncluded) =>
     Promise.resolve(
-      new Map([SPEC, FOREIGN].filter(isIncluded).map((specId) => [specId, 'feature/a'])),
+      new Map(
+        [SPEC, FOREIGN]
+          .filter(isIncluded)
+          .map((specId) => [specId, { branch: 'feature/a', integration: 'main' }]),
+      ),
     ),
   );
   answers(list([pull([run('build')])]));
 
   expect((await appFor().inject(ALL)).json()).toMatchObject({
     status: 'available',
-    specifications: [{ specId: SPEC, changeRequest: { number: 540 } }],
+    specifications: [{ specId: SPEC, changeRequest: { number: 540 }, integration: 'main' }],
   });
 });
 

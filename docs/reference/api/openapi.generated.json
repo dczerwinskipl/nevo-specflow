@@ -44492,6 +44492,9 @@
                                   }
                                 },
                                 "additionalProperties": false
+                              },
+                              "integration": {
+                                "type": "string"
                               }
                             },
                             "additionalProperties": false

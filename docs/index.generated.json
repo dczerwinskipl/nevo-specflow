@@ -8044,6 +8044,7 @@
         "product.specflow.ui.shell-geometry",
         "product.specflow.specification-creation",
         "reference.api.specs-overview",
+        "reference.api.change-requests",
         "design-system.principles.information-row-hierarchy"
       ],
       "scope": "specflow",
@@ -8056,7 +8057,9 @@
         "attention",
         "readiness",
         "search",
-        "archive"
+        "archive",
+        "pull-request",
+        "ci"
       ]
     },
     {

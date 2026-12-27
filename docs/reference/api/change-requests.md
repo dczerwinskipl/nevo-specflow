@@ -36,6 +36,9 @@ All need `repository.view` at the project scope. The first two also need `spec.v
 Specification; the third leaves out the ones the caller may not view. The answers have
 `Cache-Control: no-store`. The schemas are in [OpenAPI](openapi.md).
 
+The third names the integration branch of each Specification (`integration`), so that a merge into
+another branch can be told from one that brings the work in.
+
 Pull requests from forks are left out. The integration branch, a protected branch and a detached HEAD
 belong to no Specification, so they have none.
 
@@ -58,6 +61,9 @@ as of `readAt`. Without `readAt` nothing was read yet.
 | `forbidden`, `not-found`          | The account may not read the repository, or there is none                                     |
 | `rate-limited`                    | The host said to wait. SpecFlow sends nothing to it before `retryAt`                          |
 | `unreachable`, `timeout`, `other` | No connection or an error of the host, no answer in 10 seconds, an answer SpecFlow cannot use |
+
+One pull request the host cannot give does not take the others away: the list of all Specifications
+leaves its Specification out, and a single read of it fails with `other`.
 
 ## The result of CI
 
@@ -97,9 +103,9 @@ plain text.
 ## How often to ask
 
 An answer is repeated for 15 seconds, the one of all Specifications for a minute, a failure for 3
-seconds (a missing sign-in not at all), and equal reads at the
-same time share one request. Ask when the page opens or gets the focus back. Ask in between, not more
-often than every 15 seconds, only while a check is `queued` or `running` and the page is visible.
+seconds (a missing sign-in not at all), and equal reads at the same time share one request. Ask when the
+page opens or gets the focus back. Ask in between, not more often than every 15 seconds (every minute
+for the list of all Specifications), only while a check is `queued` or `running` and the page is visible.
 Between two stages of a workflow nothing may be queued or running for a moment, and `ci.result` is
 `waiting`. So go on asking for a short time, about two minutes, while a required check is still
 `expected`. The same time is enough for `not-started`.

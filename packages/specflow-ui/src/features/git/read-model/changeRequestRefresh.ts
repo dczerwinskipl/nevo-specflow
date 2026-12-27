@@ -1,12 +1,15 @@
 import type {
   ChangeRequest,
   ChangeRequestDetails,
+  ChangeRequestOverview,
   HostingFailure,
   SpecChangeRequests,
 } from '@nevo/specflow-contracts/specs';
 
 /** The host is not asked more often: the Runtime repeats an answer for as long. */
 export const FOLLOW_MS = 15_000;
+/** The same for the answer about every Specification. */
+export const OVERVIEW_FOLLOW_MS = 60_000;
 /** How long a check that has not come yet is waited for; it may never come. */
 export const WAIT_FOR_CHECKS_MS = 2 * 60_000;
 
@@ -20,18 +23,24 @@ const activityOfResult = ({ state, ci }: ChangeRequest): CiActivity =>
       ? 'pending'
       : 'settled';
 
-/** Of the list: only an open one shows its result there. */
-export function listActivity(answer: SpecChangeRequests): CiActivity {
-  if (answer.status === 'unavailable') {
-    return 'settled';
-  }
+/** Of several: only an open one shows its result in a list. */
+function activityOfOpen(changeRequests: readonly ChangeRequest[]): CiActivity {
+  const activities = changeRequests.filter(({ state }) => state === 'open').map(activityOfResult);
 
-  const activities = answer.changeRequests
-    .filter(({ state }) => state === 'open')
-    .map(activityOfResult);
-
-  return activities.find((one) => one === 'running') ?? activities[0] ?? 'settled';
+  return (
+    (['running', 'pending'] as const).find((activity) => activities.includes(activity)) ?? 'settled'
+  );
 }
+
+/** Of the ones of a Specification. */
+export const listActivity = (answer: SpecChangeRequests): CiActivity =>
+  answer.status === 'unavailable' ? 'settled' : activityOfOpen(answer.changeRequests);
+
+/** Of the newest ones of all Specifications. */
+export const overviewActivity = (answer: ChangeRequestOverview): CiActivity =>
+  answer.status === 'unavailable'
+    ? 'settled'
+    : activityOfOpen(answer.specifications.map(({ changeRequest }) => changeRequest));
 
 /** Of one with its checks, which tell a check that waits for a person from one still to come. */
 export function detailsActivity(answer: ChangeRequestDetails): CiActivity {
@@ -65,16 +74,19 @@ export function nextRefresh({
   failure,
   waitingSince,
   now,
+  pause = FOLLOW_MS,
 }: {
   readonly activity: CiActivity;
   readonly failure: HostingFailure | undefined;
   readonly waitingSince: number | undefined;
   readonly now: number;
+  /** Between two reads. */
+  readonly pause?: number;
 }): number | false {
   if (failure?.kind === 'rate-limited') {
     const wait = failure.retryAt === undefined ? NaN : Date.parse(failure.retryAt) - now;
 
-    return Number.isNaN(wait) ? false : Math.max(FOLLOW_MS, wait);
+    return Number.isNaN(wait) ? false : Math.max(pause, wait);
   }
 
   // Somebody has to act first: sign in, or get access.
@@ -84,6 +96,6 @@ export function nextRefresh({
 
   return activity === 'running' ||
     (waitingSince !== undefined && now - waitingSince < WAIT_FOR_CHECKS_MS)
-    ? FOLLOW_MS
+    ? pause
     : false;
 }

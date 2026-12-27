@@ -445,10 +445,6 @@ const pullRequestContractPlay: NonNullable<Story['play']> = async ({
   }
 };
 
-export const CurrentPullRequestContract: Story = {
-  tags: ['contract', '!autodocs'],
-  play: pullRequestContractPlay,
-};
 export const ArchivePullRequestContract: Story = {
   args: { state: { ...loaded, collection: 'archive', projection: createSpecsFixture('archive') } },
   tags: ['contract', '!autodocs'],
@@ -1488,10 +1484,6 @@ export const MetadataOverflow: Story = {
         items: [
           createSpecItem({
             ...createLongContentFixture().items[0]!,
-            pullRequests: [27, 31, 34].map((number) => ({
-              number,
-              url: `https://example.test/pull/${number}`,
-            })),
             tags: [
               'Very long stable product area label with realistic content',
               'Runtime',
@@ -1504,11 +1496,7 @@ export const MetadataOverflow: Story = {
     },
   },
   play: ({ canvas, canvasElement }) => {
-    canvas.getByText('3 PRs');
-    if (canvas.queryByRole('link', { name: /Open pull request/ })) {
-      throw new Error('Multiple PRs must never choose a representative link.');
-    }
-
+    canvas.getByText('+2');
     if (canvasElement.textContent?.includes('TASK-')) {
       throw new Error('Source-specific Task text must stay out of bounded rows.');
     }

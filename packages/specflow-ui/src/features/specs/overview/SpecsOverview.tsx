@@ -15,7 +15,12 @@ import {
 import { LoadingPresentation } from '../../../app/loading/LoadingPresentation';
 import { ViewPageTitle } from '../../../app/navigation/ApplicationLocation';
 import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
-import type { SpecsCollection, SpecsOverviewState, CurrentSpecTarget } from './model';
+import type {
+  SpecPullRequest,
+  SpecsCollection,
+  SpecsOverviewState,
+  CurrentSpecTarget,
+} from './model';
 import { SpecsOverviewCollection } from './SpecsOverviewCollection';
 import { SpecsOverviewEmpty } from './SpecsOverviewEmpty';
 import { SpecsOverviewHeader } from './SpecsOverviewHeader';
@@ -43,6 +48,8 @@ export interface SpecsOverviewProps {
    * and decides which collections show it; it renders nothing while it has nothing to say.
    */
   readonly operationsPanel?: ReactNode;
+  /** The pull requests of the current Specifications that have one, by Specification id. */
+  readonly pullRequests?: ReadonlyMap<string, SpecPullRequest>;
   readonly sample?: boolean;
   readonly specificationHref?: (specId: string) => string;
   readonly renderSpecificationLink?: (
@@ -63,6 +70,7 @@ export function SpecsOverview({
   creationRefreshing,
   onRefreshCreation,
   operationsPanel,
+  pullRequests,
   sample = false,
   specificationHref,
   renderSpecificationLink,
@@ -74,7 +82,9 @@ export function SpecsOverview({
     state.projection?.collection === state.collection ? state.projection : undefined;
   // Decided from the whole collection so that typing in the search does not change the layout.
   const capabilities = projection ? overviewCapabilities(projection) : undefined;
-  const visible = projection ? filterSpecsOverview(projection, search.term) : undefined;
+  const visible = projection
+    ? filterSpecsOverview(projection, search.term, pullRequests)
+    : undefined;
   const busy = state.loading || state.refreshing;
   const appearance = useInitialAppearance(state.collection, state.loading, Boolean(projection));
   const empty = Boolean(visible && !visible.items.length && !state.loading);
@@ -164,6 +174,7 @@ export function SpecsOverview({
                 {visible && !state.loading ? (
                   <SpecsOverviewCollection
                     projection={visible}
+                    pullRequests={pullRequests}
                     capabilities={capabilities}
                     searching={search.term.trim().length > 0}
                     onOpenTarget={onOpenTarget}

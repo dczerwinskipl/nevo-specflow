@@ -5,6 +5,8 @@ import {
   FOLLOW_MS,
   listActivity,
   nextRefresh,
+  OVERVIEW_FOLLOW_MS,
+  overviewActivity,
   WAIT_FOR_CHECKS_MS,
 } from './changeRequestRefresh';
 
@@ -51,6 +53,19 @@ describe('what CI is doing', () => {
     expect(listActivity({ status: 'unavailable', reason: 'no-remote' })).toBe('settled');
   });
 
+  it('follows the newest ones of all Specifications as one list', () => {
+    const overview = (...changeRequests: ReturnType<typeof request>[]) =>
+      overviewActivity({
+        status: 'available',
+        provider,
+        specifications: changeRequests.map((changeRequest) => ({ specId: 'one', changeRequest })),
+      });
+
+    expect(overview(request('passed'), request('not-started'))).toBe('pending');
+    expect(overview(request('not-started'), request('running'))).toBe('running');
+    expect(overview(request('passed'), request('running', 'merged'))).toBe('settled');
+  });
+
   it('follows any check that runs or is queued', () => {
     expect(details(request('failed'), [check('failed'), check('running', false)])).toBe('running');
     expect(details(request('running'), [check('queued')])).toBe('running');
@@ -90,6 +105,10 @@ describe('when a visible screen reads again', () => {
   it('keeps trying an unreachable host only while the last state still ran', () => {
     expect(next({ activity: 'running', failure: { kind: 'unreachable' } })).toBe(FOLLOW_MS);
     expect(next({ failure: { kind: 'unreachable' } })).toBe(false);
+  });
+
+  it('asks about every Specification as seldom as the Runtime reads them', () => {
+    expect(next({ activity: 'running', pause: OVERVIEW_FOLLOW_MS })).toBe(OVERVIEW_FOLLOW_MS);
   });
 
   it('stops where a person has to act first', () => {

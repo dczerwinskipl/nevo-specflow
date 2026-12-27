@@ -17,6 +17,7 @@ import { documentCatalogueKeys } from '../documents/read-model';
 import { archetypeAvailabilityProblem } from './archetypeAvailability';
 import { message } from '../../i18n/message';
 import { isApiError } from '../../api';
+import { ListedPullRequest, useNewestPullRequests } from '../git';
 
 export const specsForbiddenRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -177,6 +178,7 @@ function SpecsRouteScreen() {
   const { collection } = specsRoute.useSearch();
   const navigate = specsRoute.useNavigate();
   const { state, refresh } = useSpecsOverview(services.specsOverviewApi, collection);
+  const newest = useNewestPullRequests(collection === 'current');
   const panels = useUiModules().get(specsOverviewPanels);
   const firstRun =
     mode === 'project' && collection === 'current' && state.projection?.items.length === 0;
@@ -214,7 +216,22 @@ function SpecsRouteScreen() {
   return (
     <SpecsOverview
       state={state}
-      onRefresh={refresh}
+      onRefresh={() => {
+        refresh();
+        newest.refresh();
+      }}
+      pullRequests={
+        new Map(
+          newest.pullRequests.map((entry) => [
+            entry.specId,
+            {
+              reference: entry.changeRequest.reference,
+              // Above the row's stretched link, as every nested target of a row.
+              fact: <ListedPullRequest {...entry} className="pointer-events-auto z-10" />,
+            },
+          ]),
+        )
+      }
       sample={mode === 'demo'}
       operationsPanel={panels.map((panel) => (
         <Fragment key={panel.id}>

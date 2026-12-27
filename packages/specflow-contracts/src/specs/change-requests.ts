@@ -252,7 +252,15 @@ export const ChangeRequestOverviewSchema = Type.Union([
     {
       ...read,
       specifications: Type.Array(
-        Type.Object({ specId: Type.String(), changeRequest: ChangeRequestSchema }, closed),
+        Type.Object(
+          {
+            specId: Type.String(),
+            changeRequest: ChangeRequestSchema,
+            /** The Specification's integration branch: a merge into another `base` is named. */
+            integration: Type.Optional(Type.String()),
+          },
+          closed,
+        ),
       ),
     },
     closed,

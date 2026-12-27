@@ -31,6 +31,8 @@ export interface SpecListRowProps {
   readonly layout?: 'grouped' | 'flat';
   /** Flat layout only: the list has progress, so the row keeps its progress column. */
   readonly showProgress?: boolean;
+  /** The Specification's pull request, the last of the facts under the title. */
+  readonly pullRequest?: ReactNode;
   readonly specificationHref?: string;
   readonly onOpenTarget?: (target: CurrentSpecTarget) => void;
   readonly renderSpecificationLink?: RenderSpecificationLink;
@@ -40,6 +42,7 @@ export function SpecListRow({
   item,
   layout = 'grouped',
   showProgress = false,
+  pullRequest,
   specificationHref,
   onOpenTarget,
   renderSpecificationLink,
@@ -66,7 +69,7 @@ export function SpecListRow({
     >
       <InformationList.Content>
         <CollectionRow tracks={specRowTracks(item, flat, showProgress)}>
-          <SpecRowIdentity item={item} primary={primary} flat={flat} />
+          <SpecRowIdentity item={item} primary={primary} flat={flat} pullRequest={pullRequest} />
           {item.collection === 'archive' ? (
             <ArchivedSpecRowContent item={item} />
           ) : flat ? (
@@ -104,12 +107,27 @@ function SpecRowIdentity({
   item,
   primary,
   flat,
+  pullRequest,
 }: {
   item: SpecRowModel;
   primary: ReactNode;
   flat: boolean;
+  pullRequest?: ReactNode;
 }) {
-  const facts = rowMetadata(item);
+  const facts = [
+    ...rowMetadata(item).map(({ id, kind, value }) => ({
+      id,
+      content:
+        kind === 'key' ? (
+          <span className="font-mono text-content-muted" data-spec-key>
+            {value}
+          </span>
+        ) : (
+          <span>{value}</span>
+        ),
+    })),
+    ...(pullRequest ? [{ id: 'pr', content: pullRequest }] : []),
+  ];
 
   return (
     <div className="min-w-0">
@@ -131,17 +149,7 @@ function SpecRowIdentity({
           {facts.map((fact, index) => (
             <span key={fact.id} className="contents">
               {index ? <span aria-hidden="true">·</span> : null}
-              {fact.kind === 'key' ? (
-                <span className="font-mono text-content-muted" data-spec-key>
-                  {fact.value}
-                </span>
-              ) : fact.kind === 'pr' ? (
-                <span>
-                  <SpecPullRequests item={item} />
-                </span>
-              ) : (
-                <span>{fact.value}</span>
-              )}
+              {fact.content}
             </span>
           ))}
         </Typography>

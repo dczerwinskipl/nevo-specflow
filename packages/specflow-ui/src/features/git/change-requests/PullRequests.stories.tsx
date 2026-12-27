@@ -3,7 +3,7 @@ import { expect } from 'storybook/test';
 import { changeRequestScenarios } from './changeRequests.stories-support';
 import { ChangeRequestPage } from './ChangeRequestPage.stories-support';
 
-/** The pull requests on the Repository page, and the way from a row to its checks. */
+/** The pull requests on the Repository page and in the list, and the way from each to its checks. */
 const meta = {
   title: 'SpecFlow/Git/Pull requests',
   component: ChangeRequestPage,
@@ -49,6 +49,31 @@ export const RateLimit: Story = { args: { scenario: 'limit' } };
 
 /** Nothing to say: the page is as without a Git host. */
 export const NoPullRequests: Story = { args: { scenario: 'none' } };
+
+const list = { page: 'specifications', scenario: 'passed' } as const;
+
+export const Specifications: Story = { ...visual, args: list };
+export const SpecificationsOnPhone: Story = { ...visual, args: list, globals: phone };
+/** Without a host, or before it was read, the list says nothing about pull requests. */
+export const SpecificationsWithoutHost: Story = { args: { ...list, scenario: undefined } };
+
+/** In a row that opens the Specification, the number alone leads to the checks. */
+export const SpecificationsOpenChecks: Story = {
+  tags: ['contract'],
+  args: { ...list, locale: 'en' },
+  play: async ({ canvas, userEvent }) => {
+    const number = await canvas.findByRole('link', { name: '#82, CI/CD' });
+    await expect(number).toHaveAttribute(
+      'href',
+      '/specs/admission/ci?collection=current&number=82',
+    );
+    await userEvent.click(number);
+    await expect(await canvas.findByRole('link', { name: 'CI/CD' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  },
+};
 
 /** The whole row leads to the checks of its pull request. */
 export const OpensChecks: Story = {

@@ -263,14 +263,28 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
         const branches = await listChangeRequestBranches(current, (specId) =>
           canView(request, specId),
         );
-        const read = branches.size === 0 ? {} : await reads.newest(target, [...branches.values()]);
+        const read =
+          branches.size === 0
+            ? {}
+            : await reads.newest(
+                target,
+                [...branches.values()].map(({ branch }) => branch),
+              );
 
         return {
           ...available(target, read),
-          specifications: [...branches].flatMap(([specId, branch]) => {
+          specifications: [...branches].flatMap(([specId, { branch, integration }]) => {
             const change = read.value?.get(branch);
 
-            return change === undefined ? [] : [{ specId, changeRequest: shownChange(change) }];
+            return change === undefined
+              ? []
+              : [
+                  {
+                    specId,
+                    changeRequest: shownChange(change),
+                    ...(integration !== undefined ? { integration } : {}),
+                  },
+                ];
           }),
         };
       }),

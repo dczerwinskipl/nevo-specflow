@@ -4,6 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import { useState } from 'react';
 import { createFixtureSpecsOverviewApi } from '../../../../test-support/specs/overview/api';
+import { createSpecsFixture } from '../../../../test-support/specs/overview/fixtures';
 import { createSpecificationWorkspaceFixture } from '../../../../test-support/specs/workspace/fixtures';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { createSpecFlowRouter } from '../../../app/router';
@@ -21,6 +22,7 @@ import {
 import { fakeBranchRemoteApi, remoteScenarios } from '../remote/remote.stories-support';
 import {
   fakeChangeRequestsApi,
+  newestChangeRequests,
   type ChangeRequestScenario,
 } from './changeRequests.stories-support';
 
@@ -44,7 +46,7 @@ const CLEAN: CheckoutGitState = {
 };
 
 export interface ChangeRequestPageProps {
-  readonly page: 'ci' | 'repository';
+  readonly page: 'ci' | 'repository' | 'specifications';
   readonly scenario?: ChangeRequestScenario;
   /** Commits with code wait for a push. */
   readonly unpushed?: boolean;
@@ -88,9 +90,15 @@ function createApplication({ page, scenario, unpushed = false, number }: ChangeR
     },
     branchUpdateApi: fakeBranchUpdateApi(branchUpdateScenarios['up-to-date']()),
     branchRemoteApi: fakeBranchRemoteApi(remoteScenarios[unpushed ? 'to-push' : 'in-sync']()),
-    changeRequestsApi: fakeChangeRequestsApi(scenario),
+    changeRequestsApi: fakeChangeRequestsApi(
+      scenario,
+      newestChangeRequests(...createSpecsFixture().items.map(({ id }) => id)),
+    ),
   });
-  const address = `/specs/${SPEC_ID}/${page}${number === undefined ? '' : `?number=${number}`}`;
+  const address =
+    page === 'specifications'
+      ? '/'
+      : `/specs/${SPEC_ID}/${page}${number === undefined ? '' : `?number=${number}`}`;
 
   return {
     queryClient,

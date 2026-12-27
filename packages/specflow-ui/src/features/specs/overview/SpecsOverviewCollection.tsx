@@ -2,7 +2,12 @@ import { useId, useState } from 'react';
 import { InformationList, Typography, cn } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 
-import { sectionTranslationKey, type SpecsOverview, type CurrentSpecTarget } from './model';
+import {
+  sectionTranslationKey,
+  type SpecPullRequest,
+  type SpecsOverview,
+  type CurrentSpecTarget,
+} from './model';
 import {
   archiveRow,
   currentRow,
@@ -17,6 +22,7 @@ import { CollectionColumns, collectionContainer } from '../../../shared/operatio
 
 export function SpecsOverviewCollection({
   projection,
+  pullRequests,
   onOpenTarget,
   specificationHref,
   renderSpecificationLink,
@@ -24,6 +30,8 @@ export function SpecsOverviewCollection({
   capabilities,
 }: {
   readonly projection: SpecsOverview;
+  /** By Specification id. */
+  readonly pullRequests?: ReadonlyMap<string, SpecPullRequest>;
   readonly onOpenTarget?: (target: CurrentSpecTarget) => void;
   readonly specificationHref?: (id: string) => string;
   readonly renderSpecificationLink?: RenderSpecificationLink;
@@ -79,6 +87,7 @@ export function SpecsOverviewCollection({
             <SpecListRow
               key={item.id}
               item={currentRow(item)}
+              pullRequest={pullRequests?.get(item.id)?.fact}
               layout="flat"
               showProgress={provided.progress}
               specificationHref={specificationHref?.(item.id)}
@@ -138,6 +147,7 @@ export function SpecsOverviewCollection({
                   <SpecListRow
                     key={item.id}
                     item={currentRow(item)}
+                    pullRequest={pullRequests?.get(item.id)?.fact}
                     specificationHref={specificationHref?.(item.id)}
                     onOpenTarget={onOpenTarget}
                     renderSpecificationLink={renderSpecificationLink}

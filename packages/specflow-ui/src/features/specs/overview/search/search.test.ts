@@ -13,13 +13,15 @@ describe('one authoritative Overview search view', () => {
           ...base.items[0]!,
           key: 'KEY-909',
           tags: ['first', 'second', 'hidden-tag'],
-          pullRequests: [{ number: 789, url: 'https://example.test/789' }],
         },
       ],
     };
-    for (const query of ['key-909', 'hidden-tag', 'PR #789', '#789', '789']) {
-      expect(filterSpecsOverview(source, query).items).toHaveLength(1);
+    const pullRequests = new Map([[source.items[0]!.id, { reference: '#789', fact: null }]]);
+    for (const query of ['key-909', 'hidden-tag', '#789', '789']) {
+      expect(filterSpecsOverview(source, query, pullRequests).items).toHaveLength(1);
     }
+
+    expect(filterSpecsOverview(source, '789').items).toEqual([]);
   });
   it.each(['current', 'archive'] as const)(
     'filters %s titles with normalized matching and preserves the source',

@@ -6,13 +6,19 @@ import {
   type QueryKey,
 } from '@tanstack/react-query';
 import { useState } from 'react';
-import type { ChangeRequestDetails, SpecChangeRequests } from '@nevo/specflow-contracts/specs';
+import type {
+  ChangeRequestDetails,
+  ChangeRequestOverview,
+  SpecChangeRequests,
+} from '@nevo/specflow-contracts/specs';
 import { useAppServices } from '../../../app/useAppServices';
 import {
   detailsActivity,
   FOLLOW_MS,
   listActivity,
   nextRefresh,
+  OVERVIEW_FOLLOW_MS,
+  overviewActivity,
   type CiActivity,
 } from './changeRequestRefresh';
 
@@ -21,6 +27,7 @@ export const changeRequestKeys = {
   list: (specId: string) => ['git', 'change-requests', specId, 'list'] as const,
   details: (specId: string, number: number) =>
     ['git', 'change-requests', specId, 'details', number] as const,
+  newest: ['git', 'newest-change-requests'] as const,
 };
 
 /** Names the push of a Specification's branch, after which new checks are expected. */
@@ -34,7 +41,7 @@ function lastPushAt(queryClient: QueryClient, specId: string): number | undefine
   return pushes.length > 0 ? Math.max(...pushes.map(({ state }) => state.submittedAt)) : undefined;
 }
 
-type Answer = SpecChangeRequests | ChangeRequestDetails;
+type Answer = SpecChangeRequests | ChangeRequestDetails | ChangeRequestOverview;
 
 /** Remembers since when each read has been waiting for a check: no answer says it. */
 function createWaitingClock() {
@@ -48,7 +55,11 @@ function createWaitingClock() {
   };
 }
 
-function useFollowing<T extends Answer>(specId: string, activityOf: (answer: T) => CiActivity) {
+function useFollowing<T extends Answer>(
+  activityOf: (answer: T) => CiActivity,
+  /** `specId`: after a push of its branch new checks are expected. */
+  { specId, pause }: { readonly specId?: string; readonly pause?: number },
+) {
   const queryClient = useQueryClient();
   const [waitingSince] = useState(createWaitingClock);
 
@@ -59,15 +70,17 @@ function useFollowing<T extends Answer>(specId: string, activityOf: (answer: T) 
 
     const now = Date.now();
     const activity = activityOf(data);
-    const since = [waitingSince(queryHash, activity, now), lastPushAt(queryClient, specId)].filter(
-      (at) => at !== undefined,
-    );
+    const since = [
+      waitingSince(queryHash, activity, now),
+      specId === undefined ? undefined : lastPushAt(queryClient, specId),
+    ].filter((at) => at !== undefined);
 
     return nextRefresh({
       activity,
       failure: data.failure,
       waitingSince: since.length > 0 ? Math.max(...since) : undefined,
       now,
+      ...(pause === undefined ? {} : { pause }),
     });
   };
 }
@@ -84,7 +97,7 @@ export function useChangeRequests(
   { enabled = true, follow = false }: UseChangeRequestsOptions = {},
 ) {
   const { changeRequestsApi } = useAppServices();
-  const following = useFollowing<SpecChangeRequests>(specId, listActivity);
+  const following = useFollowing<SpecChangeRequests>(listActivity, { specId });
 
   return useQuery<SpecChangeRequests, Error, SpecChangeRequests, QueryKey>({
     queryKey: changeRequestKeys.list(specId),
@@ -97,10 +110,28 @@ export function useChangeRequests(
   });
 }
 
+/** The newest pull request of each active Specification: one read for the whole list. */
+export function useNewestChangeRequests({ enabled }: { readonly enabled: boolean }) {
+  const { changeRequestsApi } = useAppServices();
+  const following = useFollowing<ChangeRequestOverview>(overviewActivity, {
+    pause: OVERVIEW_FOLLOW_MS,
+  });
+
+  return useQuery<ChangeRequestOverview, Error, ChangeRequestOverview, QueryKey>({
+    queryKey: changeRequestKeys.newest,
+    queryFn: ({ signal }) => changeRequestsApi.newest(signal),
+    enabled,
+    staleTime: OVERVIEW_FOLLOW_MS,
+    retry: false,
+    refetchOnWindowFocus: true,
+    refetchInterval: following,
+  });
+}
+
 /** One pull request with its checks. */
 export function useChangeRequestDetails(specId: string, number: number | undefined) {
   const { changeRequestsApi } = useAppServices();
-  const following = useFollowing<ChangeRequestDetails>(specId, detailsActivity);
+  const following = useFollowing<ChangeRequestDetails>(detailsActivity, { specId });
 
   return useQuery<ChangeRequestDetails, Error, ChangeRequestDetails, QueryKey>({
     queryKey: changeRequestKeys.details(specId, number ?? 0),

@@ -20,6 +20,12 @@ export interface ChangeRequestBranch {
   readonly integration?: string;
 }
 
+/** A Specification's own branch and the one it is merged into. */
+export interface SpecificationBranch {
+  readonly branch: string;
+  readonly integration?: string;
+}
+
 /** Refuses as the branch update does: Git off, or no available checkout of an active Specification. */
 export function readChangeRequestBranch(
   engine: SpecFlowEngine,
@@ -45,7 +51,7 @@ export function readChangeRequestBranch(
 export function listChangeRequestBranches(
   engine: SpecFlowEngine,
   isIncluded: (specId: string) => boolean,
-): Promise<ReadonlyMap<string, string>> {
+): Promise<ReadonlyMap<string, SpecificationBranch>> {
   return runReadRequest(async () => {
     const { policy } = await readProjectGitPolicy(engine.context);
     if (!policy.enabled) {
@@ -73,7 +79,9 @@ export function listChangeRequestBranches(
         const integration = workspace && integrationBranchOf(workspace, policy)?.branch;
         const branch = ownBranch(attached.get(workspaceRoot), integration, policy);
 
-        return branch === undefined ? [] : [[specId, branch] as const];
+        return branch === undefined
+          ? []
+          : [[specId, { branch, ...(integration !== undefined ? { integration } : {}) }] as const];
       }),
     );
   });

@@ -641,13 +641,6 @@ export const Navigation: Story = {
       throw new Error('Development surfaces must not be in product navigation.');
     }
 
-    const pr = canvas.getByRole('link', {
-      name: /PR #27: Open pull request/,
-    });
-    if (rowLink.contains(pr) || pr.getAttribute('href') !== 'https://example.test/pull/27') {
-      throw new Error('PR must remain a separate sibling destination.');
-    }
-
     await userEvent.click(rowLink);
     await canvas.findByRole('heading', {
       name: 'Deterministic admission and execution boundaries',

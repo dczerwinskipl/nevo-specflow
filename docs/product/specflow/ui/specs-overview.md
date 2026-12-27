@@ -5,7 +5,7 @@ title: Specifications list (Specs Overview)
 status: current
 scope: specflow
 areas: [ui]
-tags: [specs, overview, attention, readiness, search, archive]
+tags: [specs, overview, attention, readiness, search, archive, pull-request, ci]
 read_when:
   - changing the Specifications list, its sections, rows, search or Current/Archive switch
   - deciding what a Specification row may show or link to
@@ -21,6 +21,7 @@ related:
   - product.specflow.ui.shell-geometry
   - product.specflow.specification-creation
   - reference.api.specs-overview
+  - reference.api.change-requests
   - design-system.principles.information-row-hierarchy
 ---
 
@@ -86,9 +87,10 @@ no trailing arrow and no row actions menu.
 
 - **Title** (`title-sm`), the row's accessible name and primary hit area.
 - **Facts line** under the title: key (monospace, muted: less prominent than the state), at most
-  two tags plus `+N`, and the pull request(s). One pull request is an explicit nested link (`PR
-#27`), the only allowed nested target; several are a non-interactive count (`3 PRs`) that never
-  guesses a representative PR.
+  two tags plus `+N`, and the newest pull request with its state: `#82 CI failed`, `#84 Draft`,
+  `#78 Merged yesterday`, and "Merged into `x`" when that is not the integration branch
+  ([below](#pull-requests)). The number is the only nested target of a row and opens the
+  [CI/CD page](specification-ci.md) of that pull request.
 - **Workflow**: where the workflow run stands, with the Overview's Now components in their
   compact list form (`StepProgress`, the hand-off wording of `LastHandoff`) and its words, one
   source for both screens. The compact form has the Now's grammar in body text (owner review,
@@ -184,6 +186,18 @@ per row or section.
 **Dates.** An instant (Updated, an Archive milestone with a time) is shown as the calendar day in
 the reader's time zone; a date-only value (`2026-09-01`) is shown as that day in every zone.
 
+## Pull requests
+
+The Current rows show the newest pull request of the Specification's branch, from one read for the
+whole list ([`GET /api/change-requests`](../../../reference/api/change-requests.md)), never one per
+row. The words and icons are the CI/CD page's. The list does not wait for this read, and nothing
+is said in the list when it gives nothing: without a Git host, without a sign-in or without an answer
+the rows stay as they are, and the CI/CD page says why.
+
+It reads when the list opens, when its window gets the focus back and with **Refresh**. Beyond that it
+reads once a minute, only while the page is visible and CI runs for one of the listed pull requests
+(or for 2 minutes while CI has not started).
+
 ## Archive
 
 Archive is historical browsing, not steering. Rows show the milestone, newest first (a note above
@@ -194,8 +208,8 @@ another field. Archive has no sections and no disclosure.
 ## Search, counts and disclosure
 
 - A search field appears once the Current collection has at least 12 rows, in Archive as soon as it
-  has one, and stays while a term is typed. It matches title, key, tags and `PR #n` within the
-  selected collection.
+  has one, and stays while a term is typed. It matches title, key, tags and the number of a
+  shown pull request (`#82`) within the selected collection.
 - One filtered view feeds the rows, the section counts and the empty state. A count is the number
   of matching rows in that section; collapsing never changes it. Sections without a match disappear.
 - A one-Specification section keeps the same heading, count and disclosure as a larger section.

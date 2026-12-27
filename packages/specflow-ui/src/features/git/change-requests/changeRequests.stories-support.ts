@@ -2,6 +2,7 @@ import type {
   ChangeRequest,
   ChangeRequestCheck,
   ChangeRequestDetails,
+  ChangeRequestOverview,
   CiSummary,
   HostingFailure,
   HostingProvider,
@@ -325,15 +326,44 @@ function answers({ changeRequests, checks, skipHint, failure, provider, nothingR
     };
   };
 
-  return { list, details };
+  return { read, list, details };
 }
 
+/** The newest pull request of the Specifications of a list, one in each state it can show. */
+export const newestChangeRequests = (
+  ...specIds: readonly string[]
+): Extract<ChangeRequestOverview, { status: 'available' }>['specifications'] => {
+  const states = [
+    open(summary('failed', 5, 7)),
+    changeRequest(84, 'feat(outbox): retries', { draft: true, ci: summary('passed', 7, 7) }),
+    changeRequest(83, 'feat(iam): settings', { ci: summary('running', 4, 7) }),
+    changeRequest(81, 'feat(tracing): spans', { ci: summary('passed', 7, 7) }),
+    changeRequest(78, 'feat(inbox): consumers', { state: 'merged', endedAt: daysAgo(1) }),
+    changeRequest(77, 'fix(calendar): time zone', {
+      state: 'merged',
+      base: 'release/1.4',
+      endedAt: daysAgo(1),
+    }),
+    changeRequest(76, 'feat(mail): templates'),
+  ];
+
+  return specIds.flatMap((specId, index) => {
+    const one = states[index];
+
+    return one ? [{ specId, changeRequest: one, integration: 'main' }] : [];
+  });
+};
+
 /** The Runtime's reads of the host, from a scenario; without one the project has no host. */
-export function fakeChangeRequestsApi(scenario?: ChangeRequestScenario): ChangeRequestsApi {
+export function fakeChangeRequestsApi(
+  scenario?: ChangeRequestScenario,
+  newest: ReturnType<typeof newestChangeRequests> = [],
+): ChangeRequestsApi {
   if (scenario === undefined) {
     return {
       list: () => Promise.resolve(UNAVAILABLE),
       details: () => Promise.resolve(UNAVAILABLE),
+      newest: () => Promise.resolve(UNAVAILABLE),
     };
   }
 
@@ -341,5 +371,10 @@ export function fakeChangeRequestsApi(scenario?: ChangeRequestScenario): ChangeR
     list: () => Promise.resolve(answers(changeRequestScenarios[scenario]).list),
     details: (_specId, number) =>
       Promise.resolve(answers(changeRequestScenarios[scenario]).details(number)),
+    newest: () =>
+      Promise.resolve({
+        ...answers(changeRequestScenarios[scenario]).read,
+        specifications: newest,
+      }),
   };
 }

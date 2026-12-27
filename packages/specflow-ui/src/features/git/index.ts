@@ -6,6 +6,8 @@ export { CheckoutRepository } from './repository/CheckoutRepository';
 export { CommitUnlessMerging, MergeInProgressLine } from './repository/CommitUnlessMerging';
 /** The integration branch on the remote, fetched before a dialog reads it. */
 export { useFreshIntegration, type IntegrationPull } from './remote/useFreshIntegration';
+/** The pull request of a Specification in a list of Specifications. */
+export { ListedPullRequest, useNewestPullRequests } from './change-requests/ListedPullRequest';
 /** One file's difference, from its patch. */
 export { DiffPane } from './changes/diff/DiffPane';
 /** The Changes viewer of a commit (#418): the viewer, its Secondary stack and their inputs. */

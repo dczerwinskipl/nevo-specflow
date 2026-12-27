@@ -84,7 +84,7 @@ it('reads the repository on the host, the branches of Specifications and what th
     integration: 'main',
   });
   expect([...(await listChangeRequestBranches(engine, (id) => id !== hidden.specId))]).toEqual([
-    [specId, branch],
+    [specId, { branch, integration: 'main' }],
   ]);
 
   const base = git(work, 'rev-parse', 'main');

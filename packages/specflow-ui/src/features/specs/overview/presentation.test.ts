@@ -20,11 +20,10 @@ import {
 } from './presentation';
 
 describe('Specs Overview presentation boundary', () => {
-  it('keeps identity facts ordered beneath the title and limits PR metadata to Current', () => {
+  it('keeps identity facts ordered beneath the title', () => {
     const source = createSpecItem({
       key: 'UI-1234',
       tags: ['UI', 'Navigation', 'Extra'],
-      pullRequests: [{ number: 62, url: 'https://example.test/pull/62' }],
     });
     const current = currentRow(source);
     expect(rowMetadata(current)).toEqual([
@@ -32,11 +31,7 @@ describe('Specs Overview presentation boundary', () => {
       { id: 'tag-0', kind: 'tag', value: 'UI' },
       { id: 'tag-1', kind: 'tag', value: 'Navigation' },
       { id: 'omitted', kind: 'omitted', value: '+1' },
-      { id: 'pr', kind: 'pr' },
     ]);
-    expect(
-      rowMetadata(archiveRow(createArchiveItem(source))).some((fact) => fact.kind === 'pr'),
-    ).toBe(false);
   });
   it('projects empty, valid and malformed progress independently of row composition', () => {
     expect(rowProgress({ completed: 0, total: 0 })).toBe('empty');
@@ -200,15 +195,15 @@ describe('Specs Overview presentation boundary', () => {
   });
 
   it('links exactly one PR but never chooses a representative for several', () => {
-    const single = currentRow(createSpecsFixture().items[0]!);
+    const single = archiveRow(createArchiveItem());
     expect(single.pullRequests).toEqual({
       kind: 'single',
-      number: 27,
-      href: 'https://example.test/pull/27',
+      number: 18,
+      href: 'https://example.test/pull/18',
     });
 
-    const multiple = currentRow(
-      createSpecItem({
+    const multiple = archiveRow(
+      createArchiveItem({
         pullRequests: [1, 2, 3].map((number) => ({
           number,
           url: `https://example.test/${number}`,

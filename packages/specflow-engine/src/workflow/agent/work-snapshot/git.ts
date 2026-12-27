@@ -438,7 +438,8 @@ export async function buildWorkSnapshot(
     );
   }
 
-  // The executable bit counts only where Git reads it (`core.fileMode`, never on Windows).
+  // Where Git reads the executable bit (`core.fileMode`, never on Windows) the file alone decides it,
+  // elsewhere the index.
   const fileMode = await executeGit(root, ['config', '--bool', 'core.filemode']);
   const readsMode = process.platform !== 'win32' && fileMode.stdout.trim() !== 'false';
   const work = new Map<string, { mode: string; oid: string } | undefined>();
@@ -452,8 +453,10 @@ export async function buildWorkSnapshot(
     }
 
     const known = index.get(entry.path)?.[0]?.mode ?? head.get(entry.path)?.mode;
-    const executable = readsMode && ((await lstat(join(root, entry.path))).mode & 0o111) !== 0;
-    const mode = executable ? '100755' : known === '100755' ? '100755' : '100644';
+    const executable = readsMode
+      ? ((await lstat(join(root, entry.path))).mode & 0o111) !== 0
+      : known === '100755';
+    const mode = executable ? '100755' : '100644';
     work.set(entry.path, { mode, oid });
     manifestPaths.push({ path: entry.path, sha256: entry.sha256, mode });
   }

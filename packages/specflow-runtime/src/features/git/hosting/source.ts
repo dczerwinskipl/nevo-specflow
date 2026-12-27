@@ -26,7 +26,13 @@ import type {
   MergeInput,
   NewChangeRequestInput,
 } from './port';
-import { createHostingReads, type HostAnswer, type HostedBranch, type HostingRead } from './reads';
+import {
+  createHostingReads,
+  type HostAnswer,
+  type HostedBranch,
+  type HostingRead,
+  type LastRead,
+} from './reads';
 import { chooseHosting, type HostingChoice } from './registry';
 
 /** The project's repository on its Git host. */
@@ -38,7 +44,7 @@ export interface ChangeRequestHost {
     branch: string,
     options?: { readonly fresh?: boolean },
   ): Promise<HostingRead<HostedBranch>>;
-  lastOfBranch(branch: string): HostingRead<HostedBranch> | undefined;
+  lastOfBranch(branch: string): LastRead<HostedBranch> | undefined;
   /** `readAt` without a `value`: the branch has none with this number. */
   details(
     number: number,

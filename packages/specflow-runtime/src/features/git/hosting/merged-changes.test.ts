@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 
 import { createMergedChanges } from './merged-changes';
 import type { HostedChangeRequest } from './port';
-import type { HostedBranch, HostingRead } from './reads';
+import type { HostedBranch, HostingRead, LastRead } from './reads';
 import type { ChangeRequestHost, ChangeRequestSource } from './source';
 
 const merged = {
@@ -19,10 +19,7 @@ const failure = { kind: 'unreachable' } as const;
 const answer: HostingRead<HostedBranch> = { value: { changes: [merged], fork: false } };
 
 /** A host that said `last` before and answers with `ofBranch` now. */
-function hostOf(
-  ofBranch: () => Promise<HostingRead<HostedBranch>>,
-  last?: HostingRead<HostedBranch>,
-) {
+function hostOf(ofBranch: () => Promise<HostingRead<HostedBranch>>, last?: LastRead<HostedBranch>) {
   const asked = vi.fn<ChangeRequestHost['ofBranch']>(ofBranch);
   const host = {
     status: 'ready',
@@ -97,6 +94,16 @@ it('are for a screen the ones known before, while the host is asked again', asyn
   expect(await mergedAt(first.host).last('spec')).toEqual([fact]);
   const failed = hostOf(() => Promise.resolve(answer), { failure });
   expect(await mergedAt(failed.host).last('spec')).toEqual([]);
+});
+
+it('are for a screen the new ones after something changed at the host', async () => {
+  const before = { value: { changes: [], fork: false }, expired: true } as const;
+
+  const moved = hostOf(() => Promise.resolve(answer), before);
+  expect(await mergedAt(moved.host).last('spec')).toEqual([fact]);
+  // A host that is slow then is waited for no longer than by an operation.
+  const slow = hostOf(never, { ...answer, expired: true });
+  expect(await mergedAt(slow.host).last('spec')).toEqual([fact]);
 });
 
 it('are unknown while the host never answered', async () => {

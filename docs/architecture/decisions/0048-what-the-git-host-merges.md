@@ -82,7 +82,9 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
    makes the preview stale. The preview can use an answer of the last 15 seconds, which ends early when
    a fetch moved the integration branch. Both wait at most 3 seconds and then use what the host said
    last. The state of the branch on the remote only shows something, so it uses that at once and asks
-   again behind it. An open update asks nothing.
+   again behind it. After a fetch that moved the integration branch, or a write to the host, it waits as
+   well: the old answer would count commits that were just merged as something to push. An open update
+   asks nothing.
 6. **The update compares with K.** After a squash or a rebase the Engine merges a bridge commit with
    the integration branch and K as parents, the mechanism of ADR 0038. What the host merged beyond K
    comes in as a change of the integration branch. After an ordinary merge Git has the right base
@@ -149,7 +151,7 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
 - Everyone with `spec.view` sees in the preview the numbers of the merged pull requests and the paths
   of files that were taken back. It already named the paths that both sides changed. Titles and checks still need `repository.view`.
 - The first read of a branch after a start of the Runtime can wait for the host. Later ones show what
-  was known, so a merge can appear one read later.
+  was known, so a merge that was not fetched yet can appear one read later.
 - The comparison "incoming changes" still starts at Git's own merge base, so after a squash it also
   shows work the branch already has.
 

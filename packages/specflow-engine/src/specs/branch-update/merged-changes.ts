@@ -252,7 +252,7 @@ export async function readUpstream(
 
   return {
     replacedHere: known === commit,
-    foreignRecords: await recordsBetween(root, known ?? base, commit, isRecord),
+    foreignRecords: await recordsBetween(root, known ?? base, commit, { head, isRecord }),
     update: await updateOf(root, isRecord, base, await treeOf(root, commit)),
   };
 }
@@ -296,7 +296,7 @@ async function foreignRecordsOf(
     ),
   );
   const own = found.filter((version) => version !== undefined);
-  const changed = await recordsBetween(root, own.at(-1) ?? base, commit, isRecord);
+  const changed = await recordsBetween(root, own.at(-1) ?? base, commit, { head, isRecord });
   if (changed.length === 0) {
     return [];
   }
@@ -316,12 +316,25 @@ async function foreignRecordsOf(
 
 type Records = Pick<Input, 'isRecord'>;
 
-const recordsBetween = async (
+/**
+ * The records that differ between `from` and `to`, without the ones that `head` has as `to` has them,
+ * or also does not have: leaving those out of the merge gives what both sides have.
+ */
+async function recordsBetween(
   root: string,
   from: string,
   to: string,
-  isRecord: Input['isRecord'],
-): Promise<readonly string[]> => (await changedPaths(root, from, to)).filter(isRecord).sort();
+  { head, isRecord }: { readonly head: string } & Records,
+): Promise<readonly string[]> {
+  const changed = (await changedPaths(root, from, to)).filter(isRecord);
+  if (changed.length === 0) {
+    return [];
+  }
+
+  const differs = new Set(await changedPaths(root, head, to));
+
+  return changed.filter((path) => differs.has(path)).sort();
+}
 
 /** The commits the checked out branch itself was at, also before a rebase or a reset. */
 async function branchLog(root: string): Promise<ReadonlySet<string>> {

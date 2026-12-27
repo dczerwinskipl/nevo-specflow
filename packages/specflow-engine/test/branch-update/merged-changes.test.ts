@@ -1049,12 +1049,51 @@ describe('a record that somebody returned to an earlier version', () => {
       await f.commit('theirs', { 'theirs.txt': 'theirs\n' });
       expect(await read()).toMatchObject({ foreignRecords: [] });
 
-      // Without the log, as in another clone, nobody can tell whose they are.
-      const work = git(f.root, 'rev-parse', 'work');
+      // Without the log, as in another clone, nobody can tell whose an older version is.
+      const work = await f.commit('work', { [record]: '3\n' });
       git(f.root, 'checkout', '-q', '--detach');
       git(f.root, 'branch', '-q', '-D', 'work');
       git(f.root, 'branch', '-q', 'work', work);
       expect(await read()).toMatchObject({ foreignRecords: [record] });
+    },
+  );
+});
+
+describe('a record that both sides have alike, or both deleted, is not foreign', () => {
+  const record = 'specs/active/one/state.json';
+  const SAME = [['changed', '2\n'] as const, ['deleted', null] as const];
+
+  it.each(SAME)('%s on main and on the branch', { timeout: 60_000 }, async (_, version) => {
+    const f = await repository({ [record]: '0\n' });
+    await f.commit('work', { ...WORK, [record]: '1\n' });
+    const change = f.merge('squash');
+    await f.commit('main', { [record]: version });
+    expect(await f.read(change)).toMatchObject({ foreignRecords: [record] });
+
+    await f.commit('work', { [record]: version });
+    const found = (await f.read(change))!;
+    expect(found.foreignRecords).toEqual([]);
+    expect(await f.merged(found.update, record)).toEqual([version ?? undefined]);
+  });
+
+  it.each(SAME)(
+    '%s in a commit that another clone replaced on the remote',
+    { timeout: 60_000 },
+    async (_, version) => {
+      const f = await repository({ [record]: '0\n' });
+      await f.commit('work', { ...WORK, [record]: version });
+      // The same files under another message, which the log of the branch does not know.
+      const commit = git(f.root, 'commit-tree', 'work^{tree}', '-p', 'main', '-m', 'amended');
+      git(f.root, 'checkout', '-q', 'work');
+      const isRecord = (path: string) => path === record;
+      const head = git(f.root, 'rev-parse', 'work');
+
+      const { foreignRecords, update } = (await readUpstream(f.root, { head, commit, isRecord }))!;
+      expect(foreignRecords).toEqual([]);
+      const tree = await treeOfUpdate(f.root, update);
+      const side = git(f.root, 'commit-tree', tree, '-p', commit, '-m', 'side');
+      git(f.root, 'merge', '-q', '--no-edit', side);
+      expect(git(f.root, 'diff', '--name-only', head, 'HEAD')).toBe('');
     },
   );
 });

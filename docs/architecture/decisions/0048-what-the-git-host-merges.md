@@ -103,16 +103,21 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
 12. **A request names what the user saw.** To create: the branch, its commit, the base and the push that
     was shown. To merge: the commit, the base, the way and, where CI has not passed, its state. When one
     of them is different now, nothing is sent and the user decides again. The host gets the commit of a
-    merge too, because it can change after the last read.
+    merge too, because it can change after the last read. A new pull request brings what the branch has
+    on the host, so none is created when that is another commit than the one shown.
 13. **A write is asked for once.** SpecFlow does not repeat it. After a lost answer it reads the host to
     see what happened, and says "unknown" when that does not tell. GitHub merges in the background, so
     SpecFlow watches the merge for two minutes and says "merged" only when the host does. The user can
-    send the same request again: an open pull request, or a merge that still runs, is found first.
+    send the same request again: an open pull request, or a merge that still runs, is found first. A
+    redirect of a renamed repository is not followed: it is a failure that names the cause.
 14. **After a merge** SpecFlow fetches the remote. It deletes no branch, closes no Specification and does
     not update the branch.
 15. **The texts of a pull request** come from the Specification, the titles of its finished Tasks and the
     repository's own template. The user can change them before anything is sent. Nothing of a Session
     goes in.
+16. **An unfinished Git operation in the checkout does not stop them.** A push sends an existing commit
+    and does not touch the checkout, and the end of a draft and a merge change only the host. So the
+    rule of ADR 0047 does not apply here, as it does not to an ordinary push.
 
 ## Consequences
 
@@ -136,7 +141,17 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
 - When the host does not answer and was never read since the Runtime started, the update works from Git's
   own history. The preview says it (`mergedUnknown`), and the update is not blocked.
 - GitHub Enterprise Server has no merge in the background, so SpecFlow uses the merge that answers when it
-  is done and cannot add to a merge queue there.
+  is done and cannot add to a merge queue there. That request has no counterpart of `bypass_rules`, and
+  its documentation does not say what happens for an account that may bypass rules. GitHub documents that
+  by default the restrictions of a branch protection rule do not apply to administrators of the
+  repository. SpecFlow refuses a merge that was blocked at its last read, but a rule that starts to
+  block after it may not stop the merge when the account is an administrator's.
+- GitHub takes no expected base branch or base commit with a merge. When the base of the pull request is
+  changed between the last read of SpecFlow and the merge, it goes into the new one.
+- GitHub takes no commit with a new pull request. When somebody pushes to the branch between the last
+  look and the request, their commits are in it.
+- A merged pull request can have been merged by somebody else with another commit than the user
+  confirmed. The answer names that commit when it is known.
 - A request to merge can last two minutes. When the connection of the browser ends before, the merge goes
   on and the pull request shows the result.
 - The CLI asks no host, so `specs branch update` works from Git's own history.

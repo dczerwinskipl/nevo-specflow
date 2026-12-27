@@ -77,11 +77,22 @@ export function createRuntimeDocumentApi(http: HttpRequestClient): DocumentApi {
 }
 
 /**
- * URL of a document's bytes (`GET .../raw`): an image source or a download link. Served with the
- * safe headers of the contract in every Runtime.
+ * URL of a document's bytes (`GET .../raw`): a download link, or an image source with
+ * `documentImageUrl`. Served with the safe headers of the contract in every Runtime.
  */
 export function documentRawUrl(scope: string, documentId: string, download = false): string {
   return `${scopePath(scope)}/documents/${encodeURIComponent(documentId)}/raw${download ? '?download=1' : ''}`;
+}
+
+/**
+ * The source of a document shown as a picture. A page reuses a picture it has shown at the same
+ * address without asking for it again, so the address changes with the content.
+ */
+export function documentImageUrl(
+  scope: string,
+  { id, revision }: Pick<DocumentContent, 'id' | 'revision'>,
+): string {
+  return `${documentRawUrl(scope, id)}?v=${encodeURIComponent(revision)}`;
 }
 
 /** URL of an HTML document as the document of a sandboxed frame (`GET .../framed`), for nothing else. */

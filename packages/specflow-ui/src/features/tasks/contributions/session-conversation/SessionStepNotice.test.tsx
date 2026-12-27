@@ -1327,7 +1327,7 @@ describe('after this Session’s attempt ended', () => {
 
     const picture = await screen.findByRole('img', { name: 'sign-in.png' });
     expect(picture.getAttribute('src')).toBe(
-      `/api/specs/${SPEC}/tasks/${TASK}/documents/sign-in/raw`,
+      `/api/specs/${SPEC}/tasks/${TASK}/documents/sign-in/raw?v=1`,
     );
   });
 

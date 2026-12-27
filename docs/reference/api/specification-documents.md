@@ -34,7 +34,9 @@ document operations, request schemas, conditional reads, errors and commit resul
 
 - `GET /api/specs/{specId}/document-tree` lists registered and unclassified files.
 - `GET /api/specs/{specId}/documents/{documentId}` reads document metadata and text.
-- `GET /api/specs/{specId}/documents/{documentId}/raw` streams the content revision.
+- `GET /api/specs/{specId}/documents/{documentId}/raw` streams the current content. The
+  application adds `?v=<revision>` to the address of a picture, so that a browser never shows an older
+  one; it does not choose the content.
 - `GET /api/specs/{specId}/documents/{documentId}/framed` serves an `.html` document as a page for a
   sandboxed frame of the application.
 - Task documents use the corresponding

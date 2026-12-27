@@ -460,6 +460,8 @@ describe('journal transitions', () => {
 
     expect(parse({ merged })).toMatchObject({ merged });
     expect(parse({ merged, bridge, mergeCommit: OTHER_TREE })).toMatchObject({ merged, bridge });
+    // Where it is only possible that some were merged, the bridge leaves the records out.
+    expect(parse({ bridge, mergeCommit: OTHER_TREE })).toMatchObject({ bridge });
     for (const incoherent of [
       { merged, bridge },
       { merged: { ...merged, changes: [] } },

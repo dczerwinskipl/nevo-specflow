@@ -407,6 +407,98 @@ it('never offers merged work again when the host merged a commit that is not her
   expect(git(root, 'diff', '--name-only', 'origin/main', 'HEAD', '--', '*.txt')).toBe('next.txt');
 }, 180_000);
 
+it('knows merged work again after a rebase rewrote its commits', async () => {
+  const { work, origin, engine, specId, root, branch } = await setUp('rewritten', 'Rewritten');
+  git(work, 'remote', 'add', 'origin', origin);
+  const records = git(root, 'ls-files', 'specs/active/*/specification.yaml');
+  const record = join(dirname(records), 'note.md');
+  await commit(work, 'app.txt', 'main\n');
+  git(work, 'push', 'origin', 'main');
+  await commit(root, 'mine.txt', 'one\n');
+  await commit(root, 'more.txt', 'more\n');
+  await commit(root, record, 'record\n');
+  git(root, 'push', '-q', 'origin', branch);
+  const headCommit = git(root, 'rev-parse', 'HEAD');
+
+  // The rebase ends after the host merged the commits it replaces.
+  git(root, 'rebase', '-q', 'main');
+  expect(git(root, 'merge-base', 'HEAD', headCommit)).toBe(git(work, 'rev-parse', 'main~1'));
+  git(work, 'merge', '-q', '--squash', headCommit);
+  git(work, 'commit', '-qm', 'Rewritten (#1)');
+  git(work, 'push', '-q', 'origin', 'main');
+  const mergeCommit = git(work, 'rev-parse', 'main');
+  const merged: readonly MergedChange[] = [
+    { reference: '#1', headCommit, mergeCommit, base: 'main' },
+  ];
+  const read = () => readNewChangeRequest(engine, specId, merged);
+  const rebased = git(root, 'rev-parse', 'HEAD');
+
+  const whileThere = await read();
+  git(work, 'push', '-q', 'origin', `:refs/heads/${branch}`);
+  expect([whileThere, await read()]).toEqual(['nothing-new', 'nothing-new']);
+  await commit(root, 'mine.txt', 'two\n');
+  expect(await read()).toBe('update-first');
+
+  const seen = await previewBranchUpdate(engine, specId, 'integration', merged);
+  expect(seen).toMatchObject({ blockers: [], merged: { references: ['#1'] } });
+  expect(seen).not.toHaveProperty('mergedUnknown');
+  const update = {
+    specId,
+    base: 'git',
+    previewFingerprint: seen.fingerprint,
+    merged,
+    operationId: randomUUID(),
+  } as const;
+  expect(await updateBranch(engine, update)).toMatchObject({ operation: { stage: 'completed' } });
+  expect(await read()).toBe('available');
+  expect(git(root, 'diff', '--name-only', 'origin/main', 'HEAD', '--', '*.txt')).toBe('mine.txt');
+  // Its texts are about what came after the merged one.
+  expect(await readChangeRequestDraft(engine, specId, merged)).toMatchObject({ next: true });
+
+  // Its commits were joined and changed as well, so none has exactly what was merged.
+  git(root, 'reset', '-q', '--hard', rebased);
+  git(root, 'reset', '-q', '--soft', 'main~1');
+  await commit(root, 'more.txt', 'more, changed\n');
+  await commit(root, record, 'record, changed\n');
+  expect(await read()).toBe('update-first');
+  const unsure = await previewBranchUpdate(engine, specId, 'integration', merged);
+  expect(unsure).toMatchObject({ blockers: [], mergedUnknown: true });
+  expect(unsure).not.toHaveProperty('merged');
+  expect(
+    await updateBranch(engine, {
+      ...update,
+      operationId: randomUUID(),
+      previewFingerprint: unsure.fingerprint,
+    }),
+  ).toMatchObject({
+    operation: { stage: 'conflicts', conflicts: [{ path: 'more.txt' }] },
+  });
+  expect(git(root, 'diff', '--name-only', 'HEAD', '--', 'specs')).toBe('');
+}, 120_000);
+
+it('knows a merged commit that was replaced here after a merge commit brought it', async () => {
+  const { work, origin, engine, specId, root, branch } = await setUp('amended', 'Amended');
+  git(work, 'remote', 'add', 'origin', origin);
+  await commit(root, 'first.txt', 'first\n');
+  await commit(root, 'app.txt', 'one\n');
+  const headCommit = git(root, 'rev-parse', 'HEAD');
+  git(work, 'merge', '-q', '--no-ff', '--no-edit', branch);
+  git(work, 'push', '-q', 'origin', 'main');
+  const change = {
+    ...{ reference: '#1', headCommit, base: 'main' },
+    mergeCommit: git(work, 'rev-parse', 'main'),
+  };
+  const read = () => readNewChangeRequest(engine, specId, [change]);
+
+  // Git knows only the first commit as merged, and the host would show the second one again.
+  git(root, 'commit', '-q', '--amend', '-m', 'another message');
+  await commit(root, 'new.txt', 'new\n');
+  expect(await read()).toBe('update-first');
+  git(root, 'merge', '-q', '--no-edit', 'main');
+  expect(await read()).toBe('available');
+  expect(git(root, 'diff', '--name-only', 'origin/main...HEAD')).toBe('new.txt');
+}, 120_000);
+
 it('reads the branch a rebase works on, and proposes nothing from it meanwhile', async () => {
   const { work, origin, engine, specId, root, branch } = await setUp('rebase', 'Rebased');
   git(work, 'remote', 'add', 'origin', origin);
@@ -417,13 +509,18 @@ it('reads the branch a rebase works on, and proposes nothing from it meanwhile',
     own: (await readChangeRequestBranch(engine, specId)).branch,
     listed: (await listChangeRequestBranches(engine, () => true)).get(specId)?.branch,
     behind: await readCommitsBehind(engine, specId),
+    toUpdate: (await previewBranchUpdate(engine, specId)).relation?.behind,
     create: await readNewChangeRequest(engine, specId, []),
   });
   const stopped = (...args: string[]) => {
     expect(() => git(root, ...args)).toThrow();
   };
 
-  const attached = { own: branch, listed: branch, behind: 1, create: 'available' };
+  const attached = {
+    ...{ own: branch, listed: branch },
+    ...{ behind: 1, toUpdate: 1 },
+    create: 'available',
+  };
   expect(await read()).toEqual(attached);
   stopped('rebase', 'main');
   // HEAD is on the commits the branch is moved to, and the branch still where it was.
@@ -447,6 +544,7 @@ it('reads the branch a rebase works on, and proposes nothing from it meanwhile',
     own: undefined,
     listed: undefined,
     behind: undefined,
+    toUpdate: 1,
     create: undefined,
   });
 }, 120_000);

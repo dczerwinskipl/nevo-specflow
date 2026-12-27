@@ -14,6 +14,7 @@ import { executeGitMutation } from '../../git/mutation';
 import { executeGit, PATH_LIST_MAX_OUTPUT_BYTES } from '../../git/process';
 import { KEEP_ADDED_FILES_IN_PLACE } from '../../version-control/git/integration-scratch';
 import {
+  attachedBranch,
   changedPaths,
   containsCommit,
   gitRead,
@@ -59,7 +60,11 @@ export interface MergedUpdate {
 }
 
 export interface MergedChanges {
-  /** Oldest first; `headCommit` is the last commit of each that the branch has. */
+  /**
+   * Oldest first; `headCommit` is the last commit of each that the branch has. None: the branch may
+   * have their work and nobody can say as which commit ({@link partHere}). `update` is then Git's own
+   * merge, only without the records.
+   */
   readonly changes: readonly MergedChange[];
   /** The Specifications' own records in a version neither the branch nor the base had. */
   readonly foreignRecords: readonly string[];
@@ -88,6 +93,8 @@ interface PendingChange extends MergedChange {
 const UNKNOWN_OPTION = 129;
 /** Most commits looked at for work that was taken back and written over; more count as taken back. */
 const HISTORY_MAX = 30;
+/** Most commits of a branch looked at for the one with the merged work; with more it is not known. */
+const REWRITTEN_MAX = 100;
 
 interface Input {
   readonly head: string;
@@ -113,10 +120,18 @@ export async function readMergedChanges(
   root: string,
   { head, integration: { branch, commit }, merged, isRecord }: Input,
 ): Promise<MergedChanges | undefined> {
-  const pending = await pendingChanges(root, head, { branch, commit }, merged);
+  const { pending, unsure } = await pendingChanges(
+    root,
+    head,
+    { branch, commit },
+    merged,
+    isRecord,
+  );
   const newest = pending.at(-1);
   if (newest === undefined) {
-    return undefined;
+    return unsure.length === 0
+      ? undefined
+      : withoutRecords(root, head, commit, { unsure, isRecord });
   }
 
   // The branch does not have the first merge yet, so what it had of main then is where its work starts.
@@ -136,25 +151,17 @@ export async function readMergedChanges(
     return undefined;
   }
 
-  // Whatever main did to a record since: it is foreign only in a version the branch does not know.
-  const known = [mergeBaseOfHead, startHere, ...pending.map(({ lastHere }) => lastHere)];
-  let foreign: readonly string[] | undefined;
-  for (const version of new Set(known)) {
-    const differs = new Set(await changedPaths(root, version, commit));
-    foreign = (foreign ?? [...differs].filter(isRecord)).filter((path) => differs.has(path));
-  }
-
-  const updateFrom = async (from: string, tree: string, contained?: string) => {
-    const paths = await changedPaths(root, from, tree);
-
-    return {
-      base: from,
-      tree,
-      records: paths.filter(isRecord),
-      incoming: paths.filter((path) => !isRecord(path)),
-      ...(contained !== undefined ? { contained } : {}),
-    };
-  };
+  const foreignRecords = await foreignRecordsOf(root, head, commit, {
+    isRecord,
+    base: mergeBaseOfHead,
+    known: [
+      startHere,
+      ...pending.map(({ lastHere }) => lastHere),
+      ...(await onceHere(root, unsure)),
+    ],
+  });
+  const updateFrom = (from: string, tree: string, contained?: string) =>
+    updateOf(root, isRecord, from, tree, contained);
 
   const tree = await treeOf(root, commit);
   const inGit = await isAncestor(root, newest.lastHere, commit);
@@ -166,7 +173,7 @@ export async function readMergedChanges(
   const takenBack = [...fate.takenBack].sort();
   const answer = {
     changes: pending.map(({ lastHere, ...change }) => ({ ...change, headCommit: lastHere })),
-    foreignRecords: [...foreign!].sort(),
+    foreignRecords,
     update: await onto(tree),
     rewritten: [...fate.rewritten].sort(),
   };
@@ -196,18 +203,148 @@ export async function readMergedChanges(
   };
 }
 
+async function updateOf(
+  root: string,
+  isRecord: Input['isRecord'],
+  from: string,
+  tree: string,
+  contained?: string,
+): Promise<MergedUpdate> {
+  const paths = await changedPaths(root, from, tree);
+
+  return {
+    base: from,
+    tree,
+    records: paths.filter(isRecord),
+    incoming: paths.filter((path) => !isRecord(path)),
+    ...(contained !== undefined ? { contained } : {}),
+  };
+}
+
+/** The update when no commit of the branch can be named as the merged one: see `MergedChanges`. */
+async function withoutRecords(
+  root: string,
+  head: string,
+  commit: string,
+  { unsure, isRecord }: { readonly unsure: readonly MergedChange[] } & Pick<Input, 'isRecord'>,
+): Promise<MergedChanges | undefined> {
+  const base = await mergeBase(root, head, commit);
+  if (base === undefined) {
+    return undefined;
+  }
+
+  const known = await onceHere(root, unsure);
+
+  return {
+    changes: [],
+    foreignRecords: await foreignRecordsOf(root, head, commit, { isRecord, base, known }),
+    update: await updateOf(root, isRecord, base, await treeOf(root, commit)),
+    rewritten: [],
+  };
+}
+
+/**
+ * The records the integration branch has in a version that neither `base`, nor one of the `known`
+ * commits, nor any commit of the branch since `base` has. A rebase keeps the versions of its commits.
+ */
+async function foreignRecordsOf(
+  root: string,
+  head: string,
+  commit: string,
+  {
+    isRecord,
+    base,
+    known,
+  }: Pick<Input, 'isRecord'> & { readonly base: string; readonly known: readonly string[] },
+): Promise<readonly string[]> {
+  let foreign = (await changedPaths(root, base, commit)).filter(isRecord);
+  for (const version of new Set(known)) {
+    if (foreign.length === 0) {
+      return [];
+    }
+
+    const differs = new Set(await changedPaths(root, version, commit));
+    foreign = foreign.filter((path) => differs.has(path));
+  }
+
+  if (foreign.length === 0) {
+    return [];
+  }
+
+  const paths = [...new Set(foreign.map((path) => `:(literal)${path.split('/')[0]!}`))];
+  const read = async (command: readonly string[]) =>
+    versionsIn(
+      await gitRead(root, [...command, '--', ...paths], {
+        maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES,
+      }),
+    );
+  const [there, here] = await Promise.all([
+    read(['diff-tree', '-r', ...RAW_VERSIONS, base, commit]),
+    read(['log', '--format=', '-m', ...RAW_VERSIONS, `${base}..${head}`]),
+  ]);
+  const had = new Set(here.map(({ path, object }) => `${object} ${path}`));
+  const seen = new Set(
+    there.filter(({ path, object }) => had.has(`${object} ${path}`)).map(({ path }) => path),
+  );
+
+  return foreign.filter((path) => !seen.has(path)).sort();
+}
+
+const RAW_VERSIONS = ['--raw', '-z', '--no-abbrev', '--no-renames', '--no-ext-diff'];
+
+/** What `--raw -z` says each path became: its object, all zeros when it was deleted. */
+function versionsIn(raw: string): readonly { readonly path: string; readonly object: string }[] {
+  const fields = raw.split('\0');
+
+  return fields.flatMap((field, index) => {
+    const object = /^\n?:\d+ \d+ [a-f0-9]+ ([a-f0-9]+) [A-Z]\d*$/u.exec(field)?.[1];
+    const path = fields[index + 1];
+
+    return object === undefined || path === undefined ? [] : [{ path, object }];
+  });
+}
+
+/** The last commits of `changes` that the checked out branch itself was at, before a rebase or reset. */
+async function onceHere(
+  root: string,
+  changes: readonly Pick<MergedChange, 'headCommit'>[],
+): Promise<readonly string[]> {
+  const branch = changes.length === 0 ? undefined : await attachedBranch(root);
+  if (branch === undefined) {
+    return [];
+  }
+
+  // Git deletes the log with the branch, so an older branch of the same name is not in it.
+  const log = await executeGit(root, ['log', '-g', '--format=%H', `refs/heads/${branch}`, '--']);
+  const tips = new Set(log.stdout.split('\n'));
+
+  return changes.map(({ headCommit }) => headCommit).filter((commit) => tips.has(commit));
+}
+
+/** Whether the checked out branch was at the last commit of `change`, as {@link onceHere}. */
+export const wasHere = async (
+  root: string,
+  change: Pick<MergedChange, 'headCommit'>,
+): Promise<boolean> => (await onceHere(root, [change])).length > 0;
+
 /**
  * The merged change requests the branch still has to learn of, oldest first: into the integration
  * branch and in it, not merged back yet, and with commits of this branch. The host can have merged
- * later commits that were never pulled: the branch has a part of it then.
+ * later commits that were never pulled: the branch has a part of it then. `unsure`: the ones the
+ * branch may have the work of.
  */
 async function pendingChanges(
   root: string,
   head: string,
   { branch, commit }: Input['integration'],
   merged: readonly MergedChange[],
-): Promise<readonly PendingChange[]> {
+  isRecord: Input['isRecord'],
+): Promise<{
+  readonly pending: readonly PendingChange[];
+  readonly unsure: readonly MergedChange[];
+}> {
   const pending: { change: PendingChange; age: number }[] = [];
+  const unsure: MergedChange[] = [];
   for (const change of merged) {
     const { base, mergeCommit } = change;
     if (
@@ -218,16 +355,18 @@ async function pendingChanges(
       continue;
     }
 
-    const lastHere = await sharedPart(root, head, change);
-    if (lastHere !== undefined) {
+    const part = await partHere(root, { head, integration: commit, isRecord }, change);
+    if (part === 'unsure') {
+      unsure.push(change);
+    } else if (part !== undefined) {
       // An ancestor always has fewer commits behind it. The merges tell the order: the branch can have
       // the same last commit of two.
       const age = Number((await gitRead(root, ['rev-list', '--count', mergeCommit])).trim());
-      pending.push({ change: { ...change, lastHere }, age });
+      pending.push({ change: { ...change, lastHere: part.commit }, age });
     }
   }
 
-  return pending.sort((a, b) => a.age - b.age).map(({ change }) => change);
+  return { pending: pending.sort((a, b) => a.age - b.age).map(({ change }) => change), unsure };
 }
 
 /**
@@ -262,8 +401,81 @@ export async function isWithoutHead(
 }
 
 /**
+ * The commit of `head` up to which a merged change request brought its work to `integration` (K):
+ * the last one both have. When a rebase or an amended commit replaced all of them, it is the one whose
+ * files are the merged work on the commit of `integration` that `head` stands on, and nothing else.
+ * `unsure`: there is none, and `head` changes a file of the work, so it may have it. `undefined`:
+ * `head` has nothing of the change request. That is so for an older branch of the same name, and also
+ * when its commits are not here ({@link hasHead}).
+ */
+export async function partHere(
+  root: string,
+  {
+    head,
+    integration,
+    isRecord,
+  }: Pick<Input, 'head' | 'isRecord'> & { readonly integration: string },
+  change: Pick<MergedChange, 'headCommit' | 'mergeCommit'>,
+): Promise<{ readonly commit: string } | 'unsure' | undefined> {
+  const shared = await sharedPart(root, head, change);
+  if (shared !== undefined) {
+    return { commit: shared };
+  }
+
+  if (!(await hasHead(root, change))) {
+    return undefined;
+  }
+
+  const [start, onto] = await Promise.all([
+    mergeBase(root, `${change.mergeCommit}^`, change.headCommit),
+    mergeBase(root, head, integration),
+  ]);
+  if (start === undefined || onto === undefined) {
+    return undefined;
+  }
+
+  if (!(await changeSameFile(root, [onto, head], [start, change.headCommit]))) {
+    return undefined;
+  }
+
+  const work = { base: start, last: change.headCommit, isRecord };
+  const [applied, listed] = await Promise.all([
+    applyAgain(root, onto, work),
+    gitRead(root, ['rev-list', `--max-count=${String(REWRITTEN_MAX + 1)}`, head, `^${onto}`]),
+  ]);
+  const commits = listed.split('\n').filter(Boolean);
+  if (
+    applied === undefined ||
+    applied.conflicts.some((path) => !isRecord(path)) ||
+    commits.length > REWRITTEN_MAX
+  ) {
+    return 'unsure';
+  }
+
+  const isWork = await mapBounded(commits, READ_GIT_CONCURRENCY, async (commit) =>
+    (await changedPaths(root, applied.tree, commit)).every(isRecord),
+  );
+
+  const found = commits.find((_, index) => isWork[index]);
+
+  return found === undefined ? 'unsure' : { commit: found };
+}
+
+/** Whether two ranges of commits, each `[from, to]`, change a file in common that `isCounted`. */
+export async function changeSameFile(
+  root: string,
+  one: readonly [string, string],
+  other: readonly [string, string],
+  isCounted: (path: string) => boolean = () => true,
+): Promise<boolean> {
+  const paths = new Set(await changedPaths(root, ...one));
+
+  return (await changedPaths(root, ...other)).some((path) => isCounted(path) && paths.has(path));
+}
+
+/**
  * The last commit of a merged change request that `head` has. `undefined`: this repository does not
- * have the change request, or it is of an older branch of the same name.
+ * have the change request, or all they share was in the integration branch before it.
  */
 export async function sharedPart(
   root: string,

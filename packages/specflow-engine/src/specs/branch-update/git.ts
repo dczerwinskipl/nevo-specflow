@@ -19,6 +19,7 @@ import {
   withPathspecFile,
 } from '../../version-control/commits/git-adapter';
 import { refCommit } from '../../version-control/git/ref-commit';
+import { gitOperationIn } from '../../version-control/git/unfinished-operation';
 import type { MergeEvidence } from './evidence';
 import { isBinaryContent } from './markers';
 import type { ConflictEntry, ConflictKind } from './model';
@@ -212,6 +213,10 @@ export async function attachedBranch(root: string): Promise<string | undefined> 
     ? ref.slice('refs/heads/'.length)
     : undefined;
 }
+
+/** The branch HEAD is on, or the one an unfinished rebase works on: its commits are not HEAD's then. */
+export const currentBranch = async (root: string): Promise<string | undefined> =>
+  (await attachedBranch(root)) ?? (await gitOperationIn(root))?.branch;
 
 /** Whether a Git operation other than a merge, or a merge, or an index lock is in progress. */
 export async function gitOperationState(root: string): Promise<{

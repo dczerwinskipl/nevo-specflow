@@ -1,11 +1,10 @@
 import type { SpecFlowEngine } from '../../application';
 import { mapBounded, READ_GIT_CONCURRENCY } from '../../concurrency';
 import { runReadRequest } from '../../project/request-verification-memo';
-import { gitOperationIn } from '../../version-control/git/unfinished-operation';
 import { matchesBranchPattern } from '../../version-control/commits/branch-patterns';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import type { GitWorktreePolicy } from '../../version-control/worktrees/policy';
-import { aheadBehind, attachedBranch, resolveBranchUpdateTarget } from '../branch-update';
+import { aheadBehind, currentBranch, resolveBranchUpdateTarget } from '../branch-update';
 import { discoverSpecifications, type DiscoveredSpecification } from '../discovery';
 import { integrationBranchOf, resolveIntegrationBranch } from '../integration-branch';
 
@@ -113,10 +112,6 @@ export function listChangeRequestBranches(
     );
   });
 }
-
-/** The branch HEAD is on, or the one an unfinished rebase works on. */
-const currentBranch = async (root: string): Promise<string | undefined> =>
-  (await attachedBranch(root)) ?? (await gitOperationIn(root))?.branch;
 
 export function ownBranch(
   branch: string | undefined,

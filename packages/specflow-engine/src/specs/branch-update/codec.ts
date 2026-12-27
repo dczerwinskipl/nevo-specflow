@@ -107,9 +107,7 @@ function isPlan(value: unknown): boolean {
     (value.base === 'git' || value.base === 'start-point') &&
     (value.base === 'start-point'
       ? bridge !== undefined && value.merged === undefined
-      : value.merged === undefined
-        ? bridge === undefined
-        : isMerged(value.merged)) &&
+      : value.merged === undefined || isMerged(value.merged)) &&
     (bridge === undefined ||
       (isRecord(bridge) &&
         exactKeys(bridge, ['commit', 'startCommit']) &&

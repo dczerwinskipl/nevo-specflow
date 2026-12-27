@@ -507,9 +507,9 @@ export const BranchUpdatePreviewSchema = Type.Object(
     startPoint: Type.Optional(BranchUpdateStartPointSchema),
     merged: Type.Optional(BranchUpdateMergedSchema),
     /**
-     * Never with `merged`. The Git host was not read since the Runtime started and does not answer, so
-     * it is not known whether the branch was merged. The update works from Git alone and can lose work
-     * that was reverted after a merge. It is not blocked.
+     * It is not known which work of the branch was merged: the Git host was not read since the Runtime
+     * started and does not answer, the commits it merged are not here, or a rebase replaced them. The
+     * update works from Git alone and can lose work that was reverted after a merge. It is not blocked.
      */
     mergedUnknown: Type.Optional(Type.Literal(true)),
     blockers: Type.Array(BranchUpdateBlockerSchema),

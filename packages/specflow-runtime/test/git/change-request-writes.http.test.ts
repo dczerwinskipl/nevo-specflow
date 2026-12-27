@@ -257,12 +257,12 @@ it('creates one pull request, whatever fails on the way, and merges it', async (
     ...['commit', '-q', '--allow-empty', '-m', 'fix: theirs'],
   );
   git(theirs, 'push', '-q', 'origin', branch);
+  // Reading the form again would not help: the user hears that the remote's branch has new commits.
   expect(await create({ ...form, draft: true })).toMatchObject({
     status: 409,
-    body: { code: 'CHANGE_REQUEST_STALE' },
+    body: { code: 'CHANGE_REQUEST_UNAVAILABLE', reason: 'pull-first' },
   });
   expect(host.sent).toHaveLength(1);
-  // It was fetched, and has to be pulled first.
   expect(await read()).toBeUndefined();
   git(theirs, 'push', '-q', '--force', 'origin', `${form.head}:refs/heads/${branch}`);
   git(root, 'fetch', '-q', 'origin');

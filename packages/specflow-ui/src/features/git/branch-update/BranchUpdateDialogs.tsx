@@ -452,6 +452,9 @@ export function BranchUpdatePreviewDialog({
             {upstream && bothSides > 0 ? (
               <p className="text-content-secondary">{t('git.remote.mergeConflicts')}</p>
             ) : null}
+            {preview.replacedHere ? (
+              <p className="text-content-secondary">{t('git.remote.replacedHere')}</p>
+            ) : null}
             <ConsequenceNotes consequences={shared} integration={integration} plain />
             {mergedUnknown}
             {rewritten}

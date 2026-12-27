@@ -6187,6 +6187,7 @@
       "commitsFrom_many": "{{count}} commitów z {{remote}}",
       "commitsFrom_other": "{{count}} commita z {{remote}}",
       "mergeConflicts": "Jeśli wystąpią konflikty, rozwiążesz je przed zakończeniem.",
+      "replacedHere": "Mogą wrócić zmiany, które wcześniej usunięto z tej gałęzi.",
       "lastFetched": "Ostatnio pobrano {{time}}.",
       "showChanges": "Pokaż zmiany",
       "recordsChanged": "Na {{ref}} zmieniły się zapisy tej specyfikacji. Połącz gałęzie w Gicie."

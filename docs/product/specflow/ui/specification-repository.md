@@ -167,7 +167,8 @@ how many files changed on both sides, and that conflicts are resolved before the
 **Show changes** opens the remote's side in the Changes viewer. Update branch is not the primary
 action meanwhile. When somebody else changed this Specification's own records on the remote's side, the
 panel says to merge with Git and offers no merge. After a rebase the remote still has the commits it
-replaced here, and the records in those do not count.
+replaced here, and the records in those do not count. The confirmation then adds: "Changes removed from
+this branch earlier can come back."
 
 ## Pull requests
 

@@ -79,7 +79,7 @@ const REPO: RepoContext = {
 };
 
 /** The branch of the same name on the remote, as Pull and merge merges it. */
-const UPSTREAM: BranchUpdateOperation['integration'] = {
+export const UPSTREAM: BranchUpdateOperation['integration'] = {
   branch: BRANCH,
   source: 'upstream',
   remote: 'origin',
@@ -422,6 +422,8 @@ export const branchUpdateScenarios = {
   /** One merge was read, whether another is there could not be checked. */
   'taken-back-unknown': () =>
     statusOf({ ...afterMerge(takenBackOf(), REWRITTEN), mergedUnknown: true }),
+  /** The remote's branch, once diverged, has commits that a rebase replaced here. */
+  'upstream-replaced': () => statusOf(previewOf({ replacedHere: true })),
   /** More files than a dialog has room for. */
   'taken-back-long': () =>
     statusOf(
@@ -795,7 +797,10 @@ export function fakeBranchUpdateApi(
           ? {
               ...status,
               preview: {
-                ...previewOf({ integration: UPSTREAM }),
+                ...previewOf({
+                  integration: UPSTREAM,
+                  ...(status.preview.replacedHere ? { replacedHere: true as const } : {}),
+                }),
                 relation: {
                   ahead: 5,
                   behind: 2,

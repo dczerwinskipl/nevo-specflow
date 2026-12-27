@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { BlockerLines } from './BlockerLines';
 import { BranchUpdatePreviewDialog } from './BranchUpdateDialogs';
-import { branchUpdateScenarios, previewOf } from './BranchUpdate.stories-support';
+import { UPSTREAM, branchUpdateScenarios, previewOf } from './BranchUpdate.stories-support';
 
 afterEach(cleanup);
 
@@ -168,6 +168,23 @@ describe('one status with an icon in Update branch', () => {
           'It could not be checked which changes of this branch are already in main.',
         ),
       ).toHaveLength(1);
+    },
+  );
+
+  it.each([true, undefined] as const)(
+    'says of Pull and merge that removed changes can come back only when they can (%s)',
+    (replacedHere) => {
+      const plain = statusIcons({ integration: UPSTREAM, consequences: [] });
+      cleanup();
+      const icons = statusIcons({
+        integration: UPSTREAM,
+        consequences: [],
+        ...(replacedHere ? { replacedHere } : {}),
+      });
+      expect(icons).toHaveLength(plain.length);
+      expect(
+        screen.queryAllByText('Changes removed from this branch earlier can come back.'),
+      ).toHaveLength(replacedHere ? 1 : 0);
     },
   );
 

@@ -6187,6 +6187,7 @@
       "commitsFrom_many": "{{count}} commits from {{remote}}",
       "commitsFrom_other": "{{count}} commits from {{remote}}",
       "mergeConflicts": "If they conflict, you resolve them before the merge is finished.",
+      "replacedHere": "Changes removed from this branch earlier can come back.",
       "lastFetched": "Last fetched {{time}}.",
       "showChanges": "Show changes",
       "recordsChanged": "{{ref}} changed this Specification's own records. Merge with Git."

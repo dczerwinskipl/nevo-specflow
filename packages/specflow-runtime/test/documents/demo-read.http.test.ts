@@ -61,6 +61,9 @@ describe('Demo Runtime serves the real document read contract', () => {
       etag: `"${png.revision}"`,
       'content-length': String(DEMO_PNG.length),
     });
+    // `v` only tells one content's address from another's: the current bytes are served.
+    const addressed = await app.inject(`/api/specs/review/documents/${png.id}/raw?v=an-older-one`);
+    expect([addressed.statusCode, addressed.headers.etag]).toEqual([200, `"${png.revision}"`]);
     const cached = await app.inject({
       url: `/api/specs/review/documents/${png.id}/raw`,
       headers: { 'if-none-match': `"${png.revision}"` },

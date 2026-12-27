@@ -3,7 +3,7 @@ import { Button, DescriptionList, ScrollArea, Typography, cn } from '@nevo/ui';
 import type { DocumentContent } from '@nevo/specflow-contracts/documents';
 import type { AgentHtml } from '../../../shared/agent-html/AgentHtmlFrame';
 import { AgentHtmlInText } from '../../../shared/agent-html/AgentHtmlInText';
-import { documentFrameUrl, documentRawUrl } from '../api';
+import { documentFrameUrl, documentImageUrl, documentRawUrl } from '../api';
 import { isHtmlPage } from '../content-kinds/kindId';
 import { typeTitle } from '../catalogue/documentTypePolicy';
 import { useDocumentCatalogue } from '../catalogue/useDocumentCatalogue';
@@ -21,12 +21,12 @@ export function DocumentImageView({
   actualSize,
 }: {
   specId: string;
-  document: Pick<DocumentContent, 'id' | 'path'>;
+  document: Pick<DocumentContent, 'id' | 'path' | 'revision'>;
   actualSize: boolean;
 }) {
   const image = (
     <img
-      src={documentRawUrl(specId, document.id)}
+      src={documentImageUrl(specId, document)}
       alt={fileNameOf(document.path)}
       className={cn(actualSize ? 'max-w-none' : 'max-h-full max-w-full object-contain')}
     />
@@ -157,7 +157,7 @@ export function DocumentNonTextPreview({
   if (document.kind === 'image') {
     return (
       <img
-        src={documentRawUrl(specId, document.id)}
+        src={documentImageUrl(specId, document)}
         alt={fileNameOf(document.path)}
         className="max-w-full"
       />

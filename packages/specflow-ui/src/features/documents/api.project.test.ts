@@ -1,7 +1,7 @@
 import { HttpClientError, type HttpRequestClient } from '@nevo/http-client';
 import { describe, expect, it, vi } from 'vitest';
 import { createApiTransport, isApiError } from '../../api';
-import { documentFrameUrl, documentRawUrl, taskDocumentScope } from './api';
+import { documentFrameUrl, documentImageUrl, documentRawUrl, taskDocumentScope } from './api';
 import { createProjectDocumentsApi } from './api.project';
 
 const operationId = '0b8f1c1e-0a11-4c6e-9a01-000000000001';
@@ -100,6 +100,10 @@ describe('project documents adapter', () => {
   it('builds the raw URL of a document, inline or as a download', () => {
     expect(documentRawUrl('s', 'u-1')).toBe('/api/specs/s/documents/u-1/raw');
     expect(documentRawUrl('s', 'u-1', true)).toBe('/api/specs/s/documents/u-1/raw?download=1');
+    // Another content is another address: a page would show the picture it already has.
+    expect(documentImageUrl('s', { id: 'u-1', revision: 'r 2' })).toBe(
+      '/api/specs/s/documents/u-1/raw?v=r%202',
+    );
     const task = taskDocumentScope('s', 't-04');
     expect(documentRawUrl(task, 'u-1')).toBe('/api/specs/s/tasks/t-04/documents/u-1/raw');
     expect(documentFrameUrl(task, 'u-1')).toBe('/api/specs/s/tasks/t-04/documents/u-1/framed');

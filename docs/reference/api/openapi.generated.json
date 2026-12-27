@@ -91320,6 +91320,16 @@
           },
           {
             "schema": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "in": "query",
+            "name": "v",
+            "required": false,
+            "description": "The content revision the client shows. It only makes the address change with the content, so a browser does not reuse an older picture; the current bytes are served whatever it says."
+          },
+          {
+            "schema": {
               "$ref": "#/components/schemas/SpecId"
             },
             "in": "path",
@@ -118570,6 +118580,16 @@
             "name": "download",
             "required": false,
             "description": "0 requests safe inline rendering of approved image formats; 1 forces attachment download. Other values are invalid."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "in": "query",
+            "name": "v",
+            "required": false,
+            "description": "The content revision the client shows. It only makes the address change with the content, so a browser does not reuse an older picture; the current bytes are served whatever it says."
           },
           {
             "schema": {

@@ -1528,8 +1528,9 @@ Session and attempt; a screen over the Session below it). It holds what the owne
 deciding, with the Now block's own parts: the step's name and "The agent finished", the agent's
 result (Last hand-off: the result, the agent, the time, the work commit, and **View feedback**,
 which opens the [Feedback view](#feedback) of that attempt), the files the result hands over (as
-the history's changed files: a Task's registered documents open in the preview, other files and a
-Specification's are names only, as in its Now block), **Your decision**: what Confirm applies (the
+the history's changed files: a Task's registered documents open over the preview to read, a picture
+as a picture, and Back returns to the result; other files and a Specification's are names only, as in
+its Now block), **Your decision**: what Confirm applies (the
 Now block's note: drafts it approves, decisions it records, where the run goes, with **See tasks**
 for a Specification's drafts) and where Reject leads ("Rejecting returns Implementation to ready to
 start, with your feedback as its hand-off.", adding "the agent's draft tasks and documents stay"

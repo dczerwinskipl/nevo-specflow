@@ -40,6 +40,7 @@ import { managedProviders } from '../../../sessions/start/catalogue/providerDesc
 import {
   RESULT_ARTIFACTS,
   resultAttemptHistory,
+  resultDocumentApi,
   resultTask,
 } from './resultPreview.stories-support';
 import type { AgentTaskChange, SessionStepAttempt } from '@nevo/specflow-contracts/sessions';
@@ -164,7 +165,10 @@ function renderNotice(
         }
       : {}),
     ...(confirming
-      ? { taskApi: { ...defaults.taskApi, getTask: () => Promise.resolve(resultTask()) } }
+      ? {
+          taskApi: { ...defaults.taskApi, getTask: () => Promise.resolve(resultTask()) },
+          documentApi: resultDocumentApi,
+        }
       : {}),
     managedSessionsApi: {
       ...defaults.managedSessionsApi,
@@ -1310,7 +1314,21 @@ describe('after this Session’s attempt ended', () => {
     expect(within(screenOf).getByRole('button', { name: /View feedback|feedback/i })).toBeTruthy();
     // The Task's registered document opens over the preview, as from the Task's Now block.
     fireEvent.click(await within(screenOf).findByRole('button', { name: /^backend\.md/ }));
-    await waitFor(() => expect(document.querySelector('[data-result-preview]')).toBeNull());
+    expect(await screen.findByText('The token exchange runs in the Runtime.')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'backend.md' })).toBeTruthy();
+    expect(document.querySelector('[data-result-preview]')).toBeNull();
+  });
+
+  it('shows a picture the result hands over', async () => {
+    renderNotice(awaitingAcceptance(), { width: 600 });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Done' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^sign-in\.png/ }));
+
+    const picture = await screen.findByRole('img', { name: 'sign-in.png' });
+    expect(picture.getAttribute('src')).toBe(
+      `/api/specs/${SPEC}/tasks/${TASK}/documents/sign-in/raw`,
+    );
   });
 
   it('says in one more line what else Confirm does, only when it does more', async () => {

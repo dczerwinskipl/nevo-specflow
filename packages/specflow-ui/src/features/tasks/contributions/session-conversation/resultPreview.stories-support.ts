@@ -1,4 +1,6 @@
+import type { DocumentContent } from '@nevo/specflow-contracts/documents';
 import type { SpecificationTaskResponse } from '@nevo/specflow-contracts/tasks';
+import { documentContentFixture } from '../../../../../test-support/documents/fixtures';
 import { SPEC, TASK, taskResourceFor } from '../../execution/projections.stories-support';
 import { confirmationAttemptHistory } from '../../execution/agent/agentAttempt.stories-support';
 import { taskResponse } from '../../pages/ProjectTaskAuthoring.stories-support';
@@ -7,9 +9,10 @@ import { taskResponse } from '../../pages/ProjectTaskAuthoring.stories-support';
 export const RESULT_STEP = 'implement';
 export const RESULT_ATTEMPT = 2;
 
-/** The files that result hands over: the Task's registered document, then a source file. */
+/** The files that result hands over: the Task's registered documents, then a source file. */
 export const RESULT_ARTIFACTS = [
   'specs/active/single-sign-on/tasks/t-04/backend.md',
+  'specs/active/single-sign-on/tasks/t-04/sign-in.png',
   'src/auth/token-exchange.ts',
 ] as const;
 
@@ -29,7 +32,7 @@ export function resultAttemptHistory() {
   };
 }
 
-/** The Task, with `backend.md` among its registered documents (the preview opens it). */
+/** The Task, with the handed-over files among its registered documents (the preview opens them). */
 export function resultTask(): SpecificationTaskResponse {
   const response = taskResponse('started');
   const resource = taskResourceFor('review-agent');
@@ -38,7 +41,32 @@ export function resultTask(): SpecificationTaskResponse {
     ...response,
     resource: {
       ...resource,
-      documents: [...resource.documents, { id: 'backend', path: 'backend.md', type: 'notes' }],
+      documents: [
+        ...resource.documents,
+        { id: 'backend', path: 'backend.md', type: 'notes' },
+        { id: 'sign-in', path: 'sign-in.png', type: 'mockup' },
+      ],
     },
   };
 }
+
+/** The handed-over documents as the Runtime reads them: a text and a picture. */
+export const resultDocumentApi = {
+  getDocument: (_scope: string, id: string): Promise<DocumentContent> =>
+    Promise.resolve(
+      id === 'sign-in'
+        ? documentContentFixture({
+            id,
+            path: 'sign-in.png',
+            type: 'mockup',
+            kind: 'image',
+            mediaType: 'image/png',
+            size: 84_581,
+            content: undefined,
+          })
+        : documentContentFixture({
+            id,
+            content: '# Backend notes\n\nThe token exchange runs in the Runtime.\n',
+          }),
+    ),
+};

@@ -25,7 +25,7 @@ import { ConfirmApplies, NotDeliveredMessages } from '../../execution/agent/Conf
 import { PathLine } from '../../execution/agent/AttemptChanges';
 import type { NowLinks } from '../../execution/StartBlockerLines';
 import { useSpecificationTask } from '../../useSpecificationTask';
-import { taskDocumentStack } from '../../../documents';
+import { documentReadingStack, taskDocumentScope } from '../../../documents';
 import {
   openSubjectLabel,
   useOpenTasks,
@@ -124,7 +124,8 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
           document: (path) => {
             const document = documentOf(path);
             if (document) {
-              void stack.navTo(taskDocumentStack, {
+              void stack.navTo(documentReadingStack, {
+                scope: taskDocumentScope(specId, taskId),
                 documentId: document.id,
                 name: document.path.split('/').at(-1) ?? document.id,
               });

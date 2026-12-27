@@ -68,8 +68,8 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
    been in the integration branch before M, so an older branch of the same name says nothing. A rebase
    or an amended commit can replace every commit up to H. K is then the commit whose files are exactly
    the merged work on the commit of the integration branch where the branch now starts. When there is
-   none, for example after a conflict, and the branch changes a file of that work, it is not known what
-   the branch has. A new pull request then needs an update first, and the update works from Git's own
+   none, for example after a conflict, and a commit of the branch changed a file of that work, it is not
+   known what the branch has. A new pull request then needs an update first, and the update works from Git's own
    history, says so (`mergedUnknown`) and leaves the records out. H can be missing here: somebody added
    a commit on the host, or used its own "Update branch", and the branch was deleted. That is "not
    known", never "nothing merged". Update branch then fetches H by the ref the provider names

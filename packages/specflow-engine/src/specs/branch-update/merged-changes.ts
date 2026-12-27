@@ -404,9 +404,9 @@ export async function isWithoutHead(
  * The commit of `head` up to which a merged change request brought its work to `integration` (K):
  * the last one both have. When a rebase or an amended commit replaced all of them, it is the one whose
  * files are the merged work on the commit of `integration` that `head` stands on, and nothing else.
- * `unsure`: there is none, and `head` changes a file of the work, so it may have it. `undefined`:
- * `head` has nothing of the change request. That is so for an older branch of the same name, and also
- * when its commits are not here ({@link hasHead}).
+ * `unsure`: there is none, and a commit of `head` changed a file of the work, so it may have it.
+ * `undefined`: `head` has nothing of the change request. That is so for an older branch of the same
+ * name, and also when its commits are not here ({@link hasHead}).
  */
 export async function partHere(
   root: string,
@@ -434,7 +434,9 @@ export async function partHere(
     return undefined;
   }
 
-  if (!(await changeSameFile(root, [onto, head], [start, change.headCommit]))) {
+  // Not the files of `head`: a later commit can have renamed or deleted all of the work.
+  const touched = await touchedPaths(root, onto, head);
+  if (!(await changedPaths(root, start, change.headCommit)).some((path) => touched.has(path))) {
     return undefined;
   }
 
@@ -459,6 +461,17 @@ export async function partHere(
   const found = commits.find((_, index) => isWork[index]);
 
   return found === undefined ? 'unsure' : { commit: found };
+}
+
+/** The paths a commit of `from..to` changed, also when a later one took the change back. */
+async function touchedPaths(root: string, from: string, to: string): Promise<ReadonlySet<string>> {
+  // Of a merge only what it changed itself, so what it brought is not counted as work of the branch.
+  const command = ['log', '--format=', '-c', '--name-only', '-z', '--no-renames', '--no-ext-diff'];
+  const listed = await gitRead(root, [...command, `${from}..${to}`], {
+    maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES,
+  });
+
+  return new Set(listed.split('\0').map((path) => path.replace(/^\n/u, '')));
 }
 
 /** Whether two ranges of commits, each `[from, to]`, change a file in common that `isCounted`. */

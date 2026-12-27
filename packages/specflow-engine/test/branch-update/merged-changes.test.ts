@@ -692,10 +692,18 @@ describe('a branch that was rebased since', () => {
   const record = 'specs/active/one/state.json';
 
   /** The host merges `work`, which here stands on the newer `main` under other commits. */
-  const setUp = async (method: 'squash' | 'rebase' | 'merge') => {
+  const setUp = async (
+    method: 'squash' | 'rebase' | 'merge',
+    commits: readonly Files[] = [
+      { 'a.txt': WORK['a.txt'], [record]: '1\n' },
+      { 'new.txt': WORK['new.txt'], [record]: '2\n' },
+    ],
+  ) => {
     const f = await repository();
-    await f.commit('work', { 'a.txt': WORK['a.txt'], [record]: '1\n' });
-    await f.commit('work', { 'new.txt': WORK['new.txt'], [record]: '2\n' });
+    for (const files of commits) {
+      await f.commit('work', files);
+    }
+
     await f.commit('main', { 'other.txt': 'main\n' });
     git(f.root, 'checkout', '-q', '-b', 'rebased', 'work');
     // In the same second the host's rebase would write the same commits.
@@ -741,6 +749,20 @@ describe('a branch that was rebased since', () => {
         later,
         WORK['new.txt'],
       ]);
+    },
+  );
+
+  it.each(['renamed', 'deleted'])(
+    'has merged work that only added files, all of them %s since',
+    { timeout: 60_000 },
+    async (fate) => {
+      const { f, change, rebased } = await setUp('squash', [{ 'new.txt': WORK['new.txt'] }]);
+      const moved = fate === 'renamed' ? WORK['new.txt'] : undefined;
+      await f.commit('work', { 'new.txt': null, ...(moved ? { 'moved.txt': moved } : {}) });
+
+      const found = (await f.read(change))!;
+      expect(found.changes).toMatchObject([{ headCommit: rebased }]);
+      expect(await f.merged(found.update, 'new.txt', 'moved.txt')).toEqual([undefined, moved]);
     },
   );
 

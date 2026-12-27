@@ -120,7 +120,7 @@ export function MergeLine({
         reasons?.length ? (
           <ul
             // On touch a row is as tall as the target of its action, so no target reaches another row.
-            className="grid min-w-0 gap-2 pl-5.5 text-body-sm text-content-primary pointer-coarse:-mb-1.5 pointer-coarse:gap-0 pointer-coarse:[--target-size:2rem]"
+            className="grid min-w-0 gap-2 pl-5.5 text-body-sm text-content-primary pointer-coarse:-mt-2 pointer-coarse:-mb-1.5 pointer-coarse:gap-0 pointer-coarse:[--target-size:2rem]"
             aria-labelledby={titleId}
           >
             {reasons.map((reason) => (

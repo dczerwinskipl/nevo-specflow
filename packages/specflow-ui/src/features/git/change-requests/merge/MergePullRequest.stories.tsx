@@ -145,6 +145,24 @@ export const ClosedWhileMerging: Story = {
   },
 };
 
+/** Closed before the answer: the page says why nothing was merged, in place of "Ready to merge". */
+export const RefusedWhileClosed: Story = {
+  ...visual,
+  tags: ['contract', 'visual'],
+  args: { answer: 'merge-moved-late', locale: 'en' },
+  globals: phone,
+  play: async (context) => {
+    await confirmMerge(context);
+    const { canvas, canvasElement, userEvent } = context;
+    const dialog = within(canvasElement.ownerDocument.body).getByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close window' }));
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible(), {
+      timeout: 5000,
+    });
+    await expect(canvas.queryByText('Ready to merge')).toBeNull();
+  },
+};
+
 /* The line on the page with the dialog closed. */
 export const WithoutPermission: Story = { args: { scenario: 'no-merge-right' } };
 export const DraftWithoutPermission: Story = { args: { scenario: 'draft-no-push-right' } };
@@ -171,5 +189,7 @@ export const NextIsUpdate: Story = {
 };
 export const NextAfterNewWork: Story = { args: { scenario: 'update-first' } };
 export const NextWithoutTheMerge: Story = { args: { scenario: 'update-first-unfetched' } };
+/** Somebody pushed to the branch after the merge: Pull is on the Repository page. */
+export const NextIsPull: Story = { args: { scenario: 'pull-first' } };
 export const NextPullRequest: Story = { args: { scenario: 'next-available' } };
 export const NothingNext: Story = { args: { scenario: 'merged-now' } };

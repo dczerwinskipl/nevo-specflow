@@ -9,6 +9,7 @@ import {
 } from '../changeRequestAnswers.stories-support';
 import { changeRequestScenarios, fakeChangeRequestsApi } from '../changeRequests.stories-support';
 import {
+  endMerge,
   forgetMerge,
   isShown,
   mayStillCome,
@@ -67,6 +68,40 @@ describe('a merge that was asked for', () => {
     expect(mayStillCome('nevo-6', 82, open)).toBe(true);
     expect(mayStillCome('nevo-6', 82, { ...open, state: 'merged' })).toBe(false);
     expect(isShown(current()!.run, { state: 'merged' })).toBe(true);
+  });
+
+  it('was of another repository when its pull request has another commit', async () => {
+    await act(() => start('merged-other-commit'));
+    const { run } = current()!;
+    const withHead = (headCommit: string) => ({
+      ...open,
+      merge: { ...open.merge!, headCommit },
+    });
+    const read = { at: NOW + MIN };
+    expect(isShown(run, withHead(request.headCommit), read)).toBe(false);
+    expect(isShown(run, withHead(run.mergedCommit!), read)).toBe(false);
+    const other = withHead('f0'.repeat(20));
+    expect(isShown(run, other, read)).toBe(true);
+    expect(mayStillCome('nevo-6', 82, other, read)).toBe(false);
+    // Not by what was read before the answer, by a read that failed, or without a commit.
+    expect(isShown(run, other, { at: NOW - 1 })).toBe(false);
+    expect(isShown(run, other, { ...read, failed: 'host' })).toBe(false);
+    expect(isShown(run, { state: 'open' }, read)).toBe(false);
+  });
+
+  it('is over in another tab only after a read of its own', async () => {
+    await act(() => start('merge-lost'));
+    vi.setSystemTime(NOW + MIN);
+    act(() => endMerge('nevo-6', 82));
+    const { run } = current()!;
+    expect(isShown(run, open, { at: NOW + 1 })).toBe(false);
+    expect(mayStillCome('nevo-6', 82, open, { at: NOW + 1 })).toBe(true);
+    expect(isShown(run, open, { at: NOW + MIN })).toBe(true);
+    // Unless it is known to be merged: the read is behind.
+    expect(isShown({ ...run, done: 'merged' }, open, { at: NOW + MIN })).toBe(false);
+    const { result } = renderHook(() => useMergeRun('nevo-6', 82));
+    await act(() => vi.advanceTimersByTimeAsync(16 * MIN));
+    expect(result.current).toBeUndefined();
   });
 
   it('is in the queue until a read shows it there, or long after that it left', async () => {

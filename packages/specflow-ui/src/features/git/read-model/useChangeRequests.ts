@@ -104,15 +104,18 @@ function useFollowing<T extends Answer>(
     /** After a push of its branch new checks are expected. */
     readonly specId?: string;
     readonly pause?: number;
-    readonly awaited?: (answer: T | undefined) => boolean;
+    readonly awaited?: (answer: T | undefined, readAt: number) => boolean;
   },
 ) {
   const queryClient = useQueryClient();
   const [waitingSince] = useState(createWaitingClock);
 
-  return ({ queryHash, state: { data } }: Query<T, Error, T, QueryKey>): number | false => {
+  return ({
+    queryHash,
+    state: { data, dataUpdatedAt },
+  }: Query<T, Error, T, QueryKey>): number | false => {
     if (!data) {
-      return awaited?.(undefined) ? (pause ?? FOLLOW_MS) : false;
+      return awaited?.(undefined, 0) ? (pause ?? FOLLOW_MS) : false;
     }
 
     if (data.status === 'unavailable') {
@@ -131,7 +134,7 @@ function useFollowing<T extends Answer>(
       failure: data.failure,
       waitingSince: since.length > 0 ? Math.max(...since) : undefined,
       now,
-      ...(awaited === undefined ? {} : { awaited: awaited(data) }),
+      ...(awaited === undefined ? {} : { awaited: awaited(data, dataUpdatedAt) }),
       ...(pause === undefined ? {} : { pause }),
     });
   };
@@ -218,7 +221,11 @@ export function useNewChangeRequest(specId: string, { enabled }: { readonly enab
 export function useChangeRequestDetails(
   specId: string,
   number: number | undefined,
-  { awaited }: { readonly awaited?: (answer: ChangeRequestDetails | undefined) => boolean } = {},
+  {
+    awaited,
+  }: {
+    readonly awaited?: (answer: ChangeRequestDetails | undefined, readAt: number) => boolean;
+  } = {},
 ) {
   const { changeRequestsApi } = useAppServices();
   const following = useFollowing<ChangeRequestDetails>(detailsActivity, {

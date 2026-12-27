@@ -1,4 +1,4 @@
-import { InlineNote } from '@nevo/ui';
+import { EmptyState, InlineNote } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { LoadingPresentation } from '../../../app/loading/LoadingPresentation';
 import { TextAction } from '../../../shared/actions';
@@ -72,6 +72,15 @@ export function CiView({
       return <LoadingPresentation shape="summary" label={t('common.loading')} fetching />;
     case 'unread':
       return <div className="max-w-content-narrow">{unread()}</div>;
+    case 'denied':
+      return (
+        <EmptyState
+          variant="pane"
+          icon="ban"
+          title={t('specification.resourceAccessDeniedTitle')}
+          description={t('specification.resourceAccessDeniedDescription')}
+        />
+      );
     case 'none':
       return (
         <p className="text-body-md text-content-secondary">
@@ -140,6 +149,7 @@ export function CiView({
               next={content.next}
               onUpdateBranch={onUpdateBranch}
               onCreate={onCreate}
+              onOpenRepository={onOpenRepository}
             />
           </div>
           {unpushed && !withMerge ? (

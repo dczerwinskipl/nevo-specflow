@@ -128,6 +128,7 @@ export const NoAccessLater: Story = { args: { scenario: 'no-access-later' } };
 export const RuntimeFailed: Story = { args: { scenario: 'runtime-failed' } };
 export const SignedOut: Story = { args: { scenario: 'signed-out' } };
 export const SignedOutLater: Story = { args: { scenario: 'signed-out-later' } };
+export const WithoutAccess: Story = { args: { scenario: 'denied' }, globals: phone };
 export const NeverReached: Story = { args: { scenario: 'never-reached' } };
 export const NoPullRequests: Story = { args: { scenario: 'none' } };
 export const NoMergeRequests: Story = { args: { scenario: 'gitlab-none' } };

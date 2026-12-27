@@ -7,8 +7,9 @@ import {
   type HostingProvider,
   type SpecChangeRequests,
 } from '@nevo/specflow-contracts/specs';
+import { isApiError } from '../../../api';
 import { useChangeRequestDetails, useChangeRequests } from '../read-model';
-import { mayStillCome, useMergeRun } from './merge/mergeRun';
+import { isShown, mayStillCome, useMergeRun } from './merge/mergeRun';
 import type { PullRequestRead } from './merge/PullRequestMerge';
 
 type AvailableList = Extract<SpecChangeRequests, { status: 'available' }>;
@@ -16,7 +17,8 @@ type AvailableDetails = Extract<ChangeRequestDetails, { status: 'available' }>;
 
 /** What the page is about: one pull request, or why there is none. */
 export type CiPageContent =
-  | { readonly kind: 'loading' | 'unread' }
+  /** `denied`: the user may not see it. */
+  | { readonly kind: 'loading' | 'unread' | 'denied' }
   | {
       readonly kind: 'none';
       /** Whose word to say it with, when it is known. */
@@ -65,13 +67,19 @@ export function selectedOf(
 
 function contentOf(
   list: SpecChangeRequests | undefined,
-  listFailed: boolean,
+  listError: Error | null,
   listed: ChangeRequest | undefined,
   details: ChangeRequestDetails | undefined,
   detailsFailed: boolean,
 ): CiPageContent {
   if (!list) {
-    return { kind: listFailed ? 'unread' : 'loading' };
+    return {
+      kind: !listError
+        ? 'loading'
+        : isApiError(listError) && listError.kind === 'forbidden'
+          ? 'denied'
+          : 'unread',
+    };
   }
 
   if (list.status === 'unavailable') {
@@ -114,14 +122,15 @@ export function useCiPage(specId: string, number: number | undefined) {
   const listed =
     list.data?.status === 'available' ? selectedOf(list.data.changeRequests, number) : undefined;
   // Its changes render the page, and so the interval of the read.
-  useMergeRun(specId, listed?.number);
+  const run = useMergeRun(specId, listed?.number)?.run;
   const details = useChangeRequestDetails(specId, listed?.number, {
-    awaited: (answer) =>
-      mayStillCome(
-        specId,
-        listed?.number,
-        answer?.status === 'available' ? answer.changeRequest : undefined,
-      ),
+    awaited: (answer, at) =>
+      answer?.status === 'available'
+        ? mayStillCome(specId, listed?.number, answer.changeRequest, {
+            at,
+            failed: answer.failure && 'host',
+          })
+        : mayStillCome(specId, listed?.number),
   });
   const read: PullRequestRead = {
     at: Math.max(details.dataUpdatedAt, details.errorUpdatedAt),
@@ -141,6 +150,18 @@ export function useCiPage(specId: string, number: number | undefined) {
     },
   };
 
+  // Another tab has read how the merge ended: this one reads it too, before it offers a merge again.
+  const endedAt = run?.ended ?? 0;
+  const shown = details.data?.status === 'available' ? details.data.changeRequest : undefined;
+  const isBehind =
+    run !== undefined && read.at > 0 && read.at < endedAt && shown && !isShown(run, shown, read);
+  const { refetch: readDetails } = details;
+  useEffect(() => {
+    if (isBehind) {
+      void readDetails();
+    }
+  }, [isBehind, readDetails]);
+
   // A merge the checks show and the list does not yet: what is next comes with the list.
   const ended =
     details.data?.status === 'available' && listed?.state === 'open'
@@ -156,7 +177,7 @@ export function useCiPage(specId: string, number: number | undefined) {
 
   return {
     read,
-    content: contentOf(list.data, list.isError, listed, details.data, details.isError),
+    content: contentOf(list.data, list.error, listed, details.data, details.isError),
     refresh: () => {
       void list.refetch();
       if (listed) {

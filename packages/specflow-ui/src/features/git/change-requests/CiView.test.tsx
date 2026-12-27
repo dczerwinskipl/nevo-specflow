@@ -165,6 +165,7 @@ describe('CI/CD page', () => {
     ['merged-behind', 'The branch is 1 commit behind mainUpdate branch'],
     ['merged-list-older', 'The branch is 1 commit behind mainUpdate branch'],
     ['update-first', 'The branch is 1 commit behind mainUpdate branch'],
+    ['pull-first', 'The branch on origin has new commitsOpen repository'],
     ['next-available', 'The branch has new changesCreate pull request'],
   ])('says what is next after a merge: %s', async (scenario, text) => {
     await open({ scenario }, 'Merged today');
@@ -251,6 +252,46 @@ describe('CI/CD page', () => {
     expect(screen.getByText(/^The data could not be read\. Data from \d/)).toBeTruthy();
     expect(screen.queryByText(/running for/)).toBeNull();
     expect(rows()).toHaveLength(4);
+  });
+
+  it('reads again before it offers a merge that ended in another tab', async () => {
+    const [before, after] = [fakeChangeRequestsApi('passed'), fakeChangeRequestsApi('merged-now')];
+    const answer = Promise.withResolvers<undefined>();
+    const details = vi
+      .fn<ChangeRequestsApi['details']>()
+      .mockImplementationOnce((...args) => before.details(...args))
+      .mockImplementation((...args) => answer.promise.then(() => after.details(...args)));
+    show({ ...before, details });
+    expect(await screen.findByRole('button', { name: 'Merge' })).toBeTruthy();
+
+    const elsewhere = (run: object) =>
+      act(() => {
+        const key = 'nevo-specflow.merge-runs';
+        const request = { headCommit: 'a1'.repeat(20), base: 'main', via: 'merge' };
+        const startedAt = Date.now();
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            'nevo-6/82': { request, startedAt, until: startedAt + 150_000, ...run },
+          }),
+        );
+        window.dispatchEvent(new StorageEvent('storage', { key }));
+      });
+    elsewhere({});
+    expect(screen.getByText('Checking whether #82 is merged…')).toBeTruthy();
+    expect(details).toHaveBeenCalledOnce();
+    elsewhere({ ended: Date.now() + 1 });
+    await waitFor(() => expect(details).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('Checking whether #82 is merged…')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Merge' })).toBeNull();
+    answer.resolve(undefined);
+    expect(await screen.findByText('Merged today')).toBeTruthy();
+    expect(screen.queryByText(/^Checking/)).toBeNull();
+  });
+
+  it('tells a user without access so, with nothing to try again', async () => {
+    await open({ scenario: 'denied' }, 'You do not have permission to view this resource.');
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('does not alarm about an optional check that was cancelled', async () => {

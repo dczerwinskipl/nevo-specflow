@@ -214,6 +214,42 @@ describe('what came of a merge', () => {
     );
   });
 
+  /** The band after the dialog was closed before the answer. */
+  async function refuseBehind(answer: ChangeRequestAnswer) {
+    const { merge } = changeRequestAnswers[answer] as { merge: () => Promise<never> };
+    const wait = Promise.withResolvers<undefined>();
+    vi.spyOn(changeRequestAnswers[answer] as { merge: typeof merge }, 'merge').mockImplementation(
+      () => wait.promise.then(merge),
+    );
+    await openMerge('passed', answer);
+    pressInDialog('Merge');
+    fireEvent.click(await button('Close window'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    wait.resolve(undefined);
+    await waitFor(() =>
+      expect(document.querySelector('[data-merge-state="refused"]')).toBeTruthy(),
+    );
+  }
+
+  it.each<[ChangeRequestAnswer, string, string]>([
+    ['merge-moved', 'Not mergedThe repository has moved. Update the remote URL.', 'Retry'],
+    ['merge-changed', 'Pull request has changedNothing was merged.', 'Check again'],
+    ['merge-refused', 'GitHub refused the mergeSee the reason on GitHub', 'Check again'],
+  ])('%s takes the place of "Ready to merge" on the page', async (answer, text, next) => {
+    await refuseBehind(answer);
+    const line = document.querySelector('[data-merge-state="refused"]');
+    expect(line?.textContent).toContain(text);
+    expect(screen.queryByText('Ready to merge')).toBeNull();
+    expect(
+      [...(line?.querySelectorAll('button') ?? [])].map(({ textContent }) => textContent),
+    ).toEqual([next]);
+    if (next === 'Check again') {
+      await press(next);
+      expect(await screen.findByRole('dialog')).toBeTruthy();
+      expect(inDialog().getByText('Ready to merge')).toBeTruthy();
+    }
+  });
+
   it('decides again about the pull request as it is now', async () => {
     await openMerge('passed', 'merge-ci-changed');
     pressInDialog('Merge');

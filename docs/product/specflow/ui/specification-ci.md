@@ -42,6 +42,9 @@ Git remote, with an unsupported host or with the host turned off, nothing of thi
 open one, else the newest. A select changes it when the branch has more than one; a single one is
 named without a control.
 
+A user without `spec.view` or `repository.view` who opens the address sees "Access denied" and nothing to
+try again.
+
 ## Result
 
 One band with the state as its title and **Open on GitHub**:
@@ -68,19 +71,20 @@ would merge it now, or what is missing. The Runtime works it out
 ([ADR 0048](../../../architecture/decisions/0048-what-the-git-host-merges.md)) and the page repeats
 it. The line has the only status icon of the band.
 
-| `merge.state`         | Says                                                                                    | Action                        |
-| --------------------- | --------------------------------------------------------------------------------------- | ----------------------------- |
-| `ready`               | "Ready to merge"                                                                        | **Merge** or **Add to queue** |
-| `allowed-without-ci`  | "GitHub allows the merge", with "CI is not required." or that CI could not be read      | The same, not in blue         |
-| `blocked`, one reason | The reason itself: "Conflict with `main`", "Waiting for review" with "1 of 2 approvals" | The one of the reason         |
-| `blocked`, several    | "Cannot be merged yet", then a row for each reason                                      | One at the end of a row       |
-| `checking`            | "GitHub is checking whether it can be merged…"                                          | none                          |
-| `queued`              | "In the merge queue" and the position                                                   | none                          |
-| `auto`                | "Auto-merge is on"; "GitHub merges once CI passes." only when nothing else is missing   | none                          |
-| `not-permitted`       | "The account `x` cannot merge"                                                          | none                          |
-| `stacked`             | "Part of a stack", "Merge it on GitHub."                                                | **View stack**, on the host   |
+| `merge.state`         | Says                                                                                     | Action                        |
+| --------------------- | ---------------------------------------------------------------------------------------- | ----------------------------- |
+| `ready`               | "Ready to merge"                                                                         | **Merge** or **Add to queue** |
+| `allowed-without-ci`  | "GitHub allows the merge", with "CI is not required." when no check is, or what CI lacks | The same, not in blue         |
+| `blocked`, one reason | The reason itself: "Conflict with `main`", "Waiting for review" with "1 of 2 approvals"  | The one of the reason         |
+| `blocked`, several    | "Cannot be merged yet", then a row for each reason                                       | One at the end of a row       |
+| `checking`            | "GitHub is checking whether it can be merged…"                                           | none                          |
+| `queued`              | "In the merge queue" and the position                                                    | none                          |
+| `auto`                | "Auto-merge is on"; "GitHub merges once CI passes." only when nothing else is missing    | none                          |
+| `not-permitted`       | "The account `x` cannot merge"                                                           | none                          |
+| `stacked`             | "Part of a stack", "Merge it on GitHub."                                                 | **View stack**, on the host   |
 
-"CI is not required." stands under "CI running" or "CI failed", which say the rest. Where the result is
+"CI is not required." stands under "CI running" or "CI failed", which say the rest, and only where no check
+is required. Where the result is
 "CI passed", the line says which checks it did not count: "Some optional checks failed." or "Optional
 checks are still running."; in a repository that requires none, "Not every check has finished."
 
@@ -123,9 +127,13 @@ it runs, and the browser remembers it for 15 minutes, also through a reload (`me
 
 Once the Runtime answers that it is merged, the dialog closes and nothing offers a merge any more. The
 band says "Merged today". Until a read of the pull request shows it, the line says "#82 is merged"
-instead, however long that takes, and the page goes on reading. An answer that it is in the queue
+instead, however long that takes, and the page goes on reading. Only an open pull request with another
+newest commit ends it: the remote has a new address, and this is the number 82 of another repository. An answer that it is in the queue
 works the same ("In the merge queue"), but a read two minutes later that does not find it there counts:
 the queue can put it out again.
+
+Every tab ends a merge by its own read. The browser keeps when the first of them read the end, and the
+others then read the pull request at once, before they offer a merge again.
 
 Everything else stays in the dialog, or in the line of the page when the dialog is closed:
 
@@ -142,7 +150,9 @@ Everything else stays in the dialog, or in the line of the page when the dialog 
 
 A lost answer is never told as a merge that failed. **Check again** opens the confirmation as the pull
 request is now, so the user decides again; when it cannot be read, the dialog says why. **Retry** on
-the page needs the right to merge. When another commit was merged than the confirmed one, a plain line
+the page needs the right to merge. A refusal that came after the dialog was closed stands in the place of
+"Ready to merge", and always has one of the two buttons: **Check again** where the table has none. When
+something else is against a merge by then, that is the line, with the refusal under it. When another commit was merged than the confirmed one, a plain line
 under the result names it.
 
 ## After a merge
@@ -150,14 +160,15 @@ under the result names it.
 The Specification's current pull request, merged into its integration branch, has one line about what
 is next:
 
-| Branch                                              | Says                                   | Action                  |
-| --------------------------------------------------- | -------------------------------------- | ----------------------- |
-| Behind the integration branch                       | "The branch is 1 commit behind `main`" | **Update branch**       |
-| Has new work, and the last fetch has no merge in it | Fetches once, then as above            |                         |
-| Has new work that includes the merge                | "The branch has new changes"           | **Create pull request** |
-| Nothing new and not behind                          | nothing                                |                         |
+| Branch                                              | Says                                   | Action                             |
+| --------------------------------------------------- | -------------------------------------- | ---------------------------------- |
+| Behind the integration branch                       | "The branch is 1 commit behind `main`" | **Update branch**                  |
+| Has new work, and the last fetch has no merge in it | Fetches once, then as above            |                                    |
+| Has newer commits on the remote                     | "The branch on origin has new commits" | **Open repository**, where Pull is |
+| Has new work that includes the merge                | "The branch has new changes"           | **Create pull request**            |
+| Nothing new and not behind                          | nothing                                |                                    |
 
-Both actions open the Repository page with their dialog.
+**Update branch** and **Create pull request** open the Repository page with their dialog.
 
 ## Checks
 

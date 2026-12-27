@@ -91,7 +91,7 @@ function ciMissing(missing: MergeState['ci'], ci: CiSummary | undefined) {
 
 /** Said under "GitHub allows the merge". The result above can have said already what CI lacks. */
 function allowedWithout(missing: MergeState['ci'], ci: CiSummary | undefined) {
-  return missing !== undefined && ci !== undefined && ci.result !== 'passed'
+  return missing !== undefined && ci && !ci.required && ci.result !== 'passed'
     ? {
         tone: 'info' as const,
         detail: message('git.changeRequests.merge.allowedCi.notRequired'),
@@ -188,6 +188,24 @@ const CHANGED = {
   changed: 'changed',
   'ci-changed': 'ciChanged',
 } as const;
+
+/** What to do after an answer that was not a merge. `anew`: look at it again and decide again. */
+export type Next = 'anew' | 'retry' | 'check' | undefined;
+
+export function nextAfter({ reason }: MergeRefusal): Next {
+  switch (reason) {
+    case 'new-commits':
+    case 'changed':
+    case 'ci-changed':
+    case 'checking':
+      return 'anew';
+    case 'host-failure':
+    case 'not-sent':
+      return 'retry';
+    default:
+      return undefined;
+  }
+}
 
 /** Why nothing was merged: what happened, and the lines under it. */
 export function refusalText(

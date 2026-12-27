@@ -41,6 +41,7 @@ export function CiResult({
   next,
   onUpdateBranch,
   onCreate,
+  onOpenRepository,
 }: {
   readonly specId: string;
   readonly provider: HostingProvider;
@@ -60,6 +61,7 @@ export function CiResult({
   readonly onUpdateBranch: () => void;
   /** Create the next one, where the Repository page does it. */
   readonly onCreate: () => void;
+  readonly onOpenRepository: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const say = useMessage();
@@ -140,6 +142,7 @@ export function CiResult({
           next={next}
           onUpdateBranch={onUpdateBranch}
           onCreate={onCreate}
+          onOpenRepository={onOpenRepository}
         />
       ) : null}
     </AccentBlock>

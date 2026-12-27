@@ -6,6 +6,7 @@ import { useAppServices } from '../../../app/useAppServices';
 import { branchUpdateKeys } from '../branch-update/queries';
 import { readChangeRequestsAgain } from '../read-model';
 import { useRemoteState } from '../remote/queries';
+import { createsAfter } from './changeRequestView';
 import { StatusLine } from './merge/StatusLine';
 import type { AfterMerge } from './useCiPage';
 
@@ -42,12 +43,14 @@ export function NextAfterMerge({
   next: { create, behind = 0, base },
   onUpdateBranch,
   onCreate,
+  onOpenRepository,
 }: {
   readonly specId: string;
   readonly provider: HostingProvider;
   readonly next: AfterMerge;
   readonly onUpdateBranch: () => void;
   readonly onCreate: () => void;
+  readonly onOpenRepository: () => void;
 }) {
   const { t } = useTranslation();
   const remote = useRemoteState(specId)?.remote.name ?? 'origin';
@@ -63,6 +66,20 @@ export function NextAfterMerge({
           end={
             <Button variant="secondary" onClick={onCreate}>
               {t(`git.changeRequests.create.action.${provider.term}`)}
+            </Button>
+          }
+        />
+      );
+    }
+
+    if (createsAfter(create) === 'pull-first') {
+      return (
+        <StatusLine
+          tone="info"
+          title={t('git.changeRequests.next.pullFirst', { remote })}
+          end={
+            <Button variant="secondary" onClick={onOpenRepository}>
+              {t('git.repository.openRepository')}
             </Button>
           }
         />

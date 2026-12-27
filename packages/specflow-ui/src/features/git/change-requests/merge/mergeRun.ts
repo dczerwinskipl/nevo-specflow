@@ -29,7 +29,7 @@ export interface MergeRun {
   readonly startedAt: number;
   /** The Runtime said so. It holds until the pull request, read again, shows it. */
   readonly done?: 'merged' | 'queued';
-  /** Until then the merge can come without anyone; a read after it decides. */
+  /** Until then the merge can come, or not show yet, without anyone; a read after it decides. */
   readonly until: number;
   /** Another merge of the same pull request runs instead. */
   readonly other?: { readonly method?: MergeMethod };
@@ -37,6 +37,8 @@ export interface MergeRun {
   readonly refusal?: MergeRefusal;
   /** With `done`: merged with this commit in place of the confirmed one. */
   readonly mergedCommit?: string;
+  /** When a tab read how it ended. It is over in another tab only once that one has read it too. */
+  readonly ended?: number;
 }
 
 /** What is known about a run until the pull request itself shows how it ended. */
@@ -70,10 +72,9 @@ const isRun = (value: unknown): value is MergeRun =>
   typeof (value as MergeRun).startedAt === 'number' &&
   typeof (value as MergeRun).until === 'number';
 
-export const isOld = ({ startedAt }: MergeRun, now: number): boolean => now - startedAt >= KEEP_MS;
-
 /** What is merged stays merged, however long the host does not say it. */
-const counts = (run: MergeRun, now: number): boolean => run.done === 'merged' || !isOld(run, now);
+const counts = ({ done, startedAt, ended }: MergeRun, now: number): boolean =>
+  (done === 'merged' && ended === undefined) || now - (ended ?? startedAt) < KEEP_MS;
 
 const recent = (runs: object): Runs =>
   Object.fromEntries(
@@ -112,6 +113,15 @@ export function useMergeRun(
 export const forgetMerge = (specId: string, number: number): void =>
   keep(keyOf(specId, number), undefined);
 
+/** This tab has read how it ended. */
+export function endMerge(specId: string, number: number): void {
+  const key = keyOf(specId, number);
+  const run = runs.read()[key];
+  if (run && run.ended === undefined) {
+    keep(key, { ...run, ended: Date.now() });
+  }
+}
+
 /** Whether the pull request, as it was read, shows how the run ended. */
 export function isShown(
   run: MergeRun,
@@ -127,8 +137,27 @@ export function isShown(
     return run.done !== 'merged';
   }
 
-  // The queue can put it out again: a read long after the answer tells.
-  return run.done === 'queued' && read !== undefined && !read.failed && read.at >= run.until;
+  if (!read || read.failed) {
+    return false;
+  }
+
+  // What is merged is not open again, whichever read is the later one.
+  if (run.done !== 'merged' && run.ended !== undefined && read.at >= run.ended) {
+    return true;
+  }
+
+  if (run.done === undefined || read.at < run.until) {
+    return false;
+  }
+
+  // The queue can put it out again. What is merged is open only in another repository, at the new
+  // address of the remote: its pull request of this number has another commit.
+  return (
+    run.done === 'queued' ||
+    (merge !== undefined &&
+      merge.headCommit !== run.request.headCommit &&
+      merge.headCommit !== run.mergedCommit)
+  );
 }
 
 /** Whether the page reads the pull request again by itself because of a run. */
@@ -136,13 +165,14 @@ export const mayStillCome = (
   specId: string,
   number: number | undefined,
   changeRequest?: ChangeRequest,
+  read?: LastRead,
 ): boolean => {
   const run = number === undefined ? undefined : runs.read()[keyOf(specId, number)];
 
   return (
     run !== undefined &&
     run.refusal === undefined &&
-    !(changeRequest && isShown(run, changeRequest)) &&
+    !(changeRequest && isShown(run, changeRequest, read)) &&
     (run.done === 'merged' || Date.now() < run.until + FOLLOW_AFTER_MS)
   );
 };
@@ -179,6 +209,7 @@ function outcomeOf(answer: MergeChangeRequestResult): Outcome {
     case 'merged':
       return {
         done: 'merged',
+        until: Date.now(),
         ...(answer.headCommit === undefined ? {} : { mergedCommit: answer.headCommit }),
       };
     case 'queued':

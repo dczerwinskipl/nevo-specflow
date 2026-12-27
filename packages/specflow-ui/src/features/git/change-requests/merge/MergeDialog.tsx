@@ -18,30 +18,12 @@ import { ExternalLink } from '../ExternalLink';
 import { hostRefusalText } from '../hostFailure';
 import { FormRows } from '../FormRows';
 import { SignInCommand } from '../SignInCommand';
-import { failureOf, type MergeProgress, type MergeRefusal } from './mergeRun';
+import { failureOf, type MergeProgress } from './mergeRun';
 import { mergeRequestOf } from './mergeRequest';
-import { refusalText, withoutCiTitle } from './mergeTexts';
+import { nextAfter, refusalText, withoutCiTitle, type Next } from './mergeTexts';
 
 /** What the branch has and the pull request does not. */
 export type Outgoing = NonNullable<RemoteState['branch']>['outgoing'];
-
-/** What to do after an answer that was not a merge. `anew`: look at it again and decide again. */
-type Next = 'anew' | 'retry' | 'check' | undefined;
-
-function nextAfter({ reason }: MergeRefusal): Next {
-  switch (reason) {
-    case 'new-commits':
-    case 'changed':
-    case 'ci-changed':
-    case 'checking':
-      return 'anew';
-    case 'host-failure':
-    case 'not-sent':
-      return 'retry';
-    default:
-      return undefined;
-  }
-}
 
 /** How the commits land on the base branch, then their title in a line of its own. */
 function Lands({

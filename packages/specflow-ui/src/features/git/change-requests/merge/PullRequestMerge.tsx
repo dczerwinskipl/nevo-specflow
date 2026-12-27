@@ -11,13 +11,14 @@ import { useTranslation } from 'react-i18next';
 import { useAppServices } from '../../../../app/useAppServices';
 import { message, useMessage, type Message } from '../../../../i18n/message';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
+import { ExternalLink } from '../ExternalLink';
 import { hostRefusalText } from '../hostFailure';
 import { MergeDialog, type Outgoing } from './MergeDialog';
 import { MergeLine } from './MergeLine';
 import { isOffered } from './mergeRequest';
 import {
+  endMerge,
   forgetMerge,
-  isOld,
   isShown,
   progressOf,
   startMerge,
@@ -26,7 +27,7 @@ import {
   type MergeProgress,
   type MergeRefusal,
 } from './mergeRun';
-import { refusalText } from './mergeTexts';
+import { nextAfter, refusalText } from './mergeTexts';
 import { StatusLine } from './StatusLine';
 import { useMarkReady } from './useMarkReady';
 
@@ -168,12 +169,10 @@ export function PullRequestMerge({
   const isRunShown = run !== undefined && isShown(run.run, changeRequest, read);
   const progress = run && !isRunShown ? progressOf(run, read) : undefined;
   const mergedCommit = run?.run.mergedCommit;
-  // The name of another commit stays for a while under the result.
-  const isRunOver =
-    isRunShown && !run.sending && (mergedCommit === undefined || isOld(run.run, now));
+  const isRunOver = isRunShown && !run.sending;
   useEffect(() => {
     if (isRunOver) {
-      forgetMerge(specId, number);
+      endMerge(specId, number);
     }
   }, [isRunOver, specId, number]);
 
@@ -214,7 +213,7 @@ export function PullRequestMerge({
     if (next) {
       forgetMerge(specId, number);
       // When it cannot be merged now, the page says why.
-      show(isOffered(next) ? next : undefined);
+      show(can.merge && isOffered(next) ? next : undefined);
     } else {
       setUnread(
         failure
@@ -237,13 +236,46 @@ export function PullRequestMerge({
     show(changeRequest);
   };
 
-  const refusal =
-    progress?.kind === 'refused' && !dialog.open
-      ? {
-          reason: progress.refusal.reason,
-          ...refusalText(progress.refusal, changeRequest, provider, now, i18n.language),
+  const refused = progress?.kind === 'refused' && !dialog.open ? progress.refusal : undefined;
+  const refusal = refused && refusalText(refused, changeRequest, provider, now, i18n.language);
+  // One state in the line: the refusal, or what is against a merge now.
+  const isAgainst = merge && !stale && !isOffered(changeRequest);
+
+  /** A merge that did not happen, in the place of "Ready to merge". Here it always goes on. */
+  function refusalLine() {
+    if (!refused || !refusal) {
+      return undefined;
+    }
+
+    const isRetry = nextAfter(refused) === 'retry' && can.merge;
+
+    return (
+      <StatusLine
+        tone="attention"
+        title={say(refusal.title)}
+        detail={
+          refused.reason === 'refused' ? (
+            <ExternalLink href={changeRequest.url}>
+              {t(`git.changeRequests.mergeRun.seeReason.${provider.id}`)}
+            </ExternalLink>
+          ) : (
+            refusal.details.map((part) => <div key={part.key}>{say(part)}</div>)
+          )
         }
-      : undefined;
+        end={
+          <Button
+            variant="secondary"
+            disabled={reading}
+            aria-busy={reading}
+            onClick={isRetry ? retry : () => void decideAnew()}
+          >
+            {t(isRetry ? 'common.retry' : 'git.changeRequests.checkAgain')}
+          </Button>
+        }
+      />
+    );
+  }
+
   const line =
     progress && progress.kind !== 'refused' ? (
       <RunLine
@@ -254,14 +286,17 @@ export function PullRequestMerge({
         onRetry={can.merge ? retry : undefined}
         onCheck={() => void readAgain()}
       />
-    ) : merge && !stale && state === 'open' ? (
+    ) : merge &&
+      !stale &&
+      state === 'open' &&
+      (!refused || isAgainst || SAID_BY_LINE.has(refused.reason)) ? (
       <MergeLine
         provider={provider}
         changeRequest={changeRequest}
         merge={merge}
         note={note}
         refusal={
-          refusal && !SAID_BY_LINE.has(refusal.reason)
+          refused && refusal && !SAID_BY_LINE.has(refused.reason)
             ? [refusal.title, ...refusal.details].map((part) => say(part)).join('. ')
             : undefined
         }
@@ -269,15 +304,9 @@ export function PullRequestMerge({
         onMerge={can.merge ? open : undefined}
         ready={can.push ? ready : undefined}
       />
-    ) : refusal ? (
-      <StatusLine
-        tone="attention"
-        title={say(refusal.title)}
-        detail={refusal.details.map((part) => (
-          <div key={part.key}>{say(part)}</div>
-        ))}
-      />
-    ) : undefined;
+    ) : (
+      refusalLine()
+    );
 
   return (
     <>

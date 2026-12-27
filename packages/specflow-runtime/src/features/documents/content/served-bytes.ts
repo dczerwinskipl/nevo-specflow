@@ -32,6 +32,13 @@ export const RawQuerySchema = Type.Object(
           '0 requests safe inline rendering of approved image formats; 1 forces attachment download. Other values are invalid.',
       }),
     ),
+    v: Type.Optional(
+      Type.String({
+        maxLength: 128,
+        description:
+          'The content revision the client shows. It only makes the address change with the content, so a browser does not reuse an older picture; the current bytes are served whatever it says.',
+      }),
+    ),
   },
   { additionalProperties: false },
 );

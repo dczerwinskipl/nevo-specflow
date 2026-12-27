@@ -1556,7 +1556,7 @@ export const ImageTab: Story = {
     const screen = body();
     const image = await screen.findByRole<HTMLImageElement>('img', { name: 'sequence.png' });
     await expect(image.getAttribute('src')).toBe(
-      `/api/specs/${SPEC}/documents/u-notes-sequence/raw`,
+      `/api/specs/${SPEC}/documents/u-notes-sequence/raw?v=1`,
     );
     await expect(screen.getByRole('button', { name: 'Download' })).toBeTruthy();
     await expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();

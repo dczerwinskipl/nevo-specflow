@@ -41,6 +41,7 @@ import {
 import {
   RESULT_ARTIFACTS,
   resultAttemptHistory,
+  resultDocumentApi,
   resultTask,
 } from '../../tasks/contributions/session-conversation/resultPreview.stories-support';
 import { ManagedSession } from './ManagedSession';
@@ -1193,7 +1194,10 @@ function WorkflowEnvironment({
           taskActions: () => Promise.resolve(projection),
         },
         ...(confirming
-          ? { taskApi: { ...defaults.taskApi, getTask: () => Promise.resolve(resultTask()) } }
+          ? {
+              taskApi: { ...defaults.taskApi, getTask: () => Promise.resolve(resultTask()) },
+              documentApi: resultDocumentApi,
+            }
           : {}),
         // The start dialog's agents: Claude with Opus 5.5, the model this Session runs.
         managedSessionsApi: {

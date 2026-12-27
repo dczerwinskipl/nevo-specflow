@@ -46,6 +46,7 @@ describe('what CI is doing', () => {
   it('follows the open ones of a list', () => {
     expect(list(request('passed'), request('running'))).toBe('running');
     expect(list(request('not-started'))).toBe('pending');
+    expect(list(request('passed'), request('waiting'))).toBe('pending');
     expect(list(request('failed'))).toBe('settled');
     expect(list(request('running', 'merged'))).toBe('settled');
     expect(list(request(undefined))).toBe('settled');

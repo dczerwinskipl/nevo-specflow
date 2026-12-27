@@ -13,8 +13,8 @@ export {
   type ChangeRequestsApi,
 } from './changeRequestsApi';
 export {
-  branchPushKey,
   changeRequestKeys,
+  followBranchPush,
   useChangeRequestDetails,
   useChangeRequests,
   useNewestChangeRequests,

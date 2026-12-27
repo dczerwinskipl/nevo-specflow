@@ -30,15 +30,14 @@ export const changeRequestKeys = {
   newest: ['git', 'newest-change-requests'] as const,
 };
 
-/** Names the push of a Specification's branch, after which new checks are expected. */
-export const branchPushKey = (specId: string) => ['git', 'push', specId] as const;
+const pushedAtKey = (specId: string) => ['git', 'pushed-at', specId] as const;
+const lastPushAt = (queryClient: QueryClient, specId: string) =>
+  queryClient.getQueryData<number>(pushedAtKey(specId));
 
-function lastPushAt(queryClient: QueryClient, specId: string): number | undefined {
-  const pushes = queryClient
-    .getMutationCache()
-    .findAll({ mutationKey: branchPushKey(specId), status: 'success' });
-
-  return pushes.length > 0 ? Math.max(...pushes.map(({ state }) => state.submittedAt)) : undefined;
+/** The branch was pushed just now: new checks are expected, so they are read again and followed. */
+export function followBranchPush(queryClient: QueryClient, specId: string): void {
+  queryClient.setQueryData(pushedAtKey(specId), Date.now());
+  void queryClient.invalidateQueries({ queryKey: changeRequestKeys.all(specId) });
 }
 
 type Answer = SpecChangeRequests | ChangeRequestDetails | ChangeRequestOverview;

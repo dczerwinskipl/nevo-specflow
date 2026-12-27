@@ -7,7 +7,7 @@ import type {
 } from '@nevo/specflow-contracts/specs';
 import { useAppServices } from '../../../app/useAppServices';
 import { branchUpdateKeys, invalidateAfterBranchUpdate } from '../branch-update/queries';
-import { branchPushKey, changeRequestKeys, useRemoteFetch } from '../read-model';
+import { followBranchPush, useRemoteFetch } from '../read-model';
 import type { RemoteState } from './remoteView';
 
 /** How often a visible screen follows a push another window or agent started. */
@@ -87,11 +87,8 @@ export function useBranchPush(specId: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationKey: branchPushKey(specId),
     mutationFn: (input: BranchPushRequest) => branchRemoteApi.push(specId, input),
-    // New commits start new checks: the screens that show them follow the push.
-    onSuccess: () =>
-      void queryClient.invalidateQueries({ queryKey: changeRequestKeys.all(specId) }),
+    onSuccess: () => followBranchPush(queryClient, specId),
     onSettled: () => queryClient.invalidateQueries({ queryKey: branchUpdateKeys.all(specId) }),
   });
 }

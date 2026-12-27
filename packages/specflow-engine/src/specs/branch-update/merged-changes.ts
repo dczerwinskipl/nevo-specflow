@@ -393,7 +393,9 @@ async function mergesToLearn(
   const isBroughtBy = async (change: MergedChange, later: OwnMerge) =>
     later.lastHere !== undefined &&
     (await isAncestor(root, change.headCommit, later.headCommit)) &&
-    !(await containsBefore(root, later.mergeCommit, change.headCommit));
+    !(await containsBefore(root, later.mergeCommit, change.headCommit)) &&
+    // With its merge in it, the later one starts after that and brings only its own work.
+    !(await isAncestor(root, change.mergeCommit, later.headCommit));
   const isLeftOut = await Promise.all(
     merges.map(
       async (change) =>

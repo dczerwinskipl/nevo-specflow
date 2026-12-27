@@ -814,6 +814,30 @@ describe('a branch that was rebased since', () => {
     },
   );
 
+  it(
+    'does not know the first of two that the second one only had through main',
+    { timeout: 60_000 },
+    async () => {
+      const f = await repository();
+      await f.commit('work', { 'a.txt': WORK['a.txt'] });
+      const first = f.merge('squash');
+      git(f.root, 'checkout', '-q', 'work');
+      git(f.root, 'merge', '-q', '--no-edit', 'main');
+      git(f.root, 'checkout', '-q', 'main');
+      await f.commit('work', { 'b.txt': 'b\n' });
+      const second = f.merge('squash');
+      git(f.root, 'checkout', '-q', '-B', 'work', 'main~2');
+      await f.commit('work', { 'b.txt': 'b\n' });
+      await f.commit('work', { 'a.txt': text({ 3: 'work', 15: 'changed' }) });
+      f.revert(first.mergeCommit);
+
+      expect(await f.read(first, second)).toMatchObject({
+        changes: [{ reference: '#2' }],
+        unsure: true,
+      });
+    },
+  );
+
   it('knows by its log which records are its own', { timeout: 60_000 }, async () => {
     const { f, change } = await setUp('squash');
     const joined = async () => {

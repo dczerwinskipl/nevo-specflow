@@ -36,6 +36,9 @@ export interface MergedChange {
   readonly base: string;
 }
 
+/** `unknown`: the host was never read and does not answer, so the branch may have merged work. */
+export type MergedFacts = readonly MergedChange[] | 'unknown';
+
 /** What happens to work of a merged change request that the integration branch no longer has. */
 export type TakenBackChoice = 'keep' | 'remove';
 

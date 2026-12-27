@@ -84,12 +84,20 @@ it('are for a screen the ones known before, while the host is asked again', asyn
   expect(await mergedAt(failed.host).last('spec')).toEqual([]);
 });
 
-it('are none without a host that ever answered', async () => {
-  const { host: silent } = hostOf(never);
+it('are unknown while the host never answered', async () => {
+  for (const { host } of [hostOf(never), hostOf(() => Promise.resolve({ failure }))]) {
+    expect(await mergedAt(host).read('spec')).toBe('unknown');
+    expect(await mergedAt(host).last('spec')).toEqual([]);
+  }
+
+  const none = hostOf(() => Promise.resolve({ value: { changes: [], fork: false } }));
+  expect(await mergedAt(none.host).read('spec')).toEqual([]);
+});
+
+it('are none without a host or a branch', async () => {
   const { host, asked } = hostOf(() => Promise.resolve(answer));
 
   for (const source of [
-    mergedAt(silent),
     mergedAt(host, { branchOf: () => Promise.reject(new Error('no checkout')) }),
     mergedAt(host, { host: () => Promise.resolve({ status: 'no-remote' }) }),
     mergedAt(host, { branchOf: () => Promise.resolve({}) }),

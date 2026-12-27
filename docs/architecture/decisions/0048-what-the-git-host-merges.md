@@ -122,7 +122,7 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
   asks.
 - A file with the attribute `merge=union` never conflicts and can be asked about although nothing is lost.
 - When the host does not answer and was never read since the Runtime started, the update works from Git's
-  own history.
+  own history. The preview says it (`mergedUnknown`), and the update is not blocked.
 - The CLI asks no host, so `specs branch update` works from Git's own history.
 
 ## Rejected

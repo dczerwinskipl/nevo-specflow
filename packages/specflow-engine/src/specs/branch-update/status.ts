@@ -6,7 +6,7 @@ import { readMergeEvidence } from './git';
 import { openBranchUpdateOf } from './journal-store';
 import { decideFromEvidence } from './evidence';
 import { BRANCH_UPDATE_STAGE_FACTS, type BranchUpdateFrom } from './model';
-import type { MergedChange } from './merged-changes';
+import type { MergedFacts } from './merged-changes';
 import { previewForTarget, type BranchUpdatePreview } from './preview';
 import { resolveBranchUpdateTarget } from './target';
 import { type BranchUpdateOperationView, viewOf } from './operation-view';
@@ -47,7 +47,7 @@ export async function readBranchUpdateStatus(
   engine: SpecFlowEngine,
   specId: string,
   from: BranchUpdateFrom = 'integration',
-  readMerged: () => Promise<readonly MergedChange[]> = () => Promise.resolve([]),
+  readMerged: () => Promise<MergedFacts> = () => Promise.resolve([]),
 ): Promise<BranchUpdateStatus> {
   const target = await resolveBranchUpdateTarget(engine, specId);
   const open = await openBranchUpdateOf(engine.context, target.workspace.workspaceId);

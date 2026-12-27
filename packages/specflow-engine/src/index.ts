@@ -266,6 +266,7 @@ export {
   type ConflictEntry,
   type ConflictKind,
   type MergedChange,
+  type MergedFacts,
   type ContinueReadiness,
   type ContinueRequest,
   type ResolverAgentInput,

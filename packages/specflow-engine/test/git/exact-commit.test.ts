@@ -351,7 +351,7 @@ describe('the result against `git commit --only` (real Git)', () => {
       ),
       ' \n\n',
     ];
-    git(root, 'commit', '--allow-empty', '-q', ...paragraphs.flatMap((text) => ['-m', text]));
+    userCommit(root, '--allow-empty', ...paragraphs.flatMap((text) => ['-m', text]));
 
     const commit = (await executeGit(root, ['cat-file', 'commit', 'HEAD'])).stdout;
     expect(tidyMessage(paragraphs)).toBe(commit.slice(commit.indexOf('\n\n') + 2));

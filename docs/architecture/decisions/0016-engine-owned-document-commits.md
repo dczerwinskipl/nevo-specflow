@@ -42,11 +42,11 @@ committed, read "every document operation whose effective commit policy is autom
 ## Why a new ADR and not an amendment of 0013
 
 ADR 0013 is a closed decision about one operation (Create scaffold). Document operations reuse its mechanism (one
-commit capability, `commit --only` over literal paths, identity, hooks off, operation trailer, protected-branch
+commit capability over literal paths, identity, hooks off, operation trailer, protected-branch
 configuration) but add: high-frequency writes, deletions and renames, foreign-edit preconditions, a durable queue
 and consolidation. 0013 receives a pointer to this relaxation.
 
-## Context (observed in the repository)
+## Context (observed in the repository when this was decided)
 
 - `VersionControl.commits` accepts only `kind: 'specification-create'`. `commit` runs
   `git add --intent-to-add` over **every** path, then `git commit --only`; failure to add is `COMMIT_FAILED`
@@ -84,9 +84,9 @@ and consolidation. 0013 receives a pointer to this relaxation.
    working state differs from `HEAD` (attribute-aware `git hash-object -- <path>` against the blob `git ls-tree HEAD` lists for the path;
    a deleted file equals an absent blob). Paths equal to `HEAD` are dropped. The commit request, the port's exact-set
    check and the `Nevo-Documents` trailer use the effective set. If it is empty, the members complete as
-   `not-applicable` (`nothing-to-commit`) and **no Git mutation runs**. Before a commit the port MUST remove stale
-   intent-to-add entries for paths that are absent on disk and untracked in `HEAD` (and MUST restore the index entries
-   it created if the commit provably did not happen). `EngineCommitKind` gains `'document-change'`. Trailers:
+   `not-applicable` (`nothing-to-commit`) and **no Git mutation runs**. The port MUST remove stale
+   intent-to-add entries for paths that are absent on disk and untracked in `HEAD` (and MUST take back the index
+   entries it set if the commit provably did not happen, see ADR 0013 point 9). `EngineCommitKind` gains `'document-change'`. Trailers:
    `Nevo-Operation: <batchId>` (the id of the first operation by sequence), `Nevo-Kind`, `Nevo-Spec`, `Nevo-Action`
    (an action or `mixed`), `Nevo-Documents` and `Nevo-Coalesced`; values are cut at **id boundaries** with a `+N`
    count, never mid-id (the port truncates a value at 200 characters).
@@ -107,13 +107,14 @@ and consolidation. 0013 receives a pointer to this relaxation.
    then includes it. A reservation whose paths overlap a **claimed** batch MUST be refused with `SPEC_BUSY`
    (`details.cause: 'commit-in-progress'`) after a bounded wait (5 s). Batch claim and operation reservation both
    happen under the control lock, so the check is atomic; the file write itself happens outside it.
-7. **Per-path verification.** Before and after a commit the Engine MUST classify each batch path with a new inspection
+7. **Per-path verification.** Before a commit the Engine MUST classify each batch path with a new inspection
    against the batch's recorded expectations `{pre, post}`: working-tree hash, `HEAD` blob (or absent), and whether the
    path equals `pre` (`at-pre`), `post` (`at-post`), is already in `HEAD` with the post content (`committed`), or is
    anything else (`foreign`). Deletions are verified by `HEAD` not listing the path, never by `hash-object`.
    `inspectPaths` and the Create resume logic MUST NOT be reused as they are. A `foreign` path is never committed
-   silently (`content-changed`). A commit found by trailer, or an identical hand commit of exactly the effective set and
-   bytes, is accepted.
+   silently (`content-changed`), and the commit is made of the recorded post-images (ADR 0013 point 9), so nothing is
+   verified after it. The commit a stopped attempt recorded is accepted when the branch of the batch holds it; paths a
+   hand commit already holds are dropped as `committed`.
 8. **Preconditions protect foreign edits.** `expectedRevision` is the sha256 of the bytes **on disk** (unchanged
    definition; the disk may be ahead of `HEAD`). A batch save carries one `expectedRevision` per document and checks
    all before writing anything. `SPEC_MANIFEST_DIRTY` for registry-changing operations: the manifest on disk MUST equal
@@ -167,7 +168,8 @@ and consolidation. 0013 receives a pointer to this relaxation.
     taken over only by an operator assertion. Create keeps its operator-assertion rule.
 13. **Failure classification and the state machine.** (See the diagram.) Outcomes of a batch attempt:
     - committed -> members `completed`.
-    - transient (`index-locked`, `git-busy`, `unmerged-paths`, `GIT_UNAVAILABLE` including a Git program that is
+    - transient (`index-locked`, `git-busy`, `unmerged-paths`, `head-changed` and `content-changed` during the commit,
+      `GIT_UNAVAILABLE` including a Git program that is
       missing or cannot be started): back to `queued` with backoff (1 s doubling to 60 s, then every 60 s for as long as
       the blocker lasts; the stored attempt counter saturates at 10). A Git outage never ends the retries: the files
       stay, the operation stays `pending` with `reason`, `blockedBy`, `attempts` and `nextAttemptAt`, and the batch is
@@ -179,16 +181,18 @@ and consolidation. 0013 receives a pointer to this relaxation.
       `commit-failed`, files stay. A failed batch MUST NOT block other batches or paths (it holds only its own paths).
       **Split and retry:** when only some paths fail (ignored, foreign), the unaffected paths are committed and the
       failed paths become a new `failed` batch.
-    - uncertain (`GIT_OPERATION_UNCERTAIN`, deadline): **decisive evidence resolves it automatically**: no commit with the
-      batch trailer, `HEAD` equals the batch's recorded parent, and no `index.lock` -> a retryable failure (counter
-      continues); a commit with the trailer -> `completed`; otherwise `recovery-required`.
-    - `history-changed` only when a claimed batch **already attempted a commit** and its recorded parent is no longer an
-      ancestor of `HEAD` (decision 14); resolved by the operator.
+    - uncertain (`GIT_OPERATION_UNCERTAIN`, deadline): **decisive evidence resolves it automatically**: the batch's
+      recorded commit (`preparedCommit`) is on its branch -> `completed`; it is not -> a retryable failure (counter
+      continues). `recovery-required` is left for a Git process that may still run and a repository that cannot be read.
+      A process that did not end after it was killed counts as one that may still run where it can change something the
+      user sees: the update of the user's index, taking that update back, and the move of the branch. The steps before
+      them write only objects and a temporary index, so they are retryable (`commit-timed-out`) even then. After the
+      branch moved the commit stands, and the refresh of the index records only file times.
     - `workspace-missing` (checkout removed): `failed`; `abandon` allowed.
       Transitions: a new overlapping operation, `retry` or `flush` **dissolves** a `commit-failed` batch (members back to
       `queued`, attempt counter reset) and re-forms it. `abandon` -> `completed(uncommitted)` (decision 15).
-      `recover <operation> --confirmed-stopped` offers `--resume` (look up by trailer, else re-queue when `HEAD` equals the
-      parent), `--adopt` (accept a matching hand commit; `history-changed`) and `--abandon`.
+      `recover <operation> --confirmed-stopped` offers `--resume` (look up the recorded commit,
+      else re-queue), `--adopt` (accept a matching hand commit) and `--abandon`.
       Amended 2026-12-15 (#356): `recover` of a document change in `recovery-required` (commit phase) is also served
       over HTTP (`POST .../document-operations/{operationId}/recover`, Manage on the Specification, the same three
       modes, never the operator assertion), so Documents resolves it. Everything else stays the operator's CLI:
@@ -226,23 +230,23 @@ and consolidation. 0013 receives a pointer to this relaxation.
     retention, committed-evidence primitives) and Create is refactored onto it with no behaviour change.
 21. **Hung Git processes.** Git children MUST run in their own process group on POSIX (`detached`, kill the group) and be
     tree-killed on Windows; a mutation's outcome is resolved on `exit`, not `close`. A batch attempt has a request-level
-    deadline (150 s) covering about six preflight reads, the intent-to-add step, the commit and the verification.
+    deadline (150 s) covering the preflight reads and every step of the commit.
 22. **Scope.** Close internals, Create and the branch guard are unchanged apart from decision 16. Reviews and Tasks do
     not use this mechanism.
 
 23. **Git process bounds and the attempt budget.** A batch holds up to 200 paths and a Windows command line is capped at
     about 32K characters, so no Git process line grows with the batch. Reads (`hash-object`, `check-ignore`,
-    `ls-files --stage`) name at most 100 paths and 12,000 characters of paths per process; the mutations
-    (`add --intent-to-add`, `reset`, `commit --only`) take their paths from a NUL-separated pathspec file
-    (`--pathspec-from-file`, `--pathspec-file-nul`, so Git 2.25 or newer) under the global `--literal-pathspecs`, so
-    every entry stays a plain path. Reads and mutations share the 150 s budget: a read receives what is left of it
+    `ls-files --stage`) name at most 100 paths and 12,000 characters of paths per process; so does
+    the storing of the files (`hash-object -w`). The index and the tree take their entries from standard input
+    (`update-index --index-info`), the refresh of the index from a NUL-separated pathspec file
+    (`--pathspec-from-file`, `--pathspec-file-nul`, so Git 2.25 or newer) under the global `--literal-pathspecs`. Reads and mutations share the 150 s budget: a read receives what is left of it
     (at most 10 s), a Git step with less than 1 s left does not start (retryable `COMMIT_BLOCKED` /
-    `deadline-exceeded`), and once a mutation has started the reads that tell what it did keep at least 5 s. A path
+    `deadline-exceeded`), and once the index or the branch may change every step keeps at least 5 s. A path
     that is a directory (or submodule) in `HEAD` where a document is expected, or a directory on disk where `HEAD`
     holds a file, or a symbolic link on disk or a committed mode `120000` entry (verification compares the tree entry
     mode, not only the blob id), is a `non-blob:` state: it classifies as `foreign` and a commit naming it is refused
-    (`path-kind-conflict`). The Engine records the paths it is about to add to the index before the add runs, so an
-    add that was killed is taken back; the index lookup follows `core.ignorecase`. Read-only Git (`executeGit`) ends a
+    (`path-kind-conflict`). A name that differs from a tracked file only in case is refused where the file system
+    ignores case (`case-variant`). Read-only Git (`executeGit`) ends a
     process with SIGTERM and escalates to SIGKILL after 1.5 s; nothing that can hold the index lock runs through it.
     A process group is never signalled after its leader exited, except by the sweep in the mutation `exit` handler.
     `findByOperation` finds a batch by `Nevo-Operation` and by the ids in `Nevo-Coalesced`; an id that was cut off
@@ -270,9 +274,10 @@ and consolidation. 0013 receives a pointer to this relaxation.
 
 - The working-tree hash of a symbolic link is the hash of the link, not of its target; documents are regular files and
   a link at a document path is not supported.
-- Intent-to-add ownership is a per-attempt record. If the Engine process itself dies after an add and before the take
-  back, the empty-blob entries stay in the index until the next attempt for the same paths; an empty-blob entry cannot
-  be told from one a user made with `git add -N`, so the Engine does not reclaim entries it did not record.
+- If the Engine process itself dies between its change of the index and the move of the branch, the checked files stay
+  staged until the next attempt for the same paths. A person who then edits one by hand keeps that staged version until
+  they stage or unstage it; a new file they then delete by hand stays staged too, so their next plain `git commit`
+  would include it.
 - After a leader exits, the interval between Node reaping it and the sweep is not zero; a recycled process group id
   inside it is theoretically possible and practically requires the whole group to be gone and the id reused at once.
 

@@ -1685,10 +1685,11 @@ Confirm and Reject in its notice, with a preview of the result
   attempt commit is pending or has failed, **Confirm and Reject are both disabled** (a Reject would
   write the run into the agent's uncommitted work) and one note explains why for both in plain
   words: confirming or rejecting waits until the agent's work is committed; when the commit failed
-  the note holds the failure with **Retry commit** (the same wording and button as above). Both
+  the note holds the failure with **Retry commit** (the same wording and button as above) and says
+  "Confirm and Reject wait for this commit.", also when the way on is the owner's own commit. Both
   become available once the commit is made. The same note shows the commit when it is made
   ("Committed <short id> on <branch>: N documents and N files") and, while it runs, "SpecFlow is
-  committing its work…" (the block reads again until it settles); when it stays pending for
+  committing the work of <step>…" (the block reads again until it settles); when it stays pending for
   75 seconds (an interruption left it so), the note adds "The commit has not finished…" with **Retry
   commit**, the same button as after a failure. A Confirm refused because the commit is not made yet
   reads the block again instead of showing an error; any other refused Confirm shows its reason.

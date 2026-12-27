@@ -59,8 +59,8 @@ export interface InitializeProjectOptions {
 
 export interface InitializeProjectResult {
   readonly root: string;
-  /** Repository-relative paths of the definition files this initialization wrote (not yet committed). */
-  readonly definitionPaths?: readonly string[];
+  /** The definition files this initialization wrote (not yet committed): repository-relative path and sha256. */
+  readonly definitions?: ReadonlyMap<string, string>;
   readonly projectConfigPath: string;
   readonly localConfigPath: string;
 }
@@ -189,7 +189,7 @@ export async function initializeProject(
   const definitionsFolder = join(layout.root, '.nevo', 'definitions');
   // Only a folder this run creates is removed again on failure.
   const definitionsExisted = await fileExists(definitionsFolder);
-  let definitionPaths: string[] = [];
+  let definitions = new Map<string, string>();
 
   try {
     await mkdir(dirname(layout.localConfigPath), { recursive: true });
@@ -202,7 +202,7 @@ export async function initializeProject(
       }
 
       // A project that already has definitions (committed by its owner) keeps them: nothing was written.
-      definitionPaths = installed.written.map((path) => `.nevo/definitions/${path}`);
+      definitions = installed.contents;
     }
 
     // Local config may contain secrets, so write it only after Git ignore has been
@@ -240,7 +240,7 @@ export async function initializeProject(
     root: layout.root,
     projectConfigPath: layout.projectConfigPath,
     localConfigPath: layout.localConfigPath,
-    ...(definitionPaths.length > 0 ? { definitionPaths } : {}),
+    ...(definitions.size > 0 ? { definitions } : {}),
   };
 }
 

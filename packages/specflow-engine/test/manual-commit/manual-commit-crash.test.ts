@@ -1,10 +1,11 @@
 // Integration (Linux only: real SIGKILL, /proc dead proof): the cut points of the manual commit
 // (ADR 0018 decision 8). The process is killed after the reservation, inside the claim, inside
-// `git commit` with a hung filter, after the commit, and after the ledger prune; the same operation id
+// the storing of the files with a hung filter, after the commit, and after the ledger prune; the same operation id
 // then finishes the work once. A process that holds the lease keeps the queue out, and the queue takes
 // the lease over when that process is gone.
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -132,7 +133,7 @@ describe.skipIf(!onLinux)('a manual commit killed outside the control lock', () 
     await expectFinishedOnce(project, before);
   }, 180000);
 
-  it('after the commit: the replay finds the commit by its trailer and does not make another', async () => {
+  it('after the commit: the replay finds the commit by its ID and does not make another', async () => {
     const project = await manualModeProject();
     await twoUncommitted(project);
     const before = headCount(project);
@@ -220,8 +221,8 @@ describe.skipIf(!onLinux)('a manual commit killed inside the control lock', () =
   }, 180000);
 });
 
-describe.skipIf(!onLinux)('a manual commit killed inside git with a hung filter', () => {
-  /** A clean filter that hangs while the flag exists and Git holds `index.lock`: inside the mutation. */
+describe.skipIf(!onLinux)('a manual commit killed while its files are stored', () => {
+  /** A clean filter that hangs while the flag exists and the worker has announced the commit. */
   async function hungFilter(project: QueueProject) {
     const gitDir = join(project.root, '.git');
     const flag = join(gitDir, 'hang-flag');
@@ -230,7 +231,7 @@ describe.skipIf(!onLinux)('a manual commit killed inside git with a hung filter'
     await writeFile(
       script,
       [
-        `if [ -e "${flag}" ] && [ -e "${gitDir}/index.lock" ]; then`,
+        `if [ -e "${flag}" ] && [ -e "$NEVO_MANUAL_COMMIT_WORKER_SIGNAL" ]; then`,
         `  ps -o pgid= -p $$ | tr -d ' ' > "${groupFile}.tmp"; mv "${groupFile}.tmp" "${groupFile}"`,
         '  sleep 600 & wait',
         'fi',
@@ -255,7 +256,7 @@ describe.skipIf(!onLinux)('a manual commit killed inside git with a hung filter'
     return { flag, groupFile };
   }
 
-  it('leaves an orphan index.lock; nothing is committed, the ledger is intact and a new operation commits once', async () => {
+  it('leaves the index alone; nothing is committed, the ledger is intact and the same operation commits once', async () => {
     const project = await manualModeProject();
     const filter = await hungFilter(project);
     await twoUncommitted(project);
@@ -280,34 +281,13 @@ describe.skipIf(!onLinux)('a manual commit killed inside git with a hung filter'
     await rm(signal, { force: true });
     await rm(filter.flag);
 
-    // The orphan lock is the blocker; the commit never happened, the journal says it was started.
-    expect(
-      await readFile(join(project.root, '.git', 'index.lock'), 'utf8').then(
-        () => true,
-        () => false,
-      ),
-    ).toBe(true);
+    expect(existsSync(join(project.root, '.git', 'index.lock'))).toBe(false);
     expect(headCount(project)).toBe(before);
     expect(await ledgerPaths(project)).toEqual([specPath(1), specPath(2)]);
     expect(await journalOf(project, operationId)).toMatchObject({ stage: 'committing' });
-    expect((await journalOf(project, operationId))?.commitStartedAt).toBeDefined();
+    expect((await journalOf(project, operationId))?.preparedCommit).toBeUndefined();
 
-    // A repeat meets the lock: the port's blocker is a refusal, the journal ends failed, nothing is lost.
-    expect(
-      await failure(commitUncommitted(project, { operationId, message: MESSAGE })),
-    ).toMatchObject({ code: 'COMMIT_BLOCKED', details: { blockedBy: 'index-locked' } });
-    expect(await journalOf(project, operationId)).toMatchObject({
-      stage: 'failed',
-      reason: 'index-locked',
-    });
-    expect(headCount(project)).toBe(before);
-    expect(await ledgerPaths(project)).toEqual([specPath(1), specPath(2)]);
-    expect(await checkoutClaimFree(project)).toBe(true);
-    expect(await readQueueLease(project.engine.context, project.workspaceId)).toBeUndefined();
-
-    // The person removes the lock and asks again with a new operation id.
-    await rm(join(project.root, '.git', 'index.lock'));
-    await commitUncommitted(project, { message: MESSAGE });
+    await commitUncommitted(project, { operationId, message: MESSAGE });
     await expectFinishedOnce(project, before);
   }, 240000);
 });

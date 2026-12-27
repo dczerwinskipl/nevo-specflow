@@ -88,7 +88,7 @@ SpecFlow never finishes or aborts an operation it did not start.
   restores nothing.
 - The owner may commit the agent's files with the merge. Unchanged, they end the commit without a second one. With a
   change by the owner the commit fails once, and Retry commit ends it when every file equals HEAD.
-- An operation that starts between the check and `git commit` still fails the commit. When the Runtime stops before
+- An operation that starts between the first and the last check of a commit fails that commit. When the Runtime stops before
   the first check and the whole operation takes place meanwhile, nothing was recorded, and only the content and
   the branch are compared.
 - An edit of the same file between the last check and `git commit` still gets into the commit, as in every commit

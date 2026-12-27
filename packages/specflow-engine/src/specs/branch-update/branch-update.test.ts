@@ -168,6 +168,16 @@ describe('decideFromEvidence', () => {
       outcome: 'merged',
       sha: M,
     });
+    // Stopped after the branch moved, before the merge ended; only the Engine leaves that state.
+    expect(decideFromEvidence(journal, { ...concluded(true), mergeHead: T })).toEqual({
+      action: 'completed',
+      outcome: 'merged',
+      sha: M,
+      merging: true,
+    });
+    expect(decideFromEvidence(journal, { ...concluded(false), mergeHead: T })).toMatchObject({
+      action: 'recovery-required',
+    });
     expect(decideFromEvidence(journal, concluded(true, OTHER_TREE))).toMatchObject({
       reason: 'unexpected-commit-content',
     });

@@ -129,6 +129,7 @@ export interface DocumentBatchTransitionPatch {
   readonly blockedBy?: string;
   readonly sha?: string;
   readonly commitStartedAt?: string;
+  readonly preparedCommit?: string;
 }
 
 /**
@@ -151,6 +152,8 @@ export function transitionDocumentBatch(
   }
 
   const executor = to === 'committing' ? (patch.executor ?? record.executor) : undefined;
+  const commitStartedAt = patch.commitStartedAt ?? record.commitStartedAt;
+  const preparedCommit = patch.preparedCommit ?? record.preparedCommit;
   const next: DocumentBatchRecord = {
     version: record.version,
     projectId: record.projectId,
@@ -164,11 +167,8 @@ export function transitionDocumentBatch(
     paths: record.paths,
     branch: record.branch,
     ...(record.parentHead !== undefined ? { parentHead: record.parentHead } : {}),
-    ...(patch.commitStartedAt !== undefined
-      ? { commitStartedAt: patch.commitStartedAt }
-      : record.commitStartedAt !== undefined
-        ? { commitStartedAt: record.commitStartedAt }
-        : {}),
+    ...(commitStartedAt !== undefined ? { commitStartedAt } : {}),
+    ...(preparedCommit !== undefined ? { preparedCommit } : {}),
     createdAt: record.createdAt,
     updatedAt: now,
     attempts: patch.attempts ?? record.attempts,

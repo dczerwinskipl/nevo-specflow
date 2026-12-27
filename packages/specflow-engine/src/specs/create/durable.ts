@@ -437,11 +437,15 @@ async function createWithVerifiedIntent(
         }
 
         case 'commit-writing': {
-          await stepChecks(async () => {
-            await requireTargetIdentity(engine, record);
-            await verifyScaffold(engine, record);
+          await stepChecks(() => requireTargetIdentity(engine, record));
+          const commitSha = await ensureScaffoldCommitted(engine, record, {
+            verifyFiles: () => stepChecks(() => verifyScaffold(engine, record)),
+            onPrepared: async (preparedCommit) => {
+              record = await transition(engine, record, 'commit-writing', undefined, {
+                preparedCommit,
+              });
+            },
           });
-          const commitSha = await ensureScaffoldCommitted(engine, record);
           await afterEffect?.('commit');
           record = await transition(engine, record, 'commit-written', options.onStage, {
             commitSha,
@@ -450,10 +454,7 @@ async function createWithVerifiedIntent(
         }
 
         case 'commit-written': {
-          await stepChecks(async () => {
-            await requireTargetIdentity(engine, record);
-            await verifyScaffold(engine, record);
-          });
+          await stepChecks(() => requireTargetIdentity(engine, record));
           record = await transition(engine, record, 'registry-writing', options.onStage);
           continue;
         }
@@ -461,7 +462,7 @@ async function createWithVerifiedIntent(
         case 'registry-writing': {
           await stepChecks(async () => {
             await requireTargetIdentity(engine, record);
-            await verifyScaffold(engine, record);
+            await verifyUncommittedScaffold(engine, record);
           });
           await commitBinding(engine, record);
           await afterEffect?.('registry');
@@ -536,7 +537,9 @@ async function transition(
   record: CreateJournal,
   stage: CreateStage,
   observer?: CreateStageObserver,
-  commit?: Partial<Pick<NonNullable<CreateJournal['commit']>, 'parentHead' | 'commitSha'>>,
+  commit?: Partial<
+    Pick<NonNullable<CreateJournal['commit']>, 'parentHead' | 'preparedCommit' | 'commitSha'>
+  >,
   executor?: ExecutorIdentity,
 ): Promise<CreateJournal> {
   const next = await withCreateJournalLock(engine.context, async () => {
@@ -563,6 +566,16 @@ async function transition(
   return next;
 }
 
+/** A committed scaffold is safe in the history: the user may edit the files from then on. */
+async function verifyUncommittedScaffold(
+  engine: SpecFlowEngine,
+  record: CreateJournal,
+): Promise<void> {
+  if (record.commit?.commitSha === undefined) {
+    await verifyScaffold(engine, record);
+  }
+}
+
 async function verifyResult(engine: SpecFlowEngine, record: CreateJournal): Promise<void> {
   await requireTargetIdentity(engine, record);
   if (record.stage === 'completed') {
@@ -585,7 +598,7 @@ async function verifyResult(engine: SpecFlowEngine, record: CreateJournal): Prom
       throw recovery('Completed Spec identity changed.');
     }
   } else {
-    await verifyScaffold(engine, record);
+    await verifyUncommittedScaffold(engine, record);
   }
 
   const registry = await engine.readRegistry();

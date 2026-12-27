@@ -88,7 +88,7 @@ function humanCommit(project: QueueProject, ...args: string[]): void {
   git(project.root, ...HUMAN, 'commit', '-q', ...args);
 }
 
-/** A port whose commit does `before` and then fails the way `error` says. */
+/** A port whose commit does `before`, prepares a commit that never lands and fails as `error` says. */
 function failingPort(
   project: QueueProject,
   error: () => unknown,
@@ -98,8 +98,9 @@ function failingPort(
 
   return {
     ...real,
-    commit: async () => {
+    commit: async (request) => {
       await before(real);
+      await request.onPrepared?.('1'.repeat(40));
 
       throw error();
     },
@@ -108,6 +109,9 @@ function failingPort(
 
 const uncertain = (): GitCapabilityError =>
   new GitCapabilityError('GIT_OPERATION_UNCERTAIN', 'uncertain', 'mutation-timeout');
+/** The Git process may still run: nothing the repository shows now is final. */
+const stillRunning = (): GitCapabilityError =>
+  new GitCapabilityError('GIT_OPERATION_UNCERTAIN', 'uncertain', 'not-terminated');
 
 describe('transient failures wait and give up', () => {
   it('waits 1 s, 2 s, 4 s, ... doubling to 60 s, and keeps waiting at 60 s past the tenth attempt', async () => {
@@ -652,12 +656,10 @@ describe('an uncertain outcome', () => {
     expect(await stage(project, id)).toMatchObject({ stage: 'completed', outcome: 'committed' });
   });
 
-  it('needs recovery when the evidence is not decisive, and does not hold up other paths', async () => {
+  it('needs recovery while a Git process may still run, and does not hold up other paths', async () => {
     const project = await queueProject();
     const id = await queueSave(project, 1, 'one\n');
-    const port = failingPort(project, uncertain, () =>
-      humanCommit(project, '--allow-empty', '-m', 'human'),
-    );
+    const port = failingPort(project, stillRunning);
     expect(
       await runQueueOnce(project.engine, isolatedQueue({ commits: port }), undefined, FLUSH),
     ).toMatchObject({ status: 'failed', outcome: 'recovery-required' });
@@ -676,9 +678,7 @@ describe('an uncertain outcome', () => {
 describe('recover', () => {
   async function needsRecovery(project: QueueProject): Promise<string> {
     const id = await queueSave(project, 1, 'one\n');
-    const port = failingPort(project, uncertain, () =>
-      humanCommit(project, '--allow-empty', '-m', 'human'),
-    );
+    const port = failingPort(project, stillRunning);
     await runQueueOnce(project.engine, isolatedQueue({ commits: port }), undefined, FLUSH);
     expect((await stage(project, id))?.stage).toBe('recovery-required');
 
@@ -728,14 +728,12 @@ describe('recover', () => {
     const project = await queueProject();
     const a = await queueSave(project, 1, 'one\n');
     await queueSave(project, 2, 'two\n');
-    await expect(
-      runQueueOnce(
-        project.engine,
-        isolatedQueue({ hooks: { afterClaim: () => Promise.reject(new QueueInterrupted()) } }),
-        undefined,
-        FLUSH,
-      ),
-    ).rejects.toBeInstanceOf(QueueInterrupted);
+    await runQueueOnce(
+      project.engine,
+      isolatedQueue({ commits: failingPort(project, stillRunning) }),
+      undefined,
+      FLUSH,
+    );
     git(project.root, 'add', specPath(1));
     git(
       project.root,
@@ -750,10 +748,6 @@ describe('recover', () => {
       '-m',
       `Nevo-Operation: ${a}\nNevo-Kind: document-change`,
     );
-    expect(await runQueueOnce(project.engine, isolatedQueue(), undefined, FLUSH)).toMatchObject({
-      status: 'failed',
-      outcome: 'recovery-required',
-    });
     for (const mode of ['resume', 'adopt'] as const) {
       expect(await failure(recoverDocumentOperation(project.engine, a, mode))).toMatchObject({
         details: { cause: 'recovery-unresolved' },
@@ -812,7 +806,7 @@ describe('rewritten history', () => {
     expect(git(project.root, 'rev-parse', `${result.sha}^`)).toBe(amended);
   });
 
-  it('needs recovery when it was rewritten after the commit was started, and resume queues it again', async () => {
+  it('commits the files again when the commit was taken away before it was recorded', async () => {
     const project = await queueProject();
     const id = await queueSave(project, 1, 'one\n');
     await expect(
@@ -827,16 +821,8 @@ describe('rewritten history', () => {
     git(project.root, 'reset', '-q', '--mixed', 'HEAD~2');
 
     const result = await runQueueOnce(project.engine, isolatedQueue(), undefined, FLUSH);
-    expect(result).toMatchObject({
-      status: 'failed',
-      outcome: 'recovery-required',
-      reason: 'history-changed',
-    });
-    expect(await stage(project, id)).toMatchObject({ stage: 'recovery-required' });
-
-    await recoverDocumentOperation(project.engine, id, 'resume');
-    const results = await settleQueue(project);
-    expect(results[0]).toMatchObject({ status: 'committed', operationIds: [id] });
+    expect(result).toMatchObject({ status: 'committed', operationIds: [id] });
+    expect(engineCommits(project)).toHaveLength(1);
   });
 });
 
@@ -919,7 +905,7 @@ describe('a checkout that cannot take commits', () => {
     expect(await ledgerOf(project)).toBeUndefined();
   });
 
-  it('does not complete a started commit as not-applicable when its evidence is inconclusive', async () => {
+  it('completes as not-applicable when the commit was taken away before Git was turned off', async () => {
     const project = await queueProject();
     const id = await queueSave(project, 1, 'one\n');
     await expect(
@@ -935,12 +921,8 @@ describe('a checkout that cannot take commits', () => {
     await writeFile(join(project.root, '.nevo', 'config.yaml'), GIT_OFF);
 
     const result = await runQueueOnce(project.engine, isolatedQueue(), undefined, FLUSH);
-    expect(result).toMatchObject({
-      status: 'failed',
-      outcome: 'recovery-required',
-      reason: 'history-changed',
-    });
-    expect(await stage(project, id)).toMatchObject({ stage: 'recovery-required' });
+    expect(result).toMatchObject({ status: 'not-applicable', operationIds: [id] });
+    expect(await stage(project, id)).toMatchObject({ stage: 'completed', reason: 'git-disabled' });
   });
 
   it('fails the queued operations as workspace-missing when the checkout is gone; abandon is allowed', async () => {

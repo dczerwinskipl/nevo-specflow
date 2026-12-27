@@ -326,6 +326,11 @@ function Failed({
             step={commit.stepTitle}
             code={commit.code}
             gitMessage={commit.gitMessage}
+            waiting={
+              commit.waits === 'confirm'
+                ? t('workflowExecution.attemptCommit.confirmWaits')
+                : undefined
+            }
           >
             {commit.waits === 'confirm'
               ? t('workflowExecution.attemptCommit.blocksConfirm')

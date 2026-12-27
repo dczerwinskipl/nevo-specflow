@@ -13,7 +13,6 @@ import {
 import {
   DOCUMENT_BATCH_KIND,
   publishDocumentBatch,
-  readBatchPaths,
   readDocumentBatch,
   removeDocumentBatch,
   transitionDocumentBatch,
@@ -21,7 +20,7 @@ import {
 import { attemptCommit } from './attempt';
 import { claimNextBatch, hasQueueWork } from './claim';
 import { recordCommitFailure, type ClassifiedCommitFailure } from './failure';
-import { lookUpBatchCommit } from './evidence';
+import { landedBatchCommit } from './evidence';
 import { applyGateToQueued, checkoutGate } from './gates';
 import { markLeaseActive, markLeaseIdle, readQueueLease, removeQueueLeaseOf } from './lease';
 import { createQueueRuntime, type QueueRuntime } from './runtime';
@@ -201,43 +200,18 @@ async function executeBatch(
   if (gate === 'git-disabled') {
     // A crash after the commit and before it was recorded: the commit is still the batch's, and its
     // sha is recorded before Git is given up on.
-    if (claimed.commitStartedAt !== undefined) {
-      // The commit was started: only decisive evidence lets the batch end without one. A commit that
-      // is not exactly the batch, rewritten history, or a HEAD that moved is for the repository or an
-      // operator to resolve (`recovery-required`), never a silent `not-applicable`.
-      const evidence = await lookUpBatchCommit(
-        rt,
-        claimed,
-        await readBatchPaths(rt.context, claimed),
-      );
-      if (evidence.kind === 'committed') {
-        await recordCommitted(rt, claimed, evidence.sha, operationIds);
+    const landed = await landedBatchCommit(rt, claimed);
+    if (landed !== undefined) {
+      await recordCommitted(rt, claimed, landed.sha, operationIds);
 
-        return {
-          status: 'committed',
-          batchId: claimed.operationId,
-          sha: evidence.sha,
-          operationIds,
-          paths: evidence.paths,
-          resumed,
-        };
-      }
-
-      if (
-        evidence.kind !== 'absent' ||
-        (await rt.commits.head(rt.checkout.root)) !== claimed.parentHead
-      ) {
-        return fail(
-          claimed,
-          evidence.kind === 'history-changed'
-            ? { kind: 'uncertain', reason: 'history-changed' }
-            : {
-                kind: 'uncertain',
-                reason: 'uncertain',
-                blockedBy: evidence.kind === 'foreign-commit' ? 'foreign-commit' : 'git-disabled',
-              },
-        );
-      }
+      return {
+        status: 'committed',
+        batchId: claimed.operationId,
+        sha: landed.sha,
+        operationIds,
+        paths: landed.paths,
+        resumed,
+      };
     }
 
     await completeWithoutCommit(rt, claimed, operationIds, 'git-disabled');
@@ -249,7 +223,7 @@ async function executeBatch(
     return fail(claimed, { kind: 'permanent', reason: 'workspace-missing' });
   }
 
-  const { attempt, batch } = await attemptCommit(rt, claimed, held, resumed);
+  const { attempt, batch } = await attemptCommit(rt, claimed, held);
   if (attempt.kind === 'failed') {
     return fail(batch, attempt.failure);
   }
@@ -350,26 +324,12 @@ async function releaseBatch(rt: QueueRuntime, batch: DocumentBatchRecord): Promi
   });
 }
 
-/** A commit of the batch that is in the repository already, or `undefined`. */
-async function landedCommit(
-  rt: QueueRuntime,
-  batch: DocumentBatchRecord,
-): Promise<{ sha: string; paths: readonly string[] } | undefined> {
-  if (batch.commitStartedAt === undefined) {
-    return undefined;
-  }
-
-  const evidence = await lookUpBatchCommit(rt, batch, await readBatchPaths(rt.context, batch));
-
-  return evidence.kind === 'committed' ? { sha: evidence.sha, paths: evidence.paths } : undefined;
-}
-
 /**
  * Gives the checkout back after an error that is neither a commit failure nor a stop. A batch that
  * is still `committing` is first checked for a commit it may have made already (the error can come
  * after it): such a commit is recorded. Otherwise the batch is dissolved like a transient failure
  * (its members go back to `queued`, the attempt counted), and when the repository cannot be asked
- * after the commit was started it needs recovery instead. Any other lease is simply released. Best
+ * after a commit was prepared it needs recovery instead. Any other lease is simply released. Best
  * effort: when the records cannot be written the next run finds them as they are and judges the
  * executor.
  */
@@ -388,7 +348,7 @@ async function releaseAfterError(rt: QueueRuntime): Promise<void> {
     const context = { context: rt.context, batch, executor: own, now: () => rt.nowIso() };
     let landed;
     try {
-      landed = await landedCommit(rt, batch);
+      landed = await landedBatchCommit(rt, batch);
     } catch {
       await handler(context, { kind: 'uncertain', reason: 'uncertain', blockedBy: 'queue-error' });
 

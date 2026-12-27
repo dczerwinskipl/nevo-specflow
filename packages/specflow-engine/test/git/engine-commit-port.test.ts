@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,7 +10,7 @@ import { bootstrapProjectHome, type SpecFlowEngine } from '../../src/testing';
 import { openVersionControl } from '../../src/version-control';
 import { createGitCommitPort } from '../../src/version-control/commits/git-adapter';
 import type { EngineCommitRequest } from '../../src/version-control/commits/port';
-import { createGitTestProject, git } from '../support/git-project';
+import { contentsOnDisk, createGitTestProject, git } from '../support/git-project';
 
 const roots: string[] = [];
 
@@ -46,6 +47,7 @@ function request(root: string, overrides: Partial<EngineCommitRequest> = {}): En
     root,
     expectedBranch: 'feature/work',
     paths: PATHS,
+    contents: contentsOnDisk(root, overrides.paths ?? PATHS),
     operationId: randomUUID(),
     kind: 'specification-create',
     subject: 'spec(create): demo',
@@ -105,8 +107,12 @@ describe('Engine commit port (real Git)', () => {
     git(root, 'config', 'user.email', 'ada@example.invalid');
     git(root, 'config', 'commit.gpgsign', 'true');
     git(root, 'config', 'gpg.program', 'definitely-not-a-gpg-program');
-    for (const hook of ['pre-commit', 'commit-msg']) {
-      await writeFile(join(root, '.git/hooks', hook), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    for (const hook of ['pre-commit', 'commit-msg', 'post-index-change', 'reference-transaction']) {
+      await writeFile(
+        join(root, '.git/hooks', hook),
+        '#!/bin/sh\ntouch "$(git rev-parse --absolute-git-dir)/hook-ran"\nexit 1\n',
+        { mode: 0o755 },
+      );
     }
 
     await writeScaffold(root);
@@ -117,6 +123,7 @@ describe('Engine commit port (real Git)', () => {
       'Ada Lovelace <ada@example.invalid>|Nevo SpecFlow Engine <engine@nevo.invalid>',
     );
     expect(git(root, 'log', '-1', '--format=%G?', sha)).toBe('N');
+    expect(existsSync(join(root, '.git/hook-ran'))).toBe(false);
   }, 240000);
 
   it('commits with the REBASE_HEAD that Git leaves behind a rebase that ended', async () => {
@@ -310,7 +317,7 @@ describe('Engine commit port (real Git)', () => {
     });
   }, 240000);
 
-  it('reports COMMIT_FAILED when Git provably changed nothing', async () => {
+  it('refuses a path that is neither on disk nor in HEAD', async () => {
     const { root, engine } = await project();
     await writeScaffold(root);
     const parent = git(root, 'rev-parse', 'HEAD');
@@ -318,7 +325,7 @@ describe('Engine commit port (real Git)', () => {
       openVersionControl(engine).commits.commit(
         request(root, { paths: [...PATHS, 'specs/active/demo/missing.md'] }),
       ),
-    ).rejects.toMatchObject({ code: 'COMMIT_FAILED' });
+    ).rejects.toMatchObject({ code: 'COMMIT_BLOCKED', reason: 'effective-set-changed' });
     expect(git(root, 'rev-parse', 'HEAD')).toBe(parent);
   }, 240000);
 
@@ -421,23 +428,26 @@ describe('Engine commit port: branch race and trailer poisoning (real Git)', () 
     expect(git(root, 'rev-list', '--count', parent + '..release')).toBe('0');
   }, 240000);
 
-  it('reports a commit that landed on another branch as uncertain (recovery), never as done', async () => {
+  it('commits on the expected branch, never on one switched to in the last moment', async () => {
     const { root, engine } = await project();
     await writeScaffold(root);
+    const parent = git(root, 'rev-parse', 'HEAD');
     const commits = createGitCommitPort(engine, {
-      afterRecheck: () => {
+      afterIndex: () => {
         git(root, 'checkout', '-q', '-b', 'elsewhere');
 
         return Promise.resolve();
       },
     });
-    await expect(commits.commit(request(root))).rejects.toMatchObject({
-      code: 'GIT_OPERATION_UNCERTAIN',
-      reason: 'commit-on-unexpected-branch',
-    });
+    const { sha } = await commits.commit(request(root));
+    expect(git(root, 'rev-parse', 'feature/work')).toBe(sha);
+    expect(git(root, 'rev-parse', 'elsewhere')).toBe(parent);
+    expect(await commits.landedCommit(root, 'feature/work', sha)).toEqual([...PATHS].sort());
+    expect(await commits.landedCommit(root, 'elsewhere', sha)).toBeUndefined();
+    expect(await commits.landedCommit(root, 'no-such-branch', sha)).toBeUndefined();
   }, 240000);
 
-  it('leaves no intent-to-add residue after a commit that provably did not happen, and a retry commits', async () => {
+  it('leaves nothing staged after a commit that provably did not happen, and a retry commits', async () => {
     const { root, engine } = await project();
     await writeScaffold(root);
     const parent = git(root, 'rev-parse', 'HEAD');

@@ -17,7 +17,7 @@ import {
   removeDocumentBatch,
   transitionDocumentBatch,
 } from './batch-store';
-import { lookUpBatchCommit } from './evidence';
+import { landedBatchCommit } from './evidence';
 import { inspectBatch } from './inspect';
 import { removeQueueLeaseOf } from './lease';
 import { createQueueRuntime, type QueueRuntime } from './runtime';
@@ -195,7 +195,7 @@ function unresolved(): Error {
  * `recover <operation> --resume|--adopt|--abandon` for an operation in `recovery-required` (commit
  * phase), together with its batch.
  *
- * - `resume`: a commit that carries the batch's trailer AND holds every path completes the members.
+ * - `resume`: the commit the batch recorded completes the members when the branch holds it.
  *   Otherwise, if HEAD holds the whole batch (an identical hand commit) it completes with that
  *   commit; if nothing of the batch is committed and no path was edited by someone else, the members
  *   go back to `queued` (history that was rewritten does not matter then); anything else is
@@ -253,13 +253,9 @@ export async function recoverDocumentOperation(
     );
   }
 
-  const evidence = await lookUpBatchCommit(rt, batch, expectations);
-  if (evidence.kind === 'committed') {
-    return finishCommitted(rt, batch, evidence.sha);
-  }
-
-  if (evidence.kind === 'foreign-commit') {
-    throw unresolved();
+  const landed = await landedBatchCommit(rt, batch);
+  if (landed !== undefined) {
+    return finishCommitted(rt, batch, landed.sha);
   }
 
   if (await whole()) {

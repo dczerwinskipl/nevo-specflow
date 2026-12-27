@@ -172,10 +172,10 @@ function isValidJournalCommit(value: Record<string, unknown>): boolean {
     commit.branch.length === 0 ||
     commit.branch.length > 240 ||
     (commit.parentHead !== undefined && !isObjectId(commit.parentHead)) ||
+    (commit.preparedCommit !== undefined && !isObjectId(commit.preparedCommit)) ||
     (commit.commitSha !== undefined && !isObjectId(commit.commitSha)) ||
     Object.keys(commit).some(
-      (key) =>
-        key !== 'required' && key !== 'branch' && key !== 'parentHead' && key !== 'commitSha',
+      (key) => !['required', 'branch', 'parentHead', 'preparedCommit', 'commitSha'].includes(key),
     )
   ) {
     return false;

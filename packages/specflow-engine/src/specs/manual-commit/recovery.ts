@@ -3,8 +3,8 @@
  * decision 8, ADR 0016 decisions 13 and 15). Each mode takes the checkout's lease like the commit itself,
  * so a recovery never runs beside the queue or another manual commit.
  *
- * - `resume`: the commit is looked up by its trailer; a commit that is the whole manual commit completes
- *   it, none leaves the attempt to be made again (the port refuses while an index lock is held).
+ * - `resume`: a prepared commit that landed on its branch completes the manual commit; otherwise the
+ *   attempt is made again from the files, with every check.
  * - `adopt`: HEAD must hold the recorded content of every path (a hand commit, an amended commit); the
  *   manual commit completes with the commit that last touched the paths and the ledger is pruned.
  * - `abandon`: the manual commit ends without a commit and the ledger stays exactly as it is.
@@ -100,7 +100,7 @@ export async function recoverManualCommit(
   return runClaimed(rt, journal, async (claimed) => {
     const entries = await readSnapshot(rt.context, claimed);
     const paths = entries.map((entry) => entry.path);
-    if (!(await headHoldsSnapshot(rt.commits, claimed.workspaceRoot, entries, paths))) {
+    if (!(await headHoldsSnapshot(rt.commits, claimed.workspaceRoot, entries))) {
       await finish(rt, claimed, 'recovery-required', { reason });
 
       throw unresolved();

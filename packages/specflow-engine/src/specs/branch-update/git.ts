@@ -16,8 +16,8 @@ import {
   BUSY_STATE,
   ENGINE_EMAIL,
   readHeadCommit,
-  withPathspecFile,
 } from '../../version-control/commits/git-adapter';
+import { withPathspecFile } from '../../version-control/commits/pathspec-file';
 import { refCommit } from '../../version-control/git/ref-commit';
 import { gitOperationIn } from '../../version-control/git/unfinished-operation';
 import type { MergeEvidence } from './evidence';

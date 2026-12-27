@@ -254,10 +254,9 @@ describe('project initialization', () => {
         contribution,
         isIgnored: () => Promise.resolve(true),
       });
-      expect(result.definitionPaths).toHaveLength(31);
-      expect(result.definitionPaths?.every((path) => path.startsWith('.nevo/definitions/'))).toBe(
-        true,
-      );
+      const paths = [...(result.definitions?.keys() ?? [])];
+      expect(paths).toHaveLength(31);
+      expect(paths.every((path) => path.startsWith('.nevo/definitions/'))).toBe(true);
       await expect(
         readFile(join(root, '.nevo', 'definitions', 'document-type', 'overview.yaml'), 'utf8'),
       ).resolves.toContain('overview');
@@ -271,7 +270,7 @@ describe('project initialization', () => {
         installDefinitions: false,
         isIgnored: () => Promise.resolve(true),
       });
-      expect(result.definitionPaths).toBeUndefined();
+      expect(result.definitions).toBeUndefined();
       await expect(readdir(join(root, '.nevo', 'definitions'))).rejects.toMatchObject({
         code: 'ENOENT',
       });
@@ -314,7 +313,7 @@ describe('project initialization', () => {
         contribution,
         isIgnored: () => Promise.resolve(true),
       });
-      expect(result.definitionPaths).toBeUndefined();
+      expect(result.definitions).toBeUndefined();
       expect(await readdir(mine)).toEqual(['mine.yaml']);
       // A failure afterwards must not remove the owner's folder.
     });

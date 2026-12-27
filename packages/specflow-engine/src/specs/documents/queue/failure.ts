@@ -200,7 +200,6 @@ async function splitLocked(
       paths: { sha256: encoded.sha256, bytes: encoded.bytes, pathCount: encoded.pathCount },
       branch: batch.branch,
       parentHead: batch.parentHead,
-      ...(batch.commitStartedAt !== undefined ? { commitStartedAt: batch.commitStartedAt } : {}),
       createdAt: now,
       updatedAt: now,
       attempts: countFailedAttempt(batch.attempts),

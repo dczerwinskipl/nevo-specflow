@@ -61,7 +61,12 @@ export interface CreateCommitEvidence {
   readonly branch: string;
   /** HEAD recorded together with the `commit-writing` transition, i.e. BEFORE the Git effect. */
   readonly parentHead?: string;
-  /** Recorded with `commit-written`. */
+  /**
+   * The ID of the commit object the branch is about to move to, recorded before it moves. It only
+   * tells whether that commit landed.
+   */
+  readonly preparedCommit?: string;
+  /** Recorded with `commit-written`: from here on the scaffold files are no longer checked. */
   readonly commitSha?: string;
 }
 

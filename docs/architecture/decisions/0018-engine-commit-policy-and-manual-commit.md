@@ -153,8 +153,10 @@ extends decision 8: the owner's commit of checkout files takes chosen paths, not
    - **States and recovery:** `reserved` (ledger snapshot and message in the payload store; `parentHead` and executor
      recorded when the lease is taken) -> `committing` -> `completed` (`committed`, or `not-applicable` /
      `nothing-to-commit` when every path already equals `HEAD`), plus `failed` (a refusal after reservation, no effect) and
-     `recovery-required`. Order: commit, verify, **prune the ledger**, complete the journal; each step is idempotent. A
-     `committing` journal is resumed by the trailer lookup (`Nevo-Operation`), an unrecorded commit is never repeated, an
+     `recovery-required`. Order: commit, **prune the ledger**, complete the journal; each step is idempotent. The journal
+     records the ID of the commit before the branch moves (`preparedCommit`): a `committing` journal whose branch holds it is
+     completed, any other starts again from the files with every check (ADR 0013 point 9). A branch or a file that changed
+     during the commit sends the attempt back to its own checks, at most three times. An
      uncertain Git outcome is resolved by the decisive-evidence rule of ADR 0016 decision 13 or becomes `recovery-required`
      (`specs documents recover --resume|--adopt|--abandon` apply; abandon leaves the ledger as it is). Idempotency: the same
      `operationId` and body replay the stored result; another body is `DOCUMENT_OPERATION_CONFLICT`.

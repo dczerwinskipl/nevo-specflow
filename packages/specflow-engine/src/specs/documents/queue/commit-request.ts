@@ -41,14 +41,14 @@ export function batchTrailers(
 
 /**
  * The request the port commits: the effective set, the dropped rest, the pinned branch, a message that
- * says what changed (`commit-summary.ts`) and the trailers.
+ * says what changed (`commit-summary.ts`) and the trailers. `commit` carries the recorded contents.
  */
 export function batchCommitRequest(
   batch: DocumentBatchRecord,
   root: string,
   members: readonly BatchCommitMember[],
   split: { readonly effective: readonly string[]; readonly dropped: readonly string[] },
-  deadlineMs: number | undefined,
+  commit: Pick<EngineCommitRequest, 'contents' | 'onPrepared' | 'deadlineMs'>,
 ): EngineCommitRequest {
   return {
     root,
@@ -59,6 +59,6 @@ export function batchCommitRequest(
     kind: 'document-change',
     ...documentCommitMessage(batch.slug, members, split.effective),
     trailers: batchTrailers(batch, members, split.effective),
-    ...(deadlineMs !== undefined ? { deadlineMs } : {}),
+    ...commit,
   };
 }

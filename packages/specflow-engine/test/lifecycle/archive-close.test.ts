@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { chmod, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, join, relative } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -32,16 +32,20 @@ import {
 } from '../../src/specs/branch-update';
 import { pendingCloseOperation, resumeCloseOperation } from '../../src/specs/operations/api';
 import { predictMergeConflicts } from '../../src/specs/lifecycle/admission/merge-prediction';
+import { GitCapabilityError } from '../../src/git/errors';
 import { createGitTestProject, git, commitStaged } from '../support/git-project';
 
 /** What every mutating Git process of the Engine printed as warnings or errors. */
 const mutationOutput: string[] = [];
+/** Runs before a mutating Git process, with its arguments. */
+let beforeMutation: ((args: readonly string[]) => Promise<void>) | undefined;
 vi.mock('../../src/git/mutation', async (original) => {
   const actual = await original<typeof import('../../src/git/mutation')>();
 
   return {
     ...actual,
     executeGitMutation: async (...args: Parameters<typeof actual.executeGitMutation>) => {
+      await beforeMutation?.(args[1]);
       const result = await actual.executeGitMutation(...args);
       mutationOutput.push(result.stderr);
 
@@ -57,10 +61,33 @@ vi.mock('../../src/specs/lifecycle/admission/merge-prediction', () => ({
 
 const roots: string[] = [];
 afterEach(async () => {
+  beforeMutation = undefined;
   for (const root of roots.splice(0).reverse()) {
     await rm(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 });
   }
 });
+
+async function put(root: string, path: string, text: string): Promise<void> {
+  await mkdir(dirname(join(root, path)), { recursive: true });
+  await writeFile(join(root, path), text);
+}
+
+/** Every file below `folder` with its content, trimmed as `git()` trims its output. */
+async function filesBelow(folder: string): Promise<Record<string, string>> {
+  const entries = await readdir(folder, { recursive: true, withFileTypes: true });
+  const files = entries
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name));
+
+  return Object.fromEntries(
+    await Promise.all(
+      files.map(async (path) => [
+        relative(folder, path).replaceAll('\\', '/'),
+        (await readFile(path, 'utf8')).trim(),
+      ]),
+    ),
+  ) as Record<string, string>;
+}
 
 async function fixture(includeUnicodeFile = false) {
   const root = await createGitTestProject(
@@ -446,17 +473,153 @@ describe('E2.T14 physical archive and exact scoped Git commit', () => {
     });
   }, 120000);
 
-  it('prints no line ending warning per archived file with core.autocrlf', async () => {
-    const { root, engine, operationId } = await fixture();
+  it('stores CRLF files as their commits did with core.autocrlf, without a warning per file', async () => {
+    const { root, engine, spec, operationId } = await fixture();
+    const active = `specs/active/${spec.slug}/overview.md`;
+    const archived = `specs/archive/${spec.slug}/overview.md`;
     git(root, 'config', 'core.autocrlf', 'true');
+    // Git writes the committed file again, now with CRLF.
+    await rm(join(root, active));
+    git(root, 'checkout', '--', active);
+    expect(await readFile(join(root, active), 'utf8')).toContain('\r\n');
+    const blob = git(root, 'rev-parse', `HEAD:${active}`);
     mutationOutput.length = 0;
 
     expect((await archiveSpecificationWithCommit(engine, operationId)).stage).toBe(
       'archive-committed',
     );
 
-    // The staging and the commit; their output is bounded, so it must not grow with the files.
-    expect(mutationOutput).toEqual(['', '']);
+    // The output of a mutation is bounded, so it must not grow with the files.
+    expect(mutationOutput.join('')).toBe('');
+    expect(git(root, 'rev-parse', `HEAD:${archived}`)).toBe(blob);
+    expect(await readFile(join(root, archived), 'utf8')).toContain('\r\n');
+    expect(git(root, 'status', '--porcelain')).toBe('');
+  }, 120000);
+
+  it('commits the files as it moved them, and stops the Close when one was edited since', async () => {
+    const { root, engine, spec } = await linkedFixture();
+    const worktree = spec.workspaceRoot;
+    const archived = `specs/archive/${spec.slug}/overview.md`;
+    const moved = git(worktree, 'show', `HEAD:specs/active/${spec.slug}/overview.md`);
+    const primaryHead = git(root, 'rev-parse', 'HEAD');
+    beforeMutation = async (args) => {
+      if (args.includes('commit') || args.includes('update-ref')) {
+        beforeMutation = undefined;
+        await writeFile(join(worktree, archived), 'typed by a person\n');
+      }
+    };
+
+    const operationId = randomUUID();
+    await expect(
+      closeSpecification(engine, { operationId, specId: spec.specId }),
+    ).rejects.toMatchObject({ code: 'CLOSE_RECOVERY_REQUIRED' });
+
+    expect(git(worktree, 'log', '-1', '--format=%s')).toBe(
+      `archive(spec): ${spec.slug} [operation:${operationId}]`,
+    );
+    expect(git(worktree, 'show', `HEAD:${archived}`)).toBe(moved);
+    expect(await readFile(join(worktree, archived), 'utf8')).toBe('typed by a person\n');
+    expect(git(worktree, 'status', '--porcelain')).toBe(`M ${archived}`);
+    expect((await inspectCloseOperation(engine, operationId))?.stage).toBe(
+      'archive-commit-initiated',
+    );
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(primaryHead);
+  }, 120000);
+
+  it('takes staged Task files the commit before lacks, and leaves nothing staged', async () => {
+    const { root, engine, spec, operationId } = await fixture();
+    const folder = `specs/active/${spec.slug}`;
+    await put(root, `${folder}/tasks/t-01/task.md`, 'as staged\n');
+    await put(root, `${folder}/.execution/tasks/t-01.yaml`, 'record: 1\n');
+    git(root, 'add', folder);
+    // SpecFlow wrote the record again since: the later one replaces the staged one.
+    await put(root, `${folder}/.execution/tasks/t-01.yaml`, 'record: 2\n');
+
+    expect((await archiveSpecificationWithCommit(engine, operationId)).stage).toBe(
+      'archive-committed',
+    );
+
+    const archived = `HEAD:specs/archive/${spec.slug}`;
+    expect(git(root, 'show', `${archived}/tasks/t-01/task.md`)).toBe('as staged');
+    expect(git(root, 'show', `${archived}/.execution/tasks/t-01.yaml`)).toBe('record: 2');
+    expect(git(root, 'ls-files', folder)).toBe('');
+    expect(git(root, 'status', '--porcelain')).toBe('');
+  }, 120000);
+
+  it('closes with Task files changed, removed or put back since they were staged', async () => {
+    const { root, engine, spec } = await linkedFixture();
+    const worktree = spec.workspaceRoot;
+    const folder = `specs/active/${spec.slug}`;
+    const task = (id: string) => `${folder}/tasks/${id}/task.md`;
+    await put(worktree, task('t-03'), 'committed\n');
+    git(worktree, 'add', folder);
+    commitStaged(worktree, 'a Task');
+    for (const id of ['t-01', 't-02', 't-03']) {
+      await put(worktree, task(id), 'staged\n');
+    }
+
+    git(worktree, 'add', folder);
+    await put(worktree, task('t-01'), 'edited since\n');
+    await rm(join(worktree, task('t-02')));
+    await put(worktree, task('t-03'), 'committed\n');
+    expect(git(worktree, 'status', '--porcelain').split('\n')).toEqual([
+      `AM ${task('t-01')}`,
+      `AD ${task('t-02')}`,
+      `MM ${task('t-03')}`,
+    ]);
+    const files = await filesBelow(join(worktree, folder));
+
+    const closed = await closeSpecification(engine, {
+      operationId: randomUUID(),
+      specId: spec.specId,
+    });
+
+    expect(closed.status).toBe('completed');
+    const archive = `specs/archive/${spec.slug}`;
+    const tree = git(root, 'ls-tree', '-r', '--name-only', `HEAD:${archive}`).split('\n');
+    expect(
+      Object.fromEntries(tree.map((path) => [path, git(root, 'show', `HEAD:${archive}/${path}`)])),
+    ).toEqual(files);
+    expect(files).toMatchObject({ 'tasks/t-01/task.md': 'edited since' });
+    expect(git(root, 'status', '--porcelain')).toBe('');
+  }, 120000);
+
+  it('keeps a version staged after the check, and stops the Close', async () => {
+    const { root, engine, spec, operationId } = await fixture();
+    const path = `specs/active/${spec.slug}/tasks/t-01/task.md`;
+    await put(root, path, 'archived\n');
+    git(root, 'add', path);
+
+    await expect(
+      archiveSpecificationWithCommit(engine, operationId, async () => {
+        await put(root, path, 'staged by a person\n');
+        git(root, 'add', path);
+        await put(root, path, 'archived\n');
+      }),
+    ).rejects.toMatchObject({ code: 'CLOSE_RECOVERY_REQUIRED' });
+
+    expect(git(root, 'show', `:${path}`)).toBe('staged by a person');
+    expect(git(root, 'show', `HEAD:${path.replace('/active/', '/archive/')}`)).toBe('archived');
+  }, 120000);
+
+  it('stops for recovery when Git does not end while it moves the branch', async () => {
+    const { root, engine, operationId } = await fixture();
+    const before = git(root, 'rev-parse', 'HEAD');
+    beforeMutation = (args) =>
+      args.includes('update-ref')
+        ? Promise.reject(
+            new GitCapabilityError('GIT_OPERATION_UNCERTAIN', 'Git did not end.', 'not-terminated'),
+          )
+        : Promise.resolve();
+
+    await expect(archiveSpecificationWithCommit(engine, operationId)).rejects.toMatchObject({
+      code: 'CLOSE_RECOVERY_REQUIRED',
+    });
+
+    expect((await inspectCloseOperation(engine, operationId))?.stage).toBe(
+      'archive-commit-initiated',
+    );
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(before);
   }, 120000);
 
   it('refuses dirty unrelated files before publishing any archive intent', async () => {

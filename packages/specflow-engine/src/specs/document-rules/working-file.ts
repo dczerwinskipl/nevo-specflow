@@ -71,3 +71,50 @@ export async function hashWorkingFile(
     return { kind: 'not-regular' };
   }
 }
+
+export type WorkingFileContents =
+  | { readonly kind: 'file'; readonly bytes: Buffer; readonly executable: boolean }
+  | { readonly kind: 'absent' }
+  | { readonly kind: 'not-regular' }
+  | { readonly kind: 'too-large' };
+
+/**
+ * The bytes of the regular file at `absolutePath` and whether its owner may execute it, read
+ * through one open descriptor. A file that cannot be opened throws.
+ */
+export async function readWorkingFile(
+  absolutePath: string,
+  maxBytes: number,
+): Promise<WorkingFileContents> {
+  try {
+    if (!(await lstat(absolutePath)).isFile()) {
+      return { kind: 'not-regular' };
+    }
+
+    const handle = await open(absolutePath, READ_OPEN_FLAGS);
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile()) {
+        return { kind: 'not-regular' };
+      }
+
+      if (stat.size > maxBytes) {
+        return { kind: 'too-large' };
+      }
+
+      return {
+        kind: 'file',
+        bytes: await handle.readFile(),
+        executable: (stat.mode & 0o100) !== 0,
+      };
+    } finally {
+      await handle.close().catch(() => undefined);
+    }
+  } catch (error) {
+    if (isAbsent(error)) {
+      return { kind: 'absent' };
+    }
+
+    throw error;
+  }
+}

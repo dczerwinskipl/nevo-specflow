@@ -83,6 +83,7 @@ export function parseManualCommitJournal(
         'parentHead',
         'executor',
         'commitStartedAt',
+        'preparedCommit',
         'outcome',
         'sha',
         'pathCount',
@@ -96,6 +97,7 @@ export function parseManualCommitJournal(
         'parentHead',
         'executor',
         'commitStartedAt',
+        'preparedCommit',
         'outcome',
         'sha',
         'pathCount',
@@ -134,6 +136,8 @@ export function parseManualCommitJournal(
       !(typeof value.parentHead === 'string' && OBJECT_ID.test(value.parentHead))) ||
     (value.executor !== undefined && !isExecutorIdentity(value.executor)) ||
     (value.commitStartedAt !== undefined && !isIsoInstant(value.commitStartedAt)) ||
+    (value.preparedCommit !== undefined &&
+      !(typeof value.preparedCommit === 'string' && OBJECT_ID.test(value.preparedCommit))) ||
     (value.outcome !== undefined && !MANUAL_COMMIT_OUTCOMES.includes(value.outcome as never)) ||
     (value.sha !== undefined && !(typeof value.sha === 'string' && OBJECT_ID.test(value.sha))) ||
     (value.pathCount !== undefined && !isCount(value.pathCount, MANUAL_COMMIT_MAX_PATHS)) ||
@@ -161,7 +165,8 @@ function stateIsCoherent(journal: ManualCommitJournal): boolean {
         journal.executor === undefined &&
         journal.outcome === undefined &&
         journal.sha === undefined &&
-        journal.commitStartedAt === undefined
+        journal.commitStartedAt === undefined &&
+        journal.preparedCommit === undefined
       );
     case 'committing':
       return (

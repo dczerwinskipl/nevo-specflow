@@ -1,14 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { SpecFlowEngine } from '../application';
-import { sha256Hex } from '../hash';
 import { GitCapabilityError } from '../git/errors';
 import { executeGit } from '../git/process';
 import { openVersionControl } from '../version-control';
 import { engineCommitRefusal } from '../version-control/commits/branch-patterns';
-import type { EngineCommitRequest } from '../version-control/commits/port';
+import { retryHeadChanged } from '../version-control/commits/failure-class';
+import type { CommitAdmissionRequest } from '../version-control/commits/port';
 import { inspectLocalBranches } from '../version-control/git/branches';
 import { readProjectGitPolicy } from '../version-control/worktrees/config';
 import type { GitCommitsPolicy } from '../version-control/worktrees/policy';
@@ -84,36 +83,47 @@ async function inputFor(
 /**
  * Write the shipped definitions into a Project Home without committing anything. The lower-level
  * step of `init`, which commits after the project configuration exists; everything else uses
- * {@link installProjectDefinitions}.
+ * {@link installProjectDefinitions}. `contents` is what the commit of the written files must hold.
  */
 export async function installProjectDefinitionFiles(
   homeRoot: string,
   options: InstallProjectOptions = {},
-): Promise<InstallResult> {
+): Promise<InstallResult & { readonly contents: Map<string, string> }> {
   const { input } = await inputFor(homeRoot, options);
   const outcome = await planInstall(input);
   if (outcome.status === 'refused' || options.dryRun === true) {
-    return { outcome, written: [] };
+    return { outcome, written: [], contents: new Map() };
   }
 
-  return { outcome, written: await applyInstall(input, outcome.plan) };
+  const written = await applyInstall(input, outcome.plan);
+  const installed = installedContents(outcome.plan);
+
+  return {
+    outcome,
+    written,
+    contents: new Map(
+      written.map((path) => `${COMMIT_ROOT}/${path}`).map((path) => [path, installed.get(path)!]),
+    ),
+  };
 }
 
-/** Repository-relative paths of the files an install plan leaves in the definitions folder. */
-function committablePaths(plan: InstallPlan): string[] {
-  return plan.items
-    .filter(
-      (item) =>
-        item.action === 'create' || item.action === 'overwrite' || item.action === 'unchanged',
-    )
-    .map((item) => `${COMMIT_ROOT}/${item.path}`);
+/** What the repository-relative files an install plan leaves in the definitions folder hold. */
+function installedContents(plan: InstallPlan): Map<string, string> {
+  return new Map(
+    plan.items
+      .filter(
+        (item) =>
+          item.action === 'create' || item.action === 'overwrite' || item.action === 'unchanged',
+      )
+      .map((item) => [`${COMMIT_ROOT}/${item.path}`, item.sha256]),
+  );
 }
 
 function commitRequest(
   homeRoot: string,
   branch: string,
   paths: readonly string[],
-): EngineCommitRequest {
+): CommitAdmissionRequest {
   return {
     root: homeRoot,
     expectedBranch: branch,
@@ -156,19 +166,16 @@ export async function assertDefinitionsCommittable(
  */
 async function registerPendingDefinitions(
   engine: SpecFlowEngine,
-  request: EngineCommitRequest,
+  request: CommitAdmissionRequest,
+  contents: InstalledContents,
   head: string | undefined,
 ): Promise<void> {
   try {
     const root = engine.context.project.homeRoot;
-    const paths = await Promise.all(
-      request.paths.map(async (path) => ({
-        path,
-        postSha256: await readFile(join(root, path))
-          .then((bytes) => sha256Hex(bytes))
-          .catch(() => null),
-      })),
-    );
+    const paths = request.paths.map((path) => ({
+      path,
+      postSha256: contents.get(path) ?? null,
+    }));
     await withLedgerLock(engine.context, () =>
       recordLedgerEntries(
         engine.context,
@@ -193,14 +200,17 @@ async function registerPendingDefinitions(
   }
 }
 
+/** The sha256 of each repository-relative file as it was installed, `null` for a removed one. */
+export type InstalledContents = ReadonlyMap<string, string | null>;
+
 /**
- * Commit the definitions files that are not committed yet: the written ones and any that an earlier
- * interrupted install left in the worktree. Nothing to commit is not an error. The paths are
- * recorded in the ledger first and pruned once the commit holds them.
+ * Commit exactly the installed contents that HEAD does not hold yet: of the written files and of any
+ * that an earlier interrupted install left in the worktree. Nothing to commit is not an error. The
+ * paths are recorded in the ledger first and pruned once the commit holds them.
  */
 export async function commitInstalledDefinitions(
   engine: SpecFlowEngine,
-  paths: readonly string[],
+  contents: InstalledContents,
 ): Promise<InstalledCommit | undefined> {
   const { policy } = await readProjectGitPolicy(engine.context);
   if (!policy.enabled) {
@@ -209,13 +219,7 @@ export async function commitInstalledDefinitions(
 
   const commits = openVersionControl(engine).commits;
   const root = engine.context.project.homeRoot;
-  const pending: string[] = [];
-  for (const path of paths) {
-    if ((await commits.inspectPaths(root, [path])).state !== 'committed') {
-      pending.push(path);
-    }
-  }
-
+  const { effective: pending, dropped } = await commits.effectivePaths(root, [...contents.keys()]);
   if (pending.length === 0) {
     return undefined;
   }
@@ -225,9 +229,12 @@ export async function commitInstalledDefinitions(
   await registerPendingDefinitions(
     engine,
     request,
+    contents,
     await commits.head(root).catch(() => undefined),
   );
-  const { sha } = await commits.commit(request);
+  const { sha } = await retryHeadChanged(() =>
+    commits.commit({ ...request, droppedPaths: dropped, contents }),
+  );
   await pruneUncommitted(engine, { workspaceId: engine.workspace.workspaceId, commits }).catch(
     () => undefined,
   );
@@ -264,12 +271,12 @@ export async function installProjectDefinitions(
     return { outcome, written: [] };
   }
 
-  const paths = committablePaths(outcome.plan);
-  await assertDefinitionsCommittable(engine, paths);
+  const contents = installedContents(outcome.plan);
+  await assertDefinitionsCommittable(engine, [...contents.keys()]);
   // The definitions are project files like any other: no install while an agent Turn holds the
   // project (F05). The commit runs after the lock section, as every Engine commit does.
   const written = await admitProjectWrite(engine, () => applyInstall(input, outcome.plan));
-  const commit = await commitInstalledDefinitions(engine, paths);
+  const commit = await commitInstalledDefinitions(engine, contents);
 
   return { outcome, written, ...(commit ? { commit } : {}) };
 }

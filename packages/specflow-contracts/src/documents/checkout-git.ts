@@ -91,6 +91,8 @@ export const CheckoutGitStateSchema = Type.Union([
       files: Type.Array(CheckoutFileSchema, { maxItems: CHECKOUT_FILES_MAX }),
       /** More files than SpecFlow can tell apart: nothing can be committed from the UI. */
       incomplete: Type.Boolean(),
+      /** A merge in the checkout is unfinished: it is continued or aborted, and nothing is committed. */
+      merging: Type.Optional(Type.Literal(true)),
       attempts: Type.Array(CheckoutAttemptSchema, { maxItems: 100 }),
       waits: Type.Object(
         { runWithAgent: Type.Boolean(), close: Type.Boolean(), confirm: Type.Boolean() },

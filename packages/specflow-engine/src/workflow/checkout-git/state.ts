@@ -4,9 +4,11 @@ import { resolveSpecificationForRead } from '../../specs/discovery';
 import { type LedgerRecord } from '../../specs/durable/ledger/model';
 import { listLedgerRecords } from '../../specs/durable';
 import { closureOf, scopeEntriesOf, type ScopeEntry } from '../../specs/manual-commit';
+import { gitDirectoryOf } from '../../specs/documents/write/preflight-cache';
 import type { AttemptCommitPathHold } from '../../specs/uncommitted/attempts';
 import { openVersionControl } from '../../version-control';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
+import { existsSync } from 'node:fs';
 import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -109,6 +111,8 @@ export type CheckoutGitState =
       readonly files: readonly CheckoutFile[];
       /** More files are uncommitted than SpecFlow can tell apart: nothing can be committed here. */
       readonly incomplete: boolean;
+      /** A merge in the checkout is unfinished (`MERGE_HEAD`): Git refuses every commit here. */
+      readonly merging?: true;
       readonly attempts: readonly CheckoutAttempt[];
       readonly waits: CheckoutWaits;
     };
@@ -382,11 +386,18 @@ export async function readCheckoutGitFacts(
     ),
     files,
     incomplete,
+    ...((await isMerging(workspaceRoot)) ? { merging: true as const } : {}),
     attempts,
     waits,
   };
 
   return { state, workspaceId, dirty, ledger, holds };
+}
+
+async function isMerging(root: string): Promise<boolean> {
+  const directory = await gitDirectoryOf(root);
+
+  return directory !== undefined && existsSync(join(directory, 'MERGE_HEAD'));
 }
 
 async function isSymbolicLink(absolute: string): Promise<boolean> {

@@ -91887,6 +91887,12 @@
                         "incomplete": {
                           "type": "boolean"
                         },
+                        "merging": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        },
                         "attempts": {
                           "type": "array",
                           "items": {

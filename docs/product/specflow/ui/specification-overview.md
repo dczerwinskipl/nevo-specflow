@@ -206,7 +206,9 @@ dashboard configuration). The Overview renders what the reads deliver.
   is unknown every Run with agent is disabled, the Specification step's own too, and says "Waits
   until ‹Task›'s outcome is known"; no start by hand is available then either. When agents wait for a clean checkout (`git.waits.runWithAgent`) one note with the file
   count leads the groups, with **Commit changes…** (the Commit panel). While an agent attempt's own commit
-  runs neither this note nor the Repository block asks for a commit: that passes by itself. The note is also
+  runs neither this note nor the Repository block asks for a commit: that passes by itself. While a merge in
+  the checkout is unfinished (`git.merging`) both say "Merge in progress" and offer no commit: the merge is
+  continued or aborted on the [Repository screen](specification-repository.md#conflicts). The note is also
   left out while any agent works in the checkout: the files may be its work, and no other agent can start then.
 
   **One primary** per page, by one rule over the rows in order: none while the page is stale; while

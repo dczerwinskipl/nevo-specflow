@@ -218,8 +218,6 @@ export async function inspectRegistryWorkspaces(
 
       const branch = listed.branch.slice('refs/heads/'.length);
       const status = await executeGit(checked.root, [
-        '-c',
-        'core.optionalLocks=false',
         'status',
         '--porcelain=v1',
         '--untracked-files=all',

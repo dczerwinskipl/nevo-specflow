@@ -202,7 +202,7 @@ const UNCLEAN_PATHS_NAMED = REPOSITORY_PATHS_NAMED;
 export async function listUncleanPaths(root: string): Promise<readonly UncleanPath[]> {
   const state = await executeGit(
     root,
-    ['-c', 'core.optionalLocks=false', 'status', '--porcelain=v1', '-z', '--untracked-files=all'],
+    ['status', '--porcelain=v1', '-z', '--untracked-files=all'],
     { maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES },
   );
   if (state.exitCode !== 0) {

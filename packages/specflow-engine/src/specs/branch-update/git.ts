@@ -219,15 +219,7 @@ export async function statusEntries(
   root: string,
 ): Promise<readonly { readonly status: string; readonly path: string }[]> {
   const fields = (
-    await gitRead(root, [
-      '-c',
-      'core.optionalLocks=false',
-      'status',
-      '--porcelain=v1',
-      '-z',
-      '--untracked-files=all',
-      '--no-renames',
-    ])
+    await gitRead(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames'])
   ).split('\0');
   const entries: { status: string; path: string }[] = [];
   for (const field of fields) {
@@ -245,15 +237,7 @@ export async function worktreeChanges(root: string): Promise<{
   readonly untracked: readonly string[];
 }> {
   const modified = nul(
-    await gitRead(root, [
-      '-c',
-      'core.optionalLocks=false',
-      'diff',
-      '--name-only',
-      '-z',
-      '--no-renames',
-      '--no-ext-diff',
-    ]),
+    await gitRead(root, ['diff', '--name-only', '-z', '--no-renames', '--no-ext-diff']),
   );
   const untracked = nul(await gitRead(root, ['ls-files', '--others', '--exclude-standard', '-z']));
 

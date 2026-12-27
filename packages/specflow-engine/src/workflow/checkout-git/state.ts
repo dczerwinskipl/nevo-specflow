@@ -480,15 +480,7 @@ export async function readCheckoutChangesDigest(
 
   const status = await executeGit(
     found.workspaceRoot,
-    [
-      '-c',
-      'core.optionalLocks=false',
-      'status',
-      '--porcelain=v2',
-      '--branch',
-      '-z',
-      '--untracked-files=all',
-    ],
+    ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all'],
     { maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES },
   );
 

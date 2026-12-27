@@ -342,8 +342,6 @@ export function createGitCommitPort(
 
       const status = await run(root, [
         ...EXACT_BYTES,
-        '-c',
-        'core.optionalLocks=false',
         'status',
         '--porcelain=v1',
         '-z',

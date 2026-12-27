@@ -40,14 +40,7 @@ export async function inspectWorktree(
   const git = async (...args: string[]): Promise<string> => {
     const result = await executeGit(
       root,
-      [
-        '--git-dir=' + gitDir,
-        '--work-tree=' + root,
-        '--no-optional-locks',
-        '-c',
-        'core.longpaths=true',
-        ...args,
-      ],
+      ['--git-dir=' + gitDir, '--work-tree=' + root, '-c', 'core.longpaths=true', ...args],
       {
         maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES,
         timeoutMs: 60_000,

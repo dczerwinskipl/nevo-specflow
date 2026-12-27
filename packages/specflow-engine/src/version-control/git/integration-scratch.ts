@@ -83,8 +83,6 @@ export async function inspectDetachedIntegrationCheckout(input: {
 
   if (requireClean) {
     const status = await executeGit(root, [
-      '-c',
-      'core.optionalLocks=false',
       'status',
       '--porcelain=v1',
       '-z',

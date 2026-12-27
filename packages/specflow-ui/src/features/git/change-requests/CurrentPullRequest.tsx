@@ -6,6 +6,7 @@ import { useApplicationCollection } from '../../../app/navigation/ApplicationLoc
 import { useMessage } from '../../../i18n/message';
 import { textActionClassName } from '../../../shared/actions';
 import { useNow } from '../../../shared/operations/panel/relativeTime';
+import { useChangeRequests } from '../read-model';
 import { stateText } from './changeRequestView';
 import { useCurrentPullRequest, type CurrentPullRequest } from './useCurrentPullRequest';
 
@@ -90,12 +91,17 @@ export function PullRequestFact({ specId }: { readonly specId: string }) {
   );
 }
 
+/** The one line of Now about the pull request: neutral, as Now has a status and a primary action. */
+const nowLineClassName = `${hitAreaClassName} rounded-control-inline font-medium text-content-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring`;
+
 /**
- * The open pull request in Now once the Tasks are finished: one neutral line, as Now has a status
- * and a primary action already. A merged or closed one asks for nothing here.
+ * The pull request in Now once the Tasks are finished: the open one, or the way to create one where
+ * there is something to propose. A merged or closed one asks for nothing here.
  */
 export function PullRequestInNow({ specId }: { readonly specId: string }) {
   const { t } = useTranslation();
+  const collection = useApplicationCollection();
+  const { data } = useChangeRequests(specId);
   // The Repository block of the same screen follows the checks.
   const pullRequest = useCurrentPullRequest(specId, { enabled: true });
   if (pullRequest === 'reading') {
@@ -106,13 +112,38 @@ export function PullRequestInNow({ specId }: { readonly specId: string }) {
     );
   }
 
+  if (data?.status === 'available' && data.create === 'available') {
+    return (
+      <p className="flex text-body-sm">
+        <Link
+          to="/specs/$specId/repository"
+          params={{ specId }}
+          search={{ collection }}
+          state={{ specflowCreateChangeRequest: true }}
+          className={cn(nowLineClassName, 'inline-flex w-fit max-w-full items-center gap-1')}
+          data-create-pull-request=""
+        >
+          <span className="min-w-0">
+            {t(`git.changeRequests.create.action.${data.provider.term}`)}
+          </span>
+          <Icon
+            name="chevron-right"
+            size="sm"
+            aria-hidden="true"
+            className="shrink-0 text-content-muted"
+          />
+        </Link>
+      </p>
+    );
+  }
+
   return pullRequest?.changeRequest.state === 'open' ? (
     <p className="flex text-body-sm">
       <PullRequestLink
         specId={specId}
         pullRequest={pullRequest}
         before={`${t(`git.changeRequests.one.${pullRequest.provider.term}`)} `}
-        className={`${hitAreaClassName} rounded-control-inline font-medium text-content-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring`}
+        className={nowLineClassName}
         chevronClassName="text-content-muted"
       />
     </p>

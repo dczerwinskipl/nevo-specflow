@@ -7,7 +7,10 @@ import {
   type SpecChangeRequests,
 } from '@nevo/specflow-contracts/specs';
 import { useChangeRequestDetails, useChangeRequests } from '../read-model';
+import { mayStillCome, useMergeRun } from './merge/mergeRun';
+import type { PullRequestRead } from './merge/PullRequestMerge';
 
+type AvailableList = Extract<SpecChangeRequests, { status: 'available' }>;
 type AvailableDetails = Extract<ChangeRequestDetails, { status: 'available' }>;
 
 /** What the page is about: one pull request, or why there is none. */
@@ -36,7 +39,18 @@ export type CiPageContent =
       readonly failure: HostingFailure | undefined;
       /** The Runtime itself did not answer for this one. */
       readonly unread: boolean;
+      /** What the caller may do in SpecFlow. */
+      readonly can: AvailableList['can'];
+      /** What is next once the Specification's current one is merged; absent for any other. */
+      readonly next: AfterMerge | undefined;
     };
+
+/** What the list says about the branch after a merge. */
+export interface AfterMerge {
+  readonly create: AvailableList['create'];
+  readonly behind: number | undefined;
+  readonly base: string;
+}
 
 /** The one the address names, else the Specification's current one. */
 export function selectedOf(
@@ -63,7 +77,7 @@ function contentOf(
     return { kind: 'none', provider: list.provider };
   }
 
-  const { provider, failure, changeRequests, integration } = list;
+  const { provider, failure, changeRequests, integration, can, create, behind } = list;
   if (!listed) {
     return failure ? { kind: 'unreadable', provider, failure } : { kind: 'none', provider };
   }
@@ -71,6 +85,8 @@ function contentOf(
   const read = details?.status === 'available' ? details : undefined;
   // The newer of the two: the details are read again while checks run.
   const selected = read?.changeRequest ?? listed;
+
+  const isCurrent = currentChangeRequest(changeRequests)?.number === selected.number;
 
   return {
     kind: 'change-request',
@@ -84,6 +100,11 @@ function contentOf(
     readAt: read?.changeRequest ? read.readAt : list.readAt,
     failure: read ? read.failure : failure,
     unread: detailsFailed,
+    can,
+    next:
+      isCurrent && selected.state === 'merged' && selected.base === integration
+        ? { create, behind, base: selected.base }
+        : undefined,
   };
 }
 
@@ -91,9 +112,29 @@ export function useCiPage(specId: string, number: number | undefined) {
   const list = useChangeRequests(specId);
   const listed =
     list.data?.status === 'available' ? selectedOf(list.data.changeRequests, number) : undefined;
-  const details = useChangeRequestDetails(specId, listed?.number);
+  // Its changes render the page, and so the interval of the read.
+  useMergeRun(specId, listed?.number);
+  const details = useChangeRequestDetails(specId, listed?.number, {
+    awaited: () => mayStillCome(specId, listed?.number),
+  });
+  const read: PullRequestRead = {
+    at: Math.max(details.dataUpdatedAt, details.errorUpdatedAt),
+    failed: details.isError
+      ? 'specflow'
+      : details.data?.status === 'available' && details.data.failure
+        ? 'host'
+        : undefined,
+    again: async () => {
+      const { data, isError } = await details.refetch();
+
+      return !isError && data?.status === 'available' && !data.failure
+        ? data.changeRequest
+        : undefined;
+    },
+  };
 
   return {
+    read,
     content: contentOf(list.data, list.isError, listed, details.data, details.isError),
     refresh: () => {
       void list.refetch();

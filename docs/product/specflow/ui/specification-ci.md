@@ -9,12 +9,14 @@ tags: [ci, cd, checks, pull-request, merge-request, github, gitlab, git, polling
 read_when:
   - changing the CI/CD page of a Specification at /specs/:specId/ci
   - changing how the CI/CD page says whether a pull request can be merged
+  - changing how a pull request is merged or marked as ready, or what a merge that got no answer says
+  - changing what the CI/CD page offers after a merge
   - changing which checks are shown or folded, or how a failed check names its error
   - changing when the UI reads pull requests or checks from the Git host again
 summary: >
   The CI/CD page of one Specification: when it is in the navigation, the select for the pull
-  request, the result with its bar, the line that says whether it can be merged, the checks that
-  always show and the folded ones, the error of a
+  request, the result with its bar, the line that says whether it can be merged, the
+  merge with its confirmation and results, what is next after it, the checks that always show and the folded ones, the error of a
   failed check, the note about unpushed code, what an unreachable host, a limit or a missing sign-in
   look like, the hint about CI runs for specs/ alone, and when the page reads again.
 related:
@@ -26,8 +28,8 @@ related:
 
 # Specification CI/CD page
 
-`/specs/:specId/ci` shows the checks of the pull requests of a Specification's branch. It only
-reads: re-running a check and merging stay on the Git host
+`/specs/:specId/ci` shows the checks of the pull requests of a Specification's branch, marks a draft
+as ready and merges. Re-running a check stays on the Git host
 ([ADR 0046](../../../architecture/decisions/0046-pull-requests-of-the-git-host.md)). The provider
 decides the words: GitHub has pull requests (`#82`), GitLab merge requests (`!82`).
 
@@ -66,17 +68,17 @@ would merge it now, or what is missing. The Runtime works it out
 ([ADR 0048](../../../architecture/decisions/0048-what-the-git-host-merges.md)) and the page repeats
 it. The line has the only status icon of the band.
 
-| `merge.state`         | Says                                                                                                                | Action                      |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------- |
-| `ready`               | "Ready to merge"                                                                                                    | none                        |
-| `allowed-without-ci`  | "GitHub allows the merge", with "The checks have not finished.", "Some checks failed." or that CI could not be read | none                        |
-| `blocked`, one reason | The reason itself: "Conflict with `main`", "Waiting for review" with "1 of 2 approvals"                             | The one of the reason       |
-| `blocked`, several    | "Cannot be merged yet", then a row for each reason                                                                  | One at the end of a row     |
-| `checking`            | "GitHub is checking whether it can be merged…"                                                                      | none                        |
-| `queued`              | "In the merge queue" and the position                                                                               | none                        |
-| `auto`                | "Auto-merge is on"; "GitHub merges once CI passes." only when nothing else is missing                               | none                        |
-| `not-permitted`       | "The account `x` cannot merge"                                                                                      | none                        |
-| `stacked`             | "Part of a stack", "Merge it on GitHub."                                                                            | **View stack**, on the host |
+| `merge.state`         | Says                                                                                                                | Action                        |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| `ready`               | "Ready to merge"                                                                                                    | **Merge** or **Add to queue** |
+| `allowed-without-ci`  | "GitHub allows the merge", with "The checks have not finished.", "Some checks failed." or that CI could not be read | The same, not in blue         |
+| `blocked`, one reason | The reason itself: "Conflict with `main`", "Waiting for review" with "1 of 2 approvals"                             | The one of the reason         |
+| `blocked`, several    | "Cannot be merged yet", then a row for each reason                                                                  | One at the end of a row       |
+| `checking`            | "GitHub is checking whether it can be merged…"                                                                      | none                          |
+| `queued`              | "In the merge queue" and the position                                                                               | none                          |
+| `auto`                | "Auto-merge is on"; "GitHub merges once CI passes." only when nothing else is missing                               | none                          |
+| `not-permitted`       | "The account `x` cannot merge"                                                                                      | none                          |
+| `stacked`             | "Part of a stack", "Merge it on GitHub."                                                                            | **View stack**, on the host   |
 
 Where the result is "CI passed", the line under "GitHub allows the merge" says which checks it did not
 count: "Some optional checks failed." or "Optional checks are still running."; in a repository that
@@ -90,14 +92,65 @@ The reasons and their actions:
 | Changes requested                              | **View review**, on the host                |
 | Unresolved conversations                       | **View conversations**, on the host         |
 | Another rule of the host                       | **View**, on the host                       |
-| Draft, waiting for review                      | none                                        |
+| Draft                                          | **Mark as ready**                           |
+| Waiting for review                             | none                                        |
 
 **Update branch** opens the Repository page with the confirmation of its
 [update](specification-repository.md#branch-status-before-an-update). It is left out when the pull
 request goes to another branch than the integration one, as the update would merge the wrong one.
 
+A user without `spec.merge-change-request` sees "You do not have permission to merge in SpecFlow" in
+place of a line with **Merge**. Without `spec.push-branch` a draft has no button, and the line says so.
+**Mark as ready** asks nothing. When it did not work, the reason stands under "Draft" and the button
+stays.
+
 When required CI is the only thing missing the line is absent, because the result above says it. It
 is absent too on a merged or closed pull request, and while the data is old.
+
+## Merging
+
+**Merge** opens one confirmation. Its status says "Ready to merge", or what CI lacks: "CI has not
+finished", "CI failed" and "The CI result cannot be read" are separate, each with a button of its own
+("Merge without waiting", "Merge anyway", "Merge without a CI result"). The Runtime gets the one the
+user accepted and refuses the merge when CI is in another state by then. Under it stand the base branch,
+how the commits land there and the title of the commit. A row to change the method shows only where the
+host allows several. Another row says how many commits with code stay out because they were not pushed.
+Where the base branch has a merge queue, the same dialog adds to it. SpecFlow never merges what the
+host blocks, and does not turn on auto-merge.
+
+A merge can take two minutes. The dialog can be closed meanwhile: the line on the page then says that
+it runs, and the browser remembers it for 15 minutes, also through a reload
+(`merge/mergeRun.ts`). When it ends, the dialog closes and the band says "Merged today" or "In the
+merge queue". Everything else stays in the dialog, or in the line of the page when the dialog is closed:
+
+| What is known                      | Says                                                                                                      | Action          |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------- | --------------- |
+| No answer reached the browser      | "Checking whether #82 is merged…", and the page reads it again                                            | none            |
+| Still open after that              | "GitHub did not confirm the merge", "#82 is still open."                                                  | **Retry**       |
+| The host or SpecFlow does not tell | "It is not known whether it was merged"                                                                   | **Check again** |
+| Another merge of it runs           | "#82 is already being merged"                                                                             | none            |
+| It changed since the confirmation  | "Pull request has new commits", "Pull request has changed" or "The CI result has changed", nothing merged | **Check again** |
+| The host blocks it                 | "Not merged" and the reasons                                                                              | none            |
+| The host refused it                | "GitHub refused the merge" with a link to the reason                                                      | none            |
+| No access, a limit, a moved remote | "Not merged" and the reason; a sign-in command is closed at first                                         | **Retry**       |
+
+A lost answer is never told as a merge that failed. **Check again** opens the confirmation as the pull
+request is now, so the user decides again. When another commit was merged than the confirmed one, a
+plain line under the result names it.
+
+## After a merge
+
+The Specification's current pull request, merged into its integration branch, has one line about what
+is next:
+
+| Branch                                              | Says                                   | Action                  |
+| --------------------------------------------------- | -------------------------------------- | ----------------------- |
+| Behind the integration branch                       | "The branch is 1 commit behind `main`" | **Update branch**       |
+| Has new work, and the last fetch has no merge in it | Fetches once, then as above            |                         |
+| Has new work that includes the merge                | "The branch has new changes"           | **Create pull request** |
+| Nothing new and not behind                          | nothing                                |                         |
+
+Both actions open the Repository page with their dialog.
 
 ## Checks
 
@@ -141,5 +194,5 @@ line is remembered for the project in the browser.
 The page reads when it opens and when its window gets the focus back. Beyond that it reads every 15
 seconds, only while visible and only while a check is queued or running, or for 2 minutes after a
 push or while a required check is still expected, the host works out whether it can be merged, or a
-merge queue or auto-merge has it; then it stops. The navigation item reads once and
+merge queue, auto-merge or a merge without an answer has it; then it stops. The navigation item reads once and
 never on an interval (`changeRequestRefresh.ts`).

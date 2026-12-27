@@ -5,10 +5,13 @@ import type {
   ChangeRequestHeadline,
   ChangeRequestOverview,
   CiSummary,
+  CreateChangeRequestRequest,
   HostingFailure,
   HostingProvider,
   MergeBlocker,
+  MergeChangeRequestRequest,
   MergeState,
+  NewChangeRequest,
   SpecChangeRequests,
 } from '@nevo/specflow-contracts/specs';
 import type { ChangeRequestsApi } from '../read-model';
@@ -77,6 +80,8 @@ export const changeRequest = (
   ...overrides,
 });
 
+const FORM = 'feat(booking): reservation form with an availability check';
+
 /** What the Runtime found about the merge into `main`. */
 export const mergeOf = (
   state: MergeState['state'],
@@ -87,7 +92,7 @@ export const mergeOf = (
   blockers: [...blockers],
   headCommit: 'a1'.repeat(20),
   base: 'main',
-  methods: [{ method: 'squash', commitTitle: 'feat(booking): reservation form (#82)' }],
+  methods: [{ method: 'squash', commitTitle: `${FORM} (#82)` }],
   defaultMethod: 'squash',
   commits: 5,
   via: 'merge',
@@ -138,7 +143,6 @@ const ASSERTION: ChangeRequestCheck['notes'] = [
   },
 ];
 
-const FORM = 'feat(booking): reservation form with an availability check';
 const CALENDAR = changeRequest(80, 'feat(booking): calendar with a day and a week view', {
   state: 'merged',
   endedAt: daysAgo(1),
@@ -162,6 +166,8 @@ interface Scenario {
   readonly details?: 'pending' | 'failed';
   /** Nothing was read before the failure. */
   readonly nothingRead?: boolean;
+  readonly behind?: number;
+  readonly can?: AvailableList['can'];
 }
 
 const open = (ci: CiSummary | undefined, overrides: Partial<ChangeRequest> = {}) =>
@@ -356,12 +362,80 @@ export const changeRequestScenarios = {
     mergeOf('not-permitted', [], { account: 'demo-dev' }),
   ),
   stacked: mergeScenario('ci-passed', mergeOf('stacked')),
+  /** All three methods are allowed. */
+  methods: mergeScenario(
+    'ready',
+    mergeOf('ready', [], {
+      methods: [
+        { method: 'squash', commitTitle: `${FORM} (#82)` },
+        { method: 'merge' },
+        { method: 'rebase' },
+      ],
+    }),
+  ),
+  'merge-commit': mergeScenario(
+    'ready',
+    mergeOf('ready', [], { methods: [{ method: 'merge' }], defaultMethod: 'merge' }),
+  ),
+  /** The host does not say what the commit will be called. */
+  'squash-untitled': mergeScenario(
+    'ready',
+    mergeOf('ready', [], { methods: [{ method: 'squash' }] }),
+  ),
+  'ready-queue': mergeScenario('ready', mergeOf('ready', [], { via: 'queue', methods: [] })),
+  'ready-long-title': mergeScenario(
+    'ready',
+    mergeOf('ready', [], {
+      methods: [
+        {
+          method: 'squash',
+          commitTitle:
+            'feat(booking): reservation form with an availability check, a reminder in the time zone of the guest and a summary for the reception desk (#82)',
+        },
+      ],
+    }),
+  ),
+  'ready-other-base': mergeScenario('ready', mergeOf('ready', [], { base: 'release/1.4' }), {
+    base: 'release/1.4',
+  }),
+  /** Nothing is required, and a check failed. */
+  'ci-failed-allowed': {
+    ...FAILED,
+    changeRequests: [
+      open(summary('failed', 5, 7, { required: false, seconds: 10 * MIN }), {
+        merge: mergeOf('allowed-without-ci', [], { ci: 'failed' }),
+      }),
+      ...EARLIER,
+    ],
+  },
+  'ci-unreadable': {
+    changeRequests: [open(undefined, { merge: mergeOf('allowed-without-ci') })],
+  },
+  /** The user has neither right in SpecFlow. */
+  'no-merge-right': { ...PASSED, can: { push: false, merge: false } },
+  'draft-no-push-right': {
+    ...PASSED,
+    changeRequests: [
+      open(CI_PASSED, { draft: true, merge: mergeOf('blocked', [{ kind: 'draft' }]) }),
+      ...EARLIER,
+    ],
+    can: { push: false, merge: false },
+  },
   /** The repository has no checks, so nothing is missing. */
   'without-ci': { changeRequests: [open(summary('none', 0, 0, { required: false }), READY)] },
   /** Merged a moment ago; nothing new on the branch. */
   'merged-now': MERGED_NOW,
+  /** The merge was fetched, and the branch does not have it. */
+  'merged-behind': { ...MERGED_NOW, create: 'nothing-new', behind: 1 },
   /** New commits after the merge, and `main` with the merge is not in the branch. */
-  'update-first': { ...MERGED_NOW, create: 'update-first' },
+  'update-first': { ...MERGED_NOW, create: 'update-first', behind: 1 },
+  /** The same, merged on the host's page a moment ago: no fetch has seen it. */
+  'update-first-unfetched': { ...MERGED_NOW, create: 'update-first', behind: 0 },
+  /** New work with the merge in the branch. */
+  'next-available': { ...MERGED_NOW, create: 'available', behind: 0 },
+  /** The first one can be created. */
+  'first-available': { changeRequests: [], create: 'available' },
+  'gitlab-available': { changeRequests: [], create: 'available', provider: gitlab },
   'agent-working': { ...MERGED_NOW, create: 'agent-working' },
   'first-after-agent': { changeRequests: [], create: 'agent-working' },
   merged: {
@@ -400,6 +474,7 @@ export const changeRequestScenarios = {
     skipHint: { file: 'windows.yml', seconds: 14 * MIN, required: false },
   },
   unreachable: { ...RUNNING, failure: { kind: 'unreachable' } },
+  'unreachable-ready': { ...PASSED, failure: { kind: 'unreachable' } },
   limit: {
     ...RUNNING,
     failure: { kind: 'rate-limited', retryAt: new Date(Date.now() + 40 * 60_000).toISOString() },
@@ -472,6 +547,8 @@ function answers({
   create,
   provider,
   nothingRead,
+  behind,
+  can,
   details: answered,
 }: Scenario) {
   const read = {
@@ -494,7 +571,8 @@ function answers({
     changeRequests: shown,
     ...(create ? { create } : {}),
     integration: 'main',
-    can: { push: true, merge: true },
+    ...(behind === undefined ? {} : { behind }),
+    can: can ?? { push: true, merge: true },
   };
   const details = (number: number): ChangeRequestDetails => {
     const index = shown.findIndex((one) => one.number === number);
@@ -550,33 +628,111 @@ export const listedChangeRequests = (
     integration: 'main',
   }));
 
-/** The Runtime's reads of the host, from a scenario; without one the project has no host. */
+const unused = () => Promise.reject(new Error('The project has no host.'));
+
+/**
+ * The Runtime's reads of the host, from a scenario; without one the project has no host. `writes`:
+ * what it answers to a write, and which scenario the reads tell after it.
+ */
 export function fakeChangeRequestsApi(
   scenario?: ChangeRequestScenario,
   listed: readonly ListedChangeRequest[] = [],
+  writes: ChangeRequestWrites = {},
 ): ChangeRequestsApi {
   if (scenario === undefined) {
     return {
       list: () => Promise.resolve(UNAVAILABLE),
       details: () => Promise.resolve(UNAVAILABLE),
       current: () => Promise.resolve(UNAVAILABLE),
+      form: () => Promise.resolve(UNAVAILABLE),
+      create: unused,
+      markReady: unused,
+      merge: unused,
     };
   }
 
-  const { details }: Scenario = changeRequestScenarios[scenario];
+  let told: Scenario = changeRequestScenarios[scenario];
+  /** The reads change with the answer, not with the request. */
+  const written = async <T>(answer: Promise<T> | undefined): Promise<T> => {
+    try {
+      return await (answer ?? unused());
+    } finally {
+      if (writes.then) {
+        told = changeRequestScenarios[writes.then];
+      }
+    }
+  };
 
   return {
-    list: () => Promise.resolve(answers(changeRequestScenarios[scenario]).list),
+    list: () => Promise.resolve(answers(told).list),
     details: (_specId, number) =>
-      details === 'pending'
+      told.details === 'pending'
         ? new Promise(() => undefined)
-        : details === 'failed'
+        : told.details === 'failed'
           ? Promise.reject(new Error('The Runtime does not answer.'))
-          : Promise.resolve(answers(changeRequestScenarios[scenario]).details(number)),
-    current: () =>
-      Promise.resolve({
-        ...answers(changeRequestScenarios[scenario]).read,
-        specifications: [...listed],
-      }),
+          : Promise.resolve(answers(told).details(number)),
+    current: () => Promise.resolve({ ...answers(told).read, specifications: [...listed] }),
+    form: () => (writes.form ? writes.form() : Promise.resolve(formOf(told))),
+    create: (_specId, input) => written(writes.create?.(input)),
+    markReady: () => written(writes.ready?.()),
+    merge: (_specId, _number, input) => written(writes.merge?.(input)),
+  };
+}
+
+export interface ChangeRequestWrites {
+  readonly form?: () => ReturnType<ChangeRequestsApi['form']>;
+  readonly create?: (input: CreateChangeRequestRequest) => ReturnType<ChangeRequestsApi['create']>;
+  readonly ready?: () => ReturnType<ChangeRequestsApi['markReady']>;
+  readonly merge?: (input: MergeChangeRequestRequest) => ReturnType<ChangeRequestsApi['merge']>;
+  readonly then?: ChangeRequestScenario;
+}
+
+type FormAnswer = Extract<NewChangeRequest, { status: 'available' }>;
+
+/** What a new pull request starts with; `push` as the branch needs it. */
+export const newPullRequest = (
+  push?: NonNullable<FormAnswer['form']>['push'],
+  overrides: Partial<FormAnswer> = {},
+): FormAnswer => ({
+  status: 'available',
+  provider: github,
+  create: 'available',
+  form: {
+    branch: 'feature/nevo-3-single-sign-on',
+    head: 'a1'.repeat(20),
+    base: 'main',
+    ...(push ? { push } : {}),
+    title: 'feat: calendar and reservations',
+    description: DESCRIPTION,
+  },
+  ...overrides,
+});
+
+const DESCRIPTION = `## Summary
+
+Calendar and reservations
+
+## Changes
+
+- Reservation form
+- Availability check before saving
+- Message when the hour is taken
+
+## Verification
+
+`;
+
+/** The form of a scenario: only where one can be created. */
+function formOf(scenario: Scenario): NewChangeRequest {
+  const { create, failure, provider = github } = scenario;
+  if (create === 'available' && !failure) {
+    return newPullRequest(undefined, { provider });
+  }
+
+  return {
+    status: 'available',
+    provider,
+    ...(create ? { create } : {}),
+    ...(failure ? { failure } : {}),
   };
 }

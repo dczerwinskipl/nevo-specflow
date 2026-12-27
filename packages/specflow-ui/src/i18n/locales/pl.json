@@ -5365,7 +5365,8 @@
         "viewReview": "Zobacz review",
         "viewConversations": "Zobacz rozmowy",
         "viewStack": "Zobacz stos",
-        "view": "Zobacz"
+        "view": "Zobacz",
+        "noPermission": "Nie masz w SpecFlow uprawnień do merge"
       },
       "create": {
         "update-first": {
@@ -5483,6 +5484,114 @@
         "moved": "Repozytorium zmieniło adres. Zaktualizuj adres repozytorium zdalnego.",
         "limitUntil": "Limit zapytań do {{provider}}a. Spróbuj po {{time}}.",
         "silent": "{{provider}} nie odpowiada."
+      },
+      "ready": {
+        "mark": "Oznacz jako gotowy",
+        "noPermission": "Nie masz uprawnień, żeby oznaczyć go jako gotowy.",
+        "failed": "Nie udało się oznaczyć go jako gotowy.",
+        "refused": "{{provider}} nie oznaczył go jako gotowy."
+      },
+      "next": {
+        "behind_one": "Gałąź jest {{count}} commit w tyle za {{base}}",
+        "behind_few": "Gałąź jest {{count}} commity w tyle za {{base}}",
+        "behind_many": "Gałąź jest {{count}} commitów w tyle za {{base}}",
+        "behind_other": "Gałąź jest {{count}} commitów w tyle za {{base}}",
+        "withoutMerge": "Gałąź nie ma jeszcze zmian z {{base}}",
+        "newWork": "Na gałęzi są nowe zmiany"
+      },
+      "mergeDialog": {
+        "title": "Zmerguj {{reference}}",
+        "queueTitle": "Dodaj {{reference}} do kolejki",
+        "merge": "Zmerguj",
+        "queue": "Dodaj do kolejki",
+        "merging": "Trwa merge…",
+        "queueing": "Dodawanie do kolejki…",
+        "anyway": {
+          "failed": {
+            "merge": "Zmerguj mimo to",
+            "queue": "Dodaj mimo to"
+          },
+          "unfinished": {
+            "merge": "Zmerguj bez czekania",
+            "queue": "Dodaj bez czekania"
+          },
+          "unknown": {
+            "merge": "Zmerguj bez wyniku CI",
+            "queue": "Dodaj bez wyniku CI"
+          }
+        },
+        "withoutCi": {
+          "failed": "CI nie przeszło",
+          "unfinished": "CI jeszcze się nie skończyło",
+          "unknown": "Nie da się odczytać wyniku CI",
+          "optionalFailed": "Część opcjonalnych sprawdzeń nie przeszła",
+          "optionalUnfinished": "Opcjonalne sprawdzenia jeszcze trwają",
+          "someUnfinished": "Nie wszystkie sprawdzenia się skończyły"
+        },
+        "lands": {
+          "squash": "Do {{base}} jako jeden commit:",
+          "merge_one": "Do {{base}} jako {{count}} commit i merge commit:",
+          "merge_few": "Do {{base}} jako {{count}} commity i merge commit:",
+          "merge_many": "Do {{base}} jako {{count}} commitów i merge commit:",
+          "merge_other": "Do {{base}} jako {{count}} commitów i merge commit:",
+          "rebase_one": "Do {{base}} jako {{count}} commit:",
+          "rebase_few": "Do {{base}} jako {{count}} commity:",
+          "rebase_many": "Do {{base}} jako {{count}} commitów:",
+          "rebase_other": "Do {{base}} jako {{count}} commitów:",
+          "queue": "Do {{base}} przez kolejkę:",
+          "untitled": "Do {{base}} jako jeden commit. Tytuł nada {{provider}}."
+        },
+        "method": "Metoda: {{method}}",
+        "methodLabel": "Metoda merge",
+        "change": "Zmień",
+        "methods": {
+          "squash": {
+            "short": "squash",
+            "name": "Squash",
+            "effect": "Jeden commit"
+          },
+          "merge": {
+            "short": "merge commit",
+            "name": "Merge commit",
+            "effect": "Wszystkie commity i merge commit"
+          },
+          "rebase": {
+            "short": "rebase",
+            "name": "Rebase",
+            "effect": "Wszystkie commity, bez merge commita"
+          }
+        },
+        "leftOut_one": "{{count}} commit z kodem nie wejdzie do {{base}}",
+        "leftOut_few": "{{count}} commity z kodem nie wejdą do {{base}}",
+        "leftOut_many": "{{count}} commitów z kodem nie wejdzie do {{base}}",
+        "leftOut_other": "{{count}} commitów z kodem nie wejdzie do {{base}}"
+      },
+      "mergeRun": {
+        "checking": "Sprawdzanie, czy {{reference}} jest zmergowany…",
+        "other": "{{reference}} jest już mergowany",
+        "notConfirmed": "{{provider}} nie potwierdził merge",
+        "stillOpen": "{{reference}} jest nadal otwarty.",
+        "unknown": "Nie wiadomo, czy zmergowano",
+        "newCommits": "{{one}} ma nowe commity",
+        "changed": "{{one}} się zmienił",
+        "ciChanged": "Wynik CI się zmienił",
+        "nothingMerged": "Nic nie zostało zmergowane.",
+        "notMerged": "Nie zmergowano",
+        "notPermitted": "Nie masz w SpecFlow uprawnień do merge.",
+        "missingApprovals_one": "Brakuje {{count}} zatwierdzenia.",
+        "missingApprovals_few": "Brakuje {{count}} zatwierdzeń.",
+        "missingApprovals_many": "Brakuje {{count}} zatwierdzeń.",
+        "missingApprovals_other": "Brakuje {{count}} zatwierdzeń.",
+        "stillChecking": "{{provider}} jeszcze sprawdza, czy można zmergować.",
+        "closed": "{{reference}} nie jest już otwarty.",
+        "refused": "{{provider}} odrzucił merge",
+        "notFound": "Na tej gałęzi nie ma {{reference}}.",
+        "notSent": "SpecFlow nie wysłał merge do {{provider}}a.",
+        "otherCommit": "Zmergowano inny commit: {{commit}}.",
+        "seeReason": {
+          "github": "Zobacz powód na GitHubie",
+          "gitlab": "Zobacz powód w GitLabie"
+        }
       }
     },
     "repository": {

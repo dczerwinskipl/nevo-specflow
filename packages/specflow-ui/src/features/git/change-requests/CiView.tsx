@@ -8,31 +8,40 @@ import { moment } from './changeRequestView';
 import { CheckList } from './CheckList';
 import { CiResult } from './CiResult';
 import { HostNotice } from './HostNotice';
+import type { Outgoing } from './merge/MergeDialog';
+import type { PullRequestRead } from './merge/PullRequestMerge';
 import { PullRequestsHeading } from './PullRequestsSection';
 import { SkipHint } from './SkipHint';
 import type { CiPageContent } from './useCiPage';
 
 export interface CiViewProps {
+  readonly specId: string;
   readonly content: CiPageContent;
-  /** Commits with code the branch has and the remote does not: CI has not seen them. */
-  readonly unpushedCode: number;
+  readonly read: PullRequestRead;
+  /** What the branch has and the remote does not: CI has not seen it. */
+  readonly outgoing: Outgoing | undefined;
   readonly onSelect: (number: number) => void;
   readonly onRefresh: () => void;
   readonly refreshing: boolean;
   readonly onOpenRepository: () => void;
   /** Update branch, where the Repository page has it. */
   readonly onUpdateBranch: () => void;
+  /** Create a pull request, where the Repository page does it. */
+  readonly onCreate: () => void;
 }
 
 /** The CI/CD page: one pull request, its result and its checks. */
 export function CiView({
+  specId,
   content,
-  unpushedCode,
+  read,
+  outgoing,
   onSelect,
   onRefresh,
   refreshing,
   onOpenRepository,
   onUpdateBranch,
+  onCreate,
 }: CiViewProps) {
   const { t, i18n } = useTranslation();
   const now = useNow();
@@ -87,6 +96,7 @@ export function CiView({
       const loading = content.checks === 'loading';
       const checks = content.checks === 'loading' ? undefined : content.checks;
       const stale = failure !== undefined || content.unread;
+      const unpushedCode = outgoing?.code ?? 0;
       const unpushed =
         selected.state === 'open' && unpushedCode > 0
           ? t('git.changeRequests.unpushed', { count: unpushedCode })
@@ -116,6 +126,7 @@ export function CiView({
               unread(readAt)
             ) : null}
             <CiResult
+              specId={specId}
               provider={provider}
               changeRequest={selected}
               checks={checks}
@@ -123,7 +134,12 @@ export function CiView({
               integration={integration}
               stale={stale}
               mergeNote={withMerge ? unpushed : undefined}
+              read={read}
+              can={content.can}
+              outgoing={outgoing}
+              next={content.next}
               onUpdateBranch={onUpdateBranch}
+              onCreate={onCreate}
             />
           </div>
           {unpushed && !withMerge ? (

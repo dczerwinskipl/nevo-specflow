@@ -28,6 +28,10 @@ import {
   type RemoteScenario,
 } from '../remote/remote.stories-support';
 import {
+  changeRequestAnswers,
+  type ChangeRequestAnswer,
+} from './changeRequestAnswers.stories-support';
+import {
   fakeChangeRequestsApi,
   listedChangeRequests,
   type ChangeRequestScenario,
@@ -52,6 +56,16 @@ const CLEAN: CheckoutGitState = {
   waits: { runWithAgent: false, close: false, confirm: false },
 };
 
+const DIRTY: CheckoutGitState = {
+  ...CLEAN,
+  revision: 'dirty',
+  files: ['src/booking/SlotPicker.tsx', 'src/booking/slots.ts'].map((path) => ({
+    path,
+    kind: 'outside',
+    status: 'M',
+  })),
+};
+
 export interface ChangeRequestPageProps {
   readonly page: 'ci' | 'repository' | 'specifications';
   readonly scenario?: ChangeRequestScenario;
@@ -61,6 +75,10 @@ export interface ChangeRequestPageProps {
   readonly update?: BranchUpdateScenario;
   /** The pull request the address names. */
   readonly number?: number;
+  /** What the Runtime answers to creating, marking as ready and merging. */
+  readonly answer?: ChangeRequestAnswer;
+  /** Files of the checkout no commit has. */
+  readonly uncommitted?: boolean;
   readonly locale?: AppLocale;
   /** In place of a new one at `page`, for a test that reads where the application went. */
   readonly history?: RouterHistory;
@@ -98,6 +116,8 @@ function createApplication({
   remote = 'in-sync',
   update = 'up-to-date',
   number,
+  answer,
+  uncommitted = false,
   history,
 }: ChangeRequestPageProps) {
   const queryClient = createSpecFlowQueryClient();
@@ -130,7 +150,7 @@ function createApplication({
     specsOverviewApi: { getOverview: () => Promise.resolve(LISTED) },
     workspaceApi: { list: () => Promise.resolve({ projectFolderId: 'project', workspaces: [] }) },
     checkoutGitApi: {
-      state: () => Promise.resolve(CLEAN),
+      state: () => Promise.resolve(uncommitted ? DIRTY : CLEAN),
       commit: () => Promise.reject(new Error('Nothing to commit in this story')),
     },
     branchUpdateApi: fakeBranchUpdateApi(branchUpdateScenarios[update]()),
@@ -146,6 +166,7 @@ function createApplication({
         calendar: 'merged',
         reminders: 'other-base',
       }),
+      answer && changeRequestAnswers[answer],
     ),
   });
   const address =

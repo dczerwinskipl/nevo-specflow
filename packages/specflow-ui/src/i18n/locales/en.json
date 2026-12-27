@@ -5365,7 +5365,8 @@
         "viewReview": "View review",
         "viewConversations": "View conversations",
         "viewStack": "View stack",
-        "view": "View"
+        "view": "View",
+        "noPermission": "You do not have permission to merge in SpecFlow"
       },
       "create": {
         "update-first": {
@@ -5483,6 +5484,114 @@
         "moved": "The repository has moved. Update the remote URL.",
         "limitUntil": "{{provider}} rate limit reached. Try after {{time}}.",
         "silent": "{{provider}} does not answer."
+      },
+      "ready": {
+        "mark": "Mark as ready",
+        "noPermission": "You do not have permission to mark it as ready.",
+        "failed": "It could not be marked as ready.",
+        "refused": "{{provider}} did not mark it as ready."
+      },
+      "next": {
+        "behind_one": "The branch is {{count}} commit behind {{base}}",
+        "behind_few": "The branch is {{count}} commits behind {{base}}",
+        "behind_many": "The branch is {{count}} commits behind {{base}}",
+        "behind_other": "The branch is {{count}} commits behind {{base}}",
+        "withoutMerge": "The branch does not have the changes from {{base}} yet",
+        "newWork": "The branch has new changes"
+      },
+      "mergeDialog": {
+        "title": "Merge {{reference}}",
+        "queueTitle": "Add {{reference}} to the queue",
+        "merge": "Merge",
+        "queue": "Add to queue",
+        "merging": "Merging…",
+        "queueing": "Adding to the queue…",
+        "anyway": {
+          "failed": {
+            "merge": "Merge anyway",
+            "queue": "Add anyway"
+          },
+          "unfinished": {
+            "merge": "Merge without waiting",
+            "queue": "Add without waiting"
+          },
+          "unknown": {
+            "merge": "Merge without a CI result",
+            "queue": "Add without a CI result"
+          }
+        },
+        "withoutCi": {
+          "failed": "CI failed",
+          "unfinished": "CI has not finished",
+          "unknown": "The CI result cannot be read",
+          "optionalFailed": "Some optional checks failed",
+          "optionalUnfinished": "Optional checks are still running",
+          "someUnfinished": "Not every check has finished"
+        },
+        "lands": {
+          "squash": "Into {{base}} as one commit:",
+          "merge_one": "Into {{base}} as {{count}} commit and a merge commit:",
+          "merge_few": "Into {{base}} as {{count}} commits and a merge commit:",
+          "merge_many": "Into {{base}} as {{count}} commits and a merge commit:",
+          "merge_other": "Into {{base}} as {{count}} commits and a merge commit:",
+          "rebase_one": "Into {{base}} as {{count}} commit:",
+          "rebase_few": "Into {{base}} as {{count}} commits:",
+          "rebase_many": "Into {{base}} as {{count}} commits:",
+          "rebase_other": "Into {{base}} as {{count}} commits:",
+          "queue": "Into {{base}} through the queue:",
+          "untitled": "Into {{base}} as one commit. {{provider}} gives it a title."
+        },
+        "method": "Method: {{method}}",
+        "methodLabel": "Merge method",
+        "change": "Change",
+        "methods": {
+          "squash": {
+            "short": "squash",
+            "name": "Squash",
+            "effect": "One commit"
+          },
+          "merge": {
+            "short": "merge commit",
+            "name": "Merge commit",
+            "effect": "All commits and a merge commit"
+          },
+          "rebase": {
+            "short": "rebase",
+            "name": "Rebase",
+            "effect": "All commits, without a merge commit"
+          }
+        },
+        "leftOut_one": "{{count}} commit with code will not go into {{base}}",
+        "leftOut_few": "{{count}} commits with code will not go into {{base}}",
+        "leftOut_many": "{{count}} commits with code will not go into {{base}}",
+        "leftOut_other": "{{count}} commits with code will not go into {{base}}"
+      },
+      "mergeRun": {
+        "checking": "Checking whether {{reference}} is merged…",
+        "other": "{{reference}} is already being merged",
+        "notConfirmed": "{{provider}} did not confirm the merge",
+        "stillOpen": "{{reference}} is still open.",
+        "unknown": "It is not known whether it was merged",
+        "newCommits": "{{one}} has new commits",
+        "changed": "{{one}} has changed",
+        "ciChanged": "The CI result has changed",
+        "nothingMerged": "Nothing was merged.",
+        "notMerged": "Not merged",
+        "notPermitted": "You do not have permission to merge in SpecFlow.",
+        "missingApprovals_one": "{{count}} more approval is needed.",
+        "missingApprovals_few": "{{count}} more approvals are needed.",
+        "missingApprovals_many": "{{count}} more approvals are needed.",
+        "missingApprovals_other": "{{count}} more approvals are needed.",
+        "stillChecking": "{{provider}} is still checking whether it can be merged.",
+        "closed": "{{reference}} is no longer open.",
+        "refused": "{{provider}} refused the merge",
+        "notFound": "This branch has no {{reference}}.",
+        "notSent": "SpecFlow did not send the merge to {{provider}}.",
+        "otherCommit": "Another commit was merged: {{commit}}.",
+        "seeReason": {
+          "github": "See the reason on GitHub",
+          "gitlab": "See the reason in GitLab"
+        }
       }
     },
     "repository": {

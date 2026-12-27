@@ -7340,6 +7340,7 @@
       "createAndEdit": "Create and edit",
       "updateBranch": "Update the branch",
       "pushBranch": "Push the branch",
+      "mergePullRequest": "Merge pull requests",
       "close": "Close",
       "merge": "Merge into the merge target",
       "startAndSteer": "Start and steer",

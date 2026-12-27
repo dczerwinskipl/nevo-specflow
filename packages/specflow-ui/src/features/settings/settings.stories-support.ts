@@ -46,6 +46,7 @@ const developer = [
   'spec.start-session',
   'spec.update-branch',
   'spec.push-branch',
+  'spec.merge-change-request',
   'session.create',
   'session.manage',
   'session.delete',

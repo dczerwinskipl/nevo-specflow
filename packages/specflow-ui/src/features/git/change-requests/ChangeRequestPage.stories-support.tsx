@@ -1,3 +1,4 @@
+import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
 import type { AuthSessionResponse } from '@nevo/specflow-contracts/authentication';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
@@ -13,6 +14,10 @@ import type { AppLocale } from '../../../i18n';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import { createSpecFlowAppServices } from '../../../services';
 import { specificationKeys } from '../../specs/read-model';
+import {
+  branchUpdateScenarios,
+  fakeBranchUpdateApi,
+} from '../branch-update/BranchUpdate.stories-support';
 import { fakeBranchRemoteApi, remoteScenarios } from '../remote/remote.stories-support';
 import {
   fakeChangeRequestsApi,
@@ -28,7 +33,18 @@ const localSession: AuthSessionResponse = {
   loginMethods: { password: { enabled: false }, oidc: [] },
 };
 
-export interface CiPageProps {
+const CLEAN: CheckoutGitState = {
+  git: 'on',
+  branch: 'feature/session-refresh',
+  revision: 'clean',
+  files: [],
+  incomplete: false,
+  attempts: [],
+  waits: { runWithAgent: false, close: false, confirm: false },
+};
+
+export interface ChangeRequestPageProps {
+  readonly page: 'ci' | 'repository';
   readonly scenario?: ChangeRequestScenario;
   /** Commits with code wait for a push. */
   readonly unpushed?: boolean;
@@ -37,14 +53,19 @@ export interface CiPageProps {
   readonly locale?: AppLocale;
 }
 
-function createApplication({ scenario, unpushed = false, number }: CiPageProps) {
+function createApplication({ page, scenario, unpushed = false, number }: ChangeRequestPageProps) {
   const queryClient = createSpecFlowQueryClient();
   queryClient.setQueryDefaults(specificationKeys.all, { staleTime: Infinity });
+  // As the project Runtime answers: a checkout, and no repository projection.
+  const { repoContext: _none, ...workspace } = createSpecificationWorkspaceFixture(
+    'working',
+    SPEC_ID,
+  );
   queryClient.setQueryData(specificationKeys.detail(SPEC_ID), {
-    ...createSpecificationWorkspaceFixture('working', SPEC_ID),
+    ...workspace,
     key: SPEC_ID,
     title: 'Calendar and reservations',
-    // As the project Runtime answers: a checkout, and no repository projection.
+    checkout: { kind: 'linked' },
     hasGit: false,
     hasCheckout: true,
   });
@@ -61,10 +82,15 @@ function createApplication({ scenario, unpushed = false, number }: CiPageProps) 
     runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
     specsOverviewApi: createFixtureSpecsOverviewApi(),
     workspaceApi: { list: () => Promise.resolve({ projectFolderId: 'project', workspaces: [] }) },
+    checkoutGitApi: {
+      state: () => Promise.resolve(CLEAN),
+      commit: () => Promise.reject(new Error('Nothing to commit in this story')),
+    },
+    branchUpdateApi: fakeBranchUpdateApi(branchUpdateScenarios['up-to-date']()),
     branchRemoteApi: fakeBranchRemoteApi(remoteScenarios[unpushed ? 'to-push' : 'in-sync']()),
     changeRequestsApi: fakeChangeRequestsApi(scenario),
   });
-  const address = `/specs/${SPEC_ID}/ci${number === undefined ? '' : `?number=${number}`}`;
+  const address = `/specs/${SPEC_ID}/${page}${number === undefined ? '' : `?number=${number}`}`;
 
   return {
     queryClient,
@@ -72,8 +98,8 @@ function createApplication({ scenario, unpushed = false, number }: CiPageProps) 
   };
 }
 
-/** The application at the CI/CD page, with the host's answers in place of the Runtime's. */
-export function CiPage(props: CiPageProps) {
+/** The application at a page that shows pull requests, with the host's answers in place of the Runtime's. */
+export function ChangeRequestPage(props: ChangeRequestPageProps) {
   const [{ queryClient, router }] = useState(() => createApplication(props));
 
   return (

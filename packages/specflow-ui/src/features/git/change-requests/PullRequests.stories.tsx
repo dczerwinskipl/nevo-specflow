@@ -1,0 +1,65 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect } from 'storybook/test';
+import { changeRequestScenarios } from './changeRequests.stories-support';
+import { ChangeRequestPage } from './ChangeRequestPage.stories-support';
+
+/** The pull requests on the Repository page, and the way from a row to its checks. */
+const meta = {
+  title: 'SpecFlow/Git/Pull requests',
+  component: ChangeRequestPage,
+  parameters: { layout: 'fullscreen' },
+  args: { page: 'repository', scenario: 'running', unpushed: true, locale: 'pl' },
+  argTypes: {
+    page: { control: false },
+    scenario: { control: 'select', options: Object.keys(changeRequestScenarios) },
+    unpushed: { control: 'boolean' },
+    locale: { control: 'inline-radio', options: ['pl', 'en'] },
+  },
+  // The scenario is chosen when the application starts.
+  render: (args) => <ChangeRequestPage key={JSON.stringify(args)} {...args} />,
+} satisfies Meta<typeof ChangeRequestPage>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const visual = {
+  tags: ['visual'],
+  parameters: { chromatic: { disableSnapshot: false } },
+} satisfies Partial<Story>;
+const phone = { viewport: { value: 'mobile1', isRotated: false } };
+
+export const Running: Story = visual;
+export const FailedOnPhone: Story = { ...visual, args: { scenario: 'failed' }, globals: phone };
+export const Passed: Story = { args: { scenario: 'passed' } };
+export const Waiting: Story = { args: { scenario: 'waiting' } };
+export const NotStarted: Story = { args: { scenario: 'not-started' } };
+export const Draft: Story = { args: { scenario: 'draft' } };
+export const Closed: Story = { args: { scenario: 'closed' } };
+export const MergedIntoAnotherBranch: Story = { args: { scenario: 'other-base' } };
+/** The host gives no result, so the row names none. */
+export const ResultNotReadable: Story = { args: { scenario: 'no-checks' } };
+export const GitLab: Story = { args: { scenario: 'gitlab' } };
+export const LongNames: Story = { args: { scenario: 'long-names' }, globals: phone };
+
+export const SignedOut: Story = { args: { scenario: 'signed-out' } };
+export const TokenMissing: Story = { args: { scenario: 'token-missing' } };
+export const NoAccess: Story = { args: { scenario: 'no-access' } };
+export const Unreachable: Story = { args: { scenario: 'unreachable' } };
+export const RateLimit: Story = { args: { scenario: 'limit' } };
+
+/** Nothing to say: the page is as without a Git host. */
+export const NoPullRequests: Story = { args: { scenario: 'none' } };
+
+/** The whole row leads to the checks of its pull request. */
+export const OpensChecks: Story = {
+  tags: ['contract'],
+  args: { scenario: 'passed', locale: 'en' },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('link', { name: /#80/ }));
+    await expect(await canvas.findByRole('heading', { name: 'Merged yesterday' })).toBeVisible();
+    await expect(await canvas.findByRole('link', { name: 'CI/CD' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  },
+};

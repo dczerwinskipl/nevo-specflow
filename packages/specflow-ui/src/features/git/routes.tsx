@@ -14,7 +14,9 @@ import {
 import { useBranchUpdateStatus, useMergeWorkingTree } from './branch-update/queries';
 import { changesStack } from './changes/changesStack';
 import { CiView } from './change-requests/CiView';
+import { PullRequestsSection } from './change-requests/PullRequestsSection';
 import { useCiPage } from './change-requests/useCiPage';
+import { usePullRequests } from './change-requests/usePullRequests';
 import { useCheckoutGitState } from './read-model';
 import { useRemoteState } from './remote/queries';
 import { useRepositoryRemote } from './remote/useRepositoryRemote';
@@ -155,6 +157,7 @@ function RepositoryScreen({
     onOpenDocuments,
     onOpenComparison,
   });
+  const pullRequests = usePullRequests(specId);
   const integrationBranch = integrationBranchOf(status) ?? remote?.integrationBranch;
   const workingTree = useMergeWorkingTree(specId) ?? checkoutWorkingTree(git);
 
@@ -167,6 +170,15 @@ function RepositoryScreen({
       {...(integrationBranch ? { integrationBranch } : {})}
       remote={remote?.label}
       remoteSection={remote?.section}
+      pullRequests={
+        pullRequests ? (
+          <PullRequestsSection
+            specId={specId}
+            collection={collection}
+            pullRequests={pullRequests}
+          />
+        ) : undefined
+      }
       attention={remote?.panel}
       onGoToChanges={goToChanges ? () => goToChanges('base') : undefined}
       branchStatus={(heading) => (

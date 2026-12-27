@@ -45,7 +45,8 @@ export function HostNotice({
           <DisclosureToggle
             expanded={open}
             aria-controls={code}
-            className="ml-auto"
+            // Taller than the line it stands in; the line keeps the height of the other notices.
+            className="-my-0.5 ml-auto"
             onClick={() => setOpen(!open)}
           >
             {t(signIn.label)}

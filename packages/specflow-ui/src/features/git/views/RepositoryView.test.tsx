@@ -88,6 +88,30 @@ describe('RepositoryView working tree', () => {
   });
 });
 
+describe('RepositoryView pull requests', () => {
+  const sections = () =>
+    [...document.querySelectorAll('[data-repository-section]')].map((section) =>
+      section.getAttribute('data-repository-section'),
+    );
+
+  it('puts those of the Git host under the branch status', () => {
+    renderView({ pullRequests: <h2>Pull requests</h2>, remoteSection: { body: 'In sync' } });
+
+    expect(sections()).toEqual([
+      'checkout',
+      'branch-status',
+      'pull-requests',
+      'remote',
+      'working-tree',
+    ]);
+  });
+
+  it('has no such section without them', () => {
+    renderView({});
+    expect(sections()).not.toContain('pull-requests');
+  });
+});
+
 describe('RepositoryView without a source for a fact', () => {
   it('names no unknown repository: the checkout line stands on its own', () => {
     renderView({ checkout: { kind: 'linked' } });

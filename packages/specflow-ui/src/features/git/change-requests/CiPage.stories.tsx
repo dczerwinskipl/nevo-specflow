@@ -1,24 +1,24 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, waitFor } from 'storybook/test';
 import { changeRequestScenarios } from './changeRequests.stories-support';
-import { CiPage } from './CiPage.stories-support';
+import { ChangeRequestPage } from './ChangeRequestPage.stories-support';
 
 const meta = {
   title: 'SpecFlow/Screens/CI CD',
-  component: CiPage,
+  component: ChangeRequestPage,
   parameters: { layout: 'fullscreen' },
-  args: { scenario: 'failed', unpushed: false, locale: 'pl' },
+  args: { page: 'ci', scenario: 'failed', unpushed: false, locale: 'pl' },
   argTypes: {
     scenario: { control: 'select', options: Object.keys(changeRequestScenarios) },
     unpushed: { control: 'boolean' },
     locale: { control: 'inline-radio', options: ['pl', 'en'] },
   },
   // The scenario is chosen when the application starts.
-  render: (args) => <CiPage key={JSON.stringify(args)} {...args} />,
+  render: (args) => <ChangeRequestPage key={JSON.stringify(args)} {...args} />,
   beforeEach: () => {
     localStorage.removeItem('nevo-specflow.ci-skip-hint.dismissed');
   },
-} satisfies Meta<typeof CiPage>;
+} satisfies Meta<typeof ChangeRequestPage>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;

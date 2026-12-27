@@ -5241,6 +5241,7 @@
       },
       "open": "Open",
       "draft": "Draft",
+      "draftWithResult": "Draft, {{result}}",
       "merged": "Merged {{day}}",
       "mergedInto": "Merged into {{branch}}",
       "closed": "Closed {{day}}",

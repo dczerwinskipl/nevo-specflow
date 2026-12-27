@@ -84,7 +84,10 @@ then no other. Without it: Chrome, Edge or Chromium at the places where their in
 ## Lifetime
 
 One browser serves one call. At most two run in a Runtime; other calls wait. A call ends after 25 s with
-its wait, because an adapter ends a tool call after 30 s. It also ends with its Turn, with the
+its wait, because an adapter ends a tool call after 30 s. The start of the browser has no limit of its own:
+the first one on a computer that just started can take many times as long as the next.
+When the browser does not run at the limit, or came only in its second half, the refusal says so and does
+not blame the page. A call also ends with its Turn, with the
 cancellation of the tool call and with the Runtime. The answer does not wait until the browser is
 gone, the next browser does.
 
@@ -95,7 +98,9 @@ it started. The profile of a Runtime that was killed stays, and the next start o
 Session store removes it, by a name that belongs to that store.
 
 A page can go to another address at any moment, which ends what the program does in it. The program then
-begins that part again with what is there now. After ten times the page is refused, with this reason.
+begins that part again with what is there now. After ten documents during one part the page is refused, with
+this reason. Only documents that arrived count: until the next one is there every attempt fails at once, and
+a slow browser takes longer.
 
 ## Steps
 

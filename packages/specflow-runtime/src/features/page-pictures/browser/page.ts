@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import type { BrowserContext, Frame } from 'playwright-core';
 
 import {
@@ -57,6 +58,8 @@ async function answerOnly(
 
 /** How often a page may go somewhere else during one look into it. */
 const MOST_NAVIGATIONS = 10;
+/** Before the next look, when what the page went to is not there yet. */
+const ARRIVAL_CHECK_MS = 20;
 
 /** The frame with the content, and looks into it that a navigation of the page does not end. */
 export interface Content {
@@ -72,7 +75,14 @@ export interface Content {
 const NAVIGATED =
   /execution context was destroyed|cannot find context|frame (?:was|has been) detached|interrupted by another navigation|navigated or closed/iu;
 
-function contentOf(context: BrowserContext): Content {
+export function contentOf(context: BrowserContext): Content {
+  let arrived = 0;
+  const [host] = context.pages();
+  host?.on('framenavigated', (frame) => {
+    if (frame.parentFrame() === host.mainFrame()) {
+      arrived += 1;
+    }
+  });
   const frame = () => {
     const [page] = context.pages();
     if (!page) {
@@ -90,7 +100,9 @@ function contentOf(context: BrowserContext): Content {
   return {
     frame,
     async look(look) {
-      for (let navigations = 0; navigations < MOST_NAVIGATIONS; navigations += 1) {
+      let navigations = 0;
+      let seen = arrived;
+      while (navigations < MOST_NAVIGATIONS) {
         try {
           await frame().waitForLoadState();
 
@@ -99,6 +111,15 @@ function contentOf(context: BrowserContext): Content {
           if (!NAVIGATED.test((error as Error).message)) {
             throw error;
           }
+        }
+
+        // Between two documents every look fails at once, however long a slow browser takes there, so
+        // only a document that arrived counts.
+        if (arrived === seen) {
+          await delay(ARRIVAL_CHECK_MS);
+        } else {
+          seen = arrived;
+          navigations += 1;
         }
       }
 

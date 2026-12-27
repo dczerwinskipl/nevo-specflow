@@ -115,6 +115,7 @@ export function createDrawerProcess(options: {
         ...(options.extraArguments ? { extraArguments: options.extraArguments } : {}),
       };
       let browser: number | undefined;
+      let browserSince: number | undefined;
       /** After the program is gone. It never rejects, for nobody waits for it after an abort. */
       const cleanUp = async () => {
         if (browser !== undefined && process.platform !== 'win32') {
@@ -163,11 +164,13 @@ export function createDrawerProcess(options: {
           }
 
           ({ browser } = message);
+          browserSince = performance.now();
         }
       }
 
       return {
         answer: answer(),
+        browserSince: () => browserSince,
         async end() {
           await program.dispose();
         },

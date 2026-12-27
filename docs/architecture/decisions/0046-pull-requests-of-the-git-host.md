@@ -17,6 +17,7 @@ summary: >
 related:
   - adr.0039-branch-commits-readable-with-repository-view
   - adr.0044-git-remote
+  - adr.0048-what-the-git-host-merges
   - architecture.runtime.authorization
   - reference.api.change-requests
   - reference.configuration.git-hosting
@@ -30,7 +31,8 @@ Current. The owner accepted the direction and the screens on 2026-12-26. GitHub 
 is recognised and answered with "not supported yet".
 
 It **extends** [ADR 0044](0044-git-remote.md), which left the API of a Git host, pull requests and
-checks undecided.
+checks undecided. It is **extended by** [ADR 0048](0048-what-the-git-host-merges.md): whether a merge
+is possible, and Update branch after a merge on the host, which changes decision 10.
 
 ## Context
 

@@ -9,13 +9,16 @@ tags: [git, github, pull-request, ci, checks]
 read_when:
   - calling or changing the change-requests endpoints
   - showing a pull request, its checks or the result of CI
+  - showing whether a pull request can be merged, or a new one created
   - adding a provider of a Git host
 summary: >
   Three reads of the project's Git host: the pull requests of a Specification's branch, one of them
   with its checks and error messages, and the current one of every active Specification. When there is
-  nothing to read, how a failed read is answered, what the result of CI counts and how often to ask.
+  nothing to read, how a failed read is answered, what the result of CI counts, whether the host would
+  merge, when a new one can be created and how often to ask.
 related:
   - adr.0046-pull-requests-of-the-git-host
+  - adr.0048-what-the-git-host-merges
   - reference.configuration.git-hosting
   - architecture.runtime.authorization
   - reference.api.openapi
@@ -54,7 +57,8 @@ pull requests of its own from memory, in the same form, and asks no host.
 ## A host that cannot be read
 
 The answer is still 200. `failure` says why the last read failed, and the rest is what was read before,
-as of `readAt`. Without `readAt` nothing was read yet.
+as of `readAt`, without `merge` and `create`: an old answer must not offer a merge or a new pull
+request. Without `readAt` nothing was read yet.
 
 | `failure.kind`                    | Meaning                                                                                       |
 | --------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -74,7 +78,8 @@ requires none. `passed` of `total` includes skipped checks.
 
 | `ci.result`   | Meaning                                                                                          |
 | ------------- | ------------------------------------------------------------------------------------------------ |
-| `not-started` | No check has reported. A repository without CI looks the same                                    |
+| `none`        | The repository has no checks                                                                     |
+| `not-started` | No check has reported yet                                                                        |
 | `running`     | A check that counts runs or can still come                                                       |
 | `failed`      | One failed or was cancelled, even if others still run                                            |
 | `passed`      | All passed or were skipped                                                                       |
@@ -82,6 +87,60 @@ requires none. `passed` of `total` includes skipped checks.
 
 `ci.seconds` is the time in which at least one check ran, so the time between two runs does not count.
 Without `ci` the checks, or which of them are required, could not be read; show no result then.
+
+## Merging
+
+`merge` of an open pull request is the host's own answer to whether it can be merged now
+([ADR 0048](../../architecture/decisions/0048-what-the-git-host-merges.md)). It is absent when required CI
+is the only thing missing (`ci` says it) and when the host could not be read.
+
+| `merge.state`        | Meaning                                                                                                       |
+| -------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `ready`              | The host allows it, and CI passed or there is none                                                            |
+| `allowed-without-ci` | The host allows it, and CI has not passed: `ci` is `unfinished` or `failed`, or absent when it cannot be read |
+| `blocked`            | The host refuses it, for the reasons in `blockers`                                                            |
+| `checking`           | The host still works it out                                                                                   |
+| `queued`             | It waits in the merge queue, at `position`                                                                    |
+| `auto`               | Auto-merge is set on the host                                                                                 |
+| `not-permitted`      | The signed-in `account` may not merge                                                                         |
+| `stacked`            | Part of a stack: a merge would also merge the open ones below it                                              |
+
+The three answers about CI and the rules of the host:
+
+```json
+{ "state": "allowed-without-ci", "ci": "unfinished", "blockers": [] }
+{ "state": "allowed-without-ci", "ci": "failed", "blockers": [] }
+{ "state": "blocked", "blockers": [{ "kind": "review", "approvals": { "given": 1, "required": 2 } }] }
+```
+
+`blockers` are in the order to show them: `draft`, `conflict`, `changes-requested`, `behind`, `review`,
+`conversations`, `other`. `behind` and `conversations` are there only when the host requires them.
+`other` is a refusal that nothing SpecFlow can read explains. `review` without
+`approvals` needs somebody's review rather than one more, for example a code owner's.
+
+An optional check that only waits for a person or another service does not count against `ready`.
+
+`headCommit` is the commit the answer is about, `commits` how many the pull request brings, `methods`
+the allowed ones with the title of a squash commit, `defaultMethod` the one to offer first. `via: queue`
+means that a merge adds it to the merge queue.
+
+`headline` is the one thing to say where there is room for one, most urgent first: for example
+`ci-failed` before `conflict`, and `conflict` before `ci-running`.
+
+## Creating
+
+`create` in the list of a Specification says whether a new pull request of its branch makes sense.
+
+| `create`        | Meaning                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------ |
+| `available`     | There is code to propose, and it is pushed or can be                                       |
+| `agent-working` | It needs a push first, and a push waits for the agent                                      |
+| `update-first`  | New work after a merged pull request whose merge the branch does not have: update it first |
+
+It is absent when a pull request is open, when the branch has only SpecFlow's records or nothing new,
+when a push could not send it (a diverged or protected branch), when the repository is a fork, for a
+caller without `spec.push-branch`, and when the host could not be read. It is worked out from the last
+fetch.
 
 ## Checks
 

@@ -7572,6 +7572,329 @@
                   }
                 ]
               },
+              "merged": {
+                "type": "object",
+                "required": [
+                  "references"
+                ],
+                "properties": {
+                  "references": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "minItems": 1
+                  },
+                  "takenBack": {
+                    "type": "object",
+                    "required": [
+                      "references",
+                      "count",
+                      "paths",
+                      "canKeep",
+                      "remove"
+                    ],
+                    "properties": {
+                      "references": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "minItems": 1
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "paths": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4096
+                        },
+                        "maxItems": 200
+                      },
+                      "canKeep": {
+                        "type": "boolean"
+                      },
+                      "remove": {
+                        "type": "object",
+                        "required": [
+                          "bothSides",
+                          "consequences"
+                        ],
+                        "properties": {
+                          "bothSides": {
+                            "type": "object",
+                            "required": [
+                              "count",
+                              "paths"
+                            ],
+                            "properties": {
+                              "count": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "paths": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 4096
+                                },
+                                "maxItems": 200
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "consequences": {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "requiresConfirmation",
+                                    "summary",
+                                    "specIds"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "shared-checkout"
+                                      ]
+                                    },
+                                    "requiresConfirmation": {
+                                      "type": "boolean",
+                                      "enum": [
+                                        false
+                                      ]
+                                    },
+                                    "summary": {
+                                      "type": "string",
+                                      "maxLength": 4096
+                                    },
+                                    "specIds": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "requiresConfirmation",
+                                    "summary",
+                                    "work"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "secured-work-restore"
+                                      ]
+                                    },
+                                    "requiresConfirmation": {
+                                      "type": "boolean",
+                                      "enum": [
+                                        true
+                                      ]
+                                    },
+                                    "summary": {
+                                      "type": "string",
+                                      "maxLength": 4096
+                                    },
+                                    "work": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "required": [
+                                          "specId",
+                                          "ref",
+                                          "attemptId",
+                                          "disposition",
+                                          "step",
+                                          "stepTitle",
+                                          "paths"
+                                        ],
+                                        "properties": {
+                                          "specId": {
+                                            "type": "string"
+                                          },
+                                          "ref": {
+                                            "type": "string"
+                                          },
+                                          "attemptId": {
+                                            "type": "string"
+                                          },
+                                          "disposition": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "set-aside"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "discard"
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "step": {
+                                            "type": "string"
+                                          },
+                                          "stepTitle": {
+                                            "type": "string"
+                                          },
+                                          "paths": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 4096
+                                            },
+                                            "maxItems": 1000
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "requiresConfirmation",
+                                    "summary",
+                                    "paths",
+                                    "count",
+                                    "definitionsChanged"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "project-home"
+                                      ]
+                                    },
+                                    "requiresConfirmation": {
+                                      "type": "boolean",
+                                      "enum": [
+                                        true
+                                      ]
+                                    },
+                                    "summary": {
+                                      "type": "string",
+                                      "maxLength": 4096
+                                    },
+                                    "paths": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 4096
+                                      },
+                                      "maxItems": 1000
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "definitionsChanged": {
+                                      "type": "boolean"
+                                    },
+                                    "pinnedRuns": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "required": [
+                                          "specId",
+                                          "workflowId",
+                                          "state"
+                                        ],
+                                        "properties": {
+                                          "specId": {
+                                            "type": "string"
+                                          },
+                                          "taskId": {
+                                            "type": "string"
+                                          },
+                                          "workflowId": {
+                                            "type": "string"
+                                          },
+                                          "state": {
+                                            "type": "string"
+                                          },
+                                          "step": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "requiresConfirmation",
+                                    "summary",
+                                    "count"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "documents-pending"
+                                      ]
+                                    },
+                                    "requiresConfirmation": {
+                                      "type": "boolean",
+                                      "enum": [
+                                        false
+                                      ]
+                                    },
+                                    "summary": {
+                                      "type": "string",
+                                      "maxLength": 4096
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              },
               "blockers": {
                 "type": "array",
                 "items": {
@@ -44443,6 +44766,12 @@
                                           {
                                             "type": "string",
                                             "enum": [
+                                              "none"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
                                               "not-started"
                                             ]
                                           },
@@ -44489,6 +44818,408 @@
                                       }
                                     },
                                     "additionalProperties": false
+                                  },
+                                  "merge": {
+                                    "type": "object",
+                                    "required": [
+                                      "state",
+                                      "blockers",
+                                      "headCommit",
+                                      "base",
+                                      "methods",
+                                      "commits",
+                                      "via"
+                                    ],
+                                    "properties": {
+                                      "state": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "ready"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "allowed-without-ci"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "blocked"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "checking"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "queued"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "auto"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "not-permitted"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "stacked"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "ci": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "unfinished"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "failed"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "blockers": {
+                                        "type": "array",
+                                        "items": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "required": [
+                                                "kind"
+                                              ],
+                                              "properties": {
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "draft"
+                                                  ]
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "required": [
+                                                "kind"
+                                              ],
+                                              "properties": {
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "conflict"
+                                                  ]
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "required": [
+                                                "kind"
+                                              ],
+                                              "properties": {
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "changes-requested"
+                                                  ]
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "required": [
+                                                "kind"
+                                              ],
+                                              "properties": {
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "behind"
+                                                  ]
+                                                },
+                                                "commits": {
+                                                  "type": "integer",
+                                                  "minimum": 1
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "required": [
+                                                "kind"
+                                              ],
+                                              "properties": {
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "review"
+                                                  ]
+                                                },
+                                                "approvals": {
+                                                  "type": "object",
+                                                  "required": [
+                                                    "given",
+                                                    "required"
+                                                  ],
+                                                  "properties": {
+                                                    "given": {
+                                                      "type": "integer",
+                                                      "minimum": 0
+                                                    },
+                                                    "required": {
+                                                      "type": "integer",
+                                                      "minimum": 1
+                                                    }
+                                                  },
+                                                  "additionalProperties": false
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "required": [
+                                                "kind",
+                                                "unresolved"
+                                              ],
+                                              "properties": {
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "conversations"
+                                                  ]
+                                                },
+                                                "unresolved": {
+                                                  "type": "integer",
+                                                  "minimum": 1
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "required": [
+                                                "kind"
+                                              ],
+                                              "properties": {
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "other"
+                                                  ]
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "headCommit": {
+                                        "type": "string"
+                                      },
+                                      "base": {
+                                        "type": "string"
+                                      },
+                                      "methods": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "method"
+                                          ],
+                                          "properties": {
+                                            "method": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "squash"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "merge"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "rebase"
+                                                  ]
+                                                }
+                                              ]
+                                            },
+                                            "commitTitle": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "defaultMethod": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "squash"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "merge"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "rebase"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "commits": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                      },
+                                      "via": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "merge"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "queue"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "position": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                      },
+                                      "account": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "headline": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "queued"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "ci-failed"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "conflict"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "changes-requested"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "ci-running"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "ci-not-started"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "ci-waiting"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "behind"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "review"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "conversations"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "blocked"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "ready"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "ci-passed"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "no-checks"
+                                        ]
+                                      }
+                                    ]
                                   }
                                 },
                                 "additionalProperties": false
@@ -72669,7 +73400,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "The open update of the Specification's checkout with what Git shows against it (and, waiting in conflicts, the readiness with nothing included), or the preview: the branch against its integration branch, blockers (what, why, what to do), consequences (with the workflow runs a Project Home update stops), the start-point option and the fingerprint the update sends back, and whether the caller may change the branch (`canUpdate`) and open its comparisons with the integration branch (`canCompare`: `repository.view` at the project scope `{projectId}`; a Specification- or Session-scoped grant does not count). A pure read: queued document changes of the checkout are named (`documents-pending`, committed by the update first), and failed document commits are the `document-commits-failed` blocker; nothing is committed here. With `from=upstream` the preview merges the branch of the same name on the project's Git remote as of the last fetch instead (a diverged branch); it has no start-point option. Refusals carry a machine-readable `code` (`BRANCH_UPDATE_*`), the message (what, why and what to do) and `reason` where a refusal has several; preconditions name `blockers`.",
+        "description": "The open update of the Specification's checkout with what Git shows against it (and, waiting in conflicts, the readiness with nothing included), or the preview: the branch against its integration branch, blockers (what, why, what to do), consequences (with the workflow runs a Project Home update stops), the start-point option and the fingerprint the update sends back, and whether the caller may change the branch (`canUpdate`) and open its comparisons with the integration branch (`canCompare`: `repository.view` at the project scope `{projectId}`; a Specification- or Session-scoped grant does not count). A pure read: queued document changes of the checkout are named (`documents-pending`, committed by the update first), and failed document commits are the `document-commits-failed` blocker; nothing is committed here. With `from=upstream` the preview merges the branch of the same name on the project's Git remote as of the last fetch instead (a diverged branch); it has no start-point option. `merged` names the pull requests of the branch that the Git host says were merged into the integration branch and whose merge the branch does not have yet, also after a squash or rebase (the host is waited for at most 3 seconds): their work is not merged a second time, and the start-point option is absent. `merged.takenBack`: the integration branch no longer has all of that work. Refusals carry a machine-readable `code` (`BRANCH_UPDATE_*`), the message (what, why and what to do) and `reason` where a refusal has several; preconditions name `blockers`.",
         "parameters": [
           {
             "schema": {
@@ -73269,6 +74000,329 @@
                                   "additionalProperties": false
                                 }
                               ]
+                            },
+                            "merged": {
+                              "type": "object",
+                              "required": [
+                                "references"
+                              ],
+                              "properties": {
+                                "references": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64
+                                  },
+                                  "minItems": 1
+                                },
+                                "takenBack": {
+                                  "type": "object",
+                                  "required": [
+                                    "references",
+                                    "count",
+                                    "paths",
+                                    "canKeep",
+                                    "remove"
+                                  ],
+                                  "properties": {
+                                    "references": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 64
+                                      },
+                                      "minItems": 1
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "paths": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 4096
+                                      },
+                                      "maxItems": 200
+                                    },
+                                    "canKeep": {
+                                      "type": "boolean"
+                                    },
+                                    "remove": {
+                                      "type": "object",
+                                      "required": [
+                                        "bothSides",
+                                        "consequences"
+                                      ],
+                                      "properties": {
+                                        "bothSides": {
+                                          "type": "object",
+                                          "required": [
+                                            "count",
+                                            "paths"
+                                          ],
+                                          "properties": {
+                                            "count": {
+                                              "type": "integer",
+                                              "minimum": 0
+                                            },
+                                            "paths": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 4096
+                                              },
+                                              "maxItems": 200
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        "consequences": {
+                                          "type": "array",
+                                          "items": {
+                                            "anyOf": [
+                                              {
+                                                "type": "object",
+                                                "required": [
+                                                  "kind",
+                                                  "requiresConfirmation",
+                                                  "summary",
+                                                  "specIds"
+                                                ],
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "shared-checkout"
+                                                    ]
+                                                  },
+                                                  "requiresConfirmation": {
+                                                    "type": "boolean",
+                                                    "enum": [
+                                                      false
+                                                    ]
+                                                  },
+                                                  "summary": {
+                                                    "type": "string",
+                                                    "maxLength": 4096
+                                                  },
+                                                  "specIds": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "string"
+                                                    }
+                                                  }
+                                                },
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "required": [
+                                                  "kind",
+                                                  "requiresConfirmation",
+                                                  "summary",
+                                                  "work"
+                                                ],
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "secured-work-restore"
+                                                    ]
+                                                  },
+                                                  "requiresConfirmation": {
+                                                    "type": "boolean",
+                                                    "enum": [
+                                                      true
+                                                    ]
+                                                  },
+                                                  "summary": {
+                                                    "type": "string",
+                                                    "maxLength": 4096
+                                                  },
+                                                  "work": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "object",
+                                                      "required": [
+                                                        "specId",
+                                                        "ref",
+                                                        "attemptId",
+                                                        "disposition",
+                                                        "step",
+                                                        "stepTitle",
+                                                        "paths"
+                                                      ],
+                                                      "properties": {
+                                                        "specId": {
+                                                          "type": "string"
+                                                        },
+                                                        "ref": {
+                                                          "type": "string"
+                                                        },
+                                                        "attemptId": {
+                                                          "type": "string"
+                                                        },
+                                                        "disposition": {
+                                                          "anyOf": [
+                                                            {
+                                                              "type": "string",
+                                                              "enum": [
+                                                                "set-aside"
+                                                              ]
+                                                            },
+                                                            {
+                                                              "type": "string",
+                                                              "enum": [
+                                                                "discard"
+                                                              ]
+                                                            }
+                                                          ]
+                                                        },
+                                                        "step": {
+                                                          "type": "string"
+                                                        },
+                                                        "stepTitle": {
+                                                          "type": "string"
+                                                        },
+                                                        "paths": {
+                                                          "type": "array",
+                                                          "items": {
+                                                            "type": "string",
+                                                            "minLength": 1,
+                                                            "maxLength": 4096
+                                                          },
+                                                          "maxItems": 1000
+                                                        }
+                                                      },
+                                                      "additionalProperties": false
+                                                    }
+                                                  }
+                                                },
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "required": [
+                                                  "kind",
+                                                  "requiresConfirmation",
+                                                  "summary",
+                                                  "paths",
+                                                  "count",
+                                                  "definitionsChanged"
+                                                ],
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "project-home"
+                                                    ]
+                                                  },
+                                                  "requiresConfirmation": {
+                                                    "type": "boolean",
+                                                    "enum": [
+                                                      true
+                                                    ]
+                                                  },
+                                                  "summary": {
+                                                    "type": "string",
+                                                    "maxLength": 4096
+                                                  },
+                                                  "paths": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "maxLength": 4096
+                                                    },
+                                                    "maxItems": 1000
+                                                  },
+                                                  "count": {
+                                                    "type": "integer",
+                                                    "minimum": 0
+                                                  },
+                                                  "definitionsChanged": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "pinnedRuns": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "object",
+                                                      "required": [
+                                                        "specId",
+                                                        "workflowId",
+                                                        "state"
+                                                      ],
+                                                      "properties": {
+                                                        "specId": {
+                                                          "type": "string"
+                                                        },
+                                                        "taskId": {
+                                                          "type": "string"
+                                                        },
+                                                        "workflowId": {
+                                                          "type": "string"
+                                                        },
+                                                        "state": {
+                                                          "type": "string"
+                                                        },
+                                                        "step": {
+                                                          "type": "string"
+                                                        }
+                                                      },
+                                                      "additionalProperties": false
+                                                    }
+                                                  }
+                                                },
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "required": [
+                                                  "kind",
+                                                  "requiresConfirmation",
+                                                  "summary",
+                                                  "count"
+                                                ],
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "documents-pending"
+                                                    ]
+                                                  },
+                                                  "requiresConfirmation": {
+                                                    "type": "boolean",
+                                                    "enum": [
+                                                      false
+                                                    ]
+                                                  },
+                                                  "summary": {
+                                                    "type": "string",
+                                                    "maxLength": 4096
+                                                  },
+                                                  "count": {
+                                                    "type": "integer",
+                                                    "minimum": 1
+                                                  }
+                                                },
+                                                "additionalProperties": false
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false
                             },
                             "blockers": {
                               "type": "array",
@@ -75134,7 +76188,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "Rechecks the preview the owner saw (`previewFingerprint`; a change refuses BRANCH_UPDATE_STALE with the new preview), merges, and commits a clean merge in the same request; a merge with conflicts stops in `conflicts` and waits for Continue or Abort. Consequences that need a confirmation need `confirmConsequences`; `base: start-point` needs `confirmStartPointIntegrated` naming the start commit. `from: upstream` merges the branch of the same name on the Git remote as of the last fetch instead, with the preview read with `from=upstream`. The same `operationId` replays the same update. Refusals carry a machine-readable `code` (`BRANCH_UPDATE_*`), the message (what, why and what to do) and `reason` where a refusal has several; preconditions name `blockers`.",
+        "description": "Rechecks the preview the owner saw (`previewFingerprint`; a change refuses BRANCH_UPDATE_STALE with the new preview), merges, and commits a clean merge in the same request; a merge with conflicts stops in `conflicts` and waits for Continue or Abort. Consequences that need a confirmation need `confirmConsequences`; `base: start-point` needs `confirmStartPointIntegrated` naming the start commit; a preview with `merged.takenBack` needs `takenBack`, `keep` or `remove`. `from: upstream` merges the branch of the same name on the Git remote as of the last fetch instead, with the preview read with `from=upstream`. The same `operationId` replays the same update. Refusals carry a machine-readable `code` (`BRANCH_UPDATE_*`), the message (what, why and what to do) and `reason` where a refusal has several; preconditions name `blockers`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -75192,6 +76246,22 @@
                   "confirmStartPointIntegrated": {
                     "type": "string",
                     "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                  },
+                  "takenBack": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "keep"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "remove"
+                        ]
+                      }
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -82696,7 +83766,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "The project's remote (the one the integration branch tracks, else `origin`, else the only one; `remote: null` without one) with its last fetch (what Git printed about a failed one only with `repository.fetch`), the Specification's integration branch against the remote's (`pinned` when it is not the project's: no pull moves it), and the checkout's branch against the branch of the same name on the remote: `unpublished`, `in-sync`, `to-push`, `to-pull` or `diverged`, with the commits each side has that the other does not (`ahead`, `incoming`), the ones no branch of the remote has (`outgoing`, what a push sends), what blocks a push (`blockers`), a push that is running (`activity`) and what the caller may do (`can`). The commits of each side (at most 20) are listed only for a caller with `repository.view` at the project scope `{projectId}`. A pure read of the refs as of the last fetch: it uses no network. Git off is 422 `BRANCH_UPDATE_GIT_OFF`; a Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
+        "description": "The project's remote (the one the integration branch tracks, else `origin`, else the only one; `remote: null` without one) with its last fetch (what Git printed about a failed one only with `repository.fetch`), the Specification's integration branch against the remote's (`pinned` when it is not the project's: no pull moves it), and the checkout's branch against the branch of the same name on the remote: `unpublished`, `in-sync`, `to-push`, `to-pull` or `diverged`, with the commits each side has that the other does not (`ahead`, `incoming`), the ones that no branch of the remote and no merged pull request has (`outgoing`, what a push sends), what blocks a push (`blockers`), a push that is running (`activity`) and what the caller may do (`can`). The commits of each side (at most 20) are listed only for a caller with `repository.view` at the project scope `{projectId}`. The refs are read as of the last fetch. Which pull requests were merged comes from the Git host as in `/api/specs/{specId}/change-requests`, waited for at most 3 seconds; without that answer their commits count as outgoing. Git off is 422 `BRANCH_UPDATE_GIT_OFF`; a Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
         "parameters": [
           {
             "schema": {
@@ -84257,7 +85327,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "The pull requests from the branch of the Specification's checkout, newest first (at most 20, none from forks), read from the Git host of the project's remote. `status: unavailable` with a `reason` when there is no supported host; nothing is sent then. `ci` is the result of the checks that count: the required ones, or all of them in a repository that requires none. A host that cannot be read is 200 with `failure` and what was read before, as of `readAt`. An answer is repeated for 15 seconds. Needs `spec.view`, and `repository.view` at the project scope `{projectId}`. A Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
+        "description": "The pull requests from the branch of the Specification's checkout, newest first (at most 20, none from forks), read from the Git host of the project's remote. `status: unavailable` with a `reason` when there is no supported host; nothing is sent then. `ci` is the result of the checks that count: the required ones, or all of them in a repository that requires none. A host that cannot be read is 200 with `failure` and what was read before, as of `readAt`. An answer is repeated for 15 seconds. `create` says whether a new pull request makes sense: `available`, `agent-working` (it needs a push first, which waits for the agent) or `update-first` (new work after a merged pull request that the branch does not have yet); it is absent when one is open, when there is no code to propose or a push could not send it, in a fork, for a caller without `spec.push-branch`, and with `failure`. Needs `spec.view`, and `repository.view` at the project scope `{projectId}`. A Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
         "parameters": [
           {
             "schema": {
@@ -84591,6 +85661,12 @@
                                       {
                                         "type": "string",
                                         "enum": [
+                                          "none"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
                                           "not-started"
                                         ]
                                       },
@@ -84637,10 +85713,434 @@
                                   }
                                 },
                                 "additionalProperties": false
+                              },
+                              "merge": {
+                                "type": "object",
+                                "required": [
+                                  "state",
+                                  "blockers",
+                                  "headCommit",
+                                  "base",
+                                  "methods",
+                                  "commits",
+                                  "via"
+                                ],
+                                "properties": {
+                                  "state": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "ready"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "allowed-without-ci"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "blocked"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "checking"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "queued"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "auto"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "not-permitted"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "stacked"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "ci": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "unfinished"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "failed"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "blockers": {
+                                    "type": "array",
+                                    "items": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "kind"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": [
+                                                "draft"
+                                              ]
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "kind"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": [
+                                                "conflict"
+                                              ]
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "kind"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": [
+                                                "changes-requested"
+                                              ]
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "kind"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": [
+                                                "behind"
+                                              ]
+                                            },
+                                            "commits": {
+                                              "type": "integer",
+                                              "minimum": 1
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "kind"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": [
+                                                "review"
+                                              ]
+                                            },
+                                            "approvals": {
+                                              "type": "object",
+                                              "required": [
+                                                "given",
+                                                "required"
+                                              ],
+                                              "properties": {
+                                                "given": {
+                                                  "type": "integer",
+                                                  "minimum": 0
+                                                },
+                                                "required": {
+                                                  "type": "integer",
+                                                  "minimum": 1
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "kind",
+                                            "unresolved"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": [
+                                                "conversations"
+                                              ]
+                                            },
+                                            "unresolved": {
+                                              "type": "integer",
+                                              "minimum": 1
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "kind"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": [
+                                                "other"
+                                              ]
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "headCommit": {
+                                    "type": "string"
+                                  },
+                                  "base": {
+                                    "type": "string"
+                                  },
+                                  "methods": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": [
+                                        "method"
+                                      ],
+                                      "properties": {
+                                        "method": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "squash"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "merge"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "rebase"
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        "commitTitle": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "defaultMethod": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "squash"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "merge"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "rebase"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "commits": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "via": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "merge"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "queue"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "position": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "account": {
+                                    "type": "string"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "headline": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "queued"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "ci-failed"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "conflict"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "changes-requested"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "ci-running"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "ci-not-started"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "ci-waiting"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "behind"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "review"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "conversations"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "blocked"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "ready"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "ci-passed"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "no-checks"
+                                    ]
+                                  }
+                                ]
                               }
                             },
                             "additionalProperties": false
                           }
+                        },
+                        "create": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "available"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "agent-working"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "update-first"
+                              ]
+                            }
+                          ]
                         },
                         "integration": {
                           "type": "string"
@@ -85109,6 +86609,12 @@
                                     {
                                       "type": "string",
                                       "enum": [
+                                        "none"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
                                         "not-started"
                                       ]
                                     },
@@ -85155,6 +86661,408 @@
                                 }
                               },
                               "additionalProperties": false
+                            },
+                            "merge": {
+                              "type": "object",
+                              "required": [
+                                "state",
+                                "blockers",
+                                "headCommit",
+                                "base",
+                                "methods",
+                                "commits",
+                                "via"
+                              ],
+                              "properties": {
+                                "state": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "ready"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "allowed-without-ci"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "blocked"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "checking"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "queued"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "auto"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "not-permitted"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "stacked"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "ci": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "unfinished"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "failed"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "blockers": {
+                                  "type": "array",
+                                  "items": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "draft"
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "conflict"
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "changes-requested"
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "behind"
+                                            ]
+                                          },
+                                          "commits": {
+                                            "type": "integer",
+                                            "minimum": 1
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "review"
+                                            ]
+                                          },
+                                          "approvals": {
+                                            "type": "object",
+                                            "required": [
+                                              "given",
+                                              "required"
+                                            ],
+                                            "properties": {
+                                              "given": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                              },
+                                              "required": {
+                                                "type": "integer",
+                                                "minimum": 1
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind",
+                                          "unresolved"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "conversations"
+                                            ]
+                                          },
+                                          "unresolved": {
+                                            "type": "integer",
+                                            "minimum": 1
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "other"
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  }
+                                },
+                                "headCommit": {
+                                  "type": "string"
+                                },
+                                "base": {
+                                  "type": "string"
+                                },
+                                "methods": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "method"
+                                    ],
+                                    "properties": {
+                                      "method": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "squash"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "merge"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "rebase"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "commitTitle": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "defaultMethod": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "squash"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "merge"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "rebase"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "commits": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "via": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "merge"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "queue"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "position": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "account": {
+                                  "type": "string"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "headline": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "queued"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "ci-failed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "conflict"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "changes-requested"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "ci-running"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "ci-not-started"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "ci-waiting"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "behind"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "review"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "conversations"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "blocked"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "ready"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "ci-passed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "no-checks"
+                                  ]
+                                }
+                              ]
                             }
                           },
                           "additionalProperties": false

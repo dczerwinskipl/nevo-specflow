@@ -61,7 +61,8 @@ read: it shows the open update or the preview, with the checkout's queued docume
 (what, why, what to do), consequences (`--confirm` confirms the ones that need it, including the
 workflow runs a Project Home update stops) and the fingerprint. `update` without `--fingerprint`
 uses the preview as it is now; `--start-point --confirm-integrated <sha>` merges from the branch's
-start point, confirming that the integration branch already contains that start commit. A merge
+start point, confirming that the integration branch already contains that start commit. The command
+asks no Git host, so it does not know of a squash-merged pull request; the Repository page does. A merge
 with conflicts stops: resolve them, then `continue` (`--include` adds a changed path outside the
 conflicts; `--confirm` takes the checkout as it is now, `--fingerprint` the reviewed state) or
 `abort` (`--confirm` discards resolution edits). A binary, delete/modify or rename conflict, or a

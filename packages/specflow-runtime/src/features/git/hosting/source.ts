@@ -8,6 +8,7 @@ import {
   readCommitsBehind,
   readNewChangeRequest,
   readProjectHosting,
+  type BranchRemoteErrorDetails,
   type ChangeRequestDraft,
   type ChangeRequestPublication,
   type MergedChange,
@@ -82,8 +83,8 @@ export interface ChangeRequestSource {
   ): Promise<ChangeRequestDraft | Exclude<NewChangeRequest, 'available'> | undefined>;
   /** Pushes the branch when the new one needs it. Rejects when it is not the one the user saw. */
   publish(publication: ChangeRequestPublication): Promise<{ readonly pushed: boolean }>;
-  /** Fetches the project's remote, for a merge at the host. A failure is recorded and not thrown. */
-  fetch(): Promise<void>;
+  /** Fetches the project's remote. A failure is recorded and is the answer, not thrown. */
+  fetch(): Promise<BranchRemoteErrorDetails['failure']>;
   /** Of every active Specification `visible` lets through. */
   branches(visible: (specId: string) => boolean): Promise<ReadonlyMap<string, ChangeRequestBranch>>;
 }
@@ -140,7 +141,9 @@ export function createEngineChangeRequestSource(
     draft: (specId, merged) => readChangeRequestDraft(engine, specId, merged),
     publish: (publication) => publishChangeRequestBranch(engine, publication),
     fetch: async () => {
-      await fetchProjectRemote(engine, { fresh: true });
+      const state = await fetchProjectRemote(engine, { fresh: true });
+
+      return state.remote === null ? undefined : state.fetch?.failure;
     },
     branches: (visible) => listChangeRequestBranches(engine, visible),
   };

@@ -50,7 +50,7 @@ function setUp(
     sent ?? (() => Promise.resolve({ ok: true, value: { outcome: 'done', value: shown(7) } })),
   );
   const publish = vi.fn<ChangeRequestSource['publish']>(() => Promise.resolve({ pushed }));
-  const fetch = vi.fn<ChangeRequestSource['fetch']>(() => Promise.resolve());
+  const fetch = vi.fn<ChangeRequestSource['fetch']>(() => Promise.resolve(undefined));
   const create = () =>
     createChangeRequest(
       { publish, fetch } as unknown as ChangeRequestSource,
@@ -176,6 +176,31 @@ it('creates none when the host has other commits of the branch than the user saw
   // Before a push it has an older one.
   const pushed = setUp([at('e'.repeat(40))], { pushed: true });
   expect(await pushed.create()).toMatchObject({ result: 'created', pushed: true });
+});
+
+it('says that the remote cannot be fetched, not that the form is old', async () => {
+  const { create, send, fetch } = setUp([
+    { value: { changes: [], fork: false, head: 'e'.repeat(40) } },
+  ]);
+  const auth = { kind: 'auth', detail: 'Permission denied' } as const;
+  fetch.mockResolvedValue(auth);
+  await expect(create()).rejects.toMatchObject({
+    code: 'PUSH_FAILED',
+    details: { failure: auth },
+  });
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('fetches when the host does not have the branch, so that the next form offers the push', async () => {
+  const { create, fetch } = setUp([has()], {
+    sent: () =>
+      Promise.resolve({ ok: true, value: { outcome: 'refused', reason: 'branch-not-found' } }),
+  });
+  const answer = { result: 'not-created', pushed: false, reason: 'branch-not-found' };
+  expect(await create()).toEqual(answer);
+  expect(fetch).toHaveBeenCalledOnce();
+  fetch.mockRejectedValue(new Error('no repository'));
+  expect(await create()).toEqual(answer);
 });
 
 it('creates it at the second request when the first one only pushed', async () => {

@@ -117,8 +117,9 @@ async function merge(
     case 'merged': {
       // The host says it also of one that somebody merged since the look above.
       const { value } = await look();
+      const end = value && endOf(value.change, input);
 
-      return (value && endOf(value.change, input)) ?? { result: 'merged' };
+      return end?.result === 'merged' ? end : { result: 'merged' };
     }
   }
 }

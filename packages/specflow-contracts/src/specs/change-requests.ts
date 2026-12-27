@@ -74,8 +74,8 @@ export const HostingFailureSchema = Type.Object(
       'forbidden',
       'not-found',
       /**
-       * Only of a write: the repository was renamed or moved. Reads follow it, writes do not, and
-       * the host did nothing. The URL of the project's remote needs the new address.
+       * Of creating, its form and merging: the repository was renamed or moved. Other reads follow it,
+       * writes do not, and the host did nothing. The URL of the project's remote needs the new address.
        */
       'moved',
       /** Nothing is sent before `retryAt`. */

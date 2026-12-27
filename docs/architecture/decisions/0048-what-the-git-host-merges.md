@@ -180,7 +180,8 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
 - While the host still has a branch whose commits were replaced here, both have commits the other does
   not, and SpecFlow never pushes with force. A new pull request then waits until that branch is merged
   here or deleted there. Merging it is Git's own merge: the replaced commits are in the branch again, can
-  conflict with the new ones, and can bring back work that the rebase left out.
+  conflict with the new ones, and can bring back work that the rebase left out. The preview says when the
+  remote has only such commits (`replacedHere`).
 - Push is offered while the branch is deleted on the host, also when all its work is merged: it brings
   the branch back.
 - A file with the attribute `merge=union` never conflicts and can be asked about although nothing is lost.

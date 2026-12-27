@@ -451,8 +451,10 @@ describe.concurrent('push and pull', { timeout: 120_000 }, () => {
     };
 
     const completed = { operation: { stage: 'completed', outcome: 'merged' } };
+    const upstream = () => previewBranchUpdate(engine, specId, 'upstream');
 
     expect(await readNewChangeRequest(engine, specId, merged)).not.toBe('available');
+    expect(await upstream()).toMatchObject({ replacedHere: true });
     expect(await update('upstream')).toMatchObject(completed);
     expect(git(root, 'diff', '--name-only', rebased, 'HEAD')).toBe('');
     expect(git(root, 'merge-base', 'HEAD', published)).toBe(published);
@@ -466,10 +468,13 @@ describe.concurrent('push and pull', { timeout: 120_000 }, () => {
     await commit(colleague, record, 'first\n');
     git(colleague, 'push', 'origin', branch);
     git(root, 'commit', '--amend', '--reset-author', '--no-edit');
+    expect(await upstream()).toMatchObject({ blockers: [], replacedHere: true });
     await fetchProjectRemote(engine);
-    expect(await previewBranchUpdate(engine, specId, 'upstream')).toMatchObject({
+    const theirs = await upstream();
+    expect(theirs).toMatchObject({
       blockers: [{ kind: 'spec-records-changed', paths: [record] }],
     });
+    expect(theirs).not.toHaveProperty('replacedHere');
   });
 
   it('moves only the branch the caller saw', async () => {

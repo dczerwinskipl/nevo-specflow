@@ -228,6 +228,8 @@ export async function readMergedChanges(
 
 /** What an update makes of the branch's counterpart on the remote. */
 export interface UpstreamChanges {
+  /** The branch was at this very commit before. */
+  readonly replacedHere: boolean;
   readonly foreignRecords: readonly string[];
   readonly update: MergedUpdate;
 }
@@ -249,6 +251,7 @@ export async function readUpstream(
   const known = await lastKnown(root, head, commit, await branchLog(root));
 
   return {
+    replacedHere: known === commit,
     foreignRecords: await recordsBetween(root, known ?? base, commit, isRecord),
     update: await updateOf(root, isRecord, base, await treeOf(root, commit)),
   };

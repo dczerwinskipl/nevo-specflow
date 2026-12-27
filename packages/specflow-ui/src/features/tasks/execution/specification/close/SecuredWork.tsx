@@ -1,6 +1,5 @@
 import type { TFunction } from 'i18next';
 import { Trans, useTranslation } from 'react-i18next';
-import { InlineNote } from '@nevo/ui';
 import type { SecuredWorkSummary, SetAsideBlocker } from '@nevo/specflow-contracts/workflow';
 import type { BlockerTask } from '../BlockerGroups';
 import { MONO } from './PathList';
@@ -35,66 +34,58 @@ export function SetAsideBlockers({
   const { t } = useTranslation();
 
   return (
-    <div className="grid min-w-0 gap-4" data-close-set-aside-work={items.length}>
-      <InlineNote
-        tone="attention"
-        title={t('workflowExecution.close.setAsideTitle', { count: items.length })}
-      >
-        {t('workflowExecution.close.setAsideDescription')}
-      </InlineNote>
-      <Rows>
-        {items.map((item) => {
-          if (item.kind === 'unreadable') {
-            return (
-              <Row
-                key={item.ref}
-                name={t('workflowExecution.close.setAsideUnreadable')}
-                show={t('workflowExecution.close.whatToDo')}
-              >
-                <p>{t('workflowExecution.close.setAsideUnreadableWhy')}</p>
-                <p>
-                  <Trans
-                    i18nKey="workflowExecution.close.setAsideUnreadableInspect"
-                    values={{ ref: item.ref }}
-                    components={{ code: COMMAND }}
-                  />
-                </p>
-                <p>
-                  <Trans
-                    i18nKey="workflowExecution.close.setAsideUnreadableDelete"
-                    values={{ ref: item.ref }}
-                    components={{ code: COMMAND }}
-                  />
-                </p>
-              </Row>
-            );
-          }
-
-          const { subject } = item.work;
-
+    <Rows>
+      {items.map((item) => {
+        if (item.kind === 'unreadable') {
           return (
             <Row
-              key={item.work.ref}
-              name={t('workflowExecution.close.setAsideItem', {
-                subject: subjectOf(t, item.work, tasks),
-                attempt: item.work.attempt,
-              })}
-              action={
-                subject.kind === 'task'
-                  ? {
-                      label: t('workflowExecution.close.setAsideOpen'),
-                      onSelect: () => onOpenTask(subject.taskId),
-                    }
-                  : {
-                      label: t('workflowExecution.close.setAsideOpenWorkflow'),
-                      onSelect: onSeeWorkflow,
-                    }
-              }
-            />
+              key={item.ref}
+              name={t('workflowExecution.close.setAsideUnreadable')}
+              show={t('workflowExecution.close.whatToDo')}
+            >
+              <p>{t('workflowExecution.close.setAsideUnreadableWhy')}</p>
+              <p>
+                <Trans
+                  i18nKey="workflowExecution.close.setAsideUnreadableInspect"
+                  values={{ ref: item.ref }}
+                  components={{ code: COMMAND }}
+                />
+              </p>
+              <p>
+                <Trans
+                  i18nKey="workflowExecution.close.setAsideUnreadableDelete"
+                  values={{ ref: item.ref }}
+                  components={{ code: COMMAND }}
+                />
+              </p>
+            </Row>
           );
-        })}
-      </Rows>
-    </div>
+        }
+
+        const { subject } = item.work;
+
+        return (
+          <Row
+            key={item.work.ref}
+            name={t('workflowExecution.close.setAsideItem', {
+              subject: subjectOf(t, item.work, tasks),
+              attempt: item.work.attempt,
+            })}
+            action={
+              subject.kind === 'task'
+                ? {
+                    label: t('workflowExecution.close.setAsideOpen'),
+                    onSelect: () => onOpenTask(subject.taskId),
+                  }
+                : {
+                    label: t('workflowExecution.close.setAsideOpenWorkflow'),
+                    onSelect: onSeeWorkflow,
+                  }
+            }
+          />
+        );
+      })}
+    </Rows>
   );
 }
 

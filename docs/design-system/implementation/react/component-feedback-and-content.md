@@ -70,7 +70,10 @@ action is unavailable. `Alert` is the boxed notice of a page or a pane.
 - `end` is one action, or the control that opens the `details`, at the right edge of a titled note:
   centred against the title and its text, under them when they do not fit side by side. Use it where
   one-line rows with their own action at that edge follow the note, as in the Close dialog.
-- It has no live-region role: pass `role` when it must be announced.
+- It has no live-region role: pass `announce` when it must be announced. The region is the title and
+  its text only: a disclosure and what it opens must not be in a live region. The region stays mounted
+  while the texts of a titled note change. With `role` the whole note is the region, so use it only
+  for a note without a disclosure.
 
 `InlineNote` and `Alert` share one icon size (14 px), one distance to the text (8 px) and one icon
 per tone; the icon is centred on the first line. No Figma projection in v1.

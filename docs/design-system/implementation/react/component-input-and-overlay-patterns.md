@@ -153,7 +153,7 @@ A dialog, like a section of a page, shows at most one status with an icon:
   it has something to add in a second line. It stands first in the body, under the header, also when
   the dialog scrolls or the action was in the footer. A warning about one consequence stands with
   the facts it belongs to.
-- A refused or failed command is the same note with `role="alert"`, without a box.
+- A refused or failed command is the same note with `announce="alert"`, without a box.
 - Several reasons are one-line rows without an icon under that status (`InlineNote icon={null}`),
   each with one action or one disclosure at most.
 - When two things could be the status, the one the person must act on first keeps the icon. The

@@ -562,8 +562,9 @@ only what the person needs to act.
 - **Rows:** a short name on the left, one action or one disclosure on the right (**Show files**, **What to
   do**, **Pull**). A row with both has the action on the right and opens at its name. When only one
   thing stops the Close it is the status itself, not a row under "Cannot close yet".
-- **Announced:** the status is in one `aria-live` region that stays mounted, the check included, so a change
-  that comes by itself is announced.
+- **Announced:** the title and the line of the status are one live region that stays mounted, the check
+  included, so a change that comes by itself is announced. Rows, disclosures and what they open are
+  outside it.
 
 The outcomes:
 

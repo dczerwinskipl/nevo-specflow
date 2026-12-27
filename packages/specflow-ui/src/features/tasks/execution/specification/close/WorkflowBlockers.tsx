@@ -1,6 +1,5 @@
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { InlineNote } from '@nevo/ui';
 import type { CloseRefusalBlocker } from '@nevo/specflow-contracts/specs';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import {
@@ -127,54 +126,51 @@ export function WorkflowBlockers({
   const { t } = useTranslation();
 
   return (
-    <div className="grid min-w-0 gap-4">
-      <InlineNote tone="attention" title={t('workflowExecution.close.cannotClose')} />
-      <Rows>
-        {closeReasons(t, blockers, tasks, workflowAt).map(({ group, name, taskIds }) =>
-          group === 'workflow' ? (
-            <Row
-              key={group}
-              name={name}
-              action={{ label: t('workflowExecution.exit.seeWorkflow'), onSelect: onSeeWorkflow }}
-            />
-          ) : (
-            <Row
-              key={group}
-              name={name}
-              show={
-                taskIds.length > 0
-                  ? t('workflowExecution.close.show')
-                  : t('workflowExecution.close.whatToDo')
-              }
-              action={
-                group === 'tasks' || group === 'broken'
-                  ? { label: t('workflowExecution.exit.goToTasks'), onSelect: onSeeTasks }
-                  : undefined
-              }
-            >
-              <p>{t(`workflowExecution.exit.explanation.${group}`)}</p>
-              {taskIds.length > 0 ? (
-                <BlockingTasks
-                  ids={taskIds}
-                  group={group}
-                  tasks={tasks}
-                  onOpenTask={onOpenTask}
-                  onSeeTasks={onSeeTasks}
-                />
-              ) : null}
-            </Row>
-          ),
-        )}
-        {onAbandonInstead ? (
+    <Rows>
+      {closeReasons(t, blockers, tasks, workflowAt).map(({ group, name, taskIds }) =>
+        group === 'workflow' ? (
           <Row
-            name={t('workflowExecution.close.abandonPrompt')}
-            action={{
-              label: t('workflowExecution.close.abandonInstead'),
-              onSelect: onAbandonInstead,
-            }}
+            key={group}
+            name={name}
+            action={{ label: t('workflowExecution.exit.seeWorkflow'), onSelect: onSeeWorkflow }}
           />
-        ) : null}
-      </Rows>
-    </div>
+        ) : (
+          <Row
+            key={group}
+            name={name}
+            show={
+              taskIds.length > 0
+                ? t('workflowExecution.close.show')
+                : t('workflowExecution.close.whatToDo')
+            }
+            action={
+              group === 'tasks' || group === 'broken'
+                ? { label: t('workflowExecution.exit.goToTasks'), onSelect: onSeeTasks }
+                : undefined
+            }
+          >
+            <p>{t(`workflowExecution.exit.explanation.${group}`)}</p>
+            {taskIds.length > 0 ? (
+              <BlockingTasks
+                ids={taskIds}
+                group={group}
+                tasks={tasks}
+                onOpenTask={onOpenTask}
+                onSeeTasks={onSeeTasks}
+              />
+            ) : null}
+          </Row>
+        ),
+      )}
+      {onAbandonInstead ? (
+        <Row
+          name={t('workflowExecution.close.abandonPrompt')}
+          action={{
+            label: t('workflowExecution.close.abandonInstead'),
+            onSelect: onAbandonInstead,
+          }}
+        />
+      ) : null}
+    </Rows>
   );
 }

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { InlineNote } from '@nevo/ui';
 import { TextAction } from '../../../../../shared/actions';
 import { useAppServices } from '../../../../../app/useAppServices';
 import type { SessionSummary } from '../../../../specs/read-model';
@@ -67,7 +66,7 @@ export function useSessionsEnd(
 const NONE: readonly string[] = [];
 
 /**
- * An agent works in a checkout the Close needs, and `onFinished` once it does not: then the dialog
+ * The Sessions of the agent in a checkout the Close needs, and `onFinished` once it does not work: then the dialog
  * checks again, and never starts the Close. The Overview behind the dialog reads its Sessions every
  * 10 s; a Session it shows as working is followed there. Any other one (of another Specification, of
  * an archived one, or not named) is followed through the occupancy of the worktree, a read of the
@@ -126,31 +125,24 @@ export function AgentWorking({
     }
   });
 
-  return (
-    <div className="grid min-w-0 gap-4">
-      <InlineNote tone="attention" title={t('workflowExecution.close.agent.title')}>
-        {t('workflowExecution.close.agent.line')}
-      </InlineNote>
-      {openSession && ids.length > 0 ? (
-        <Rows>
-          {ids.map((id) => (
-            <Row
-              key={id}
-              name={
-                sessions.find((session) => session.id === id)?.title ??
-                t('workflowExecution.close.agent.session')
-              }
-              action={{
-                label: t('workflowExecution.nowGrammar.openSession'),
-                onSelect: () => {
-                  onLeave();
-                  openSession(id);
-                },
-              }}
-            />
-          ))}
-        </Rows>
-      ) : null}
-    </div>
-  );
+  return openSession && ids.length > 0 ? (
+    <Rows>
+      {ids.map((id) => (
+        <Row
+          key={id}
+          name={
+            sessions.find((session) => session.id === id)?.title ??
+            t('workflowExecution.close.agent.session')
+          }
+          action={{
+            label: t('workflowExecution.nowGrammar.openSession'),
+            onSelect: () => {
+              onLeave();
+              openSession(id);
+            },
+          }}
+        />
+      ))}
+    </Rows>
+  ) : null;
 }

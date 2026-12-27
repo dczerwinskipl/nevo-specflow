@@ -52,7 +52,7 @@ function Band({
     <AccentBlock bleed="narrow" className="border-status-attention" data-close-pending="">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <InlineNote
-          role="status"
+          announce="status"
           tone="attention"
           icon={icon}
           className="flex-1 basis-72"

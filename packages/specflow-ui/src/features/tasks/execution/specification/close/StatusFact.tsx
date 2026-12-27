@@ -1,41 +1,56 @@
 import { useState, type ReactNode } from 'react';
-import { InlineNote, type InlineNoteTone } from '@nevo/ui';
+import { InlineNote, Spinner, type InlineNoteTone } from '@nevo/ui';
 import { DisclosureToggle } from '../../../../../shared/actions';
 import { Behind } from './Row';
 
+/** What the Close dialog says is going on. */
+export interface DialogStatus {
+  /** `attention` unless given; `busy` while it waits. */
+  readonly tone?: InlineNoteTone | 'busy';
+  readonly title: string;
+  readonly detail?: ReactNode;
+  /** What the disclosure of `behind` is called. */
+  readonly show?: string;
+  /** Files, a command: closed at first. */
+  readonly behind?: ReactNode;
+  /** A choice the status asks for. */
+  readonly below?: ReactNode;
+}
+
 /**
- * The status of the Close dialog, with what else there is to know (files, a command) behind a
- * disclosure at its end, as at a {@link Row}.
+ * The status of the Close dialog, with what else there is to know behind a disclosure at its end, as
+ * at a {@link Row}. It stays mounted while the status changes, so that a state that changes by itself
+ * is announced: its title and its line, never what the person opens.
  */
 export function StatusFact({
   tone = 'attention',
   title,
   detail,
   show,
-  children,
-}: {
-  readonly tone?: InlineNoteTone;
-  readonly title: ReactNode;
-  readonly detail?: ReactNode;
-  /** What the disclosure of `children` is called. */
-  readonly show: string;
-  readonly children?: ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  const discloses = Boolean(children);
+  behind,
+  below,
+}: DialogStatus) {
+  const [disclosed, setDisclosed] = useState({ title, open: false });
+  // Another status starts closed.
+  if (disclosed.title !== title) {
+    setDisclosed({ title, open: false });
+  }
+
+  const { open } = disclosed;
 
   return (
     <InlineNote
-      tone={tone}
+      announce="status"
+      {...(tone === 'busy' ? { icon: <Spinner size="sm" /> } : { tone })}
       title={title}
       end={
-        discloses ? (
-          <DisclosureToggle expanded={open} onClick={() => setOpen(!open)}>
+        behind ? (
+          <DisclosureToggle expanded={open} onClick={() => setDisclosed({ title, open: !open })}>
             {show}
           </DisclosureToggle>
         ) : undefined
       }
-      details={discloses && open ? <Behind>{children}</Behind> : undefined}
+      details={behind && open ? <Behind>{behind}</Behind> : below}
     >
       {detail}
     </InlineNote>

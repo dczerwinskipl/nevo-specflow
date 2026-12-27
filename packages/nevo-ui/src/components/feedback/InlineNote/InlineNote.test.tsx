@@ -77,6 +77,37 @@ describe('InlineNote', () => {
     expect(markup.startsWith('<p')).toBe(true);
   });
 
+  it('announces the title and its text, never the actions or what the details open', () => {
+    const markup = renderToStaticMarkup(
+      <InlineNote announce="status" title="Merge conflict" actions="act" end="end" details="a.ts">
+        Update the branch.
+      </InlineNote>,
+    );
+    expect(markup.match(/role="status"/gu)).toHaveLength(1);
+    const region = /role="status">(.*?<\/div>.*?<\/div>)<\/div>/u.exec(markup)![1]!;
+    expect(region.replace(/<[^>]*>/gu, '')).toBe('Merge conflictUpdate the branch.');
+    expect(
+      renderToStaticMarkup(
+        <InlineNote announce="alert" details="fatal">
+          Cannot reach origin.
+        </InlineNote>,
+      ),
+    ).toMatch(/<span [^>]*role="alert">Cannot reach origin\.<\/span>/u);
+    expect(renderToStaticMarkup(<InlineNote announce="status">Plain</InlineNote>)).toMatch(
+      /^<p [^>]*role="status"/u,
+    );
+  });
+
+  it('shows an element as its icon, such as a spinner', () => {
+    expect(
+      renderToStaticMarkup(
+        <InlineNote title="Checking…" icon={<i data-spinner="" />}>
+          Wait
+        </InlineNote>,
+      ),
+    ).toContain('data-spinner');
+  });
+
   it('can drop the icon and merges the consumer class', () => {
     const markup = renderToStaticMarkup(
       <InlineNote icon={null} className="col-start-2">

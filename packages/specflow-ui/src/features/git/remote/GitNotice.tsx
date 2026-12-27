@@ -38,7 +38,7 @@ export function GitNotice({
     <InlineNote
       tone={tone}
       {...(plain ? { icon: null } : {})}
-      role="status"
+      announce="status"
       data-git-notice={tone}
       actions={action}
       details={detail ? <GitDetails>{detail}</GitDetails> : undefined}

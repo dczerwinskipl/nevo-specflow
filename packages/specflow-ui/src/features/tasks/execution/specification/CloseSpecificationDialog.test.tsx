@@ -184,8 +184,12 @@ function renderDialog({
 }
 
 /** Opens what a row or the status keeps behind a disclosure. */
-const open = (dialog: HTMLElement, name: string) =>
-  fireEvent.click(within(dialog).getByRole('button', { name, expanded: false }));
+/** Opens a disclosure, which must not be in a live region: what the person opens is not announced. */
+const open = (dialog: HTMLElement, name: string) => {
+  const toggle = within(dialog).getByRole('button', { name, expanded: false });
+  expect(toggle.closest('[role="status"], [role="alert"], [aria-live]')).toBeNull();
+  fireEvent.click(toggle);
+};
 
 const rowOf = (dialog: HTMLElement, name: string) =>
   within(dialog).getByText(name).closest<HTMLElement>('[data-close-row]')!;
@@ -796,12 +800,12 @@ describe('CloseSpecificationDialog', () => {
     const answered = Promise.withResolvers<ReturnType<typeof planned>>();
     const dialog = renderDialog({ closePreview: vi.fn(() => answered.promise) });
     const checking = await within(dialog).findByText('Checking whether it can close…');
-    const region = checking.closest('[aria-live]');
+    const region = checking.closest('[role="status"]');
     expect(region).not.toBeNull();
     answered.resolve(planned());
 
     const ready = await within(dialog).findByText('Ready to close');
-    expect(ready.closest('[aria-live]')).toBe(region);
+    expect(ready.closest('[role="status"]')).toBe(region);
   });
 
   it('names uncommitted files before any press, then checks again to ready', async () => {
@@ -814,8 +818,12 @@ describe('CloseSpecificationDialog', () => {
     expect(await within(dialog).findByText('There are uncommitted changes')).toBeTruthy();
     expect(within(dialog).getByText('Commit or discard them.')).toBeTruthy();
     expect(within(dialog).queryByText('scratch-notes.txt')).toBeNull();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Show files' }));
+    const status = within(dialog)
+      .getByText('There are uncommitted changes')
+      .closest('[role="status"]')!;
+    open(dialog, 'Show files');
     expect(within(dialog).getByText('scratch-notes.txt')).toBeTruthy();
+    expect(status.textContent).toBe('There are uncommitted changesCommit or discard them.');
     // The checkout's path comes from the registered workspaces, not from the refusal.
     expect(
       await within(dialog).findByText('D:\\repos\\acme\\.nevo\\worktrees\\nevo-1'),
@@ -981,7 +989,7 @@ describe('CloseSpecificationDialog', () => {
     const effect = async (merge: CloseMerge) => {
       const dialog = renderDialog({ closePreview: vi.fn(() => Promise.resolve(planned(merge))) });
       await within(dialog).findByRole('button', { name: 'Close specification' });
-      const text = dialog.querySelector('[aria-live="polite"]')?.textContent;
+      const text = dialog.querySelector('[role="status"]')?.textContent;
       cleanup();
 
       return text;

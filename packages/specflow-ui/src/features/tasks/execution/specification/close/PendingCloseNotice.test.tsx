@@ -18,6 +18,8 @@ import { PendingCloseNotice } from './PendingCloseNotice';
 
 afterEach(cleanup);
 
+/** Anything that announces its content. */
+const LIVE = '[role="status"], [role="alert"], [aria-live]';
 const never = () => new Promise<never>(() => undefined);
 const closeWorktree = vi.fn(never);
 
@@ -211,12 +213,18 @@ it.each([
   fireEvent.click(await screen.findByRole('button', { name: 'Finish closing' }));
 
   const toggle = await screen.findByRole('button', { name: 'What to do', expanded: false });
+  // Only the message is announced, not what the person opens.
+  const announced = screen.getByRole('heading', { name: title }).closest('[role="status"]')!;
+  expect(announced).not.toBeNull();
+  expect(toggle.closest(LIVE)).toBeNull();
   expect(screen.getByRole('heading', { name: title })).toBeTruthy();
   expect(screen.getByRole('button', { name: action })).toBeTruthy();
   expect(screen.queryByText(what)).toBeNull();
   expect(screen.queryByRole('button', { name: copy })).toBeNull();
 
+  const message = announced.textContent;
   fireEvent.click(toggle);
-  expect(screen.getByText(what)).toBeTruthy();
+  expect(screen.getByText(what).closest(LIVE)).toBeNull();
+  expect(announced.textContent).toBe(message);
   expect(screen.getByRole('button', { name: copy })).toBeTruthy();
 });

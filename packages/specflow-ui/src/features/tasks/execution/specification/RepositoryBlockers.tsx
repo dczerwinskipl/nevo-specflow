@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { InlineNote } from '@nevo/ui';
 import type { UncommittedHoldDetails } from '@nevo/specflow-contracts/documents';
 import type { RepositoryBlocker } from '@nevo/specflow-contracts/specs';
 import type { IntegrationPull } from '../../../git';
@@ -11,7 +10,7 @@ import { AgentCommitRow } from './close/AgentCommitRow';
 import { MONO, PathList } from './close/PathList';
 import { pullAction, shownBlockers } from './close/RepositoryActions';
 import { Row, Rows } from './close/Row';
-import { StatusFact } from './close/StatusFact';
+import type { DialogStatus } from './close/StatusFact';
 import { CopyAction } from './CopyAction';
 import { IntegrationBranchChoice } from './IntegrationBranchChoice';
 
@@ -244,27 +243,81 @@ function filesOf({ paths = [], count = paths.length, checkout }: Blocker): React
   ) : null;
 }
 
-/**
- * The repository preconditions that keep a Close from starting. Only one: it is the status, with what
- * to do under it. More: `several` is the status and each is a row, with what to do behind it. A missing
- * integration branch offers the candidates to choose from ({@link IntegrationBranchChoice}).
- */
-export function RepositoryBlockers({
-  repository,
-  several,
-  archived = false,
-  specTitle,
-  targetBranch,
-  pull,
-  onRetried,
-}: {
-  readonly repository: readonly RepositoryBlocker[];
-  readonly several: string;
+/** What to show of `repository`; `only` when a single problem is all there is. */
+function shownOf(repository: readonly RepositoryBlocker[]) {
+  const shown = shownBlockers(repository);
+  const attempts = shown.flatMap((blocker) =>
+    blocker.kind === 'uncommitted-changes' ? (blocker.attempts ?? []) : [],
+  );
+  // The attempts' own files are not counted in their blocker: nothing else may be left of it.
+  const others = shown.filter(
+    (blocker) => blocker.kind !== 'uncommitted-changes' || blocker.count > 0,
+  );
+
+  return {
+    attempts,
+    others,
+    only: others.length === 1 && attempts.length === 0 ? others[0] : undefined,
+  };
+}
+
+interface RepositoryContext {
   /** The Specification is archived already; only the merge of its branch is stopped. */
-  readonly archived?: boolean;
+  readonly archived: boolean;
   readonly specTitle: string;
   /** The integration branch, to name it; without it the texts say "the integration branch". */
   readonly targetBranch?: string;
+}
+
+/**
+ * The status for the repository preconditions that keep a Close from starting. Only one: it is the
+ * status, with what to do under it. More: `several` is, and each is a row of {@link RepositoryBlockers}.
+ * A missing integration branch offers the candidates to choose from ({@link IntegrationBranchChoice}).
+ */
+export function repositoryStatus(
+  t: TFunction,
+  repository: readonly RepositoryBlocker[],
+  several: string,
+  context: RepositoryContext,
+): DialogStatus {
+  const { others, only } = shownOf(repository);
+  if (!only) {
+    return {
+      title: others.length === 0 ? t('workflowExecution.close.uncommitted.title') : several,
+    };
+  }
+
+  if (only.kind === 'integration-target-missing') {
+    const none = only.candidates.length === 0 && only.otherBranches.length === 0;
+
+    return {
+      title: t('workflowExecution.close.repository.targetMissing.title'),
+      detail: none
+        ? t('workflowExecution.close.repository.targetMissing.noBranch')
+        : t('workflowExecution.close.repository.targetMissing.line'),
+      below: none ? null : <IntegrationBranchChoice blocker={only} specTitle={context.specTitle} />,
+    };
+  }
+
+  const { tone, title, line, ...files } = describe(t, only, context);
+
+  return {
+    ...(tone ? { tone } : {}),
+    title,
+    detail: line,
+    show: t('workflowExecution.close.showFiles'),
+    behind: filesOf({ title, ...files }),
+  };
+}
+
+/** The rows under {@link repositoryStatus}, with what to do behind each; none for a single problem. */
+export function RepositoryBlockers({
+  repository,
+  pull,
+  onRetried,
+  ...context
+}: RepositoryContext & {
+  readonly repository: readonly RepositoryBlocker[];
   /**
    * For a local integration branch that is out of date: offered at its row, or in the footer when
    * nothing else is in the way ({@link RepositoryActions}).
@@ -274,114 +327,64 @@ export function RepositoryBlockers({
   readonly onRetried: () => void;
 }) {
   const { t } = useTranslation();
-  const shown = shownBlockers(repository);
-  const attempts = shown.flatMap((blocker) =>
-    blocker.kind === 'uncommitted-changes' ? (blocker.attempts ?? []) : [],
-  );
-  // The attempts' own files are not counted in their blocker: nothing else may be left of it.
-  const others = shown.filter(
-    (blocker) => blocker.kind !== 'uncommitted-changes' || blocker.count > 0,
-  );
-  const named = { archived, ...(targetBranch === undefined ? {} : { targetBranch }) };
-  const [only] = others;
-
-  if (only && others.length === 1 && attempts.length === 0) {
-    if (only.kind === 'integration-target-missing') {
-      const none = only.candidates.length === 0 && only.otherBranches.length === 0;
-
-      return (
-        <InlineNote
-          tone="attention"
-          title={t('workflowExecution.close.repository.targetMissing.title')}
-          details={
-            none ? undefined : <IntegrationBranchChoice blocker={only} specTitle={specTitle} />
-          }
-        >
-          {none
-            ? t('workflowExecution.close.repository.targetMissing.noBranch')
-            : t('workflowExecution.close.repository.targetMissing.line')}
-        </InlineNote>
-      );
-    }
-
-    const { tone = 'attention', title, line, ...files } = describe(t, only, named);
-
-    return (
-      <div className="grid min-w-0 gap-2">
-        <StatusFact
-          tone={tone}
-          title={title}
-          detail={line}
-          show={t('workflowExecution.close.showFiles')}
-        >
-          {filesOf({ title, ...files })}
-        </StatusFact>
-        {only.kind === 'target-behind-upstream' ? pull?.notice : null}
-      </div>
-    );
+  const { attempts, others, only } = shownOf(repository);
+  if (only) {
+    return only.kind === 'target-behind-upstream' ? pull?.notice : null;
   }
 
   return (
-    <div className="grid min-w-0 gap-4">
-      <InlineNote
-        tone="attention"
-        title={others.length === 0 ? t('workflowExecution.close.uncommitted.title') : several}
-      />
-      <Rows>
-        {attempts.map((attempt) => (
-          <AgentCommitRow
-            key={attempt.attemptId}
-            attempt={attempt}
-            namesTask={attempts.length > 1}
-            onRetried={onRetried}
-          />
-        ))}
-        {others.map((blocker, index) => {
-          const key = `${blocker.kind}-${index}`;
-          if (blocker.kind === 'integration-target-missing') {
-            return (
-              <Row
-                key={key}
-                name={t('workflowExecution.close.repository.targetMissing.title')}
-                show={t('workflowExecution.close.repository.targetMissing.otherPlaceholder')}
-              >
-                <p>
-                  {blocker.candidates.length === 0 && blocker.otherBranches.length === 0
-                    ? t('workflowExecution.close.repository.targetMissing.noBranch')
-                    : t('workflowExecution.close.repository.targetMissing.line')}
-                </p>
-                <IntegrationBranchChoice blocker={blocker} specTitle={specTitle} />
-              </Row>
-            );
-          }
-
-          const described = describe(t, blocker, named);
-          const pulls = blocker.kind === 'target-behind-upstream' ? pull : undefined;
-          const files = filesOf(described);
-
+    <Rows>
+      {attempts.map((attempt) => (
+        <AgentCommitRow
+          key={attempt.attemptId}
+          attempt={attempt}
+          namesTask={attempts.length > 1}
+          onRetried={onRetried}
+        />
+      ))}
+      {others.map((blocker, index) => {
+        const key = `${blocker.kind}-${index}`;
+        if (blocker.kind === 'integration-target-missing') {
           return (
             <Row
               key={key}
-              name={described.title}
-              show={
-                files
-                  ? t('workflowExecution.close.showFiles')
-                  : t('workflowExecution.close.whatToDo')
-              }
-              action={pulls && pullAction(t, pulls, onRetried)}
-              outcome={pulls?.notice}
+              name={t('workflowExecution.close.repository.targetMissing.title')}
+              show={t('workflowExecution.close.repository.targetMissing.otherPlaceholder')}
             >
-              {/* Pull says what to do itself. */}
-              {pulls || (!described.line && !files) ? null : (
-                <>
-                  {described.line ? <p>{described.line}</p> : null}
-                  {files}
-                </>
-              )}
+              <p>
+                {blocker.candidates.length === 0 && blocker.otherBranches.length === 0
+                  ? t('workflowExecution.close.repository.targetMissing.noBranch')
+                  : t('workflowExecution.close.repository.targetMissing.line')}
+              </p>
+              <IntegrationBranchChoice blocker={blocker} specTitle={context.specTitle} />
             </Row>
           );
-        })}
-      </Rows>
-    </div>
+        }
+
+        const described = describe(t, blocker, context);
+        const pulls = blocker.kind === 'target-behind-upstream' ? pull : undefined;
+        const files = filesOf(described);
+
+        return (
+          <Row
+            key={key}
+            name={described.title}
+            show={
+              files ? t('workflowExecution.close.showFiles') : t('workflowExecution.close.whatToDo')
+            }
+            action={pulls && pullAction(t, pulls, onRetried)}
+            outcome={pulls?.notice}
+          >
+            {/* Pull says what to do itself. */}
+            {pulls || (!described.line && !files) ? null : (
+              <>
+                {described.line ? <p>{described.line}</p> : null}
+                {files}
+              </>
+            )}
+          </Row>
+        );
+      })}
+    </Rows>
   );
 }

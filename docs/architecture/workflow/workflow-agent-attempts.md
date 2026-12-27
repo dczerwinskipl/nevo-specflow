@@ -429,7 +429,9 @@ discard it instead of committing it ([ADR 0037](../decisions/0037-discarded-work
 - **Input.** Confirm `work: commit | set-aside | discard` (default `commit`), interrupt
   `work: none | commit | set-aside | discard`; `discard` needs `confirmDestructive` (CLI `--yes`),
   else `WORKFLOW_INPUT_INVALID`; `set-aside` loses nothing and needs none. Only the agent's
-  declared files are secured; SpecFlow's records and documents are always committed.
+  declared files are secured; SpecFlow's records and documents are always committed. So while a Git
+  operation in the checkout is unfinished every one of these, `none` and `commit` included, is refused
+  before anything is recorded (`WORKFLOW_GIT_OPERATION_IN_PROGRESS`).
   `assertWorkSecurable` refuses before anything is recorded: Git off, no agent file, or a file Git
   cannot secure exactly (`WORKFLOW_WORK_UNSUPPORTED`, naming the paths: oversize, symlink,
   submodule, unmerged, partially staged, filtered, changed since judged). `workSecureOptionOf`

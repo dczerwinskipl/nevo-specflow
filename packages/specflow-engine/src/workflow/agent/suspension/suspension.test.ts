@@ -163,7 +163,12 @@ const journalOf = (fixture: Fixture) =>
   fixture.journal.journals.get(ATTEMPT_ID) ?? fixture.journal.settled.get(ATTEMPT_ID);
 
 /** The owner's Confirm of the held suspension as shown (its digest). */
-function confirm(fixture: Fixture, requestId = REQUEST, digest?: string) {
+function confirm(
+  fixture: Fixture,
+  requestId = REQUEST,
+  digest?: string,
+  work?: 'commit' | 'set-aside' | 'discard',
+) {
   return confirmAgentResult(fixture.dependencies, {
     subject: API,
     step: 'implement',
@@ -171,6 +176,7 @@ function confirm(fixture: Fixture, requestId = REQUEST, digest?: string) {
     actor: owner,
     requestId,
     confirmsDigest: digest ?? heldSuspensionDigest(journalOf(fixture)!),
+    ...(work ? { work, confirmDestructive: true } : {}),
   });
 }
 
@@ -473,14 +479,17 @@ describe('a suspension with uncommitted work (#328 S3a)', () => {
     expect(fixture.state.postActionRuns).toEqual([]);
   });
 
-  it('Confirm that commits the work waits for an unfinished Git operation, undecided', async () => {
+  it('Confirm waits for an unfinished Git operation whatever happens to the work, undecided', async () => {
     const fixture = await suspendedTurn();
     await finalizeAgentAttempt(fixture.dependencies, finalizeInput());
     fixture.state.gitOperation = { kind: 'merge', startedBy: 'git' };
 
-    await expect(confirm(fixture)).rejects.toMatchObject({
-      code: 'WORKFLOW_GIT_OPERATION_IN_PROGRESS',
-    });
+    for (const work of ['commit', 'set-aside', 'discard'] as const) {
+      await expect(confirm(fixture, REQUEST, undefined, work), work).rejects.toMatchObject({
+        code: 'WORKFLOW_GIT_OPERATION_IN_PROGRESS',
+      });
+    }
+
     expect(journalOf(fixture)?.suspension?.state).toBe('held');
 
     fixture.state.gitOperation = undefined;

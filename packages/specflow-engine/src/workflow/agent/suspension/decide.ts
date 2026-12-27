@@ -435,14 +435,12 @@ export async function confirmHeldSuspension(
           );
         }
 
-        if (!isSecuredWorkDisposition(work)) {
-          await assertNoGitOperation(
-            dependencies,
-            journal.workspaceId,
-            'The suspension was not confirmed',
-          );
-        }
-
+        // Whatever happens to the agent's work, SpecFlow's records are committed.
+        await assertNoGitOperation(
+          dependencies,
+          journal.workspaceId,
+          'The suspension was not confirmed',
+        );
         await assertHeldWorkUnchanged(dependencies, journal);
         if (isSecuredWorkDisposition(work)) {
           await assertWorkSecurable(dependencies, journal.workspaceId, heldDeclaredOf(journal));

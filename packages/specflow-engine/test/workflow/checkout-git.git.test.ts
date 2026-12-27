@@ -167,11 +167,12 @@ it('reads the Git state: clean, each kind of file with what waits, and off', asy
     waits: { ...waits, confirm: 'git-operation-in-progress' },
   });
 
-  // Git off: there is no Git state to show.
+  // Git off: there is no Git state to show, and the merge still there blocks nothing.
   await writeFile(join(root, '.nevo', 'config.yaml'), 'runtime: {}\ngit:\n  enabled: false\n');
   expect(await readCheckoutGitState(engine, await openAgentAttempts(engine), spec.specId)).toEqual({
     git: 'off',
   });
+  expect(await boundary.unfinishedGitOperation(engine.workspace.workspaceId)).toBeUndefined();
 }, 600_000);
 
 it('tells the Git operations apart that a checkout and a linked worktree can be in the middle of', async () => {

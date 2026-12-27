@@ -283,13 +283,8 @@ async function judgeAndRecord(
     throw refused.error;
   }
 
-  if (input.work === 'commit') {
-    await assertNoGitOperation(
-      dependencies,
-      journal.workspaceId,
-      'The attempt was not interrupted',
-    );
-  }
+  // Whatever happens to the agent's work, SpecFlow's records are committed.
+  await assertNoGitOperation(dependencies, journal.workspaceId, 'The attempt was not interrupted');
 
   await dependencies.admission(undefined).admitWrite({ specId: input.subject.specId });
   const work = await readInterruptionWork(dependencies, journal);

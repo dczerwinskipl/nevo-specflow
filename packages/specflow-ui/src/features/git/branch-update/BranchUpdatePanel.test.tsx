@@ -253,6 +253,25 @@ describe('BranchUpdatePanel', () => {
     expect(await screen.findByText('Confirm your review to continue.')).toBeTruthy();
   });
 
+  it('asks how to resolve while a file without markers is only as Git left it', async () => {
+    const operation = operationOf();
+    const [untouched] = operation.conflicts.filter(({ kind }) => kind === 'content');
+    const readiness = readinessOf(operation.conflicts, [untouched!.path]);
+    renderPanel({
+      kind: 'operation',
+      canUpdate: true,
+      canCompare: true,
+      operation,
+      readiness: {
+        ...readiness,
+        conflicts: readiness.conflicts.map((conflict) => ({ ...conflict, edited: false })),
+      },
+    });
+
+    expect(await button('Resolve locally')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+  });
+
   it('drops an acceptance of a file staged since, so a refused Continue never blocks for good', async () => {
     const control: { stage?: (path: string) => void } = {};
     const calls = renderPanel(

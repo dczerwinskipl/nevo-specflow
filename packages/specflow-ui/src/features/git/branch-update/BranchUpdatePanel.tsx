@@ -411,9 +411,13 @@ export function BranchUpdatePanel({
     const files = conflictFiles(operation, readiness);
     const ownLocal = local === operation.operationId;
     // Resolved files are read from the checkout: a reload, which forgets the choice of Resolve
-    // locally, does not hide Continue. With nothing resolved yet the owner chooses how first.
+    // locally, does not hide Continue. A file without markers that nobody changed is not one
+    // resolved here: with nothing resolved yet the owner chooses how first.
     const anyResolved =
-      files.some((file) => file.state === 'resolved' || file.state === 'accepted') ||
+      readiness?.conflicts.some(
+        ({ edited, resolution }) =>
+          edited && (resolution === 'resolved' || resolution === 'accepted'),
+      ) === true ||
       (ownLocal && files.every((file) => file.state !== 'open'));
     const turnRunning = readiness?.turnRunning === true;
     const mode: MergeView['mode'] =

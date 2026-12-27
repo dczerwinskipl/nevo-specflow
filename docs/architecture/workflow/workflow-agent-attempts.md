@@ -185,7 +185,10 @@ progress), like a suspended one.
   [While an attempt commit waits](#while-an-attempt-commit-waits)): its refusal names the files and
   suggests no Git remedy; the step stays published, the
   result reports `postActions: [{action: attempt-commit, status: failed, code}]`, and the owner
-  retries it (`.../workflow/attempt-commit/retry`, `workflow retry-commit`).
+  retries it (`.../workflow/attempt-commit/retry`, `workflow retry-commit`). On another branch than the one of
+  the attempt the code is `ATTEMPT_COMMIT_BRANCH_CHANGED`.
+- During an unfinished Git operation the commit is not tried: it stays pending and is made after it, only while it is
+  still the same commit ([ADR 0047](../decisions/0047-one-rule-for-an-unfinished-git-operation.md), point 9).
 - When Git itself refuses, the failure carries `gitMessage` next to its code: Git's own `fatal:` and
   `error:` lines of the forms SpecFlow knows (`version-control/commits/git-message.ts`), at most three
   lines and 500 characters. Git prints configured commands with their arguments, remotes, identities

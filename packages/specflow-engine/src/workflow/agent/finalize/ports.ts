@@ -1,5 +1,9 @@
 import type { PostActionResult } from '../../operations/post-actions';
-import type { AgentAttemptJournal, AgentPostActionRecord } from '../journal/model';
+import type {
+  AgentAttemptJournal,
+  AgentPostActionRecord,
+  AgentWaitedCommit,
+} from '../journal/model';
 
 /**
  * The points of `finalizeAgentAttempt` a crash can fall between, in order: what the proposal was
@@ -25,4 +29,12 @@ export interface AgentPostActionRunner {
     journal: AgentAttemptJournal,
     action: AgentPostActionRecord,
   ): Promise<readonly PostActionResult[]>;
+  /**
+   * What the action commits, while an unfinished Git operation makes it wait: it is not run and stays
+   * pending with this. `undefined`: run it. Absent: nothing waits.
+   */
+  waits?(
+    journal: AgentAttemptJournal,
+    action: AgentPostActionRecord,
+  ): Promise<AgentWaitedCommit | undefined>;
 }

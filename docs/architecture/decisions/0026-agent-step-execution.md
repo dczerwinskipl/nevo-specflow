@@ -347,6 +347,10 @@ commit of an owner's decision wait up to 120 seconds while another commit or doc
 runs, instead of failing. A decision made between the end of a Turn and its attempt commit waits for that commit
 in the same way. A commit that failed for another reason still refuses at once.
 
+**An attempt commit waits for an unfinished Git operation** (owner decision 2026-12-27). It stays pending and is made
+by itself after a merge, rebase, cherry-pick or revert, only while it is still the same commit
+([ADR 0047](0047-one-rule-for-an-unfinished-git-operation.md), point 9).
+
 **The Turn that carries out a decision** ([ADR 0042](0042-automation-of-a-specification.md), point 15)
 has no attempt, and its work is committed in the same way when it ends, whoever started it: one commit
 of the ledger entries only that Turn made, whatever `git.commits.auto.documents` says. It declares no

@@ -59,8 +59,11 @@ export async function commitTurnsWork(
     readonly declared?: readonly DeclaredCommitPath[];
     /** Added to the refusal of entries shared with another author. */
     readonly mixedHint?: string;
-    /** What else has to hold; throws the refusal. */
-    readonly assertReady?: () => void;
+    /**
+     * What else has to hold for the commit in the checkout `root`, whose ledger part is `paths`;
+     * throws the refusal. `false`: nothing is left to commit.
+     */
+    readonly assertReady?: (root: string, paths: readonly string[]) => Promise<boolean>;
     readonly message: (slug: string) => StoredMessage;
   },
   options: TurnsCommitOptions & Pick<ManualCommitCommandOptions, 'attemptCommit'> = {},
@@ -113,8 +116,8 @@ export async function commitTurnsWork(
     );
   }
 
-  input.assertReady?.();
-  if (ledger.paths.length === 0 && declared.length === 0) {
+  const ready = (await input.assertReady?.(found.workspaceRoot, ledger.paths)) ?? true;
+  if (!ready || (ledger.paths.length === 0 && declared.length === 0)) {
     return { kind: 'skipped', reason: 'nothing-to-commit' };
   }
 
@@ -148,9 +151,12 @@ export function turnsCommitFailure(error: unknown): {
   readonly gitMessage?: string;
 } {
   const code =
-    error instanceof Error && 'code' in error && typeof error.code === 'string'
-      ? error.code
-      : 'POST_ACTION_FAILED';
+    error instanceof DocumentError && error.details?.cause === 'branch-changed'
+      ? // Not `MANUAL_COMMIT_CONFLICT`: the files are the agent's, the branch is another.
+        'ATTEMPT_COMMIT_BRANCH_CHANGED'
+      : error instanceof Error && 'code' in error && typeof error.code === 'string'
+        ? error.code
+        : 'POST_ACTION_FAILED';
   const message =
     error instanceof Error ? error.message : 'The commit of the agent attempt failed.';
   const paths = pathsOf(error);

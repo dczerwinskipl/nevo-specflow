@@ -269,6 +269,18 @@ export interface AgentDeclaredPath {
   readonly oversize?: true;
 }
 
+/**
+ * What an attempt commit is, recorded when it first waits for an unfinished Git operation (ADR 0047):
+ * the ledger, HEAD and the branch can all be others once the operation ended.
+ */
+export interface AgentWaitedCommit {
+  readonly branch: string;
+  /** HEAD when the commit began to wait. */
+  readonly head: string;
+  /** The files SpecFlow saved for the attempt, with their content; the declared ones have theirs. */
+  readonly saved: readonly AgentDeclaredPath[];
+}
+
 /** What one of the host's post actions reported (`PostActionResult`, without its message). */
 export interface AgentPostActionOutcome {
   readonly action: string;
@@ -350,6 +362,8 @@ export interface AgentPostActionRecord {
    * `work-snapshot`: the files it secures (empty for the commit that follows it).
    */
   readonly declared?: readonly AgentDeclaredPath[];
+  /** `attempt-commit` that waited, or still waits, for a Git operation: what it commits. */
+  readonly waited?: AgentWaitedCommit;
   /** `work-snapshot` only: what it does. */
   readonly snapshot?: AgentWorkSnapshotAction;
   /** `attempt-commit`: the owner's commits of its work while it failed (oldest first). */
@@ -967,6 +981,16 @@ const JournalSchema = Type.Object(
             runs: Type.Optional(Type.Integer({ minimum: 1 })),
             ranAt: Type.Optional(timestamp),
             declared: Type.Optional(declaredPaths),
+            waited: Type.Optional(
+              Type.Object(
+                {
+                  branch: text(1000),
+                  head: Type.String({ pattern: '^[0-9a-f]{40}(?:[0-9a-f]{24})?$' }),
+                  saved: declaredPaths,
+                },
+                closed,
+              ),
+            ),
             snapshot: Type.Optional(
               Type.Object({ disposition: securedWork, at: timestamp }, closed),
             ),

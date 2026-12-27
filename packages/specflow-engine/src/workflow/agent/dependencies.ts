@@ -172,6 +172,8 @@ export interface AgentFinalizeDependencies {
   dirtySet(workspaceId: string): Promise<DirtySetFacts | undefined>;
   /** Runs a pending post action after the section: the attempt commit (D15). */
   readonly postActions: AgentPostActionRunner;
+  /** Told each time an attempt commit is left waiting for a Git operation: it has to be run again. */
+  readonly commitWaits?: (attemptId: string) => void;
   /** Test seam: called at each crash boundary of the finalize; a throw simulates the crash. */
   readonly faults?: (boundary: FinalizeBoundary) => void | Promise<void>;
 }
@@ -213,7 +215,8 @@ async function engineDirtySet(
  */
 export async function openAgentAttempts(
   engine: SpecFlowEngine,
-  options: Pick<OpenWorkflowOptions, 'projectDocument' | 'decisionAutomation'> = {},
+  options: Pick<OpenWorkflowOptions, 'projectDocument' | 'decisionAutomation'> &
+    Pick<AgentFinalizeDependencies, 'commitWaits'> = {},
 ): Promise<AgentAttemptDependencies> {
   const workflow = await openWorkflow(engine, options);
 
@@ -323,6 +326,7 @@ export async function openAgentAttempts(
       openWrites: (invocationId) => openDocumentWritesOf(engine.context, invocationId),
       dirtySet: (workspaceId) => engineDirtySet(engine, workspaceId),
       postActions: attemptCommitRunner(engine),
+      ...(options.commitWaits ? { commitWaits: options.commitWaits } : {}),
     },
   };
 }

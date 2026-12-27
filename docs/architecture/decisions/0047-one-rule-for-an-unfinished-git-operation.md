@@ -67,13 +67,30 @@ themselves, only for a merge, and offered actions the Engine then refused.
    wait for an answer about their Task stay after a restart. `specificationGitOperationOf` finds the checkout in the
    workspace registry, not through the Specification. A Git policy that cannot be read during an operation counts
    as Git on.
+9. **The commit of a finished attempt waits and is then made by itself.** It belongs to the attempt commit
+   ([ADR 0026, D15](0026-agent-step-execution.md#d15--one-attempt-commit-at-finish)), not to automation, so it is
+   the same for an attempt started by hand. The commit is not tried during the operation. It stays `pending` under
+   its own operation id, and the attempt's journal keeps what it commits (`waited`): the branch, HEAD, and the files
+   SpecFlow saved with their content. The agent's other files are recorded with theirs already. The Runtime runs
+   the commit again every minute while one waits, and after a restart. No agent is started.
+   When the operation ended, the commit is made only on the same branch, only while every file has the recorded
+   content, and only where HEAD still has the version of each file it had at the beginning, or the agent's.
+   Anything else is an ordinary failed commit that the owner decides on. A second operation before that changes
+   nothing of what was recorded. Retry commit is refused during an operation.
 
 SpecFlow never finishes or aborts an operation it did not start.
 
 ## Consequences
 
 - An operation can start in a terminal after a Turn was admitted. That Turn may finish. Its commit waits for
-  the owner's Retry commit, and the next start is refused.
+  the end of the operation, and the next start is refused.
+- `git add -A` followed by `git merge --abort` removes the agent's uncommitted files. SpecFlow notices it and
+  restores nothing.
+- The owner may commit the agent's files with the merge. Unchanged, they end the commit without a second one. With a
+  change by the owner the commit fails once, and Retry commit ends it when every file equals HEAD.
+- An operation that starts between the check and `git commit` still fails the commit. When the Runtime stops before
+  the first check and the whole operation takes place meanwhile, nothing was recorded, and only the content and
+  the branch are compared.
 - An operation that starts between the two checks of an automated start ends it with `start-refused`, which
   the owner continues. An operation that was there before is only waited for.
 - Screens still read the records as they are in the working tree, so during a rebase they can show an older state

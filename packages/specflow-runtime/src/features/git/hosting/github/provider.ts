@@ -19,6 +19,7 @@ import {
 import { askGitHub } from './client';
 import { changeRequestOf, checksOf } from './mapping';
 import { hasNoChecks, mergeFactsOf } from './merge';
+import { createPullRequest, markPullRequestReady, readTemplate } from './writes';
 import { detailsQuery, listQuery, PAGE } from './queries';
 
 const REPOSITORY = /^[\w.-]+\/[\w.-]+$/u;
@@ -136,6 +137,24 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
       ],
     },
     read,
+    template: (request) => {
+      const repository = repositoryVariables(request);
+
+      return repository
+        ? readTemplate(request, repository, now)
+        : Promise.resolve(failure('not-found'));
+    },
+    create: (request, input) =>
+      repositoryVariables(request)
+        ? createPullRequest(request, input, now)
+        : Promise.resolve(failure('not-found')),
+    markReady: (request, number, branch) => {
+      const repository = repositoryVariables(request);
+
+      return repository
+        ? markPullRequestReady(request, repository, number, branch, now)
+        : Promise.resolve(failure('not-found'));
+    },
     async list(request, branches, limit) {
       const repository = repositoryVariables(request);
       if (repository === undefined) {

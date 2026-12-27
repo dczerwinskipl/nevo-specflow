@@ -37,10 +37,8 @@ const mergedAt = (host: ChangeRequestHost, fields: Partial<ChangeRequestSource> 
     {
       host: () => Promise.resolve(host),
       branchOf: () => Promise.resolve({ branch: 'feature/a' }),
-      creatable: () => Promise.reject(new Error('not expected')),
-      branches: () => Promise.reject(new Error('not expected')),
       ...fields,
-    },
+    } as ChangeRequestSource,
     10,
   );
 
@@ -72,9 +70,7 @@ it('are for a screen the ones known before, while the host is asked again', asyn
     {
       host: () => Promise.resolve(known.host),
       branchOf: () => Promise.resolve({ branch: 'feature/a' }),
-      creatable: never,
-      branches: never,
-    },
+    } as unknown as ChangeRequestSource,
     60_000,
   );
 

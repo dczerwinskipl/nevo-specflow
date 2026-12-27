@@ -1,8 +1,10 @@
 import type {
   ChangeRequest,
   ChangeRequestCheck,
+  ChangeRequestReference,
   HostingFailure,
   HostingProvider,
+  HostRefusal,
 } from '@nevo/specflow-contracts/specs';
 
 /** A repository on a Git host. `path` is one text: GitLab allows any number of groups. */
@@ -65,6 +67,24 @@ export interface HostedDetails {
   readonly checks?: readonly HostedCheck[];
 }
 
+/** What a new change request says and brings. */
+export interface NewChangeRequestInput {
+  readonly branch: string;
+  readonly base: string;
+  readonly title: string;
+  readonly description: string;
+  readonly draft: boolean;
+}
+
+/**
+ * What a write came to. `unknown`: it was sent and has no answer, so it may have happened. A failure
+ * of the `HostingResult` around it is certain: nothing happened.
+ */
+export type HostWrite<T> =
+  | { readonly outcome: 'done'; readonly value: T }
+  | { readonly outcome: 'refused'; readonly reason: Exclude<HostRefusal, 'host-failure'> }
+  | { readonly outcome: 'unknown' };
+
 /** The provider's own program, whose login SpecFlow uses. */
 export interface HostingProgram {
   readonly command: string;
@@ -89,7 +109,8 @@ export interface RecognisedHost {
 }
 
 /**
- * One provider of change requests and checks, read only (ADR 0046). GitLab fits it with merge
+ * One provider of change requests and checks (ADR 0046). It writes only what the user asked for and
+ * never sends a write a second time (ADR 0048). GitLab fits it with merge
  * requests, stages as groups and `manual` jobs as `waiting`.
  */
 export interface GitHostingProvider extends RecognisedHost {
@@ -105,4 +126,17 @@ export interface GitHostingProvider extends RecognisedHost {
     number: number,
     branch: string,
   ): Promise<HostingResult<HostedDetails | undefined>>;
+  /** The text the repository starts a description with; `undefined`: it has none. */
+  template(request: HostingRequest): Promise<HostingResult<string | undefined>>;
+  /** `exists`: the host has an open one of the branch into `base` and makes no second one. */
+  create(
+    request: HostingRequest,
+    input: NewChangeRequestInput,
+  ): Promise<HostingResult<HostWrite<ChangeRequestReference | 'exists'>>>;
+  /** Ends the draft; `undefined` as with `read`. Done also when it was none. */
+  markReady(
+    request: HostingRequest,
+    number: number,
+    branch: string,
+  ): Promise<HostingResult<HostWrite<'ready'> | undefined>>;
 }

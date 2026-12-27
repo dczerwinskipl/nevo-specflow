@@ -368,6 +368,142 @@ export const SpecChangeRequestsSchema = Type.Union([
 ]);
 export type SpecChangeRequests = Static<typeof SpecChangeRequestsSchema>;
 
+/** What a push has to send before a new change request can show it. */
+export const CHANGE_REQUEST_PUSHES = ['new-branch', 'commits'] as const;
+const Branch = Type.String({ minLength: 1, maxLength: 1024 });
+const CommitId = Type.String({ pattern: '^(?:[a-f0-9]{40}|[a-f0-9]{64})$' });
+/** The branch a new change request is about, as the user saw it. */
+const proposed = { branch: Branch, head: CommitId, base: Branch };
+
+/** GitHub takes no more; the limits of the other hosts are higher. */
+const TITLE_MAX = 256;
+const DESCRIPTION_MAX = 65_536;
+
+/** What the form of a new change request starts with. */
+export const NewChangeRequestSchema = Type.Union([
+  Unavailable,
+  Type.Object(
+    {
+      ...read,
+      /** As in the list of the Specification. */
+      create: Type.Optional(closedUnion(CREATE_CHANGE_REQUEST_STATES)),
+      /**
+       * Only with `create: available`. With a `failure` the repository's template could not be read,
+       * so the description lacks it.
+       */
+      form: Type.Optional(
+        Type.Object(
+          {
+            ...proposed,
+            /** Absent: nothing has to be pushed. */
+            push: Type.Optional(
+              Type.Object({ kind: closedUnion(CHANGE_REQUEST_PUSHES), commits: Count }, closed),
+            ),
+            title: Type.String(),
+            /** Markdown: the repository's template with the finished Tasks. */
+            description: Type.String(),
+          },
+          closed,
+        ),
+      ),
+    },
+    closed,
+  ),
+]);
+export type NewChangeRequest = Static<typeof NewChangeRequestSchema>;
+
+/**
+ * `branch`, `head` and `base` repeat what the form showed: others now refuse the request. `push` is
+ * the push the user allowed, `push.kind` of the form.
+ */
+export const CreateChangeRequestRequestSchema = Type.Object(
+  {
+    ...proposed,
+    push: Type.Optional(closedUnion(CHANGE_REQUEST_PUSHES)),
+    /** One line with text in it. */
+    title: Type.String({
+      minLength: 1,
+      maxLength: TITLE_MAX,
+      pattern: '^[^\\r\\n]*\\S[^\\r\\n]*$',
+    }),
+    description: Type.String({ maxLength: DESCRIPTION_MAX }),
+    draft: Type.Boolean(),
+  },
+  closed,
+);
+export type CreateChangeRequestRequest = Static<typeof CreateChangeRequestRequestSchema>;
+
+/** Enough to name a change request and to open its page. */
+export const ChangeRequestReferenceSchema = Type.Object(
+  {
+    number: Type.Integer({ minimum: 1 }),
+    reference: Type.String(),
+    title: Type.String(),
+    url: Type.String(),
+  },
+  closed,
+);
+export type ChangeRequestReference = Static<typeof ChangeRequestReferenceSchema>;
+
+/** Why the host did not do what it was asked to. */
+export const HOST_REFUSALS = [
+  /** `failure` says what happened; the host did nothing. */
+  'host-failure',
+  'drafts-not-supported',
+  /** The host sees no commit that `base` does not have. */
+  'nothing-new',
+  'base-not-found',
+  'branch-not-found',
+  /** It is not open any more. */
+  'not-open',
+  /** For a reason the host gives only as a text. */
+  'refused',
+] as const;
+export type HostRefusal = (typeof HOST_REFUSALS)[number];
+
+/** `pushed`: this request sent commits to the remote. They stay there whatever the result is. */
+const Pushed = Type.Boolean();
+const refusal = {
+  reason: closedUnion(HOST_REFUSALS),
+  /** With `host-failure`. */
+  failure: Type.Optional(HostingFailureSchema),
+};
+
+export const CreateChangeRequestResultSchema = Type.Union([
+  Type.Object(
+    {
+      result: Type.Literal('created'),
+      pushed: Pushed,
+      changeRequest: ChangeRequestReferenceSchema,
+    },
+    closed,
+  ),
+  /** One of the branch is open already, so none was created. */
+  Type.Object(
+    {
+      result: Type.Literal('exists'),
+      pushed: Pushed,
+      /** Absent: the host says so, and it could not be read. */
+      changeRequest: Type.Optional(ChangeRequestReferenceSchema),
+    },
+    closed,
+  ),
+  /** It surely does not exist. */
+  Type.Object({ result: Type.Literal('not-created'), pushed: Pushed, ...refusal }, closed),
+  /** The host was asked and did not answer. Read the list; sending it again makes no second one. */
+  Type.Object({ result: Type.Literal('unknown'), pushed: Pushed }, closed),
+]);
+export type CreateChangeRequestResult = Static<typeof CreateChangeRequestResultSchema>;
+
+/** `ready`: it is no draft, also when it was none before. */
+export const ReadyChangeRequestResultSchema = Type.Union([
+  Type.Object({ result: Type.Literal('ready') }, closed),
+  Type.Object({ result: Type.Literal('not-changed'), ...refusal }, closed),
+  /** The host did not answer. Sending it again is safe. */
+  Type.Object({ result: Type.Literal('unknown') }, closed),
+]);
+export type ReadyChangeRequestResult = Static<typeof ReadyChangeRequestResultSchema>;
+
 export const ChangeRequestDetailsSchema = Type.Union([
   Unavailable,
   Type.Object(

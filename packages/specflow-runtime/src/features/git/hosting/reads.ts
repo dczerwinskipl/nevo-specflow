@@ -41,6 +41,11 @@ export interface HostingRead<T> {
   readonly failure?: HostingFailure;
 }
 
+/** The answer to one request, with a failure as the user reads it. */
+export type HostAnswer<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly failure: HostingFailure };
+
 /** The change requests of one branch, newest first. */
 export interface HostedBranch {
   readonly changes: readonly HostedChangeRequest[];
@@ -68,6 +73,13 @@ export interface HostingReads {
     target: HostingTarget,
     branches: readonly string[],
   ): Promise<HostingRead<ReadonlyMap<string, HostedChangeRequest>>>;
+  /** `readAt` without a `value`: the repository has no template. */
+  template(target: HostingTarget): Promise<HostingRead<string | undefined>>;
+  /** Sends a write once. Whatever comes of it, what was read before is old then. */
+  write<T>(
+    target: HostingTarget,
+    change: (provider: GitHostingProvider, request: HostingRequest) => Promise<HostingResult<T>>,
+  ): Promise<HostAnswer<T>>;
   /** Something changed at the host: every next read is sent, and keeps what is known if it fails. */
   expire(): void;
 }
@@ -87,7 +99,7 @@ interface Entry {
 }
 
 /**
- * Reads of the Git host, kept in memory only: what others change there has no event here, so an
+ * Requests to the Git host. What was read is kept in memory only: what others change there has no event here, so an
  * answer is given again for a short time and then read anew. Equal reads share one request, and the
  * last answer stays when a newer read fails. An operation that decides by an answer reads `fresh`,
  * and `expire` ends the short time early.
@@ -167,21 +179,36 @@ export function createHostingReads({
     { value, readAt }: HostingRead<T>,
     load: (request: HostingRequest) => Promise<HostingResult<T>>,
   ): Promise<{ readonly answer: HostingRead<T>; readonly at: number }> {
+    const at = now();
+    const result = await ask(target, load);
+
+    return {
+      at,
+      answer: result.ok
+        ? {
+            ...(result.value !== undefined ? { value: result.value } : {}),
+            readAt: new Date(at).toISOString(),
+          }
+        : {
+            ...(value !== undefined ? { value } : {}),
+            ...(readAt !== undefined ? { readAt } : {}),
+            failure: result.failure,
+          },
+    };
+  }
+
+  /** Signs in and sends, unless the host said to wait. */
+  async function ask<T>(
+    target: HostingTarget,
+    load: (request: HostingRequest) => Promise<HostingResult<T>>,
+  ): Promise<HostAnswer<T>> {
     const { provider, repository } = target;
     const { host } = repository;
-    const at = now();
-    const failed = (failure: HostingFailure) => ({
-      at,
-      answer: {
-        ...(value !== undefined ? { value } : {}),
-        ...(readAt !== undefined ? { readAt } : {}),
-        failure,
-      },
-    });
+    const failed = (failure: HostingFailure) => ({ ok: false, failure }) as const;
     const limited = (until: number) =>
       failed({ kind: 'rate-limited', retryAt: new Date(until).toISOString() });
     const until = limitedUntil.get(host);
-    if (until !== undefined && until > at) {
+    if (until !== undefined && until > now()) {
       return limited(until);
     }
 
@@ -197,13 +224,7 @@ export function createHostingReads({
 
     const result = await load({ repository, token: found.token });
     if (result.ok) {
-      return {
-        at,
-        answer: {
-          ...(result.value !== undefined ? { value: result.value } : {}),
-          readAt: new Date(at).toISOString(),
-        },
-      };
+      return result;
     }
 
     const { kind, retryAt } = result.failure;
@@ -215,6 +236,8 @@ export function createHostingReads({
 
     return failed({ kind, ...(kind === 'auth' ? { signIn } : {}) });
   }
+
+  const expire = () => entries.forEach(expireEntry);
 
   return {
     ofBranch: (target, branch, { fresh } = {}) =>
@@ -269,7 +292,18 @@ export function createHostingReads({
           : result;
       });
     },
-    expire: () => entries.forEach(expireEntry),
+    template: (target) =>
+      read(target, ['template'], OVERVIEW_MIN_AGE_MS, (request) =>
+        target.provider.template(request),
+      ),
+    write: async (target, change) => {
+      try {
+        return await ask(target, (request) => change(target.provider, request));
+      } finally {
+        expire();
+      }
+    },
+    expire,
   };
 }
 

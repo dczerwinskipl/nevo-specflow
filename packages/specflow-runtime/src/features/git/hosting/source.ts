@@ -1,17 +1,21 @@
-import type { HostingProvider } from '@nevo/specflow-contracts/specs';
+import type { ChangeRequestReference, HostingProvider } from '@nevo/specflow-contracts/specs';
 import {
   listChangeRequestBranches,
+  publishChangeRequestBranch,
   readChangeRequestBranch,
+  readChangeRequestDraft,
   readNewChangeRequest,
   readProjectHosting,
+  type ChangeRequestDraft,
+  type ChangeRequestPublication,
   type MergedChange,
   type NewChangeRequest,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 
 import type { RuntimeEnvironment } from '../../../config/local-environment';
-import type { HostedChangeRequest, HostedDetails } from './port';
-import { createHostingReads, type HostedBranch, type HostingRead } from './reads';
+import type { HostedChangeRequest, HostedDetails, HostWrite, NewChangeRequestInput } from './port';
+import { createHostingReads, type HostAnswer, type HostedBranch, type HostingRead } from './reads';
 import { chooseHosting, type HostingChoice } from './registry';
 
 /** The project's repository on its Git host. */
@@ -30,6 +34,13 @@ export interface ChangeRequestHost {
   current(
     branches: readonly string[],
   ): Promise<HostingRead<ReadonlyMap<string, HostedChangeRequest>>>;
+  /** `readAt` without a `value`: the repository has no template. */
+  template(): Promise<HostingRead<string | undefined>>;
+  /** See `GitHostingProvider`; each is sent once. */
+  create(
+    input: NewChangeRequestInput,
+  ): Promise<HostAnswer<HostWrite<ChangeRequestReference | 'exists'>>>;
+  markReady(number: number, branch: string): Promise<HostAnswer<HostWrite<'ready'> | undefined>>;
 }
 
 /** The branch of a Specification and the one it is merged into. */
@@ -45,6 +56,13 @@ export interface ChangeRequestSource {
   branchOf(specId: string): Promise<Partial<ChangeRequestBranch> & { readonly root?: string }>;
   /** Whether a new one of its branch makes sense; whether one is open is for the caller to know. */
   creatable(specId: string, merged: readonly MergedChange[]): Promise<NewChangeRequest | undefined>;
+  /** As `creatable`, with what the form of one starts from when it is available. */
+  draft(
+    specId: string,
+    merged: readonly MergedChange[],
+  ): Promise<ChangeRequestDraft | Exclude<NewChangeRequest, 'available'> | undefined>;
+  /** Pushes the branch when the new one needs it. Rejects when it is not the one the user saw. */
+  publish(publication: ChangeRequestPublication): Promise<{ readonly pushed: boolean }>;
   /** Of every active Specification `visible` lets through. */
   branches(visible: (specId: string) => boolean): Promise<ReadonlyMap<string, ChangeRequestBranch>>;
 }
@@ -81,10 +99,17 @@ export function createEngineChangeRequestSource(
         lastOfBranch: (branch) => reads.lastOfBranch(target, branch),
         details: (number, branch) => reads.details(target, number, branch),
         current: (branches) => reads.current(target, branches),
+        template: () => reads.template(target),
+        create: (input) =>
+          reads.write(target, (provider, request) => provider.create(request, input)),
+        markReady: (number, branch) =>
+          reads.write(target, (provider, request) => provider.markReady(request, number, branch)),
       };
     },
     branchOf: (specId) => readChangeRequestBranch(engine, specId),
     creatable: (specId, merged) => readNewChangeRequest(engine, specId, merged),
+    draft: (specId, merged) => readChangeRequestDraft(engine, specId, merged),
+    publish: (publication) => publishChangeRequestBranch(engine, publication),
     branches: (visible) => listChangeRequestBranches(engine, visible),
   };
 }

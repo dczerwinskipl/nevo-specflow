@@ -8,15 +8,9 @@ import {
   SpecificationError,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
-import Fastify from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { RUNTIME_FASTIFY_OPTIONS } from '../../../server/app';
-import { registerRuntimeErrorHandler } from '../../../server/error-handler';
-import { registerSharedContracts } from '../../../server/shared-contracts';
-import { AuthorizationForbiddenError } from '../../auth/authorization/errors';
-import type { RequestAuthorization } from '../../auth/authorization/request-authorization';
-import { createGitFeature } from '../feature';
+import { FOREIGN, gitAppFor, PROJECT, type GitFeatureOptions } from './app.test-support';
 import { base, details, failedRun, HEAD, list, pull, run } from './github/answers.test-support';
 
 vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
@@ -28,10 +22,7 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   readProjectHosting: vi.fn(),
 }));
 
-const PROJECT = 'project-1';
 const SPEC = '00000000-0000-4000-8000-000000000001';
-/** A Specification the caller has no capability on. */
-const FOREIGN = '00000000-0000-4000-8000-000000000002';
 const LIST = `/api/specs/${SPEC}/change-requests`;
 const ONE = `${LIST}/540`;
 const ALL = '/api/change-requests';
@@ -40,41 +31,8 @@ const engine = { context: { project: { projectId: PROJECT } } } as unknown as Sp
 const DEVELOPER = ['spec.view', 'repository.view'];
 const fetched = vi.fn<typeof fetch>();
 
-interface Check {
-  readonly capability: string;
-  readonly scope: Readonly<Record<string, string>>;
-}
-
-function appFor(
-  granted: readonly string[] = DEVELOPER,
-  options: Parameters<typeof createGitFeature>[0] = { engine },
-) {
-  const holds = ({ capability, scope }: Check) =>
-    scope.specId !== FOREIGN &&
-    granted.includes(capability) &&
-    (!capability.startsWith('repository.') ||
-      JSON.stringify(scope) === JSON.stringify({ projectId: PROJECT }));
-  const { ajv, schemaController } = RUNTIME_FASTIFY_OPTIONS;
-  const app = Fastify({ ajv, schemaController });
-  registerSharedContracts(app);
-  registerRuntimeErrorHandler(app);
-  app.decorateRequest('authz', {
-    getter: () =>
-      ({
-        requireAccess: () => undefined,
-        requireCapabilityInAnyScope: () => undefined,
-        require: (check: Check) => {
-          if (!holds(check)) {
-            throw new AuthorizationForbiddenError();
-          }
-        },
-        can: holds,
-      }) as unknown as RequestAuthorization,
-  });
-  void createGitFeature({ ...options, projectId: () => PROJECT }).register?.(app);
-
-  return app;
-}
+const appFor = (granted: readonly string[] = DEVELOPER, options: GitFeatureOptions = { engine }) =>
+  gitAppFor(granted, options);
 
 const answers = (body: object, init: ResponseInit = {}) =>
   fetched.mockImplementationOnce(() => Promise.resolve(Response.json(body, init)));

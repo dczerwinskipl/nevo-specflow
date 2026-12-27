@@ -194,3 +194,46 @@ export const ErrorsSchema = Type.Array(
   }),
 );
 export type AnswerErrors = Static<typeof ErrorsSchema>;
+
+export const TemplateAnswerSchema = Type.Object({
+  repository: Maybe(
+    Type.Object({
+      pullRequestTemplates: Maybe(
+        Type.Array(Type.Object({ filename: MaybeText, body: MaybeText })),
+      ),
+    }),
+  ),
+});
+
+export const DraftAnswerSchema = Type.Object({
+  repository: Maybe(
+    Type.Object({
+      pullRequest: Maybe(
+        Type.Object({
+          id: Type.String(),
+          state: Type.String(),
+          isDraft: Type.Boolean(),
+          isCrossRepository: Type.Boolean(),
+          headRefName: Type.String(),
+        }),
+      ),
+    }),
+  ),
+});
+
+export const ReadyAnswerSchema = Type.Object({
+  markPullRequestReadyForReview: Type.Object({
+    pullRequest: Type.Object({ isDraft: Type.Boolean() }),
+  }),
+});
+
+/** A new pull request, over REST. */
+export const CreatedSchema = Type.Object({
+  number: Type.Integer({ minimum: 1 }),
+  title: Type.String(),
+});
+
+/** Why GitHub refused a request over REST with 422. */
+export const RefusalSchema = Type.Object({
+  errors: Type.Array(Type.Object({ code: MaybeText, field: MaybeText, message: MaybeText })),
+});

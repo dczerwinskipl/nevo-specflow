@@ -60,6 +60,10 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
             }),
           ),
       ),
+    template: () => Promise.resolve({}),
+    // Without an Engine the routes that write answer 503 before they come here.
+    create: unavailable,
+    markReady: unavailable,
   };
 
   function answered<T>(pick: (all: ReturnType<typeof demoPullRequests>) => T) {
@@ -112,6 +116,8 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
       },
       // A new one starts with a push, and the demo has no repository to push from.
       creatable: () => Promise.resolve(undefined),
+      draft: () => Promise.resolve(undefined),
+      publish: unavailable,
       async branches(visible) {
         const own = await Promise.all(
           (await specIds()).filter(visible).map(async (specId) => {

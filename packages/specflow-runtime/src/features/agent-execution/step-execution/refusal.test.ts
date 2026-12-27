@@ -1,4 +1,4 @@
-import { AttributionRefusalError } from '@nevo/specflow-engine';
+import { AttributionRefusalError, GitOperationInProgressError } from '@nevo/specflow-engine';
 import { describe, expect, it } from 'vitest';
 
 import { SessionError } from '../../sessions';
@@ -23,6 +23,21 @@ describe('a refused Turn as the agent option that explains it', () => {
         detail: '3 agents are already working.',
       },
     });
+  });
+
+  it('names an unfinished Git operation, found by the attempt or by its Session', () => {
+    const reason = 'git-operation-in-progress';
+    const gitOperation = { kind: 'revert', startedBy: 'git' } as const;
+    expect(
+      firstStepRefusal(new GitOperationInProgressError('No agent was started.', gitOperation)),
+    ).toEqual({
+      code: 'WORKFLOW_GIT_OPERATION_IN_PROGRESS',
+      agent: { kind: 'unavailable', reason, gitOperation },
+      detail: 'No agent was started.',
+    });
+    expect(
+      firstStepRefusal(new SessionError('TURN_CONFLICT', 'No agent was started.', { reason })),
+    ).toMatchObject({ agent: { kind: 'unavailable', reason } });
   });
 
   it('always keeps the reason in words, also of a refusal that names no agent', () => {

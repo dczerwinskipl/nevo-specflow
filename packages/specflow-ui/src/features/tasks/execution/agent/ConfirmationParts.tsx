@@ -133,6 +133,8 @@ export interface RejectResultDialogProps {
   readonly keepsDrafts: boolean;
   readonly pending: boolean;
   readonly error: unknown;
+  /** Its refusals lead to the Repository screen of this Specification. */
+  readonly specId?: string | undefined;
   readonly onSubmit: (feedback: string) => void;
   /** The feedback the field starts with (the owner's messages the agent never got). */
   readonly initialFeedback?: string;
@@ -167,6 +169,7 @@ function RejectForm({
   keepsDrafts,
   pending,
   error,
+  specId,
   onSubmit,
   initialFeedback,
   suspension,
@@ -205,7 +208,7 @@ function RejectForm({
       </DialogHeader>
       <DialogBody>
         <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
-          {error ? <WorkflowRefusalAlert inDialog error={error} /> : null}
+          {error ? <WorkflowRefusalAlert inDialog error={error} specId={specId} /> : null}
           <Field>
             <Field.Label>{t('workflowExecution.confirmation.feedbackLabel')}</Field.Label>
             <TextArea

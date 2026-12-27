@@ -17,7 +17,7 @@ import { CheckoutRepository } from '../../repository/CheckoutRepository';
 export function RepositorySection({ specId, data, actions }: SpecificationWorkSectionContext) {
   const { t } = useTranslation();
   const git = useCheckoutGitState(specId).state;
-  const nowLeads = git?.waits.runWithAgent === true;
+  const nowLeads = git?.waits.runWithAgent !== undefined;
   const unknown = unknownOutcomeHolds(useSpecificationActions(specId).data);
   const pending = git?.attempts.find((attempt) => attempt.state === 'commit-pending');
 

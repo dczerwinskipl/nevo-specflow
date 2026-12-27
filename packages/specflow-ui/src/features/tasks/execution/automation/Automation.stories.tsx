@@ -5,6 +5,7 @@ import { stillUnknownAnswer } from '../agent/checkTurnOutcome.test-support';
 import { findingList, findingsHistory, runFindings } from '../findings/findings.stories-support';
 import { openFindings, wait } from '../findings/openFindings.stories-support';
 import { taskWorkflowProjection } from '../projections.stories-support';
+import { gitDuringOperation } from '../ProjectWorkflowExecution.stories-support';
 import { controlCenterProjection } from '../../overview/controlCenter.stories-support';
 import type { ControlCenterSource } from '../../overview/ControlCenterApp.stories-support';
 import { AutomationScreen, CHOSEN, type AutomationFixture } from './automation.stories-support';
@@ -52,7 +53,8 @@ const checkout = (files: readonly string[]): ControlCenterSource['git'] => ({
       files: files.map((path) => ({ path, status: 'M' as const, kind: 'outside' as const })),
       incomplete: false,
       attempts: [],
-      waits: { runWithAgent: files.length > 0, close: files.length > 0, confirm: false },
+      waits:
+        files.length > 0 ? { runWithAgent: 'uncommitted-files', close: 'uncommitted-files' } : {},
     }),
   commit: () => new Promise(() => undefined),
 });
@@ -309,6 +311,19 @@ export const Pausing: Story = {
   },
 };
 export const Paused: Story = { args: { automation: { state: 'paused', pausedBy: 'owner' } } };
+/** The operation is named above the row; Continue is back when it ends. */
+export const PausedDuringMerge: Story = {
+  args: { ...Paused.args, extend: { git: gitDuringOperation('merge') } },
+};
+/** The list stays readable; the operation stands where Save stood. */
+export const PanelDuringMerge: Story = {
+  args: { ...PausedDuringMerge.args, page: 'tasks' },
+  play: async ({ canvasElement }) => {
+    const panel = within(await openPanel(canvasElement));
+    await panel.findByRole('button', { name: /^(Open repository|Otwórz repozytorium)$/ }, wait);
+    await expect(panel.queryByRole('button', { name: /^(Save|Zapisz)$/ })).toBeNull();
+  },
+};
 export const PausedNoAgent: Story = {
   args: { scenario: 'automationIdle', automation: { state: 'paused', pausedBy: 'owner' } },
 };

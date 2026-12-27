@@ -4,6 +4,7 @@ import { GitFork } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../shared/actions';
 import { newId } from '../../../shared/ids/newId';
+import { useCheckoutGitState } from '../read-model';
 import { branchUpdateRefusal } from '../branch-update/api';
 import { BlockerLines } from '../branch-update/BranchStatus';
 import { BranchUpdatePreviewDialog } from '../branch-update/BranchUpdateDialogs';
@@ -54,6 +55,7 @@ export function DivergedPanel({
 }) {
   const { t } = useTranslation();
   const upstream = useUpstreamStatus(specId, true);
+  const gitOperation = useCheckoutGitState(specId).state?.operation;
   const { update } = useBranchUpdateCommands(specId);
   const [stale, setStale] = useState(false);
   const [failure, setFailure] = useState<string | undefined>(undefined);
@@ -116,7 +118,11 @@ export function DivergedPanel({
         </InlineNote>
       ) : null}
       {others.length > 0 ? (
-        <BlockerLines blockers={others} actions={actions} plain={status || records} />
+        <BlockerLines
+          blockers={others}
+          actions={{ ...actions, gitOperation }}
+          plain={status || records}
+        />
       ) : null}
     </>
   );

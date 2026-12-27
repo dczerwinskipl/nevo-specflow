@@ -4,6 +4,7 @@ import { SPECIFICATION_BUSY_CAUSES, WORKFLOW_ERROR_CODES } from '@nevo/specflow-
 import {
   AttributionRefusalError,
   DocumentError,
+  GitOperationInProgressError,
   ProjectControlLockError,
   SpecificationBusyError,
   GateUnsatisfiedError,
@@ -1077,6 +1078,21 @@ describe('workflow refusals', () => {
     const failure = workflowFailure(new ProjectControlLockError('CONTROL_LOCK_CORRUPT', 'Broken.'));
 
     expect(failure).toMatchObject({ status: 503, body: { code: 'CONTROL_LOCK_CORRUPT' } });
+  });
+
+  it('names the unfinished Git operation of a refusal', () => {
+    const operation = { kind: 'rebase', startedBy: 'git' } as const;
+    expect(
+      workflowFailure(new GitOperationInProgressError('No agent was started.', operation)),
+    ).toEqual({
+      status: 409,
+      body: {
+        error: 'WORKFLOW_GIT_OPERATION_IN_PROGRESS',
+        code: 'WORKFLOW_GIT_OPERATION_IN_PROGRESS',
+        message: 'No agent was started.',
+        details: { gitOperation: operation },
+      },
+    });
   });
 
   it('names the paths of an agent step execution attribution refusal', () => {

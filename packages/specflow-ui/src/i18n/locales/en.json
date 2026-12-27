@@ -1545,9 +1545,6 @@
       "actualSize": "Actual size"
     },
     "attemptCommit": {
-      "held": "The agent's work on this document in {{step}} is not committed yet, so it cannot be edited until it is: the agent and you never share an uncommitted file.",
-      "pending": "SpecFlow is committing it; if that does not finish, Retry commit makes it now.",
-      "failed": "Its commit failed (<code>{{code}}</code>): fix the cause, then Retry commit.",
       "retryFailed": "The commit did not run; see why in the workflow of the specification.",
       "heldSuspension": "The agent proposes to suspend {{step}}, and this document is part of its unfinished work: it cannot be edited until you confirm or reject the suspension in that step.",
       "heldDiscard": "The agent's work on this document in {{step}} is not discarded yet, so it cannot be edited until it is: the agent and you never share an uncommitted file.",
@@ -1965,6 +1962,8 @@
     },
     "checkoutWriteLock": {
       "readOnly": "Another agent is working on this checkout. You can continue in read-only mode.",
+      "gitOperationReadOnly": "Until it ends, the agent answers read-only.",
+      "gitOperationNoReadOnly": "Until it ends, the agent cannot answer.",
       "activeTurnReadOnly": "This turn is read-only.",
       "noReadOnly": "Another agent is working on this checkout. Writing is temporarily unavailable."
     },
@@ -2356,6 +2355,7 @@
       },
       "claude-policy-check-failed": "SpecFlow could not check Claude's settings on this computer. Try again; if it keeps failing, restart the Runtime.",
       "project-busy": "The agent did not start: another SpecFlow operation was changing the project at that moment. Nothing was written. Try again.",
+      "git-operation-in-progress": "The agent did not start: a Git operation was in progress.",
       "execution-workspace-unavailable": "The agent did not start: the workspace it was started for was not available (moved, removed or no longer bound to this specification). Nothing was written. Check the workspace, then try again.",
       "checkout-write-locked-no-readonly": "Another agent is still writing to this checkout, and this provider does not support read-only mode. Wait until that work finishes, then send the message again.",
       "native-resume-refused": "The provider refused to resume this conversation: it may be gone, or only not resumable now. Switch agent, resume the agent again or take over the step.",
@@ -3540,14 +3540,8 @@
           "line": "Switch it from {{branch}} back to {{expected}}."
         },
         "gitOperation": {
-          "specification": {
-            "title": "A merge or rebase on this branch is not finished",
-            "line": "Finish or abort it."
-          },
-          "integrationTarget": {
-            "title": "A merge or rebase is not finished in the folder this branch merges into",
-            "line": "Finish or abort it."
-          }
+          "line": "Finish or abort it.",
+          "integrationTarget": "A Git operation is not finished in the folder this branch merges into"
         },
         "detached": {
           "title": "Not on a branch",
@@ -3961,6 +3955,7 @@
       "provider-auth": "The provider required signing in again.",
       "provider-error": "The provider reported an error.",
       "failed": "The turn failed.",
+      "git-operation-in-progress": "The agent did not start: a Git operation was in progress.",
       "no-result": "Finished without a result.",
       "native-resume-refused": "The provider refused to resume the conversation.",
       "named": {
@@ -4141,7 +4136,8 @@
       "countFiles_many": "{{count}} files",
       "countFiles_other": "{{count}} files",
       "and": " and ",
-      "pending": "The agent finished {{step}}. SpecFlow is committing its work…",
+      "pending": "SpecFlow is committing the work of {{step}}…",
+      "waits": "The commit of {{step}} waits for the Git operation to end.",
       "cause": "Cause: {{reason}}",
       "causeGit": "Git said: <code>{{message}}</code>",
       "filesWait_one": "{{count}} file waits for the commit",
@@ -4152,6 +4148,8 @@
       "reason": {
         "branchProtected": "the branch is protected",
         "blocked": "Git cannot do this in the checkout now",
+        "changed": "the agent’s files or their version in the repository changed",
+        "branchChanged": "the checkout is on another branch",
         "git": "Git reported “{{message}}”",
         "other": "Git could not complete it"
       },
@@ -4167,7 +4165,8 @@
       "blocksAgent": "Until then Run with agent cannot start the next step: an agent starts only from a committed checkout.",
       "blocksConfirm": "Confirm and Reject wait for this commit. Fix the cause, then Retry commit.",
       "stalled": "The commit has not finished. If it does not finish by itself, Retry commit makes it now; Confirm and Reject wait for it.",
-      "blocksWorkflow": "Until it is committed, nothing in this specification’s workflow can change: Start, Finish step, Return and Run with agent wait for it.",
+      "commitYourself": "Review and commit the files",
+      "fixCause": "Fix the cause, then Retry commit.",
       "blocksWorkflowFailed": "The workflow waits for this commit. Fix the cause, then Retry commit.",
       "stalledWorkflow": "The commit has not finished. If it does not finish by itself, Retry commit makes it now.",
       "stepOfTask": "{{step}} of task {{task}}",
@@ -5594,6 +5593,13 @@
         }
       }
     },
+    "operation": {
+      "merge": "Merge in progress",
+      "rebase": "Rebase in progress",
+      "cherry-pick": "Cherry-pick in progress",
+      "revert": "Revert in progress",
+      "other": "Git operation in progress"
+    },
     "repository": {
       "heading": "Repository",
       "upToDate": "All changes committed",
@@ -5711,7 +5717,6 @@
       "blockerUncommitted_few": "{{count}} uncommitted files. Commit or stash them first.",
       "blockerUncommitted_many": "{{count}} uncommitted files. Commit or stash them first.",
       "blockerUncommitted_other": "{{count}} uncommitted files. Commit or stash them first.",
-      "blockerGitOperation": "A Git rebase is in progress. Finish or abort it in Git.",
       "openChanges": "Open changes",
       "openSession": "Open session",
       "advanced": "Advanced",
@@ -5966,8 +5971,7 @@
       "workingTree": "Working tree",
       "clean": "Clean",
       "uncommittedChanges": "Uncommitted changes",
-      "mergeInProgress": "Merge in progress",
-      "mergeStartedInGit": "Finish or abort it in Git",
+      "startedInGit": "Finish or abort it in Git",
       "localOnly": "Local only"
     },
     "history": {

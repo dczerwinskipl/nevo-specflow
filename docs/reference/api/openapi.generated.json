@@ -457,6 +457,12 @@
                   {
                     "type": "string",
                     "enum": [
+                      "git-operation-in-progress"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
                       "checkout-busy"
                     ]
                   },
@@ -715,6 +721,12 @@
                       "type": "string",
                       "enum": [
                         "uncommitted-changes"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "git-operation-in-progress"
                       ]
                     },
                     {
@@ -16272,6 +16284,12 @@
                       {
                         "type": "string",
                         "enum": [
+                          "git-operation-in-progress"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
                           "checkout-busy"
                         ]
                       },
@@ -16393,6 +16411,66 @@
                   "count": {
                     "type": "integer",
                     "minimum": 0
+                  },
+                  "gitOperation": {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "startedBy"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "merge"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "rebase"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "cherry-pick"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "revert"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "other"
+                            ]
+                          }
+                        ]
+                      },
+                      "startedBy": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "specflow"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "git"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
                   },
                   "holder": {
                     "anyOf": [
@@ -17913,6 +17991,12 @@
                                   {
                                     "type": "string",
                                     "enum": [
+                                      "git-operation-in-progress"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
                                       "checkout-busy"
                                     ]
                                   },
@@ -18034,6 +18118,66 @@
                               "count": {
                                 "type": "integer",
                                 "minimum": 0
+                              },
+                              "gitOperation": {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "startedBy"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "merge"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "rebase"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "cherry-pick"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "revert"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "other"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "startedBy": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "specflow"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "git"
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
                               },
                               "holder": {
                                 "anyOf": [
@@ -19715,6 +19859,12 @@
                                   {
                                     "type": "string",
                                     "enum": [
+                                      "git-operation-in-progress"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
                                       "checkout-busy"
                                     ]
                                   },
@@ -19836,6 +19986,66 @@
                               "count": {
                                 "type": "integer",
                                 "minimum": 0
+                              },
+                              "gitOperation": {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "startedBy"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "merge"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "rebase"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "cherry-pick"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "revert"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "other"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "startedBy": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "specflow"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "git"
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
                               },
                               "holder": {
                                 "anyOf": [
@@ -24300,6 +24510,12 @@
                                   {
                                     "type": "string",
                                     "enum": [
+                                      "git-operation-in-progress"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
                                       "checkout-busy"
                                     ]
                                   },
@@ -24421,6 +24637,66 @@
                               "count": {
                                 "type": "integer",
                                 "minimum": 0
+                              },
+                              "gitOperation": {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "startedBy"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "merge"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "rebase"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "cherry-pick"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "revert"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "other"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "startedBy": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "specflow"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "git"
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
                               },
                               "holder": {
                                 "anyOf": [
@@ -28326,6 +28602,12 @@
                               {
                                 "type": "string",
                                 "enum": [
+                                  "git-operation-in-progress"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
                                   "checkout-busy"
                                 ]
                               },
@@ -28447,6 +28729,66 @@
                           "count": {
                             "type": "integer",
                             "minimum": 0
+                          },
+                          "gitOperation": {
+                            "type": "object",
+                            "required": [
+                              "kind",
+                              "startedBy"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "merge"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "rebase"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "cherry-pick"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "revert"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "other"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "startedBy": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "specflow"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "git"
+                                    ]
+                                  }
+                                ]
+                              }
+                            },
+                            "additionalProperties": false
                           },
                           "holder": {
                             "anyOf": [
@@ -33110,6 +33452,12 @@
                           {
                             "type": "string",
                             "enum": [
+                              "git-operation-in-progress"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
                               "no-result"
                             ]
                           },
@@ -33937,6 +34285,12 @@
                           {
                             "type": "string",
                             "enum": [
+                              "git-operation-in-progress"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
                               "checkout-busy"
                             ]
                           },
@@ -34058,6 +34412,66 @@
                       "count": {
                         "type": "integer",
                         "minimum": 0
+                      },
+                      "gitOperation": {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "startedBy"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "merge"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "rebase"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "cherry-pick"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "revert"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "other"
+                                ]
+                              }
+                            ]
+                          },
+                          "startedBy": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "specflow"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "git"
+                                ]
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
                       },
                       "holder": {
                         "anyOf": [
@@ -36866,6 +37280,12 @@
                           {
                             "type": "string",
                             "enum": [
+                              "git-operation-in-progress"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
                               "checkout-busy"
                             ]
                           },
@@ -36987,6 +37407,66 @@
                       "count": {
                         "type": "integer",
                         "minimum": 0
+                      },
+                      "gitOperation": {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "startedBy"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "merge"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "rebase"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "cherry-pick"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "revert"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "other"
+                                ]
+                              }
+                            ]
+                          },
+                          "startedBy": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "specflow"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "git"
+                                ]
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
                       },
                       "holder": {
                         "anyOf": [
@@ -37941,6 +38421,12 @@
               {
                 "type": "string",
                 "enum": [
+                  "WORKFLOW_GIT_OPERATION_IN_PROGRESS"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
                   "WORKFLOW_AGENT_UNAVAILABLE"
                 ]
               },
@@ -38318,6 +38804,12 @@
                 "type": "string",
                 "enum": [
                   "WORKFLOW_OWNER_STATE_UNCOMMITTED"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "WORKFLOW_GIT_OPERATION_IN_PROGRESS"
                 ]
               },
               {
@@ -39826,6 +40318,12 @@
                           {
                             "type": "string",
                             "enum": [
+                              "git-operation-in-progress"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
                               "checkout-busy"
                             ]
                           },
@@ -39947,6 +40445,66 @@
                       "count": {
                         "type": "integer",
                         "minimum": 0
+                      },
+                      "gitOperation": {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "startedBy"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "merge"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "rebase"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "cherry-pick"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "revert"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "other"
+                                ]
+                              }
+                            ]
+                          },
+                          "startedBy": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "specflow"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "git"
+                                ]
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
                       },
                       "holder": {
                         "anyOf": [
@@ -40542,6 +41100,66 @@
                     }
                   }
                 ]
+              },
+              "gitOperation": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "startedBy"
+                ],
+                "properties": {
+                  "kind": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "merge"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "rebase"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "cherry-pick"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "revert"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "other"
+                        ]
+                      }
+                    ]
+                  },
+                  "startedBy": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "specflow"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "git"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
               },
               "cause": {
                 "anyOf": [
@@ -42512,6 +43130,12 @@
                             {
                               "type": "string",
                               "enum": [
+                                "git-operation-in-progress"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
                                 "checkout-busy"
                               ]
                             },
@@ -42633,6 +43257,66 @@
                         "count": {
                           "type": "integer",
                           "minimum": 0
+                        },
+                        "gitOperation": {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "startedBy"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "merge"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "rebase"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "cherry-pick"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "revert"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "other"
+                                  ]
+                                }
+                              ]
+                            },
+                            "startedBy": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "specflow"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "git"
+                                  ]
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
                         },
                         "holder": {
                           "anyOf": [
@@ -50075,6 +50759,66 @@
                         },
                         "readOnlyFallback": {
                           "type": "boolean"
+                        },
+                        "gitOperation": {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "startedBy"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "merge"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "rebase"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "cherry-pick"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "revert"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "other"
+                                  ]
+                                }
+                              ]
+                            },
+                            "startedBy": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "specflow"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "git"
+                                  ]
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
                         }
                       },
                       "additionalProperties": false
@@ -66882,6 +67626,12 @@
                                         {
                                           "type": "string",
                                           "enum": [
+                                            "git-operation-in-progress"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
                                             "checkout-busy"
                                           ]
                                         },
@@ -67003,6 +67753,66 @@
                                     "count": {
                                       "type": "integer",
                                       "minimum": 0
+                                    },
+                                    "gitOperation": {
+                                      "type": "object",
+                                      "required": [
+                                        "kind",
+                                        "startedBy"
+                                      ],
+                                      "properties": {
+                                        "kind": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "merge"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "rebase"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "cherry-pick"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "revert"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "other"
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        "startedBy": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "specflow"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "git"
+                                              ]
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
                                     },
                                     "holder": {
                                       "anyOf": [
@@ -69712,6 +70522,12 @@
                                             {
                                               "type": "string",
                                               "enum": [
+                                                "git-operation-in-progress"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
                                                 "checkout-busy"
                                               ]
                                             },
@@ -69833,6 +70649,66 @@
                                         "count": {
                                           "type": "integer",
                                           "minimum": 0
+                                        },
+                                        "gitOperation": {
+                                          "type": "object",
+                                          "required": [
+                                            "kind",
+                                            "startedBy"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "merge"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "rebase"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "cherry-pick"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "revert"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "other"
+                                                  ]
+                                                }
+                                              ]
+                                            },
+                                            "startedBy": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "specflow"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "git"
+                                                  ]
+                                                }
+                                              ]
+                                            }
+                                          },
+                                          "additionalProperties": false
                                         },
                                         "holder": {
                                           "anyOf": [
@@ -73036,7 +73912,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "`tasks` is the whole choice. A newly chosen Task must be approved and open (422 WORKFLOW_INPUT_INVALID); Tasks it depends on may be left out and are then reported in `missing`. `on` also continues after a pause, and its caller is the person agents are started for, with their rights at each start. `paused` and `off` stop further starts, never a working agent. 409 WORKFLOW_STATE_CONFLICT when `expectedRevision` is not the current one. 503 WORKFLOW_UNAVAILABLE in a Runtime that does not run the agent Sessions of the project. Requires spec.manage.",
+        "description": "`tasks` is the whole choice. A newly chosen Task must be approved and open (422 WORKFLOW_INPUT_INVALID); Tasks it depends on may be left out and are then reported in `missing`. `on` also continues after a pause, and its caller is the person agents are started for, with their rights at each start. `paused` and `off` stop further starts, never a working agent. 409 WORKFLOW_STATE_CONFLICT when `expectedRevision` is not the current one, and 409 WORKFLOW_GIT_OPERATION_IN_PROGRESS for `on` or another choice while a Git operation in the checkout is unfinished. 503 WORKFLOW_UNAVAILABLE in a Runtime that does not run the agent Sessions of the project. Requires spec.manage.",
         "requestBody": {
           "required": true,
           "content": {
@@ -98658,21 +99534,65 @@
                         "incomplete": {
                           "type": "boolean"
                         },
-                        "merging": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "enum": [
-                                "specflow"
+                        "operation": {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "startedBy"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "merge"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "rebase"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "cherry-pick"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "revert"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "other"
+                                  ]
+                                }
                               ]
                             },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "git"
+                            "startedBy": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "specflow"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "git"
+                                  ]
+                                }
                               ]
                             }
-                          ]
+                          },
+                          "additionalProperties": false
                         },
                         "attempts": {
                           "type": "array",
@@ -98751,20 +99671,118 @@
                         },
                         "waits": {
                           "type": "object",
-                          "required": [
-                            "runWithAgent",
-                            "close",
-                            "confirm"
-                          ],
                           "properties": {
                             "runWithAgent": {
-                              "type": "boolean"
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "git-operation-in-progress"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt-commit"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "held-suspension"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "uncommitted-files"
+                                  ]
+                                }
+                              ]
                             },
-                            "close": {
-                              "type": "boolean"
+                            "commit": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "git-operation-in-progress"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt-commit"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "held-suspension"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "uncommitted-files"
+                                  ]
+                                }
+                              ]
                             },
                             "confirm": {
-                              "type": "boolean"
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "git-operation-in-progress"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt-commit"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "held-suspension"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "uncommitted-files"
+                                  ]
+                                }
+                              ]
+                            },
+                            "close": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "git-operation-in-progress"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt-commit"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "held-suspension"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "uncommitted-files"
+                                  ]
+                                }
+                              ]
                             }
                           },
                           "additionalProperties": false
@@ -113868,6 +114886,12 @@
                                                     {
                                                       "type": "string",
                                                       "enum": [
+                                                        "git-operation-in-progress"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
                                                         "checkout-busy"
                                                       ]
                                                     },
@@ -113989,6 +115013,66 @@
                                                 "count": {
                                                   "type": "integer",
                                                   "minimum": 0
+                                                },
+                                                "gitOperation": {
+                                                  "type": "object",
+                                                  "required": [
+                                                    "kind",
+                                                    "startedBy"
+                                                  ],
+                                                  "properties": {
+                                                    "kind": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "merge"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "rebase"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "cherry-pick"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "revert"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "other"
+                                                          ]
+                                                        }
+                                                      ]
+                                                    },
+                                                    "startedBy": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "specflow"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "git"
+                                                          ]
+                                                        }
+                                                      ]
+                                                    }
+                                                  },
+                                                  "additionalProperties": false
                                                 },
                                                 "holder": {
                                                   "anyOf": [
@@ -127997,6 +129081,12 @@
                                 {
                                   "type": "string",
                                   "enum": [
+                                    "git-operation-in-progress"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
                                     "checkout-busy"
                                   ]
                                 },
@@ -128118,6 +129208,66 @@
                             "count": {
                               "type": "integer",
                               "minimum": 0
+                            },
+                            "gitOperation": {
+                              "type": "object",
+                              "required": [
+                                "kind",
+                                "startedBy"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "merge"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "rebase"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "cherry-pick"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "revert"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "other"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "startedBy": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "specflow"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "git"
+                                      ]
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
                             },
                             "holder": {
                               "anyOf": [
@@ -130329,6 +131479,12 @@
                                     {
                                       "type": "string",
                                       "enum": [
+                                        "git-operation-in-progress"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
                                         "checkout-busy"
                                       ]
                                     },
@@ -130450,6 +131606,66 @@
                                 "count": {
                                   "type": "integer",
                                   "minimum": 0
+                                },
+                                "gitOperation": {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "startedBy"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "merge"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "rebase"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "cherry-pick"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "revert"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "other"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    "startedBy": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "specflow"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "git"
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
                                 },
                                 "holder": {
                                   "anyOf": [
@@ -144253,6 +145469,12 @@
                                 {
                                   "type": "string",
                                   "enum": [
+                                    "git-operation-in-progress"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
                                     "checkout-busy"
                                   ]
                                 },
@@ -144374,6 +145596,66 @@
                             "count": {
                               "type": "integer",
                               "minimum": 0
+                            },
+                            "gitOperation": {
+                              "type": "object",
+                              "required": [
+                                "kind",
+                                "startedBy"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "merge"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "rebase"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "cherry-pick"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "revert"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "other"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "startedBy": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "specflow"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "git"
+                                      ]
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
                             },
                             "holder": {
                               "anyOf": [
@@ -146569,6 +147851,12 @@
                                     {
                                       "type": "string",
                                       "enum": [
+                                        "git-operation-in-progress"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
                                         "checkout-busy"
                                       ]
                                     },
@@ -146690,6 +147978,66 @@
                                 "count": {
                                   "type": "integer",
                                   "minimum": 0
+                                },
+                                "gitOperation": {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "startedBy"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "merge"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "rebase"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "cherry-pick"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "revert"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "other"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    "startedBy": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "specflow"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "git"
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
                                 },
                                 "holder": {
                                   "anyOf": [
@@ -162352,6 +163700,12 @@
                                                                         {
                                                                           "type": "string",
                                                                           "enum": [
+                                                                            "git-operation-in-progress"
+                                                                          ]
+                                                                        },
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
                                                                             "checkout-busy"
                                                                           ]
                                                                         },
@@ -162473,6 +163827,66 @@
                                                                     "count": {
                                                                       "type": "integer",
                                                                       "minimum": 0
+                                                                    },
+                                                                    "gitOperation": {
+                                                                      "type": "object",
+                                                                      "required": [
+                                                                        "kind",
+                                                                        "startedBy"
+                                                                      ],
+                                                                      "properties": {
+                                                                        "kind": {
+                                                                          "anyOf": [
+                                                                            {
+                                                                              "type": "string",
+                                                                              "enum": [
+                                                                                "merge"
+                                                                              ]
+                                                                            },
+                                                                            {
+                                                                              "type": "string",
+                                                                              "enum": [
+                                                                                "rebase"
+                                                                              ]
+                                                                            },
+                                                                            {
+                                                                              "type": "string",
+                                                                              "enum": [
+                                                                                "cherry-pick"
+                                                                              ]
+                                                                            },
+                                                                            {
+                                                                              "type": "string",
+                                                                              "enum": [
+                                                                                "revert"
+                                                                              ]
+                                                                            },
+                                                                            {
+                                                                              "type": "string",
+                                                                              "enum": [
+                                                                                "other"
+                                                                              ]
+                                                                            }
+                                                                          ]
+                                                                        },
+                                                                        "startedBy": {
+                                                                          "anyOf": [
+                                                                            {
+                                                                              "type": "string",
+                                                                              "enum": [
+                                                                                "specflow"
+                                                                              ]
+                                                                            },
+                                                                            {
+                                                                              "type": "string",
+                                                                              "enum": [
+                                                                                "git"
+                                                                              ]
+                                                                            }
+                                                                          ]
+                                                                        }
+                                                                      },
+                                                                      "additionalProperties": false
                                                                     },
                                                                     "holder": {
                                                                       "anyOf": [
@@ -165622,6 +167036,12 @@
                                                   {
                                                     "type": "string",
                                                     "enum": [
+                                                      "git-operation-in-progress"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
                                                       "no-result"
                                                     ]
                                                   },
@@ -167277,6 +168697,12 @@
                                                 "type": "string",
                                                 "enum": [
                                                   "owner-state-uncommitted"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "git-operation-in-progress"
                                                 ]
                                               },
                                               {

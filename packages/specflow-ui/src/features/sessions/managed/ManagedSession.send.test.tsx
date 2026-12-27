@@ -768,6 +768,41 @@ describe('ManagedSession checkout write-lock notice', () => {
     expect(screen.getByLabelText('Message')).toBeTruthy();
   });
 
+  it.each([
+    [
+      'answers read-only until the Git operation ends',
+      true,
+      /^Until it ends, the agent answers read-only\.$/,
+    ],
+    // Also with an open attempt: neither read-only is promised nor the provider blamed.
+    [
+      'does not promise read-only where there is none',
+      false,
+      /^Until it ends, the agent cannot answer\.$/,
+    ],
+  ])('%s', async (_name, readOnlyFallback, says) => {
+    const base = sessionFixture();
+    renderSession(
+      vi.fn<ManagedSessionsApi['start']>(),
+      {},
+      {
+        ...base,
+        session: { ...base.session, mode: 'workspace-write' },
+        checkoutWriteLock: {
+          active: true,
+          readOnlyFallback,
+          gitOperation: { kind: 'rebase', startedBy: 'git' },
+        },
+      },
+    );
+    await settle();
+
+    expect(await screen.findByText(/^Rebase in progress/)).toBeTruthy();
+    expect(screen.getByText(says)).toBeTruthy();
+    expect(screen.queryByText(/another agent/i)).toBeNull();
+    expect(screen.queryByText(/does not support read-only/i)).toBeNull();
+  });
+
   it('tracks checkoutWriteLock based on the selected composer mode rather than only session.mode', async () => {
     const base = sessionFixture();
     const lockedReadOnlySession: SessionSnapshot = {

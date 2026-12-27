@@ -9,6 +9,7 @@ const said = (code: string | undefined, details?: object) =>
   renderToStaticMarkup(
     <LocalizationProvider instance={createSpecFlowI18n('en')}>
       <StartFailure
+        specId="sso"
         error={
           new ApiError({
             kind: code ? 'conflict' : 'network',

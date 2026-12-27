@@ -421,6 +421,28 @@ describe('a hand commit prunes the ledger', () => {
     expect(engineCommits(project)).toEqual([]);
   });
 
+  it('keeps the entries while an unfinished rebase has the changes stashed', async () => {
+    const project = await manualProject();
+    await save(project, 1, 'stashed\n');
+    const editor = 'f() { (echo break; cat "$1") > "$1.new" && mv "$1.new" "$1"; }; f';
+    git(
+      project.root,
+      '-c',
+      `sequence.editor=${editor}`,
+      ...HUMAN,
+      'rebase',
+      '-i',
+      '--autostash',
+      'HEAD',
+    );
+    expect(await readFile(join(project.dir, notesPath(1)), 'utf8')).toBe(notesText(1));
+    expect(await pruneUncommitted(project.engine)).toEqual({ removed: 0, remaining: 1 });
+
+    git(project.root, ...HUMAN, 'rebase', '--continue');
+    expect(await readFile(join(project.dir, notesPath(1)), 'utf8')).toBe('stashed\n');
+    expect(await pruneUncommitted(project.engine)).toEqual({ removed: 0, remaining: 1 });
+  });
+
   it('does not prune a path that was changed again after the commit', async () => {
     const project = await manualProject();
     await save(project, 1, 'one\n');

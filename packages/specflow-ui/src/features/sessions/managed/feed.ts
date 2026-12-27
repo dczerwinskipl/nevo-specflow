@@ -905,7 +905,12 @@ export function createSessionFeed(
 
       const prev = state.snapshot.checkoutWriteLock;
       const next = fresh.checkoutWriteLock;
-      if (prev?.active === next?.active && prev?.readOnlyFallback === next?.readOnlyFallback) {
+      if (
+        prev?.active === next?.active &&
+        prev?.readOnlyFallback === next?.readOnlyFallback &&
+        prev?.gitOperation?.kind === next?.gitOperation?.kind &&
+        prev?.gitOperation?.startedBy === next?.gitOperation?.startedBy
+      ) {
         return;
       }
 

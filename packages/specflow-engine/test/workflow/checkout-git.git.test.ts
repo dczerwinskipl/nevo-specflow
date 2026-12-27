@@ -6,8 +6,9 @@
 // a copy of one template (`../support/agent-attempt-project.ts`). An entry that forgot older operations
 // keeps the state readable and makes every saved file one group (#259).
 import { randomUUID } from 'node:crypto';
-import { rm, symlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { writeFileSync } from 'node:fs';
+import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 
 import { expect, it } from 'vitest';
 
@@ -23,12 +24,14 @@ import {
   type CheckoutGitState,
 } from '../../src/testing';
 import { sha256Hex } from '../../src/hash';
+import { BRANCH_UPDATE_RELATIVE_DIR } from '../../src/specs/branch-update/model';
 import {
   applyLedgerUpsert,
   readLedgerRecord,
   withLedgerLock,
   writeLedgerRecord,
 } from '../../src/specs/durable';
+import { unfinishedGitOperationOf } from '../../src/specs/coordination/git-operation';
 import { ManualCommitInterrupted } from '../../src/specs/manual-commit';
 import {
   recordOwnerCommitIntent,
@@ -45,6 +48,7 @@ import { runEntryFileName } from '../../src/workflow/state/run-history';
 import {
   agentAttempt,
   autoCommitDocuments,
+  cleanup,
   dirty,
   engine,
   filesOf,
@@ -60,7 +64,7 @@ import {
   useAttemptProject,
   type Spec,
 } from '../support/agent-attempt-project';
-import { git } from '../support/git-project';
+import { commitStaged, git } from '../support/git-project';
 
 useAttemptProject('specflow-checkout-git-');
 
@@ -99,15 +103,15 @@ it('reads the Git state: clean, each kind of file with what waits, and off', asy
     files: [],
     attempts: [],
     incomplete: false,
-    waits: { runWithAgent: false, close: false, confirm: false },
   });
+  expect(clean.waits).toEqual({});
 
   // A SpecFlow save waits only for Close; Run with agent does not wait for it.
   const overview = `${spec.directory}/overview.md`;
   await ownerSave(spec, 'overview.md', '# Saved in SpecFlow\n');
   const saved = await stateOf(spec);
   expect(saved.files).toEqual([{ path: overview, status: 'M', kind: 'saved' }]);
-  expect(saved.waits).toEqual({ runWithAgent: false, close: true, confirm: false });
+  expect(saved.waits).toEqual({ close: 'uncommitted-files' });
 
   // A file changed outside SpecFlow makes Run with agent wait too; a new file is `A`.
   await put('src/app.ts', 'export const app = "edited";\n');
@@ -119,22 +123,136 @@ it('reads the Git state: clean, each kind of file with what waits, and off', asy
     'src/new.ts': 'outside',
   });
   expect(outside.files.find((file) => file.path === 'src/new.ts')?.status).toBe('A');
-  expect(outside.waits).toEqual({ runWithAgent: true, close: true, confirm: false });
+  expect(outside.waits).toEqual({
+    runWithAgent: 'uncommitted-files',
+    close: 'uncommitted-files',
+  });
   expect(outside.revision).not.toBe(saved.revision);
-  expect(outside.merging).toBeUndefined();
+  expect(outside.operation).toBeUndefined();
 
   // An unfinished merge is named: it has its own way to finish, and nothing is committed meanwhile.
   // No branch update is open here, so SpecFlow did not start it.
   const mergeHead = join(root, '.git', 'MERGE_HEAD');
   await writeFile(mergeHead, `${git(root, 'rev-parse', 'HEAD')}\n`);
-  expect(await stateOf(spec)).toMatchObject({ merging: 'git', files: outside.files });
-  await rm(mergeHead);
+  const merging = await stateOf(spec);
+  expect(merging).toMatchObject({
+    operation: { kind: 'merge', startedBy: 'git' },
+    files: outside.files,
+  });
+  // With automatic commits off Confirm saves: only its commit waits for the merge.
+  const waits = {
+    runWithAgent: 'git-operation-in-progress',
+    commit: 'git-operation-in-progress',
+    close: 'git-operation-in-progress',
+  } as const;
+  expect(merging.waits).toEqual(waits);
+  const { boundary } = await openAgentAttempts(engine);
+  expect(await boundary.unfinishedGitOperation(engine.workspace.workspaceId)).toEqual(
+    merging.operation,
+  );
 
-  // Git off: there is no Git state to show.
+  // The same with no changed file, and Confirm too once SpecFlow commits its saves itself. An
+  // update journal that cannot be read leaves the merge SpecFlow's.
+  await rm(mergeHead);
+  git(root, 'add', '--all');
+  commitStaged(root, 'by hand');
+  await writeFile(mergeHead, `${git(root, 'rev-parse', 'HEAD')}\n`);
+  await autoCommitDocuments(true);
+  const updates = join(engine.context.project.stateRoot, BRANCH_UPDATE_RELATIVE_DIR);
+  await mkdir(updates, { recursive: true });
+  await writeFile(join(updates, `${randomUUID()}.json`), '{"version":1}');
+  expect(await stateOf(spec)).toMatchObject({
+    operation: { kind: 'merge', startedBy: 'specflow' },
+    files: [],
+    waits: { ...waits, confirm: 'git-operation-in-progress' },
+  });
+
+  // Git off: there is no Git state to show, and the merge still there blocks nothing.
   await writeFile(join(root, '.nevo', 'config.yaml'), 'runtime: {}\ngit:\n  enabled: false\n');
   expect(await readCheckoutGitState(engine, await openAgentAttempts(engine), spec.specId)).toEqual({
     git: 'off',
   });
+  expect(await boundary.unfinishedGitOperation(engine.workspace.workspaceId)).toBeUndefined();
+}, 600_000);
+
+it('tells the Git operations apart that a checkout and a linked worktree can be in the middle of', async () => {
+  const spec = await newSpecification('Git operations');
+  const worktree = `${root}-operations`;
+  cleanup.push(worktree);
+  const at = (cwd: string, ...args: string[]) => {
+    try {
+      git(cwd, '-c', 'user.name=Owner', '-c', 'user.email=owner@example.com', ...args);
+    } catch {
+      // It stopped on the conflict.
+    }
+  };
+
+  const commitOf = (cwd: string, content: string) => {
+    writeFileSync(join(cwd, 'src/app.ts'), content);
+    at(cwd, 'commit', '--quiet', '--all', '-m', content);
+
+    return git(cwd, 'rev-parse', 'HEAD');
+  };
+
+  git(root, 'worktree', 'add', '--quiet', '-b', 'feature/other', worktree);
+  const theirs = [commitOf(worktree, 'theirs 1'), commitOf(worktree, 'theirs 2')] as const;
+  commitOf(root, 'ours 1');
+  const ours = [commitOf(root, 'ours 2'), commitOf(root, 'ours 3')] as const;
+  const patch = `${root}-operations.patch`;
+  cleanup.push(patch);
+
+  for (const [cwd, branch, [first, second]] of [
+    [root, 'feature/work', theirs],
+    [worktree, 'feature/other', ours],
+  ] as const) {
+    const now = () => unfinishedGitOperationOf(engine.context, { workspaceId: 'any', root: cwd });
+    at(cwd, 'merge', second);
+    expect(await now()).toEqual({ kind: 'merge', startedBy: 'git' });
+    // The operation can have left conflict markers in the configuration too.
+    const config = resolve(root, '.nevo/config.yaml');
+    const before = await readFile(config);
+    await writeFile(config, '<<<<<<< HEAD\ngit:\n=======\n');
+    expect(await now()).toEqual({ kind: 'merge', startedBy: 'git' });
+    await writeFile(config, before);
+    at(cwd, 'merge', '--abort');
+
+    for (const backend of ['--merge', '--apply']) {
+      at(cwd, 'rebase', backend, second);
+      expect(await now()).toEqual({ kind: 'rebase', startedBy: 'git', branch });
+      if (cwd === root) {
+        // HEAD is detached: the Git state names the branch the rebase works on.
+        expect(await stateOf(spec)).toMatchObject({
+          branch,
+          operation: { kind: 'rebase', startedBy: 'git' },
+          waits: { runWithAgent: 'git-operation-in-progress' },
+        });
+      }
+
+      at(cwd, 'rebase', '--abort');
+    }
+
+    // The conflict of the first of two is committed by hand: only the list of the rest is left.
+    at(cwd, 'cherry-pick', first, second);
+    expect(await now()).toEqual({ kind: 'cherry-pick', startedBy: 'git' });
+    commitOf(cwd, 'resolved by hand');
+    expect(await now()).toEqual({ kind: 'cherry-pick', startedBy: 'git' });
+    at(cwd, 'cherry-pick', '--quit');
+
+    at(cwd, 'revert', '--no-edit', 'HEAD~2', 'HEAD~1');
+    expect(await now()).toEqual({ kind: 'revert', startedBy: 'git' });
+    commitOf(cwd, 'reverted by hand');
+    expect(await now()).toEqual({ kind: 'revert', startedBy: 'git' });
+    at(cwd, 'revert', '--quit');
+
+    git(cwd, 'format-patch', '-1', first, `--output=${patch}`);
+    at(cwd, 'am', patch);
+    expect(await now()).toEqual({ kind: 'other', startedBy: 'git' });
+    at(cwd, 'am', '--abort');
+
+    // Git leaves this behind a rebase that ended.
+    await writeFile(resolve(cwd, git(cwd, 'rev-parse', '--git-path', 'REBASE_HEAD')), `${first}\n`);
+    expect(await now()).toBeUndefined();
+  }
 }, 600_000);
 
 it('commits SpecFlow saves and files changed outside SpecFlow as the owner, an edited save included', async () => {
@@ -406,7 +524,7 @@ it('commits a failed attempt’s work: a partial commit keeps Confirm waiting, t
   ]);
   expect(kinds(state)[overview]).toBe('attempt');
   expect(kinds(state)['src/app.ts']).toBe('attempt');
-  expect(state.waits.confirm).toBe(true);
+  expect(state.waits.confirm).toBe('attempt-commit');
 
   const workflow = await openWorkflow(engine);
   const confirmOf = async () => {
@@ -467,7 +585,7 @@ it('commits a taken-over attempt’s work, grouped under that attempt', async ()
   expect(ended.attempts).toEqual([
     expect.objectContaining({ attemptId: attempt.attemptId, state: 'open', paths: [overview] }),
   ]);
-  expect(ended.waits.confirm).toBe(false);
+  expect(ended.waits.confirm).toBeUndefined();
   await takeOverAgentAttempt(attempt.agent, {
     subject: spec.subject,
     step: 'requirements',
@@ -495,7 +613,7 @@ it('commits a taken-over attempt’s work, grouped under that attempt', async ()
   ).toEqual([]);
   // A taken-over attempt holds nothing. Its file holds what SpecFlow saved for the agent, so the
   // clean-baseline admission of Run with agent accepts it: only Close waits.
-  expect(state.waits).toEqual({ runWithAgent: false, close: true, confirm: false });
+  expect(state.waits).toEqual({ close: 'uncommitted-files' });
 
   await commit(
     spec,

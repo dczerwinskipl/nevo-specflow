@@ -53,7 +53,7 @@ const CLEAN: CheckoutGitState = {
   files: [],
   incomplete: false,
   attempts: [],
-  waits: { runWithAgent: false, close: false, confirm: false },
+  waits: {},
 };
 
 const DIRTY: CheckoutGitState = {

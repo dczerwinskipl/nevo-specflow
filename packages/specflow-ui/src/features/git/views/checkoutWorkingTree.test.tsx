@@ -26,11 +26,19 @@ const clean: GitOn = {
   files: [],
   incomplete: false,
   attempts: [],
-  waits: { runWithAgent: false, close: false, confirm: false },
+  waits: {},
 };
 const file = { path: 'src/a.ts', status: 'M', kind: 'outside' } as const;
-const mergeInGit: GitOn = { ...clean, files: [file], merging: 'git' };
-const ownUpdate: GitOn = { ...clean, files: [file], merging: 'specflow' };
+const mergeInGit: GitOn = {
+  ...clean,
+  files: [file],
+  operation: { kind: 'merge', startedBy: 'git' },
+};
+const ownUpdate: GitOn = {
+  ...clean,
+  files: [file],
+  operation: { kind: 'merge', startedBy: 'specflow' },
+};
 const preview = branchUpdateScenarios['up-to-date']();
 const operation = branchUpdateScenarios.conflicts();
 

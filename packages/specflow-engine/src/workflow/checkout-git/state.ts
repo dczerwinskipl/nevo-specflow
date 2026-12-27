@@ -1,15 +1,18 @@
 import type { SpecFlowEngine } from '../../application';
 import { sha256Hex } from '../../hash';
-import { openBranchUpdateOf } from '../../specs/branch-update';
+import { unfinishedGitOperationOf } from '../../specs/coordination/git-operation';
+import {
+  GIT_OPERATION_IN_PROGRESS,
+  type UnfinishedGitOperation,
+} from '../../version-control/git/unfinished-operation';
 import { resolveSpecificationForRead } from '../../specs/discovery';
 import { type LedgerRecord } from '../../specs/durable/ledger/model';
 import { listLedgerRecords } from '../../specs/durable';
 import { closureOf, scopeEntriesOf, type ScopeEntry } from '../../specs/manual-commit';
-import { gitDirectoryOf } from '../../specs/documents/write/preflight-cache';
 import type { AttemptCommitPathHold } from '../../specs/uncommitted/attempts';
 import { openVersionControl } from '../../version-control';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
-import { existsSync } from 'node:fs';
+import { effectiveAutoCommit } from '../../version-control/worktrees/policy';
 import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -90,21 +93,34 @@ export interface CheckoutAttempt {
   readonly paths: readonly string[];
 }
 
-/** Which actions wait for a commit now (derived from the kinds of files and the attempts). */
-export interface CheckoutWaits {
-  /** The clean-baseline admission of an agent Turn, or a waiting attempt commit, refuses it. */
-  readonly runWithAgent: boolean;
-  /** Close's clean-tree check refuses a dirty path (its own execution state it takes along). */
-  readonly close: boolean;
-  /** The workflow admission refuses a write: an attempt's commit failed or has not run. */
-  readonly confirm: boolean;
-}
-
 /**
- * Whose unfinished merge is in the checkout: `specflow`, an open branch update (#264), which is
- * continued or aborted here; `git`, one SpecFlow did not start.
+ * Why an action waits, the first that applies: an unfinished Git operation
+ * (`unfinishedGitOperationOf`); an agent attempt's commit that failed or has not run; a suspension
+ * that waits for the owner; uncommitted files the action does not accept.
  */
-export type CheckoutMerge = 'specflow' | 'git';
+export type CheckoutWaitReason =
+  typeof GIT_OPERATION_IN_PROGRESS | 'attempt-commit' | 'held-suspension' | 'uncommitted-files';
+
+/** Which actions wait now, each with its reason; an action without one does not wait. */
+export interface CheckoutWaits {
+  /**
+   * An agent that can write is not started: the Git operation, a waiting attempt commit, a held
+   * suspension, or the clean-baseline admission of an agent Turn refuses it.
+   */
+  readonly runWithAgent?: CheckoutWaitReason;
+  /**
+   * Git refuses every commit here, Commit & switch and Commit & suspend included. What keeps single
+   * files out of a commit is said by them (`locked`) and by `incomplete`.
+   */
+  readonly commit?: CheckoutWaitReason;
+  /**
+   * The workflow admission refuses a write: the Git operation while SpecFlow commits it (with
+   * automatic commits off Confirm saves, and only its commit waits), or a waiting attempt commit.
+   */
+  readonly confirm?: CheckoutWaitReason;
+  /** Close's preflight refuses the Git operation or a dirty path (not its own execution state). */
+  readonly close?: CheckoutWaitReason;
+}
 
 export type CheckoutGitState =
   | { readonly git: 'off' }
@@ -118,8 +134,8 @@ export type CheckoutGitState =
       readonly files: readonly CheckoutFile[];
       /** More files are uncommitted than SpecFlow can tell apart: nothing can be committed here. */
       readonly incomplete: boolean;
-      /** A merge in the checkout is unfinished: Git refuses every commit here. */
-      readonly merging?: CheckoutMerge;
+      /** A Git operation in the checkout is unfinished: Git refuses every commit here. */
+      readonly operation?: Pick<UnfinishedGitOperation, 'kind' | 'startedBy'>;
       readonly attempts: readonly CheckoutAttempt[];
       readonly waits: CheckoutWaits;
     };
@@ -247,11 +263,15 @@ export async function readCheckoutGitFacts(
   }
 
   const { workspaceId, workspaceRoot } = found;
+  const operation = await unfinishedGitOperationOf(engine.context, {
+    workspaceId,
+    root: workspaceRoot,
+  });
   const [facts, holdsRead, listing, branch, withWork] = await Promise.all([
     engineAttributionFacts(engine, workspaceId),
     readAttemptCommitHolds(engine, workspaceId),
     listLedgerRecords(engine.context, { workspaceId }),
-    openVersionControl(engine).commits.currentBranch(workspaceRoot),
+    operation?.branch ?? openVersionControl(engine).commits.currentBranch(workspaceRoot),
     agentAttemptsWithWork(dependencies, specId),
   ]);
   const records: readonly LedgerRecord[] = listing.records;
@@ -369,6 +389,8 @@ export async function readCheckoutGitFacts(
     specId,
   );
   const waits = waitsOf({
+    operation,
+    autoCommit: effectiveAutoCommit(policy, 'documents').auto,
     facts,
     holds: holdsRead,
     specId,
@@ -379,7 +401,6 @@ export async function readCheckoutGitFacts(
       ...(holdsRead.readable ? { holds: holdsRead } : {}),
     },
   });
-  const merging = await mergeIn(engine, workspaceRoot, workspaceId);
   const state: CheckoutGitFacts['state'] = {
     git: 'on',
     branch,
@@ -394,36 +415,12 @@ export async function readCheckoutGitFacts(
     ),
     files,
     incomplete,
-    ...(merging ? { merging } : {}),
+    ...(operation ? { operation: { kind: operation.kind, startedBy: operation.startedBy } } : {}),
     attempts,
     waits,
   };
 
   return { state, workspaceId, dirty, ledger, holds };
-}
-
-/** An update records itself before its merge starts and settles after it is gone. */
-async function mergeIn(
-  engine: SpecFlowEngine,
-  root: string,
-  workspaceId: string,
-): Promise<CheckoutMerge | undefined> {
-  if (!(await isMerging(root))) {
-    return undefined;
-  }
-
-  if (await openBranchUpdateOf(engine.context, workspaceId)) {
-    return 'specflow';
-  }
-
-  // Looked at again: an update that settled in between took its merge with it.
-  return (await isMerging(root)) ? 'git' : undefined;
-}
-
-async function isMerging(root: string): Promise<boolean> {
-  const directory = await gitDirectoryOf(root);
-
-  return directory !== undefined && existsSync(join(directory, 'MERGE_HEAD'));
 }
 
 async function isSymbolicLink(absolute: string): Promise<boolean> {
@@ -435,17 +432,21 @@ async function isSymbolicLink(absolute: string): Promise<boolean> {
 }
 
 /**
- * Which actions wait, judged by the very rules that admit them, never re-derived: Run with agent by
- * the clean-baseline admission of an agent Turn (`assertCleanBaseline`) and the workflow write
- * admission of a waiting attempt commit (`specificationWaitOf`); Close by its clean-tree check
- * (`isAcceptedDirtyPath`: the Specification's own and its siblings' execution state are accepted,
- * an attempt's held path never); Confirm and Reject by the workflow write admission. A rule that
- * cannot judge (records unreadable) waits.
+ * Which actions wait and why, judged by the very rules that admit them, never re-derived: an
+ * unfinished Git operation first, whatever the files (`unfinishedGitOperationOf`); Run with agent by the
+ * clean-baseline admission of an agent Turn (`assertCleanBaseline`) and the workflow write admission
+ * of a waiting attempt commit (`specificationWaitOf`); Close by its clean-tree check
+ * (`isAcceptedDirtyPath`: the Specification's own and its siblings' execution state are accepted, an
+ * attempt's held path never); Confirm and Reject by the workflow write admission. A rule that cannot
+ * judge (records unreadable) waits.
  *
  * Display only: files a start cut short restored from secured work still read as waiting here, although
  * the next start accepts them. Telling them apart would need more Git calls on a page read.
  */
 function waitsOf(input: {
+  readonly operation: UnfinishedGitOperation | undefined;
+  /** SpecFlow commits its saves itself: a workflow write is refused where Git takes no commit. */
+  readonly autoCommit: boolean;
   readonly facts: AttributionFacts | undefined;
   readonly holds: AttemptCommitHolds;
   readonly specId: string;
@@ -481,10 +482,20 @@ function waitsOf(input: {
     input.facts.incomplete ||
     input.facts.paths.some((fact) => !isAcceptedDirtyPath(fact.path, input.check));
 
+  const operation = input.operation && GIT_OPERATION_IN_PROGRESS;
+  const attempts = attemptWaits ? 'attempt-commit' : held ? 'held-suspension' : undefined;
+  const runWithAgent =
+    operation ?? attempts ?? (baselineRefused ? ('uncommitted-files' as const) : undefined);
+  const close = operation ?? attempts ?? (unaccepted ? ('uncommitted-files' as const) : undefined);
+  const confirm =
+    (input.autoCommit ? operation : undefined) ??
+    (attemptWaits ? ('attempt-commit' as const) : undefined);
+
   return {
-    runWithAgent: baselineRefused || attemptWaits || held,
-    close: unaccepted || attemptWaits || held,
-    confirm: attemptWaits,
+    ...(runWithAgent ? { runWithAgent } : {}),
+    ...(operation ? { commit: operation } : {}),
+    ...(confirm ? { confirm } : {}),
+    ...(close ? { close } : {}),
   };
 }
 

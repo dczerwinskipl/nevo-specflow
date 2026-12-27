@@ -206,11 +206,13 @@ dashboard configuration). The Overview renders what the reads deliver.
   is unknown every Run with agent is disabled, the Specification step's own too, and says "Waits
   until ‹Task›'s outcome is known"; no start by hand is available then either. When agents wait for a clean checkout (`git.waits.runWithAgent`) one note with the file
   count leads the groups, with **Commit changes…** (the Commit panel). While an agent attempt's own commit
-  runs neither this note nor the Repository block asks for a commit: that passes by itself. While a merge in
-  the checkout is unfinished (`git.merging`) both say "Merge in progress" and offer no commit. The
+  runs neither this note nor the Repository block asks for a commit: that passes by itself. While a Git operation in
+  the checkout is unfinished, one note above the groups [names it](workflow-execution.md#while-a-git-operation-is-unfinished)
+  with **Open repository**, and neither place offers a commit. The note is shown only when it holds something here: a stopped
+  agent, a start in Next or automation. The rows do not repeat it. A stopped agent's row leads with Open session. The
   Overview's Repository block links to the Repository screen as always, the Task page's only then. SpecFlow's own update is continued or aborted
-  [there](specification-repository.md#conflicts); a merge started in Git is finished or aborted in Git, and that
-  screen says so. The note is also
+  [there](specification-repository.md#conflicts); an operation started in Git is finished or aborted in Git, and that
+  screen says so. The files note is also
   left out while any agent works in the checkout: the files may be its work, and no other agent can start then.
 
   **One primary** per page, by one rule over the rows in order: none while the page is stale; while
@@ -422,6 +424,12 @@ panel. Where the Runtime has no automation (the demo) nothing about it is shown,
   does not know reads "Automation has stopped", that the cause is not known and that SpecFlow can check
   again, or "Automation is waiting". When the Specification could not be read the Runtime tries again by
   itself, so the row says that it waits and Check now is in the `⋯`.
+- **An unfinished Git operation**: the row reads "Automation is waiting" in its neutral form, without the
+  cause: the note above the groups names the operation. Automation goes on by itself when it ends, without a
+  notification. What the Runtime refuses meanwhile is not offered, and the row never holds the primary:
+  Continue automation, Check now, Add and start this task and Dismiss are left out, and in the panel
+  [the line of the operation](workflow-execution.md#while-a-git-operation-is-unfinished) stands where Save or
+  Switch automation on stood, under a list that stays readable. Pause and Switch automation off stay.
 - **One start left to the owner** (`owner-action`): the Task's row reads "Automation leaves this start
   to you" in place of "Ready to continue". When it is all that automation waits for, its row says that
   it waits for the owner to do one step. It does not promise to continue after it: the workflow may
@@ -433,7 +441,7 @@ panel. Where the Runtime has no automation (the demo) nothing about it is shown,
 - **Paused by the owner.** While a start is under way that can still end in a working agent (`starting`)
   the row reads "Pausing automation"; it is read every 4 s until that start ended. Then it says
   that the current agent finishes its step, or only that automation starts no further ones: an agent started by hand
-  may work, so it never says that none does. Continue automation is there all the time, but
+  may work, so it never says that none does. Outside a Git operation Continue automation is there all the time, but
   it is not the primary, and the starts in Next wait, until that start ended.
 - **Finished.** "Automation has finished" (Review changes with Git, Choose more tasks… while Tasks are
   left) asks nothing of the owner: the row stays in its place over the groups, is not counted in Needs

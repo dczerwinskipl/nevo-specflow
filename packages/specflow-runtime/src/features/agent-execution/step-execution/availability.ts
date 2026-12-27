@@ -7,6 +7,7 @@ import type {
   SessionOptions,
   SessionReuseOption,
 } from '@nevo/specflow-engine';
+import { GIT_OPERATION_IN_PROGRESS, gitOperationRemedy } from '@nevo/specflow-engine';
 
 /**
  * What the Runtime knows about starting an agent now, beyond the definitions (explain before
@@ -33,6 +34,8 @@ export interface AgentRuntimeFacts {
     readonly cause?: 'provider-not-enabled' | 'provider-limit' | 'agent-unavailable';
     readonly until?: string;
   };
+  /** The Git operation the subject's checkout is in the middle of. */
+  readonly gitOperation?: Unavailable['gitOperation'];
   /**
    * Another agent holds the subject's checkout (its Turn is unsettled), with the agent attempt that
    * holds it when one does.
@@ -141,10 +144,10 @@ export function agentLimitDetail(agents: AgentRuntimeFacts['agents']): string | 
 
 /**
  * The agent option with the Runtime's reasons applied, in the order an owner resolves them: what the
- * definitions say first (unchanged), then the demo, Sessions that are off, another agent in the
- * subject's checkout, a provider that cannot run, the project's limit of agents at once, the agent
- * profile the agent could not read in the checkout, and the checkout's baseline. The launch stays on
- * an unavailable option, so the dialog can show which agent would run once the blocker is resolved.
+ * definitions say first (unchanged), then the demo, Sessions that are off, an unfinished Git
+ * operation or another agent in the subject's checkout, a provider that cannot run, the project's
+ * limit of agents at once, the agent profile the agent could not read in the checkout, and the
+ * checkout's baseline. The launch stays on an unavailable option, so the dialog can show which agent would run once the blocker is resolved.
  */
 export function withRuntimeReasons(option: AgentOption, facts: AgentRuntimeFacts): AgentOption {
   if (option.kind === 'unavailable') {
@@ -165,6 +168,14 @@ export function withRuntimeReasons(option: AgentOption, facts: AgentRuntimeFacts
   }
 
   // Before the provider: a wait that holds for every agent, so another agent is no way around it.
+  // The Git operation first: it stays when the agent in the checkout has stopped.
+  if (facts.gitOperation) {
+    return unavailable(GIT_OPERATION_IN_PROGRESS, {
+      detail: `No agent can start: ${gitOperationRemedy(facts.gitOperation)}`,
+      gitOperation: facts.gitOperation,
+    });
+  }
+
   if (facts.busy) {
     return unavailable('checkout-busy', {
       detail: facts.busy.detail,

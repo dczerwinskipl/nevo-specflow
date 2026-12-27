@@ -47,6 +47,9 @@ afterEach(cleanup);
 
 const never = () => new Promise<never>(() => undefined);
 const settled = { postActions: [] };
+const G = 'git-operation-in-progress' as const;
+/** What an unfinished Git operation holds without automatic commits: agents and commits. */
+const HELD_BY_GIT = { runWithAgent: G, commit: G, close: G } as const;
 /** The Runtime's answer to a Continue (or Retry start) that went through. */
 const continued = {
   kind: 'continued' as const,
@@ -1306,16 +1309,7 @@ describe('the commit of a finished attempt', () => {
   });
 
   it('names the unfinished merge in place of Retry commit, never of Retry discard', async () => {
-    const git: CheckoutGitState = {
-      git: 'on',
-      branch: 'feature/sign-in',
-      revision: 'r1',
-      files: [],
-      incomplete: false,
-      merging: 'git',
-      attempts: [],
-      waits: { runWithAgent: true, close: true, confirm: true },
-    };
+    const git = duringMerge();
     const api = { history: history({ state: 'failed', code: 'COMMIT_BLOCKED' }) };
     const hold = { reason: 'attempt-commit-failed', code: 'COMMIT_BLOCKED' } as const;
     renderNow('working', api, { git, projection: finishedAttemptProjection(hold) });
@@ -1332,6 +1326,57 @@ describe('the commit of a finished attempt', () => {
       projection: finishedAttemptProjection(hold, 'work-discard'),
     });
     expect(await screen.findByRole('button', { name: 'Retry discard' })).toBeTruthy();
+  });
+
+  it('says that a pending commit waits for the Git operation, not that it is being made', async () => {
+    renderNow(
+      'working',
+      { history: history({ state: 'pending' }) },
+      {
+        git: duringMerge(),
+        projection: finishedAttemptProjection({ reason: 'attempt-commit-pending' }),
+      },
+    );
+
+    const text = await screen.findByText(
+      'The commit of Implementation waits for the Git operation to end.',
+    );
+    expect(within(text.closest('[role=status]')!).getByText(/Merge in progress/)).toBeTruthy();
+    expect(screen.queryByText(/SpecFlow is committing the work of Implementation/)).toBeNull();
+  });
+
+  it('says that the files changed when the commit no longer is the agent’s work', async () => {
+    const failed = { state: 'failed', code: 'MANUAL_COMMIT_CONFLICT' } as const;
+    renderNow(
+      'working',
+      { history: history(failed) },
+      {
+        projection: finishedAttemptProjection({
+          reason: 'attempt-commit-failed',
+          code: failed.code,
+        }),
+      },
+    );
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Cause: the agent’s files or their version in the repository changed' +
+        'Review and commit the files · Open repository',
+    );
+    expect(document.body.textContent).not.toContain('Fix the cause');
+  });
+
+  it('says that the checkout is on another branch', async () => {
+    const failed = { state: 'failed', code: 'ATTEMPT_COMMIT_BRANCH_CHANGED' } as const;
+    const hold = { reason: 'attempt-commit-failed', code: failed.code } as const;
+    renderNow(
+      'working',
+      { history: history(failed) },
+      { projection: finishedAttemptProjection(hold) },
+    );
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Cause: the checkout is on another branch',
+    );
   });
 
   it('offers Retry discard, never Retry commit, while a discard of held work failed', async () => {
@@ -1372,12 +1417,14 @@ describe('the commit of a finished attempt', () => {
         { projection: finishedAttemptProjection({ reason: 'attempt-commit-pending' }) },
       );
 
-      expect(await screen.findByText(/SpecFlow is committing its work/)).toBeTruthy();
-      expect(document.body.textContent).toContain(
-        'nothing in this specification’s workflow can change',
-      );
+      expect(
+        await screen.findByText(/SpecFlow is committing the work of Implementation/),
+      ).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Retry commit' })).toBeNull();
-      await vi.advanceTimersByTimeAsync(POLL_MS * 3 + 100);
+      // The Runtime may make it a minute after a Git operation that ended before the page was opened.
+      await vi.advanceTimersByTimeAsync(70_000);
+      expect(screen.queryByRole('button', { name: 'Retry commit' })).toBeNull();
+      await vi.advanceTimersByTimeAsync(6_000);
       fireEvent.click(await screen.findByRole('button', { name: 'Retry commit' }));
       await waitFor(() =>
         expect(retry).toHaveBeenCalledWith(
@@ -1385,6 +1432,38 @@ describe('the commit of a finished attempt', () => {
           { step: 'implement', attempt: 2 },
         ),
       );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('counts a stalled commit from the end of the Git operation', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let git = duringMerge();
+      renderNow(
+        'working',
+        { history: history({ state: 'pending' }) },
+        {
+          get git() {
+            return git;
+          },
+          projection: finishedAttemptProjection({ reason: 'attempt-commit-pending' }),
+        },
+      );
+      await screen.findByText(/waits for the Git operation to end/);
+      await vi.advanceTimersByTimeAsync(120_000);
+
+      git = gitState([]);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(
+        await screen.findByText(/SpecFlow is committing the work of Implementation/),
+      ).toBeTruthy();
+      await vi.advanceTimersByTimeAsync(54_000);
+      expect(screen.queryByText(/The commit has not finished/)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Retry commit' })).toBeNull();
+      await vi.advanceTimersByTimeAsync(22_000);
+      expect(await screen.findByRole('button', { name: 'Retry commit' })).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }
@@ -1564,6 +1643,14 @@ describe('the Specification and the Task Now say an agent works the same way', (
 });
 
 /** The checkout's Git state with the stopped attempt's work `paths` (and SpecFlow's own save). */
+function duringMerge(): CheckoutGitState {
+  return {
+    ...gitState([]),
+    operation: { kind: 'merge', startedBy: 'git' },
+    waits: { ...HELD_BY_GIT, confirm: 'git-operation-in-progress' },
+  } as CheckoutGitState;
+}
+
 function gitState(paths: readonly string[]): CheckoutGitState {
   const record = 'specs/active/single-sign-on/.execution/tasks/t-04.yaml';
 
@@ -1594,9 +1681,81 @@ function gitState(paths: readonly string[]): CheckoutGitState {
             },
           ]
         : [],
-    waits: { runWithAgent: true, close: true, confirm: false },
+    waits: { runWithAgent: 'uncommitted-files', close: 'uncommitted-files' },
   };
 }
+
+describe('while a Git operation is unfinished', () => {
+  const during = (kind: 'merge' | 'rebase', confirm = false) =>
+    ({
+      ...gitState([]),
+      operation: { kind, startedBy: 'git' },
+      waits: { ...HELD_BY_GIT, ...(confirm ? { confirm: G } : {}) },
+    }) as CheckoutGitState;
+
+  it('says it once in place of what continues the stopped agent, and leaves its Session', async () => {
+    const { container } = renderNow('stopped', {}, { git: during('rebase') });
+
+    expect(await screen.findByText(/^Rebase in progress/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open repository' })).toBeTruthy();
+    // Where Resume agent stood; the rest of the row stays as it was.
+    expect(actions(container)).toEqual(['Open repository']);
+    const menu = rowMenu(container);
+    expect(menu).toContain('Open session');
+    expect(menu).not.toContain('Switch agent…');
+    // A person may still work on: nothing SpecFlow commits waits for the operation.
+    expect(menu).toContain('Take over…');
+  });
+
+  it('offers no Take over when SpecFlow commits by itself: the Engine refuses it too', async () => {
+    const { container } = renderNow('stopped', {}, { git: during('merge', true) });
+
+    expect(await screen.findByText(/^Merge in progress/)).toBeTruthy();
+    expect(rowMenu(container)).not.toContain('Take over…');
+  });
+
+  it('reads the operation from the attempt too, before the Git state was read', () => {
+    const base = agentAttemptProjection('stopped');
+    renderNow(
+      'stopped',
+      {},
+      {
+        projection: {
+          ...base,
+          agentAttempt: {
+            ...base.agentAttempt!,
+            continue: {
+              kind: 'unavailable',
+              reason: G,
+              gitOperation: { kind: 'cherry-pick', startedBy: 'git' },
+            },
+          },
+        },
+      },
+    );
+
+    expect(screen.getByText(/^Cherry-pick in progress/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Resume agent' })).toBeNull();
+  });
+
+  it.each([
+    ['takes the decision’s place when SpecFlow commits by itself', true],
+    ['leaves Confirm and Reject without automatic commits', false],
+  ])('%s', async (_name, automatic) => {
+    renderNow('confirmation', {}, { git: during('merge', automatic) });
+    const offered = () => screen.queryByRole('button', { name: /^Confirm/ }) !== null;
+
+    if (automatic) {
+      expect(await screen.findByText(/^Merge in progress/)).toBeTruthy();
+      expect(offered()).toBe(false);
+      expect(screen.queryByRole('button', { name: /^Reject/ })).toBeNull();
+    } else {
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+      expect(offered()).toBe(true);
+      expect(screen.queryByText(/Merge in progress/)).toBeNull();
+    }
+  });
+});
 
 describe('taking over an agent that stopped', () => {
   it('shows what the agent kept, and Continue with Take over beside it', () => {

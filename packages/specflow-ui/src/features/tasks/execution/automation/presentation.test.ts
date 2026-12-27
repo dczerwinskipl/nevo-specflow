@@ -112,6 +112,58 @@ describe('the row of automation', () => {
     ).toContain('Check now');
   });
 
+  it('waits for an unfinished Git operation as for any other wait, not as a problem', () => {
+    const waiting = situation({ standing: standing('waiting', 'git-operation-in-progress') });
+    expect(automationRowView(t, waiting)?.look).toBe('pending');
+    // The line above the row names the operation.
+    expect(text(waiting)).toBe('Automation is waiting · 2 of 6 chosen tasks done');
+    expect(buttons(waiting)).toEqual(['Pause automation']);
+  });
+
+  it('offers nothing the Runtime refuses while a Git operation holds the starts, and leads nowhere', () => {
+    const during = (fields: Partial<Automation>, more: Partial<AutomationSituation> = {}) => {
+      const [held, free] = [true, false].map((startsHeld) =>
+        automationRowCommands(t, situation(fields, { ...more, startsHeld }), actions, false),
+      );
+      const kept = held!.commands.map(({ id }) => id);
+
+      return {
+        kept,
+        left: free!.commands.flatMap(({ id }) => (kept.includes(id) ? [] : [id])),
+        leads: held!.leads,
+      };
+    };
+
+    const list = { kept: ['pause', 'change', 'off'], leads: false };
+    expect(during({ state: 'paused', pausedBy: 'owner' })).toEqual({
+      kept: ['change', 'off'],
+      left: ['resume'],
+      leads: false,
+    });
+    expect(during({ standing: standing('stopped', 'unknown') })).toEqual({
+      ...list,
+      left: ['check'],
+    });
+    expect(during({ standing: standing('stopped', 'look-failed') })).toEqual({
+      ...list,
+      left: ['check'],
+    });
+    expect(
+      during(
+        { standing: standing('cannot-go-on'), missing: ['T-9'] },
+        { options: [option('T-9')] },
+      ),
+    ).toEqual({ ...list, left: ['add'] });
+    expect(
+      during({ state: 'off', standing: standing('finished') }, { options: [option('T-9')] }),
+    ).toEqual({ kept: ['chooseMore'], left: ['dismiss'], leads: false });
+    expect(during({ state: 'paused', pausedBy: 'specification-returned' })).toEqual({
+      kept: ['choose', 'off'],
+      left: [],
+      leads: false,
+    });
+  });
+
   it('is never empty for a cause it does not know', () => {
     const unknown = situation({ standing: standing('stopped', 'newer', 'T-1') });
     expect(text(unknown)).toBe(

@@ -4,6 +4,7 @@ import type { BranchUpdateBlocker } from '@nevo/specflow-contracts/specs';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DisclosureToggle, TextAction } from '../../../shared/actions';
+import { gitOperationKey } from '../read-model';
 import { MergeInProgress } from './MergeInProgress';
 import { Actions, CommitLines, ReadOnly } from './StatusParts';
 import { Refused } from './StatusResults';
@@ -23,7 +24,7 @@ export function BlockerLines({
   readonly plain?: boolean;
   readonly actions: Pick<
     BranchStatusActions,
-    'onViewChanges' | 'onOpenSession' | 'onOpenDocuments'
+    'onViewChanges' | 'onOpenSession' | 'onOpenDocuments' | 'gitOperation'
   >;
 }) {
   const { t } = useTranslation();
@@ -71,7 +72,7 @@ export function BlockerLines({
               </TextAction>
             </>
           ) : blocker.kind === 'git-operation-in-progress' ? (
-            t('git.branchUpdate.blockerGitOperation')
+            `${t(gitOperationKey(actions.gitOperation))} · ${t('git.panel.startedInGit')}`
           ) : (
             <span className="grid gap-0.5">
               <span className="font-medium text-content-primary">{blocker.summary}</span>

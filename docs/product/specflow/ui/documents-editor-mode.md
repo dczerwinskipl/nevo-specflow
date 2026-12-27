@@ -144,13 +144,12 @@ Use the shell's 840 px split threshold; smaller workspaces stack. The screen doe
   chosen in this order: `archived`, `git-policy-invalid`, `branch-protected`, `branch-not-allowed`,
   `commit-blocked`, `attempt-commit`, `not-editable`.
 - `attempt-commit`: an agent's work on this document is part of an attempt whose commit has not run yet or
-  failed (the tree's `attemptCommit`). Instead of the read-only line the document starts with a note:
-  "The agent's work on this document in <step> is not committed yet, so it cannot be edited until it is…",
-  then "SpecFlow is committing it…" (info, the tree is read again every 3 s until it ends) or "Its commit
-  failed (<code>): fix the cause, then Retry commit." (attention, role `alert`), and **Retry commit**, the
-  same action as the workflow's notice of that attempt, which likewise gives way to "Merge in progress ·
-  Open repository" while a merge in the checkout is unfinished. After it the tree is read again; once the commit
-  ran the document is editable. The other documents of the specification stay editable.
+  failed (the tree's `attemptCommit`). The read-only line then starts a note that says the same as the
+  workflow's notice of that attempt: that the commit waits for a Git operation, that SpecFlow is making it
+  (**Retry commit** once it stalls; info, the tree is read again every 3 s until it ends), or that it failed,
+  the cause and the way on (attention, role `alert`), with **Retry commit** or
+  [the line of an unfinished Git operation](workflow-execution.md#while-a-git-operation-is-unfinished) in its
+  place. After a retry the tree is read again; once the commit ran the document is editable. The other documents of the specification stay editable.
 - The first line of the document content is an `InlineNote` (info): `Read-only: <reason>` plus the remedy
   for that reason. It is in the document flow, not sticky, not a box. The Edit action is not
   offered; Show path and Close tab stay.

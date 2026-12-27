@@ -3,30 +3,80 @@ import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useApplicationCollection } from '../../../app/navigation/ApplicationLocation';
+import { GitOperationText } from '../../git';
+import { useCheckoutGitState } from '../../git/read-model';
 import { openTasksText } from './presentation';
-import { refusedTasks, workflowRefusalKey, workflowRefusalOf } from './refusal';
+import {
+  refusedTasks,
+  workflowRefusalKey,
+  workflowRefusalOf,
+  type WorkflowRefusal,
+} from './refusal';
 
-/**
- * A refused workflow command, explained by its code (`role="alert"`). With `retrySafe` a lost answer
- * says the same request may be sent again (a repeated finish returns the recorded result). With
- * `specId` a completion refused for open notes leads to the Notes page, as its Needs you entry does.
- * A dialog passes `inDialog`: its status has no box of its own.
- */
-export function WorkflowRefusalAlert({
-  error,
-  title,
-  retrySafe = false,
-  specId,
-  inDialog = false,
-  actions,
-}: {
+interface WorkflowRefusalAlertProps {
   readonly error: unknown;
   readonly title?: string;
   readonly retrySafe?: boolean;
   readonly specId?: string | undefined;
   readonly inDialog?: boolean;
   readonly actions?: ReactNode;
-}) {
+}
+
+/**
+ * A refused workflow command, explained by its code (`role="alert"`). With `retrySafe` a lost answer
+ * says the same request may be sent again (a repeated finish returns the recorded result). With
+ * `specId` a completion refused for open notes leads to the Notes page, as its Needs you entry does.
+ * A dialog passes `inDialog`: its status has no box of its own. What an unfinished Git operation
+ * refused is said by its name, with `specId` only for as long as it lasts.
+ */
+export function WorkflowRefusalAlert(props: WorkflowRefusalAlertProps) {
+  const refusal = workflowRefusalOf(props.error);
+  if (refusal.outcomeUnknown || !(refusal.gitOperation || refusal.commitBlocked)) {
+    return <RefusalText {...props} />;
+  }
+
+  return props.specId === undefined ? (
+    refusal.gitOperation ? (
+      <InlineNote announce="alert" tone="attention">
+        <GitOperationText operation={refusal.gitOperation} />
+      </InlineNote>
+    ) : (
+      <RefusalText {...props} />
+    )
+  ) : (
+    <RefusedInCheckout {...props} specId={props.specId} refusal={refusal} />
+  );
+}
+
+/**
+ * A refusal an unfinished Git operation explains, as the Git state has it now. On a page the operation
+ * stands in place of the refused action already; a dialog says it itself.
+ */
+function RefusedInCheckout({
+  refusal,
+  ...props
+}: WorkflowRefusalAlertProps & { readonly specId: string; readonly refusal: WorkflowRefusal }) {
+  const { state } = useCheckoutGitState(props.specId);
+  const operation = state ? state.operation : refusal.gitOperation;
+  if (operation) {
+    return props.inDialog ? (
+      <InlineNote announce="alert" tone="attention">
+        <GitOperationText specId={props.specId} operation={operation} />
+      </InlineNote>
+    ) : null;
+  }
+
+  return refusal.gitOperation ? null : <RefusalText {...props} />;
+}
+
+function RefusalText({
+  error,
+  title,
+  retrySafe = false,
+  specId,
+  inDialog = false,
+  actions,
+}: WorkflowRefusalAlertProps) {
   const { t } = useTranslation();
   const refusal = workflowRefusalOf(error);
   const summary =

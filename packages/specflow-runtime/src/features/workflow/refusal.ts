@@ -17,6 +17,7 @@ import {
   ProjectControlLockError,
   ProjectHomeError,
   SpecificationError,
+  GitOperationInProgressError,
   SpecificationBusyError,
   SpecificationExitBlockedError,
   TaskContextInvalidError,
@@ -206,6 +207,11 @@ export function workflowFailure(error: unknown): WorkflowFailure | undefined {
         ...(attribution.incomplete ? { incomplete: true as const } : {}),
       },
     });
+  }
+
+  // 409: the checkout is in the middle of a Git operation.
+  if (error instanceof GitOperationInProgressError) {
+    return failure(error.code, error.message, { gitOperation: error.operation });
   }
 
   // 409: another writer holds the Specification (an agent Turn's claim names its Session).

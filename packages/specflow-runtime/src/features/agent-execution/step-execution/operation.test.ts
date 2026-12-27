@@ -113,6 +113,7 @@ function fakes(
     slowTurn?: Promise<void>;
     hold?: CheckoutHold;
     busyWriter?: AgentRuntimeFacts['busy'];
+    gitOperation?: AgentRuntimeFacts['gitOperation'];
     projectId?: string;
     sessionOwners?: SessionReferenceOwner;
     /** The agents' claims taking slots, the ones this Runtime runs, and the project's limit. */
@@ -281,6 +282,7 @@ function fakes(
               ? undefined
               : 'settled',
       ),
+    unfinishedGitOperation: () => Promise.resolve(options.gitOperation),
     busyWriter: () => Promise.resolve(options.busyWriter),
     runningAgents: () => Promise.resolve(options.slots?.claims ?? []),
     checkoutHold: () => Promise.resolve(options.hold),
@@ -1260,6 +1262,52 @@ describe('agent step execution', () => {
     });
   });
 
+  it('refuses every start and a message to the attempt in the middle of a Git operation, writing nothing', async () => {
+    const gitOperation = { kind: 'merge', startedBy: 'git' } as const;
+    const options: { gitOperation?: AgentRuntimeFacts['gitOperation'] } = {};
+    const f = fakes(options);
+    const { sessionId } = await f.execution.startAgentStepExecution(
+      request('00000000-0000-4000-8000-0000000000d1'),
+    );
+    await f.endTurn();
+    f.calls.length = 0;
+    options.gitOperation = gitOperation;
+    const option = { kind: 'unavailable', reason: 'git-operation-in-progress', gitOperation };
+    const refusal = { code: 'WORKFLOW_AGENT_UNAVAILABLE', option };
+
+    await expect(
+      f.execution.startAgentStepExecution(
+        request('00000000-0000-4000-8000-0000000000d2', { attempt: 1 }),
+      ),
+    ).rejects.toMatchObject(refusal);
+    await expect(
+      f.execution.ownerMessage({
+        subject,
+        sessionId,
+        principal: 'owner',
+        requestId: '00000000-0000-4000-8000-0000000000d3',
+        message: 'Go on.',
+      }),
+    ).rejects.toMatchObject(refusal);
+    expect(f.attempt()?.journal.ownerMessages ?? []).toEqual([]);
+    // The agent of a decision.
+    expect(await f.execution.checkSession(SPEC, launch)).toMatchObject(option);
+
+    for (const before of [undefined, ownerHolds]) {
+      const fresh = fakes({ gitOperation, ...(before ? { before } : {}) });
+      expect((await fresh.execution.check(subject)).agent).toMatchObject(option);
+      await expect(
+        fresh.execution.startAgentStepExecution({
+          ...request('00000000-0000-4000-8000-0000000000d4'),
+          ...(before ? { expected: { step: 'breakdown', attempt: 1, handOver: true } } : {}),
+        }),
+      ).rejects.toMatchObject(refusal);
+      expect(fresh.calls).toEqual([]);
+    }
+
+    expect(f.calls.filter((call) => call.includes('.start'))).toEqual([]);
+  });
+
   it("names the agent holding the checkout for another subject, never for the subject's own", async () => {
     const hold: CheckoutHold = {
       kind: 'agent-outcome-unknown',
@@ -1430,6 +1478,7 @@ describe('agent step execution', () => {
         ...({} as AgentStepEngine),
         activeAttempt: () => Promise.resolve(undefined),
         workspaceIdOf: () => Promise.resolve(WORKSPACE),
+        unfinishedGitOperation: () => Promise.resolve(undefined),
         busyWriter: () => Promise.resolve(busy),
         runningAgents: () => Promise.resolve([]),
         interruptCheck: () =>

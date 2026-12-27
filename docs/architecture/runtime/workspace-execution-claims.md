@@ -24,6 +24,7 @@ related:
   - architecture.runtime.agent-step-execution
   - adr.0026-agent-step-execution
   - adr.0028-agent-executions-scoped-to-their-checkout
+  - adr.0047-one-rule-for-an-unfinished-git-operation
   - architecture.ai.session-storage-and-lifecycle
   - architecture.runtime.specflow-lifecycle
   - engineering.shared.specflow-git-recovery
@@ -140,6 +141,13 @@ unsettled:
 - an execution in W is not admitted while an unfinished Create, Close, document change or manual
   commit holds W. When it is a document change, whose automatic commit may still be queued, the Runtime
   has the queue commit it, waits up to 15 seconds and asks once more (`features/sessions/effects`).
+
+**An unfinished Git operation.** Before any conflict is looked for, and in the same control-lock section,
+admission refuses a checkout in the middle of a merge, rebase, cherry-pick or revert with
+`EXECUTION_GIT_OPERATION_IN_PROGRESS` ([ADR 0047](../decisions/0047-one-rule-for-an-unfinished-git-operation.md)).
+Nothing is claimed. Only the resolver of SpecFlow's own branch update is admitted. A Turn that a crash left
+without a record is admitted with `startsNoAgent`, only to be abandoned, so it settles during an operation
+too.
 
 The `SharedResourceError` names the claim it met (`holder`: its kind and operation id, and for an
 execution its `ownerId`, the Session). Callers word the refusal from it, never from the resource
@@ -273,20 +281,22 @@ files.
 
 ## Errors and the Runtime mapping
 
-| Engine code                   | Cause                                                                                                                                                              |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `EXECUTION_CONFLICT`          | Invalid intent, identity or workspace changed for the same `operationId`, receipt of another invocation, native result for an undispatched claim, changed receipt. |
-| `EXECUTION_CORRUPT`           | Record or directory fails validation, archived record not settled or different.                                                                                    |
-| `EXECUTION_RECOVERY_REQUIRED` | Missing admission, registry changed while held, phase does not allow the step, unverified publication, receipt without positive evidence.                          |
-| `RESOURCE_CONFLICT`           | Admission found another unfinished writer of the checkout (from the shared resource check).                                                                        |
-| `EXECUTION_LIMIT`             | As many executions as the project allows at once are running (`sessions.maxConcurrentAgents`); nothing was claimed.                                                |
+| Engine code                           | Cause                                                                                                                                                              |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `EXECUTION_CONFLICT`                  | Invalid intent, identity or workspace changed for the same `operationId`, receipt of another invocation, native result for an undispatched claim, changed receipt. |
+| `EXECUTION_CORRUPT`                   | Record or directory fails validation, archived record not settled or different.                                                                                    |
+| `EXECUTION_RECOVERY_REQUIRED`         | Missing admission, registry changed while held, phase does not allow the step, unverified publication, receipt without positive evidence.                          |
+| `RESOURCE_CONFLICT`                   | Admission found another unfinished writer of the checkout (from the shared resource check).                                                                        |
+| `EXECUTION_GIT_OPERATION_IN_PROGRESS` | The checkout is in the middle of a Git operation (`operation` names it); nothing was claimed.                                                                      |
+| `EXECUTION_LIMIT`                     | As many executions as the project allows at once are running (`sessions.maxConcurrentAgents`); nothing was claimed.                                                |
 
 Runtime (`createEngineSessionEffects`) maps `RESOURCE_CONFLICT` to `TURN_CONFLICT` ("an unfinished
 writer of this checkout prevents agent execution") and `EXECUTION_LIMIT` to `TURN_CONFLICT` with
-`reason: agent-limit` and the Engine's sentence (how many agents work, the limit and its key); a
+`reason: agent-limit` and the Engine's sentence (how many agents work, the limit and its key).
+`EXECUTION_GIT_OPERATION_IN_PROGRESS` becomes `TURN_CONFLICT` with `reason: git-operation-in-progress`. A
 Turn refused this way before its driver was invoked finishes `failed` as `not-dispatched`, with
 `TURN_CONFLICT` (and the reason) on its outcome entry so the UI says why and what to do. Agent step
-execution explains both before the start (`checkout-busy`, `agent-limit`). Two more admission
+execution explains all three before the start (`checkout-busy`, `agent-limit`, `git-operation-in-progress`). Two more admission
 failures prove that no claim was published and are refused the same way: `CONTROL_LOCK_BUSY`
 (thrown before the admission's lock section runs) as `TURN_CONFLICT` with `reason: project-busy`,
 and `EXECUTION_CONFLICT` (workspace unavailable, incarnation or Specification binding changed,

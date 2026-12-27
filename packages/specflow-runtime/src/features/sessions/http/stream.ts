@@ -199,7 +199,7 @@ export function createSessionStreams<RawServer extends RawServerBase>(
                 );
               }
 
-              withAgentAttempt(projected.session, await agentAttempt, request, identity);
+              withAgentAttempt(projected, await agentAttempt, request, identity);
             }
 
             const frame =

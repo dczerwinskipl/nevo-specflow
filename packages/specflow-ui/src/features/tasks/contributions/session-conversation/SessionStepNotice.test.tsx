@@ -108,6 +108,28 @@ function TabProbe() {
   );
 }
 
+/** The Git state of a checkout with an unfinished operation, as the Engine answers it. */
+function gitDuring({
+  kind,
+  forAll,
+}: {
+  readonly kind: 'merge' | 'rebase';
+  readonly forAll?: boolean;
+}) {
+  const held = 'git-operation-in-progress' as const;
+
+  return {
+    git: 'on' as const,
+    branch: 'feature/sso',
+    revision: 'r1',
+    files: [],
+    incomplete: false,
+    attempts: [],
+    operation: { kind, startedBy: 'git' as const },
+    waits: { runWithAgent: held, commit: held, close: held, ...(forAll ? { confirm: held } : {}) },
+  };
+}
+
 function renderNotice(
   projection: WorkflowActionProjection,
   options: {
@@ -136,6 +158,8 @@ function renderNotice(
     readonly taskChanges?: SessionWorkflowNoticeContext['taskChanges'];
     /** The Composer's last message was refused with this. */
     readonly messageRefusal?: SessionWorkflowNoticeContext['messageRefusal'];
+    /** The checkout has this unfinished Git operation; with `forAll` SpecFlow commits by itself. */
+    readonly gitOperation?: { readonly kind: 'merge' | 'rebase'; readonly forAll?: boolean };
   } = {},
 ) {
   const attempts = options.attempts ?? [sessionAttempt()];
@@ -158,6 +182,14 @@ function renderNotice(
   const confirming = projection.position.kind === 'awaiting-confirmation';
   const services = createSpecFlowAppServices({
     taskAuthoringApi: fakeTaskAuthoringApi({ taskActions }),
+    ...(options.gitOperation
+      ? {
+          checkoutGitApi: {
+            ...defaults.checkoutGitApi,
+            state: () => Promise.resolve(gitDuring(options.gitOperation!)),
+          },
+        }
+      : {}),
     ...(options.projectRuntime
       ? {
           runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' as const }) },
@@ -611,6 +643,49 @@ describe('the Session of a step whose agent stopped', () => {
       'Open the Task',
     ]);
     expect(screen.queryByText('You can also resume with a message.')).toBeNull();
+  });
+});
+
+describe('while a Git operation is unfinished', () => {
+  it('names it with the way to the Repository instead of resuming the stopped agent', async () => {
+    renderNotice(attempt('stopped'), { gitOperation: { kind: 'rebase' } });
+
+    expect(await screen.findByText(/^Rebase in progress/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open repository' })).toBeTruthy();
+    expect(resume()).toBeNull();
+  });
+
+  it.each([
+    ['leaves the next step to a person', false],
+    ['starts no next step when SpecFlow commits by itself', true],
+  ])('%s', async (_name, forAll) => {
+    renderNotice(finished(), { gitOperation: { kind: 'merge', forAll } });
+
+    expect(await screen.findByText(/^Merge in progress/)).toBeTruthy();
+    expect(runWithAgent()).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Execute manually' }) !== null).toBe(!forAll);
+  });
+
+  it.each([
+    ['this Session’s commit', finished({ reason: 'attempt-commit-pending' })],
+    ['its result’s commit', awaitingAcceptance({ reason: 'attempt-commit-pending' })],
+    ['another Task’s commit', heldBy(finished(), { reason: 'attempt-commit-pending' })],
+  ])('says that %s waits for it, with no spinner', async (_name, projection) => {
+    const { container } = renderNotice(projection, { gitOperation: { kind: 'merge' } });
+
+    expect(
+      await screen.findByText('The commit of Implementation waits for the Git operation to end.'),
+    ).toBeTruthy();
+    expect(screen.getByText(/^Merge in progress/)).toBeTruthy();
+    expect(screen.queryByText(/Saving|to be saved/)).toBeNull();
+    expect(container.querySelector('.animate-spin')).toBeNull();
+  });
+
+  it('takes the place of the decision about a result', async () => {
+    renderNotice(awaitingAcceptance(), { gitOperation: { kind: 'merge', forAll: true } });
+
+    expect(await screen.findByText(/^Merge in progress/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^(Confirm|Reject)/ })).toBeNull();
   });
 });
 

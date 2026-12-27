@@ -2,7 +2,7 @@ import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { commonDirectoryOf, gitDirectoryOf } from '../../documents/write/preflight-cache';
+import { commonDirectoryOf, gitDirectoryOf } from '../../../version-control/git/directory';
 
 /** How long a resumed commit waits for a Git process the stopped Create may have left running. */
 export const ORPHAN_GIT_WAIT_MS = 10_000;

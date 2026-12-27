@@ -1081,6 +1081,8 @@ function turnEndSentence(turn: InterruptedTurnEnding | undefined): string {
         return 'the provider reported an error';
       case 'failed':
         return 'the Turn failed';
+      case 'git-operation-in-progress':
+        return 'it never started, because a Git operation in the checkout was not finished';
       case 'no-result':
         return 'the agent finished without proposing a result';
       case 'native-resume-refused':

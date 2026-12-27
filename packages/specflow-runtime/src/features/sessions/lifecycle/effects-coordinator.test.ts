@@ -695,10 +695,16 @@ it('settles a lost Turn and its claim as interrupted on native-stop evidence, ne
   }
 }, 20000);
 
+type CheckoutLock = NonNullable<
+  Awaited<ReturnType<NonNullable<SessionEffects['checkoutWriteLock']>>>
+>;
+const ANOTHER_AGENT: CheckoutLock = {};
+const MERGE: CheckoutLock = { gitOperation: { kind: 'merge', startedBy: 'specflow' } };
+
 describe('per-turn read-only conversation while checkout write lock is active', () => {
   async function lockedSetup(options: {
     modes: readonly ('read-only' | 'workspace-write' | 'unrestricted')[];
-    locked: () => boolean;
+    locked: () => CheckoutLock | false;
     /** How each Turn ends, by its index; `uncorrelated` fails before the provider confirms its context. */
     ends?: readonly ('completed' | 'failed' | 'uncorrelated')[];
     /** The provider assigns this conversation id instead of taking the reserved one. */
@@ -814,7 +820,7 @@ describe('per-turn read-only conversation while checkout write lock is active', 
     };
     const effects: SessionEffects = {
       admit,
-      hasActiveWriter: () => Promise.resolve(options.locked()),
+      checkoutWriteLock: () => Promise.resolve(options.locked() || undefined),
       reconcile: () => Promise.resolve(undefined),
       settleStopped: () => Promise.resolve(),
     };
@@ -863,7 +869,7 @@ describe('per-turn read-only conversation while checkout write lock is active', 
   }
 
   it('falls back to a per-turn read-only Turn for regular conversation while locked, preserves native session id across all 3 turns, and restores writes once released', async () => {
-    let locked = false;
+    let locked: CheckoutLock | false = false;
     const { sessionId, observed, admit } = await lockedSetup({
       modes: ['read-only', 'workspace-write'],
       locked: () => locked,
@@ -886,7 +892,7 @@ describe('per-turn read-only conversation while checkout write lock is active', 
     });
 
     // Another writer acquires the checkout lock.
-    locked = true;
+    locked = ANOTHER_AGENT;
     const whileLocked = await runtime!.snapshot(sessionId, 'actor');
     expect(whileLocked.checkoutWriteLock).toEqual({ active: true, readOnlyFallback: true });
     expect(whileLocked.session.mode).toBe('workspace-write');
@@ -931,10 +937,53 @@ describe('per-turn read-only conversation while checkout write lock is active', 
     });
   });
 
+  it('is read-only in the middle of a Git operation, which it names, and writes again after it', async () => {
+    let locked: CheckoutLock | false = MERGE;
+    const { sessionId, observed, messages, admit, say } = await lockedSetup({
+      modes: ['read-only', 'workspace-write'],
+      locked: () => locked,
+    });
+    const preferred = { mode: 'workspace-write', providerModeId: 'auto' };
+
+    expect(await runtime!.snapshot(sessionId, 'actor')).toMatchObject({
+      checkoutWriteLock: { active: true, readOnlyFallback: true, ...MERGE },
+      session: preferred,
+    });
+    await say('What is in conflict?');
+    expect(observed.at(-1)?.mode).toBe('read-only');
+    expect(messages[0]).toContain('read-only, because a merge in this checkout is not finished');
+    expect(admit).not.toHaveBeenCalled();
+    expect((await runtime!.snapshot(sessionId, 'actor')).session).toMatchObject(preferred);
+
+    locked = false;
+    await say('Edit the file.');
+    expect(observed.at(-1)).toMatchObject(preferred);
+  });
+
+  it('lets only the resolver of the branch update write in the middle of its merge', async () => {
+    const { sessionId, observed, admit } = await lockedSetup({
+      modes: ['read-only', 'workspace-write'],
+      locked: () => MERGE,
+    });
+    const start = (options: Parameters<SessionCoordinator['start']>[3]) =>
+      runtime!.start('actor', sessionId, { requestId: randomUUID(), message: 'Work.' }, options);
+
+    await expect(start({ mustWrite: true })).rejects.toMatchObject({
+      code: 'TURN_CONFLICT',
+      details: { reason: 'git-operation-in-progress' },
+    });
+    expect(admit).not.toHaveBeenCalled();
+
+    const { turnId } = await start({ branchUpdate: { operationId: randomUUID() } });
+    await runtime!.turnEnded(turnId);
+    expect(admit).toHaveBeenCalledOnce();
+    expect(observed).toMatchObject([{ mode: 'workspace-write' }]);
+  });
+
   it('starts nothing for a Turn that must write while another agent has the checkout', async () => {
     const { sessionId, observed, admit } = await lockedSetup({
       modes: ['read-only', 'workspace-write'],
-      locked: () => true,
+      locked: () => ANOTHER_AGENT,
     });
 
     await expect(
@@ -989,7 +1038,7 @@ describe('per-turn read-only conversation while checkout write lock is active', 
   });
 
   it('tells the agent, not the owner record, that a fallback Turn is read-only, and once that writing is back', async () => {
-    let locked = true;
+    let locked: CheckoutLock | false = ANOTHER_AGENT;
     const { messages, say } = await lockedSetup({
       modes: ['read-only', 'workspace-write'],
       locked: () => locked,
@@ -1018,7 +1067,7 @@ describe('per-turn read-only conversation while checkout write lock is active', 
   }, 20000);
 
   it('keeps the read-only notes right over a restart and failed Turns', async () => {
-    let locked = true;
+    let locked: CheckoutLock | false = ANOTHER_AGENT;
     const { messages, say, restart } = await lockedSetup({
       modes: ['read-only', 'workspace-write'],
       locked: () => locked,
@@ -1043,7 +1092,7 @@ describe('per-turn read-only conversation while checkout write lock is active', 
   }, 30000);
 
   it('says nothing of an earlier read-only Turn in a new provider conversation', async () => {
-    let locked = true;
+    let locked: CheckoutLock | false = ANOTHER_AGENT;
     const { observed, messages, say } = await lockedSetup({
       modes: ['read-only', 'workspace-write'],
       locked: () => locked,
@@ -1057,7 +1106,7 @@ describe('per-turn read-only conversation while checkout write lock is active', 
   }, 20000);
 
   it('never carries the note into a new provider conversation of the Session', async () => {
-    let locked = true;
+    let locked: CheckoutLock | false = ANOTHER_AGENT;
     const { observed, messages, say, restart } = await lockedSetup({
       modes: ['read-only', 'workspace-write'],
       locked: () => locked,
@@ -1078,7 +1127,7 @@ describe('per-turn read-only conversation while checkout write lock is active', 
   }, 20000);
 
   it('binds the note to the conversation id a provider assigns', async () => {
-    let locked = true;
+    let locked: CheckoutLock | false = ANOTHER_AGENT;
     const { observed, messages, say } = await lockedSetup({
       modes: ['read-only', 'workspace-write'],
       locked: () => locked,
@@ -1120,7 +1169,7 @@ describe('per-turn read-only conversation while checkout write lock is active', 
   it('never downgrades a workflow agent attempt Turn to read-only when locked', async () => {
     const { sessionId, admit } = await lockedSetup({
       modes: ['read-only', 'workspace-write'],
-      locked: () => true,
+      locked: () => ANOTHER_AGENT,
     });
     admit.mockRejectedValueOnce(
       new SessionError(
@@ -1147,7 +1196,7 @@ describe('per-turn read-only conversation while checkout write lock is active', 
   it('fails closed when the checkout is locked and the provider does not support read-only mode', async () => {
     const { sessionId, admit } = await lockedSetup({
       modes: ['workspace-write'],
-      locked: () => true,
+      locked: () => ANOTHER_AGENT,
     });
 
     const snap = await runtime!.snapshot(sessionId, 'actor');

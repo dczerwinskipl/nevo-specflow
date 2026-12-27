@@ -69,6 +69,7 @@ describe('a decision no step carries out', () => {
   it.each([
     ['owner-state-uncommitted', { kind: 'stopped', cause: 'uncommitted-changes' }],
     ['agent-limit', { kind: 'waiting', cause: 'agent-limit' }],
+    ['git-operation-in-progress', { kind: 'waiting', cause: 'git-operation-in-progress' }],
     ['provider-not-ready', { kind: 'stopped', cause: 'agent-unavailable' }],
   ] as const)('says why its agent cannot start (%s)', async (reason, standing) => {
     const w = decided();

@@ -35,7 +35,7 @@ import { assertAgentTurnAdmissible } from '../owner/settle';
 import { takeOverAgentAttempt } from '../owner/take-over';
 import { recoverAgentAttempts } from '../recovery';
 import { startAgentAttempt } from '../start';
-import { interruptAgentAttempt } from './interrupt';
+import { interruptAgentAttempt, type InterruptAgentAttemptInput } from './interrupt';
 import { assertNotInterrupted } from './lock-out';
 import { interruptOptionOf, interruptedAttemptOf } from './read';
 import { isIndexDiverged } from './verify';
@@ -158,7 +158,12 @@ async function digestOf(fixture: Fixture): Promise<string> {
 
 async function interrupt(
   fixture: Fixture,
-  input: { requestId?: string; work?: 'none' | 'commit'; digest?: string } = {},
+  input: {
+    requestId?: string;
+    work?: InterruptAgentAttemptInput['work'];
+    digest?: string;
+    confirmDestructive?: boolean;
+  } = {},
 ) {
   return interruptAgentAttempt(fixture.dependencies, {
     subject: API,
@@ -168,6 +173,7 @@ async function interrupt(
     requestId: input.requestId ?? REQUEST,
     work: input.work ?? 'commit',
     interruptsDigest: input.digest ?? (await digestOf(fixture)),
+    ...(input.confirmDestructive ? { confirmDestructive: true } : {}),
   });
 }
 
@@ -585,6 +591,27 @@ describe('interrupt refusals before anything is recorded', () => {
     expect(journalOf(fixture).interruption).toBeUndefined();
     expect(fixture.state.postActionRuns).toEqual([]);
   });
+});
+
+it('waits for an unfinished Git operation whatever happens to the work, before the decision is recorded', async () => {
+  const fixture = await stoppedAttempt();
+  fixture.claims.set(INVOCATION_1, { phase: 'settled' });
+  const digest = await digestOf(fixture);
+  fixture.state.gitOperation = { kind: 'merge', startedBy: 'git' };
+
+  for (const work of ['commit', 'set-aside', 'discard', 'none'] as const) {
+    expect(
+      await refusalOf(interrupt(fixture, { digest, work, confirmDestructive: true })),
+      work,
+    ).toBe('WORKFLOW_GIT_OPERATION_IN_PROGRESS');
+  }
+
+  expect(journalOf(fixture).interruption).toBeUndefined();
+
+  // The same decision goes through once the operation ended.
+  fixture.state.gitOperation = undefined;
+  await interrupt(fixture, { digest });
+  expect(journalOf(fixture).interruption?.state).toBe('interrupted');
 });
 
 describe('the lock-out of an interrupted attempt', () => {

@@ -56,8 +56,8 @@ export function useAutomation(specId: string, enabled = true) {
     const before = seen.current;
     seen.current = digest;
     if (before !== undefined && before !== digest) {
+      // The checkout too: the work before the next start is committed.
       void invalidateAfterTaskChange(queryClient, specId);
-      void queryClient.invalidateQueries({ queryKey: checkoutGitKey(specId) });
       void queryClient.invalidateQueries({ queryKey: automationKeys.options(specId) });
     }
   }, [digest, queryClient, specId]);
@@ -84,10 +84,14 @@ export function useAutomation(specId: string, enabled = true) {
     },
     // It may be another one by now; the refusal is shown once that is read.
     onError: async (error) => {
-      const { data, isSuccess } = await query.refetch();
-      setSeenInConflict(
-        isSuccess && workflowRefusalOf(error).code === 'WORKFLOW_STATE_CONFLICT' ? data : undefined,
-      );
+      const refusal = workflowRefusalOf(error);
+      const [{ data, isSuccess }] = await Promise.all([
+        query.refetch(),
+        // A Git operation began after the page was read: the page shows it in place of the action.
+        refusal.gitOperation &&
+          queryClient.invalidateQueries({ queryKey: checkoutGitKey(specId), exact: true }),
+      ]);
+      setSeenInConflict(isSuccess && refusal.code === 'WORKFLOW_STATE_CONFLICT' ? data : undefined);
     },
   });
 

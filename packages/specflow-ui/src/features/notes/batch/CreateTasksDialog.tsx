@@ -119,9 +119,9 @@ export function CreateTasksDialog({
                     {t('workflowExecution.refusal.stateChanged')}
                   </InlineNote>
                 ) : starting ? (
-                  <StartFailure inDialog error={create.error} />
+                  <StartFailure inDialog error={create.error} specId={specId} />
                 ) : (
-                  <WorkflowRefusalAlert inDialog error={create.error} />
+                  <WorkflowRefusalAlert inDialog error={create.error} specId={specId} />
                 )
               ) : null}
               <Field>

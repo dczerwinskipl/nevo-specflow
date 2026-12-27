@@ -275,8 +275,8 @@ operations that refuse it and leads this Specification's to here with **Open Doc
   Alert's action slot:
   - one leading button chosen by the state: **Retry commit** for a failed commit, **Resume commit**
     (`recover` `resume`) for one that needs recovery; never Abandon, never an unavailable action. While a
-    merge in the checkout is unfinished "Merge in progress · Open repository" stands in place of
-    Retry commit;
+    Git operation in the checkout is unfinished [its line](workflow-execution.md#while-a-git-operation-is-unfinished)
+    stands in place of Retry commit;
   - the state's other actions in the shared `⋯` menu, without a heading: icons on the left, a
     separator before the destructive group, **Adopt existing commit** (`recover` `adopt`) in the first
     group, **Abandon commit…** last and red (`abandon`, or `recover` `abandon` when it needs recovery);

@@ -697,7 +697,10 @@ describe('BranchUpdatePanel', () => {
       control.endTurn?.(),
     );
     fireEvent.click(await button('Stop agent'));
-    expect(((await button('Stop agent')) as HTMLButtonElement).disabled).toBe(true);
+    // Read at once: the agent of this test stops without a delay.
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Stop agent' }).disabled).toBe(
+      true,
+    );
     expect(
       screen.getByRole<HTMLButtonElement>('button', { name: 'Stop agent & abort…' }).disabled,
     ).toBe(true);

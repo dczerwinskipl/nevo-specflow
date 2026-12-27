@@ -28,10 +28,13 @@ const creating = new Set<string>();
 
 /** Refused before anything was sent. */
 export class CreationRefusedError extends Error {
-  readonly code: 'CHANGE_REQUEST_BUSY' | 'CHANGE_REQUEST_UNAVAILABLE';
+  readonly code: 'CHANGE_REQUEST_BUSY' | 'CHANGE_REQUEST_STALE' | 'CHANGE_REQUEST_UNAVAILABLE';
   readonly reason: 'fork' | HostingUnavailableReason | undefined;
 
-  /** `CHANGE_REQUEST_BUSY`: another request creates one of the branch already. `reason` is for the other. */
+  /**
+   * `CHANGE_REQUEST_BUSY`: another request creates one of the branch already. `reason` is for
+   * `CHANGE_REQUEST_UNAVAILABLE`.
+   */
   constructor(
     code: CreationRefusedError['code'],
     reason?: NonNullable<CreationRefusedError['reason']>,
@@ -98,6 +101,10 @@ async function create(
     throw new CreationRefusedError('CHANGE_REQUEST_UNAVAILABLE', 'fork');
   }
 
+  if (before.moved) {
+    return failed({ kind: 'moved' }, false);
+  }
+
   const { pushed } = await source.publish({
     specId,
     branch,
@@ -106,6 +113,13 @@ async function create(
     ...(push !== undefined ? { push } : {}),
     merged: mergedOf(before),
   });
+  if (!pushed && before.head !== undefined && before.head !== head) {
+    // Somebody pushed since the last fetch, and the host would propose their commits too.
+    await source.fetch();
+
+    throw new CreationRefusedError('CHANGE_REQUEST_STALE');
+  }
+
   if (pushed) {
     // A push can take minutes, and it can start something that opens one.
     const after = await look();

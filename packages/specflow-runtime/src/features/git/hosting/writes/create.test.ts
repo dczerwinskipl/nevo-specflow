@@ -50,16 +50,17 @@ function setUp(
     sent ?? (() => Promise.resolve({ ok: true, value: { outcome: 'done', value: shown(7) } })),
   );
   const publish = vi.fn<ChangeRequestSource['publish']>(() => Promise.resolve({ pushed }));
+  const fetch = vi.fn<ChangeRequestSource['fetch']>(() => Promise.resolve());
   const create = () =>
     createChangeRequest(
-      { publish } as unknown as ChangeRequestSource,
+      { publish, fetch } as unknown as ChangeRequestSource,
       { ofBranch: look, create: send } as unknown as ChangeRequestHost,
       'spec',
       input,
       1,
     );
 
-  return { create, look, send, publish };
+  return { create, look, send, publish, fetch };
 }
 
 const lost: ChangeRequestHost['create'] = () =>
@@ -149,6 +150,32 @@ it('creates none when the push is refused, or from a fork', async () => {
     reason: 'fork',
   });
   expect(fork.publish).not.toHaveBeenCalled();
+});
+
+it('pushes nothing to a repository that has moved', async () => {
+  const { create, send, publish } = setUp([{ value: { changes: [], fork: false, moved: true } }]);
+  expect(await create()).toEqual({
+    result: 'not-created',
+    pushed: false,
+    reason: 'host-failure',
+    failure: { kind: 'moved' },
+  });
+  expect(publish).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('creates none when the host has other commits of the branch than the user saw', async () => {
+  const at = (head: string) => ({ value: { changes: [], fork: false, head } });
+  const moved = setUp([at('e'.repeat(40))]);
+  await expect(moved.create()).rejects.toMatchObject({ code: 'CHANGE_REQUEST_STALE' });
+  // The next form is about the branch as it is there.
+  expect(moved.fetch).toHaveBeenCalledOnce();
+  expect(moved.send).not.toHaveBeenCalled();
+
+  expect(await setUp([at(input.head)]).create()).toMatchObject({ result: 'created' });
+  // Before a push it has an older one.
+  const pushed = setUp([at('e'.repeat(40))], { pushed: true });
+  expect(await pushed.create()).toMatchObject({ result: 'created', pushed: true });
 });
 
 it('creates it at the second request when the first one only pushed', async () => {

@@ -96,6 +96,8 @@ const gitLab: GitHostingProvider = {
       ok: true,
       value: {
         fork: false,
+        moved: false,
+        heads: new Map(),
         branches: new Map(branches.map((branch) => [branch, [mergeRequest(repository, branch)]])),
       },
     }),

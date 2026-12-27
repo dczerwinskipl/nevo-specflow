@@ -51,6 +51,8 @@ export interface HostedBranch {
   readonly changes: readonly HostedChangeRequest[];
   /** See `HostedList`. */
   readonly fork: boolean;
+  readonly head?: string;
+  readonly moved?: true;
 }
 
 type Sending<T> = (
@@ -257,11 +259,20 @@ export function createHostingReads({
             return result;
           }
 
-          const { fork, branches } = result.value;
+          const { fork, moved, branches, heads } = result.value;
           const changes = branches.get(branch);
+          const head = heads.get(branch);
 
           return changes
-            ? { ok: true, value: { changes, fork } }
+            ? {
+                ok: true,
+                value: {
+                  changes,
+                  fork,
+                  ...(moved ? { moved } : {}),
+                  ...(head !== undefined ? { head } : {}),
+                },
+              }
             : { ok: false, failure: { kind: 'other' } };
         },
         fresh,

@@ -566,8 +566,24 @@ describe('the pull requests of branches', () => {
       name: 'app',
       b0: branches[0],
       b1: branches[1],
+      h0: `refs/heads/${branches[0]!}`,
+      h1: `refs/heads/${branches[1]!}`,
     });
     expect(sent().query).not.toContain('feature/');
+  });
+
+  it('come with the newest commit of each branch and whether the repository has moved', async () => {
+    const { data } = list([], []);
+    const heads = { h0: { target: { oid: HEAD } }, h1: null };
+    const at = async (nameWithOwner: string) => {
+      answers({ data: { ...data, about: { ...data.about, nameWithOwner }, heads } });
+      const result = await provider.list(request, ['feature/a', 'deleted'], 5);
+
+      return result.ok && { moved: result.value.moved, heads: [...result.value.heads] };
+    };
+
+    expect(await at('Team/App')).toEqual({ moved: false, heads: [['feature/a', HEAD]] });
+    expect(await at('team/renamed')).toMatchObject({ moved: true });
   });
 
   it('reads one with more checks than a page on its own', async () => {

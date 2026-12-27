@@ -156,6 +156,11 @@ describe('the form of a new pull request', () => {
     });
 
     const none = { status: 'available', provider, readAt };
+    host.ofBranch.mockResolvedValueOnce({
+      value: { changes: [], fork: false, moved: true },
+      readAt,
+    });
+    expect((await form()).json()).toEqual({ ...none, failure: { kind: 'moved' } });
     host.ofBranch.mockResolvedValueOnce({ value: { changes: [open], fork: false }, readAt });
     expect((await form()).json()).toEqual(none);
     host.ofBranch.mockResolvedValueOnce({ value: { changes: [], fork: true }, readAt });

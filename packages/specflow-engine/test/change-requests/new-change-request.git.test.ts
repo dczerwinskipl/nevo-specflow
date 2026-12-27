@@ -253,6 +253,17 @@ it('pushes the branch as the user saw it, once, and proposes texts from what is 
   expect(await publish({ push: 'new-branch' })).toEqual({ pushed: false });
   expect(await readChangeRequestDraft(engine, specId, [])).not.toHaveProperty('push');
 
+  // Somebody else's commit on the branch has to be pulled before the host may show it.
+  git(work, 'switch', '--detach', head);
+  await commit(work, 'theirs.txt', 'theirs\n');
+  git(work, 'push', 'origin', `HEAD:${branch}`);
+  expect(await readNewChangeRequest(engine, specId, [])).toBeUndefined();
+  await expect(publish({ push: 'commits' })).rejects.toMatchObject({
+    code: 'CHANGE_REQUEST_UNAVAILABLE',
+  });
+  git(work, 'push', '--force', 'origin', `${head}:refs/heads/${branch}`);
+  git(work, 'switch', 'main');
+
   // Merged with a squash: nothing new, then only the Task finished since.
   git(work, 'merge', '--squash', branch);
   git(work, 'commit', '-m', 'feat(app)!: calendar (#1)');
@@ -283,6 +294,3 @@ it('pushes the branch as the user saw it, once, and proposes texts from what is 
     typedTitles: true,
   });
 }, 180_000);
-
-// `publishChangeRequestBranch` has the place for it.
-it.todo('waits for the end of an unfinished Git operation in the checkout (ADR 0047)');

@@ -45,8 +45,9 @@ export interface ChangeRequestPush {
 }
 
 /**
- * `undefined`: the branch is none of its own, there is no remote to compare with, or a push could not send it. `merged`: the merged change
- * requests of the branch, as the host process read them. Whether one is open already is for the
+ * `undefined`: the branch is none of its own, there is no remote to compare with, a push could not send
+ * it, or the remote's branch has commits to pull first. `merged`: the merged change requests of the
+ * branch, as the host process read them. Whether one is open already is for the
  * caller to know. A pure read as of the last fetch; refuses as {@link resolveBranchUpdateTarget}.
  */
 export async function readNewChangeRequest(
@@ -104,8 +105,13 @@ export function readProposedBranch(
     }
 
     const proposed = { root, branch, head, base: integration, baseCommit };
-    if (state.branch.state === 'in-sync' || state.branch.state === 'to-pull') {
+    if (state.branch.state === 'in-sync') {
       return proposed;
+    }
+
+    if (state.branch.state === 'to-pull') {
+      // The host would propose the newer commits of the remote, which the user has not seen here.
+      return undefined;
     }
 
     const [blocker, ...others] = state.blockers;

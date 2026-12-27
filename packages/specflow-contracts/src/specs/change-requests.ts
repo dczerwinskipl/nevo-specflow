@@ -73,6 +73,11 @@ export const HostingFailureSchema = Type.Object(
       /** The token may not read this repository. */
       'forbidden',
       'not-found',
+      /**
+       * Only of a write: the repository was renamed or moved. Reads follow it, writes do not, and
+       * the host did nothing. The URL of the project's remote needs the new address.
+       */
+      'moved',
       /** Nothing is sent before `retryAt`. */
       'rate-limited',
       'unreachable',
@@ -578,8 +583,15 @@ export const MERGE_REFUSALS = [
 export type MergeRefusal = (typeof MERGE_REFUSALS)[number];
 
 export const MergeChangeRequestResultSchema = Type.Union([
-  /** Also when it was merged already, by whomever. */
-  Type.Object({ result: Type.Literal('merged') }, closed),
+  /** Also when it was merged already, by whomever and with whatever commit. */
+  Type.Object(
+    {
+      result: Type.Literal('merged'),
+      /** The commit that was merged, when that is known to be another one than the user confirmed. */
+      headCommit: Type.Optional(CommitId),
+    },
+    closed,
+  ),
   /** It waits in the merge queue. */
   Type.Object({ result: Type.Literal('queued') }, closed),
   Type.Object(

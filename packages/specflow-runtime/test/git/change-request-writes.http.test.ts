@@ -78,6 +78,12 @@ function gitHub(origin: string, branch: string) {
   const open: Record<string, unknown>[] = [];
   const sent: { readonly url: string; readonly body: Record<string, unknown> }[] = [];
   let next: 'answer' | 'refuse' | 'lose' = 'answer';
+  const listed = () => {
+    const oid = git(origin, 'for-each-ref', '--format=%(objectname)', `refs/heads/${branch}`);
+
+    return { data: { ...list(open).data, heads: { h0: oid === '' ? null : { target: { oid } } } } };
+  };
+
   vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
     if (init.method === 'GET') {
       return Promise.resolve(Response.json({ status: 'merged', details: { sha: 'x' } }));
@@ -112,7 +118,7 @@ function gitHub(origin: string, branch: string) {
                   },
                 },
               }
-            : list(open),
+            : listed(),
         ),
       );
     }
@@ -241,6 +247,25 @@ it('creates one pull request, whatever fails on the way, and merges it', async (
   });
   expect(onRemote()).toBe(form.head);
   expect(await read()).toEqual(form);
+
+  // Somebody pushed to the branch since the last fetch: their commit is not proposed unseen.
+  const theirs = join(directory, 'theirs');
+  git(directory, 'clone', '-q', '-b', branch, origin, theirs);
+  git(
+    theirs,
+    ...['-c', 'user.name=Other', '-c', 'user.email=other@example.org'],
+    ...['commit', '-q', '--allow-empty', '-m', 'fix: theirs'],
+  );
+  git(theirs, 'push', '-q', 'origin', branch);
+  expect(await create({ ...form, draft: true })).toMatchObject({
+    status: 409,
+    body: { code: 'CHANGE_REQUEST_STALE' },
+  });
+  expect(host.sent).toHaveLength(1);
+  // It was fetched, and has to be pulled first.
+  expect(await read()).toBeUndefined();
+  git(theirs, 'push', '-q', '--force', 'origin', `${form.head}:refs/heads/${branch}`);
+  git(root, 'fetch', '-q', 'origin');
 
   // The answer is lost, and the pull request is there.
   const changeRequest = {

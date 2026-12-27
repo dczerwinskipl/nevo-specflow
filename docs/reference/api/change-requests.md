@@ -75,13 +75,14 @@ The answer is still 200. `failure` says why the last read failed, and the rest i
 as of `readAt`, without `merge` and `create`: an old answer must not offer a merge or a new pull
 request. Without `readAt` nothing was read yet.
 
-| `failure.kind`                    | Meaning                                                                                       |
-| --------------------------------- | --------------------------------------------------------------------------------------------- |
-| `no-credentials`                  | No sign-in. `signIn` has the `command` to run or the name of the `variable` to set            |
-| `auth`                            | The host refused the token. `signIn` as above                                                 |
-| `forbidden`, `not-found`          | The account may not read the repository, or there is none                                     |
-| `rate-limited`                    | The host said to wait. SpecFlow sends nothing to it before `retryAt`                          |
-| `unreachable`, `timeout`, `other` | No connection or an error of the host, no answer in 10 seconds, an answer SpecFlow cannot use |
+| `failure.kind`                    | Meaning                                                                                                                         |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `no-credentials`                  | No sign-in. `signIn` has the `command` to run or the name of the `variable` to set                                              |
+| `auth`                            | The host refused the token. `signIn` as above                                                                                   |
+| `forbidden`, `not-found`          | The account may not read the repository, or there is none                                                                       |
+| `moved`                           | Only of creating and merging: the repository was renamed or moved. The host did nothing. Update the URL of the project's remote |
+| `rate-limited`                    | The host said to wait. SpecFlow sends nothing to it before `retryAt`                                                            |
+| `unreachable`, `timeout`, `other` | No connection or an error of the host, no answer in 10 seconds, an answer SpecFlow cannot use                                   |
 
 One pull request the host cannot give does not take the others away: the list of all Specifications
 leaves its Specification out, and a single read of it fails with `other`.
@@ -156,7 +157,7 @@ means that a merge adds it to the merge queue.
 | `nothing-new`   | No code to propose: only SpecFlow's records, or nothing after the merged pull request  |
 
 It is absent when a pull request is open, when a push could not send it (a diverged or protected
-branch), when the repository is a fork, for a caller without `spec.push-branch`, and when the host
+branch), when the remote has newer commits of the branch, which have to be pulled first, when the repository is a fork, for a caller without `spec.push-branch`, and when the host
 could not be read. It is worked out from the last fetch.
 
 `behind` beside it counts the commits of the `integration` branch that the branch does not have, which
@@ -187,7 +188,8 @@ could not be read, and it can be 0 beside a pull request whose merge was not fet
 `title` is the Specification's, or the one of the only Task finished since the last merged pull
 request, with `feat: ` where most of the last 20 titles on the integration branch have a type.
 `description` is the repository's pull request template with the titles of the finished Tasks. With a
-`failure` beside `form` the template could not be read. Both are for the user to change. They have
+`failure` beside `form` the template could not be read. The failure `moved` without `form` says that the
+host would take no new pull request at the address of the remote. Both are for the user to change. They have
 nothing from Sessions, no names of people and no paths of the computer.
 
 The request to create repeats `branch`, `head` and `base`, and has the `title`, the `description` and
@@ -206,13 +208,13 @@ found first, and the host refuses a second one of a branch.
 
 A refusal is a 409, and then no pull request was asked for:
 
-| `code`                       | Meaning                                                                                                                            |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `CHANGE_REQUEST_STALE`       | The branch, its commit or the integration branch is another one now. Read the form again                                           |
-| `CHANGE_REQUEST_UNAVAILABLE` | None makes sense now. `reason` is a state of `create`, `fork` or why there is no host; without it a push could not send the branch |
-| `CHANGE_REQUEST_BUSY`        | Another request creates one of the branch                                                                                          |
-| `PUSH_CONFIRMATION_REQUIRED` | It needs a push that `push` does not allow                                                                                         |
-| `PUSH_…`                     | The push failed, as in a push of the branch                                                                                        |
+| `code`                       | Meaning                                                                                                                                                                                 |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CHANGE_REQUEST_STALE`       | The branch, its commit or the integration branch is another one now, here or on the host. When it is the host's, SpecFlow has fetched it. Read the form again                           |
+| `CHANGE_REQUEST_UNAVAILABLE` | None makes sense now. `reason` is a state of `create`, `fork` or why there is no host. Without it a push could not send the branch, or the remote has newer commits of it to pull first |
+| `CHANGE_REQUEST_BUSY`        | Another request creates one of the branch                                                                                                                                               |
+| `PUSH_CONFIRMATION_REQUIRED` | It needs a push that `push` does not allow                                                                                                                                              |
+| `PUSH_…`                     | The push failed, as in a push of the branch                                                                                                                                             |
 
 ## Ready for review
 
@@ -240,14 +242,14 @@ MUST also name the state of CI in `withoutCi`: `merge.ci`, or `unknown` when tha
 SpecFlow reads the pull request anew and compares. The host gets the commit too and refuses another
 one. It is never asked to bypass a rule.
 
-| `result`        | Meaning                                                                  |
-| --------------- | ------------------------------------------------------------------------ |
-| `merged`        | The host says so. Also when it was merged before                         |
-| `queued`        | It is in the merge queue                                                 |
-| `not-merged`    | Surely not merged, for the `reason` below                                |
-| `other-merge`   | The host runs a merge that was asked for with another commit or `method` |
-| `not-confirmed` | Still open after two minutes. The host can still merge it                |
-| `unknown`       | The host does not answer, so it can be merged. Read it again             |
+| `result`        | Meaning                                                                                                                                                   |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `merged`        | The host says so. Also when it was merged before, by anybody. `headCommit` is there when that is known to have been another commit than the confirmed one |
+| `queued`        | It is in the merge queue                                                                                                                                  |
+| `not-merged`    | Surely not merged, for the `reason` below                                                                                                                 |
+| `other-merge`   | The host runs a merge that was asked for with another commit or `method`                                                                                  |
+| `not-confirmed` | Still open after two minutes. The host can still merge it                                                                                                 |
+| `unknown`       | The host does not answer, so it can be merged. Read it again                                                                                              |
 
 | `reason`       | Meaning                                                                      |
 | -------------- | ---------------------------------------------------------------------------- |

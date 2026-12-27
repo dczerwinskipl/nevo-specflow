@@ -60,6 +60,10 @@ export interface HostedList {
    * not read is left out, so it takes nothing away from the others.
    */
   readonly branches: ReadonlyMap<string, readonly HostedChangeRequest[]>;
+  /** The newest commit the host has of each branch; one it does not have or show is left out. */
+  readonly heads: ReadonlyMap<string, string>;
+  /** The repository has another address now, and the host takes no write at this one. */
+  readonly moved: boolean;
 }
 
 export interface HostedDetails {
@@ -161,7 +165,7 @@ export interface GitHostingProvider extends RecognisedHost {
   ): Promise<HostingResult<HostWrite<'ready'> | undefined>>;
   /** Asks for the merge, once. It never asks the host to bypass a rule. */
   merge(request: HostingRequest, input: MergeInput): Promise<HostingResult<HostWrite<HostedMerge>>>;
-  /** What became of a `running` one. */
+  /** What became of a `running` one. A failure says only that it could not be asked. */
   mergeResult(
     request: HostingRequest,
     number: number,

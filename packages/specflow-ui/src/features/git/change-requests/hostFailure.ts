@@ -45,6 +45,7 @@ export function hostFailureNotice(
 
     case 'forbidden':
     case 'not-found':
+    case 'moved':
       return {
         text: message('git.changeRequests.host.noAccess', { provider }),
         ...old,

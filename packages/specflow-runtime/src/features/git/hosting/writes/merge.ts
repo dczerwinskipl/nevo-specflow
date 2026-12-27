@@ -77,7 +77,7 @@ async function merge(
     return undefined;
   }
 
-  const end = endOf(change);
+  const end = endOf(change, input);
   if (end !== undefined) {
     return end;
   }
@@ -112,9 +112,14 @@ async function merge(
       return { result: 'other-merge', ...(method !== undefined ? { method } : {}) };
     }
 
-    case 'merged':
     case 'queued':
-      return { result: write.value.state };
+      return { result: 'queued' };
+    case 'merged': {
+      // The host says it also of one that somebody merged since the look above.
+      const { value } = await look();
+
+      return (value && endOf(value.change, input)) ?? { result: 'merged' };
+    }
   }
 }
 
@@ -133,9 +138,15 @@ const isChecking = ({ failure, value }: Awaited<ReturnType<Look>>) =>
   failure === undefined && value?.change.merge?.state === 'checking';
 
 /** What is over already, also through somebody else. */
-function endOf({ state, merge: now }: HostedChangeRequest) {
+function endOf(
+  { state, headCommit, merge: now }: HostedChangeRequest,
+  confirmed: MergeChangeRequestRequest,
+) {
   if (state === 'merged') {
-    return { result: 'merged' } as const;
+    return {
+      result: 'merged',
+      ...(headCommit !== confirmed.headCommit ? { headCommit } : {}),
+    } as const;
   }
 
   return now?.state === 'queued' ? ({ result: 'queued' } as const) : undefined;
@@ -191,7 +202,7 @@ async function whyRefused(
   }
 
   return (
-    endOf(change) ?? {
+    endOf(change, input) ?? {
       result: 'not-merged',
       reason: refusalOf(change, input) ?? 'refused',
       changeRequest: shownChange(change, read),
@@ -232,7 +243,7 @@ async function watch(
 
     const read = await look();
     const change = read.failure === undefined ? read.value?.change : undefined;
-    const end = change && endOf(change);
+    const end = change && endOf(change, input);
     if (end) {
       return end;
     }

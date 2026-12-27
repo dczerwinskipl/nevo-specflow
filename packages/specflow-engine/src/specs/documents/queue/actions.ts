@@ -195,7 +195,7 @@ function unresolved(): Error {
  * `recover <operation> --resume|--adopt|--abandon` for an operation in `recovery-required` (commit
  * phase), together with its batch.
  *
- * - `resume`: a commit that carries the batch's trailer AND holds every path completes the members.
+ * - `resume`: the commit the batch recorded completes the members when the branch holds it.
  *   Otherwise, if HEAD holds the whole batch (an identical hand commit) it completes with that
  *   commit; if nothing of the batch is committed and no path was edited by someone else, the members
  *   go back to `queued` (history that was rewritten does not matter then); anything else is

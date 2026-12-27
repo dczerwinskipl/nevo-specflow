@@ -34,12 +34,11 @@ the Engine must never commit on some branches (for example `main` or `release/**
 ## Decision
 
 1. **One commit capability.** The Engine commits its own file changes only through
-   `VersionControl.commits` (Engine-internal, not exported): `git commit --only` over explicit
-   literal paths, so the user's other staged hunks, unstaged edits and untracked files stay exactly
-   as they were. Hooks are disabled (the Engine's empty hooks directory) and signing is off, like the
+   `VersionControl.commits` (Engine-internal, not exported), over explicit literal paths, so the
+   user's other staged hunks, unstaged edits and untracked files stay exactly as they were.
+   **The commit holds the contents that were checked** (owner decision 2026-12-27, point 9). Hooks are disabled (the Engine's empty hooks directory) and signing is off, like the
    archive commit. The commit message carries an operation trailer (`Nevo-Operation: <uuid>`,
-   `Nevo-Kind`, `Nevo-Spec`) so replay finds the commit instead of committing twice. Callers never
-   stage or commit themselves.
+   `Nevo-Kind`, `Nevo-Spec`). Callers never stage or commit themselves.
 2. **Identity.** The commit author is the user's configured Git identity (`user.name`/`user.email`
    of the repository or global configuration); the committer is the Engine identity
    `Nevo SpecFlow Engine <engine@nevo.invalid>`. When the user's identity is not configured the Engine
@@ -68,20 +67,18 @@ the Engine must never commit on some branches (for example `main` or `release/**
    stage. The operator resumes the same operation (`resumeInterruptedOperation`) after fixing the cause,
    or commits the two scaffold files manually, which resume accepts when they are byte-identical and
    clean. A normal re-submit of the same `operationId` answers `CREATE_RECOVERY_REQUIRED`.
-7. **Scope.** Close archive and integration are not changed by this decision: they keep their own
-   commit code and integration into a protected target branch is not forbidden. Migrating archive onto
-   the commit capability (so protection guards it too) is a follow-up. Previously created untracked
+7. **Scope.** The archive commit of a Close is built in the same way (point 9) from the hashes its
+   journal pinned, but outside the capability, so the branch guard does not apply to it. Integration
+   into a protected target branch is not forbidden. Previously created untracked
    specifications are not adopted automatically. Specification document operations reuse this
    mechanism and are decided in [ADR 0016](0016-engine-owned-document-commits.md), with the commit policy
    of [ADR 0018](0018-engine-commit-policy-and-manual-commit.md).
-8. **Line endings and attributes.** The commit port runs `git status`, `add` and `commit` (and the hash
-   comparison below) with `-c core.autocrlf=false -c core.safecrlf=false`, so the user's own conversion
+8. **Line endings and attributes.** The commit port stores and compares files with `-c core.autocrlf=false -c core.safecrlf=false`, so the user's own conversion
    setting never changes what is committed. `.gitattributes` still apply, exactly as they do for a
    hand `git add`: a `text`/`eol` rule stores LF (or the rule's form) in the blob while the disk keeps
    the pinned bytes. "Pinned bytes" therefore means the working-tree bytes the journal recorded; the
-   committed blob is what Git's attributes store for them. Resume verifies a found commit by comparing
-   its blob id with `git hash-object <path>` of the verified working file (the filters of the path
-   apply, `--no-filters` is not used), never by hashing the blob content. A scaffold committed by hand
+   committed blob is what Git's attributes store for them. The archive commit keeps the user's own
+   `core.autocrlf`, like the commits that made the archived files. A scaffold committed by hand
    is accepted when the full file list is committed, `git status` for those paths is clean under
    the same flags, and fresh attribute-aware working-file hashes equal the committed blobs. Status alone
    MUST NOT prove byte identity: Git may reuse index stat data recorded under a different clean-filter policy.
@@ -94,10 +91,29 @@ the Engine must never commit on some branches (for example `main` or `release/**
    a follow-up commit, so the working bytes become the committed
    bytes) and finish with `specs recover <operation-id> --confirmed-stopped`; or abandon the operation.
    Do not rewrite the hand commit away once a resume was attempted: the journal then pins that HEAD as
-   the commit parent and a reset ends in a permanent `CREATE_RECOVERY_REQUIRED` (history changed). `dropIntentToAdd` only runs after a
-   commit that provably did not happen and only resets paths that HEAD does not track; it relies on
-   the scaffold paths being new files written by this operation, which nobody can have staged before
-   (the files do not exist before the operation writes them).
+   the commit parent and a reset ends in a permanent `CREATE_RECOVERY_REQUIRED` (history changed).
+9. **A commit is made of the checked contents** (`version-control/commits/exact-commit.ts`). Every
+   caller names the sha256 of each file, or its deletion. The port:
+   - reads each file once and refuses one that differs (`content-changed`). It stores the bytes as Git
+     objects and proves each object from them: Git's answer is accepted only when it is the ID of
+     those bytes, or of them with CRLF turned into LF. Anything else (a filter, an edit in between) is
+     stored again from the checked bytes themselves;
+   - builds the tree through a temporary index and makes the commit object. The executable bit comes
+     from the file with `core.fileMode`, else from the index, then `HEAD`;
+   - checks branch, `HEAD` and unfinished Git operations again, and lets the caller record the ID of
+     the commit;
+   - puts the committed files in the user's index, then moves the branch with `git update-ref`, only
+     from the parent it checked. A commit somebody made meanwhile refuses (`head-changed`), and the
+     caller checks everything again on top of it. The port then takes back an index entry only while
+     it still holds what the port put there and `HEAD` still has the parent's version of the path.
+
+   A file edited meanwhile is never written: it is an ordinary uncommitted change after the commit.
+   The recorded ID has one use: after a stop it tells whether that commit is on the branch of the
+   operation. If it is, the operation is complete, whatever the files hold by now. If not, the
+   operation starts again from the files with every check, so nothing a person discarded in between
+   is committed. The trailers describe a commit in the history; they prove nothing on replay.
+   The merge commit of a branch update is made of the reviewed tree and both parents and moves the
+   branch in the same way ([ADR 0038](0038-specification-branch-update.md)).
 
 ## Known gap: no product path to resume or abandon a stuck Create
 
@@ -125,7 +141,10 @@ journal holds slug, branch and workspace capacity until then. See
 - **The user commits the scaffold.** The status quo; the checkout stays dirty because of Nevo itself
   and Close refuses to start until someone commits two files Nevo wrote.
 - **`git add` plus a plain `git commit`.** It would sweep up whatever else the user has staged; a
-  path-limited `commit --only` over literal paths leaves the rest of the index and working tree alone.
+  commit of explicit paths leaves the rest of the index and working tree alone.
+- **`git commit --only` over the paths.** Git reads the files again, after the Engine checked them: a
+  write in between is committed, however short the window is.
+- **Finishing from the recorded commit after a stop.** It would commit what a person discarded meanwhile.
 - **Protecting `main` (or the integration target) by default.** A silent default would block Create in
   projects that commit straight to `main`; protection is an explicit, committed project decision.
 - **Reading protection from local or per-checkout configuration.** A linked checkout or a

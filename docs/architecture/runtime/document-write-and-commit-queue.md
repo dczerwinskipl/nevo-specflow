@@ -70,7 +70,7 @@ operation (`reserved`/`files-writing`) delays claiming a batch that overlaps it.
 - A structural operation, a full batch or a flush is claimable at once.
 - The batch id is the id of its first member.
 - The claim is one section under the control lock, in this order: the hash-addressed path list, the lease of the checkout, the batch record (`committing`, with `parentHead` read just before the lock and the executor), then each member `queued` to `committing`.
-- The batch record is the commit point of every attempt and the member journals follow it, each function idempotent, so the process that takes over from a stopped executor (the dead proof, or an operator assertion) resumes a `committing` batch, completes the members of a `committed` one from the record without Git, and finds an unrecorded commit by its `Nevo-Operation` trailer instead of committing twice.
+- The batch record is the commit point of every attempt and the member journals follow it, each function idempotent, so the process that takes over from a stopped executor (the dead proof, or an operator assertion) resumes a `committing` batch, completes the members of a `committed` one from the record without Git, and completes a commit whose ID the batch recorded (`preparedCommit`, written before the branch moves) when the branch of the batch holds it, instead of committing twice.
 - A record is never created under the id of a record that is not finished; a split after a failure forms two new batches with disjoint members, never two under one id.
 
 ### Batch commit messages
@@ -83,14 +83,13 @@ operation (`reserved`/`files-writing`) delays claiming a batch that overlaps it.
 
 ### Failures, retry and abandon
 
-- **Failures, retry, abandon and recover.** A transient blocker (index lock, busy Git, timed-out or hung Git, an effective set that changed under the attempt) dissolves the batch: its members are `queued` again with the attempt counted, `reason` and `blockedBy` visible and `nextAttemptAt` after the backoff (1 s doubling to 60 s, then every 60 s; the attempt counter saturates at 10).
+- **Failures, retry, abandon and recover.** A transient blocker (index lock, busy Git, timed-out or hung Git, a branch, a file or an effective set that changed under the attempt) dissolves the batch: its members are `queued` again with the attempt counted, `reason` and `blockedBy` visible and `nextAttemptAt` after the backoff (1 s doubling to 60 s, then every 60 s; the attempt counter saturates at 10).
 - Transient blockers leave operations `pending`; the scheduler resumes retries after restart and still permits `abandon`.
 - A permanent failure makes the batch `failed` and its members `commit-failed`; when only some paths are at fault (a path edited by someone else, an ignored path, a directory where a document belongs) the batch is split: the original is dissolved, the members that touch a failing path (and, transitively, every member that shares a path with them) become one new `failed` batch named by its own first member, and the rest is queued to be committed as a new batch.
 - Two live records never share an id.
 - A failed batch is dissolved, its members queued again with the counter reset, when a new operation on the same branch overlaps its paths (the new write is folded in), or by `retry`; a failed batch holds only its own paths and never delays other paths or Specifications.
-- An uncertain outcome is resolved by evidence: a commit that carries the batch's trailer AND leaves HEAD holding the recorded content of every path completes it; no such commit, HEAD still the recorded parent and a repository that can take a commit (no `index.lock`) is a retryable failure; anything else is `recovery-required`.
-- A trailer alone is never trusted.
-- A parent that history has rewritten is read again when no commit of the batch was started (`commitStartedAt` absent), otherwise the batch needs recovery.
+- An uncertain outcome is resolved by evidence: the recorded commit on the branch of the batch completes it, whatever the files hold by now; without it the failure is retryable and the next attempt starts again from the files. A Git process that may still run, or a repository that cannot be read, is `recovery-required`.
+- A trailer proves nothing: a commit somebody made with the batch's trailer is an ordinary commit of theirs.
 - With Git turned off the queued operations complete as `not-applicable` (`git-disabled`) and the files stay; with the checkout gone they become `commit-failed` (`workspace-missing`).
 - The Engine functions `retryDocumentCommit`, `abandonDocumentCommit`, and `recoverDocumentOperation` (`resume`, `adopt`, `abandon`) are the actions behind `retry`, `abandon` and `recover`; `abandon` keeps the files and ends every operation of the batch `completed` as `uncommitted` (reason `abandoned`): each member's paths are upserted into the ledger first and the operation completes in the same control-lock section, so its claim is released and its journal settles; a later commit that holds the paths, a manual commit or a hand commit removes the ledger entries (there is no marker stage and no `resolve`).
 - The operator assertion that an executor whose lease cannot be proven dead has stopped is `QueueOptions.confirmExecutorStopped` of `runQueueOnce` / `drainQueue`.
@@ -100,14 +99,14 @@ operation (`reserved`/`files-writing`) delays claiming a batch that overlaps it.
 - **Classification summary and ownership rules.** Permanent (a person decides): a detached HEAD, a changed branch, a repository without commits, an ignored path, an unreadable index (`index-unreadable`), a protected or not-allowed branch, a foreign edit (`content-changed`), an invalid Git policy.
 - **Transient (retry with backoff):** index lock, busy Git, timeout, unmerged index, or Git missing/unstartable. `GIT_UNAVAILABLE`, `GIT_OPERATION_FAILED` and `GIT_OPERATION_UNCERTAIN` with `executable-unavailable` are transient, **not** permanent/uncertain: none proves that a commit ran.
 - Git turned off by policy is not an outage: a queued operation completes `not-applicable` and nothing is retained, no ledger entry.
-- A started commit is never completed `not-applicable` without decisive evidence: it is resolved by the trailer look-up or goes to `recovery-required`.
+- A started commit is never completed `not-applicable` without decisive evidence: it is resolved by the look-up of the recorded commit or goes to `recovery-required`.
 - The durable batch record decides the fate of its members: the Git-disabled and workspace gates leave a `queued` member of a `formed` or `committing` batch to the batch, and `abandon` of a waiting operation is refused while it belongs to such a batch.
 - Working content is read with `lstat` and a size-checked descriptor (raw limit): a symbolic link, a special file or an over-limit file is never hashed or committed, and Git path facts treat a working symbolic link and a committed mode `120000` entry as non-blob states.
 - The write preflight cache signature covers `HEAD`, the index lock, merge, cherry-pick, revert, rebase and sequencer state, the root `.gitignore`, the common `info/exclude` and `config` and the Project Home configuration.
 
 ### Post-failure guarantees
 
-- **Rules the queue keeps after a failure.** A failure after the commit was started is checked against the repository before it is called transient: a commit that carries the batch's trailer and holds the whole batch is recorded with its sha, whatever the failure was (a timeout, an error of the queue's own storage, Git turned off meanwhile).
+- **Rules the queue keeps after a failure.** A failure after the commit was started is checked against the repository before it is called transient: the recorded commit, when the branch holds it, completes the batch, whatever the failure was (a timeout, an error of the queue's own storage, Git turned off meanwhile).
 - Only a failure that comes before any commit (the port's own blockers) or one with proof that nothing was committed is retried; a repository that cannot be asked, or a Git process that may still run (`not-terminated`), leaves the batch for recovery.
 - Attempts are counted per member and a batch counts as many as its freshest member, so a new save that joins members that failed before keeps its full set of attempts.
 - A failure is recorded only while the batch still belongs to the executor that reports it, and a lease is released only by the batch it names.

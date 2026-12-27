@@ -323,8 +323,9 @@ The same checks run at submission and at the finalize re-validation. With Git of
 ### D15 — One attempt commit, at finish
 
 A finalized attempt gets one Engine-owned commit on the branch its checkout is on, whatever
-`git.commits.auto.documents` says, made through the manual commit (its lease, journal, verification
-and prune). It holds the Specification's ledger entries only the attempt's Turns made, judged by each
+`git.commits.auto.documents` says, made through the manual commit (its lease, journal
+and prune), from the contents the attempt recorded and never from a later edit
+([ADR 0013](0013-engine-owned-commits-and-protected-branches.md), point 9). It holds the Specification's ledger entries only the attempt's Turns made, judged by each
 entry's durable author set (never truncated like the kept operation ids), and the declared paths
 whose content still has the hash recorded at publication. An entry the attempt changed together with
 someone else (`ATTEMPT_COMMIT_MIXED_AUTHORS`), a declared path that could not be hashed

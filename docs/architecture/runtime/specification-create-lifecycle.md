@@ -87,10 +87,9 @@ document file of the journal, nothing else; empty folders exist only in the mani
 manifest and binding the registry (journal stages `commit-writing`, `commit-written`; public progress
 step `committing-specification`). The commit lands on the checkout's current branch for the current
 folder and existing-workspace targets, and on the new branch (one commit on top of the base commit) for
-a new worktree. It is `git commit --only` over the literal paths of the journal: the user's other staged hunks,
-unstaged edits and untracked files are untouched. The author is the user's configured Git identity
-(Engine identity when unconfigured), the committer is the Engine, hooks and signing are off, and an
-operation trailer makes replay idempotent. See
+a new worktree. It is made of the contents the journal recorded, for its paths alone: the user's other staged hunks,
+unstaged edits and untracked files are untouched, and a scaffold file edited meanwhile stays an uncommitted change. The author is the user's configured Git identity
+(Engine identity when unconfigured), the committer is the Engine, hooks and signing are off. See
 [ADR 0013](../decisions/0013-engine-owned-commits-and-protected-branches.md).
 
 - **Protected branches.** `git.commits.protectedBranches` / `allowedBranches` (committed project
@@ -108,8 +107,8 @@ operation trailer makes replay idempotent. See
   `git -c core.autocrlf=false add --renormalize specs` (force re-hashing, then make a follow-up commit
   if a resume was already attempted), see ADR 0013). Re-submitting the same
   `operationId` meanwhile answers `CREATE_RECOVERY_REQUIRED`.
-- **Replay.** The commit is applied at most once per operation: resume looks for a commit carrying
-  the operation trailer on top of the recorded parent HEAD before committing.
+- **Replay.** The commit is applied at most once per operation: resume completes a commit whose
+  recorded ID is on the branch, without looking at the files again, and otherwise commits after every check.
 - **Git disabled.** No commit, no branch check, no Git process, the former stage graph
   (`manifest-written` to `registry-writing`) and no `committing-specification` step. A journal
   reserved before commits existed also keeps that graph.

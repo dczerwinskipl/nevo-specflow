@@ -7778,7 +7778,8 @@
         "product.specflow.ui.interaction-model",
         "product.specflow.ui.data-loading-and-integration",
         "architecture.runtime.configuration",
-        "reference.api.settings"
+        "reference.api.settings",
+        "reference.configuration.git-hosting"
       ],
       "scope": "specflow",
       "areas": [

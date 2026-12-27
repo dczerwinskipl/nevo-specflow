@@ -24,9 +24,14 @@ interface LevelsProps {
   readonly levels: readonly SettingLevel<ReactNode>[];
   /** The project's file that holds the value, when it is not its configuration file. */
   readonly file?: string;
+  /**
+   * Said under the value of a level in place of the file or "Built-in default"; `null` for nothing.
+   * The only line a level without a value can have.
+   */
+  readonly notes?: Partial<Record<SettingLevelName, ReactNode>>;
 }
 
-function Levels({ levels, file }: LevelsProps) {
+function Levels({ levels, file, notes = {} }: LevelsProps) {
   const { t } = useTranslation();
   const files = useContext(FilesContext);
   const fileOf = { local: files?.local, project: file ?? files?.project };
@@ -64,7 +69,9 @@ function Levels({ levels, file }: LevelsProps) {
                 {state === 'none' ? t('settings.origin.noValue') : value}
               </div>
             )}
-            {state === 'none' ? null : (
+            {name in notes ? (
+              notes[name]
+            ) : state === 'none' ? null : (
               <div className="text-content-muted">
                 {name === 'default' ? t('settings.origin.builtIn') : fileOf[name]}
               </div>
@@ -76,18 +83,16 @@ function Levels({ levels, file }: LevelsProps) {
   );
 }
 
+export interface SettingOriginProps extends LevelsProps {
+  /** The name of the setting. */
+  readonly label: string;
+}
+
 /**
  * Where the value in use comes from; it opens all three levels with their values. Nothing when no
  * level has the value in use. In a narrow row the icon stands without its name.
  */
-export function SettingOrigin({
-  label,
-  levels,
-  file,
-}: LevelsProps & {
-  /** The name of the setting. */
-  readonly label: string;
-}) {
+export function SettingOrigin({ label, levels, file, notes }: SettingOriginProps) {
   const { t } = useTranslation();
   const used = levels.find(({ state }) => state === 'used')?.name;
   if (!used) {
@@ -111,7 +116,7 @@ export function SettingOrigin({
         <Icon name="chevron-down" size="sm" className="size-3 shrink-0" />
       </PopoverTrigger>
       <PopoverContent align="end" aria-label={label} className="w-[28rem]">
-        <Levels levels={levels} file={file} />
+        <Levels levels={levels} file={file} notes={notes} />
       </PopoverContent>
     </Popover>
   );

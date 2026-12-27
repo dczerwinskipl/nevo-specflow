@@ -6844,7 +6844,19 @@
       "invalidHelp": "You cannot create a specification or save a document now. Fix the error in: {{files}}.",
       "notServed": "No Git settings",
       "notServedHelp": "SpecFlow is running on sample data.",
-      "limits": "You can set the worktree folder only locally, and the protected and allowed branches only in the project."
+      "limits": "You can set the worktree folder and the sign-in variable only locally, and the protected and allowed branches only in the project.",
+      "hosting": {
+        "title": "Git hosting",
+        "provider": "Provider",
+        "server": "Server",
+        "signIn": "Sign-in",
+        "unknown": "Not recognised",
+        "unsupported": "Not supported yet",
+        "signedOut": "Not signed in",
+        "variableSet": "Variable set",
+        "variableMissing": "Variable not set",
+        "addTo": "Add to {{file}}:"
+      }
     },
     "docs": {
       "meaningText": "Finds documents that answer the question even if they use other words.",

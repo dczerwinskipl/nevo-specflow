@@ -6844,7 +6844,19 @@
       "invalidHelp": "Nie utworzysz teraz specyfikacji ani nie zapiszesz dokumentu. Popraw błąd w: {{files}}.",
       "notServed": "Brak ustawień Git",
       "notServedHelp": "SpecFlow działa na przykładowych danych.",
-      "limits": "Folder na worktree ustawisz tylko lokalnie, a chronione i dozwolone gałęzie tylko w projekcie."
+      "limits": "Folder na worktree i zmienną logowania ustawisz tylko lokalnie, a chronione i dozwolone gałęzie tylko w projekcie.",
+      "hosting": {
+        "title": "Hosting Git",
+        "provider": "Dostawca",
+        "server": "Serwer",
+        "signIn": "Logowanie",
+        "unknown": "Nierozpoznany",
+        "unsupported": "Jeszcze nieobsługiwany",
+        "signedOut": "Niezalogowany",
+        "variableSet": "Zmienna ustawiona",
+        "variableMissing": "Zmienna nieustawiona",
+        "addTo": "Dodaj w {{file}}:"
+      }
     },
     "docs": {
       "meaningText": "Znajduje dokumenty, które odpowiadają na pytanie, nawet jeśli używają innych słów.",

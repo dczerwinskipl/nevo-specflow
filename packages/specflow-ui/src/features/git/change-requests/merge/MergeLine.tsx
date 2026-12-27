@@ -119,12 +119,13 @@ export function MergeLine({
       {(titleId) =>
         reasons?.length ? (
           <ul
-            className="grid min-w-0 gap-2 pl-5.5 text-body-sm text-content-primary"
+            // On touch a row is as tall as the target of its action, so no target reaches another row.
+            className="grid min-w-0 gap-2 pl-5.5 text-body-sm text-content-primary pointer-coarse:-mb-1.5 pointer-coarse:gap-0 pointer-coarse:[--target-size:2rem]"
             aria-labelledby={titleId}
           >
             {reasons.map((reason) => (
               <li key={reason.kind} className="grid min-w-0 gap-1" data-merge-reason={reason.kind}>
-                <div className="flex min-w-0 items-baseline justify-between gap-x-4">
+                <div className="flex min-w-0 items-baseline justify-between gap-x-4 pointer-coarse:py-[calc((2rem-1lh)/2)]">
                   <span className="min-w-0 [overflow-wrap:anywhere]">
                     {[
                       say(reason.title),
@@ -142,7 +143,10 @@ export function MergeLine({
                   ) : null}
                 </div>
                 {reason.action === 'ready' && ready?.failure ? (
-                  <p className="text-content-secondary" role="status">
+                  <p
+                    className="text-content-secondary pointer-coarse:-mt-2 pointer-coarse:pb-2"
+                    role="status"
+                  >
                     {ready.failure}
                   </p>
                 ) : null}

@@ -115,7 +115,8 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
    record that went back to its version from before a pull request together with the work of decision 7
    does not block. The same rule holds when the branch is merged with its counterpart on the remote
    (ADR 0044, decision 8), which after a rebase still has the replaced commits with their records. When
-   the log knows none of the commits, as in another clone, every changed record blocks.
+   the log knows none of the commits, as in another clone, every changed record blocks. A record that
+   both sides have alike, or both deleted, never blocks.
 10. **A new pull request is offered when it makes sense.** The branch has code that the integration
     branch of the remote does not have, no pull request of it is open, and a push can send it. After a
     squash or a rebase the branch has to be updated before new work can be proposed, or the new pull
@@ -168,7 +169,9 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
   If the integration branch takes one of these back, the preview asks about it, and keeping the work
   then also brings those changes of others back.
 - When somebody takes a part of the work back and, apart from that, also returns a record to its version
-  from before the pull request, the preview asks about the work and does not name the record.
+  from before one of the pull requests, the preview asks about the work and does not name the record.
+- After a rebase, a clone whose log does not know the commits on the remote cannot tell the user's own
+  older record there from somebody else's. When the branch has a newer version of it, the record blocks.
 - A file the pull request added and the integration branch renamed since counts as taken back. `keep`
   then leaves both files.
 - A line of the work that one commit replaced with another line looks the same whether it was edited or

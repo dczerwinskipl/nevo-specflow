@@ -5337,6 +5337,9 @@
         "allowedCi": {
           "unfinished": "The checks have not finished.",
           "failed": "Some checks failed.",
+          "optionalFailed": "Some optional checks failed.",
+          "optionalUnfinished": "Optional checks are still running.",
+          "someUnfinished": "Not every check has finished.",
           "unknown": "The CI result cannot be read."
         },
         "position": "Position {{position}}",
@@ -5712,10 +5715,14 @@
       "copyDiff": "Copy the git diff command",
       "merged": {
         "show": "Show",
-        "rewritten_one": "{{integration}} later changed {{count}} file from {{changes}}",
-        "rewritten_few": "{{integration}} later changed {{count}} files from {{changes}}",
-        "rewritten_many": "{{integration}} later changed {{count}} files from {{changes}}",
-        "rewritten_other": "{{integration}} later changed {{count}} files from {{changes}}",
+        "files_one": "{{count}} file",
+        "files_few": "{{count}} files",
+        "files_many": "{{count}} files",
+        "files_other": "{{count}} files",
+        "rewritten_one": "{{integration}} has a newer version of {{count}} file from {{changes}}",
+        "rewritten_few": "{{integration}} has a newer version of {{count}} files from {{changes}}",
+        "rewritten_many": "{{integration}} has a newer version of {{count}} files from {{changes}}",
+        "rewritten_other": "{{integration}} has a newer version of {{count}} files from {{changes}}",
         "more_one": "and {{count}} more file",
         "more_few": "and {{count}} more files",
         "more_many": "and {{count}} more files",
@@ -5724,11 +5731,10 @@
       "takenBack": {
         "title": "{{integration}} no longer has some of the changes from {{changes}}",
         "body": "They were removed after the merge.",
-        "onlyRemove": "The update removes them from the branch too.",
+        "onlyRemove": "The update removes them from the branch too. To keep them, merge {{integration}} in Git.",
         "choice": "Changes from {{changes}}",
         "keep": "Keep them on the branch",
         "remove": "Remove them from the branch too",
-        "keepInGit": "{{integration}} changed the same places later. To keep the changes, merge {{integration}} in Git.",
         "confirmRemove": "Update and remove"
       }
     },

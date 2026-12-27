@@ -136,6 +136,43 @@ export const TakenBack: Story = {
   },
 };
 
+/** The dialog with "remove" chosen, after the window got the focus back and read the branch again. */
+const removeThenReturn: NonNullable<Story['play']> = async ({ canvasElement }) => {
+  const block = await section(canvasElement);
+  await userEvent.click(block.getByRole('button', { name: 'Aktualizuj gałąź' }));
+  const confirm = within(await dialog());
+  await userEvent.click(confirm.getByRole('radio', { name: 'Usuń je też z gałęzi' }));
+  window.dispatchEvent(new Event('visibilitychange'));
+};
+
+/** The new preview says one thing more and asks the same, so the answer stays. */
+export const TakenBackAnswerKept: Story = {
+  tags: ['contract'],
+  args: { scenario: 'taken-back', later: 'taken-back-rewritten', locale: 'pl' },
+  globals: phone,
+  play: async (context) => {
+    await removeThenReturn(context);
+    const confirm = within(await dialog());
+    await expect(await confirm.findByText(/main ma nowszą wersję 2 plików/)).toBeVisible();
+    await expect(confirm.getByRole('radio', { name: 'Usuń je też z gałęzi' })).toBeChecked();
+    await expect(confirm.getByRole('button', { name: 'Aktualizuj i usuń' })).toBeEnabled();
+  },
+};
+
+/** The new preview asks about other work: the answer was not about it. */
+export const TakenBackAnswerOutdated: Story = {
+  tags: ['contract'],
+  args: { scenario: 'taken-back', later: 'taken-back-several', locale: 'pl' },
+  globals: phone,
+  play: async (context) => {
+    await removeThenReturn(context);
+    const confirm = within(await dialog());
+    await expect(await confirm.findByRole('button', { name: 'Odśwież' })).toBeVisible();
+    await expect(confirm.queryByRole('radio')).toBeNull();
+    await expect(confirm.getByRole('button', { name: 'Aktualizuj gałąź' })).toBeDisabled();
+  },
+};
+
 /** Of two pull requests, with more files than are listed. */
 export const TakenBackFiles: Story = {
   tags: ['contract'],

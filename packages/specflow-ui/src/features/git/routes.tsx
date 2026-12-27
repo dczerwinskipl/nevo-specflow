@@ -204,9 +204,8 @@ function RepositoryScreen({
           onOpenComparison={onOpenComparison}
           remote={remote?.branchUpdate}
           updateRequested={updateRequested}
-          onUpdateAnswered={() =>
-            void navigate({ to: '.', search: true, replace: true, state: {} })
-          }
+          // Without `state` the entry forgets the request: a reload or Back does not open it again.
+          onUpdateAnswered={() => void navigate({ to: '.', search: true, replace: true })}
         />
       )}
       {...(workingTree ? { workingTree } : {})}

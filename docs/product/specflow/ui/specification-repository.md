@@ -250,17 +250,21 @@ commit; nothing is pushed. The dialog says, in this order:
 
 **After a merged pull request** the preview knows what the host merged
 ([ADR 0048](../../../architecture/decisions/0048-what-the-git-host-merges.md)) and can say two more
-things. Both name the pull requests and list their files on request; a list of more than 10 scrolls
-in itself.
+things. Both name the pull requests and list their files on request. A list of more than 10 scrolls
+in itself, with the number of all files above it.
 
 - `main` no longer has a part of that work, for example after a revert. This is then the status of the
   dialog: "`main` no longer has some of the changes from #82", with two choices, **Keep them on the
-  branch** (preselected) and **Remove them from the branch too**. Other warnings are lines without an
-  icon, and they follow the choice. When the work cannot be kept there is no choice: the status says
-  that the update removes it, its list says how to keep it with Git, and the button is **Update and
-  remove**.
-- `main` changed some of those files later: "`main` later changed 2 files from #82", a plain line among
-  the facts. Nothing is asked.
+  branch** (preselected each time the dialog opens) and **Remove them from the branch too**. With the
+  second the button is **Update and remove**. Other warnings are lines without an icon, and they
+  follow the choice. When the work cannot be kept there is no choice: the status says "The update
+  removes them from the branch too. To keep them, merge `main` in Git."
+- `main` has other text for some of those files by now: "`main` has a newer version of 2 files from
+  #82", a plain line among the facts. Nothing is asked.
+
+The choice waits while the branch is fetched. When the preview is read again under the open dialog, an
+answer stays if the question is the same (the pull requests, the files and what removing them does);
+otherwise the dialog says that the branch changed since this preview, with Refresh.
 
 Neither shows while the preview is out of date or something holds the update. **Update branch** on the
 [CI/CD page](specification-ci.md#whether-it-can-be-merged) opens this dialog as well; when the branch

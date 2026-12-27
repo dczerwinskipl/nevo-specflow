@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { InlineNote, Spinner, type InlineNoteTone } from '@nevo/ui';
 import { DisclosureToggle } from '../actions';
 import { Behind } from './Row';
@@ -30,6 +30,7 @@ export function StatusFact({
   behind,
   below,
 }: DialogStatus) {
+  const titleId = useId();
   const [disclosed, setDisclosed] = useState({ title, open: false });
   // Another status starts closed.
   if (disclosed.title !== title) {
@@ -46,10 +47,14 @@ export function StatusFact({
         : tone === 'plain'
           ? { icon: null }
           : { tone })}
-      title={title}
+      title={<span id={titleId}>{title}</span>}
       end={
         behind ? (
-          <DisclosureToggle expanded={open} onClick={() => setDisclosed({ title, open: !open })}>
+          <DisclosureToggle
+            aria-describedby={titleId}
+            expanded={open}
+            onClick={() => setDisclosed({ title, open: !open })}
+          >
             {show}
           </DisclosureToggle>
         ) : undefined

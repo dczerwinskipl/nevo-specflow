@@ -209,6 +209,9 @@ const mergeScenario = (
   ...PASSED,
   changeRequests: [open(CI_PASSED, { merge, headline, ...overrides }), ...EARLIER],
 });
+/** The checks that count passed, others did not. */
+const allowedWithoutCi = (ci: MergeState['ci']) =>
+  mergeScenario('ci-passed', mergeOf('allowed-without-ci', [], { ci }));
 const REVIEW: MergeBlocker = { kind: 'review', approvals: { given: 1, required: 2 } };
 const CONVERSATIONS: MergeBlocker = { kind: 'conversations', unresolved: 2 };
 const MERGED_NOW: Scenario = {
@@ -225,17 +228,38 @@ export const changeRequestScenarios = {
   running: RUNNING,
   failed: FAILED,
   passed: PASSED,
-  /** Only an optional check failed. */
+  /** The required checks passed, an optional one failed. */
   'optional-failed': {
-    ...PASSED,
+    ...allowedWithoutCi('failed'),
     checks: [
       check('windows smoke', 'failed', { took: 9 * MIN, required: false }),
       ...(PASSED.checks ?? []),
     ],
   },
   'optional-cancelled': {
-    ...PASSED,
+    ...allowedWithoutCi('failed'),
     checks: [check('windows smoke', 'cancelled', optional), ...(PASSED.checks ?? [])],
+  },
+  /** The required checks passed, an optional one still runs. */
+  'optional-running': {
+    ...allowedWithoutCi('unfinished'),
+    checks: [
+      check('windows smoke', 'running', { ran: MIN, ...optional }),
+      ...(PASSED.checks ?? []),
+    ],
+  },
+  /** Nothing is required, and one of the checks waits for another service. */
+  'check-waiting': {
+    changeRequests: [
+      open(summary('passed', 2, 2, { required: false, seconds: 3 * MIN }), {
+        merge: mergeOf('allowed-without-ci', [], { ci: 'unfinished' }),
+      }),
+    ],
+    checks: [
+      check('lint', 'passed', { took: 20, ...optional }),
+      check('build', 'passed', { took: 3 * MIN, ...optional }),
+      UI_TESTS,
+    ],
   },
   /** The list came, the checks did not yet. */
   'loading-checks': { ...FAILED, details: 'pending' },

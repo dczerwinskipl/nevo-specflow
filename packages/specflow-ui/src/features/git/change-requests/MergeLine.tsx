@@ -2,6 +2,7 @@ import { useId, type ReactNode } from 'react';
 import { Button, Icon, Spinner, type IconGlyph } from '@nevo/ui';
 import type {
   ChangeRequest,
+  CiSummary,
   HostingProvider,
   MergeBlocker,
   MergeState,
@@ -82,10 +83,28 @@ function reasonOf(blocker: MergeBlocker, base: string, provider: string): Fact {
   }
 }
 
+/**
+ * Why the host's "yes" is not the whole answer. When the result above says that CI passed, it is of
+ * the checks that count: what is missing is an optional one, or, where none is required, any.
+ */
+function ciMissing(missing: MergeState['ci'], ci: CiSummary | undefined): Message {
+  if (missing === undefined || ci?.result !== 'passed') {
+    return message(`git.changeRequests.merge.allowedCi.${missing ?? 'unknown'}`);
+  }
+
+  return message(
+    missing === 'failed'
+      ? 'git.changeRequests.merge.allowedCi.optionalFailed'
+      : ci.required
+        ? 'git.changeRequests.merge.allowedCi.optionalUnfinished'
+        : 'git.changeRequests.merge.allowedCi.someUnfinished',
+  );
+}
+
 function factOf(
   { state, ci, blockers, base, position, account }: MergeState,
   { id, name: provider }: HostingProvider,
-  ciPassed: boolean,
+  result: CiSummary | undefined,
 ): Fact {
   switch (state) {
     case 'ready':
@@ -94,7 +113,7 @@ function factOf(
       return {
         tone: ci === 'failed' ? 'attention' : 'info',
         title: message('git.changeRequests.merge.allowed', { provider }),
-        detail: message(`git.changeRequests.merge.allowedCi.${ci ?? 'unknown'}`),
+        detail: ciMissing(ci, result),
       };
     case 'blocked': {
       const [first] = blockers;
@@ -130,7 +149,7 @@ function factOf(
         title: message('git.changeRequests.merge.auto'),
         // With other things missing, CI alone would not be enough.
         detail:
-          blockers.length > 0 || ciPassed
+          blockers.length > 0 || result?.result === 'passed'
             ? undefined
             : message('git.changeRequests.merge.autoAfterCi', { provider }),
         missing: blockers,
@@ -177,7 +196,7 @@ export function MergeLine({
   const { t } = useTranslation();
   const say = useMessage();
   const titleId = useId();
-  const { tone, title, detail, action, missing } = factOf(merge, provider, ci?.result === 'passed');
+  const { tone, title, detail, action, missing } = factOf(merge, provider, ci);
   const link = (key: MessageKey, about: Message) => (
     <ExternalLink href={url} about={say(about)}>
       {String(t(key))}

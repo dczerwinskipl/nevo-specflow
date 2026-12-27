@@ -1,7 +1,7 @@
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
 import type { AuthSessionResponse } from '@nevo/specflow-contracts/authentication';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
+import { createMemoryHistory, RouterProvider, type RouterHistory } from '@tanstack/react-router';
 import { useState } from 'react';
 import {
   createSpecItem,
@@ -62,6 +62,8 @@ export interface ChangeRequestPageProps {
   /** The pull request the address names. */
   readonly number?: number;
   readonly locale?: AppLocale;
+  /** In place of a new one at `page`, for a test that reads where the application went. */
+  readonly history?: RouterHistory;
 }
 
 /** With every Task done, a merged pull request is this work's own. */
@@ -96,6 +98,7 @@ function createApplication({
   remote = 'in-sync',
   update = 'up-to-date',
   number,
+  history,
 }: ChangeRequestPageProps) {
   const queryClient = createSpecFlowQueryClient();
   queryClient.setQueryDefaults(specificationKeys.all, { staleTime: Infinity });
@@ -152,7 +155,10 @@ function createApplication({
 
   return {
     queryClient,
-    router: createSpecFlowRouter(createMemoryHistory({ initialEntries: [address] }), services),
+    router: createSpecFlowRouter(
+      history ?? createMemoryHistory({ initialEntries: [address] }),
+      services,
+    ),
   };
 }
 

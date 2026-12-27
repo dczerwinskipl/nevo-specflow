@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import type { BranchUpdatePreview } from '@nevo/specflow-contracts/specs';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import type { ComponentProps } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { BlockerLines } from './BranchStatus';
 import { BranchUpdatePreviewDialog } from './BranchUpdateDialogs';
@@ -22,7 +23,8 @@ const actions = {
 };
 
 const mergedOf = (
-  scenario: 'rewritten' | 'taken-back' | 'taken-back-several' | 'taken-back-rewritten',
+  scenario:
+    'rewritten' | 'taken-back' | 'taken-back-long' | 'taken-back-several' | 'taken-back-rewritten',
 ) => {
   const status = branchUpdateScenarios[scenario]();
 
@@ -117,17 +119,37 @@ describe('one status with an icon in Update branch', () => {
     statusIcons({ merged });
 
     expect(screen.getByText(/some of the changes from #80 and #82/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+    const show = screen.getByRole('button', { name: 'Show' });
+    const title = screen.getByText(/some of the changes from #80 and #82/);
+    expect(show.getAttribute('aria-describedby')).toBe(title.id);
+    fireEvent.click(show);
+    expect(screen.getByText('203 files')).toBeTruthy();
     expect(screen.getByText('and 200 more files')).toBeTruthy();
   });
 
+  it.each([
+    ['taken-back', undefined],
+    ['taken-back-long', '260 files'],
+  ] as const)(
+    'says how many files there are only above a list that is cut: %s',
+    (scenario, total) => {
+      statusIcons({ merged: mergedOf(scenario) });
+      fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+
+      const list = screen.queryByRole('region', { name: 'Changes from #82' });
+      expect(list !== null).toBe(total !== undefined);
+      expect(screen.queryByText(/^\d+ files$/)?.textContent).toBe(total);
+      expect(list?.textContent.includes('260 files')).not.toBe(true);
+    },
+  );
+
   it.each(['rewritten', 'taken-back-rewritten'] as const)(
-    'says which merged files main changed later, without another icon (%s)',
+    'says of which merged files main has a newer version, without another icon (%s)',
     (scenario) => {
       expect(statusIcons({ merged: mergedOf(scenario) })).toHaveLength(1);
       expect(screen.queryByText('Calendar.tsx')).toBeNull();
 
-      const name = screen.getByText('main later changed 2 files from #82');
+      const name = screen.getByText('main has a newer version of 2 files from #82');
       const show = screen
         .getAllByRole('button', { name: 'Show' })
         .find((button) => button.getAttribute('aria-describedby') === name.id);
@@ -139,5 +161,111 @@ describe('one status with an icon in Update branch', () => {
   it('is the outdated preview before everything else', () => {
     expect(statusIcons({ consequences: CONSEQUENCES }, true)).toHaveLength(1);
     expect(screen.getByText('The branch changed since this preview.')).toBeTruthy();
+  });
+});
+
+describe('the choice for work main took back', () => {
+  const merged = mergedOf('taken-back');
+  const other = { ...merged!, takenBack: { ...merged!.takenBack!, count: 4 } };
+  const radio = (name: 'Keep them on the branch' | 'Remove them from the branch too') =>
+    screen.getByRole<HTMLButtonElement>('radio', { name });
+  const removes = () =>
+    radio('Remove them from the branch too').getAttribute('aria-checked') === 'true';
+  const confirm = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+  const STALE = 'The branch changed since this preview.';
+
+  /** The dialog under which the preview can be read again. */
+  function openDialog() {
+    const onRefresh = vi.fn();
+    const i18n = createSpecFlowI18n('en');
+    const dialog = (
+      preview: Partial<BranchUpdatePreview>,
+      props: Partial<ComponentProps<typeof BranchUpdatePreviewDialog>> = {},
+    ) => (
+      <LocalizationProvider instance={i18n}>
+        <BranchUpdatePreviewDialog
+          open
+          preview={previewOf(preview)}
+          pending={false}
+          stale={false}
+          blockers={null}
+          onCancel={() => undefined}
+          onConfirm={() => undefined}
+          onRefresh={onRefresh}
+          {...props}
+        />
+      </LocalizationProvider>
+    );
+    const { rerender } = render(dialog({ merged }));
+
+    return {
+      onRefresh,
+      show: (...next: Parameters<typeof dialog>) => rerender(dialog(...next)),
+    };
+  }
+
+  const NEXT = 'f'.repeat(64);
+  const LAST = 'e'.repeat(64);
+
+  it('waits while the branch is fetched', () => {
+    const { show } = openDialog();
+    show({ merged }, { refreshing: 'Fetching from origin…' });
+
+    expect(radio('Keep them on the branch').disabled).toBe(true);
+    expect(radio('Remove them from the branch too').disabled).toBe(true);
+  });
+
+  it('stays when a new preview asks the same, and the button says it', () => {
+    const { show } = openDialog();
+    expect(confirm('Update branch').disabled).toBe(false);
+    fireEvent.click(radio('Remove them from the branch too'));
+    expect(confirm('Update and remove').disabled).toBe(false);
+
+    show({ merged: structuredClone(merged), fingerprint: NEXT });
+    expect(removes()).toBe(true);
+    expect(confirm('Update and remove').disabled).toBe(false);
+  });
+
+  it.each([
+    ['asks about other work', other],
+    ['asks nothing', { references: ['#82'] }],
+  ])('makes the dialog out of date when a new preview %s', (_case, next) => {
+    const { show, onRefresh } = openDialog();
+    fireEvent.click(radio('Remove them from the branch too'));
+
+    show({ merged: next, fingerprint: NEXT });
+    expect(screen.getByText(STALE)).toBeTruthy();
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(confirm('Update branch').disabled).toBe(true);
+
+    fireEvent.click(confirm('Refresh'));
+    expect(onRefresh).toHaveBeenCalledOnce();
+    expect(screen.queryByText(STALE)).toBeNull();
+    expect(confirm('Update branch').disabled).toBe(false);
+  });
+
+  it('is asked again, once, after a refused update and Refresh', () => {
+    const { show } = openDialog();
+    fireEvent.click(radio('Remove them from the branch too'));
+    show({ merged }, { stale: true });
+    fireEvent.click(confirm('Refresh'));
+
+    // Read again: the same question keeps its answer, another one starts from "keep".
+    show({ merged, fingerprint: NEXT });
+    expect(removes()).toBe(true);
+    show({ merged, fingerprint: NEXT }, { stale: true });
+    fireEvent.click(confirm('Refresh'));
+    show({ merged: other, fingerprint: LAST });
+    expect(screen.queryByText(STALE)).toBeNull();
+    expect(removes()).toBe(false);
+  });
+
+  it('starts from "keep" each time the dialog opens', () => {
+    const { show } = openDialog();
+    fireEvent.click(radio('Remove them from the branch too'));
+    show({ merged }, { open: false });
+    show({ merged });
+
+    expect(removes()).toBe(false);
   });
 });

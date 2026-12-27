@@ -5337,6 +5337,9 @@
         "allowedCi": {
           "unfinished": "Sprawdzenia jeszcze się nie skończyły.",
           "failed": "Część sprawdzeń nie przeszła.",
+          "optionalFailed": "Nie przeszła część opcjonalnych sprawdzeń.",
+          "optionalUnfinished": "Opcjonalne sprawdzenia jeszcze trwają.",
+          "someUnfinished": "Nie wszystkie sprawdzenia się zakończyły.",
           "unknown": "Wyniku CI nie da się odczytać."
         },
         "position": "Pozycja {{position}}",
@@ -5712,10 +5715,14 @@
       "copyDiff": "Kopiuj polecenie git diff",
       "merged": {
         "show": "Pokaż",
-        "rewritten_one": "{{integration}} zmienił potem {{count}} plik z {{changes}}",
-        "rewritten_few": "{{integration}} zmienił potem {{count}} pliki z {{changes}}",
-        "rewritten_many": "{{integration}} zmienił potem {{count}} plików z {{changes}}",
-        "rewritten_other": "{{integration}} zmienił potem {{count}} pliku z {{changes}}",
+        "files_one": "{{count}} plik",
+        "files_few": "{{count}} pliki",
+        "files_many": "{{count}} plików",
+        "files_other": "{{count}} pliku",
+        "rewritten_one": "{{integration}} ma nowszą wersję {{count}} pliku z {{changes}}",
+        "rewritten_few": "{{integration}} ma nowszą wersję {{count}} plików z {{changes}}",
+        "rewritten_many": "{{integration}} ma nowszą wersję {{count}} plików z {{changes}}",
+        "rewritten_other": "{{integration}} ma nowszą wersję {{count}} pliku z {{changes}}",
         "more_one": "i jeszcze {{count}} plik",
         "more_few": "i jeszcze {{count}} pliki",
         "more_many": "i jeszcze {{count}} plików",
@@ -5724,11 +5731,10 @@
       "takenBack": {
         "title": "{{integration}} nie ma już części zmian z {{changes}}",
         "body": "Usunięto je po merge'u.",
-        "onlyRemove": "Aktualizacja usunie je też z gałęzi.",
+        "onlyRemove": "Aktualizacja usunie je też z gałęzi. Żeby je zostawić, zmerguj {{integration}} w Git.",
         "choice": "Zmiany z {{changes}}",
         "keep": "Zostaw je na gałęzi",
         "remove": "Usuń je też z gałęzi",
-        "keepInGit": "Te same miejsca zmieniły się później w {{integration}}. Żeby zostawić zmiany, zmerguj {{integration}} w Git.",
         "confirmRemove": "Aktualizuj i usuń"
       }
     },

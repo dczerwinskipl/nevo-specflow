@@ -60,6 +60,8 @@ export const Passed: Story = {
 };
 
 export const OptionalFailed: Story = { args: { scenario: 'optional-failed' } };
+export const OptionalRunning: Story = { args: { scenario: 'optional-running' } };
+export const CheckWaiting: Story = { args: { scenario: 'check-waiting' } };
 export const OptionalCancelled: Story = { args: { scenario: 'optional-cancelled' } };
 /** Until the checks are read, nothing is said about any of them. */
 export const LoadingChecks: Story = { args: { scenario: 'loading-checks' } };
@@ -75,8 +77,9 @@ export const Closed: Story = { args: { scenario: 'closed', number: 81 } };
 export const UnpushedCode: Story = { args: { scenario: 'passed', remote: 'to-push' } };
 
 /*
- * Whether it can be merged, in the band with the result of CI. `Passed` is ready; `NoneRequired` and
- * `SameNames` may be merged although CI is not finished or failed.
+ * Whether it can be merged, in the band with the result of CI. `Passed` is ready; `NoneRequired`,
+ * `SameNames`, `OptionalFailed`, `OptionalRunning` and `CheckWaiting` may be merged although some
+ * checks failed or are not finished.
  */
 export const Review: Story = { args: { scenario: 'review' } };
 export const ChangesRequested: Story = { args: { scenario: 'changes-requested' } };

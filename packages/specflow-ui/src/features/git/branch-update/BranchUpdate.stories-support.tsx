@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { HttpClientError } from '@nevo/http-client';
 import type {
@@ -37,7 +37,7 @@ import type { BranchCommit, BranchUpdateAbortReport, BranchUpdateApi } from './a
 import { BranchUpdatePanel } from './BranchUpdatePanel';
 import { CommitHistoryPanel } from './CommitHistoryPanel';
 import type { OpenBranchCommitChanges } from './CommitHistory';
-import { useMergeWorkingTree } from './queries';
+import { branchUpdateKeys, useMergeWorkingTree } from './queries';
 import type { BranchRemoteApi } from '../read-model';
 import { useRepositoryRemote } from '../remote/useRepositoryRemote';
 import {
@@ -662,9 +662,14 @@ export function fakeBranchUpdateApi(
     readonly calls?: BranchUpdateCall[];
     /**
      * Receives `endTurn` (the resolver's Turn ends, as after Stop agent) and `stage` (a file is
-     * staged outside SpecFlow: in the editor, by the agent).
+     * staged outside SpecFlow: in the editor, by the agent), and `moveTo` (the branch is in
+     * another state from the next read on).
      */
-    readonly control?: { endTurn?: () => void; stage?: (path: string) => void };
+    readonly control?: {
+      endTurn?: () => void;
+      stage?: (path: string) => void;
+      moveTo?: (next: BranchUpdateStatusView) => void;
+    };
     /** The branch's own commits (`main..HEAD`), when not the default fixture. */
     readonly commits?: readonly BranchCommit[];
   } = {},
@@ -693,6 +698,10 @@ export function fakeBranchUpdateApi(
   };
 
   if (options.control) {
+    options.control.moveTo = (next) => {
+      status = next;
+    };
+
     options.control.endTurn = () => {
       readiness = { ...(readiness ?? readinessOf(CONFLICTS, [])), turnRunning: false };
       status = openOf(open(), readiness);
@@ -1080,23 +1089,48 @@ export function RepositoryScreenFixture({
   );
 }
 
+/** The branch moved: a preview has another fingerprint, whatever else it says. */
+const readAgain = (status: BranchUpdateStatusView): BranchUpdateStatusView =>
+  status.kind === 'preview'
+    ? { ...status, preview: { ...status.preview, fingerprint: fingerprint('7') } }
+    : status;
+
 /** One scenario of the branch update on the Repository screen, in English or Polish. */
 export function BranchUpdateFixture({
   scenario,
   locale = 'en',
   historyOpen = false,
+  later,
 }: {
   readonly scenario: BranchUpdateScenario;
+  /** What the window finds when it gets the focus back: a new preview, also of the same scenario. */
+  readonly later?: BranchUpdateScenario;
   readonly locale?: 'en' | 'pl';
   readonly historyOpen?: boolean;
 }) {
   const [queryClient] = useState(() => createSpecFlowQueryClient());
+  const [control] = useState<{ moveTo?: (next: BranchUpdateStatusView) => void }>({});
+  useEffect(() => {
+    if (!later) {
+      return undefined;
+    }
+
+    // The branch moved meanwhile, and what the screen shows is old enough to be read again.
+    const onFocus = () => {
+      control.moveTo?.(readAgain(branchUpdateScenarios[later]()));
+      void queryClient.invalidateQueries({ queryKey: branchUpdateKeys.all(SPEC_ID) });
+    };
+
+    window.addEventListener('visibilitychange', onFocus);
+
+    return () => window.removeEventListener('visibilitychange', onFocus);
+  }, [later, control, queryClient]);
   const services = useMemo(() => {
     const base = branchUpdateServices(
-      fakeBranchUpdateApi(
-        branchUpdateScenarios[scenario](),
-        scenario === 'long-names' ? { commits: LONG_COMMITS } : {},
-      ),
+      fakeBranchUpdateApi(branchUpdateScenarios[scenario](), {
+        ...(scenario === 'long-names' ? { commits: LONG_COMMITS } : {}),
+        control,
+      }),
       scenario === 'agent-limit'
         ? limitStoppedSession(LIMIT_RESETS_AT)
         : scenario === 'resolving'
@@ -1111,7 +1145,7 @@ export function BranchUpdateFixture({
           runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' as const }) },
         }
       : base;
-  }, [scenario, historyOpen]);
+  }, [scenario, historyOpen, control]);
 
   return (
     <QueryClientProvider client={queryClient}>

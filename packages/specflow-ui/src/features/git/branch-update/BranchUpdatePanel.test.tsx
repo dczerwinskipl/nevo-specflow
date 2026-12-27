@@ -30,6 +30,7 @@ import {
   type BranchUpdateCall,
 } from './BranchUpdate.stories-support';
 import { BranchUpdatePanel } from './BranchUpdatePanel';
+import { branchUpdateKeys } from './queries';
 import { ResolveWithAgentDialog, type ResolverSessionOption } from './ResolveWithAgentDialog';
 import type { OpenBranchCommitChanges } from './CommitHistory';
 
@@ -133,6 +134,66 @@ describe('BranchUpdatePanel', () => {
     expect(screen.queryByRole('dialog') !== null).toBe(opens);
   });
 
+  describe('a request to update while the page fetches', () => {
+    /** The page's own fetch ends after the branch was read again. */
+    async function fetchThatFinds(found: 'behind' | 'up-to-date') {
+      stubLayoutApis();
+      const onUpdateAnswered = vi.fn();
+      const queryClient = createSpecFlowQueryClient();
+      let status = branchUpdateScenarios['up-to-date']();
+      const services = branchUpdateServices({
+        ...fakeBranchUpdateApi(status),
+        status: () => Promise.resolve(status),
+      });
+      const i18n = createSpecFlowI18n('en');
+      const panel = (fetchingOnOpen: boolean) => (
+        <QueryClientProvider client={queryClient}>
+          <TestServicesRouterContext services={services}>
+            <LocalizationProvider instance={i18n}>
+              <BranchUpdatePanel
+                specId={SPEC_ID}
+                sessions={[]}
+                onOpenSession={() => undefined}
+                onOpenDocuments={() => undefined}
+                remote={{
+                  fetchingOnOpen,
+                  diverged: false,
+                  comparison: () => null,
+                  onReview: () => undefined,
+                  onDialogChange: () => undefined,
+                }}
+                updateRequested
+                onUpdateAnswered={onUpdateAnswered}
+              />
+            </LocalizationProvider>
+          </TestServicesRouterContext>
+        </QueryClientProvider>
+      );
+      const { rerender } = render(panel(true));
+      await waitFor(() => expect(document.querySelector('[data-branch-status]')).not.toBeNull());
+      await waitFor(() =>
+        expect(queryClient.getQueryData(branchUpdateKeys.status(SPEC_ID))).toBe(status),
+      );
+      expect(onUpdateAnswered).not.toHaveBeenCalled();
+      expect(screen.queryByRole('dialog')).toBeNull();
+
+      status = branchUpdateScenarios[found]();
+      await act(() => queryClient.invalidateQueries());
+      rerender(panel(false));
+      await waitFor(() => expect(onUpdateAnswered).toHaveBeenCalledOnce());
+    }
+
+    it('opens the dialog once the fetch finds new commits', async () => {
+      await fetchThatFinds('behind');
+      expect(screen.getByRole('dialog', { name: 'Update branch?' })).toBeTruthy();
+    });
+
+    it('opens nothing when the branch is still up to date', async () => {
+      await fetchThatFinds('up-to-date');
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+  });
+
   describe('work of a merged pull request that main no longer has', () => {
     const openDialog = async (scenario: Parameters<typeof renderPanelOf>[0]) => {
       const calls = renderPanelOf(scenario);
@@ -159,17 +220,37 @@ describe('BranchUpdatePanel', () => {
       expect(dialog.queryByText(/Updates Project Home/)).toBeNull();
       fireEvent.click(dialog.getByRole('radio', { name: 'Remove them from the branch too' }));
       expect(dialog.getByText(/Updates Project Home/)).toBeTruthy();
-      fireEvent.click(dialog.getByRole('button', { name: 'Update branch' }));
+      fireEvent.click(dialog.getByRole('button', { name: 'Update and remove' }));
 
       await waitFor(() => expect(calls).toHaveLength(1));
       expect(calls[0]?.input).toMatchObject({ takenBack: 'remove', confirmConsequences: true });
     });
 
+    it('is asked again after an update that failed', async () => {
+      renderPanel(branchUpdateScenarios['taken-back'](), {
+        update: { error: 'Git is busy', code: 'BRANCH_UPDATE_BUSY' },
+      });
+      const open = async () => {
+        fireEvent.click(await button('Update branch'));
+
+        return within(await screen.findByRole('dialog'));
+      };
+
+      const first = await open();
+      fireEvent.click(first.getByRole('radio', { name: 'Remove them from the branch too' }));
+      fireEvent.click(first.getByRole('button', { name: 'Update and remove' }));
+      expect(await screen.findByText('Git is busy')).toBeTruthy();
+
+      const second = await open();
+      expect(
+        second.getByRole('radio', { name: 'Keep them on the branch' }).getAttribute('aria-checked'),
+      ).toBe('true');
+    });
+
     it('is only removed when it cannot be kept', async () => {
       const { calls, dialog } = await openDialog('taken-back-only-remove');
       expect(dialog.queryByRole('radio')).toBeNull();
-      fireEvent.click(dialog.getByRole('button', { name: 'Show' }));
-      expect(dialog.getByText(/To keep the changes, merge main in Git/)).toBeTruthy();
+      expect(dialog.getByText(/To keep them, merge main in Git/)).toBeTruthy();
       fireEvent.click(dialog.getByRole('button', { name: 'Update and remove' }));
 
       await waitFor(() => expect(calls).toHaveLength(1));

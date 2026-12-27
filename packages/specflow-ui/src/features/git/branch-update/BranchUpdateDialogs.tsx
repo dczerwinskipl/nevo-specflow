@@ -18,8 +18,6 @@ import {
   DialogHeader,
   DialogTitle,
   InlineNote,
-  RadioGroup,
-  RadioGroupOption,
   Spinner,
   Typography,
 } from '@nevo/ui';
@@ -29,16 +27,14 @@ import type {
   TakenBackChoice,
 } from '@nevo/specflow-contracts/specs';
 import { useTranslation } from 'react-i18next';
-import { formatList } from '../../../i18n/formatList';
 import { Details, TextAction } from '../../../shared/actions';
-import { Row, Rows, StatusFact } from '../../../shared/dialog-status';
 import { productIcons } from '../../../shared/product-icons';
 import { CopyableIdentifier } from '../../../shared/clipboard/CopyableIdentifier';
+import { RewrittenRow, TakenBackQuestion } from './MergedWork';
 import { FullPath, PathList } from './paths';
 import { sourceName } from './source';
+import { useTakenBackChoice } from './useTakenBackChoice';
 
-type TakenBack = NonNullable<NonNullable<BranchUpdatePreview['merged']>['takenBack']>;
-type Rewritten = NonNullable<NonNullable<BranchUpdatePreview['merged']>['rewritten']>;
 type StartPoint = Extract<NonNullable<BranchUpdatePreview['startPoint']>, { status: 'available' }>;
 
 /** What the owner should not miss before the update; the others are plain facts about it. */
@@ -265,126 +261,6 @@ function Refreshing({ label }: { readonly label: string }) {
   );
 }
 
-/** Up to this many files a list shows whole; a longer one scrolls in itself. */
-const WHOLE_LIST = 10;
-
-/**
- * Files of merged work; the list the preview brings can be shorter than their number. A long one
- * scrolls in itself, so that the choice under it stays in sight.
- */
-function MergedFiles({
-  label,
-  count,
-  paths,
-}: {
-  readonly label: string;
-  readonly count: number;
-  readonly paths: readonly string[];
-}) {
-  const { t } = useTranslation();
-  const list = (
-    <div className="grid gap-0.5">
-      <PathList paths={paths} />
-      {count > paths.length ? (
-        <p>{t('git.branchUpdate.merged.more', { count: count - paths.length })}</p>
-      ) : null}
-    </div>
-  );
-
-  return paths.length > WHOLE_LIST ? (
-    // Focusable, so it scrolls from the keyboard too.
-    <div
-      className="-mx-1 max-h-64 min-w-0 overflow-y-auto px-1"
-      role="region"
-      aria-label={label}
-      tabIndex={0}
-    >
-      {list}
-    </div>
-  ) : (
-    list
-  );
-}
-
-/** Merged work the integration branch has other text for by now. It asks nothing. */
-function RewrittenRow({
-  rewritten: { count, paths },
-  references,
-  integration,
-}: {
-  readonly rewritten: Rewritten;
-  readonly references: readonly string[];
-  readonly integration: string;
-}) {
-  const { t, i18n } = useTranslation();
-  const changes = formatList(references, i18n.language);
-  const name = t('git.branchUpdate.merged.rewritten', { count, integration, changes });
-
-  return (
-    <Rows>
-      <Row quiet name={name} show={t('git.branchUpdate.merged.show')}>
-        <MergedFiles label={name} count={count} paths={paths} />
-      </Row>
-    </Rows>
-  );
-}
-
-/**
- * The integration branch no longer has work of the branch's merged pull requests: which, and what the
- * update does with it here. Without `canKeep` removing it is the only way SpecFlow has.
- */
-function TakenBackQuestion({
-  takenBack: { references, count, paths, canKeep },
-  integration,
-  plain,
-  choice,
-  disabled,
-  onChoice,
-}: {
-  readonly takenBack: TakenBack;
-  readonly integration: string;
-  /** Another status has the icon. */
-  readonly plain: boolean;
-  readonly choice: TakenBackChoice;
-  readonly disabled: boolean;
-  readonly onChoice: (choice: TakenBackChoice) => void;
-}) {
-  const { t, i18n } = useTranslation();
-  const changes = formatList(references, i18n.language);
-
-  return (
-    <>
-      <StatusFact
-        tone={plain ? 'plain' : 'attention'}
-        title={t('git.branchUpdate.takenBack.title', { integration, changes })}
-        detail={t(`git.branchUpdate.takenBack.${canKeep ? 'body' : 'onlyRemove'}`)}
-        show={t('git.branchUpdate.merged.show')}
-        behind={
-          <>
-            {canKeep ? null : <p>{t('git.branchUpdate.takenBack.keepInGit', { integration })}</p>}
-            <MergedFiles
-              label={t('git.branchUpdate.takenBack.choice', { changes })}
-              count={count}
-              paths={paths}
-            />
-          </>
-        }
-      />
-      {canKeep ? (
-        <RadioGroup
-          aria-label={t('git.branchUpdate.takenBack.choice', { changes })}
-          value={choice}
-          disabled={disabled}
-          onValueChange={(value) => onChoice(value === 'remove' ? 'remove' : 'keep')}
-        >
-          <RadioGroupOption value="keep" label={t('git.branchUpdate.takenBack.keep')} />
-          <RadioGroupOption value="remove" label={t('git.branchUpdate.takenBack.remove')} />
-        </RadioGroup>
-      ) : null}
-    </>
-  );
-}
-
 /**
  * The confirmation of Update branch, and of Pull and merge (its own `title` and `confirm`): what
  * merges into what, and its consequences. A merge of the branch's own upstream says only what comes.
@@ -425,24 +301,16 @@ export function BranchUpdatePreviewDialog({
   readonly onRefresh: () => void;
 }) {
   const { t } = useTranslation();
+  const answer = useTakenBackChoice(preview, open);
+  // Under the update itself nothing is asked any more: the Engine refuses an old preview.
+  const old = stale || (answer.outdated && !pending);
   // Asked only about an update that can run: what holds it, or a newer preview, comes first.
-  const merged = stale || preview.blockers.length > 0 ? undefined : preview.merged;
+  const merged = old || preview.blockers.length > 0 ? undefined : preview.merged;
   const takenBack = merged?.takenBack;
-  // An answer belongs to the preview it was given for: another one asks again, from "keep".
-  const [answer, setAnswer] = useState<{
-    readonly fingerprint: string;
-    readonly choice: TakenBackChoice;
-  }>();
-  const choice = !takenBack
-    ? undefined
-    : !takenBack.canKeep
-      ? 'remove'
-      : answer?.fingerprint === preview.fingerprint
-        ? answer.choice
-        : 'keep';
-  const cancel = () => {
-    setAnswer(undefined);
-    onCancel();
+  const choice = takenBack && (takenBack.canKeep ? answer.choice : 'remove');
+  const readAgain = () => {
+    answer.onReadAgain();
+    onRefresh();
   };
 
   // The preview itself is the one of `keep`, or of `remove` when that is all there is.
@@ -461,8 +329,15 @@ export function BranchUpdatePreviewDialog({
   const upstream = preview.integration?.source === 'upstream';
   const bothSides = preview.relation?.bothSides.count ?? 0;
   const summaryId = useId();
-  const blocked = pending || stale || refreshing !== undefined || preview.blockers.length > 0;
-  const status = statusOf({ stale, onRefresh, preview, blockers, refreshing, notice });
+  const blocked = pending || old || refreshing !== undefined || preview.blockers.length > 0;
+  const status = statusOf({
+    stale: old,
+    onRefresh: readAgain,
+    preview,
+    blockers,
+    refreshing,
+    notice,
+  });
   const warnings = consequences.filter(isWarning);
   const shared = consequences.filter(({ kind }) => kind === 'shared-checkout');
   const documents = consequences.find(({ kind }) => kind === 'documents-pending');
@@ -480,7 +355,7 @@ export function BranchUpdatePreviewDialog({
   return (
     <LongDialog
       open={open}
-      onOpenChange={(next) => (!next && !pending ? cancel() : undefined)}
+      onOpenChange={(next) => (!next && !pending ? onCancel() : undefined)}
       title={title ?? t('git.branchUpdate.previewTitle')}
       {...(upstream || takenBack
         ? { describedBy: takenBack ? questionId : summaryId }
@@ -492,7 +367,7 @@ export function BranchUpdatePreviewDialog({
           })}
       footer={
         <>
-          <DialogDismiss disabled={pending} onClick={cancel}>
+          <DialogDismiss disabled={pending} onClick={onCancel}>
             {t('common.cancel')}
           </DialogDismiss>
           <Button
@@ -503,7 +378,7 @@ export function BranchUpdatePreviewDialog({
           >
             {pending
               ? t('git.branchUpdate.updating')
-              : takenBack && !takenBack.canKeep
+              : choice === 'remove'
                 ? t('git.branchUpdate.takenBack.confirmRemove')
                 : (confirm ?? t('git.branchUpdate.update'))}
           </Button>
@@ -520,8 +395,9 @@ export function BranchUpdatePreviewDialog({
             integration={integrationBranch}
             plain={Boolean(status)}
             choice={choice}
-            disabled={pending}
-            onChoice={(next) => setAnswer({ fingerprint: preview.fingerprint, choice: next })}
+            // A new preview is on its way: what it asks may differ.
+            disabled={pending || refreshing !== undefined}
+            onChoice={answer.choose}
           />
           <div className="grid gap-2 empty:hidden">
             <ConsequenceNotes

@@ -78,6 +78,10 @@ it. The line has the only status icon of the band.
 | `not-permitted`       | "The account `x` cannot merge"                                                                                      | none                        |
 | `stacked`             | "Part of a stack", "Merge it on GitHub."                                                                            | **View stack**, on the host |
 
+Where the result is "CI passed", the line under "GitHub allows the merge" says which checks it did not
+count: "Some optional checks failed." or "Optional checks are still running."; in a repository that
+requires none, "Not every check has finished."
+
 The reasons and their actions:
 
 | Reason                                         | Action                                      |

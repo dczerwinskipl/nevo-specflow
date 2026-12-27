@@ -129,8 +129,15 @@ export async function readMergedChanges(
     merged,
     isRecord,
   );
-  const onlyUnsure = async () =>
-    unsure.length === 0 ? undefined : withoutRecords(root, head, commit, { unsure, isRecord });
+  const onlyUnsure = async () => {
+    const update =
+      unsure.length === 0
+        ? undefined
+        : await withoutRecords(root, head, commit, { unsure, isRecord });
+
+    return update === undefined ? undefined : { ...update, unsure: true };
+  };
+
   const newest = pending.at(-1);
   if (newest === undefined) {
     return onlyUnsure();
@@ -206,6 +213,22 @@ export async function readMergedChanges(
   };
 }
 
+/**
+ * What an update makes of the branch's counterpart on the remote at `commit`. The records there can be
+ * the branch's own, from commits that a rebase replaced here: those do not count as foreign.
+ */
+export async function readUpstream(
+  root: string,
+  { head, commit, isRecord }: Pick<Input, 'head' | 'isRecord'> & { readonly commit: string },
+): Promise<MergedChanges | undefined> {
+  const update = await withoutRecords(root, head, commit, {
+    unsure: [{ headCommit: commit }],
+    isRecord,
+  });
+
+  return update === undefined ? undefined : { ...update, unsure: false };
+}
+
 async function updateOf(
   root: string,
   isRecord: Input['isRecord'],
@@ -224,13 +247,19 @@ async function updateOf(
   };
 }
 
-/** The update when no commit of the branch can be named as the merged one: see `MergedChanges`. */
+/**
+ * Git's own merge of `commit`, only without the records: when no commit of the branch can be named as
+ * the merged one of `unsure`, and for the branch's counterpart on the remote ({@link readUpstream}).
+ */
 async function withoutRecords(
   root: string,
   head: string,
   commit: string,
-  { unsure, isRecord }: { readonly unsure: readonly MergedChange[] } & Pick<Input, 'isRecord'>,
-): Promise<MergedChanges | undefined> {
+  {
+    unsure,
+    isRecord,
+  }: { readonly unsure: readonly Pick<MergedChange, 'headCommit'>[] } & Pick<Input, 'isRecord'>,
+): Promise<Omit<MergedChanges, 'unsure'> | undefined> {
   const base = await mergeBase(root, head, commit);
   if (base === undefined) {
     return undefined;
@@ -240,7 +269,6 @@ async function withoutRecords(
 
   return {
     changes: [],
-    unsure: true,
     foreignRecords: await foreignRecordsOf(root, head, commit, { isRecord, base, known }),
     update: await updateOf(root, isRecord, base, await treeOf(root, commit)),
     rewritten: [],

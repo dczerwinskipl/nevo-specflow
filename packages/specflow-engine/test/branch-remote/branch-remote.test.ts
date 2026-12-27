@@ -24,6 +24,7 @@ import {
   readUpdateCommits,
   updateBranch,
 } from '../../src/specs/branch-update';
+import { readNewChangeRequest } from '../../src/specs/change-requests';
 import { inspectCreateOptions } from '../../src/specs/create/inspect/options';
 import {
   bootstrapProjectHome,
@@ -402,6 +403,72 @@ describe.concurrent('push and pull', { timeout: 120_000 }, () => {
     git(work, 'remote', 'remove', 'origin');
     expect(await upstream()).toMatchObject({
       blockers: [{ kind: 'not-on-remote', summary: 'The project has no Git remote.' }],
+    });
+  });
+
+  it('merges the branch of the remote that a rebase replaced, and keeps its own records', async () => {
+    const { engine, create, work, colleague } = await openProject();
+    const { specId, workspaceRoot: root } = await create('Rebased');
+    const branch = git(root, 'branch', '--show-current');
+    const head = () => git(root, 'rev-parse', 'HEAD');
+    const [slug] = await readdir(join(root, 'specs', 'active'));
+    const record = `specs/active/${slug!}/notes.md`;
+    git(root, 'add', '-A');
+    git(root, 'commit', '--allow-empty', '-m', 'spec records');
+    await commit(root, record, 'first\n');
+    await commit(root, 'mine.txt', 'mine\n');
+    const push = () => pushBranch(engine, { specId, branch, head: head(), publish: true });
+    await push();
+    const published = head();
+
+    // The host squashes it and keeps the branch, which is rebased here before anything is fetched.
+    git(colleague, 'fetch', 'origin');
+    git(colleague, 'merge', '--squash', `origin/${branch}`);
+    git(colleague, 'commit', '-m', 'Rebased (#1)');
+    const mergeCommit = git(colleague, 'rev-parse', 'HEAD');
+    const merged = [{ reference: '#1', headCommit: published, mergeCommit, base: 'main' }];
+    await commit(work, 'other.txt', 'other\n');
+    git(root, 'rebase', '--force-rebase', '--reset-author-date', 'main');
+    await commit(root, record, 'second\n');
+    await commit(root, 'more.txt', 'more\n');
+    git(colleague, 'push', 'origin', 'main');
+    await fetchProjectRemote(engine);
+    const rebased = head();
+
+    const update = async (from: 'upstream' | 'integration') => {
+      const facts = from === 'upstream' ? [] : merged;
+      const preview = await previewBranchUpdate(engine, specId, from, facts);
+      expect(preview.blockers).toEqual([]);
+
+      return updateBranch(engine, {
+        specId,
+        operationId: randomUUID(),
+        base: 'git',
+        previewFingerprint: preview.fingerprint,
+        from,
+        merged: facts,
+      });
+    };
+
+    const completed = { operation: { stage: 'completed', outcome: 'merged' } };
+
+    expect(await readNewChangeRequest(engine, specId, merged)).not.toBe('available');
+    expect(await update('upstream')).toMatchObject(completed);
+    expect(git(root, 'diff', '--name-only', rebased, 'HEAD')).toBe('');
+    expect(git(root, 'merge-base', 'HEAD', published)).toBe(published);
+    expect(await update('integration')).toMatchObject(completed);
+    expect(await readNewChangeRequest(engine, specId, merged)).toBe('available');
+    expect((await push()).state).toMatchObject({ branch: { state: 'in-sync' } });
+
+    // A version this branch never had is somebody else's, also after a rebase.
+    git(colleague, 'fetch', 'origin');
+    git(colleague, 'switch', branch);
+    await commit(colleague, record, 'theirs\n');
+    git(colleague, 'push', 'origin', branch);
+    git(root, 'commit', '--amend', '--reset-author', '--no-edit');
+    await fetchProjectRemote(engine);
+    expect(await previewBranchUpdate(engine, specId, 'upstream')).toMatchObject({
+      blockers: [{ kind: 'spec-records-changed', paths: [record] }],
     });
   });
 

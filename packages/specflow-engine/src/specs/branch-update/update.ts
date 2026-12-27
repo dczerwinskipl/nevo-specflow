@@ -130,9 +130,12 @@ export async function updateBranch(
   let bridge: BranchUpdatePlan['bridge'];
   let consequences = preview.consequences;
   const chosen = chosenUpdate(preview, request);
-  // Also where the branch only may have merged work: its records then stay as they are.
+  // Also where the branch only may have merged work, or its own commits come from the remote: its
+  // records then stay as they are.
   const merged =
-    chosen !== undefined || (preview.mergedUnknown === true && request.base === 'git')
+    chosen !== undefined ||
+    from === 'upstream' ||
+    (preview.mergedUnknown === true && request.base === 'git')
       ? await mergedOf(target, head, { ...integration, commit: integrationCommit }, facts)
       : undefined;
   if (merged !== undefined) {

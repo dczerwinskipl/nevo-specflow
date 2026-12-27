@@ -108,7 +108,9 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
    integration branch got from it does not block the update. The branch had a version when one of its
    commits has it, or H when the log of the branch says that it was there. A version that the branch
    never had still does (ADR 0038, decision 2), also when somebody else changed the record in the pull
-   request itself. Leaving that change out without a word would be worse.
+   request itself. Leaving that change out without a word would be worse. The same rule holds when the
+   branch is merged with its counterpart on the remote (ADR 0044, decision 8), which after a rebase
+   still has the replaced commits with their versions of the records.
 10. **A new pull request is offered when it makes sense.** The branch has code that the integration
     branch of the remote does not have, no pull request of it is open, and a push can send it. After a
     squash or a rebase the branch has to be updated before new work can be proposed, or the new pull
@@ -169,8 +171,9 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
 - When the branch was rewritten so that no commit is only the merged work, the update can have conflicts
   in lines both sides have, and it does not see what the integration branch took back.
 - While the host still has a branch whose commits were replaced here, both have commits the other does
-  not, and SpecFlow never pushes with force. A new pull request then waits until that branch is deleted
-  or merged.
+  not, and SpecFlow never pushes with force. A new pull request then waits until that branch is merged
+  here or deleted there. Merging it is Git's own merge: the replaced commits are in the branch again, can
+  conflict with the new ones, and can bring back work that the rebase left out.
 - Push is offered while the branch is deleted on the host, also when all its work is merged: it brings
   the branch back.
 - A file with the attribute `merge=union` never conflicts and can be asked about although nothing is lost.

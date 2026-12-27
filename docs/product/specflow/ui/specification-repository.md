@@ -165,8 +165,9 @@ branch update with `origin/<branch>` as its source, so its conflicts, Continue a
 ones below. Its confirmation, "Pull and merge?", is shorter: how many commits come from the remote,
 how many files changed on both sides, and that conflicts are resolved before the merge is finished.
 **Show changes** opens the remote's side in the Changes viewer. Update branch is not the primary
-action meanwhile. When the remote's side changed this Specification's own records, the panel says to
-merge with Git and offers no merge.
+action meanwhile. When the remote's side has this Specification's own records in a version this branch
+never had, the panel says to merge with Git and offers no merge. After a rebase the remote still has
+the branch's earlier versions, and those do not count.
 
 ## Pull requests
 

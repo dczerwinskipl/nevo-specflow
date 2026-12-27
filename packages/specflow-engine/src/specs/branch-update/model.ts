@@ -218,8 +218,9 @@ export interface BranchUpdatePlan {
   readonly base: BranchUpdateBase;
   /**
    * The bridge commit X, merged in place of T, and the commit both sides are compared with.
-   * `start-point`: the tree of T with the parents T and F, the start commit. With `merged`, when Git's
-   * own merge of T would be wrong: see `MergedUpdate`.
+   * `start-point`: the tree of T with the parents T and F, the start commit. Else when Git's own merge
+   * of T would be wrong after a merged change request: see `MergedUpdate`. Without `merged` it is only
+   * T with the records of the checkout left out.
    */
   readonly bridge?: { readonly commit: string; readonly startCommit: string };
   /** The merged change requests the update took into account (ADR 0048), oldest first. */

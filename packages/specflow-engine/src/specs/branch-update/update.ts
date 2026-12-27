@@ -130,10 +130,11 @@ export async function updateBranch(
   let bridge: BranchUpdatePlan['bridge'];
   let consequences = preview.consequences;
   const chosen = chosenUpdate(preview, request);
+  // Also where the branch only may have merged work: its records then stay as they are.
   const merged =
-    chosen === undefined
-      ? undefined
-      : await mergedOf(target, head, { ...integration, commit: integrationCommit }, facts);
+    chosen !== undefined || (preview.mergedUnknown === true && request.base === 'git')
+      ? await mergedOf(target, head, { ...integration, commit: integrationCommit }, facts)
+      : undefined;
   if (merged !== undefined) {
     if (chosen === 'remove') {
       consequences = preview.merged!.takenBack!.remove.consequences;
@@ -222,7 +223,7 @@ export async function updateBranch(
     },
     base: request.base,
     ...(bridge !== undefined ? { bridge } : {}),
-    ...(merged !== undefined
+    ...(merged !== undefined && merged.changes.length > 0
       ? {
           merged: {
             changes: merged.changes.map(({ headCommit, mergeCommit }) => ({

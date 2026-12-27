@@ -39,6 +39,7 @@ import {
 import {
   aheadBehind,
   attachedBranch,
+  currentBranch,
   changedPathStatuses,
   changedPaths,
   findCreateCommit,
@@ -262,8 +263,9 @@ export interface BranchUpdatePreview {
   readonly startPoint?: BranchUpdateStartPoint;
   readonly merged?: MergedPreview;
   /**
-   * The host never said whether the branch was merged: the update works from Git alone, so it can lose
-   * work that was reverted after a merge, or merge squashed work again.
+   * The host never said whether the branch was merged, or the branch may have merged work in commits
+   * that were rewritten since: the update works from Git alone, so it can lose work that was reverted
+   * after a merge, or merge squashed work again.
    */
   readonly mergedUnknown?: true;
   readonly blockers: readonly BranchUpdateBlocker[];
@@ -878,19 +880,23 @@ export async function previewForTarget(
   let mergedPreview: MergedPreview | undefined;
   let mergedUnknown = false;
   let consequences: BranchUpdateConsequence[] = [];
-  if (head !== undefined && integration?.commit !== undefined) {
+  // While a rebase of the branch stops, HEAD is on the commits the branch is moved to.
+  const worked = branch === undefined ? await currentBranch(root) : undefined;
+  const tip = worked === undefined ? head : await resolveCommit(root, `refs/heads/${worked}`);
+  if (tip !== undefined && integration?.commit !== undefined) {
     const commit = integration.commit;
-    const counts = await aheadBehind(root, head, commit);
-    const mergeBaseOfHead = await mergeBase(root, head, commit);
+    const counts = await aheadBehind(root, tip, commit);
+    const mergeBaseOfHead = await mergeBase(root, tip, commit);
     const merged =
       from === 'integration' && counts.behind > 0
-        ? await mergedOf(target, head, { ...integration, commit }, mergedChanges)
+        ? await mergedOf(target, tip, { ...integration, commit }, mergedChanges)
         : undefined;
     mergedUnknown =
       from === 'integration' &&
       counts.behind > 0 &&
       (mergedChanges === 'unknown' ||
-        (await isWithoutHead(root, head, { ...integration, commit }, mergedChanges)));
+        merged?.changes.length === 0 ||
+        (await isWithoutHead(root, tip, { ...integration, commit }, mergedChanges)));
     const mode = merged?.takenBack?.keep ?? merged?.update;
     const base = mode?.base ?? mergeBaseOfHead;
     const incoming =
@@ -901,7 +907,7 @@ export async function previewForTarget(
       ...(mergeBaseOfHead !== undefined ? { mergeBase: mergeBaseOfHead } : {}),
       bothSides:
         base !== undefined
-          ? bothSidesOf(await changedPaths(root, base, head), incoming)
+          ? bothSidesOf(await changedPaths(root, base, tip), incoming)
           : { count: 0, paths: [] },
     };
     if (!relation.upToDate) {
@@ -921,14 +927,14 @@ export async function previewForTarget(
       }
 
       consequences = await consequencesOf(engine, target, incoming);
-      if (merged !== undefined) {
-        mergedPreview = await mergedPreviewOf(engine, target, head, merged);
+      if (merged !== undefined && merged.changes.length > 0) {
+        mergedPreview = await mergedPreviewOf(engine, target, tip, merged);
       } else if (from === 'integration') {
         startPoint = await startPointOf(
           engine,
           target,
           branch,
-          head,
+          tip,
           { ...integration, commit },
           mergeBaseOfHead,
         );

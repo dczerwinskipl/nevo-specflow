@@ -215,13 +215,13 @@ the next form offers to push the branch again.
 
 A refusal is a 409 unless the table says otherwise, and then no pull request was asked for:
 
-| `code`                       | Meaning                                                                                                                                                                                              |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CHANGE_REQUEST_STALE`       | The branch, its commit or the integration branch is another one now, here or on the host. When it is the host's, SpecFlow has fetched it. Read the form again                                        |
-| `CHANGE_REQUEST_UNAVAILABLE` | None makes sense now. `reason` is a state of `create`, `fork` or why there is no host. It is `pull-first` also when the host's commit is found only now. Without it a push could not send the branch |
-| `CHANGE_REQUEST_BUSY`        | Another request creates one of the branch                                                                                                                                                            |
-| `PUSH_CONFIRMATION_REQUIRED` | It needs a push that `push` does not allow                                                                                                                                                           |
-| `PUSH_…`                     | The push failed, as in a push of the branch. 503 `PUSH_FAILED` also when the host has another commit and the remote cannot be fetched                                                                |
+| `code`                       | Meaning                                                                                                                                                                                                                                         |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CHANGE_REQUEST_STALE`       | The branch, its commit or the integration branch is another one now, here or on the host. Read the form again                                                                                                                                   |
+| `CHANGE_REQUEST_UNAVAILABLE` | None makes sense now. `reason` is a state of `create`, `fork` or why there is no host. It is `pull-first` also when new commits of the host's branch are found only now; SpecFlow has fetched them. Without it a push could not send the branch |
+| `CHANGE_REQUEST_BUSY`        | Another request creates one of the branch                                                                                                                                                                                                       |
+| `PUSH_CONFIRMATION_REQUIRED` | It needs a push that `push` does not allow                                                                                                                                                                                                      |
+| `PUSH_…`                     | The push failed, as in a push of the branch. 503 `PUSH_FAILED` also when the host has another commit and the remote cannot be fetched                                                                                                           |
 
 ## Ready for review
 

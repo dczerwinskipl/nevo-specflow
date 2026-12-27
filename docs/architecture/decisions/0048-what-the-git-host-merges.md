@@ -65,13 +65,18 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
    send them. The Engine uses one only when its base is the integration branch and M is in that branch
    and not in the Specification's. The host can have merged commits that were never pulled. K is then
    the last commit up to H that the Specification's branch has, and otherwise it is H. K must not have
-   been in the integration branch before M, so an older branch of the same name says nothing. H can be
-   missing here: somebody added a commit on the host, or used its own "Update branch", and the branch
-   was deleted. That is "not known", never "nothing merged". Update branch then fetches H by the ref
-   the provider names (`refs/pull/82/head`), as an object only, without a ref here. The Engine takes
-   only the full name of one ref, without characters that mean something else to Git. When the remote
-   does not answer or refuses the credentials, it is not asked for the commits of other pull requests
-   either. With Git older than 2.43 an update works as before.
+   been in the integration branch before M, so an older branch of the same name says nothing. A rebase
+   or an amended commit can replace every commit up to H. K is then the commit whose files are exactly
+   the merged work on the commit of the integration branch where the branch now starts. When there is
+   none, for example after a conflict, and the branch changes a file of that work, it is not known what
+   the branch has. A new pull request then needs an update first, and the update works from Git's own
+   history, says so (`mergedUnknown`) and leaves the records out. H can be missing here: somebody added
+   a commit on the host, or used its own "Update branch", and the branch was deleted. That is "not
+   known", never "nothing merged". Update branch then fetches H by the ref the provider names
+   (`refs/pull/82/head`), as an object only, without a ref here. The Engine takes only the full name of
+   one ref, without characters that mean something else to Git. When the remote does not answer or
+   refuses the credentials, it is not asked for the commits of other pull requests either. With Git
+   older than 2.43 an update works as before.
 5. **A decision rests on a fresh answer.** The update asks the host anew, so a merge since the preview
    makes the preview stale. The preview can use an answer of the last 15 seconds, which ends early when
    a fetch moved the integration branch. Both wait at most 3 seconds and then use what the host said
@@ -99,15 +104,17 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
    earlier commit of the integration branch since the merge. Other conflicts are ordinary edits of the
    merged lines. The preview names their files (`rewritten`) and asks nothing.
 9. **A Specification's records are never merged.** The branch keeps its own version, and one that the
-   integration branch got from it does not block the update. A version that the branch never had still
-   does (ADR 0038, decision 2), also when somebody else changed the record in the pull request itself.
-   Leaving that change out without a word would be worse.
+   integration branch got from it does not block the update. The branch had a version when one of its
+   commits has it, or H when the log of the branch says that it was there. A version that the branch
+   never had still does (ADR 0038, decision 2), also when somebody else changed the record in the pull
+   request itself. Leaving that change out without a word would be worse.
 10. **A new pull request is offered when it makes sense.** The branch has code that the integration
     branch of the remote does not have, no pull request of it is open, and a push can send it. After a
     squash or a rebase the branch has to be updated before new work can be proposed, or the new pull
     request would show the merged changes again. The same holds while H is not here. Commits of the
     remote's branch are pulled first, also when only they have code to propose. After a merge commit
-    the host itself sees what is new.
+    the host itself sees what is new. When the branch replaced commits that merge brought, and changes
+    the same files, it has to be updated first too.
 11. **Writing to the host.** The Runtime sends it, as it sends the reads. Creating needs the capability
     to push. Merging needs one of its own, `spec.merge-change-request`, because it changes the
     integration branch for everybody, and agents get neither.
@@ -130,7 +137,8 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
     and does not touch the checkout, and the end of a draft and a merge change only the host. So the
     rule of ADR 0047 does not apply here, as it does not to an ordinary push. A rebase detaches HEAD, so
     the pull requests are the ones of the branch it works on. None is created meanwhile, because the
-    commits of that branch are being replaced.
+    commits of that branch are being replaced. Its commits behind are counted from the branch too, here
+    and in Update branch.
 
 ## Consequences
 
@@ -157,6 +165,13 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
   taken back and written anew. The update follows the integration branch, and the preview names the file.
 - When more than 30 commits touched such a file since the merge, SpecFlow does not look through them and
   asks.
+- When the branch was rewritten so that no commit is only the merged work, the update can have conflicts
+  in lines both sides have, and it does not see what the integration branch took back.
+- While the host still has a branch whose commits were replaced here, both have commits the other does
+  not, and SpecFlow never pushes with force. A new pull request then waits until that branch is deleted
+  or merged.
+- Push is offered while the branch is deleted on the host, also when all its work is merged: it brings
+  the branch back.
 - A file with the attribute `merge=union` never conflicts and can be asked about although nothing is lost.
 - When the host does not answer and was never read since the Runtime started, the update works from Git's
   own history. The preview says it (`mergedUnknown`), and the update is not blocked. The preview says the

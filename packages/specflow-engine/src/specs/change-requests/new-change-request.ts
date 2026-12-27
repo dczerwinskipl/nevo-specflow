@@ -4,15 +4,17 @@ import { remoteBranchRef } from '../../version-control/git/refs';
 import { readTargetRemoteState } from '../branch-remote';
 import {
   attachedBranch,
+  changeSameFile,
   containsCommit,
   hasHead,
   isAncestor,
   isObjectId,
+  partHere,
   resolveBranchUpdateTarget,
   resolveCommit,
-  sharedPart,
   type MergedChange,
 } from '../branch-update';
+import { SPECIFICATION_ROOT } from '../repository';
 import { ownBranch } from './branches';
 import { changesCode, hasCodeCommits } from './records';
 
@@ -108,7 +110,7 @@ export function readProposedBranch(
         : 'nothing-new';
     };
 
-    const notInBranch = await mergedWithoutHistory(root, head, integration, merged);
+    const notInBranch = await mergedWithoutHistory(root, head, integration, baseCommit, merged);
     if (notInBranch === 'unknown') {
       return 'update-first';
     }
@@ -152,12 +154,14 @@ export function readProposedBranch(
 /**
  * The last commit of each change request squashed or rebased from the branch whose merge the branch
  * does not have yet, or that was not fetched. After a merge commit the host itself sees what is new.
- * `unknown`: the commits of one are not here, as the host can merge what somebody added there.
+ * `unknown`: the commits of one are not here, as the host can merge what somebody added there, or the
+ * branch rewrote them and none of its commits is only what was merged.
  */
 async function mergedWithoutHistory(
   root: string,
   head: string,
   integration: string,
+  baseCommit: string,
   merged: readonly MergedChange[],
 ): Promise<readonly string[] | 'unknown'> {
   const found = await Promise.all(
@@ -171,14 +175,34 @@ async function mergedWithoutHistory(
         return 'unknown';
       }
 
-      const last = await sharedPart(root, head, change);
-      const merge = isObjectId(mergeCommit) ? await resolveCommit(root, mergeCommit) : undefined;
-      const isSeenByGit =
-        last !== undefined && merge !== undefined && (await isAncestor(root, last, merge));
+      const part = await partHere(root, { head, integration: baseCommit, isRecord }, change);
+      if (part === 'unsure') {
+        return 'unknown';
+      }
 
-      return last === undefined || isSeenByGit ? [] : [last];
+      if (part === undefined) {
+        return [];
+      }
+
+      const last = part.commit;
+
+      const merge = isObjectId(mergeCommit) ? await resolveCommit(root, mergeCommit) : undefined;
+      // Of what was merged after that commit the branch can have a copy, which Git takes for new work.
+      const isSeenByGit =
+        merge !== undefined &&
+        (await isAncestor(root, last, merge)) &&
+        !(await changeSameFile(
+          root,
+          [last, head],
+          [last, change.headCommit],
+          (path) => !isRecord(path),
+        ));
+
+      return isSeenByGit ? [] : [last];
     }),
   );
 
   return found.includes('unknown') ? 'unknown' : found.flat();
 }
+
+const isRecord = (path: string) => path.startsWith(`${SPECIFICATION_ROOT}/`);

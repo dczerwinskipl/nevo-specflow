@@ -221,7 +221,7 @@ describe('merged work the integration branch still has is not asked about', () =
       git(f.root, 'rm', '-q', 'new.txt');
       if (method === 'merge') {
         // What `git merge` would leave to commit.
-        git(f.root, 'update-ref', 'MERGE_HEAD', 'work');
+        await writeFile(join(f.root, '.git/MERGE_HEAD'), git(f.root, 'rev-parse', 'work') + '\n');
       }
 
       git(f.root, 'commit', '-q', '-m', 'the second');
@@ -687,6 +687,116 @@ describe('a last commit of the host that changes the work of the branch', () => 
   });
 });
 
+/** Its commits were replaced after the host had got them: no commit of the work is on both sides. */
+describe('a branch that was rebased since', () => {
+  const record = 'specs/active/one/state.json';
+
+  /** The host merges `work`, which here stands on the newer `main` under other commits. */
+  const setUp = async (method: 'squash' | 'rebase' | 'merge') => {
+    const f = await repository();
+    await f.commit('work', { 'a.txt': WORK['a.txt'], [record]: '1\n' });
+    await f.commit('work', { 'new.txt': WORK['new.txt'], [record]: '2\n' });
+    await f.commit('main', { 'other.txt': 'main\n' });
+    git(f.root, 'checkout', '-q', '-b', 'rebased', 'work');
+    // In the same second the host's rebase would write the same commits.
+    vi.stubEnv('GIT_COMMITTER_DATE', '2020-01-01T00:00:00Z');
+    git(f.root, 'rebase', '-q', 'main');
+    vi.unstubAllEnvs();
+    git(f.root, 'checkout', '-q', 'main');
+    const change = f.merge(method);
+    git(f.root, 'checkout', '-q', '-B', 'work', 'rebased');
+
+    return { f, change, rebased: git(f.root, 'rev-parse', 'rebased') };
+  };
+
+  it.each(['squash', 'rebase', 'merge'] as const)(
+    'has the merged work in the commit with exactly its files, after a %s',
+    { timeout: 60_000 },
+    async (method) => {
+      const { f, change, rebased } = await setUp(method);
+      const later = text({ 3: 'later work', 15: 'work too' });
+      await f.commit('work', { 'a.txt': later, [record]: '3\n' });
+      const work = git(f.root, 'rev-parse', 'work');
+      await f.commit('main', { 'main.txt': 'main\n' });
+
+      const found = (await f.read(change))!;
+      expect(found).toMatchObject({
+        changes: [{ reference: '#1', headCommit: rebased }],
+        foreignRecords: [],
+        update: { base: rebased, contained: rebased, incoming: ['main.txt'] },
+      });
+      expect(found).not.toHaveProperty('takenBack');
+      expect(await f.merged(found.update, 'a.txt', 'main.txt', record)).toEqual([
+        later,
+        'main\n',
+        '3\n',
+      ]);
+      git(f.root, 'reset', '-q', '--hard', work);
+
+      // What main took back is asked about, as without the rebase.
+      f.revert(change.mergeCommit, ...(method === 'merge' ? ['-m', '1'] : []));
+      const { takenBack } = (await f.read(change))!;
+      expect(takenBack!.paths).toContain('new.txt');
+      expect(await f.merged(takenBack!.keep!, 'a.txt', 'new.txt')).toEqual([
+        later,
+        WORK['new.txt'],
+      ]);
+    },
+  );
+
+  it('is not known when new work is in those commits', { timeout: 60_000 }, async () => {
+    const { f, change } = await setUp('squash');
+    // The new commit stands before the merged ones, which were joined.
+    git(f.root, 'reset', '-q', '--hard', 'main~1');
+    await f.commit('work', { 'own.txt': 'own\n' });
+    await f.commit('work', { ...WORK, [record]: '2\n' });
+
+    const found = (await f.read(change))!;
+    expect(found).toMatchObject({ changes: [], foreignRecords: [] });
+    // Taken for the merged work, the new file would be removed as one that main does not have.
+    expect(await f.merged(found.update, 'a.txt', 'own.txt', record)).toEqual([
+      WORK['a.txt'],
+      'own\n',
+      '2\n',
+    ]);
+  });
+
+  it(
+    'has its own records in every version it once had, and no other',
+    { timeout: 60_000 },
+    async () => {
+      const { f, change } = await setUp('squash');
+      const joined = async () => {
+        git(f.root, 'checkout', '-q', 'work');
+        git(f.root, 'reset', '-q', '--hard', 'main~1');
+
+        return f.commit('work', { 'a.txt': text({ 3: 'joined' }), [record]: '3\n' });
+      };
+
+      // No commit has the merged version any more; the log of the branch still knows it was here.
+      git(f.root, 'checkout', '-q', '-B', 'work', change.headCommit);
+      const work = await joined();
+      expect(await f.read(change)).toMatchObject({ changes: [], foreignRecords: [] });
+
+      // Without the log, as in another clone.
+      git(f.root, 'checkout', '-q', '--detach');
+      git(f.root, 'branch', '-q', '-D', 'work');
+      git(f.root, 'checkout', '-q', '-b', 'work', work);
+      expect(await f.read(change)).toMatchObject({ changes: [], foreignRecords: [record] });
+    },
+  );
+
+  it('blocks on a record that main changed itself', { timeout: 60_000 }, async () => {
+    const { f, change } = await setUp('squash');
+    git(f.root, 'checkout', '-q', 'main');
+    await writeFile(join(f.root, record), 'main\n');
+    git(f.root, 'commit', '-qam', 'theirs');
+    git(f.root, 'checkout', '-q', 'work');
+
+    expect(await f.read(change)).toMatchObject({ foreignRecords: [record] });
+  });
+});
+
 describe('known limits', () => {
   it(
     'a new file moved on main is asked about, and keeping it leaves both',
@@ -762,7 +872,7 @@ describe("the Specification's own records", () => {
 
 describe('a merged change request does not concern the update', () => {
   it(
-    'when it is not of this branch, not in main, in it already, or into another branch',
+    'when it is unknown here, not in main, in it already, or into another branch',
     {
       timeout: 60_000,
     },
@@ -770,10 +880,8 @@ describe('a merged change request does not concern the update', () => {
       const f = await repository();
       await f.commit('work', WORK);
       const change = f.merge('squash');
-      const main = git(f.root, 'rev-parse', 'main');
 
       expect(await f.read({ ...change, base: 'release/1.4' })).toBeUndefined();
-      expect(await f.read({ ...change, headCommit: main })).toBeUndefined();
       expect(await f.read({ ...change, headCommit: 'f'.repeat(40) })).toBeUndefined();
       expect(await f.read({ ...change, mergeCommit: change.headCommit })).toBeUndefined();
       expect(await f.read({ ...change, mergeCommit: '--all' })).toBeUndefined();
@@ -784,6 +892,27 @@ describe('a merged change request does not concern the update', () => {
       expect(await f.read(change)).toBeUndefined();
     },
   );
+
+  it('when it is of an older branch of the same name', { timeout: 60_000 }, async () => {
+    const f = await repository();
+    await f.commit('work', WORK);
+    const change = f.merge('squash');
+    // The new one starts where main does not have that merge yet.
+    git(f.root, 'checkout', '-q', '-B', 'work', 'main~1');
+    await f.commit('work', { 'own.txt': 'own\n' });
+    expect(await f.read(change)).toBeUndefined();
+
+    // In a file of it only the text can tell, and that is no proof: nothing is said of its work.
+    await f.commit('work', { 'a.txt': text({ 9: 'own' }) });
+    const found = (await f.read(change))!;
+    expect(found).toMatchObject({ changes: [], foreignRecords: [], rewritten: [] });
+    expect(found).not.toHaveProperty('takenBack');
+    expect(await f.merged(found.update, 'a.txt', 'new.txt', 'own.txt')).toEqual([
+      text({ 3: 'work', 9: 'own', 15: 'work too' }),
+      WORK['new.txt'],
+      'own\n',
+    ]);
+  });
 
   it('when this Git cannot say what became of its work', { timeout: 60_000 }, async () => {
     const f = await repository();

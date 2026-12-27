@@ -1,6 +1,6 @@
 import type { SpecFlowEngine } from '../../application';
 import { engineExecutionStore } from '../../workflow/composition';
-import { gitRead, sharedPart, type MergedChange } from '../branch-update';
+import { gitRead, sharedPart, wasHere, type MergedChange } from '../branch-update';
 import { resolveSpecification } from '../discovery';
 import {
   readProposedBranch,
@@ -74,7 +74,10 @@ async function lastMergedAt(
     merged
       .filter(({ base }) => base === integration)
       .map(async (change) => {
-        const last = await sharedPart(root, head, change);
+        // A rebase of the branch replaced its commits, but not the time of the last one.
+        const last =
+          (await sharedPart(root, head, change)) ??
+          ((await wasHere(root, change)) ? change.headCommit : undefined);
 
         return last === undefined
           ? []

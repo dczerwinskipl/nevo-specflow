@@ -22,6 +22,7 @@ export {
 export {
   aheadBehind,
   attachedBranch,
+  currentBranch,
   gitOperationState,
   gitRead,
   containsCommit,
@@ -63,7 +64,15 @@ export {
 } from './target';
 export { abortBranchUpdate, type BranchUpdateAbortReport } from './abort';
 export { continueBranchUpdate, type ContinueRequest } from './continue';
-export { hasHead, sharedPart, type MergedChange, type MergedFacts } from './merged-changes';
+export {
+  changeSameFile,
+  hasHead,
+  partHere,
+  sharedPart,
+  wasHere,
+  type MergedChange,
+  type MergedFacts,
+} from './merged-changes';
 export { type BranchUpdateOperationView } from './operation-view';
 export {
   readContinueReadiness,

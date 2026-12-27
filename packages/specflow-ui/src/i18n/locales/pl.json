@@ -5277,7 +5277,8 @@
         "optional": "opcjonalne",
         "skipped": "pominięte",
         "waiting": "czeka",
-        "cancelled": "anulowane"
+        "cancelled": "anulowane",
+        "cancelledOptional": "anulowane, opcjonalne"
       },
       "log": "Log",
       "openPage": "Otwórz",
@@ -5309,10 +5310,13 @@
         "limit": "Limit zapytań do {{provider}}a.",
         "limitUntil": "Limit zapytań do {{provider}}a. Nowe dane o {{time}}.",
         "unreachable": "Brak połączenia z {{provider}}em.",
-        "unreachableSince": "Brak połączenia z {{provider}}em. Dane z {{time}}."
+        "dataFrom": "Dane z {{time}}."
       },
       "unread": "Nie udało się odczytać danych.",
-      "none": "Brak pull requestów."
+      "none": {
+        "pull-request": "Brak pull requestów.",
+        "merge-request": "Brak merge requestów."
+      }
     },
     "repository": {
       "heading": "Repozytorium",

@@ -121,7 +121,10 @@ describe('CI/CD page', () => {
     fireEvent.keyDown(screen.getByRole('combobox', { name: 'Pull request' }), { key: 'ArrowDown' });
     fireEvent.keyDown(await screen.findByRole('option', { name: /#80/ }), { key: 'Enter' });
     expect(await screen.findByText('Merged yesterday')).toBeTruthy();
-    expect(screen.getByRole('combobox', { name: 'Pull request' }).textContent).toContain('#80');
+    // The icon alone says it to the eye.
+    expect(screen.getByRole('combobox', { name: 'Pull request' }).textContent).toMatch(
+      /#80 .*, Merged yesterday/,
+    );
   });
 
   it('says how many commits with code CI has not seen', async () => {
@@ -155,6 +158,44 @@ describe('CI/CD page', () => {
     expect(screen.queryByText(/running for/)).toBeNull();
   });
 
+  it('says nothing about the checks until they are read', async () => {
+    const api = fakeChangeRequestsApi('failed');
+    const answer = Promise.withResolvers<undefined>();
+    show({ ...api, details: (...args) => answer.promise.then(() => api.details(...args)) });
+    await screen.findByText('CI failed');
+
+    expect(document.querySelector('[data-loading-shape]')).toBeTruthy();
+    expect(document.querySelector('[data-progress-representation]')).toBeNull();
+    expect(rows()).toEqual([]);
+    answer.resolve(undefined);
+    expect(await screen.findByRole('button', { name: /specflow-ui/ })).toBeTruthy();
+    expect(document.querySelector('[data-loading-shape]')).toBeNull();
+  });
+
+  it('marks what it shows as old when the Runtime stops answering', async () => {
+    vi.useFakeTimers();
+    const api = fakeChangeRequestsApi('running');
+    const details = vi
+      .fn<ChangeRequestsApi['details']>((...args) => api.details(...args))
+      .mockImplementationOnce((...args) => api.details(...args))
+      .mockRejectedValue(new Error('gone'));
+    show({ ...api, details });
+
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(screen.getByText(/running for/)).toBeTruthy();
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    expect(screen.getByText(/^The data could not be read\. Data from \d/)).toBeTruthy();
+    expect(screen.queryByText(/running for/)).toBeNull();
+    expect(rows()).toHaveLength(4);
+  });
+
+  it('does not alarm about an optional check that was cancelled', async () => {
+    await open({ scenario: 'optional-cancelled' }, 'CI passed');
+
+    expect(await screen.findByText('cancelled, optional')).toBeTruthy();
+    expect(document.querySelector('[data-check-list] .text-status-danger')).toBeNull();
+  });
+
   it('gives the sign-in command only when asked for it', async () => {
     await open({ scenario: 'signed-out' }, 'Sign in to the GitHub CLI to see them.');
 
@@ -174,6 +215,8 @@ describe('CI/CD page', () => {
 
   it('says that there is none', async () => {
     await open({ scenario: 'none' }, 'No pull requests.');
+    cleanup();
+    await open({ scenario: 'gitlab-none' }, 'No merge requests.');
   });
 
   it.each([

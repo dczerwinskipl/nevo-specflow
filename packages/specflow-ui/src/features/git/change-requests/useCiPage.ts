@@ -11,7 +11,12 @@ type AvailableDetails = Extract<ChangeRequestDetails, { status: 'available' }>;
 
 /** What the page is about: one pull request, or why there is none. */
 export type CiPageContent =
-  | { readonly kind: 'loading' | 'unread' | 'none' }
+  | { readonly kind: 'loading' | 'unread' }
+  | {
+      readonly kind: 'none';
+      /** Whose word to say it with, when it is known. */
+      readonly provider: HostingProvider | undefined;
+    }
   | {
       readonly kind: 'unreadable';
       readonly provider: HostingProvider;
@@ -23,7 +28,8 @@ export type CiPageContent =
       readonly changeRequests: readonly ChangeRequest[];
       readonly selected: ChangeRequest;
       readonly integration: string | undefined;
-      readonly checks: AvailableDetails['checks'];
+      /** `loading`: not read yet; `undefined`: the host does not give them. */
+      readonly checks: AvailableDetails['checks'] | 'loading';
       readonly skipHint: AvailableDetails['skipHint'];
       readonly readAt: string | undefined;
       readonly failure: HostingFailure | undefined;
@@ -55,12 +61,12 @@ function contentOf(
   }
 
   if (list.status === 'unavailable') {
-    return { kind: 'none' };
+    return { kind: 'none', provider: list.provider };
   }
 
   const { provider, failure, changeRequests, integration } = list;
   if (!listed) {
-    return failure ? { kind: 'unreadable', provider, failure } : { kind: 'none' };
+    return failure ? { kind: 'unreadable', provider, failure } : { kind: 'none', provider };
   }
 
   const read = details?.status === 'available' ? details : undefined;
@@ -73,7 +79,7 @@ function contentOf(
     changeRequests: changeRequests.map((one) => (one.number === selected.number ? selected : one)),
     selected,
     integration,
-    checks: read?.checks,
+    checks: details === undefined && !detailsFailed ? 'loading' : read?.checks,
     skipHint: read?.skipHint,
     // Without its details yet, what is shown is the list's.
     readAt: read?.changeRequest ? read.readAt : list.readAt,

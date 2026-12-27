@@ -26,7 +26,7 @@ export function HostNotice({
   const now = useNow();
   const [open, setOpen] = useState(false);
   const code = useId();
-  const { text, refresh, signIn } = hostFailureNotice(
+  const { text, dataFrom, refresh, signIn } = hostFailureNotice(
     failure,
     provider,
     readAt,
@@ -69,7 +69,7 @@ export function HostNotice({
         ) : undefined
       }
     >
-      {say(text)}
+      {dataFrom ? `${say(text)} ${say(dataFrom)}` : say(text)}
     </InlineNote>
   );
 }

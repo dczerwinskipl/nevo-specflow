@@ -57,6 +57,9 @@ export const Passed: Story = {
 };
 
 export const OptionalFailed: Story = { args: { scenario: 'optional-failed' } };
+export const OptionalCancelled: Story = { args: { scenario: 'optional-cancelled' } };
+/** Until the checks are read, nothing is said about any of them. */
+export const LoadingChecks: Story = { args: { scenario: 'loading-checks' } };
 export const Waiting: Story = { args: { scenario: 'waiting' } };
 export const NotStarted: Story = { args: { scenario: 'not-started' } };
 export const NoneRequired: Story = { args: { scenario: 'none-required' } };
@@ -75,10 +78,14 @@ export const SkipHintWithoutRequiredChecks: Story = { args: { scenario: 'hint-op
 /** The last state that was read, with its time. */
 export const Unreachable: Story = { args: { scenario: 'unreachable' } };
 export const RateLimit: Story = { args: { scenario: 'limit' } };
+export const RateLimitWithoutTime: Story = { args: { scenario: 'limit-without-time' } };
+export const NoAccessLater: Story = { args: { scenario: 'no-access-later' } };
+export const RuntimeFailed: Story = { args: { scenario: 'runtime-failed' } };
 export const SignedOut: Story = { args: { scenario: 'signed-out' } };
 export const SignedOutLater: Story = { args: { scenario: 'signed-out-later' } };
 export const NeverReached: Story = { args: { scenario: 'never-reached' } };
 export const NoPullRequests: Story = { args: { scenario: 'none' } };
+export const NoMergeRequests: Story = { args: { scenario: 'gitlab-none' } };
 export const GitLab: Story = { args: { scenario: 'gitlab' } };
 export const LongNamesOnPhone: Story = {
   ...visual,

@@ -5277,7 +5277,8 @@
         "optional": "optional",
         "skipped": "skipped",
         "waiting": "waiting",
-        "cancelled": "cancelled"
+        "cancelled": "cancelled",
+        "cancelledOptional": "cancelled, optional"
       },
       "log": "Log",
       "openPage": "Open",
@@ -5309,10 +5310,13 @@
         "limit": "{{provider}} rate limit reached.",
         "limitUntil": "{{provider}} rate limit reached. New data at {{time}}.",
         "unreachable": "Cannot reach {{provider}}.",
-        "unreachableSince": "Cannot reach {{provider}}. Data from {{time}}."
+        "dataFrom": "Data from {{time}}."
       },
       "unread": "The data could not be read.",
-      "none": "No pull requests."
+      "none": {
+        "pull-request": "No pull requests.",
+        "merge-request": "No merge requests."
+      }
     },
     "repository": {
       "heading": "Repository",

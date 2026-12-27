@@ -1,6 +1,5 @@
 import type { ChangeRequest, CiSummary, HostingProvider } from '@nevo/specflow-contracts/specs';
 import { message, type Message } from '../../../i18n/message';
-import { elapsedSince } from '../../../shared/operations/panel/relativeTime';
 import { sameDay } from '../../../shared/operations/panel/historyDay';
 
 /** `#82 Title`, the name a reader finds it by on the host. */
@@ -9,16 +8,23 @@ export const nameOf = ({ reference, title }: ChangeRequest) => `${reference} ${t
 export const ciResult = (result: CiSummary['result']): Message =>
   message(`git.changeRequests.result.${result}`);
 
-/** A length of time in one unit: `2 s`, `5 min`. */
+/** How long something took: `2 s`, `5 min`, `1 hr 31 min`. */
 export function duration(seconds: number, locale: string): string {
-  const { value, unit } = elapsedSince(new Date(0).toISOString(), seconds * 1000)!;
-
-  const amount = Math.max(1, value);
-
+  const say = (unit: 'minute' | 'hour', amount: number) =>
+    new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'short' }).format(amount);
   // The symbol of the second is the same in every language; Intl shortens the word ("2 sek.").
-  return unit === 'second'
-    ? `${amount} s`
-    : new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'short' }).format(amount);
+  if (seconds < 45) {
+    return `${Math.max(1, Math.round(seconds))} s`;
+  }
+
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+
+  return [
+    ...(hours > 0 ? [say('hour', hours)] : []),
+    ...(rest > 0 ? [say('minute', rest)] : []),
+  ].join(' ');
 }
 
 /** The time of today, the date of another day: `14:02`, `22 Dec`. */
@@ -62,6 +68,19 @@ export function endedText(
 /** The state of an open one without a result: the host does not say it, or no check has a say. */
 export const openText = ({ draft }: ChangeRequest): Message =>
   message(draft ? 'git.changeRequests.draft' : 'git.changeRequests.open');
+
+/** What the icon of a pull request says; `undefined` for an open one, the usual state. */
+export const iconText = (
+  changeRequest: ChangeRequest,
+  integration: string | undefined,
+  now: number,
+  locale: string,
+): Message | undefined =>
+  changeRequest.state !== 'open'
+    ? endedText(changeRequest, integration, now, locale)
+    : changeRequest.draft
+      ? openText(changeRequest)
+      : undefined;
 
 /** `Pull requests` or `Merge requests`, by the provider's word. */
 export const titleOf = ({ term }: HostingProvider): Message =>

@@ -71,10 +71,12 @@ describe('the bar of the result', () => {
     ]);
   });
 
-  it('shows only the passed ones until the checks are read', () => {
-    expect(resultParts(summary('running', 3, 7), undefined).map(({ count }) => count)).toEqual([
-      3, 0, 0, 4,
-    ]);
+  it('says nothing of the ones that are not done until the checks are read', () => {
+    expect(resultParts(summary('failed', 3, 7), undefined)).toBeUndefined();
+    expect(resultParts(summary('passed', 7, 7), undefined)).toContainEqual({
+      tone: 'success',
+      count: 7,
+    });
   });
 });
 

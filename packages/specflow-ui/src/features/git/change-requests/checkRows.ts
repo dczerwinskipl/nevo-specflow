@@ -65,11 +65,18 @@ export function checkRows(checks: readonly ChangeRequestCheck[]): CheckRows {
   };
 }
 
-/** The checks the result counts, one segment each; without them only how many are done. */
+/**
+ * The checks the result counts, one segment each. `undefined` without the checks when some are not
+ * done: whether these failed or still have to run is not known then.
+ */
 export function resultParts(
   { required, passed, total }: CiSummary,
   checks: readonly ChangeRequestCheck[] | undefined,
-): readonly ProgressDistributionPart[] {
+): readonly ProgressDistributionPart[] | undefined {
+  if (!checks && passed < total) {
+    return undefined;
+  }
+
   const counted = (checks ?? []).filter((check) =>
     required ? check.required : check.state !== 'waiting',
   );

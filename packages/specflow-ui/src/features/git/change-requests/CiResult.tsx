@@ -1,4 +1,4 @@
-import { AccentBlock, ProgressDistribution, Typography, cn } from '@nevo/ui';
+import { AccentBlock, ProgressDistribution, Skeleton, Typography, cn } from '@nevo/ui';
 import type {
   ChangeRequest,
   ChangeRequestCheck,
@@ -24,14 +24,17 @@ export function CiResult({
   provider,
   changeRequest,
   checks,
+  loading,
   integration,
   stale,
 }: {
   readonly provider: HostingProvider;
   readonly changeRequest: ChangeRequest;
   readonly checks: readonly ChangeRequestCheck[] | undefined;
+  /** The checks are being read for the first time. */
+  readonly loading: boolean;
   readonly integration: string | undefined;
-  /** The host cannot be read now: how long something has been running is not known. */
+  /** What is shown is old: how long something has been running is not known. */
   readonly stale: boolean;
 }) {
   const { t, i18n } = useTranslation();
@@ -62,6 +65,8 @@ export function CiResult({
           : t('git.changeRequests.runningFor', { duration: duration(ci.seconds, i18n.language) })
         : duration(ci.seconds, i18n.language);
 
+  const parts = ci && resultParts(ci, checks);
+
   return (
     <AccentBlock bleed="narrow" className={cn(accent)} data-ci-result={ci?.result ?? 'unknown'}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -72,11 +77,12 @@ export function CiResult({
       </div>
       {ci && counts ? (
         <>
-          <ProgressDistribution
-            parts={resultParts(ci, checks)}
-            aria-label={counts}
-            className="mt-2.5"
-          />
+          {parts ? (
+            <ProgressDistribution parts={parts} aria-label={counts} className="mt-2.5" />
+          ) : loading ? (
+            // Keeps the place of the bar.
+            <Skeleton className="mt-2.5 h-1.5" />
+          ) : null}
           <p className="mt-1.5 text-body-sm text-content-secondary">
             {[counts, time].filter(Boolean).join(' · ')}
           </p>

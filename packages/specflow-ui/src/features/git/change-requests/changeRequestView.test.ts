@@ -8,13 +8,10 @@ import { hostFailureNotice } from './hostFailure';
 const now = new Date(2026, 11, 27, 14, 0).getTime();
 const at = (day: number, hour = 9) => new Date(2026, 11, day, hour, 5).toISOString();
 
-it('says how long in one unit', () => {
-  expect([0, 2, 300, 3720].map((seconds) => duration(seconds, 'en'))).toEqual([
-    '1 s',
-    '2 s',
-    '5 min',
-    '1 hr',
-  ]);
+it('says how long, with the minutes of an hour', () => {
+  expect(
+    [0, 2, 300, 50 * 60, 3600, 89 * 60, 3720].map((seconds) => duration(seconds, 'en')),
+  ).toEqual(['1 s', '2 s', '5 min', '50 min', '1 hr', '1 hr 29 min', '1 hr 2 min']);
 });
 
 describe('how a pull request ended', () => {
@@ -69,15 +66,20 @@ describe('why the host did not answer', () => {
     });
   });
 
-  it('gives the time of the data that is shown, and refresh', () => {
-    expect(notice({ kind: 'timeout' }, at(27))).toMatchObject({
-      text: { key: 'git.changeRequests.host.unreachableSince', values: { time: '09:05' } },
-      refresh: true,
+  it.each([
+    ['timeout', 'unreachable', true],
+    ['forbidden', 'noAccess', true],
+    ['rate-limited', 'limit', false],
+  ] as const)('gives the time of the data that is shown: %s', (kind, key, refresh) => {
+    const text = { key: `git.changeRequests.host.${key}` };
+
+    expect(notice({ kind }, at(27))).toMatchObject({
+      text,
+      dataFrom: { key: 'git.changeRequests.host.dataFrom', values: { time: '09:05' } },
+      refresh,
     });
-    expect(notice({ kind: 'other' })).toMatchObject({
-      text: { key: 'git.changeRequests.host.unreachable' },
-      refresh: true,
-    });
+    expect(notice({ kind })).toMatchObject({ text, refresh });
+    expect(notice({ kind }).dataFrom).toBeUndefined();
   });
 
   it('says when the limit ends instead of offering a refresh', () => {

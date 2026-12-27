@@ -2,7 +2,9 @@ import { InlineNote } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { LoadingPresentation } from '../../../app/loading/LoadingPresentation';
 import { TextAction } from '../../../shared/actions';
+import { useNow } from '../../../shared/operations/panel/relativeTime';
 import { ChangeRequestSelect } from './ChangeRequestSelect';
+import { moment } from './changeRequestView';
 import { CheckList } from './CheckList';
 import { CiResult } from './CiResult';
 import { HostNotice } from './HostNotice';
@@ -29,8 +31,9 @@ export function CiView({
   refreshing,
   onOpenRepository,
 }: CiViewProps) {
-  const { t } = useTranslation();
-  const unread = (
+  const { t, i18n } = useTranslation();
+  const now = useNow();
+  const unread = (readAt?: string) => (
     <InlineNote
       announce="status"
       actions={
@@ -39,7 +42,16 @@ export function CiView({
         </TextAction>
       }
     >
-      {t('git.changeRequests.unread')}
+      {[
+        t('git.changeRequests.unread'),
+        ...(readAt === undefined
+          ? []
+          : [
+              t('git.changeRequests.host.dataFrom', {
+                time: moment(readAt, now, i18n.language),
+              }),
+            ]),
+      ].join(' ')}
     </InlineNote>
   );
 
@@ -47,9 +59,13 @@ export function CiView({
     case 'loading':
       return <LoadingPresentation shape="summary" label={t('common.loading')} fetching />;
     case 'unread':
-      return <div className="max-w-content-narrow">{unread}</div>;
+      return <div className="max-w-content-narrow">{unread()}</div>;
     case 'none':
-      return <p className="text-body-md text-content-secondary">{t('git.changeRequests.none')}</p>;
+      return (
+        <p className="text-body-md text-content-secondary">
+          {t(`git.changeRequests.none.${content.provider?.term ?? 'pull-request'}`)}
+        </p>
+      );
     case 'unreadable':
       return (
         <div className="grid max-w-content-narrow min-w-0 gap-2">
@@ -64,8 +80,10 @@ export function CiView({
         </div>
       );
     case 'change-request': {
-      const { provider, selected, checks, readAt, failure, skipHint } = content;
-      const stale = failure !== undefined;
+      const { provider, selected, readAt, failure, skipHint, integration } = content;
+      const loading = content.checks === 'loading';
+      const checks = content.checks === 'loading' ? undefined : content.checks;
+      const stale = failure !== undefined || content.unread;
 
       return (
         <div className="grid max-w-content-narrow min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
@@ -73,6 +91,7 @@ export function CiView({
             provider={provider}
             changeRequests={content.changeRequests}
             selected={selected}
+            integration={integration}
             onSelect={onSelect}
           />
           {failure ? (
@@ -84,13 +103,14 @@ export function CiView({
               refreshing={refreshing}
             />
           ) : content.unread ? (
-            unread
+            unread(readAt)
           ) : null}
           <CiResult
             provider={provider}
             changeRequest={selected}
             checks={checks}
-            integration={content.integration}
+            loading={loading}
+            integration={integration}
             stale={stale}
           />
           {selected.state === 'open' && unpushedCode > 0 ? (
@@ -106,7 +126,9 @@ export function CiView({
             </InlineNote>
           ) : null}
           {skipHint ? <SkipHint hint={skipHint} /> : null}
-          {checks ? (
+          {loading ? (
+            <LoadingPresentation shape="summary" label={t('common.loading')} fetching />
+          ) : checks ? (
             // Another pull request starts with its own rows closed.
             <CheckList key={selected.number} checks={checks} readAt={readAt} stale={stale} />
           ) : null}

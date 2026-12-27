@@ -123,6 +123,8 @@ interface Scenario {
   readonly skipHint?: AvailableDetails['skipHint'];
   readonly failure?: HostingFailure;
   readonly provider?: HostingProvider;
+  /** How the Runtime answers for the checks of one: not yet, or not at all. */
+  readonly details?: 'pending' | 'failed';
   /** Nothing was read before the failure. */
   readonly nothingRead?: boolean;
 }
@@ -175,6 +177,14 @@ export const changeRequestScenarios = {
       ...(PASSED.checks ?? []),
     ],
   },
+  'optional-cancelled': {
+    ...PASSED,
+    checks: [check('windows smoke', 'cancelled', optional), ...(PASSED.checks ?? [])],
+  },
+  /** The list came, the checks did not yet. */
+  'loading-checks': { ...FAILED, details: 'pending' },
+  /** The Runtime answered for the list and not for the checks. */
+  'runtime-failed': { ...RUNNING, details: 'failed' },
   waiting: {
     changeRequests: [open(summary('waiting', 7, 8)), ...EARLIER],
     checks: [...(PASSED.checks ?? []), check('UI Review', 'waiting')],
@@ -245,6 +255,9 @@ export const changeRequestScenarios = {
     ...RUNNING,
     failure: { kind: 'rate-limited', retryAt: new Date(Date.now() + 40 * 60_000).toISOString() },
   },
+  /** The host did not say when it answers again. */
+  'limit-without-time': { ...RUNNING, failure: { kind: 'rate-limited' } },
+  'no-access-later': { ...RUNNING, failure: { kind: 'forbidden' } },
   'signed-out': {
     changeRequests: [],
     failure: { kind: 'no-credentials', signIn: cliSignIn },
@@ -260,6 +273,7 @@ export const changeRequestScenarios = {
   'no-access': { changeRequests: [], failure: { kind: 'forbidden' }, nothingRead: true },
   'never-reached': { changeRequests: [], failure: { kind: 'timeout' }, nothingRead: true },
   none: { changeRequests: [] },
+  'gitlab-none': { changeRequests: [], provider: gitlab },
   gitlab: {
     ...RUNNING,
     provider: gitlab,
@@ -268,7 +282,7 @@ export const changeRequestScenarios = {
   /** Names nobody shortened. */
   'long-names': {
     changeRequests: [
-      open(summary('failed', 5, 7, { seconds: 62 * MIN }), {
+      open(summary('failed', 5, 7, { seconds: 89 * MIN }), {
         title:
           'feat(booking): reservation form with an availability check, a waiting list and reminders for the guests of a shared calendar',
       }),
@@ -301,11 +315,19 @@ export type ChangeRequestScenario = keyof typeof changeRequestScenarios;
 
 const UNAVAILABLE = { status: 'unavailable', reason: 'no-remote' } as const;
 
-function answers({ changeRequests, checks, skipHint, failure, provider, nothingRead }: Scenario) {
+function answers({
+  changeRequests,
+  checks,
+  skipHint,
+  failure,
+  provider,
+  nothingRead,
+  details: answered,
+}: Scenario) {
   const read = {
     status: 'available' as const,
     provider: provider ?? github,
-    ...(nothingRead ? {} : { readAt: ago(failure ? 26 * MIN : 0) }),
+    ...(nothingRead ? {} : { readAt: ago(failure || answered === 'failed' ? 26 * MIN : 0) }),
     ...(failure ? { failure } : {}),
   };
   const list: SpecChangeRequests = {
@@ -367,10 +389,16 @@ export function fakeChangeRequestsApi(
     };
   }
 
+  const { details }: Scenario = changeRequestScenarios[scenario];
+
   return {
     list: () => Promise.resolve(answers(changeRequestScenarios[scenario]).list),
     details: (_specId, number) =>
-      Promise.resolve(answers(changeRequestScenarios[scenario]).details(number)),
+      details === 'pending'
+        ? new Promise(() => undefined)
+        : details === 'failed'
+          ? Promise.reject(new Error('The Runtime does not answer.'))
+          : Promise.resolve(answers(changeRequestScenarios[scenario]).details(number)),
     newest: () =>
       Promise.resolve({
         ...answers(changeRequestScenarios[scenario]).read,

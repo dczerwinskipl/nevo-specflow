@@ -1,9 +1,9 @@
 import { useId, useState, type ReactNode } from 'react';
 import { Icon, cn } from '@nevo/ui';
 
-/** One line of the CI/CD page: 36 px, 44 px on touch. */
+/** One line of the CI/CD page: 36 px, 44 px on touch; a long name has room above and below. */
 export const rowClassName =
-  'flex min-h-9 min-w-0 items-center gap-2 text-body-md pointer-coarse:min-h-11';
+  'flex min-h-9 min-w-0 items-center gap-2 py-2 text-body-md pointer-coarse:min-h-11';
 
 /**
  * A row that opens more under it: the whole row is the button. `chevron="start"` for a row that only

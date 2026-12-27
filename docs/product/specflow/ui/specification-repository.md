@@ -178,9 +178,10 @@ In a narrow column the state is a line of its own under the title. The chevron f
 
 When the host does not answer, one line under the heading says why, as on the
 [CI/CD page](specification-ci.md#when-the-host-does-not-answer), and the last rows stay. The section
-is absent without a pull request, and where no host can be read for a reason that needs nothing from
-the person: no remote, an unsupported host, the host turned off. A missing sign-in is said even
-before any pull request is known.
+is absent without a pull request, and where there is no host to read: no remote, an unsupported host,
+the host turned off. Two things are said even before any pull request is known: that somebody has to
+sign in, and that the host has never answered ("Cannot reach GitHub." with Refresh), as there may be
+pull requests then.
 The page reads them again as the CI/CD page does.
 
 ## Branch status before an update

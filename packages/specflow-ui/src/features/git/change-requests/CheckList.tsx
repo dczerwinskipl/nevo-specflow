@@ -34,7 +34,7 @@ function sideText(
     case 'skipped':
       return t('git.changeRequests.check.skipped');
     case 'cancelled':
-      return t('git.changeRequests.check.cancelled');
+      return t(`git.changeRequests.check.${optional ? 'cancelledOptional' : 'cancelled'}`);
     case 'running':
     case 'passed':
     case 'failed': {
@@ -87,10 +87,12 @@ function Notes({ check }: { readonly check: ChangeRequestCheck }) {
 function Row({
   row: { check, group },
   folded,
+  optional,
   side,
 }: {
   readonly row: CheckRow;
   readonly folded: boolean;
+  readonly optional: boolean;
   readonly side: string | undefined;
 }) {
   const { t } = useTranslation();
@@ -104,7 +106,7 @@ function Row({
     ) : null;
   const content = (
     <>
-      <CiStateIcon state={state} />
+      <CiStateIcon state={state === 'cancelled' && optional ? 'skipped' : state} />
       <span className="min-w-0 flex-1 text-content-primary [overflow-wrap:anywhere]">
         {name}
         {group ? <span className="text-body-sm text-content-secondary"> · {group}</span> : null}
@@ -140,20 +142,25 @@ export function CheckList({ checks, readAt, stale }: CheckListProps) {
   const { shown, folded, counts } = checkRows(checks);
   const requires = checks.some(({ required }) => required);
   const rows = (of: readonly CheckRow[], isFolded: boolean) =>
-    of.map((row) => (
-      <Row
-        key={row.check.id}
-        row={row}
-        folded={isFolded}
-        side={sideText(
-          row.check,
-          { readAt, stale },
-          { optional: requires && !row.check.required, folded: isFolded },
-          t,
-          i18n.language,
-        )}
-      />
-    ));
+    of.map((row) => {
+      const optional = requires && !row.check.required;
+
+      return (
+        <Row
+          key={row.check.id}
+          row={row}
+          folded={isFolded}
+          optional={optional}
+          side={sideText(
+            row.check,
+            { readAt, stale },
+            { optional, folded: isFolded },
+            t,
+            i18n.language,
+          )}
+        />
+      );
+    });
   const summary = [
     counts.passed > 0 ? t('git.changeRequests.folded.passed', { count: counts.passed }) : '',
     counts.skipped > 0 ? t('git.changeRequests.folded.skipped', { count: counts.skipped }) : '',

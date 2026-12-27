@@ -49,11 +49,16 @@ One band with the state as its title and **Open on GitHub**:
 
 Under it a bar with one segment for each check that counts, and "5 of 7 required checks · 10 min".
 Only required checks count; where the repository requires none, all do. Red is for a failure alone.
+A time of an hour or more keeps its minutes: "1 hr 29 min".
+
+The result comes with the list of pull requests and the checks a moment later. Until then the bar and
+the checks are placeholders. A host that gives the result without the checks has no bar, unless
+everything passed.
 
 ## Checks
 
-Always shown, in this order: failed required checks, failed optional ones (marked "optional"),
-running ones, those that have not started, and those that wait for a person or a service, with
+Always shown, in this order: failed required checks, failed optional ones (marked "optional"; a
+cancelled one is grey, "cancelled, optional"), running ones, those that have not started, and those that wait for a person or a service, with
 **Open**. Passed, skipped and optional waiting checks are one line ("9 passed, 2 skipped, 1
 waiting") that opens. The workflow is named only where two checks have the same name.
 
@@ -68,15 +73,16 @@ as CI has not seen them, and leads to the Repository page.
 
 One line above the result; what was read last stays, with its time:
 
-| Cause                    | Says                                              | Action                          |
-| ------------------------ | ------------------------------------------------- | ------------------------------- |
-| No connection            | "Cannot reach GitHub. Data from 14:02."           | Refresh                         |
-| Rate limit               | "GitHub rate limit reached. New data at 14:30."   | none, the page reads again then |
-| Not signed in            | "Sign in to the GitHub CLI to see them."          | **Command**, closed at first    |
-| Token missing or invalid | "Set a valid GitHub token to see them."           | **Variable**, closed at first   |
-| No access                | "The GitHub account cannot read this repository." | Refresh                         |
+| Cause                       | Says                                                                                  | Action                          |
+| --------------------------- | ------------------------------------------------------------------------------------- | ------------------------------- |
+| No connection               | "Cannot reach GitHub. Data from 14:02."                                               | Refresh                         |
+| Rate limit                  | "GitHub rate limit reached. New data at 14:30."; without that time "Data from 14:02." | none, the page reads again then |
+| Not signed in               | "Sign in to the GitHub CLI to see them."                                              | **Command**, closed at first    |
+| Token missing or invalid    | "Set a valid GitHub token to see them."                                               | **Variable**, closed at first   |
+| No access                   | "The GitHub account cannot read this repository. Data from 14:02."                    | Refresh                         |
+| The Runtime does not answer | "The data could not be read. Data from 14:02."                                        | Refresh                         |
 
-How long a check has been running is left out while the data is old.
+Where nothing was read yet there is no time. How long a check has been running is left out while the data is old.
 
 ## CI for `specs/` alone
 

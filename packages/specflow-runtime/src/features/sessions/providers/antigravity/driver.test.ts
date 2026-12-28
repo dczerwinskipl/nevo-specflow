@@ -466,7 +466,7 @@ describe('controlled Antigravity driver invocation composition', () => {
     const operation = test.start();
     await vi.waitFor(() => expect(test.writes).toHaveLength(1));
     const sent = JSON.parse(test.writes[0]!) as { message: { content: string } };
-    expect(sent.message.content).toMatch(/^Plan mode, for this message only: /);
+    expect(sent.message.content).toMatch(/^Note from SpecFlow, not from the owner: /);
     expect(sent.message.content.endsWith('\n\n' + test.invocation.request.message)).toBe(true);
     const target = join(test.workspace, 'new.txt');
     const refused = await runAntigravityHook({

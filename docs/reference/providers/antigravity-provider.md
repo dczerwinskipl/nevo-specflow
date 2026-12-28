@@ -80,25 +80,37 @@ requires tools declared at initialization, validates command arguments and prote
 
 Three separate things make up a Plan Turn:
 
-- **The instruction.** SpecFlow puts its own note before the message: answer with a plan, change
-  nothing, for this message only. The person sees the plan as the answer. The note is an instruction to
-  the model and limits nothing.
-- **The limit.** File changes are refused. The `PreToolUse` hook denies every tool that writes a file and
-  tells the agent to put the plan in its answer. The CLI would refuse them too: under `--mode plan` it
-  asks a person before a file change, and a headless run has nobody to ask. The hook answers first because
-  that refusal comes without a `PostToolUse`: the file would stay reserved and the Turn would end with an
-  unknown outcome.
-- **What stays possible.** Commands work as in Agent: one approval each, or the allowlist of the Turn. An
-  approved command can change files. Plan is therefore no read-only boundary.
+- **The instruction.** SpecFlow puts its own note before the message ("Note from SpecFlow, not from the
+  owner"): answer with a plan and change nothing in this Turn. The person sees the plan as the answer. The
+  note is an instruction to the model and limits nothing.
+- **The limit.** File changes are refused. The `PreToolUse` hook denies the file tools SpecFlow admits in
+  the other modes and tells the agent to put the plan in its answer. The CLI's other tools that change
+  files, such as `sed_file` and `notebook_edit`, are denied in every mode, without that reason.
+- **What stays possible.** Commands work as in Agent: one approval each, or the allowlist of the Turn. Both
+  can change files. Plan is therefore no read-only boundary.
 
-The CLI's own Plan mode is not used, because it is only text. `--mode plan` puts `/plan` before the
-message, and slash command expansion adds the text of that command. The rest of the request stays the
-same: the same tools and the same settings. It does not fit SpecFlow for three reasons:
+The CLI's own Plan mode also has two halves, and `--mode plan` starts both:
 
-- With expansion on, a message is not literal (table below), and the CLI has no way to escape it.
-- A message that starts with `/` gets no plan instruction, not even when it is a path such as `/src/a.ts`.
-- The plan goes to `brain/<conversation>/implementation_plan.md` in the private home, which the hook
-  does not let the agent write and the person cannot open. The answer only links to it.
+- **Its question before each file change is used.** It stays active with `--disable-slash-commands`, although
+  the CLI then prints that `--mode plan` has no effect. A headless run has nobody to ask, so the CLI refuses
+  the change. This holds only while no permission rule allows the change: with file edits allowed in the
+  profile, the same flags changed the code in 3 of 3 runs (#515). SpecFlow's settings hold no such rule, but
+  the hook is what SpecFlow relies on. The hook also has to answer first: after a refusal by the CLI the
+  file stayed reserved and the Turn ended with an unknown outcome.
+- **Its instruction is not used.** The CLI puts `/plan` before the message, and slash command expansion adds
+  the text of that command. SpecFlow's note takes its place, for three reasons:
+
+  - With expansion on, a message is not literal (table below), and no way to escape it was found.
+  - A message that starts with `/` gets no plan instruction, not even when it is a path such as
+    `/src/a.ts`.
+  - The plan goes to `brain/<conversation>/implementation_plan.md` in the private home, which the hook does
+    not let the agent write and the person cannot open. The answer only links to it.
+
+**A workflow step in Plan.** A step runs in Plan when its Session is saved in Plan, when
+`defaultModeId: plan` applies to a new Session, or when the owner writes in Plan during an open attempt. The
+note then stands before the whole brief: the agent answers with a plan for the step, the attempt stays open,
+and the next Turn in Agent carries it out and finishes the step. Only the note keeps the agent from finishing
+the step in Plan. `nevo-specflow workflow finish` is on the allowlist there too.
 
 Evidence (2026-12-28, Windows x64, Antigravity CLI `1.6.4`, `--input-format stream-json`). The rows on
 expansion are the user input the CLI stored for the model; the connection was cut before the request, so
@@ -118,16 +130,19 @@ expansion is disabled`, for a new and for a resumed conversation; `agentMode: pl
 no plan text either. The mode belongs to each launch: `plan` and `accept-edits` can alternate in one
 conversation.
 
-Through a real Runtime (same day and CLI, model `gemini-4-hydrogen-low`), with the same request to change
-a function:
+Through a real Runtime (2026-12-28 and 2026-12-29, same CLI, model `gemini-4-hydrogen-low`). The first five
+rows use a request to change code, the last two a real brief of the step `requirements` with
+`defaultModeId: plan`:
 
-| Turn                                                     | Result                                                   |
-| -------------------------------------------------------- | -------------------------------------------------------- |
-| Plan before the fix of #515                              | tried to edit, the CLI refused, outcome unknown, no plan |
-| Plan                                                     | the plan in the answer, `git status` clean               |
-| Agent, next in the same Session (`Good. Do it.`)         | the edit was made                                        |
-| Plan, resumed after a Runtime restart, message `/goal …` | literal text, the plan in the answer, `git status` clean |
-| Plan without the note (a probe), asked to write files    | the hook refused, plan in the answer, `git status` clean |
+| Turn                                                     | Result                                                                  |
+| -------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Plan before the fix of #515                              | tried to edit, the CLI refused, outcome unknown, no plan                |
+| Plan                                                     | the plan in the answer, `git status` clean                              |
+| Agent, next in the same Session (`Good. Do it.`)         | the edit was made                                                       |
+| Plan, resumed after a Runtime restart, message `/goal …` | literal text, the plan in the answer, `git status` clean                |
+| Plan without the note (a probe), asked to write files    | the hook refused, the plan in the answer, `git status` clean            |
+| Step in Plan                                             | the plan in the answer, no document changed, no finish, attempt open    |
+| Agent, next in the same attempt (`Carry it out …`)       | the document was saved, the agent finished the step, SpecFlow committed |
 
 ## Authentication and private configuration
 

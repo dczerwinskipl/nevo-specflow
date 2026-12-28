@@ -40,7 +40,7 @@ export interface AntigravityPermissionContext {
   workspace: string;
   writable: boolean;
   unrestricted?: boolean;
-  /** A Plan Turn: file changes are refused. An approved command can still change files. */
+  /** A Plan Turn: file changes are refused. An approved or allowlisted command can still make them. */
   planning?: boolean;
   commandsAllowed?: boolean;
   discoveryEnabled?: boolean;

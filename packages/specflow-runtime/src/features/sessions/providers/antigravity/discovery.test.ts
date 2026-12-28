@@ -70,8 +70,10 @@ describe('Antigravity native selection', () => {
       expect(antigravityMessage(inMode('accept-edits'), message)).toBe(message);
       expect(antigravityMessage(inMode('unrestricted'), message)).toBe(message);
       const planned = antigravityMessage(inMode('plan'), message);
-      expect(planned).toMatch(/^Plan mode, for this message only: /);
-      expect(planned.endsWith('\n\nThe request:\n\n' + message)).toBe(true);
+      expect(planned).toMatch(
+        /^Note from SpecFlow, not from the owner: this Turn is in Plan mode\. /,
+      );
+      expect(planned.endsWith('\n\nThe message of this Turn:\n\n' + message)).toBe(true);
     },
   );
 });

@@ -62,12 +62,19 @@ import { createCapabilityRegistry } from './capability/registry';
 import { createWaitingCommits } from './waiting-commits';
 import { redactCapabilities } from './capability/redaction';
 
-/** The agent step execution routes of a Runtime without agent execution (no Engine, the demo): 503. */
-export function createUnavailableAgentStepExecutionFeature(): RuntimeFeature {
+/**
+ * The agent step execution routes of a Runtime without agent execution: 503. Without an Engine that
+ * is every route; the `demo` still lists the agents' secured work, as empty, because no agent runs there.
+ */
+export function createUnavailableAgentStepExecutionFeature({
+  demo,
+}: {
+  readonly demo: boolean;
+}): RuntimeFeature {
   return {
     authorizationResources: [],
     register(app) {
-      app.register(agentStepExecutionEndpoint, {});
+      app.register(agentStepExecutionEndpoint, { demo });
     },
   };
 }

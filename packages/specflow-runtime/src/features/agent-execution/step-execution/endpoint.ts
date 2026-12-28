@@ -57,11 +57,13 @@ import type { AgentStartProgress, AgentStepExecution } from './operation';
 import { stepExecutionRefusal } from './refusal';
 
 export interface AgentStepExecutionRoutesOptions {
-  /**
-   * Absent (no Engine, the demo): every route answers 503 `WORKFLOW_UNAVAILABLE`, except the list of
-   * the agents' secured work, which is empty where no agent runs.
-   */
+  /** Absent (no Engine, the demo): every route answers 503 `WORKFLOW_UNAVAILABLE`. */
   readonly agentStepExecution?: AgentStepExecution;
+  /**
+   * The demo: no agent ever runs, so the list of the agents' secured work is known to be empty and
+   * answers that instead of 503.
+   */
+  readonly demo?: boolean;
   readonly projectId?: ProjectIdSource;
   /** Live progress of a start (SSE, by its request id); absent: no stream is served. */
   readonly progress?: {
@@ -496,12 +498,15 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
       },
       refusing(async (request, reply) =>
         reply.code(200).send(
-          toWire({
-            items:
-              (await options.agentStepExecution?.securedWork(subjectOf(request), {
-                all: request.query.all === 'true',
-              })) ?? [],
-          }),
+          toWire(
+            options.demo
+              ? { items: [] }
+              : {
+                  items: await execution().securedWork(subjectOf(request), {
+                    all: request.query.all === 'true',
+                  }),
+                },
+          ),
         ),
       ),
     );

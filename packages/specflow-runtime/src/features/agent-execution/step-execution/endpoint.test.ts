@@ -43,7 +43,7 @@ const launch = {
   model: 'claude-sonnet-5-5',
 };
 
-function appWith(agentStepExecution?: Partial<AgentStepExecution>, user = alice) {
+function appWith(agentStepExecution?: Partial<AgentStepExecution>, user = alice, demo = false) {
   const app = Fastify({ ajv, schemaController });
   registerSharedContracts(app);
   registerRuntimeErrorHandler(app);
@@ -52,7 +52,9 @@ function appWith(agentStepExecution?: Partial<AgentStepExecution>, user = alice)
   });
   app.register(
     agentStepExecutionEndpoint,
-    agentStepExecution ? { agentStepExecution: agentStepExecution as AgentStepExecution } : {},
+    agentStepExecution
+      ? { agentStepExecution: agentStepExecution as AgentStepExecution }
+      : { demo },
   );
 
   return app;
@@ -474,13 +476,19 @@ describe('agent step execution routes', () => {
     await app.close();
   });
 
-  it('lists no secured work where no agent runs (the demo); the other routes answer 503', async () => {
-    const app = appWith();
+  it.each([
+    { demo: true, status: 200 },
+    { demo: false, status: 503 },
+  ])('without agent execution (demo: $demo) lists secured work with $status', async (runtime) => {
+    const app = appWith(undefined, alice, runtime.demo);
     try {
       const base = `/api/specs/${SPEC}/workflow/agent-execution`;
       const listed = await app.inject(`${base}/secured-work?all=true`);
-      expect(listed.statusCode, listed.body).toBe(200);
-      expect(listed.json()).toEqual({ items: [] });
+      expect(listed.statusCode, listed.body).toBe(runtime.status);
+      if (runtime.demo) {
+        expect(listed.json()).toEqual({ items: [] });
+      }
+
       const check = await app.inject(`${base}/interrupt/check?step=implement&attempt=1`);
       expect(check.statusCode, check.body).toBe(503);
     } finally {

@@ -1045,9 +1045,9 @@ cooperative, same OS user, no containment. One agent execution per checkout at a
 Specifications in different worktrees run concurrently, up to the project's
 `sessions.maxConcurrentAgents` (default 3,
 [ADR 0028](../decisions/0028-agent-executions-scoped-to-their-checkout.md)). The demo
-Runtime runs no agent (`demo`; its routes answer 503 `WORKFLOW_UNAVAILABLE`, the list of secured work
-is empty). An MCP transport over the
-broker and Activity history step events are not implemented.
+Runtime runs no agent (`demo`), and without an Engine there is no execution: the routes answer 503
+`WORKFLOW_UNAVAILABLE`, except that the demo lists its secured work as empty. An MCP transport over
+the broker and Activity history step events are not implemented.
 
 A start without a person at the screen is made by
 [automation of a Specification](automation.md). It uses this same operation, with the default of the

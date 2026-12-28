@@ -20,6 +20,7 @@ export const SESSION_TABLE_OWNERSHIP: Readonly<Record<string, string | null>> = 
   provider_limit_expiries: null,
   provider_limit_snapshots: null,
   provider_limit_failures: null,
+  provider_limit_permissions: null,
   // They outlive their Session while another one refers to them (`removeUnreferencedArtifacts`).
   artifacts: null,
   artifact_versions: null,

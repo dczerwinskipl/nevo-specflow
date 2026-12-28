@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { TelemetryLimitWindow } from '@nevo/specflow-contracts/sessions';
 import { createInvocationScope, launchOwnedProcess } from '../process';
+import type { AccountLimitsReading } from '../../persistence/protocol';
 import { validateDriverFact } from '../facts';
 import { SessionError } from '../../errors';
 import { codexArguments, type inspectCodexInstallation } from './installation';
@@ -131,6 +132,30 @@ export function codexLimitUpdate(params: unknown): TelemetryLimitWindow[] {
   }
 }
 
+/**
+ * Whether Codex says that credits (bought beyond the plan) would be used now: `credits` of the main
+ * bucket of the same answer, unless a spend control has stopped them. `undefined`: the answer does
+ * not say, or it says that ordinary usage is allowed, which a full window alone does not deny.
+ */
+export function codexExtraUsage(value: unknown): AccountLimitsReading['extraUsage'] {
+  const { rateLimits, ordinaryUsageAllowed } = value as {
+    rateLimits?: {
+      credits?: { hasCredits?: unknown; unlimited?: unknown } | null;
+      spendControlReached?: unknown;
+    } | null;
+    ordinaryUsageAllowed?: unknown;
+  };
+  const credits = rateLimits?.credits;
+  if (typeof credits?.hasCredits !== 'boolean' || ordinaryUsageAllowed === true) {
+    return undefined;
+  }
+
+  return (credits.hasCredits || credits.unlimited === true) &&
+    rateLimits?.spendControlReached !== true
+    ? 'on'
+    : 'off';
+}
+
 /** Separate bounded app-server account read. Never creates or resumes a thread. */
 export async function readCodexLimits(
   options: Awaited<ReturnType<typeof inspectCodexInstallation>> & {
@@ -141,7 +166,7 @@ export async function readCodexLimits(
   launch: (
     options: Parameters<typeof launchOwnedProcess>[0],
   ) => Promise<Parameters<typeof createCodexRpc>[0]> = launchOwnedProcess,
-) {
+): Promise<AccountLimitsReading> {
   const invocationId = randomUUID();
   const scope = await createInvocationScope(options.temporaryRoot, invocationId);
   const owner = await launch({
@@ -179,7 +204,11 @@ export async function readCodexLimits(
       );
     }
 
-    return codexLimitWindows(await peer.request('account/rateLimits/read', {}, options.signal));
+    const answer = await peer.request('account/rateLimits/read', {}, options.signal);
+    const windows = codexLimitWindows(answer);
+    const extraUsage = codexExtraUsage(answer);
+
+    return { windows, ...(extraUsage ? { extraUsage } : {}) };
   } finally {
     await close();
   }

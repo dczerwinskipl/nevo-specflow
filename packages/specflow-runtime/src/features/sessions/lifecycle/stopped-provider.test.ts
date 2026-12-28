@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { AccountLimitsReading } from '../persistence/protocol';
 import { openSessionStore, type SessionStore } from '../persistence/store';
 import type { SessionDriver } from '../providers/driver';
 import type { SessionEffects } from './effects';
@@ -61,6 +62,8 @@ async function fixture(mode: 'read-only' | 'workspace-write' = 'read-only') {
   let account = 'account-a';
   let held: Promise<void> | undefined;
   let reported: Readonly<Record<string, string>> | undefined;
+  let answers: () => Promise<AccountLimitsReading> = () => Promise.reject(new Error('offline'));
+  const binding = () => ({ accountScope: account, credentialGeneration: 'login' });
   const start = vi.fn<SessionDriver['start']>((invocation, emit) => {
     const outcome = ends;
     const wait = held;
@@ -115,8 +118,25 @@ async function fixture(mode: 'read-only' | 'workspace-write' = 'read-only') {
     }),
     validate: () => undefined,
     contextScope: () => account,
-    limitHasRoom: (limitId, windows) =>
-      windows.some(({ windowId, used }) => windowId === limitId && Number(used) < 100),
+    limitHasRoom: (limitId, windows) => {
+      const window = windows.find(({ windowId }) => windowId === limitId);
+
+      return window && Number(window.used) < 100;
+    },
+    telemetry: {
+      refreshableGroups: ['limits'],
+      binding: () => Promise.resolve(binding()),
+      checkedBinding: binding,
+      refresh: () => Promise.reject(new Error('Not used here.')),
+      readLimits: async () => [
+        {
+          kind: 'measurement',
+          metric: 'limits',
+          sampleId: randomUUID(),
+          value: await answers(),
+        },
+      ],
+    },
     start,
   };
   const open = async () => {
@@ -190,6 +210,26 @@ async function fixture(mode: 'read-only' | 'workspace-write' = 'read-only') {
       held = until;
     },
     observe,
+    /** What the provider answers when it is asked for the account's limits; nothing: no answer. */
+    answer: (
+      windows?: Readonly<Record<string, string>>,
+      extraUsage?: AccountLimitsReading['extraUsage'],
+    ) => {
+      answers = () =>
+        windows
+          ? Promise.resolve({
+              windows: Object.entries(windows).map(([windowId, used]) => ({
+                windowId,
+                scope: 'account' as const,
+                unit: 'percent' as const,
+                used,
+                windowSeconds: 18_000,
+                resetsAt: RESETS,
+              })),
+              ...(extraUsage ? { extraUsage } : {}),
+            })
+          : Promise.reject(new Error('offline'));
+    },
     /** The Runtime stopped and started again on the same store. */
     restart: async () => {
       await sessions.close();
@@ -392,5 +432,123 @@ describe('a provider its own limit stopped', () => {
     hold.resolve();
     await ended(running.sessionId, turnId);
     await expect(sessions.assertStartable('controlled')).resolves.toBeUndefined();
+  });
+});
+
+describe('the check of a limit after the owner bought more usage', () => {
+  const held = (sessions: SessionCoordinator) =>
+    expect(sessions.assertStartable('controlled')).rejects.toMatchObject(unavailable);
+  const startable = (sessions: SessionCoordinator) =>
+    expect(sessions.assertStartable('controlled')).resolves.toBeUndefined();
+
+  it('ends the stop when the limit has room again, as any reading does', async () => {
+    const { sessions, create, stop, answer } = await fixture();
+    await stop((await create()).sessionId);
+    answer({ five: '0' });
+
+    await expect(sessions.limitChecks.check('controlled')).resolves.toEqual({ state: 'clear' });
+    await startable(sessions);
+  });
+
+  it('keeps the stop while the limit is reached and no usage was bought', async () => {
+    const { sessions, create, stop, answer } = await fixture();
+    await stop((await create()).sessionId);
+    answer({ five: '100' }, 'off');
+    const found = { state: 'limit', extraUsage: 'off', until: RESETS };
+
+    await expect(sessions.limitChecks.check('controlled')).resolves.toEqual(found);
+    // There is nothing to allow, and a repeated check asks the provider no second time.
+    answer({ five: '0' });
+    await expect(sessions.limitChecks.allow('controlled')).resolves.toEqual(found);
+    await held(sessions);
+  });
+
+  it.each(['on', undefined] as const)(
+    'starts with bought usage (%s) only after the owner allows it, until the next stop',
+    async (extraUsage) => {
+      const { sessions, create, stop, answer, restart } = await fixture();
+      const { sessionId } = await create();
+      await stop(sessionId);
+      answer({ five: '100' }, extraUsage);
+      const found = { state: 'limit', extraUsage: extraUsage ?? 'unknown', until: RESETS };
+      const allowed = { state: 'allowed', until: RESETS };
+
+      await expect(sessions.limitChecks.check('controlled')).resolves.toEqual(found);
+      await held(sessions);
+      await expect(sessions.limitChecks.allow('controlled')).resolves.toEqual(allowed);
+      await startable(sessions);
+      // Nothing is shown as available: the plan is used up as before.
+      await expect(sessions.telemetry.providerLimits()).resolves.toMatchObject([
+        { limits: { value: { windows: [{ used: '100' }] } }, allowedUntil: RESETS },
+      ]);
+
+      const again = await restart();
+      await expect(again.sessions.limitChecks.check('controlled')).resolves.toEqual(allowed);
+      await startable(again.sessions);
+
+      const { turnId } = await again.sessions.start('actor', sessionId, {
+        requestId: randomUUID(),
+        message: 'Work',
+      });
+      await vi.waitFor(async () =>
+        expect((await again.sessions.turnEnding(sessionId, turnId)).ending).toBeDefined(),
+      );
+      await startable(again.sessions);
+    },
+  );
+
+  it('holds again after the first stop', async () => {
+    const { sessions, create, stop, answer } = await fixture();
+    const { sessionId } = await create();
+    await stop(sessionId);
+    answer({ five: '100' }, 'on');
+    await sessions.limitChecks.allow('controlled');
+    await stop(sessionId);
+
+    await held(sessions);
+    const [account] = await sessions.telemetry.providerLimits();
+    expect(account).not.toHaveProperty('allowedUntil');
+  });
+
+  it('allows a used up plan without a stop, which holds back automation only', async () => {
+    const { sessions, answer } = await fixture();
+    answer({ five: '100' }, 'on');
+
+    await expect(sessions.limitChecks.allow('controlled')).resolves.toMatchObject({
+      state: 'allowed',
+    });
+  });
+
+  it('ends every stop of the account and leaves those of another', async () => {
+    const { sessions, create, stop, answer, setAccount } = await fixture();
+    await stop((await create()).sessionId);
+    setAccount('account-b');
+    const [first, second] = [await create(), await create()];
+    await stop(first.sessionId, 'model-weekly');
+    answer({ five: '20' }, 'off');
+    // The reading does not carry the limit that stopped the agent, so it cannot deny anything.
+    await expect(sessions.limitChecks.allow('controlled')).resolves.toMatchObject({
+      state: 'allowed',
+    });
+    await startable(sessions);
+    await expect(
+      sessions.start('actor', second.sessionId, {
+        requestId: randomUUID(),
+        message: 'Work',
+      }),
+    ).resolves.toBeDefined();
+
+    setAccount('account-a');
+    await held(sessions);
+  });
+
+  it('changes nothing when the provider does not answer', async () => {
+    const { sessions, create, stop, answer } = await fixture();
+    await stop((await create()).sessionId);
+    answer();
+
+    await expect(sessions.limitChecks.check('controlled')).resolves.toEqual({ state: 'unchecked' });
+    await expect(sessions.limitChecks.allow('controlled')).resolves.toEqual({ state: 'unchecked' });
+    await held(sessions);
   });
 });

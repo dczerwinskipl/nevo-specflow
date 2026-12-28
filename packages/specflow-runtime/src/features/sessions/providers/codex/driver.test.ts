@@ -44,14 +44,16 @@ function fixture(
     }),
   );
   const readLimits = vi.fn(() =>
-    Promise.resolve([
-      {
-        windowId: 'synthetic-window',
-        scope: 'account' as const,
-        unit: 'percent' as const,
-        used: '25',
-      },
-    ]),
+    Promise.resolve({
+      windows: [
+        {
+          windowId: 'synthetic-window',
+          scope: 'account' as const,
+          unit: 'percent' as const,
+          used: '25',
+        },
+      ],
+    }),
   );
   const driver = createCodexDriver(
     {
@@ -114,7 +116,7 @@ it('discards a late account observation when the installation changes during the
   f.readLimits.mockImplementationOnce(() => {
     f.update();
 
-    return Promise.resolve([]);
+    return Promise.resolve({ windows: [] });
   });
   await expect(telemetry.refresh({ groups: ['limits'], binding }, signal())).rejects.toMatchObject({
     code: 'PROVIDER_UNAVAILABLE',

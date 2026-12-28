@@ -675,7 +675,7 @@ export async function runSessionWorker(): Promise<void> {
 
     if (c.op === 'provider-limits-read') {
       return c.accounts.map(({ providerId, account }) =>
-        account === undefined ? undefined : telemetry.accountLimits(providerId, account),
+        account === undefined ? undefined : telemetry.storedAccountLimits(providerId, account),
       );
     }
 
@@ -688,6 +688,12 @@ export async function runSessionWorker(): Promise<void> {
           c.observedAt,
           c.endedLimitStops,
         ),
+      );
+    }
+
+    if (c.op === 'provider-limits-allow') {
+      return transaction(() =>
+        telemetry.accountLimitAllowed(c.providerId, c.account, c.at, c.until),
       );
     }
 

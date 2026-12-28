@@ -210,6 +210,7 @@ export function taskWorkCommands(
   t: TFunction,
   handlers: {
     readonly openTask: () => void;
+    readonly reviewResult?: (() => void) | undefined;
     readonly resumeAgent?: (() => void) | undefined;
     readonly resuming?: boolean;
     readonly openSession?: (() => void) | undefined;
@@ -286,7 +287,16 @@ export function taskWorkCommands(
         ...(work.turnEnded ? [] : [stop]),
       ];
     case 'awaiting-confirmation':
-      return [onTask('review', t('workflowExecution.nowGrammar.reviewResult'))];
+      return [
+        handlers.reviewResult
+          ? {
+              id: 'review',
+              label: t('workflowExecution.nowGrammar.reviewResult'),
+              onPress: handlers.reviewResult,
+              act: false,
+            }
+          : onTask('review', t('workflowExecution.nowGrammar.reviewResult')),
+      ];
     case 'stopped': {
       const limited = handlers.resumeBlocked !== undefined && handlers.switchAgent !== undefined;
       const behind = handlers.resumeBehind !== undefined && handlers.switchAgent !== undefined;

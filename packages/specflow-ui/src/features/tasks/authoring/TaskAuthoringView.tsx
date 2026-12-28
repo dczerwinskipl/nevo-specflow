@@ -61,6 +61,12 @@ export interface TaskAuthoringViewProps {
   readonly onOpenWorkflow?: () => void;
   /** Opens the Task history at an attempt, its feedback open. */
   readonly onOpenFeedback?: (ref: FeedbackRef) => void;
+  /** Opens the full Review result panel for a pending confirmation. */
+  readonly onReviewResult?: (ref: {
+    readonly step: string;
+    readonly attempt: number;
+    readonly result: string;
+  }) => void;
   /** Opens the Task's review findings ("View findings"). */
   readonly onOpenFindings?: (named?: NamedFindings) => void;
   /** Opens a committed attempt's changes from Now ("View changes"). */
@@ -102,6 +108,7 @@ export function TaskAuthoringView({
   onOpenHistory,
   onOpenWorkflow,
   onOpenFeedback,
+  onReviewResult,
   onOpenFindings,
   onViewChanges,
   onReload,
@@ -273,6 +280,7 @@ export function TaskAuthoringView({
           {...(onOpenHistory ? { onOpenHistory } : {})}
           {...(onOpenWorkflow ? { onOpenWorkflow } : {})}
           {...(onOpenFeedback ? { onOpenFeedback } : {})}
+          {...(onReviewResult ? { onReviewResult } : {})}
           {...(onOpenFindings ? { onOpenFindings } : {})}
           {...(onViewChanges ? { onViewChanges } : {})}
           onOpenNotes={() =>

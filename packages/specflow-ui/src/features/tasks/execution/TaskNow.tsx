@@ -47,6 +47,12 @@ export interface TaskNowProps {
   readonly onOpenWorkflow?: () => void;
   /** Opens a hand-off's feedback in the shared Feedback view ("View feedback"). */
   readonly onOpenFeedback?: (ref: FeedbackRef) => void;
+  /** Opens the full Review result panel for a pending confirmation. */
+  readonly onReviewResult?: (ref: {
+    readonly step: string;
+    readonly attempt: number;
+    readonly result: string;
+  }) => void;
   /** Opens the Task's review findings ("View findings"). */
   readonly onOpenFindings?: (named?: NamedFindings) => void;
   /** Opens the Specification's Notes page on its open notes (an unmet `notes` gate's fix). */
@@ -94,6 +100,7 @@ export function TaskNow({
   onOpenHistory,
   onOpenWorkflow,
   onOpenFeedback,
+  onReviewResult,
   onOpenFindings,
   onOpenNotes,
   onViewChanges,
@@ -182,6 +189,7 @@ export function TaskNow({
             dependencies: () => goToHeading('task-dependencies-heading'),
             ...(onOpenHistory ? { attempt: onOpenHistory } : {}),
             ...(onOpenFeedback ? { feedback: onOpenFeedback } : {}),
+            ...(onReviewResult ? { reviewResult: onReviewResult } : {}),
             ...(onOpenFindings ? { findings: onOpenFindings } : {}),
             ...(onViewChanges ? { changes: onViewChanges } : {}),
             // The agent's paths are checkout-relative; the Task's documents are its folder's.
@@ -193,6 +201,8 @@ export function TaskNow({
 
               return document !== undefined;
             },
+            canOpenDocument: (path) =>
+              resource.documents.some((item) => path.endsWith(`/${item.path}`)),
           }}
           primaryAction={
             primary ? (

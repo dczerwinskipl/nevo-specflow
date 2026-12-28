@@ -1,0 +1,321 @@
+import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  AppContent,
+  InlineNote,
+  ScrollArea,
+  Typography,
+  defineSecondaryStack,
+  useSecondaryNavigation,
+  useSecondaryStack,
+  useWorkspaceCapabilities,
+} from '@nevo/ui';
+import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import { TextAction } from '../../../../shared/actions';
+import { translateNow } from '../../../../i18n/message';
+import type { WorkflowSubjectRef } from '../api';
+import { feedbackStack } from '../feedback/feedbackStack';
+import { LastHandoff } from '../progress/LastHandoff';
+import { handoffCommitOf } from '../progress/handoffView';
+import { changesStack } from '../../../git';
+import { actorLabel, formatWhen, transitionLabel } from '../presentation';
+import { useAgentTitles } from '../agent/modelTitles';
+import { useConfirmationAttemptCommit } from '../agent/useAttemptCommit';
+import { useAgentAttemptCommands } from '../agent/useAgentAttemptCommands';
+import { useResultConfirmation } from '../agent/useResultConfirmation';
+import { ConfirmApplies, NotDeliveredMessages } from '../agent/ConfirmationParts';
+import { ResultArtifactsList } from '../agent/ResultArtifactsList';
+import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
+import type { NowLinks } from '../StartBlockerLines';
+import { useSpecificationTask } from '../../useSpecificationTask';
+import { documentReadingStack, taskDocumentScope } from '../../../documents';
+import {
+  openSubjectLabel,
+  useOpenTasks,
+  useShowStep,
+  useSubjectProjection,
+} from './subjectNavigation';
+
+/**
+ * The agent's result the Session's notice, Specification Overview, or Task offers to confirm:
+ * opened from Review result (a preview whose result no longer waits says so instead).
+ */
+export interface ResultPreviewRoot {
+  readonly sessionId?: string | undefined;
+  readonly specId: string;
+  readonly taskId?: string | undefined;
+  readonly collection: 'current' | 'archive';
+  /** The step and attempt whose result waits for the owner; omitted when opening from ActiveWork. */
+  readonly stepId?: string | undefined;
+  readonly attempt?: number | undefined;
+  /** The result's name as the notice showed it: the preview's title once it no longer waits. */
+  readonly result: string;
+  /** True when opened from the subject's own screen (Task / Overview), omitting "Open task". */
+  readonly onSubjectScreen?: boolean | undefined;
+}
+
+interface ResultPreviewData {
+  readonly root: ResultPreviewRoot;
+  readonly projection: WorkflowActionProjection;
+}
+
+/** One titled part of the preview, as the next step's preview has them. */
+function PreviewSection({
+  title,
+  children,
+}: {
+  readonly title: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <section aria-label={title} className="grid min-w-0 gap-1.5">
+      <Typography as="h3" variant="section-label">
+        {title}
+      </Typography>
+      {children}
+    </section>
+  );
+}
+
+type Confirmation = Extract<
+  WorkflowActionProjection['position'],
+  { kind: 'awaiting-confirmation' }
+>;
+
+/** The result still waits for the owner: matching the requested step/attempt when specified. */
+function waitingConfirmation(
+  projection: WorkflowActionProjection,
+  root: ResultPreviewRoot,
+): Confirmation | undefined {
+  const { position } = projection;
+  if (position.kind !== 'awaiting-confirmation') {
+    return undefined;
+  }
+
+  if (root.stepId !== undefined && position.step.id !== root.stepId) {
+    return undefined;
+  }
+
+  if (root.attempt !== undefined && position.attempt.number !== root.attempt) {
+    return undefined;
+  }
+
+  return position;
+}
+
+/**
+ * Standalone Review result screen: summary, hand-off commit, all artifacts, decision impact, and
+ * unified Confirm/Reject controls via `useResultConfirmation` (shared with Task Now & Session).
+ */
+function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
+  const { t, i18n } = useTranslation();
+  const { root, projection } = data;
+  const { specId, taskId, collection } = root;
+  const subject: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
+  const stack = useSecondaryStack();
+  const titles = useAgentTitles(specId);
+  const navigation = useSecondaryNavigation();
+  const { supportsSplit } = useWorkspaceCapabilities();
+  const commands = useAgentAttemptCommands(subject);
+  const resultConfirmation = useResultConfirmation({ projection, commands });
+  const committed = handoffCommitOf(t, useConfirmationAttemptCommit(subject, projection));
+  const commit = committed?.line;
+  const changes = committed?.changes;
+  const showStep = useShowStep(specId, taskId, collection);
+  const openTasks = useOpenTasks(specId, collection);
+  const task = useSpecificationTask(specId, taskId ?? '', undefined, taskId !== undefined);
+  const confirmation = waitingConfirmation(projection, root);
+  const documentOf = (path: string) =>
+    task.data?.resource.documents.find((item) => path.endsWith(`/${item.path}`));
+  const links: NowLinks =
+    taskId === undefined
+      ? { tasks: openTasks }
+      : {
+          document: (path) => {
+            const document = documentOf(path);
+            if (document) {
+              void stack.navTo(documentReadingStack, {
+                scope: taskDocumentScope(specId, taskId),
+                documentId: document.id,
+                name: document.path.split('/').at(-1) ?? document.id,
+              });
+            }
+
+            return document !== undefined;
+          },
+        };
+  const quiet = 'text-content-secondary';
+  const openSubject =
+    root.onSubjectScreen === true ? null : (
+      <TextAction className="w-fit text-body-sm" onClick={showStep}>
+        {openSubjectLabel(t, taskId)}
+      </TextAction>
+    );
+
+  if (!confirmation) {
+    return (
+      <AppContent className="h-full w-full" data-result-preview="">
+        <ScrollArea
+          className="min-h-0 w-full flex-1"
+          contentClassName="grid gap-5 px-4 pt-4 pb-6"
+          scrollMemoryId="result"
+        >
+          <Typography
+            as="h2"
+            variant="title-sm"
+            className="text-content-primary [overflow-wrap:anywhere]"
+          >
+            {root.result}
+          </Typography>
+          <Typography as="p" variant="body-md" className="text-content-primary">
+            {t('workflowExecution.sessionNotice.result.notWaiting')}
+          </Typography>
+          {openSubject}
+        </ScrollArea>
+      </AppContent>
+    );
+  }
+
+  const { attempt, proposal, step } = confirmation;
+  const result = transitionLabel(proposal.transition);
+  const finished = formatWhen(t, attempt.endedAt ?? attempt.startedAt, i18n.language, {
+    timeOnlyToday: true,
+  });
+
+  return (
+    <AppContent className="h-full w-full" data-result-preview="">
+      {resultConfirmation?.dialog}
+      <ScrollArea
+        className="min-h-0 w-full flex-1"
+        contentClassName="grid gap-5 px-4 pt-4 pb-6"
+        scrollMemoryId="result"
+      >
+        <div className="grid gap-1">
+          <Typography
+            as="h2"
+            variant="title-sm"
+            className="text-content-primary [overflow-wrap:anywhere]"
+          >
+            {step.title || step.id}
+          </Typography>
+          <Typography as="p" variant="body-sm" className={quiet}>
+            {t('workflowExecution.sessionNotice.result.proposalSubtitle')}
+          </Typography>
+        </div>
+        <LastHandoff
+          heading={t('workflowExecution.confirmation.resultHeading')}
+          outcome={result}
+          lines={[
+            attempt.actor.class === 'agent' ? actorLabel(t, attempt.actor, {}, titles) : '',
+            finished,
+          ].filter(Boolean)}
+          {...(proposal.feedback?.trim()
+            ? {
+                onOpenFeedback: () =>
+                  void stack.navTo(feedbackStack, {
+                    specId,
+                    ...(taskId !== undefined ? { taskId } : {}),
+                    ref: { step: step.id, attempt: attempt.number },
+                  }),
+              }
+            : {})}
+          {...(commit ? { commit } : {})}
+          {...(changes
+            ? {
+                onViewChanges: {
+                  sha: changes.source.sha,
+                  open: () =>
+                    void (supportsSplit
+                      ? navigation.openTab(changesStack, changes)
+                      : stack.navTo(changesStack, changes)),
+                },
+              }
+            : {})}
+          tone="waiting"
+        />
+        <ResultArtifactsList
+          artifacts={proposal.artifacts}
+          openDocumentFor={
+            links.document
+              ? (path) => (documentOf(path) ? () => links.document?.(path) : undefined)
+              : undefined
+          }
+        />
+        <PreviewSection title={t('workflowExecution.sessionNotice.result.decision')}>
+          <div className="grid gap-3">
+            {resultConfirmation?.onlyReject ? null : (
+              <ConfirmApplies confirmation={confirmation} links={links} />
+            )}
+            <InlineNote tone="info" icon="undo" data-result-reject-leads="">
+              {t(
+                (confirmation.confirms.approvesDrafts ?? []).length > 0
+                  ? 'workflowExecution.sessionNotice.result.rejectLeadsDrafts'
+                  : 'workflowExecution.sessionNotice.result.rejectLeads',
+                { step: step.title || step.id },
+              )}
+            </InlineNote>
+            {confirmation.notDelivered?.length ? (
+              <NotDeliveredMessages
+                messages={confirmation.notDelivered}
+                {...(resultConfirmation?.rejectWith
+                  ? {
+                      onSendBack: () =>
+                        resultConfirmation.rejectWith?.(confirmation.notDelivered!.join('\n\n')),
+                    }
+                  : {})}
+              />
+            ) : null}
+            {resultConfirmation?.confirmRefused ? (
+              <InlineNote tone="attention">{resultConfirmation.confirmRefused}</InlineNote>
+            ) : null}
+            {resultConfirmation?.failed ? (
+              <WorkflowRefusalAlert specId={specId} error={resultConfirmation.failed} />
+            ) : null}
+            {resultConfirmation && (resultConfirmation.confirm || resultConfirmation.reject) ? (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {resultConfirmation.confirm}
+                {resultConfirmation.reject}
+              </div>
+            ) : null}
+          </div>
+        </PreviewSection>
+        {openSubject}
+      </ScrollArea>
+    </AppContent>
+  );
+}
+
+/**
+ * The agent's result to confirm: a tab of the existing Secondary from the split width (one per
+ * subject and attempt), or a pushed screen over the current view. Uses the shared projection cache
+ * and `useResultConfirmation`.
+ */
+export const resultPreviewStack = defineSecondaryStack<
+  ResultPreviewRoot,
+  ResultPreviewData,
+  { result: Record<string, never> }
+>({
+  id: 'session-result',
+  initial: 'result',
+  instanceId: (root) =>
+    `${root.specId}:${root.taskId ?? 'spec'}:${root.stepId ?? 'current'}:${root.attempt ?? 'latest'}`,
+  tabLabel: () => translateNow('workflowExecution.sessionNotice.result.title'),
+  useData: (root) => {
+    const read = useSubjectProjection(root.specId, root.taskId, root.collection === 'current');
+    if (read.data) {
+      return { status: 'ready', data: { root, projection: read.data } };
+    }
+
+    return read.isError
+      ? { status: 'error', retry: () => void read.refetch() }
+      : { status: 'loading' };
+  },
+  screens: {
+    result: {
+      get title() {
+        return translateNow('workflowExecution.sessionNotice.result.title');
+      },
+      component: ResultScreen,
+    },
+  },
+});

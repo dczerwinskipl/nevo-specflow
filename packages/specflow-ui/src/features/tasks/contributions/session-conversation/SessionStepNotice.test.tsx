@@ -1384,7 +1384,7 @@ describe('after this Session’s attempt ended', () => {
     expect(within(screenOf).queryByRole('button', { name: /^token-exchange\.ts/ })).toBeNull();
     expect(within(screenOf).getByText('Confirming moves to Review.')).toBeTruthy();
     expect(screenOf.querySelector('[data-result-reject-leads]')?.textContent).toBe(
-      'Rejecting returns Implementation to ready to start, with your feedback as its hand-off.',
+      'Rejecting returns Implementation to ready to start with your feedback.',
     );
     expect(within(screenOf).getByRole('button', { name: /View feedback|feedback/i })).toBeTruthy();
     // The Task's registered document opens over the preview, as from the Task's Now block.
@@ -1440,7 +1440,7 @@ describe('after this Session’s attempt ended', () => {
 
     await waitFor(() =>
       expect(document.querySelector('[data-result-reject-leads]')?.textContent).toMatch(
-        /; the agent’s draft tasks and documents stay\.$/,
+        /; agent drafts stay\.$/,
       ),
     );
   });

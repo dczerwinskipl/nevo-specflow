@@ -88,6 +88,64 @@ describe('the pull request on the Overview', () => {
     expect(within(now()).queryByRole('link', { name: 'Create pull request' })).toBeNull();
   });
 
+  describe.each(['none', 'cancelled'] as const)('without finished Tasks: %s', (tasks) => {
+    it.each([
+      ['first-available', ['*Create pull request', 'Close specification']],
+      ['update-first', ['Close specification']],
+      ['merged', ['*Close specification']],
+    ] as const)('puts the changes before Close too: %s', async (pullRequest, expected) => {
+      show({ phase: 'closing', pullRequest, tasks });
+
+      await waitFor(() => expect(actions()).toEqual(expected));
+    });
+
+    it('names the open pull request', async () => {
+      show({ phase: 'closing', pullRequest: 'running', tasks });
+
+      const link = await screen.findByRole('link', { name: 'Pull request #82 · CI running' });
+      expect(now().contains(link)).toBe(true);
+      expect(actions()).toEqual(['Close specification']);
+    });
+  });
+
+  it('does not make Close the main action during an unfinished Git operation', async () => {
+    show({ phase: 'closing', pullRequest: 'none', rebasing: true });
+
+    await waitFor(() => expect(actions()).toEqual(['Close specification']));
+  });
+
+  it('waits for the checkout before Close is the main action', async () => {
+    let answer: (() => void) | undefined;
+    const source = overviewPullRequestSource({
+      phase: 'closing',
+      pullRequest: 'none',
+      rebasing: true,
+    });
+    const git = source.git!;
+    const state: typeof git.state = async (...args) => {
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+
+      return git.state(...args);
+    };
+
+    const api = source.changeRequests!;
+    const list = vi.fn<ChangeRequestsApi['list']>((...args) => api.list(...args));
+    render(
+      <RoutedSpecificationApp
+        source={{ ...source, git: { ...git, state }, changeRequests: { ...api, list } }}
+      />,
+    );
+
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    await waitFor(() => expect(now().querySelector('[data-close-waits]')).not.toBeNull());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(actions()).toEqual([]);
+    act(() => answer?.());
+    await waitFor(() => expect(actions()).toEqual(['Close specification']));
+  });
+
   it('holds the place of the actions until the first answer, and goes straight to the right ones', async () => {
     let answer: (() => void) | undefined;
     const source = overviewPullRequestSource({ phase: 'closing', pullRequest: 'first-available' });

@@ -283,10 +283,10 @@ function SpecificationNowBlock({
   const heldBy = holdingUnknownWork(activeWorks)?.taskTitle;
 
   // The pull request matters here once the work itself is finished; before that it is the Repository
-  // block's alone.
-  const isWorkDone =
-    progress && allTasksDone(progress) && !abandonment && workspace.data?.hasCheckout === true;
-  const pullRequest = isWorkDone ? (
+  // block's alone. An ended workflow is finished also when it made no Tasks, or all were cancelled.
+  const isWorkDone = terminal ? !abandonment : progress !== undefined && allTasksDone(progress);
+  const hasChanges = isWorkDone && workspace.data?.hasCheckout === true;
+  const pullRequest = hasChanges ? (
     <PullRequestInNow specId={specId} onlyOpen={terminal} />
   ) : undefined;
   const closeButton = (variant: 'primary' | 'secondary') => (
@@ -464,8 +464,15 @@ function SpecificationNowBlock({
               <Typography as="p" variant="body-sm" className="text-content-muted">
                 {t('workflowExecution.close.noRepository')}
               </Typography>
-            ) : isWorkDone ? (
-              <CloseAfterIntegration specId={specId}>{closeButton}</CloseAfterIntegration>
+            ) : hasChanges ? (
+              <CloseAfterIntegration
+                specId={specId}
+                checkout={
+                  git.isPending ? 'reading' : git.state?.operation ? 'operation' : undefined
+                }
+              >
+                {closeButton}
+              </CloseAfterIntegration>
             ) : (
               closeButton('primary')
             )

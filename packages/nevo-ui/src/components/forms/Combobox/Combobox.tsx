@@ -1,4 +1,15 @@
-import { useContext, useMemo, type AriaAttributes, type ReactNode, type Ref } from 'react';
+import {
+  Children,
+  Fragment,
+  createContext,
+  isValidElement,
+  useContext,
+  useMemo,
+  useState,
+  type AriaAttributes,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { Root as DismissableLayer } from '@radix-ui/react-dismissable-layer';
 import {
   Button as AriaButton,
@@ -21,6 +32,8 @@ import { Icon } from '../../foundations/Icon';
 import { usePortalScope } from '../../foundations/Environment/usePortalScope';
 import { Typography } from '../../foundations/Typography';
 import { useFieldControl } from '../Field';
+import { PickerSheet, useResolvedPickerTitle } from '../shared/PickerSheet';
+import { usePickerPresentation, type PickerPresentation } from '../shared/usePickerPresentation';
 import {
   dropdownOptionDescriptionClassName,
   optionItemClassName,
@@ -39,13 +52,53 @@ export interface ComboboxLabels {
   noResults: string;
   /** Shown (with a spinner) while `loading` is true and no option is available yet. */
   loading: string;
+  /** Accessible name of the mobile sheet close button. */
+  close?: string;
 }
 
 export const defaultComboboxLabels: ComboboxLabels = {
   showOptions: 'Show options',
   noResults: 'No results',
   loading: 'Loading',
+  close: 'Close',
 };
+
+export interface MobileComboboxContextValue {
+  mode: 'single' | 'multiple';
+  selectedValues: readonly string[];
+  onToggle: (value: string) => void;
+  query: string;
+  filterFn: (textValue: string, query: string) => boolean;
+}
+
+export const MobileComboboxContext = createContext<MobileComboboxContextValue | null>(null);
+
+function extractComboboxItems(children: ReactNode): { value: string; textValue: string }[] {
+  const result: { value: string; textValue: string }[] = [];
+
+  for (const child of Children.toArray(children)) {
+    if (!isValidElement(child)) {
+      continue;
+    }
+
+    const props = child.props as {
+      value?: string;
+      textValue?: string;
+      children?: ReactNode;
+    };
+    if (child.type === ComboboxItem && props.value !== undefined) {
+      result.push({
+        value: props.value,
+        textValue:
+          props.textValue ?? (typeof props.children === 'string' ? props.children : props.value),
+      });
+    } else if (child.type === Fragment || props.children !== undefined) {
+      result.push(...extractComboboxItems(props.children));
+    }
+  }
+
+  return result;
+}
 
 export interface ComboboxProps {
   /** Selected option value (`ComboboxItem value`), or `null` for none. */
@@ -80,6 +133,7 @@ export interface ComboboxProps {
   autoFocus?: boolean;
   /** Ref to the text input, for focus management without DOM queries. */
   inputRef?: Ref<HTMLInputElement>;
+  presentation?: PickerPresentation;
   className?: string;
   id?: string;
   name?: string;
@@ -110,8 +164,10 @@ export function Combobox({
   onInputChange,
   onValueChange,
   placeholder,
+  presentation: requestedPresentation = 'auto',
   value,
 }: ComboboxProps) {
+  const presentation = usePickerPresentation(requestedPresentation);
   const labels = { ...defaultComboboxLabels, ...labelOverrides };
   const field = useFieldControl({
     ariaDescribedBy,
@@ -125,6 +181,126 @@ export function Combobox({
     () => (filter === false ? () => true : (filter ?? defaultComboboxFilter)),
     [filter],
   );
+  const [uncontrolledValue, setUncontrolledValue] = useState<string | null>(defaultValue ?? null);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileQuery, setMobileQuery] = useState('');
+  const currentValue = value !== undefined ? value : uncontrolledValue;
+  const title = useResolvedPickerTitle({
+    ariaLabel,
+    ariaLabelledBy: field.ariaLabelledBy,
+    placeholder,
+    fallback: labels.showOptions,
+  });
+
+  if (presentation === 'mobile') {
+    const items = extractComboboxItems(children);
+    const selectedItem =
+      currentValue !== null ? items.find((i) => i.value === currentValue) : undefined;
+    const displayLabel = selectedItem?.textValue ?? (allowsCustomValue ? currentValue : undefined);
+    const activeQuery = inputValue ?? mobileQuery;
+    const hasMatches = items.some(
+      (i) => activeQuery.trim() === '' || defaultFilter(i.textValue, activeQuery),
+    );
+
+    const handleQueryChange = (next: string) => {
+      setMobileQuery(next);
+      onInputChange?.(next);
+    };
+
+    const handleSelect = (nextValue: string) => {
+      if (value === undefined) {
+        setUncontrolledValue(nextValue);
+      }
+
+      onValueChange?.(nextValue);
+      setMobileOpen(false);
+      setMobileQuery('');
+    };
+
+    return (
+      <>
+        <div className={cn('relative flex w-full min-w-0 flex-col', className)}>
+          <button
+            ref={inputRef as Ref<HTMLButtonElement>}
+            type="button"
+            role="combobox"
+            id={field.id}
+            disabled={field.disabled}
+            aria-label={ariaLabel}
+            aria-labelledby={field.ariaLabelledBy}
+            aria-describedby={field.ariaDescribedBy}
+            aria-invalid={field.ariaInvalid}
+            aria-expanded={mobileOpen}
+            aria-haspopup="listbox"
+            data-invalid-appearance={invalidAppearance}
+            className={cn(
+              textInputControlClassName,
+              'flex items-center justify-between gap-2 pr-9 text-left',
+              !displayLabel && 'text-content-placeholder',
+            )}
+            onClick={() => {
+              if (!field.disabled) {
+                setMobileQuery(inputValue ?? '');
+                setMobileOpen(true);
+              }
+            }}
+            {...(field.insideField ? designSlot('Field', 'control') : {})}
+          >
+            <span className="min-w-0 flex-1 truncate">{displayLabel ?? placeholder}</span>
+            <span className="pointer-events-none absolute inset-y-0 right-0 inline-flex w-control-height-default items-center justify-center text-content-muted">
+              <Icon name="chevron-down" size="sm" />
+            </span>
+          </button>
+        </div>
+        <PickerSheet
+          open={mobileOpen}
+          onOpenChange={(next) => {
+            setMobileOpen(next);
+            if (!next) {
+              setMobileQuery('');
+            }
+          }}
+          title={title}
+          closeLabel={labels.close ?? 'Close'}
+          search={{
+            value: inputValue ?? mobileQuery,
+            onChange: handleQueryChange,
+            placeholder,
+          }}
+        >
+          <MobileComboboxContext.Provider
+            value={{
+              mode: 'single',
+              selectedValues: currentValue !== null ? [currentValue] : [],
+              onToggle: handleSelect,
+              query: inputValue ?? mobileQuery,
+              filterFn: defaultFilter,
+            }}
+          >
+            {children}
+            {!hasMatches ? (
+              loading ? (
+                <div
+                  className="flex items-center gap-2 px-control-padding-compact py-2 text-body-sm text-content-muted"
+                  role="status"
+                >
+                  <Spinner size="sm" />
+                  {labels.loading}
+                </div>
+              ) : (
+                <div
+                  className="px-control-padding-compact py-2 text-body-sm text-content-muted"
+                  role="status"
+                >
+                  {labels.noResults}
+                </div>
+              )
+            ) : null}
+          </MobileComboboxContext.Provider>
+        </PickerSheet>
+      </>
+    );
+  }
 
   return (
     <AriaComboBox
@@ -301,10 +477,88 @@ export function ComboboxItem({
   unavailable = false,
   value,
 }: ComboboxItemProps) {
+  const mobile = useContext(MobileComboboxContext);
   const hasDescription = description !== undefined && description !== null && description !== false;
   const hasMeta = meta !== undefined && meta !== null && meta !== false;
   const structured = hasDescription || hasMeta;
   const keepsReasonReadable = structured && unavailable;
+  const resolvedTextValue = textValue ?? (typeof children === 'string' ? children : '');
+
+  if (mobile) {
+    if (mobile.query.trim() !== '' && !mobile.filterFn(resolvedTextValue, mobile.query)) {
+      return null;
+    }
+
+    const isSelected = mobile.selectedValues.includes(value);
+
+    return (
+      <button
+        type="button"
+        role="option"
+        aria-selected={isSelected}
+        aria-disabled={unavailable ? true : undefined}
+        data-selected={isSelected ? '' : undefined}
+        data-unavailable={unavailable ? '' : undefined}
+        className={cn(
+          optionItemClassName({ keepsReasonReadable, unavailable }),
+          'min-h-target-touch w-full text-left',
+          isSelected && 'bg-surface-selected',
+          mobile.mode === 'multiple' && 'pr-9',
+          className,
+        )}
+        onClick={() => {
+          if (!unavailable) {
+            mobile.onToggle(value);
+          }
+        }}
+      >
+        <span className="flex w-full min-w-0 flex-col items-start gap-0.5">
+          <span className={cn('flex w-full min-w-0', keepsReasonReadable && 'opacity-50')}>
+            <span
+              className={cn(
+                dropdownOptionLabelClassName,
+                hasDescription ? 'text-label-sm' : 'text-body-sm',
+              )}
+              data-combobox-item-part="label"
+            >
+              {children}
+            </span>
+          </span>
+          {hasMeta ? (
+            <span
+              className={cn(optionMetaClassName, keepsReasonReadable && 'opacity-50')}
+              data-combobox-item-part="meta"
+            >
+              {meta}
+            </span>
+          ) : null}
+          {hasDescription ? (
+            <span
+              className={cn(dropdownOptionDescriptionClassName, 'text-body-sm')}
+              data-combobox-item-part="description"
+            >
+              {description}
+            </span>
+          ) : null}
+        </span>
+        {isSelected && mobile.mode === 'multiple' ? (
+          <span
+            aria-hidden="true"
+            className="absolute right-control-padding-compact top-2.5 flex h-[1lh] items-center text-body-sm text-action-primary"
+          >
+            <Icon name="check" size="sm" />
+          </span>
+        ) : null}
+        {isSelected && mobile.mode !== 'multiple' ? (
+          <span
+            aria-hidden="true"
+            className={optionSelectionAccentClassName}
+            data-selection-accent=""
+          />
+        ) : null}
+      </button>
+    );
+  }
 
   return (
     <AriaListBoxItem
@@ -375,10 +629,60 @@ export function ComboboxItem({
 
 export interface ComboboxGroupProps {
   label: ReactNode;
+  /** On mobile, collapse this group by default until tapped or searched. */
+  collapsible?: boolean;
+  count?: number;
   children: ReactNode;
 }
 
-export function ComboboxGroup({ children, label }: ComboboxGroupProps) {
+export function ComboboxGroup({ children, collapsible = false, count, label }: ComboboxGroupProps) {
+  const mobile = useContext(MobileComboboxContext);
+  const [expanded, setExpanded] = useState(false);
+
+  if (mobile) {
+    const items = extractComboboxItems(children);
+    const isSearching = mobile.query.trim() !== '';
+    const anyVisible = items.some(
+      (i) => !isSearching || mobile.filterFn(i.textValue, mobile.query),
+    );
+    if (!anyVisible) {
+      return null;
+    }
+
+    if (collapsible && !isSearching && !expanded) {
+      return (
+        <div role="group" className="mt-1 border-t border-divider pt-1">
+          <button
+            type="button"
+            aria-expanded={false}
+            className="flex min-h-target-touch w-full items-center justify-between rounded-control px-2 text-left text-body-sm font-medium text-content-secondary hover:bg-surface-hover"
+            onClick={() => setExpanded(true)}
+          >
+            <span>
+              {label}
+              {count !== undefined ? ` (${count})` : null}
+            </span>
+            <Icon name="chevron-down" size="sm" className="text-content-muted" />
+          </button>
+        </div>
+      );
+    }
+
+    return (
+      <div role="group" className={collapsible ? 'mt-1 border-t border-divider pt-1' : undefined}>
+        <Typography
+          as="span"
+          className="block px-2 pb-1 pt-2 text-content-muted"
+          variant="section-label"
+        >
+          {label}
+          {count !== undefined ? ` (${count})` : null}
+        </Typography>
+        {children}
+      </div>
+    );
+  }
+
   return (
     <AriaListBoxSection>
       <AriaHeader>

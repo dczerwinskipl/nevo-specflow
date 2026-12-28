@@ -23,7 +23,8 @@
     "options": {
       "show": "Show options",
       "noResults": "No results",
-      "loading": "Loading"
+      "loading": "Loading",
+      "unavailableGroup": "Unavailable"
     },
     "selected": "Selected",
     "clearSearch": "Clear search",
@@ -989,8 +990,7 @@
         "not-regular-file": "Settings are not a file",
         "invalid-yaml": "Invalid YAML",
         "runtime-missing": "Missing runtime section"
-      },
-      "baseConfigUnavailable": "Unavailable"
+      }
     },
     "project": {
       "goalLabel": "Goal (optional)",

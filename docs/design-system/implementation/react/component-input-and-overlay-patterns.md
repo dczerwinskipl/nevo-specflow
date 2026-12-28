@@ -106,10 +106,26 @@ as="span" variant="code-md"`; `textValue` carries the plain name.
 
 `OptionPicker` chooses one option from a list the owner cannot bound in advance and owns the rule of
 "Select vs Combobox" below: up to eight options a closed `Select`, more a searchable `Combobox`, with
-the same item anatomy (`description`, `meta`, `unavailable`) either way. The owner passes
-`labels` (`showOptions`, `noResults`, `loading`) so the design system holds no product copy; inside a
-`Field` both controls are labelled by `Field.Label`. SpecFlow wraps it once as
+the same item anatomy (`description`, `meta`, `unavailable`) either way. Available options are
+ordered first; `unavailable` options are placed in a separate `unavailableGroup` (`Unavailable`)
+section (a separator + label in short lists, a collapsed `ComboboxGroup` in long lists that still
+expands when searching). The owner passes `labels` (`showOptions`, `noResults`, `loading`,
+`unavailableGroup`, `close`) so the design system holds no product copy; inside a `Field` both
+controls are labelled by `Field.Label`. SpecFlow wraps it once as
 `shared/controls/LocalizedOptionPicker` (texts from `common.options.*`).
+
+On compact mobile viewports (`<= 767px`, `usePickerPresentation`), `Select`, `Combobox`,
+`OptionPicker`, and `MultiSelect` open in a shared `PickerSheet` (`Drawer side="bottom"`):
+
+- `Select` and short `OptionPicker` lists open a compact content-sized bottom sheet (`size="compact"`)
+  without a search input.
+- `Combobox`, long `OptionPicker` lists, and `MultiSelect` open a bottom sheet with an explicit
+  search input that is **never auto-focused on open**, so the on-screen keyboard opens only when the
+  user deliberately taps search.
+- `MultiSelect` buffers selections in the sheet and commits them only when **Done** is activated;
+  closing via `×`, `Escape`, or clicking the backdrop discards uncommitted changes.
+- Desktop (`>= 768px`) keeps the existing inline/popover `Select`, `Combobox`, and `MultiSelect`
+  interactions.
 
 ## Context switcher
 

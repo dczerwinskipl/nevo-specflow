@@ -10,6 +10,7 @@ import type { HostedChangeRequest, HostedDetails } from '../port';
 import type { HostingRead } from '../reads';
 import { shownChange } from '../shown-change';
 import type { ChangeRequestHost } from '../source';
+import { oneAtATime } from './one-at-a-time';
 
 export interface MergeTiming {
   /** Between two looks at the host. */
@@ -24,11 +25,10 @@ const LOOKS = 4;
 
 type Look = () => Promise<HostingRead<HostedDetails | undefined>>;
 
-/** The change requests this process is merging. */
-const merging = new Set<number>();
-
 /** Another request merges it already. */
 export class MergingError extends Error {}
+
+const whileMerging = oneAtATime(() => new MergingError());
 
 /**
  * Merges the change request `number` of `branch` when it still is what the user confirmed. The merge
@@ -42,22 +42,9 @@ export async function mergeChangeRequest(
   input: MergeChangeRequestRequest,
   timing = TIMING,
 ): Promise<MergeChangeRequestResult | undefined> {
-  if (merging.has(number)) {
-    throw new MergingError();
-  }
-
-  merging.add(number);
-  try {
-    return await merge(
-      host,
-      () => host.details(number, branch, { fresh: true }),
-      number,
-      input,
-      timing,
-    );
-  } finally {
-    merging.delete(number);
-  }
+  return whileMerging(host.repository, number, () =>
+    merge(host, () => host.details(number, branch, { fresh: true }), number, input, timing),
+  );
 }
 
 async function merge(

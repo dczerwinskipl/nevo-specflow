@@ -38,6 +38,7 @@ function setUp(granted: readonly string[] = DEVELOPER) {
   const host = {
     status: 'ready' as const,
     provider,
+    repository: { host: 'github.com', path: 'team/app' },
     lastOfBranch: vi.fn(),
     details: vi.fn<ChangeRequestHost['details']>(),
     current: vi.fn(),

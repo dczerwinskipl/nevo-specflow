@@ -56,11 +56,13 @@ function setUp({
   sent = done({ state: 'merged' }),
   results = [running],
   limitMs = 1_000,
+  repository = { host: 'github.com', path: 'team/app' },
 }: {
   readonly looks: readonly Looked[];
   readonly sent?: Sent;
   readonly results?: readonly Sent[];
   readonly limitMs?: number;
+  readonly repository?: ChangeRequestHost['repository'];
 }) {
   const next = <T>(all: readonly T[]) => {
     const rest = [...all];
@@ -83,7 +85,7 @@ function setUp({
   );
   const run = (request = input) =>
     mergeChangeRequest(
-      { details, merge, mergeResult } as unknown as ChangeRequestHost,
+      { repository, details, merge, mergeResult } as unknown as ChangeRequestHost,
       'feature/a',
       7,
       request,
@@ -298,6 +300,24 @@ describe('a merge', () => {
       results: [{ ok: false, failure }],
     });
     expect(await forgotten.run()).toEqual({ result: 'merged' });
+  });
+
+  it('does not wait for the same number in another repository', async () => {
+    const start = (host: string, path: string) =>
+      setUp({
+        looks: [change()],
+        sent: running,
+        results: [running, done({ state: 'merged' })],
+        repository: { host, path },
+      }).run();
+    const first = start('github.com', 'team/app');
+    const others = [
+      start('github.com', 'team/other'),
+      start('github.com', 'other/app'),
+      start('git.example.com', 'team/app'),
+    ];
+    await expect(start('github.com', 'team/app')).rejects.toThrow();
+    expect(await Promise.all([first, ...others])).toEqual(Array(4).fill({ result: 'merged' }));
   });
 
   it('runs once at a time', async () => {

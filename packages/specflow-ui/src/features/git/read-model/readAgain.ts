@@ -4,7 +4,8 @@ import { branchUpdateKeys, changeRequestKeys, checkoutGitKey } from './keys';
 /**
  * What follows from the state of the checkout: the branch, and whether a new pull request can be
  * created. Done when the branch was read; nobody waits for the list of pull requests, whose read can
- * wait for the host. The Runtime repeats the host's answer for 15 seconds, also to this read.
+ * wait for the host. The Runtime repeats the host's answer for 15 seconds, also to this read, unless a
+ * push, another write to the host or a fetch that moved the integration branch ended it.
  */
 export async function readBranchAgain(queryClient: QueryClient, specId: string): Promise<void> {
   void queryClient.invalidateQueries({ queryKey: changeRequestKeys.list(specId) });

@@ -205,7 +205,7 @@ Abort, Pull, Push, a fetch, a commit, a workflow or Task command and Close, what
 a document or a change in the document tree does not by itself, but when SpecFlow commits it, the next
 read of the checkout finds the new commit (below). The action does not wait for that read. The Runtime
 repeats the host's answer for 15 seconds, so an action by itself sends no request to the host in that
-time.
+time, except after a push, another write to the host, or a fetch that moved the integration branch.
 
 What another window, an agent or a terminal does has no event. The page reads the checkout every 20
 seconds and on focus. When the commit of `HEAD`, the unfinished Git operation or what holds the checkout

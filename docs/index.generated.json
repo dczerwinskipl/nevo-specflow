@@ -1267,9 +1267,10 @@
       "file": "docs/architecture/runtime/endpoint-policy.md",
       "read_when": [
         "adding Runtime HTTP endpoints or expensive operations",
+        "declaring query, path or header values of a Runtime route",
         "configuring shared request limits and Auth exceptions"
       ],
-      "summary": "Server-owned default source request budget, feature-owned stricter Auth limits, its project and local configuration, and truthful HTTP 429 responses.",
+      "summary": "Server-owned default source request budget, feature-owned stricter Auth limits, its project and local configuration, and truthful HTTP 429 responses; how a route declares values that arrive as text in the address or the headers.",
       "related": [
         "architecture.runtime.configuration",
         "architecture.runtime.authorization",
@@ -1284,7 +1285,10 @@
       "tags": [
         "http",
         "rate-limit",
-        "endpoint-policy"
+        "endpoint-policy",
+        "fastify",
+        "typebox",
+        "validation"
       ]
     },
     {

@@ -774,7 +774,10 @@ allows it. **It is final**: there is no reopen.
 - The dialog says it ends the Specification without delivering it and cannot be undone, and lists the
   consequences: the Specification workflow ends as abandoned at its step, every active attempt is
   listed and ends as abandoned with its work kept, every open Task is cancelled (listed by id), and
-  documents, Tasks and history stay readable. A reason is required.
+  documents, Tasks and history stay readable. It names the agents' stashed and discarded work that
+  stays, by Task and files. While that list is read, or when it cannot be read, one line says so: a
+  missing answer never looks like "there is none". Cancel task and the Now block do the same with the
+  Task's own list. A reason is required.
 - **Blocked** says so in an attention note under the title, then lists the blockers in the same
   grouped layout, with only **Dismiss**, when something is still running
   (pending writes, broken Tasks, another operation).

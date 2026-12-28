@@ -66,6 +66,40 @@ async function exerciseTasksAndTaskScroll(
   });
   await expect(taskScroller.scrollTop).toBe(0);
 
+  // Scroll Task, navigate to Settings (when visible), then return via Back: Task position restores.
+  makeScrollable(taskScroller, 1600);
+  taskScroller.scrollTop = 210;
+  taskScroller.dispatchEvent(new Event('scroll', { bubbles: false }));
+  taskScroller.dispatchEvent(new Event('wheel', { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 60));
+
+  const settingsLink = canvasElement.querySelector<HTMLAnchorElement>('a[href*="/settings"]');
+  if (settingsLink) {
+    settingsLink.click();
+    await waitFor(async () => {
+      await expect(findScroller(canvasElement, 'specification-task')).toBeNull();
+    });
+
+    const backFromSettings = await waitFor(async () => {
+      const candidate = canvasElement.querySelector<HTMLElement>('button[aria-label*="Back"]');
+      await expect(candidate).not.toBeNull();
+
+      return candidate!;
+    });
+    backFromSettings.click();
+
+    const restoredTask = await waitFor(async () => {
+      const el = findScroller(canvasElement, 'specification-task');
+      await expect(el).not.toBeNull();
+
+      return el!;
+    });
+    makeScrollable(restoredTask, 1600);
+    await waitFor(async () => {
+      await expect(restoredTask.scrollTop).toBe(210);
+    });
+  }
+
   // Return to Tasks list via the Task page's own Back / Breadcrumb link (calls onBack -> history.back()).
   const backToTasks = await waitFor(async () => {
     const candidate = Array.from(canvasElement.querySelectorAll<HTMLElement>('a, button')).find(
@@ -124,5 +158,55 @@ export const MobileTasksListAndTaskRestoreOnBack: Story = {
   },
   play: async ({ canvasElement }) => {
     await exerciseTasksAndTaskScroll(canvasElement, { width: 390, height: 844 });
+  },
+};
+
+export const OverviewRestoreAndSpecSwitch: Story = {
+  args: {
+    path: '/specs/admission?collection=current',
+  },
+  play: async ({ canvasElement }) => {
+    await settleViewport(1280, 800);
+
+    const overviewScroller = await waitFor(async () => {
+      const el = findScroller(canvasElement, 'specification-overview');
+      await expect(el).not.toBeNull();
+
+      return el!;
+    });
+
+    makeScrollable(overviewScroller, 1800);
+    overviewScroller.scrollTop = 280;
+    overviewScroller.dispatchEvent(new Event('scroll', { bubbles: false }));
+    overviewScroller.dispatchEvent(new Event('wheel', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    // Navigate to Tasks list, then return via Overview breadcrumb/sidebar? Breadcrumb Overview link:
+    const tasksNav = canvasElement.querySelector<HTMLAnchorElement>(
+      'a[href*="/specs/admission/tasks"]',
+    );
+    await expect(tasksNav).not.toBeNull();
+    tasksNav!.click();
+
+    await waitFor(async () => {
+      await expect(findScroller(canvasElement, 'specification-tasks')).not.toBeNull();
+    });
+
+    const backToOverview = canvasElement.querySelector<HTMLAnchorElement>(
+      'nav[aria-label="Breadcrumb"] a[href*="/specs/admission"]',
+    );
+    if (backToOverview) {
+      backToOverview.click();
+      const restoredOverview = await waitFor(async () => {
+        const el = findScroller(canvasElement, 'specification-overview');
+        await expect(el).not.toBeNull();
+
+        return el!;
+      });
+      makeScrollable(restoredOverview, 1800);
+      await waitFor(async () => {
+        await expect(restoredOverview.scrollTop).toBe(280);
+      });
+    }
   },
 };

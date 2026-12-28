@@ -127,4 +127,33 @@ describe('OverviewVisitScroll', () => {
     expect(document.activeElement).toBe(otherControl);
     state.scroller!.remove();
   });
+
+  it('does not steal focus on focusTitle once the reader has interacted, even without remembered scroll', () => {
+    state.remembered = undefined;
+    const title = document.createElement('h1');
+    title.setAttribute('data-page-title', '');
+    title.tabIndex = -1;
+    const otherControl = document.createElement('button');
+    state.scroller!.appendChild(title);
+    state.scroller!.appendChild(otherControl);
+    document.body.appendChild(state.scroller!);
+
+    let queued: FrameRequestCallback | undefined;
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      queued = cb;
+
+      return 1;
+    });
+    vi.stubGlobal('cancelAnimationFrame', () => undefined);
+
+    render(<WorkspaceVisitScroll id="specification-overview" />);
+    // Reader interacts before the rAF callback fires.
+    act(() => {
+      state.scroller!.dispatchEvent(new Event('pointerdown'));
+      otherControl.focus();
+      queued?.(0);
+    });
+    expect(document.activeElement).toBe(otherControl);
+    state.scroller!.remove();
+  });
 });

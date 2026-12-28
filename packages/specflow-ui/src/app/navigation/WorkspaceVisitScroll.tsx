@@ -67,12 +67,14 @@ export function WorkspaceVisitScroll({
       for (const child of scroller.children) {
         observer.observe(child);
       }
+    } else if (resetWhenUnremembered && !readerActed.current) {
+      scroller.scrollTop = 0;
+    }
 
+    if ((top !== undefined || focusTitle) && !readerActed.current) {
       for (const name of readerInput) {
         scroller.addEventListener(name, stop, { passive: true, once: true });
       }
-    } else if (resetWhenUnremembered && !readerActed.current) {
-      scroller.scrollTop = 0;
     }
 
     const frame =

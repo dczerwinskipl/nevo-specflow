@@ -1,8 +1,9 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createDefaultDefinitionRegistry } from '../../../definitions/shipped-registry';
 import { loadDefinitions } from '../../../specs/definitions/loader';
 import { MemoryDefinitionSource } from '../../../specs/definitions/test-support';
+import { documentChangeError } from '../../../specs/documents/changes/errors';
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../../definitions/catalogue';
 import { inspectActions, withAttemptCommitWait } from '../../operations/actions';
 import { finishStep } from '../../operations/finish';
@@ -19,7 +20,7 @@ import {
   work,
 } from '../../operations/operations.test-support';
 import { editTask } from '../../operations/task-resource';
-
+import { WorkflowError } from '../../errors';
 import type { AgentActor, WorkflowSubject } from '../../state/model';
 import { finalizeAgentAttempt } from '../finalize/finalize';
 import { memoryAgentDependencies } from '../memory.test-support';
@@ -249,14 +250,118 @@ describe('a stop of the host while a saved answer is applied', () => {
   });
 });
 
-describe('the withdrawal of a saved answer', () => {
-  it('gives the result back to the owner, also when it is asked for twice', async () => {
+describe('a refusal of the change that applies an answer', () => {
+  /** Another operation holds what the change writes, for the first `times` tries. */
+  async function refusedBy(error: Error, times = Number.POSITIVE_INFINITY) {
     const fixture = await working(confirmed);
+    const { store } = fixture.workflow;
+    const apply = store.apply.bind(store);
+    const tried = vi.spyOn(store, 'apply');
+    tried.mockImplementation((specId, change) =>
+      tried.mock.calls.length <= times ? Promise.reject(error) : apply(specId, change),
+    );
+    fixture.state.agentTurn = undefined;
+
+    return { ...fixture, tried };
+  }
+
+  it.each<[string, Error]>([
+    [
+      'too many document changes',
+      documentChangeError('busy-queue-full', 'Too many document changes are waiting.'),
+    ],
+    ['a Create or Close', documentChangeError('busy-create-or-close', 'A Create holds it.')],
+    ['an unavailable source', documentChangeError('source-unavailable', 'It cannot be read.')],
+    [
+      'a pending change of a document of its Task',
+      new WorkflowError('WORKFLOW_TASK_BUSY', 'A change of the Task is not committed yet.'),
+    ],
+  ])('keeps it saved, saying what held it: %s', async (_holds, error) => {
+    const { dependencies, tried } = await refusedBy(error);
+
+    for (let run = 0; run < 2; run += 1) {
+      expect(await outcomes(dependencies)).toEqual([{ kind: 'waits', waitsFor: 'busy' }]);
+    }
+
+    const { answer, waiting } = await read(dependencies);
+    expect(answer).toMatchObject({ state: 'saved', reason: { message: error.message } });
+    expect(answer).not.toHaveProperty('waitsFor');
+    expect(waiting).toEqual([]);
+    // The next agent is refused with the same words.
+    await expect(assertAnswersApplied(dependencies, WORKSPACE)).rejects.toMatchObject({
+      code: 'WORKFLOW_ANSWER_SAVED',
+      message: expect.stringContaining(error.message) as string,
+    });
+
+    tried.mockRestore();
+    expect(await outcomes(dependencies)).toMatchObject([{ kind: 'applied' }]);
+  });
+
+  it.each([
+    ['index-locked', 'saved'],
+    ['git-unavailable', 'saved'],
+    ['detached', 'needs-review'],
+  ])('tells by what blocks the commit whether that passes (%s: %s)', async (blockedBy, state) => {
+    const { dependencies } = await refusedBy(
+      documentChangeError('commit-blocked', 'No commit right now.', { blockedBy }),
+    );
+
+    await outcomes(dependencies);
+
+    expect((await read(dependencies)).answer).toMatchObject({
+      state,
+      reason: { code: 'COMMIT_BLOCKED', message: `No commit right now. (${blockedBy})` },
+    });
+  });
+
+  it('waits for a document commit that runs, then applies it in the same run', async () => {
+    const { dependencies, tried } = await refusedBy(
+      documentChangeError('busy-commit-in-progress', 'These documents are being committed.'),
+      1,
+    );
+
+    expect(await outcomes(dependencies)).toMatchObject([{ kind: 'applied' }]);
+    expect(tried).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['busy-held-limit', 'busy-recovery-required'] as const)(
+    'gives it back when only the owner clears it (%s)',
+    async (cause) => {
+      const { dependencies } = await refusedBy(documentChangeError(cause, 'Recover it.'));
+
+      expect(await outcomes(dependencies)).toMatchObject([
+        { kind: 'needs-review', reason: { code: 'SPEC_BUSY' } },
+      ]);
+    },
+  );
+
+  it('is that of a merge which began since the answer was tried: it waits for it', async () => {
+    const { dependencies, state, tried } = await refusedBy(new Error('Unused.'));
+    tried.mockImplementation(() => {
+      state.gitOperation = { operation: 'merge', mergeHead: 'a'.repeat(40) } as never;
+
+      return Promise.reject(new WorkflowError('WORKFLOW_STATE_CORRUPT', 'The run has conflicts.'));
+    });
+
+    expect(await outcomes(dependencies)).toEqual([{ kind: 'waits', waitsFor: 'git-operation' }]);
+    state.gitOperation = undefined;
+    const { answer } = await read(dependencies);
+    expect(answer).toMatchObject({ state: 'saved' });
+    expect(answer).not.toHaveProperty('reason');
+  });
+});
+
+describe('the withdrawal of a saved answer', () => {
+  it('gives the result and the answer back, also when it is asked for twice', async () => {
+    const fixture = await working(rejected);
     const { dependencies } = fixture;
 
-    for (let time = 0; time < 2; time += 1) {
-      expect(await withdrawSavedAnswer(dependencies, withdrawal)).toMatchObject({
+    // What was taken back is returned once: nothing keeps it.
+    for (const answer of [{ decision: 'reject', feedback: rejection.feedback }, undefined]) {
+      expect(await withdrawSavedAnswer(dependencies, withdrawal)).toEqual({
         subject: specification,
+        withdrawnAt: expect.any(String) as string,
+        ...(answer ? { answer } : {}),
       });
     }
 
@@ -268,14 +373,49 @@ describe('the withdrawal of a saved answer', () => {
     expect(await positionOf(fixture.workflow, specification)).toEqual(AWAITING);
   });
 
-  it('is too late once the answer was applied, and says what was', async () => {
+  it('is too late once an answer was applied, and says how the result was decided', async () => {
     const fixture = await working(rejected);
     fixture.state.agentTurn = undefined;
     await outcomes(fixture.dependencies);
 
     await expect(withdrawSavedAnswer(fixture.dependencies, withdrawal)).rejects.toMatchObject({
       code: 'WORKFLOW_ATTEMPT_MISMATCH',
-      message: expect.stringContaining('was rejected') as string,
+      decision: 'reject',
+      message: 'Nothing was withdrawn: the result of breakdown-review#1 is rejected already.',
+    });
+  });
+
+  it('never takes back, or claims to, another answer than the one it names', async () => {
+    const fixture = await working(rejected);
+    const { dependencies, state } = fixture;
+    await withdrawSavedAnswer(dependencies, withdrawal);
+    await confirmAgentResult(dependencies, {
+      ...(await confirmShown(fixture)),
+      requestId: REQUEST_2,
+    });
+
+    // The first answer, withdrawn before, and by its id nothing tells it from one never given.
+    await expect(withdrawSavedAnswer(dependencies, withdrawal)).rejects.toMatchObject({
+      code: 'WORKFLOW_ANSWER_SAVED',
+      message: expect.stringContaining('(Confirm), not the one you named') as string,
+    });
+    state.agentTurn = undefined;
+    expect(await outcomes(dependencies)).toMatchObject([{ kind: 'applied' }]);
+    await expect(withdrawSavedAnswer(dependencies, withdrawal)).rejects.toMatchObject({
+      code: 'WORKFLOW_ATTEMPT_MISMATCH',
+      message: expect.stringMatching(
+        /^Nothing was withdrawn: .* is confirmed already\.$/u,
+      ) as string,
+    });
+  });
+
+  it('claims nothing while a record that may hold the answer does not read', async () => {
+    const fixture = await reviewAwaitingOwner();
+    fixture.journal.unreadable.add(ATTEMPT_ID);
+
+    await expect(withdrawSavedAnswer(fixture.dependencies, withdrawal)).rejects.toMatchObject({
+      code: 'WORKFLOW_STATE_CORRUPT',
+      message: expect.stringContaining(`${ATTEMPT_ID}.json`) as string,
     });
   });
 
@@ -528,7 +668,12 @@ describe('several results in one checkout', () => {
     });
     await expect(assertAnswersApplied(dependencies, WORKSPACE)).rejects.toMatchObject({
       code: 'WORKFLOW_STATE_CORRUPT',
+      message: expect.stringContaining(
+        `${uuid(9)}.json in .nevo/local/state/engine/operations/agent-attempt`,
+      ) as string,
     });
+    [4, 5, 6, 7].forEach((n) => journal.unreadable.add(uuid(n)));
+    await expect(assertAnswersApplied(dependencies, WORKSPACE)).rejects.toThrow('and 2 more in');
   });
 
   it('waits for the commit of another attempt and for a Git operation, holding nobody', async () => {

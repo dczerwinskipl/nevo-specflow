@@ -1,5 +1,8 @@
 import { ProjectControlLockError } from '../../../project/control-lock';
-import { GitOperationInProgressError, SpecificationBusyError, WorkflowError } from '../../errors';
+import { DocumentError } from '../../../specs/document-rules/errors';
+import { isAnotherCommitRunning, waitWhileRefused } from '../../../specs/manual-commit/wait';
+import { isBlockedBeforeCommit } from '../../../version-control/commits/failure-class';
+import { ResultDecidedError, WorkflowError } from '../../errors';
 import { assertOwner } from '../../operations/actors';
 import { isoNow } from '../../operations/loaded-execution';
 import type { PostActionResult } from '../../operations/post-actions';
@@ -7,20 +10,30 @@ import type { OwnerActor, WorkflowSubject } from '../../state/model';
 import type { AnswerWait } from '../../state/result-answer';
 import type { AgentAttemptDependencies } from '../dependencies';
 import { failedRecovery } from '../finalize/post-actions';
+import { PASSING_REFUSALS } from '../finalize/refusal';
 import {
   ANSWER_REASON_MAX_LENGTH,
   isAttemptJournalSettled,
   type AgentAttemptJournal,
   type SavedOwnerAnswer,
 } from '../journal/model';
-import { answerPlaceOf, namedResult, openAnswersOf, type JournalWithAnswer } from './answer';
+import {
+  answerPlaceOf,
+  assertAnswersReadable,
+  namedResult,
+  openAnswersOf,
+  type JournalWithAnswer,
+} from './answer';
 import { applyAnswer, decisionOf, isAnswerRecorded } from './confirmation';
 
 /** What became of one saved answer. */
 export type AnswerOutcome =
   /** The run records it; `postActions` is what its commit reported. */
   | { readonly kind: 'applied'; readonly postActions: readonly PostActionResult[] }
-  /** It stays saved. `busy`: another SpecFlow operation held the project or the Specification. */
+  /**
+   * It stays saved. `busy`: another SpecFlow operation held the project or the Specification, and the
+   * saved answer says which (`reason`) once it was more than the project's lock.
+   */
   | { readonly kind: 'waits'; readonly waitsFor: AnswerWait | 'busy' }
   | {
       readonly kind: 'needs-review';
@@ -98,7 +111,11 @@ async function applyOne(
       return { kind: 'waits', waitsFor };
     }
 
-    const applied = await applyAnswer(dependencies, journal, answer);
+    // A commit that runs in the checkout ends in a moment; it left nothing of the refused change.
+    const applied = await waitWhileRefused(
+      () => applyAnswer(dependencies, journal, answer),
+      isAnotherCommitRunning,
+    );
     if (applied === undefined) {
       return { kind: 'withdrawn' };
     }
@@ -107,76 +124,69 @@ async function applyOne(
 
     return { kind: 'applied', postActions: applied.postActions };
   } catch (error) {
-    const waitsFor = waitOfRefusal(error);
-
-    if (waitsFor !== undefined) {
-      return { kind: 'waits', waitsFor };
-    }
-
-    return needsReview(dependencies, journal, answer, error).catch(
-      (failure: unknown): AnswerOutcome =>
-        waitOfRefusal(failure) !== undefined
-          ? { kind: 'waits', waitsFor: 'busy' }
-          : { kind: 'failed', reason: reasonOf(journal.operationId, failure) },
+    return leave(dependencies, journal, error).catch((failure: unknown): AnswerOutcome =>
+      failure instanceof ProjectControlLockError
+        ? { kind: 'waits', waitsFor: 'busy' }
+        : { kind: 'failed', reason: reasonOf(journal.operationId, failure) },
     );
   }
 }
 
 function reasonOf(attemptId: string, error: unknown) {
   const { code, message } = failedRecovery(attemptId, error);
+  const blockedBy = error instanceof DocumentError ? error.details?.blockedBy : undefined;
 
   return {
     code: code.slice(0, 100),
-    message: (message || code).slice(0, ANSWER_REASON_MAX_LENGTH),
+    message: `${message || code}${blockedBy ? ` (${blockedBy})` : ''}`.slice(
+      0,
+      ANSWER_REASON_MAX_LENGTH,
+    ),
   };
 }
 
-/** A refusal that passes by itself, or with what the owner does elsewhere; nothing was written. */
-function waitOfRefusal(error: unknown): AnswerWait | 'busy' | undefined {
-  if (error instanceof GitOperationInProgressError) {
-    return 'git-operation';
+const PASSING: ReadonlySet<string> = new Set([
+  ...PASSING_REFUSALS,
+  'WORKFLOW_ATTEMPT_COMMIT_REQUIRED',
+  'WORKFLOW_GIT_OPERATION_IN_PROGRESS',
+  'WORKFLOW_TASK_BUSY',
+]);
+
+/** Document commits that only the owner gets going again, unlike the other `SPEC_BUSY` causes. */
+const OWNER_CLEARS: ReadonlySet<string> = new Set(['held-limit', 'recovery-required']);
+
+/** The refusal is no verdict on the answer: it is tried again. */
+function passesByItself(error: unknown): boolean {
+  if (!(error instanceof DocumentError)) {
+    return error instanceof WorkflowError && PASSING.has(error.code);
   }
 
-  if (error instanceof WorkflowError && error.code === 'WORKFLOW_ATTEMPT_COMMIT_REQUIRED') {
-    return 'attempt-commit';
-  }
+  const { cause = '', blockedBy = '' } = error.details ?? {};
 
-  if (error instanceof ProjectControlLockError) {
-    return 'busy';
-  }
-
-  if (!(error instanceof SpecificationBusyError)) {
-    return undefined;
-  }
-
-  switch (error.busy.cause) {
-    case 'agent-turn':
-    case 'agent-turn-unknown':
-      return error.busy.cause;
-    case 'close':
-    case 'create-or-close':
-    case 'commit-in-progress':
-    case 'queue-full':
-    case 'write-in-progress':
-    case 'task-resource-change':
-      return 'busy';
-    default:
-      return undefined;
-  }
+  // Git that holds the index, for example, as the commit queue tells it too.
+  return error.code === 'COMMIT_BLOCKED'
+    ? blockedBy === 'git-unavailable' || isBlockedBeforeCommit(blockedBy)
+    : PASSING.has(error.code) && !OWNER_CLEARS.has(cause);
 }
 
-/** The answer goes back to the owner with its reason, unless the run records it after all. */
-async function needsReview(
+/**
+ * An answer that was not applied stays saved while something keeps it, with what refused it unless its
+ * wait says so; any other refusal gives it back to the owner. One the run records after all is kept for
+ * its commit.
+ */
+async function leave(
   dependencies: AgentAttemptDependencies,
-  { operationId }: JournalWithAnswer,
-  answer: SavedOwnerAnswer,
+  { operationId, confirmation: { answer } }: JournalWithAnswer,
   error: unknown,
 ): Promise<AnswerOutcome> {
-  const reason = reasonOf(operationId, error);
-  if (answer.state === 'applied') {
+  if (error instanceof ProjectControlLockError) {
+    return { kind: 'waits', waitsFor: 'busy' };
+  }
+
+  if (answer.state === 'applied' && !passesByItself(error)) {
     await removeApplied(dependencies, operationId);
 
-    return { kind: 'failed', reason };
+    return { kind: 'failed', reason: reasonOf(operationId, error) };
   }
 
   return dependencies.workflow.serialize(async () => {
@@ -191,12 +201,27 @@ async function needsReview(
       return { kind: 'waits', waitsFor: 'busy' };
     }
 
-    await dependencies.journal.publish({
-      ...journal,
-      confirmation: { state: 'pending', answer: { ...current, state: 'needs-review', reason } },
-    });
+    let [refusal, passes] = [error, passesByItself(error)];
+    try {
+      // What began since the answer was tried, a merge for example, is what refused it.
+      const waitsFor = await dependencies.answerWait(answerPlaceOf(journal));
+      if (waitsFor !== undefined) {
+        return { kind: 'waits', waitsFor };
+      }
+    } catch (unread) {
+      [refusal, passes] = [unread, true];
+    }
 
-    return { kind: 'needs-review', reason };
+    const reason = reasonOf(operationId, refusal);
+    const state = passes ? 'saved' : 'needs-review';
+    if (state !== current.state || reason.message !== current.reason?.message) {
+      await dependencies.journal.publish({
+        ...journal,
+        confirmation: { state: 'pending', answer: { ...current, state, reason } },
+      });
+    }
+
+    return passes ? { kind: 'waits', waitsFor: 'busy' } : { kind: 'needs-review', reason };
   });
 }
 
@@ -240,12 +265,16 @@ export interface WithdrawAnswerInput {
 export interface WithdrawAnswerResult {
   readonly subject: WorkflowSubject;
   readonly withdrawnAt: string;
+  /** What was taken back, returned once and kept nowhere; absent when it was withdrawn before. */
+  readonly answer?: Pick<SavedOwnerAnswer, 'decision' | 'feedback'>;
 }
 
 /**
  * The owner takes a saved answer back: the result waits for them again. It takes the same control lock
- * as applying does, so exactly one of the two happens; too late is `WORKFLOW_ATTEMPT_MISMATCH`, saying
- * what was applied. An answer that is not there any more, with nothing applied, was withdrawn already.
+ * as applying does, so exactly one of the two happens; once the result is decided it is
+ * `WORKFLOW_ATTEMPT_MISMATCH` ({@link ResultDecidedError}), saying how. Only the answer the request names is taken back: while another
+ * one is saved it is `WORKFLOW_ANSWER_SAVED`. With no answer saved and nothing decided it was withdrawn
+ * already.
  */
 export async function withdrawSavedAnswer(
   dependencies: AgentAttemptDependencies,
@@ -258,29 +287,52 @@ export async function withdrawSavedAnswer(
     const withdrawn = { subject: input.subject, withdrawnAt: isoNow(workflow) };
     const { taskId } = input.subject.kind === 'task' ? input.subject : {};
     // Found by its journal: the run may not read back while a Git operation is unfinished.
-    const journal = (await journals.listActive()).journals.find(
-      ({ confirmation, subject }) =>
-        confirmation?.answer?.requestId === input.requestId &&
+    const listing = await journals.listActive();
+    const answered = listing.journals.filter(
+      ({ confirmation, subject, step, attempt }) =>
+        confirmation?.answer !== undefined &&
         subject.specId === input.subject.specId &&
-        (subject.kind === 'task' ? subject.taskId : undefined) === taskId,
+        (subject.kind === 'task' ? subject.taskId : undefined) === taskId &&
+        step === input.step &&
+        attempt === input.attempt,
+    );
+    const journal = answered.find(
+      ({ confirmation }) => confirmation?.answer?.requestId === input.requestId,
     );
     const answer = journal?.confirmation?.answer;
     if (journal && answer && answer.state !== 'applied') {
       if (!(await isRecorded(dependencies, journal, answer))) {
         await journals.publish({ ...journal, confirmation: { state: 'pending' } });
+        const { decision, feedback } = answer;
 
-        return withdrawn;
+        return {
+          ...withdrawn,
+          answer: { decision, ...(feedback !== undefined ? { feedback } : {}) },
+        };
       }
+    }
+
+    const other = answered.find(({ confirmation }) => confirmation?.answer?.state === 'saved');
+    if (!journal && other) {
+      throw new WorkflowError(
+        'WORKFLOW_ANSWER_SAVED',
+        `Nothing was withdrawn: another answer to the result of ${namedResult(input)} is saved ` +
+          `(${other.confirmation!.answer!.decision === 'confirm' ? 'Confirm' : 'Reject'}), not the one you named. Read the result again to withdraw it.`,
+      );
     }
 
     const decided = await decisionOf(dependencies, input);
     if (decided === undefined) {
+      if (!journal) {
+        assertAnswersReadable(listing, 'Nothing was withdrawn');
+      }
+
       return withdrawn;
     }
 
-    throw new WorkflowError(
-      'WORKFLOW_ATTEMPT_MISMATCH',
-      `Your answer was applied already and cannot be withdrawn: the result of ${namedResult(input)} was ${decided}.`,
+    throw new ResultDecidedError(
+      `Nothing was withdrawn: the result of ${namedResult(input)} is ${decided} already.`,
+      decided === 'confirmed' ? 'confirm' : 'reject',
     );
   });
 }

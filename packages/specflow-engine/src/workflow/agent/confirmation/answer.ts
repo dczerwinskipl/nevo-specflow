@@ -1,17 +1,19 @@
 import type { SavedAnswersPort, SpecFlowEngine } from '../../../application';
+import { PROJECT_STATE_RELATIVE_PATH } from '../../../project/home/home';
 import { readWorkspaceRegistry } from '../../../project/workspace/registry/registry';
 import { unfinishedGitOperationOf } from '../../../specs/coordination/git-operation';
 import {
   readExecutionClaimOn,
   specificationWriteScope,
 } from '../../../specs/coordination/resources';
-import {
-  specificationAttemptCommitWait,
-  unreadableAttemptJournals,
-} from '../../attempt-commit-admission';
+import { specificationAttemptCommitWait } from '../../attempt-commit-admission';
 import { WorkflowError } from '../../errors';
 import type { AnswerWait, ResultAnswer } from '../../state/result-answer';
-import type { AgentAttemptJournal, SavedOwnerAnswer } from '../journal/model';
+import {
+  AGENT_ATTEMPT_JOURNAL_KIND,
+  type AgentAttemptJournal,
+  type SavedOwnerAnswer,
+} from '../journal/model';
 import {
   filesystemAgentAttemptJournal,
   type AgentAttemptJournalListing,
@@ -80,7 +82,11 @@ export async function resultAnswerOf(
 
   const waitsFor = await waitOf(answerPlaceOf(journal));
 
-  return { ...facts, state: 'saved', ...(waitsFor !== undefined ? { waitsFor } : {}) };
+  return {
+    ...facts,
+    state: 'saved',
+    ...(waitsFor !== undefined ? { waitsFor } : answer.reason ? { reason: answer.reason } : {}),
+  };
 }
 
 export type JournalWithAnswer = AgentAttemptJournal & {
@@ -108,6 +114,39 @@ export function openAnswersOf(
 export const nextAnswerOrder = ({ journals }: AgentAttemptJournalListing): number =>
   Math.max(0, ...journals.map((journal) => journal.confirmation?.answer?.order ?? 0)) + 1;
 
+/** At most this many records are named in one refusal. */
+const NAMED_RECORDS = 3;
+
+/**
+ * `WORKFLOW_STATE_CORRUPT` when the records of the attempts do not all read: whether one of them holds
+ * an answer is unknown. It names them and what the owner can do.
+ */
+export function assertAnswersReadable(
+  { unreadable, truncated }: AgentAttemptJournalListing,
+  outcome: string,
+): void {
+  const { listingMaxFiles, relativeDir } = AGENT_ATTEMPT_JOURNAL_KIND;
+  if (unreadable.length > 0) {
+    const more = unreadable.length - NAMED_RECORDS;
+    const files = unreadable.slice(0, NAMED_RECORDS).map((attemptId) => `${attemptId}.json`);
+
+    throw new WorkflowError(
+      'WORKFLOW_STATE_CORRUPT',
+      `${outcome}: SpecFlow cannot read ${files.join(', ')}${more > 0 ? ` and ${String(more)} more` : ''} ` +
+        `in ${PROJECT_STATE_RELATIVE_PATH}/${relativeDir}, where an answer of yours may be saved. ` +
+        'Repair the file or move it out of that folder, then try again.',
+    );
+  }
+
+  if (truncated) {
+    throw new WorkflowError(
+      'WORKFLOW_STATE_CORRUPT',
+      `${outcome}: more than ${String(listingMaxFiles)} agent attempts are not finished or not ` +
+        'committed, so SpecFlow cannot read every saved answer. Finish or commit some, then try again.',
+    );
+  }
+}
+
 /**
  * Refuses (`WORKFLOW_ANSWER_SAVED`) while the checkout has a saved answer that nothing keeps from being
  * applied: no agent starts before it. Journals that cannot be read may hold one, so they refuse too.
@@ -120,18 +159,17 @@ export async function assertAnswersApplied(
   workspaceId: string,
 ): Promise<void> {
   const listing = await journal.listActive();
-  if (listing.unreadable.length > 0 || listing.truncated) {
-    throw unreadableAttemptJournals();
-  }
+  assertAnswersReadable(listing, 'No agent was started');
 
   for (const answered of openAnswersOf(listing.journals, workspaceId)) {
     if ((await answerWait(answerPlaceOf(answered))) === undefined) {
-      const { decision } = answered.confirmation.answer;
+      const { decision, reason } = answered.confirmation.answer;
 
       throw new WorkflowError(
         'WORKFLOW_ANSWER_SAVED',
         `No agent was started: your ${decision === 'confirm' ? 'Confirm' : 'Reject'} of the result of ` +
-          `${namedResult(answered)} is saved and has to be applied first. Try again, or withdraw it.`,
+          `${namedResult(answered)} is saved and has to be applied first. ` +
+          `${reason ? `The last try was refused: ${reason.message} ` : ''}Try again, or withdraw it.`,
       );
     }
   }

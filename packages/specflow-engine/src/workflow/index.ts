@@ -118,6 +118,7 @@ export {
   SPECIFICATION_BUSY_CAUSES,
   WORKFLOW_ERROR_CODES,
   GitOperationInProgressError,
+  ResultDecidedError,
   SpecificationBusyError,
   WorkflowError,
   type SpecificationBusy,

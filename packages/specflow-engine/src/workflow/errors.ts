@@ -199,6 +199,19 @@ export class GitOperationInProgressError extends WorkflowError {
 }
 
 /**
+ * `WORKFLOW_ATTEMPT_MISMATCH` of a withdrawal that came too late: how the owner decided the result, for
+ * a host that says it in its own words.
+ */
+export class ResultDecidedError extends WorkflowError {
+  readonly decision: 'confirm' | 'reject';
+
+  constructor(message: string, decision: ResultDecidedError['decision']) {
+    super('WORKFLOW_ATTEMPT_MISMATCH', message);
+    this.decision = decision;
+  }
+}
+
+/**
  * Why a Specification is busy (`WORKFLOW_SPECIFICATION_BUSY`): an agent Turn's claim (`agent-turn`,
  * or `agent-turn-unknown` once that Turn ended without a verified outcome), a write naming an owned
  * execution whose claim is not held (`claim-not-held`: its Turn settled, or the claim never existed),

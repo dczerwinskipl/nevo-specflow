@@ -641,7 +641,7 @@ export interface AgentOwnerConfirmation {
   readonly answer?: SavedOwnerAnswer;
 }
 
-/** The reason of an answer that needs another look is cut to this length. */
+/** The reason an answer was not applied is cut to this length. */
 export const ANSWER_REASON_MAX_LENGTH = 4000;
 
 /**
@@ -668,6 +668,7 @@ export interface SavedOwnerAnswer {
   readonly confirmsDigest?: string;
   /** A Reject: what should change. */
   readonly feedback?: string;
+  /** `needs-review`: why it could not be applied; else what kept it from being applied last. */
   readonly reason?: { readonly code: string; readonly message: string };
 }
 
@@ -1316,7 +1317,7 @@ export function parseAgentAttemptJournal(value: unknown, operationId: string): A
     answer !== undefined &&
     (answer.actor.class !== 'human' ||
       (answer.state === 'applied') !== (journal.confirmation?.state !== 'pending') ||
-      (answer.state === 'needs-review') !== (answer.reason !== undefined) ||
+      (answer.state === 'needs-review' && answer.reason === undefined) ||
       (answer.decision === 'confirm') !== (answer.confirmsDigest !== undefined) ||
       (answer.decision === 'reject') !== (answer.feedback !== undefined))
   ) {

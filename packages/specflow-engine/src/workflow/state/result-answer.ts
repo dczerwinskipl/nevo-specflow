@@ -29,13 +29,23 @@ interface AnswerFacts {
   readonly feedback?: string;
 }
 
+/** What refused to apply an answer. */
+interface AnswerRefusal {
+  readonly code: string;
+  readonly message: string;
+}
+
 export type ResultAnswer =
-  /** Waits to be applied; without `waitsFor` nothing keeps it any more, and it is applied next. */
-  | (AnswerFacts & { readonly state: 'saved'; readonly waitsFor?: AnswerWait })
-  /** It could not be applied: the result waits for the owner again. */
+  /**
+   * Waits to be applied. Without `waitsFor` it is applied next; `reason`: what refused it when it was
+   * tried last, for example a document of its Task that is not committed yet.
+   */
   | (AnswerFacts & {
-      readonly state: 'needs-review';
-      readonly reason: { readonly code: string; readonly message: string };
-    });
+      readonly state: 'saved';
+      readonly waitsFor?: AnswerWait;
+      readonly reason?: AnswerRefusal;
+    })
+  /** It could not be applied: the result waits for the owner again. */
+  | (AnswerFacts & { readonly state: 'needs-review'; readonly reason: AnswerRefusal });
 
 export type SavedAnswer = Extract<ResultAnswer, { readonly state: 'saved' }>;

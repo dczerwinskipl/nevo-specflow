@@ -73,10 +73,7 @@ export interface SpecFlowEngine {
   readonly checkoutQuiescence?: CheckoutQuiescence;
 }
 
-/**
- * The ports one capability supplies to another through the opened Engine, so neither imports the
- * other; the composition root (`./engine`) supplies them.
- */
+/** The owner's saved answers, as the admission of an agent and the workflow's reads need them. */
 export interface SavedAnswersPort {
   /** Refuses while an answer in the checkout could be applied: the admission of an agent asks it. */
   assertApplied(workspaceId: string): Promise<void>;
@@ -84,6 +81,10 @@ export interface SavedAnswersPort {
   read(attemptId: string): Promise<ResultAnswer | undefined>;
 }
 
+/**
+ * The ports one capability supplies to another through the opened Engine, so neither imports the
+ * other; the composition root (`./engine`) supplies them.
+ */
 export interface EnginePorts {
   readonly specificationExit: (engine: SpecFlowEngine) => SpecificationExitGuard;
   readonly stepInProgress?: (

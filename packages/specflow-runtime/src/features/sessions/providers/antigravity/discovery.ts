@@ -10,7 +10,7 @@ export const antigravityModes = [
     title: 'Unrestricted (local host)',
     mode: 'unrestricted',
   },
-  // Native Plan is a planning instruction, not a filesystem permission boundary.
+  // Not read-only: a command the owner approves can still write (`planInstruction`).
   { modeId: 'plan', nativeMode: 'plan', title: 'Plan (workspace write)', mode: 'workspace-write' },
 ] as const;
 
@@ -29,6 +29,23 @@ export function antigravityMode(selection: Invocation['selection']) {
   return mode;
 }
 
+/**
+ * What makes the agent plan. The CLI's own Plan mode is the text of its `/plan` command, which needs
+ * slash command expansion. With it a `/name` in the user's text adds a skill or command of the CLI,
+ * and a text that starts with `/` gets no plan at all, so expansion stays off. This is an instruction,
+ * not a limit; the limit of Plan is that the hook refuses file changes.
+ */
+const planInstruction = `Plan mode, for this message only: do not carry out the request below. Read what you need, then answer with a plan the user can accept: what to change and in which files, how to check it, and what is still open. If the request asks for no change, just answer it. Write the whole plan in your answer. Create, change or delete no files, and run no command that does. A later message without this note is an ordinary request.
+
+The request:
+
+`;
+
+/** The text sent to the agent for the user's message; only Plan adds to it. */
+export function antigravityMessage(selection: Invocation['selection'], message: string) {
+  return antigravityMode(selection).modeId === 'plan' ? planInstruction + message : message;
+}
+
 export function antigravityArguments(
   selection: Invocation['selection'],
   context?: Invocation['providerContext'],
@@ -39,6 +56,7 @@ export function antigravityArguments(
     'stream-json',
     '--output-format',
     'stream-json',
+    // A `/name` in a message or a brief never starts a skill or command of the CLI.
     '--disable-slash-commands',
     '--mode',
     mode.nativeMode,

@@ -459,6 +459,43 @@ describe('controlled Antigravity driver invocation composition', () => {
     }
   });
 
+  it('asks for a plan, refuses a file change of the agent and settles in Plan', async () => {
+    const resultGate = Promise.withResolvers<void>();
+    const test = await invocationFixture(false, resultGate.promise);
+    Object.assign(test.invocation.selection, { providerModeId: 'plan' });
+    const operation = test.start();
+    await vi.waitFor(() => expect(test.writes).toHaveLength(1));
+    const sent = JSON.parse(test.writes[0]!) as { message: { content: string } };
+    expect(sent.message.content).toMatch(/^Plan mode, for this message only: /);
+    expect(sent.message.content.endsWith('\n\n' + test.invocation.request.message)).toBe(true);
+    const target = join(test.workspace, 'new.txt');
+    const refused = await runAntigravityHook({
+      hook: 'pre-tool-use',
+      configurationPath: test.options().environment.values.NEVO_ANTIGRAVITY_HOOK_CONFIG!,
+      input: Buffer.from(
+        JSON.stringify({
+          conversationId: test.nativeId,
+          workspacePaths: [test.options().cwd],
+          stepIdx: 1,
+          toolCall: { name: 'write_to_file', args: { TargetFile: target, CodeContent: 'x' } },
+        }),
+      ),
+      signal: new AbortController().signal,
+    });
+    expect(refused).toEqual({
+      decision: 'deny',
+      reason: expect.stringContaining('Plan mode') as string,
+    });
+    // Nothing was reserved for the refused change: no file, and no wait at the end of the Turn.
+    await expect(readFile(target)).rejects.toMatchObject({ code: 'ENOENT' });
+    resultGate.resolve();
+    await operation.done;
+    expect(await operation.settlement).toMatchObject({
+      process: 'stopped',
+      result: { outcome: 'completed' },
+    });
+  });
+
   it('correlates before dispatch, sends literal input and settles after the authenticated native Stop hook', async () => {
     const test = await invocationFixture();
     const operation = test.start();

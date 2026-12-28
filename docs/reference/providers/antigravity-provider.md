@@ -63,16 +63,71 @@ profile that sends no user event.
 | `plan`         | `plan`         | `workspace-write` |
 | `unrestricted` | `accept-edits` | `unrestricted`    |
 
-Agent (`accept-edits`) is the default. Native Plan is an instruction, not a filesystem read-only
-boundary, so it also requires `workspace-write` and Engine admission. Effort overrides are
-unavailable until a native catalogue contract establishes supported values; no effort is inferred
-from model names.
+Agent (`accept-edits`) is the default. [Plan](#plan) is not read-only, so it also requires
+`workspace-write` and Engine admission. Effort overrides are unavailable until a native catalogue
+contract establishes supported values; no effort is inferred from model names.
+
+Every mode launches with `--disable-slash-commands`, so the text of a message or a brief reaches the
+model as written.
 
 `unrestricted` is opt-in and launches with `--dangerously-skip-permissions` and
 `allowNonWorkspaceAccess: true`. It allows host file tools and commands without owner permission
 prompts. The Runtime hook still binds each operation to the active conversation and workspace,
 requires tools declared at initialization, validates command arguments and protects active
 `.agents` execution configuration files.
+
+### Plan
+
+Three separate things make up a Plan Turn:
+
+- **The instruction.** SpecFlow puts its own note before the message: answer with a plan, change
+  nothing, for this message only. The person sees the plan as the answer. The note is an instruction to
+  the model and limits nothing.
+- **The limit.** File changes are refused. The `PreToolUse` hook denies every tool that writes a file and
+  tells the agent to put the plan in its answer. The CLI would refuse them too: under `--mode plan` it
+  asks a person before a file change, and a headless run has nobody to ask. The hook answers first because
+  that refusal comes without a `PostToolUse`: the file would stay reserved and the Turn would end with an
+  unknown outcome.
+- **What stays possible.** Commands work as in Agent: one approval each, or the allowlist of the Turn. An
+  approved command can change files. Plan is therefore no read-only boundary.
+
+The CLI's own Plan mode is not used, because it is only text. `--mode plan` puts `/plan` before the
+message, and slash command expansion adds the text of that command. The rest of the request stays the
+same: the same tools and the same settings. It does not fit SpecFlow for three reasons:
+
+- With expansion on, a message is not literal (table below), and the CLI has no way to escape it.
+- A message that starts with `/` gets no plan instruction, not even when it is a path such as `/src/a.ts`.
+- The plan goes to `brain/<conversation>/implementation_plan.md` in the private home, which the hook
+  does not let the agent write and the person cannot open. The answer only links to it.
+
+Evidence (2026-12-28, Windows x64, Antigravity CLI `1.6.4`, `--input-format stream-json`). The rows on
+expansion are the user input the CLI stored for the model; the connection was cut before the request, so
+no model ran.
+
+| Text of the message                                     | With `--disable-slash-commands` | Without it, `--mode plan`                         |
+| ------------------------------------------------------- | ------------------------------- | ------------------------------------------------- |
+| Ordinary text, `@file`, `!command`                      | as written, no plan text        | `/plan` text added                                |
+| `/skill` of the CLI or of `.agents/skills` at the start | as written                      | the skill is added as an instruction, **no plan** |
+| `/goal`, `/grill-me` or `/plan` as a word anywhere      | as written                      | the text of that command is added                 |
+| Unknown `/foo`, a path `/src/a.ts` at the start         | as written                      | as written, **no plan**                           |
+| `/clear`, `/permissions`, `/config`, `/model`, `/exit`  | as written                      | the Turn is refused: `ERROR`, `num_turns` 0       |
+
+Leading spaces, line breaks and a list of content blocks change nothing. No command changed the mode,
+the permissions or a setting. The flag prints `warning: --mode plan has no effect while slash command
+expansion is disabled`, for a new and for a resumed conversation; `agentMode: plan` in the settings adds
+no plan text either. The mode belongs to each launch: `plan` and `accept-edits` can alternate in one
+conversation.
+
+Through a real Runtime (same day and CLI, model `gemini-4-hydrogen-low`), with the same request to change
+a function:
+
+| Turn                                                     | Result                                                   |
+| -------------------------------------------------------- | -------------------------------------------------------- |
+| Plan before the fix of #515                              | tried to edit, the CLI refused, outcome unknown, no plan |
+| Plan                                                     | the plan in the answer, `git status` clean               |
+| Agent, next in the same Session (`Good. Do it.`)         | the edit was made                                        |
+| Plan, resumed after a Runtime restart, message `/goal …` | literal text, the plan in the answer, `git status` clean |
+| Plan without the note (a probe), asked to write files    | the hook refused, plan in the answer, `git status` clean |
 
 ## Authentication and private configuration
 

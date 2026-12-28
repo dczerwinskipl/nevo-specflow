@@ -175,8 +175,8 @@ Codex runs its commands in a sandbox without network or writes.
   and these tools, nothing else.
 - Codex: the last check is one Turn in which the model itself chooses the tool. It
   is a condition of accepting the Codex transport in PR 2, not of starting the work.
-- Antigravity: its Plan mode does not plan in SpecFlow today (#515). That is a separate defect [owner];
-  publishing works with and without it.
+- Antigravity: publishing works in Plan too. That Plan did not plan was a separate defect [owner],
+  fixed in #515.
 
 ### What the agent is told
 
@@ -567,7 +567,7 @@ written with PR 2 and extended in PR 3.
 | Area                        | Status                                                                           |
 | --------------------------- | -------------------------------------------------------------------------------- |
 | Claude in Plan              | Confirmed in a trial                                                             |
-| Antigravity in Plan         | Confirmed in a trial; its Plan mode is a separate defect (#515)                  |
+| Antigravity in Plan         | Confirmed in a trial                                                             |
 | Codex in Plan               | Transport only. A Turn with the model is needed before its transport is accepted |
 | Isolation in Chromium, Edge | Confirmed in a trial, WebRTC and host names included                             |
 | Isolation in Firefox        | Confirmed in a trial, except WebRTC, which counts as open (#524)                 |

@@ -74,6 +74,7 @@ function setUp(granted: readonly string[] = DEVELOPER) {
         typedTitles: true,
       }),
     ),
+    push: vi.fn<ChangeRequestSource['push']>(),
     publish: vi.fn<ChangeRequestSource['publish']>(),
     fetch: vi.fn<ChangeRequestSource['fetch']>(() => Promise.resolve(undefined)),
     fetchHeads: vi.fn<ChangeRequestSource['fetchHeads']>(),

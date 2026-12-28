@@ -25,7 +25,7 @@ const referenceOf = ({
   url,
 }: HostedChangeRequest): ChangeRequestReference => ({ number, reference, title, url });
 
-/** Refused before anything was sent. */
+/** Refused before the host was asked for a pull request. Commits pushed before that stay there. */
 export class CreationRefusedError extends Error {
   readonly code: 'CHANGE_REQUEST_BUSY' | 'CHANGE_REQUEST_STALE' | 'CHANGE_REQUEST_UNAVAILABLE';
   readonly reason: 'fork' | 'pull-first' | HostingUnavailableReason | undefined;

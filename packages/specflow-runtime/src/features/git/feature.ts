@@ -6,7 +6,6 @@ import type { RuntimeFeature } from '../runtime-feature';
 import type { ProjectIdSource } from '../specs';
 import { commitChangesEndpoint } from './commit-changes/endpoint';
 import { hostingEndpoint } from './hosting/endpoint';
-import { createMergedChanges } from './hosting/merged-changes';
 import { createEngineChangeRequestSource, type ChangeRequestSource } from './hosting/source';
 import { changeRequestWritesEndpoint } from './hosting/writes/endpoint';
 import { remoteEndpoint } from './remote/endpoint';
@@ -53,7 +52,7 @@ export function createGitFeature(dependencies: GitFeatureDependencies = {}): Run
         (engine ? createEngineChangeRequestSource(engine, dependencies.environment) : undefined);
       app.register(remoteEndpoint, {
         ...(engine ? { engine } : {}),
-        ...(changeRequests ? { mergedChanges: createMergedChanges(changeRequests) } : {}),
+        ...(changeRequests ? { source: changeRequests } : {}),
         projectId,
       });
       app.register(hostingEndpoint, {

@@ -75,7 +75,7 @@ const PUSH_ACCESS = needs('spec.push-branch');
  * What SpecFlow writes to the Git host for the user (ADR 0048): a new change request with the push it
  * needs, the end of a draft, and a merge. The first two have the rights of a push and the last one its
  * own, so agents have no way to them. Each result of the host is a part of a 200; a refusal means that
- * nothing was sent to it.
+ * it was not asked for the write. Commits that were pushed for a new change request stay on the remote.
  */
 export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWritesOptions> = (
   app,

@@ -22,7 +22,6 @@ import {
   fetchProjectRemote,
   pullBranch,
   pullIntegrationBranch,
-  pushBranch,
   readBranchRemoteState,
   type BranchRemoteState,
   type RepositoryRemoteState,
@@ -40,13 +39,14 @@ import {
   specScope,
   type ProjectIdSource,
 } from '../../specs';
-import type { MergedChanges } from '../hosting/merged-changes';
+import { createMergedChanges } from '../hosting/merged-changes';
+import type { ChangeRequestSource } from '../hosting/source';
 import { branchRemoteRefusal } from './errors';
 
 export interface RemoteEndpointOptions {
   readonly engine?: SpecFlowEngine;
-  /** Absent: only the refs say what is still to be pushed. */
-  readonly mergedChanges?: MergedChanges;
+  /** Pushes, and knows the merged change requests. There with every Engine. */
+  readonly source?: ChangeRequestSource;
   readonly projectId: ProjectIdSource;
 }
 
@@ -78,10 +78,11 @@ const specIdOf = (request: FastifyRequest) => (request.params as { specId: strin
  */
 export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
   app,
-  { engine, mergedChanges, projectId },
+  { engine, source, projectId },
   done,
 ) => {
   const typed = app.withTypeProvider<TypeBoxTypeProvider>();
+  const mergedChanges = source && createMergedChanges(source);
 
   /** Only what the answer shows depends on it, so the host is waited for only after a change there. */
   const mergedOf = async (specId: string) => (await mergedChanges?.last(specId)) ?? [];
@@ -144,17 +145,17 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
   async function answer<T>(
     request: FastifyRequest,
     reply: FastifyReply,
-    action: (engine: SpecFlowEngine) => Promise<T>,
+    action: (engine: SpecFlowEngine, source: ChangeRequestSource) => Promise<T>,
   ): Promise<void> {
     reply.header('Cache-Control', 'no-store');
-    if (!engine) {
+    if (!engine || !source) {
       await reply.code(503).send({ code: 'ENGINE_UNAVAILABLE', error: 'ENGINE_UNAVAILABLE' });
 
       return;
     }
 
     try {
-      await reply.code(200).send(await action(engine));
+      await reply.code(200).send(await action(engine, source));
     } catch (error) {
       const refusal =
         branchRemoteRefusal(error, (state) => present(request, state)) ??
@@ -228,10 +229,10 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
       },
     },
     (request, reply) =>
-      answer(request, reply, async (current) => {
+      answer(request, reply, async (current, branches) => {
         const { specId } = request.params;
         await authorizeCheckout(request, current, specId, 'PushBranch');
-        const result = await pushBranch(current, {
+        const result = await branches.push({
           specId,
           ...request.body,
           merged: await mergedOf(specId),

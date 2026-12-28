@@ -1,14 +1,19 @@
 import type { ChangeRequestReference, HostingProvider } from '@nevo/specflow-contracts/specs';
 import {
+  BranchRemoteError,
   fetchMergedHeads,
   fetchProjectRemote,
   listChangeRequestBranches,
+  NewChangeRequestError,
   publishChangeRequestBranch,
+  pushBranch,
   readChangeRequestBranch,
   readChangeRequestDraft,
   readCommitsBehind,
   readNewChangeRequest,
   readProjectHosting,
+  type BranchPushRequest,
+  type BranchPushResult,
   type BranchRemoteErrorDetails,
   type ChangeRequestDraft,
   type ChangeRequestPublication,
@@ -90,6 +95,11 @@ export interface ChangeRequestSource {
     specId: string,
     merged: readonly MergedChange[],
   ): Promise<ChangeRequestDraft | Exclude<NewChangeRequest, 'available'> | undefined>;
+  /**
+   * Pushes the branch: every push of the Runtime goes through here or `publish`. What the host said
+   * before is old after either one, unless surely nothing was sent.
+   */
+  push(request: BranchPushRequest): Promise<BranchPushResult>;
   /** Pushes the branch when the new one needs it. Rejects when it is not the one the user saw. */
   publish(publication: ChangeRequestPublication): Promise<{ readonly pushed: boolean }>;
   /** Fetches the project's remote. A failure is recorded and is the answer, not thrown. */
@@ -100,6 +110,11 @@ export interface ChangeRequestSource {
   branches(visible: (specId: string) => boolean): Promise<ReadonlyMap<string, ChangeRequestBranch>>;
 }
 
+/** The remote has nothing new. After `PUSH_FAILED` that is not known. */
+const isRefusal = (error: unknown): boolean =>
+  error instanceof NewChangeRequestError ||
+  (error instanceof BranchRemoteError && error.code !== 'PUSH_FAILED');
+
 /** The production source: the project's remote and checkouts, and the host over the network. */
 export function createEngineChangeRequestSource(
   engine: SpecFlowEngine,
@@ -107,6 +122,28 @@ export function createEngineChangeRequestSource(
 ): ChangeRequestSource {
   const reads = createHostingReads(environment ? { environment } : {});
   let integrationCommit: string | undefined;
+
+  async function expiringAfter<T extends { readonly pushed: boolean }>(push: Promise<T>) {
+    let mayHaveArrived = true;
+    try {
+      const result = await push;
+      mayHaveArrived = result.pushed;
+
+      return result;
+    } catch (error) {
+      mayHaveArrived = !isRefusal(error);
+
+      throw error;
+    } finally {
+      if (mayHaveArrived) {
+        try {
+          reads.expire();
+        } catch {
+          // The push is what counts, and the answers get old by themselves.
+        }
+      }
+    }
+  }
 
   return {
     async host() {
@@ -151,7 +188,8 @@ export function createEngineChangeRequestSource(
     behind: (specId) => readCommitsBehind(engine, specId),
     creatable: (specId, merged) => readNewChangeRequest(engine, specId, merged),
     draft: (specId, merged) => readChangeRequestDraft(engine, specId, merged),
-    publish: (publication) => publishChangeRequestBranch(engine, publication),
+    push: (request) => expiringAfter(pushBranch(engine, request)),
+    publish: (publication) => expiringAfter(publishChangeRequestBranch(engine, publication)),
     fetch: async () => {
       const state = await fetchProjectRemote(engine, { fresh: true });
 

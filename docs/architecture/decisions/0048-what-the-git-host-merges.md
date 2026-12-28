@@ -82,9 +82,9 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
    makes the preview stale. The preview can use an answer of the last 15 seconds, which ends early when
    a fetch moved the integration branch. Both wait at most 3 seconds and then use what the host said
    last. The state of the branch on the remote only shows something, so it uses that at once and asks
-   again behind it. After a fetch that moved the integration branch, or a write to the host, it waits as
-   well: the old answer would count commits that were just merged as something to push. An open update
-   asks nothing.
+   again behind it. After a fetch that moved the integration branch, a push of the Runtime or a write to
+   the host, it waits as well: the old answer would count commits that were just merged as something to
+   push. An open update asks nothing.
 6. **The update compares with K.** After a squash or a rebase the Engine merges a bridge commit with
    the integration branch and K as parents, the mechanism of ADR 0038. What the host merged beyond K
    comes in as a change of the integration branch. After an ordinary merge Git has the right base
@@ -136,7 +136,8 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
     and the pushed one is refused. Of all this, GitHub itself compares only the commit of a merge, so a
     commit pushed after the last read is never merged. Another change in the moment before the request
     arrives is not seen by SpecFlow (Known limitations). The host still applies its own rules, so a
-    required check that fails then stops the merge; one that is not required does not.
+    required check that fails then stops the merge (on Enterprise Server perhaps not for an
+    administrator, see Known limitations); one that is not required does not.
 13. **A write is asked for once.** SpecFlow does not repeat it. After a lost answer it reads the host to
     see what happened, and says "unknown" when that does not tell. GitHub merges in the background, so
     SpecFlow watches the merge for two minutes and says "merged" only when the host does. The user can
@@ -207,7 +208,7 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
   changed between the last read of SpecFlow and the merge, it goes into the new one.
 - GitHub takes no commit with a new pull request. When somebody pushes to the branch between the last
   look and the request, their commits are in it. The same happens when they push right after SpecFlow and
-  the host still names the commit from before both at that look.
+  the host still names the commit from before both at that look, or does not name their commit yet.
 - A merged pull request can have been merged by somebody else with another commit than the user
   confirmed. The answer names that commit when it is known.
 - A request to merge can last two minutes. When the connection of the browser ends before, the merge goes

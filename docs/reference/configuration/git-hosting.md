@@ -23,8 +23,9 @@ related:
 # Git host configuration
 
 SpecFlow reads the pull requests of a Specification's branch and their checks from the project's Git
-host. It only reads. A project on GitHub.com needs no configuration, only a sign-in on the computer that
-runs SpecFlow:
+host. When a user asks for it, it also creates a pull request, marks a draft as ready for review or
+merges one ([ADR 0048](../../architecture/decisions/0048-what-the-git-host-merges.md)). A project on
+GitHub.com needs no configuration, only a sign-in on the computer that runs SpecFlow:
 
 ```bash
 gh auth login --hostname github.com

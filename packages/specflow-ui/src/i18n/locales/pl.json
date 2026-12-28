@@ -1980,6 +1980,11 @@
       "info": "Informacja SpecFlow."
     },
     "responseRequired": "Wymagana odpowiedź",
+    "answerAgent": "Odpowiedz",
+    "reviewPermission": "Sprawdź",
+    "draftSaved": "Szkic zapisany",
+    "sendErrorDraftKept": "Nie udało się wysłać odpowiedzi. Szkic został zachowany — spróbuj ponownie.",
+    "customAnswerOptional": "Komentarz lub własna odpowiedź (opcjonalnie)",
     "selectionCount": "Wybrano {{count}} z maksymalnie {{max}}.",
     "commandDirectory": "Katalog względem workspace: {{cwd}}",
     "hostExecutionScope": "Jednorazowa zgoda na uruchomienie tej komendy z uprawnieniami Twojego konta. Może zmieniać pliki poza workspace.",

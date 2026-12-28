@@ -332,6 +332,15 @@ RESULT                        Copy    the original output, verbatim, no gutter
   refused or unconfirmed Send, an incompatible work mode, an archive elsewhere) sit on the
   Composer's own opaque surface and elevation under their tone, so the transcript never shows
   through them; the conversation's scroll area ends above the whole docked stack.
+- **Pending question and permission.** On compact mobile viewports (`<= 767px`), a pending
+  interaction renders as a compact attention banner above the Composer (**Answer** for questions,
+  **Review** for permissions) that opens a dedicated bottom sheet (`Drawer side="bottom"` with
+  keyboard avoidance). Selecting an option never auto-sends and never drops typed text; the user
+  submits explicitly with **Respond**. Drafts (selected options and text) persist in browser storage
+  per signed-in owner, Session, and `interactionId`, survive closing the sheet, route switches, and
+  reloads, remain intact on send failures, and are cleared only once the Runtime accepts the answer,
+  the interaction expires/changes, or the user signs out. Closing the permission sheet via `×`,
+  `Escape`, or backdrop click neither allows nor denies the request.
 - **The floating ☰ / ⋯ controls** keep their behaviour: they appear once the header scrolls away
   and stay; they never hide on scroll.
 - The toolbar holds the attachment entry, the **work mode**, **Model** and **Effort** menus and

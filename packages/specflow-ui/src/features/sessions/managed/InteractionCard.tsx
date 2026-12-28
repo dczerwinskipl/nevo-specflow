@@ -45,7 +45,7 @@ export function InteractionCard({
     <section
       aria-label={t('managedSession.responseRequired')}
       data-interaction-prompt="true"
-      className="flex max-h-[40dvh] flex-col overflow-hidden rounded-[inherit] border border-border-subtle"
+      className="flex max-h-[65dvh] flex-col overflow-hidden rounded-[inherit] border border-border-subtle"
     >
       <div
         ref={setScroller}

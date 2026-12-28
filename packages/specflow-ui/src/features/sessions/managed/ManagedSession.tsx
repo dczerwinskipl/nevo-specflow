@@ -1227,6 +1227,11 @@ function ManagedSessionConversation({
                           key={snapshot.interaction.interactionId}
                           interaction={snapshot.interaction}
                           busy={state.commandBusy || !snapshot.session.capabilities.manage}
+                          draft={feed.interactionDraft(snapshot.interaction.interactionId)}
+                          onDraftChange={(next) =>
+                            feed.setInteractionDraft(snapshot.interaction!.interactionId, next)
+                          }
+                          sendError={state.commandError}
                           onRespond={(response) =>
                             void feed.respond(snapshot.interaction!.interactionId, response)
                           }

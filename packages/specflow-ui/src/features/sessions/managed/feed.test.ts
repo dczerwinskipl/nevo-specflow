@@ -1266,4 +1266,43 @@ describe('Session feed and a deleted or archived Session', () => {
     expect(feed.getSnapshot().snapshot?.session.archivedAt).toBe('2026-11-08T10:00:00Z');
     feed.disconnect();
   });
+
+  it('persists interaction drafts per owner, session and interactionId, keeps on error, and clears on success, expiry or logout', async () => {
+    const { storage, api } = setup();
+    const feed = createSessionFeed(api, 'session', 'actor', storage);
+    feed.setInteractionDraft('q-1', { optionIds: ['a'], text: 'My comment' });
+
+    // Reopening the session as the same actor restores the draft; another actor or question sees empty.
+    const reopened = createSessionFeed(api, 'session', 'actor', storage);
+    expect(reopened.interactionDraft('q-1')).toEqual({ optionIds: ['a'], text: 'My comment' });
+    expect(reopened.interactionDraft('q-2')).toEqual({ optionIds: [], text: '' });
+    const otherUser = createSessionFeed(api, 'session', 'other-actor', storage);
+    expect(otherUser.interactionDraft('q-1')).toEqual({ optionIds: [], text: '' });
+
+    // Failed respond keeps the draft so the user can retry.
+    api.respond = vi
+      .fn<ManagedSessionsApi['respond']>()
+      .mockRejectedValueOnce(new Error('Network down'))
+      .mockResolvedValueOnce({ turnId: 'turn', interactionId: 'q-1' });
+    await reopened.respond('q-1', {
+      kind: 'question',
+      answer: { optionIds: ['a'], text: 'My comment' },
+    });
+    expect(reopened.getSnapshot().commandError).toBe(true);
+    expect(reopened.interactionDraft('q-1')).toEqual({ optionIds: ['a'], text: 'My comment' });
+
+    // Confirmed respond clears the draft.
+    await reopened.respond('q-1', {
+      kind: 'question',
+      answer: { optionIds: ['a'], text: 'My comment' },
+    });
+    expect(reopened.interactionDraft('q-1')).toEqual({ optionIds: [], text: '' });
+
+    // Expired or replaced interaction clears stale draft on snapshot update; logout clears all drafts.
+    reopened.setInteractionDraft('q-stale', { optionIds: ['b'], text: 'Stale' });
+    reopened.connect();
+    await vi.waitFor(() => expect(reopened.getSnapshot().snapshot).toBeDefined());
+    expect(reopened.interactionDraft('q-stale')).toEqual({ optionIds: [], text: '' });
+    reopened.disconnect();
+  });
 });

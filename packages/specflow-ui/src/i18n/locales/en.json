@@ -1980,6 +1980,11 @@
       "info": "SpecFlow note."
     },
     "responseRequired": "Response required",
+    "answerAgent": "Answer",
+    "reviewPermission": "Review",
+    "draftSaved": "Draft saved",
+    "sendErrorDraftKept": "Could not send your response. Your draft was kept — try again.",
+    "customAnswerOptional": "Comment or custom answer (optional)",
     "selectionCount": "Selected {{count}} of at most {{max}}.",
     "commandDirectory": "Directory relative to the workspace: {{cwd}}",
     "hostExecutionScope": "One-time permission to run this command with your account permissions. It may change files outside the workspace.",

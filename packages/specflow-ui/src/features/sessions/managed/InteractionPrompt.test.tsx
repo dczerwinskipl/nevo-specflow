@@ -81,18 +81,43 @@ function renderPrompt(interaction: Interaction, busy = false) {
 }
 
 describe('single-select question', () => {
-  it.each([undefined, 1])('answers with one click when maxSelections is %s', (maxSelections) => {
-    const onRespond = renderPrompt(question(maxSelections ? { maxSelections } : {}));
-    expect(screen.queryByRole('checkbox')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Beta' }));
+  it.each([undefined, 1])(
+    'selects an option without auto-sending and submits explicitly when maxSelections is %s',
+    (maxSelections) => {
+      const onRespond = renderPrompt(question(maxSelections ? { maxSelections } : {}));
+      expect(screen.queryByRole('checkbox')).toBeNull();
+      const respond = screen.getByRole('button', { name: 'Respond' });
+      expect(respond).toHaveProperty('disabled', true);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Beta' }));
+      expect(onRespond).not.toHaveBeenCalled();
+      expect(respond).toHaveProperty('disabled', false);
+
+      fireEvent.click(respond);
+      expect(onRespond).toHaveBeenCalledExactlyOnceWith({
+        kind: 'question',
+        answer: { optionIds: ['b'] },
+      });
+    },
+  );
+
+  it('preserves typed text when selecting an option and sends both together', () => {
+    const onRespond = renderPrompt(question({ allowText: true }));
+    const textarea = screen.getByLabelText<HTMLTextAreaElement>(/answer/i);
+    fireEvent.change(textarea, { target: { value: 'Keep this comment' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Alpha' }));
+    expect(textarea.value).toBe('Keep this comment');
+    expect(onRespond).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Respond' }));
     expect(onRespond).toHaveBeenCalledExactlyOnceWith({
       kind: 'question',
-      answer: { optionIds: ['b'] },
+      answer: { optionIds: ['a'], text: 'Keep this comment' },
     });
   });
 
   it('sends free text without options', () => {
-    const onRespond = renderPrompt(question({ allowText: true }));
+    const onRespond = renderPrompt(question({ allowText: true, options: [] }));
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'Other' } });
     fireEvent.click(screen.getByRole('button', { name: 'Respond' }));
     expect(onRespond).toHaveBeenCalledExactlyOnceWith({
@@ -132,7 +157,7 @@ describe('multi-select question', () => {
   it('includes optional text with the selected options, and accepts text alone', () => {
     const onRespond = renderPrompt(question({ maxSelections: 3, allowText: true }));
     const respond = screen.getByRole('button', { name: 'Respond' });
-    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'Also docs' } });
+    fireEvent.change(screen.getByLabelText(/answer/i), { target: { value: 'Also docs' } });
     expect(respond).toHaveProperty('disabled', false);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Beta' }));
     fireEvent.click(respond);
@@ -144,7 +169,7 @@ describe('multi-select question', () => {
 
   it('keeps Respond disabled for blank text and while busy', () => {
     renderPrompt(question({ maxSelections: 2, allowText: true }));
-    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: '   ' } });
+    fireEvent.change(screen.getByLabelText(/answer/i), { target: { value: '   ' } });
     expect(screen.getByRole('button', { name: 'Respond' })).toHaveProperty('disabled', true);
     cleanup();
     renderPrompt(question({ maxSelections: 2 }), true);
@@ -175,6 +200,83 @@ describe('a card with more than it shows', () => {
     act(() => resized());
     expect(area.tabIndex).toBe(0);
     expect(screen.getByRole('group', { name: 'Response required' })).toBe(area);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('mobile banner and bottom sheet', () => {
+  const stubResizeObserver = () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe = vi.fn();
+        disconnect = vi.fn();
+      },
+    );
+  };
+
+  it('renders a compact banner, opens bottom sheet without auto-focusing textarea, preserves draft on close, and shows sendError', () => {
+    stubResizeObserver();
+    const onRespond = vi.fn();
+    const onDraftChange = vi.fn();
+    render(
+      <StoryLocalization locale="en">
+        <InteractionPrompt
+          interaction={question({ allowText: true })}
+          busy={false}
+          presentation="mobile"
+          draft={{ optionIds: ['a'], text: 'Saved note' }}
+          onDraftChange={onDraftChange}
+          sendError
+          onRespond={onRespond}
+        />
+      </StoryLocalization>,
+    );
+
+    expect(screen.getByText(/Draft saved/)).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Answer' }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    const textarea = screen.getByLabelText<HTMLTextAreaElement>(/answer/i);
+    expect(document.activeElement).not.toBe(textarea);
+    expect(textarea.value).toBe('Saved note');
+    expect(
+      screen.getByText('Could not send your response. Your draft was kept — try again.'),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onRespond).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it('closes mobile permission sheet without deciding', () => {
+    stubResizeObserver();
+    const onRespond = vi.fn();
+    const permission: Interaction = {
+      interactionId: 'perm-1',
+      turnId: 'turn-1',
+      workId: 'work-1',
+      revision: 1,
+      kind: 'permission',
+      prompt: 'Run tests?',
+      actionSummary: 'pnpm test',
+    };
+    render(
+      <StoryLocalization locale="en">
+        <InteractionPrompt
+          interaction={permission}
+          busy={false}
+          presentation="mobile"
+          onRespond={onRespond}
+        />
+      </StoryLocalization>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onRespond).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
 });

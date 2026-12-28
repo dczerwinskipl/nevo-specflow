@@ -154,8 +154,49 @@ interface BrowserStorage {
   removeItem(key: string): void;
 }
 /** Where a Session's unsent Composer message is kept in the browser's storage, per signed-in owner. */
+const SESSION_STORAGE_PREFIX = 'nevo:session:';
+const INTERACTION_DRAFT_SUFFIX = ':interactionDraft';
 const sessionStorageKey = (owner: string, sessionId: string) =>
-  'nevo:session:' + owner + ':' + sessionId;
+  SESSION_STORAGE_PREFIX + owner + ':' + sessionId;
+
+export interface InteractionDraft {
+  readonly optionIds: readonly string[];
+  readonly text: string;
+}
+
+export const EMPTY_INTERACTION_DRAFT: InteractionDraft = {
+  optionIds: [],
+  text: '',
+};
+
+/** Clears all persisted interaction drafts across sessions (used on logout or user switch). */
+export function forgetInteractionDrafts(
+  storage?: Pick<Storage, 'length' | 'key' | 'removeItem'>,
+): void {
+  if (!storage) {
+    return;
+  }
+
+  try {
+    const toRemove: string[] = [];
+    for (let index = 0; index < storage.length; index += 1) {
+      const candidate = storage.key(index);
+      if (
+        candidate &&
+        candidate.startsWith(SESSION_STORAGE_PREFIX) &&
+        candidate.endsWith(INTERACTION_DRAFT_SUFFIX)
+      ) {
+        toRemove.push(candidate);
+      }
+    }
+
+    for (const candidate of toRemove) {
+      storage.removeItem(candidate);
+    }
+  } catch {
+    /* Storage may be unavailable in restricted contexts. */
+  }
+}
 
 export function createSessionFeed(
   api: ManagedSessionsApi,
@@ -328,6 +369,20 @@ export function createSessionFeed(
       next = { ...next };
       delete next.sendFailure;
       delete next.sendRefusal;
+    }
+
+    if (next.snapshot) {
+      const rawDraft = read(INTERACTION_DRAFT_SUFFIX);
+      if (rawDraft) {
+        try {
+          const parsed = JSON.parse(rawDraft) as { interactionId?: unknown };
+          if (parsed.interactionId !== next.snapshot.interaction?.interactionId) {
+            save(INTERACTION_DRAFT_SUFFIX, '');
+          }
+        } catch {
+          save(INTERACTION_DRAFT_SUFFIX, '');
+        }
+      }
     }
 
     state = withArrived(next);
@@ -1267,6 +1322,42 @@ export function createSessionFeed(
         notify({ ...state, commandBusy: false, commandError: true });
       }
     },
+    interactionDraft(interactionId: string): InteractionDraft {
+      const raw = read(INTERACTION_DRAFT_SUFFIX);
+      if (!raw) {
+        return EMPTY_INTERACTION_DRAFT;
+      }
+
+      try {
+        const parsed = JSON.parse(raw) as {
+          interactionId?: unknown;
+          optionIds?: unknown;
+          text?: unknown;
+        };
+        if (parsed.interactionId !== interactionId) {
+          return EMPTY_INTERACTION_DRAFT;
+        }
+
+        const optionIds = Array.isArray(parsed.optionIds)
+          ? parsed.optionIds.filter((id): id is string => typeof id === 'string')
+          : [];
+        const text = typeof parsed.text === 'string' ? parsed.text : '';
+
+        return { optionIds, text };
+      } catch {
+        return EMPTY_INTERACTION_DRAFT;
+      }
+    },
+    setInteractionDraft(interactionId: string, draft: InteractionDraft) {
+      if (draft.optionIds.length === 0 && draft.text === '') {
+        save(INTERACTION_DRAFT_SUFFIX, '');
+      } else {
+        save(
+          INTERACTION_DRAFT_SUFFIX,
+          JSON.stringify({ interactionId, optionIds: draft.optionIds, text: draft.text }),
+        );
+      }
+    },
     /**
      * Answers an interaction. One request id per `{interactionId, answer}`: a retry after a lost
      * acknowledgement reuses it, a changed answer is a new request.
@@ -1290,6 +1381,7 @@ export function createSessionFeed(
           'requestId',
           (error) => !writeOutcomeUnknown(error),
         );
+        save(INTERACTION_DRAFT_SUFFIX, '');
         notify({ ...state, commandBusy: false });
       } catch (error) {
         const archived = sessionErrorCode(error) === 'SESSION_ARCHIVED';

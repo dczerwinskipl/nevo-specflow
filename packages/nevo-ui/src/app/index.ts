@@ -20,6 +20,7 @@ export {
   type AppContentScrollOwner,
   AppWorkspace,
   AppWorkspaceBody,
+  useWorkspaceBodyScroll,
   AppWorkspaceHeader,
   AppWorkspaceSlots,
   WorkspaceHeader,

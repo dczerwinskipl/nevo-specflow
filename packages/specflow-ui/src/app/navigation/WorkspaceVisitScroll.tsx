@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useElementScrollRestoration, useRouterState } from '@tanstack/react-router';
-import { useWorkspacePrimaryScroll } from '@nevo/ui';
+import { useWorkspaceBodyScroll, useWorkspacePrimaryScroll } from '@nevo/ui';
 
 /** The reader's own input ends the re-apply below. */
 const readerInput = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
@@ -22,7 +22,9 @@ export function WorkspaceVisitScroll({
   /** Reset `scrollTop` to 0 on a fresh visit when the scroller is reused across params (e.g. Task -> Task). */
   readonly resetWhenUnremembered?: boolean;
 }) {
-  const scroller = useWorkspacePrimaryScroll();
+  const primaryScroller = useWorkspacePrimaryScroll();
+  const bodyScroller = useWorkspaceBodyScroll();
+  const scroller = primaryScroller ?? bodyScroller;
   const remembered = useElementScrollRestoration({ id });
   const focusTitle = useRouterState({
     select: (state) => state.location.state.specflowFocusTitle === true,
@@ -32,7 +34,15 @@ export function WorkspaceVisitScroll({
   const readerActed = useRef(false);
 
   useLayoutEffect(() => {
-    scroller?.setAttribute('data-scroll-restoration-id', id);
+    if (!scroller) {
+      return;
+    }
+
+    scroller.setAttribute('data-scroll-restoration-id', id);
+
+    return () => {
+      scroller.removeAttribute('data-scroll-restoration-id');
+    };
   }, [id, scroller]);
 
   useEffect(() => {

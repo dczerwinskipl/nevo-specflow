@@ -72,7 +72,7 @@ function SpecificationTasksRouteScreen() {
     >
       {(data) => (
         <>
-          <WorkspaceVisitScroll id="specification-tasks" />
+          <WorkspaceVisitScroll key={specId} id="specification-tasks" />
           <TasksScreen
             key={specId}
             specId={specId}

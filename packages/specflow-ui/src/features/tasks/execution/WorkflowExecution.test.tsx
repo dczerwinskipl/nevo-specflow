@@ -609,6 +609,41 @@ describe('manual workflow execution', () => {
       'Stashed changes block closing until restored or dropped; discarded work is deleted on close.',
     );
   });
+
+  it.each([
+    ['is still read', () => never(), 'Checking for stashed and discarded work…'],
+    [
+      'could not be read',
+      () =>
+        Promise.reject(
+          new ApiError({
+            kind: 'server',
+            operation: 'workflow.secured-work',
+            outcome: 'not-applied',
+            retryable: false,
+          }),
+        ),
+      'Stashed and discarded work could not be read. If there is any, it is kept.',
+    ],
+  ])('says in an abandon that the secured work %s', async (_state, listSecuredWork, line) => {
+    renderWith(
+      <AbandonSpecificationDialog
+        open
+        onOpenChange={vi.fn()}
+        specId={SPEC}
+        specTitle="Single sign-on"
+        projection={specificationWorkflowProjection('waiting')}
+        tasks={new Map()}
+        unfinishedTasks={[]}
+        activeTasks={[]}
+        onOpenTask={vi.fn()}
+      />,
+      { execution: fakeExecutionApi({ listSecuredWork: vi.fn(listSecuredWork) }) },
+    );
+
+    expect((await screen.findByText(line)).closest('li')).not.toBeNull();
+  });
+
   it('closes the Finish dialog when a lost finish turns out recorded, instead of offering a retry', async () => {
     let finished = false;
     const finish = vi.fn(() => {

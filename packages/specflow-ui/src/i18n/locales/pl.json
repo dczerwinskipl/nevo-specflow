@@ -3796,7 +3796,9 @@
       "keptDiscarded_other": "porzucona praca {{task}} ({{count}} pliku)",
       "keptSetAsideBlocks": "Zmiany w stashu blokują zamknięcie, dopóki ich nie przywrócisz albo nie usuniesz.",
       "keptDiscardedDeleted": "Porzucona praca zostanie usunięta przy zamknięciu specyfikacji.",
-      "keptBoth": "Zmiany w stashu blokują zamknięcie, dopóki ich nie przywrócisz albo nie usuniesz; porzucona praca zostanie usunięta przy zamknięciu."
+      "keptBoth": "Zmiany w stashu blokują zamknięcie, dopóki ich nie przywrócisz albo nie usuniesz; porzucona praca zostanie usunięta przy zamknięciu.",
+      "keptUnreadable": "Nie udało się odczytać zmian w stashu ani porzuconej pracy. Jeśli istnieją, zostaną zachowane.",
+      "keptReading": "Sprawdzanie zmian w stashu i porzuconej pracy…"
     },
     "refusal": {
       "generic": "Przepływ się nie zmienił. Spróbuj ponownie.",
@@ -4794,7 +4796,7 @@
         "restoreWaiting": "Nie można teraz przywrócić: inna praca wraca już przy następnym starcie, a może wrócić tylko jedna. Usuń tamtą (albo pozwól jej najpierw wrócić), potem przywróć tę.",
         "runUnreadable": "Nie można teraz przywrócić: SpecFlow nie może odczytać tego przebiegu, więc nie wie, kiedy praca by wróciła. Pozostaje bez zmian; napraw zapis przebiegu w Repozytorium i spróbuj ponownie."
       },
-      "discardCheckFailed": "Nie udało się sprawdzić plików: otwórz menu ponownie, aby sprawdzić jeszcze raz.",
+      "discardCheckFailed": "Nie udało się sprawdzić plików. Odśwież stronę, aby sprawdzić ponownie.",
       "setAsideAndSuspend": "Stash i wstrzymaj…",
       "setAsideUnavailable": {
         "none": "Próba {{attempt}} zmieniła tylko dokumenty SpecFlow, które są zawsze commitowane: nie ma nic do stashu.",
@@ -4826,6 +4828,9 @@
       "viewFiles_many": "Pokaż {{count}} plików",
       "viewFiles_other": "Pokaż {{count}} pliku",
       "cancelKeeps": "Zmiany w stashu zostaną zachowane i zablokują zamknięcie specyfikacji.",
+      "cancelKeepsReading": "Sprawdzanie zmian w stashu…",
+      "cancelKeepsUnreadable": "Nie udało się odczytać zmian w stashu. Jeśli istnieją, zostaną zachowane.",
+      "unreadable": "Nie udało się odczytać zmian w stashu ani porzuconej pracy. Odśwież stronę, aby spróbować ponownie.",
       "cancelDrop": {
         "label": "Trwale usuń zmiany w stashu",
         "description": "Zostaną trwale usunięte, gdy anulujesz zadanie.",

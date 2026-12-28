@@ -5,11 +5,23 @@ import { useSpecificationSecuredWork } from './securedWork';
 /**
  * In a Specification's abandon confirmation (ADR 0037, O1): one item of the dialog's "What happens"
  * naming the agents' stashed and discarded work that abandoning keeps, by Task and files, with one
- * line on what it means for the Close; nothing while there is none.
+ * line on what it means for the Close; nothing while there is none. A list that is still read, or
+ * could not be read, says so: the owner may confirm meanwhile, and what there is stays kept.
  */
 export function AbandonKeepsSecuredWork({ specId }: { readonly specId: string }) {
   const { t } = useTranslation();
-  const items = useSpecificationSecuredWork(specId).data?.items ?? [];
+  const list = useSpecificationSecuredWork(specId);
+  if (list.data === undefined) {
+    return (
+      <li role="status">
+        {list.isError
+          ? t('workflowExecution.abandon.keptUnreadable')
+          : t('workflowExecution.abandon.keptReading')}
+      </li>
+    );
+  }
+
+  const { items } = list.data;
   if (items.length === 0) {
     return null;
   }

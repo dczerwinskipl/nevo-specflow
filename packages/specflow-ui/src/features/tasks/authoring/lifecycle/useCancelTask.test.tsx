@@ -14,13 +14,16 @@ import { StashDropFailed } from '../../execution/secured-work/stashDropFailed';
 import { useTaskLifecycle } from './useTaskLifecycle';
 
 const state = vi.hoisted(() => ({
-  items: [] as unknown[],
+  items: [] as unknown[] | undefined,
+  isError: false,
   calls: [] as string[],
   drop: vi.fn((_attemptId: string): Promise<unknown> => Promise.resolve({})),
 }));
 
 vi.mock('../../execution/secured-work/securedWork', () => ({
-  useSecuredWork: () => ({ list: { data: { items: state.items } } }),
+  useSecuredWork: () => ({
+    list: { data: state.items && { items: state.items }, isError: state.isError },
+  }),
   useDropSecuredWork: () => ({
     mutateAsync: (attemptId: string) => {
       state.calls.push(`drop ${attemptId}`);
@@ -85,6 +88,7 @@ const checkbox = (dialog: HTMLElement) =>
 afterEach(() => {
   cleanup();
   state.items = [];
+  state.isError = false;
   state.calls = [];
   state.drop.mockReset();
   state.drop.mockImplementation(() => Promise.resolve({}));
@@ -105,6 +109,18 @@ describe('cancel a task with its stashed changes', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(setStatus).toHaveBeenCalledWith(SPEC, TASK, { status: 'cancelled' });
     expect(state.calls).toEqual(['cancel']);
+  });
+
+  it.each([
+    [false, 'Checking for stashed changes…'],
+    [true, 'Stashed changes could not be read. If there are any, they are kept.'],
+  ])('says that the stash is still read or could not be read (failed: %s)', (isError, line) => {
+    state.items = undefined;
+    state.isError = isError;
+    const { dialog } = renderCancel(cancelled);
+
+    expect(within(dialog).getByRole('status').textContent).toBe(line);
+    expect(within(dialog).queryByRole('checkbox')).toBeNull();
   });
 
   it('cancels first, then drops the checked stash; the dialog stays until the drop is done', async () => {

@@ -135,23 +135,31 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
   /**
    * Keeps the timer for a Specification while something holds its automation, or its last look failed.
    * Not while an agent works (its Turn announces its end), and not while automation is paused or off, or
-   * its record is damaged: that stays so until the owner acts.
+   * its record is damaged: that stays so until the owner acts. A record that cannot be read now may say
+   * that something is waited for, so the timer reads it again.
    */
   async function lookAgainLater(specId: string, seen: Seen): Promise<void> {
-    const stored = await store.read(specId).catch(() => undefined);
+    let stored: Awaited<ReturnType<typeof store.read>>;
+    try {
+      stored = await store.read(specId);
+    } catch {
+      timer.hold(specId, true);
+
+      return;
+    }
+
     if (stored === DAMAGED) {
       timer.hold(specId, false);
 
       return;
     }
 
-    const holds =
-      stored?.state === 'on' &&
-      (seen.unsent !== undefined ||
-        (stored.standing?.kind !== 'running' && stored.standing?.kind !== 'finished'));
     timer.hold(
       specId,
-      holds || (seen.failures > 0 && (stored === undefined || stored.state === 'on')),
+      stored?.state === 'on' &&
+        (seen.failures > 0 ||
+          seen.unsent !== undefined ||
+          (stored.standing?.kind !== 'running' && stored.standing?.kind !== 'finished')),
     );
   }
 

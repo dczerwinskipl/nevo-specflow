@@ -16,15 +16,19 @@ import {
 /** The files, whose reads fail while `locked`. */
 function lockable() {
   const store = files();
-  const lock = { locked: false, writes: 0 };
+  /** `failing`: the number of the one read that fails, counted by `reads`. */
+  const lock = { locked: false, writes: 0, reads: 0, failing: 0 };
 
   return Object.assign(lock, {
     store: {
       ...store,
-      read: (specId) =>
-        lock.locked
+      read: (specId) => {
+        lock.reads += 1;
+
+        return lock.locked || lock.reads === lock.failing
           ? Promise.reject(Object.assign(new Error('locked'), { code: 'EBUSY' }))
-          : store.read(specId),
+          : store.read(specId);
+      },
       write: (changed) => {
         lock.writes += 1;
 
@@ -152,5 +156,26 @@ describe('a record that cannot be read now', () => {
     await vi.waitFor(() => expect(w.sent).toHaveLength(2));
     await standing({ kind: 'running' });
     expect(await record()).toMatchObject({ state: 'on', revision: before.revision });
+  });
+
+  it('is read again when only the last read of a look failed', async () => {
+    const w = world();
+    const file = lockable();
+    const before = w.loop(file.store);
+    await before.set(SPEC, on(0), 'someone');
+    w.state.gitOperation = { kind: 'rebase', startedBy: 'git' };
+    await before.look(SPEC);
+    file.reads = 0;
+    await before.look(SPEC);
+    file.failing = file.reads;
+    file.reads = 0;
+
+    // The first look of a Runtime started again: it succeeds, and then cannot read what it waits for.
+    await w.loop(file.store, 10).look(SPEC);
+    expect(file.reads).toBe(file.failing);
+    expect(w.failures).toEqual([]);
+
+    w.state.gitOperation = undefined;
+    await vi.waitFor(() => expect(w.sent).toHaveLength(1));
   });
 });

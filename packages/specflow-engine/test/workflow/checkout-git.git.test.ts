@@ -183,7 +183,9 @@ it('names the commit of HEAD and what holds the checkout, and neither makes a co
   expect(seen.head).toBe(git(root, 'rev-parse', 'HEAD'));
   expect(seen).not.toHaveProperty('holder');
 
-  git(root, 'commit', '-q', '--allow-empty', '-m', 'from a terminal');
+  await put('terminal.txt', 'from a terminal\n');
+  git(root, 'add', 'terminal.txt');
+  expect(commitStaged(root, 'from a terminal')).toBe(true);
   // An update whose journal cannot be read holds the checkout as well: nothing is admitted then.
   const updates = join(engine.context.project.stateRoot, BRANCH_UPDATE_RELATIVE_DIR);
   await mkdir(updates, { recursive: true });

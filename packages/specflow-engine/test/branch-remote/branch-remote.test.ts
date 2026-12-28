@@ -78,6 +78,8 @@ async function openRepositories(remote?: string) {
     git(root, 'config', 'user.name', 'Test');
     git(root, 'config', 'user.email', 'test@example.org');
     git(root, 'config', 'core.hooksPath', hooks);
+    // The Engine's Git and this one can read different global settings.
+    git(root, 'config', 'core.autocrlf', 'false');
   };
 
   git(sandbox, 'init', '-b', 'main', work);
@@ -93,7 +95,7 @@ async function openRepositories(remote?: string) {
     git(work, 'reset', '--hard', 'origin/main');
   }
 
-  git(sandbox, 'clone', bare, colleague);
+  git(sandbox, 'clone', '-c', 'core.autocrlf=false', bare, colleague);
   configure(colleague);
 
   return { bare, work, colleague, hooks };

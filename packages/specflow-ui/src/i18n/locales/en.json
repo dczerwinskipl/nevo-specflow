@@ -6666,7 +6666,8 @@
       "pausedByOwner": "Automation is paused",
       "paused": "Automation is paused",
       "finished": "Automation has finished",
-      "cannotGoOn": "Automation cannot go on"
+      "cannotGoOn": "Automation cannot go on",
+      "settingsUnreadable": "Automation is not running: its settings could not be read"
     },
     "fact": {
       "pausing": "one agent may still start, no further steps will",
@@ -6693,6 +6694,7 @@
       "othersGoOn_other": "{{count}} chosen tasks need you, the others go on",
       "unknownCause": "the cause is not known; SpecFlow can check again",
       "yourStart": "waits for you to do one step",
+      "chooseAgain": "Choose the tasks again and switch automation on.",
       "mayWaitForDecision": "after the agent finishes, next steps may wait for your decision"
     },
     "cause": {
@@ -6740,6 +6742,7 @@
       "paused": "Automation is paused…",
       "finished": "Automation has finished…",
       "cannot-go-on": "Automation cannot go on…",
+      "unreadable": "Automation is not running…",
       "pending": "Automation is waiting…"
     },
     "panel": {

@@ -220,8 +220,22 @@ names the note and the `decide` event the caller saw.
 
 One file per Specification, `runtime/automation/<specId>.json` in the local state of the Project Home. It
 holds the state (`on`, `paused`, `off`), who switched it on last, the choice, the starts made, the pending
-entry, the last known return of the Specification and what the last look found. An unreadable file counts as
-off and is logged.
+entry, the last known return of the Specification and what the last look found.
+
+Only a missing file means that automation was never switched on. A file that does not say what the owner chose
+reads `unreadable`, with the reason, and nothing starts from it:
+
+- **`damaged`**: no JSON, or no record of this version and Specification. A look leaves it as it is, and no
+  timer runs for it. `on` and `off` replace it, based on revision 0, and nothing of it is kept. The new revision
+  is the current time in milliseconds: a page may still show a number of the lost record, which must never name
+  the new one.
+- **`read-failed`**: the file could not be opened, for example because another program has it locked (Windows
+  tries that for about three seconds first) or the right to read it is missing. It may hold a good record, so every
+  change fails and writes nothing. Each look fails too and the timer looks again, so automation goes on by
+  itself once the file can be read.
+
+Both are logged. The route, `state.decision.carrier` (`owner` with `automation-unreadable`) and the brief of the
+CLI all give this answer.
 
 - `revision` rises with every change of the state or the choice. A change names the revision it is based on.
 - `standing.number` rises when the kind, the cause, its source or the Tasks left to the owner change. It is
@@ -270,7 +284,7 @@ reset is never part of the state.
 `PUT` answers 409 for an old revision and, with `WORKFLOW_GIT_OPERATION_IN_PROGRESS`, for a change that would read
 the workflow during a Git operation, 422 for a Task that cannot be chosen, 404 for an unknown
 Specification and 503 in a Runtime without the Session store. Both `GET` routes answer 404 for an unknown
-Specification. The state looks for the Specification only when it has no file, so a Specification that was
+Specification. The state looks for the Specification only when it has no readable record, so a Specification that was
 removed while automation was on still has its last state, which the next look switches off.
 
 ## Limits

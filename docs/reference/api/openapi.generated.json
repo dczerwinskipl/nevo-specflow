@@ -278,6 +278,28 @@
                 "enum": [
                   "off"
                 ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "unreadable"
+                ]
+              }
+            ]
+          },
+          "unreadable": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "damaged"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "read-failed"
+                ]
               }
             ]
           },
@@ -1545,6 +1567,12 @@
                                 "type": "string",
                                 "enum": [
                                   "automation-paused"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "automation-unreadable"
                                 ]
                               },
                               {
@@ -32539,6 +32567,12 @@
                           {
                             "type": "string",
                             "enum": [
+                              "automation-unreadable"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
                               "not-carried-out"
                             ]
                           },
@@ -32742,6 +32776,12 @@
                                   "type": "string",
                                   "enum": [
                                     "automation-paused"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "automation-unreadable"
                                   ]
                                 },
                                 {
@@ -73001,7 +73041,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "As the Runtime last looked at it; nothing is started or decided by this read. `off` with revision 0 before it was ever switched on. `on` without `standing` until the first look after it was switched on or changed. Without the right to see provider limits a limit reads `agent-unavailable`. `capabilities.manage` says whether the caller may change it. Requires spec.view.",
+        "description": "As the Runtime last looked at it; nothing is started or decided by this read. `off` with revision 0 before it was ever switched on. `unreadable` when its saved state cannot be read, so nothing starts: `damaged` until it is switched on again or off, `read-failed` when the file could not be opened, which the Runtime tries again and nothing replaces. `on` without `standing` until the first look after it was switched on or changed. Without the right to see provider limits a limit reads `agent-unavailable`. `capabilities.manage` says whether the caller may change it. Requires spec.view.",
         "parameters": [
           {
             "schema": {
@@ -73142,7 +73182,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "`tasks` is the whole choice. A newly chosen Task must be approved and open (422 WORKFLOW_INPUT_INVALID); Tasks it depends on may be left out and are then reported in `missing`. `on` also continues after a pause, and its caller is the person agents are started for, with their rights at each start. `paused` and `off` stop further starts, never a working agent. 409 WORKFLOW_STATE_CONFLICT when `expectedRevision` is not the current one, and 409 WORKFLOW_GIT_OPERATION_IN_PROGRESS for `on` or another choice while a Git operation in the checkout is unfinished. 503 WORKFLOW_UNAVAILABLE in a Runtime that does not run the agent Sessions of the project. Requires spec.manage.",
+        "description": "`tasks` is the whole choice. A newly chosen Task must be approved and open (422 WORKFLOW_INPUT_INVALID); Tasks it depends on may be left out and are then reported in `missing`. `on` also continues after a pause, and its caller is the person agents are started for, with their rights at each start. `paused` and `off` stop further starts, never a working agent. 409 WORKFLOW_STATE_CONFLICT when `expectedRevision` is not the current one (0 while the state is `unreadable`; `on` and `off` then replace a `damaged` record, and its earlier numbers never come back), and 409 WORKFLOW_GIT_OPERATION_IN_PROGRESS for `on` or another choice while a Git operation in the checkout is unfinished. 503 WORKFLOW_UNAVAILABLE in a Runtime that does not run the agent Sessions of the project. Requires spec.manage.",
         "requestBody": {
           "required": true,
           "content": {
@@ -97964,6 +98004,12 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
+                                                  "automation-unreadable"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
                                                   "not-carried-out"
                                                 ]
                                               },
@@ -100154,6 +100200,12 @@
                                               "type": "string",
                                               "enum": [
                                                 "automation-paused"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "automation-unreadable"
                                               ]
                                             },
                                             {
@@ -102446,6 +102498,12 @@
                                                   {
                                                     "type": "string",
                                                     "enum": [
+                                                      "automation-unreadable"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
                                                       "not-carried-out"
                                                     ]
                                                   },
@@ -104142,6 +104200,12 @@
                                               "type": "string",
                                               "enum": [
                                                 "automation-paused"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "automation-unreadable"
                                               ]
                                             },
                                             {

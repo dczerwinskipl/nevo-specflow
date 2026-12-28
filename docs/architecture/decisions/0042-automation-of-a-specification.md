@@ -97,7 +97,9 @@ stops where the owner is needed.
     switches itself off.
 12. **The state is local, the decision is not stored.** The choice and the last start are one file per
     Specification in the local state of the Runtime. Every decision is made again from the workflow, so a
-    lost or unreadable file switches automation off and changes nothing else.
+    lost or unreadable file stops automation and changes nothing else. A file that cannot be read is no
+    choice of the owner: every reader says `unreadable`, never `off`. The owner replaces a damaged one by
+    switching automation on again. One that could not be opened may be good, so nothing replaces it.
 13. **The standing is one stored value with a number.** It says whether automation runs, waits, stopped,
     finished or cannot go on, why, and about which note, attempt or Task. The number rises only when that
     changes, so a later notification can be sent once for each number and needs no analysis of its own.
@@ -154,6 +156,8 @@ stops where the owner is needed.
   an automatic loop without a verdict.
 - **A missing Specification folder switches automation off**, for example after another branch was checked
   out in a checkout that is not bound to the Specification. The owner switches it on again.
+- **A damaged file takes the counts with it**: the starts automation made (point 7) and the number of the
+  standing (point 13) begin again. What was started is read from the run, so nothing is started twice.
 
 ## Consequences
 

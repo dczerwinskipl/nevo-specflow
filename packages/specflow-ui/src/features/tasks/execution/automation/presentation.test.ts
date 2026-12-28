@@ -74,6 +74,37 @@ describe('the row of automation', () => {
     expect(buttons(situation({}))).toEqual(['Pause automation']);
   });
 
+  it('says that its settings could not be read, never that it is off', () => {
+    const lost: Partial<Automation> = {
+      revision: 0,
+      state: 'unreadable',
+      tasks: [],
+      progress: { completed: 0, total: 0 },
+    };
+    const damaged = situation({ ...lost, unreadable: 'damaged' });
+    expect(text(damaged)).toBe(
+      'Automation is not running: its settings could not be read · Choose the tasks again and switch automation on.',
+    );
+    expect(text(damaged, polish)).toBe(
+      'Automatyzacja nie działa: nie udało się odczytać jej ustawień · Wybierz zadania jeszcze raz i włącz automatyzację.',
+    );
+    expect(buttons(damaged)).toEqual(['Choose tasks…']);
+    // Away from the Tasks nothing can be chosen, and a viewer cannot do it.
+    const title = 'Automation is not running: its settings could not be read';
+    expect(text({ ...damaged, waiting: false })).toBe(title);
+    expect(buttons({ ...damaged, waiting: false })).toEqual([]);
+    expect(
+      text(situation({ ...lost, unreadable: 'damaged', capabilities: { manage: false } })),
+    ).toBe(title);
+
+    const notRead = situation({ ...lost, unreadable: 'read-failed' });
+    expect(text(notRead)).toBe(`${title} · SpecFlow tries again in about a minute`);
+    expect(automationRowCommands(t, notRead, actions, false)).toEqual({
+      leads: false,
+      commands: [],
+    });
+  });
+
   it('names what stopped it, without the reset time', () => {
     const limit = situation({ standing: standing('stopped', 'provider-limit', 'T-1') });
     expect(text(limit)).toBe('Usage limit stopped automation · 2 of 6 chosen tasks done');

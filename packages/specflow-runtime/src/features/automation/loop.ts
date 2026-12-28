@@ -10,7 +10,7 @@ import { createLook, type Seen } from './look';
 import { createAutomationRecord } from './record';
 import { createStandings } from './standing';
 import { createStarter } from './starter';
-import type { StoredAutomation } from './store';
+import { DAMAGED, type StoredAutomation } from './store';
 
 export interface AutomationLoop {
   /**
@@ -121,7 +121,7 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
 
     await record
       .update(specId, (stored) =>
-        stored?.state === 'on' && (seen.failures >= FAILED_LOOKS_MAX || !stored.standing)
+        stored.state === 'on' && (seen.failures >= FAILED_LOOKS_MAX || !stored.standing)
           ? standings.stood(stored, { kind: 'stopped', cause: 'look-failed' }, stored.needsYou)
           : undefined,
       )
@@ -134,10 +134,17 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
 
   /**
    * Keeps the timer for a Specification while something holds its automation, or its last look failed.
-   * Not while an agent works (its Turn announces its end), and not while automation is paused or off.
+   * Not while an agent works (its Turn announces its end), and not while automation is paused or off, or
+   * its record is damaged: that stays so until the owner acts.
    */
   async function lookAgainLater(specId: string, seen: Seen): Promise<void> {
     const stored = await store.read(specId).catch(() => undefined);
+    if (stored === DAMAGED) {
+      timer.hold(specId, false);
+
+      return;
+    }
+
     const holds =
       stored?.state === 'on' &&
       (seen.unsent !== undefined ||

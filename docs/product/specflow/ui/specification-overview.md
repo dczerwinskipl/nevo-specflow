@@ -422,6 +422,13 @@ panel. Where the Runtime has no automation (the demo) nothing about it is shown,
   does not know reads "Automation has stopped", that the cause is not known and that SpecFlow can check
   again, or "Automation is waiting". When the Specification could not be read the Runtime tries again by
   itself, so the row says that it waits and Check now is in the `⋯`.
+- **Settings that could not be read** (`unreadable`) never look like automation that is off. The row takes the
+  place of Automate tasks…: "Automation is not running: its settings could not be read", neutral, not in Needs you.
+  When they are damaged it asks to choose the Tasks again: Choose tasks… (the primary when no row above has one)
+  opens the panel with nothing ticked, Switch automation on replaces them, and Remove this message in the `⋯`
+  saves that automation is off. At another step of the Specification the row has only that. When
+  the file only could not be opened just now there is no command: the Runtime tries again by itself, the state is
+  read every 4 s, and the Tasks page has no button for it meanwhile.
 - **An unfinished Git operation**: the row reads "Automation is waiting" in its neutral form, without the
   cause: the note above the groups names the operation. Automation goes on by itself when it ends, without a
   notification. What the Runtime refuses meanwhile is not offered, and the row never holds the primary:

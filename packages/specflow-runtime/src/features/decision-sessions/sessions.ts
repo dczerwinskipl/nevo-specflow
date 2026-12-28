@@ -424,6 +424,7 @@ function decisionToCarryOut(
       switch (carrier.reason) {
         case 'automation-off':
         case 'automation-paused':
+        case 'automation-unreadable':
         case 'not-carried-out':
         case 'no-agent':
           if (startedBy === 'owner') {

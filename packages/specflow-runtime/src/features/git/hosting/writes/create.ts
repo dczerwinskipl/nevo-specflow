@@ -80,6 +80,25 @@ async function create(
   const failed = (failure: HostingFailure, pushed: boolean) =>
     ({ result: 'not-created', pushed, reason: 'host-failure', failure }) as const;
 
+  /** The host would propose commits that nobody was shown. */
+  const refuseOther = async (seen: HostedBranch): Promise<never> => {
+    const failure = await source.fetch();
+    if (failure !== undefined) {
+      // Without the fetch the next form would show the same commit again.
+      throw new BranchRemoteError(
+        'PUSH_FAILED',
+        'The remote has other commits and cannot be fetched.',
+        { failure },
+      );
+    }
+
+    if ((await source.creatable(specId, mergedOf(seen))) === 'pull-first') {
+      throw new CreationRefusedError('CHANGE_REQUEST_UNAVAILABLE', 'pull-first');
+    }
+
+    throw new CreationRefusedError('CHANGE_REQUEST_STALE');
+  };
+
   const before = await look();
   if (!('changes' in before)) {
     return failed(before, false);
@@ -108,22 +127,8 @@ async function create(
     merged: mergedOf(before),
   });
   if (!pushed && before.head !== undefined && before.head !== head) {
-    // Somebody pushed since the last fetch, and the host would propose their commits too.
-    const failure = await source.fetch();
-    if (failure !== undefined) {
-      // Without the fetch the next form would show the same commit again.
-      throw new BranchRemoteError(
-        'PUSH_FAILED',
-        'The remote has other commits and cannot be fetched.',
-        { failure },
-      );
-    }
-
-    if ((await source.creatable(specId, mergedOf(before))) === 'pull-first') {
-      throw new CreationRefusedError('CHANGE_REQUEST_UNAVAILABLE', 'pull-first');
-    }
-
-    throw new CreationRefusedError('CHANGE_REQUEST_STALE');
+    // Somebody pushed since the last fetch.
+    return refuseOther(before);
   }
 
   if (pushed) {
@@ -136,6 +141,11 @@ async function create(
     const opened = openOf(after);
     if (opened) {
       return { result: 'exists', pushed, changeRequest: referenceOf(opened) };
+    }
+
+    // Just after a push the host may still report the commit from before it.
+    if (after.head !== undefined && after.head !== head && after.head !== before.head) {
+      return refuseOther(after);
     }
   }
 

@@ -200,8 +200,9 @@ nothing from Sessions, no names of people and no paths of the computer.
 
 The request to create repeats `branch`, `head` and `base`, and has the `title`, the `description` and
 `draft`. `push` is the `kind` the user saw. Without it nothing is pushed. The commit is compared with the
-one the host has just before. GitHub takes no commit here, so a commit pushed after that is in the pull
-request.
+one the host has just before. After a push it is compared again: the host may then still name the commit
+from before the push, and any other than these two is refused. GitHub takes no commit here, so a commit
+pushed after that is in the pull request.
 
 | `result`      | Meaning                                                                                                                                                 |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -215,7 +216,8 @@ repeats no step, and the same request can be sent again after every result: an o
 found first, and the host refuses a second one of a branch. After `branch-not-found` SpecFlow fetches, so
 the next form offers to push the branch again.
 
-A refusal is a 409 unless the table says otherwise, and then no pull request was asked for:
+A refusal is a 409 unless the table says otherwise, and then no pull request was asked for. Commits
+pushed before it stay on the remote:
 
 | `code`                       | Meaning                                                                                                                                                                                                                                         |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -249,8 +251,9 @@ MUST also name the state of CI in `withoutCi`: `merge.ci`, or `unknown` when tha
 ```
 
 SpecFlow reads the pull request anew and compares. The host gets the commit too and refuses another
-one. A base branch or a state of CI that changes after that read is not compared again. The host is never
-asked to bypass a rule.
+one. A base branch or a state of CI that changes after that read is not compared again by SpecFlow. The
+host still applies its own rules, so a required check that fails then stops the merge; one that is not
+required does not. The host is never asked to bypass a rule.
 
 | `result`        | Meaning                                                                                                                                                   |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |

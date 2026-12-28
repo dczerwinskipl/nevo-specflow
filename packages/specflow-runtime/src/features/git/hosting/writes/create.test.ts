@@ -196,6 +196,31 @@ it('creates none when the host has other commits of the branch than the user saw
   expect(await pushed.create()).toMatchObject({ result: 'created', pushed: true });
 });
 
+it('creates none after its push when the host has a commit that nobody was shown', async () => {
+  const at = (head?: string) => ({
+    value: { changes: [], fork: false, ...(head ? { head } : {}) },
+  });
+  const old = at('e'.repeat(40));
+  const other = at('f'.repeat(40));
+  for (const before of [old, at()]) {
+    const stale = setUp([before, other], { pushed: true });
+    await expect(stale.create()).rejects.toMatchObject({ code: 'CHANGE_REQUEST_STALE' });
+    expect(stale.fetch).toHaveBeenCalledOnce();
+    expect(stale.send).not.toHaveBeenCalled();
+
+    const behind = setUp([before, other], { pushed: true });
+    behind.creatable.mockResolvedValue('pull-first');
+    await expect(behind.create()).rejects.toMatchObject({ reason: 'pull-first' });
+    expect(behind.send).not.toHaveBeenCalled();
+
+    // The host can need a moment to report what was pushed.
+    for (const after of [at(input.head), before]) {
+      const { create } = setUp([before, after], { pushed: true });
+      expect(await create()).toMatchObject({ result: 'created', pushed: true });
+    }
+  }
+});
+
 it('says that the remote cannot be fetched, not that the form is old', async () => {
   const { create, send, fetch } = setUp([
     { value: { changes: [], fork: false, head: 'e'.repeat(40) } },

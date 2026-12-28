@@ -3,6 +3,7 @@ import type { HostedRepository } from '../port';
 /**
  * Runs one action at a time for each `item` of a repository in this process, or throws `busy()`. One
  * Runtime can have projects of several repositories, and these use the same numbers and branch names.
+ * A remote can name the same repository in capital or small letters.
  */
 export function oneAtATime(busy: () => Error) {
   const running = new Set<string>();
@@ -12,7 +13,7 @@ export function oneAtATime(busy: () => Error) {
     item: string | number,
     action: () => Promise<T>,
   ): Promise<T> => {
-    const key = JSON.stringify([host, path, item]);
+    const key = JSON.stringify([host, path.toLowerCase(), item]);
     if (running.has(key)) {
       throw busy();
     }

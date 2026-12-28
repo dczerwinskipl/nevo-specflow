@@ -146,10 +146,10 @@ const ANSWER_WAIT_WORDS: Record<NonNullable<SavedAnswer['waitsFor']>, string> = 
   'attempt-commit': "it is applied after the waiting commit of a finished attempt's work",
 };
 
-const appliedWhen = ({ waitsFor }: SavedAnswer): string =>
-  waitsFor === undefined
-    ? 'it is applied before the next agent starts'
-    : ANSWER_WAIT_WORDS[waitsFor];
+const appliedWhen = ({ waitsFor, reason }: SavedAnswer): string =>
+  waitsFor !== undefined
+    ? ANSWER_WAIT_WORDS[waitsFor]
+    : `it is applied before the next agent starts${reason ? `; the last try was refused: ${reason.message}` : ''}`;
 
 /** The owner's answer to a result while it is not applied (ADR 0049). */
 function answerLines(answer: ResultAnswer): string[] {
@@ -1150,8 +1150,9 @@ function savedLines({ subject, answer, replayed }: SavedAnswerResult): string[] 
 }
 
 /** `workflow withdraw-answer`. */
-export const withdrawLines = ({ subject }: WithdrawAnswerResult): string[] => [
+export const withdrawLines = ({ subject, answer }: WithdrawAnswerResult): string[] => [
   `Withdrawn: the result of ${subjectLabel(subject)} waits for your Confirm or Reject again`,
+  ...(answer?.feedback !== undefined ? [`Your feedback was: ${answer.feedback}`] : []),
 ];
 
 /** `workflow reject`: back at the step, with the owner's feedback as its handoff. */

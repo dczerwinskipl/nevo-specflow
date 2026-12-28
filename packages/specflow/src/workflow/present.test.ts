@@ -19,6 +19,7 @@ import {
   positionLine,
   postActionLines,
   rejectLines,
+  withdrawLines,
   startLines,
 } from './present';
 
@@ -924,6 +925,10 @@ describe('an agent result that waits for the owner (D17)', () => {
       'Your answer: Reject; it is applied after the agent that works in this checkout',
       'Your feedback: Add tests.',
     ]);
+    const refused = { code: 'WORKFLOW_TASK_BUSY', message: 'A document is not committed yet.' };
+    expect(answered({ state: 'saved', decision: 'confirm', reason: refused }, {})[2]).toBe(
+      'Your answer: Confirm; it is applied before the next agent starts; the last try was refused: A document is not committed yet.',
+    );
     expect(saved.filter((line) => line.startsWith('Action:'))).toEqual([
       'Action: withdraw-answer "review" attempt 1 --request-id request',
     ]);
@@ -958,6 +963,16 @@ describe('an agent result that waits for the owner (D17)', () => {
 
     expect(confirmLines({ subject: spec, answer })).toEqual(lines);
     expect(rejectLines({ subject: spec, answer, replayed: true })[0]).toMatch(/^Already saved: /u);
+    expect(
+      withdrawLines({
+        subject: spec,
+        withdrawnAt: 'now',
+        answer: { decision: 'reject', feedback: 'Add tests.' },
+      }),
+    ).toEqual([
+      'Withdrawn: the result of Specification waits for your Confirm or Reject again',
+      'Your feedback was: Add tests.',
+    ]);
   });
 
   it('says once that the workflow waits for an agent attempt’s commit, and how to retry it', () => {

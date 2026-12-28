@@ -4,6 +4,7 @@ import { createSpecFlowRouter } from '../router';
 import { createSpecFlowAppServices } from '../../services';
 import {
   isDocumentsLocation,
+  isScrollRestoredSpecificationPath,
   isSpecificationOverviewPath,
   isWithinSpecDocuments,
 } from './routeScope';
@@ -67,7 +68,13 @@ describe('the scroll-restored screen', () => {
 
     const at = (pathname: string) =>
       restores({ location: { pathname } as Parameters<typeof restores>[0]['location'] });
+    expect(isScrollRestoredSpecificationPath('/specs/admission/tasks')).toBe(true);
+    expect(isScrollRestoredSpecificationPath('/specs/admission/tasks/T-01')).toBe(true);
+    expect(isScrollRestoredSpecificationPath('/specs/new')).toBe(false);
     expect(at('/specs/admission')).toBe(true);
+    expect(at('/specs/admission/tasks')).toBe(true);
+    expect(at('/specs/admission/tasks/T-01')).toBe(true);
+    expect(at('/specs/admission/documents')).toBe(false);
     expect(at('/workspaces/main/docs/a')).toBe(false);
   });
 });

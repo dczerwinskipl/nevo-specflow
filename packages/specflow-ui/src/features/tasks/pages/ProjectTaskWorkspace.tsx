@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { WorkspaceVisitScroll } from '../../../app/navigation/WorkspaceVisitScroll';
 import {
   Alert,
   AppContent,
@@ -178,6 +179,11 @@ function Workspace({
         >
           <AppContent className="w-full">
             <AppWorkspaceBody scroll="area" padding="page">
+              <WorkspaceVisitScroll
+                key={`${specId}:${task.id}`}
+                id="specification-task"
+                resetWhenUnremembered
+              />
               <AppContentContainer align="start" size="full">
                 {stale ? (
                   <Alert

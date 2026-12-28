@@ -2,6 +2,7 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OverviewVisitScroll } from './OverviewVisitScroll';
+import { WorkspaceVisitScroll } from '../../../app/navigation/WorkspaceVisitScroll';
 
 const state = vi.hoisted(() => ({
   scroller: undefined as HTMLElement | undefined,
@@ -69,5 +70,12 @@ describe('OverviewVisitScroll', () => {
     view.rerender(<OverviewVisitScroll />);
     act(() => resized.forEach((callback) => callback()));
     expect(scroller.scrollTop).toBe(40);
+  });
+
+  it('resets scrollTop to 0 when unremembered and resetWhenUnremembered is set', () => {
+    state.remembered = undefined;
+    state.scroller!.scrollTop = 240;
+    render(<WorkspaceVisitScroll id="specification-task" resetWhenUnremembered />);
+    expect(state.scroller?.scrollTop).toBe(0);
   });
 });

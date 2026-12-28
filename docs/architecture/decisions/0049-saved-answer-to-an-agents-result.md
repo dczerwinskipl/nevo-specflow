@@ -1,0 +1,111 @@
+---
+id: adr.0049-saved-answer-to-an-agents-result
+type: adr
+title: "The owner's answer to an agent's result is saved while an agent works"
+status: current
+date: 2026-12-28
+scope: specflow
+areas: [workflow, runtime, cli, ui]
+tags: [agent, confirmation, attempt-journal, automation, recovery, concurrency]
+summary: >
+  Confirm and Reject of an agent's result are taken at any time. In a free checkout they apply at once.
+  While an agent works there the answer is saved in the journal of the attempt it decides and applied
+  after that Turn, before any other agent starts, with or without automation. An answer that cannot be
+  applied goes back to the owner with its reason; it never disappears.
+related:
+  - adr.0026-agent-step-execution
+  - adr.0034-decision-requests-are-escalated-agent-notes
+  - adr.0035-held-suspension-of-an-agent-attempt
+  - adr.0042-automation-of-a-specification
+  - adr.0047-one-rule-for-an-unfinished-git-operation
+---
+
+# 0049 — The owner's answer to an agent's result is saved while an agent works
+
+## Status
+
+Current. Owner decision of 2026-12-28 (issue 547). It amends [ADR 0026](0026-agent-step-execution.md) D17.
+
+## Context
+
+A result with `confirmation: owner` waits for the owner while the next agent already works in the same
+checkout. Confirm and Reject were ordinary owner writes, so they were refused until that Turn ended
+(`WORKFLOW_SPECIFICATION_BUSY`), and with automation the next agent could start right after it.
+
+They cannot simply be written beside the working agent, as a decision on a note is
+([ADR 0034](0034-decision-requests-are-escalated-agent-notes.md)). A note decision is a new file of its own.
+An answer changes a run, which rewrites files all subjects share, and the working agent's commit refuses a
+file with two authors. It can also change the status of the Task that agent works on. Applying it earlier
+gains nothing: the next agent in the checkout waits for the end of the Turn anyway.
+
+## Decision
+
+**Free checkout: applied at once. Checkout with an unsettled agent Turn: saved.** Which one is decided in the
+control-lock section that also admits agent Turns, so there is nothing in between. An unknown outcome of a Turn
+counts as unsettled.
+
+**The answer lives in the journal of the attempt it decides**, beside `confirmation: pending`. There is no
+queue and no other store. The journal fits because:
+
+- it already holds an owner's decision made during a Turn and applied after it (`returnRequest`, D19);
+- Confirm and Reject already need it: without the journal of the attempt there is nothing to decide;
+- it is not settled, moved or cleaned while its result is pending, and it survives a restart;
+- every write of it is made under the control lock, and no other attempt's Turn writes it;
+- it lies outside the checkout, so the working agent's files and commit are not touched.
+
+It is local state: until the answer is applied it exists on this computer only.
+
+**What is saved:** Confirm or Reject, its request id, the owner, the time, the `confirmsDigest` or the feedback, and
+its place in the order. The place is a number given under the lock, not a time: clocks step back.
+
+**When saved answers are applied.** After a Turn settled in the checkout: first the finalize and commit of that
+attempt, then the decisions on notes, then the saved answers in their order, each by the same Confirm or Reject as
+in a free checkout and with its own commit. Also when the Runtime starts, and once what an answer waited for
+(a commit, a Git operation) is over.
+
+**No agent Turn starts before they were dealt with.** The admission of a Turn refuses while an answer that could
+be applied is saved in the checkout, and the Runtime applies them first. This holds for every agent: started by
+hand, by automation, in a Session without a step, or continuing its own attempt. The one exception is the agent that
+resolves SpecFlow's own branch update: the answers wait for the end of that Git operation. Automation does not
+need to be on.
+
+**An answer is dealt with** when it was applied or needs another look:
+
+- What Confirm would apply is no longer what the owner saw (`confirmsDigest`), or a rule of the finish refuses it
+  now: nothing is applied, the answer becomes `needs-review` with its reason, and the result waits for the owner
+  again. A change of a Task the answer does not concern is not in the digest and changes nothing.
+- An unexpected failure is treated the same way. The answer stays readable with its reason, and the others go on.
+- While the commit of another attempt waits or a Git operation is unfinished, the answer stays saved and says so.
+
+**Withdrawal** takes the same lock and removes the saved answer. Applying reads the answer again in its own
+section, so exactly one of them happens. A withdrawal that came too late is refused, saying what was applied. A
+second, different answer is refused until the first is withdrawn; the same request again is a replay.
+
+**A crash** between the change and the journal is repaired by the same request id: the run record says that the
+answer was applied, and the change and its commit are made once.
+
+**Four states, from one projection.** The position stays `awaiting-confirmation` until the answer is applied, so a
+saved answer never counts as a finished step.
+
+| State                          | Position                | `answer`       | Waits for the owner |
+| ------------------------------ | ----------------------- | -------------- | ------------------- |
+| waits for the owner's decision | `awaiting-confirmation` | absent         | yes                 |
+| saved, waits to be applied     | `awaiting-confirmation` | `saved`        | no                  |
+| applied                        | what follows            | in the history | as the next step    |
+| needs another look             | `awaiting-confirmation` | `needs-review` | yes                 |
+
+The attention items, the counts, automation and every screen take the state from it. While an answer is `saved`,
+the actions offer its withdrawal instead of Confirm and Reject.
+
+## Consequences
+
+- The owner answers once and can leave; the run goes on from the answer.
+- The start of an agent can take longer by the answers applied before it.
+- A held suspension ([ADR 0035](0035-held-suspension-of-an-agent-attempt.md)) needs none of this: no agent starts in
+  its checkout while it waits.
+
+## Alternatives considered
+
+- **Writing the answer beside the working agent:** mixes the authors of shared files, see Context.
+- **A queue of owner operations:** a second source of truth for what an attempt waits for.
+- **Only disabling the buttons:** the owner would still have to come back at the right moment.

@@ -360,12 +360,13 @@ interface Started {
 class NotWanted extends Error {}
 
 /**
- * Refusals of a start that say nothing about it: a Git operation or another agent has the checkout, or
- * the last place is taken.
+ * Refusals of a start that say nothing about it: a Git operation or another agent has the checkout, the
+ * last place is taken, or a saved answer of the owner comes first.
  */
 const NO_PLACE: ReadonlySet<AutomationCause> = new Set([
   'git-operation-in-progress',
   'checkout-busy',
   'agent-limit',
   'agent-outcome-unknown',
+  'answer-saved',
 ]);

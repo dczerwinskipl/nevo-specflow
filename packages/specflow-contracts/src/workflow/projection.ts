@@ -1480,11 +1480,17 @@ const ANSWER_FACTS = {
   feedback: Type.Optional(Type.String({ maxLength: 20_000 })),
 };
 
-/** It is applied by itself. Without `waitsFor` nothing keeps it any more, and it is applied next. */
+const ANSWER_REFUSAL = Type.Object({ code: text(100), message: text(4000) });
+
+/**
+ * It is applied by itself. Without `waitsFor` it is applied next; `reason`: what refused it when it was
+ * tried last (another SpecFlow operation, such as a commit of its Task's documents that failed).
+ */
 export const SavedAnswerSchema = Type.Object({
   ...ANSWER_FACTS,
   state: Type.Literal('saved'),
   waitsFor: Type.Optional(literals(RESULT_ANSWER_WAITS)),
+  reason: Type.Optional(ANSWER_REFUSAL),
 });
 export type SavedAnswer = Static<typeof SavedAnswerSchema>;
 
@@ -1499,7 +1505,7 @@ export const ResultAnswerSchema = Type.Union([
   Type.Object({
     ...ANSWER_FACTS,
     state: Type.Literal('needs-review'),
-    reason: Type.Object({ code: text(100), message: text(4000) }),
+    reason: ANSWER_REFUSAL,
   }),
 ]);
 export type ResultAnswer = Static<typeof ResultAnswerSchema>;

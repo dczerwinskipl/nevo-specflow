@@ -67,6 +67,20 @@ it('keeps looking when only the checkout it was asked for has no answer left', a
   answers.stop();
 });
 
+it('says in the log which records it could not read, once while they stay the same', async () => {
+  const { answers, warn } = setup();
+  const broken = { ...found(), unreadable: ['attempt'] };
+  for (const next of [broken, broken, found(), { ...found(), truncated: true }]) {
+    run.mockResolvedValueOnce(next);
+    await answers.apply();
+  }
+
+  expect(warn.mock.calls.map(([fields]) => fields as unknown)).toEqual([
+    { unreadable: ['attempt'], truncated: false },
+    { unreadable: [], truncated: true },
+  ]);
+});
+
 it('says in the log what was not applied or not committed', async () => {
   const { answers, warn } = setup();
   const reason = { code: 'WORKFLOW_CONFIRMATION_CHANGED', message: 'It changed.' };

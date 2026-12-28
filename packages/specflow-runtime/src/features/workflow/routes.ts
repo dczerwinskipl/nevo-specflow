@@ -497,7 +497,7 @@ export const workflowEndpoint: FastifyPluginCallback<WorkflowRoutesOptions> = (
           tags,
           summary: `Take back a saved answer to an agent's result on a ${label}`,
           description:
-            'Names the saved confirm or reject by its requestId (actions.withdrawAnswer of the action projection); the result waits for the owner again. Repeating it is a success. An answer that was applied already is refused WORKFLOW_ATTEMPT_MISMATCH, saying how the result was decided. Requires spec.manage.',
+            'Names the saved confirm or reject by its requestId (actions.withdrawAnswer of the action projection); the result waits for the owner again. The answer carries the withdrawn decision and its feedback, which SpecFlow does not keep; a repeated withdrawal succeeds without them. While another answer is saved it is refused WORKFLOW_ANSWER_SAVED; once the result is decided, WORKFLOW_ATTEMPT_MISMATCH with details.resultDecision. Requires spec.manage.',
           params,
           body: WithdrawAnswerRequestSchema,
           response: { 200: WithdrawAnswerResultSchema, ...errors },

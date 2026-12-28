@@ -25,6 +25,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import {
   engineCode,
   isProjectBusy,
+  WORKFLOW_RECORD_UNREADABLE,
   type SessionEffects,
   type SessionEffectIdentity,
 } from '../lifecycle/effects';
@@ -185,9 +186,9 @@ async function admittedInTime<T>(
 
 /**
  * An admission failure that proves no claim was recorded, as a refusal with its reason: the project
- * control lock stayed busy (thrown before the admission's section runs), or the claimed workspace or
- * the Specification's binding to it is not what the Turn was started for (checked before the claim
- * is published). The Turn then ends as never started instead of with an unknown outcome.
+ * control lock stayed busy (thrown before the admission's section runs), or a check made before the
+ * claim is published refused: a saved answer comes first, a record of the workflow does not read, or the
+ * claimed workspace or the Specification's binding to it is not what the Turn was started for. The Turn then ends as never started instead of with an unknown outcome.
  */
 function notAdmitted(error: unknown): SessionError | undefined {
   if (error instanceof BranchUpdateError) {
@@ -205,6 +206,16 @@ function notAdmitted(error: unknown): SessionError | undefined {
       'TURN_CONFLICT',
       (error as Error).message,
       { reason: 'saved-answer' },
+      { cause: error },
+    );
+  }
+
+  if (codeOf(error) === 'WORKFLOW_STATE_CORRUPT') {
+    // The workflow's checks of an admission all come before the claim is published.
+    return new SessionError(
+      'TURN_CONFLICT',
+      (error as Error).message,
+      { reason: WORKFLOW_RECORD_UNREADABLE },
       { cause: error },
     );
   }

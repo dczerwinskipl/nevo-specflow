@@ -433,7 +433,7 @@ function decisionToCarryOut(
           throw stateInvalid('This decision waits for the owner.');
         case 'awaiting-confirmation':
           throw stateInvalid(
-            'The result of a step waits for your confirmation. Decide on it first.',
+            'The result of a step is not confirmed or rejected yet. An agent can start after that.',
           );
         case 'person-working':
           throw stateInvalid('A person works on the current step. An agent can start after it.');

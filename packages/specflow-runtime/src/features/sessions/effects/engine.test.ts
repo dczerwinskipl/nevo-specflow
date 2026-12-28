@@ -418,6 +418,21 @@ describe('a checkout with an answer the owner saved', () => {
   });
 });
 
+it('names a workflow record that does not read, and leaves no claim to look for', async () => {
+  const engine = engineIn(join(tmpdir(), 'checkout'));
+  const corrupt = Object.assign(new Error('SpecFlow cannot read x.json.'), {
+    code: 'WORKFLOW_STATE_CORRUPT',
+  });
+  admit.mockRejectedValue(corrupt);
+
+  await expect(createEngineSessionEffects(engine).admit(identityIn(engine))).rejects.toMatchObject({
+    code: 'TURN_CONFLICT',
+    message: corrupt.message,
+    details: { reason: 'workflow-record-unreadable' },
+  });
+  expect(admit).toHaveBeenCalledTimes(1);
+});
+
 describe('a control lock another operation holds', () => {
   it('is asked for again until it is free, with what the Turn is for checked in each section', async () => {
     const engine = engineIn(join(tmpdir(), 'checkout'));

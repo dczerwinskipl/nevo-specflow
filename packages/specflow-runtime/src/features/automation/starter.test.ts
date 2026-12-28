@@ -107,30 +107,39 @@ describe('no start is made twice', () => {
     expect(w.sent).toHaveLength(2);
   });
 
-  it('keeps the entry when another agent has the checkout or the last place', async () => {
-    const w = world();
-    const loop = w.loop(files(), 10);
-    w.state.onRecorded = () => {
-      w.state.onSend = () => {
-        throw new Refusal('WORKFLOW_AGENT_UNAVAILABLE', {
-          kind: 'unavailable',
-          reason: 'agent-limit',
-        });
+  it.each([
+    {
+      cause: 'agent-limit',
+      refusal: new Refusal('WORKFLOW_AGENT_UNAVAILABLE', {
+        kind: 'unavailable',
+        reason: 'agent-limit',
+      }),
+    },
+    { cause: 'answer-saved', refusal: new Refusal('WORKFLOW_ANSWER_SAVED') },
+  ])(
+    'keeps the entry and tries again when it only has to wait ($cause)',
+    async ({ cause, refusal }) => {
+      const w = world();
+      const loop = w.loop(files(), 10);
+      w.state.onRecorded = () => {
+        w.state.onSend = () => {
+          throw refusal;
+        };
+
+        throw new Error('the Session could not be made');
       };
 
-      throw new Error('the Session could not be made');
-    };
+      await switchOn(loop);
+      await standing({ kind: 'waiting', cause });
+      expect((await record()).pending).toBeDefined();
 
-    await switchOn(loop);
-    await standing({ kind: 'waiting', cause: 'agent-limit' });
-    expect((await record()).pending).toBeDefined();
-
-    w.state.onSend = undefined;
-    await standing({ kind: 'running' });
-    expect(w.attempts).toMatchObject([{ turn: 'working' }]);
-    expect(new Set(w.sent.map((entry) => entry.requestId)).size).toBe(1);
-    expect((await record()).pending).toBeUndefined();
-  });
+      w.state.onSend = undefined;
+      await standing({ kind: 'running' });
+      expect(w.attempts).toMatchObject([{ turn: 'working' }]);
+      expect(new Set(w.sent.map((entry) => entry.requestId)).size).toBe(1);
+      expect((await record()).pending).toBeUndefined();
+    },
+  );
 
   it('says a start by hand without its Turn only when it is still so later', async () => {
     const w = world();

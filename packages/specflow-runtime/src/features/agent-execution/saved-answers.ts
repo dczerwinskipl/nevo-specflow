@@ -2,6 +2,7 @@ import {
   applySavedAnswers,
   type AgentAttemptDependencies,
   type AnsweredAttempt,
+  type SavedAnswersRun,
 } from '@nevo/specflow-engine';
 
 import { createHoldTimer } from '../hold-timer';
@@ -42,10 +43,26 @@ export function createSavedAnswers(
 ) {
   const timer = createHoldTimer(() => void apply());
   let looking: Promise<void> | undefined;
+  /** The records reported last: each look of a project with a broken one would repeat them. */
+  let reported = '';
+
+  function reportUnread({ unreadable, truncated }: SavedAnswersRun): void {
+    const unread = JSON.stringify([unreadable, truncated]);
+    if (unread !== reported && (unreadable.length > 0 || truncated)) {
+      warn(
+        { unreadable, truncated },
+        'Agent attempt records could not be read; no agent starts, since they may hold saved answers',
+      );
+    }
+
+    reported = unread;
+  }
 
   async function apply(workspaceId?: string): Promise<void> {
     try {
-      const { answers } = await applySavedAnswers(await open(), workspaceId);
+      const run = await applySavedAnswers(await open(), workspaceId);
+      const { answers } = run;
+      reportUnread(run);
       for (const answer of answers) {
         const problem = problemOf(answer);
         if (problem) {

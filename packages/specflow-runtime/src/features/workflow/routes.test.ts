@@ -1,10 +1,15 @@
 import { createAuthorization } from '@nevo/authorization';
 import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
-import { SPECIFICATION_BUSY_CAUSES, WORKFLOW_ERROR_CODES } from '@nevo/specflow-contracts/workflow';
+import {
+  SPECIFICATION_BUSY_CAUSES,
+  WORKFLOW_ERROR_CODES,
+  WorkflowErrorSchema,
+} from '@nevo/specflow-contracts/workflow';
 import {
   AttributionRefusalError,
   DocumentError,
   GitOperationInProgressError,
+  ResultDecidedError,
   ProjectControlLockError,
   SpecificationBusyError,
   GateUnsatisfiedError,
@@ -17,6 +22,7 @@ import {
   type ActionProjection,
   type FinishStepResult,
 } from '@nevo/specflow-engine';
+import { Value } from 'typebox/value';
 import { describe, expect, it } from 'vitest';
 
 import Fastify from 'fastify';
@@ -185,6 +191,7 @@ function fakePort(overrides: Partial<WorkflowPort> = {}): { port: WorkflowPort; 
     withdrawAnswer: record('withdrawAnswer', {
       subject: subjectSpec,
       withdrawnAt: '2026-12-28T20:00:00.000Z',
+      answer: { decision: 'reject', feedback: 'Add tests.' },
     }),
     ...overrides,
   };
@@ -885,6 +892,7 @@ describe('workflow action routes', () => {
       expect(withdrawn.json()).toEqual({
         subject: subjectSpec,
         withdrawnAt: '2026-12-28T20:00:00.000Z',
+        answer: { decision: 'reject', feedback: 'Add tests.' },
       });
       expect(calls.last).toMatchObject({ ...ref, subject: subjectSpec, actor: { class: 'human' } });
       await app.close();
@@ -1131,6 +1139,16 @@ describe('workflow refusals', () => {
     const failure = workflowFailure(new ProjectControlLockError('CONTROL_LOCK_CORRUPT', 'Broken.'));
 
     expect(failure).toMatchObject({ status: 503, body: { code: 'CONTROL_LOCK_CORRUPT' } });
+  });
+
+  it('names the decision that came before a withdrawal', () => {
+    const { status, body } = workflowFailure(new ResultDecidedError('Too late.', 'confirm'))!;
+    expect(status).toBe(409);
+    expect(body).toMatchObject({
+      code: 'WORKFLOW_ATTEMPT_MISMATCH',
+      details: { resultDecision: 'confirm' },
+    });
+    expect(Value.Check(WorkflowErrorSchema, body)).toBe(true);
   });
 
   it('names the unfinished Git operation of a refusal', () => {

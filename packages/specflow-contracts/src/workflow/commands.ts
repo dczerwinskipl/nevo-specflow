@@ -470,8 +470,9 @@ export type SavedAnswerResult = Static<typeof SavedAnswerResultSchema>;
 
 /**
  * The owner takes a saved answer back (`actions.withdrawAnswer`): the result waits for them again.
- * An answer that is not there any more, with nothing applied, was withdrawn already; one that was
- * applied is refused `WORKFLOW_ATTEMPT_MISMATCH`, saying how the result was decided.
+ * With no answer saved and nothing decided it was withdrawn already. Refused `WORKFLOW_ANSWER_SAVED`
+ * while another answer than the named one is saved, and `WORKFLOW_ATTEMPT_MISMATCH` once the result is
+ * decided (`details.resultDecision`).
  */
 export const WithdrawAnswerRequestSchema = Type.Object(
   {
@@ -487,6 +488,16 @@ export type WithdrawAnswerRequest = Static<typeof WithdrawAnswerRequestSchema>;
 export const WithdrawAnswerResultSchema = Type.Object({
   subject: WorkflowSubjectSchema,
   withdrawnAt: Type.String(),
+  /**
+   * What was taken back, so that a client can offer it for the next answer. SpecFlow does not keep it:
+   * a repeated withdrawal has none.
+   */
+  answer: Type.Optional(
+    Type.Object({
+      decision: SavedAnswerSchema.properties.decision,
+      feedback: SavedAnswerSchema.properties.feedback,
+    }),
+  ),
 });
 export type WithdrawAnswerResult = Static<typeof WithdrawAnswerResultSchema>;
 
@@ -997,6 +1008,8 @@ export const WorkflowErrorSchema = Type.Object(
         agent: Type.Optional(AgentOptionSchema),
         /** `WORKFLOW_GIT_OPERATION_IN_PROGRESS`: the operation the checkout is in the middle of. */
         gitOperation: Type.Optional(GitOperationSchema),
+        /** `WORKFLOW_ATTEMPT_MISMATCH` of a withdrawal that came too late: how the result was decided. */
+        resultDecision: Type.Optional(SavedAnswerSchema.properties.decision),
         /** `WORKFLOW_SPECIFICATION_BUSY`: what holds the Specification ({@link SPECIFICATION_BUSY_CAUSES}). */
         cause: Type.Optional(
           Type.Unsafe<SpecificationBusyCause>(

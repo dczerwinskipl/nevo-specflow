@@ -24,8 +24,8 @@ export interface OpenAgentAttempt {
   readonly sessionId?: string;
   readonly startedAt: string;
   readonly endedAt?: string;
-  /** The owner's answer to its result is saved and not applied yet: when they gave it. */
-  readonly answeredAt?: string;
+  /** The owner's answer to its result while it is not applied (ADR 0049). */
+  readonly answer?: NonNullable<ActiveWork['answer']> & { readonly savedAt: string };
 }
 
 /**
@@ -114,7 +114,9 @@ export function openAgentAttemptsOf(
       ...(details.sessionId ? { sessionId: details.sessionId } : {}),
       startedAt: record.startedAt,
       ...(record.endedAt !== undefined ? { endedAt: record.endedAt } : {}),
-      ...(answer?.state === 'saved' ? { answeredAt: answer.savedAt } : {}),
+      ...(answer
+        ? { answer: { state: answer.state, decision: answer.decision, savedAt: answer.savedAt } }
+        : {}),
     });
   }
 
@@ -403,9 +405,10 @@ export function activeWorksOf(input: {
     let stop: AgentTurnEnd | undefined;
     let unrecorded: true | undefined;
     let turnEnded: true | undefined;
-    if (attempt.position === 'awaiting-confirmation' && attempt.answeredAt !== undefined) {
+    const answer = attempt.position === 'awaiting-confirmation' ? attempt.answer : undefined;
+    if (answer?.state === 'saved') {
       state = 'answer-saved';
-      at = attempt.answeredAt;
+      at = answer.savedAt;
     } else if (attempt.position === 'awaiting-confirmation') {
       if (!confirming.has(attempt.taskId)) {
         continue;
@@ -449,6 +452,7 @@ export function activeWorksOf(input: {
         state === 'outcome-unknown',
       actor: { ...attempt.actor },
       activityAt: at,
+      ...(answer ? { answer: { state: answer.state, decision: answer.decision } } : {}),
       ...(attempt.sessionId ? { sessionId: attempt.sessionId } : {}),
       ...(stop ? { stop } : {}),
       ...(unrecorded ? { unrecorded } : {}),

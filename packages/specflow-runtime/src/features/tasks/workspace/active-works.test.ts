@@ -287,18 +287,42 @@ describe('activeWorksOf', () => {
 
   it('lists a result whose answer is saved, which needs nobody', () => {
     const { works, attention } = activeWorksOf({
-      attempts: [attempt('a', { position: 'awaiting-confirmation', answeredAt: savedAt })],
+      attempts: [
+        attempt('a', {
+          position: 'awaiting-confirmation',
+          answer: { state: 'saved', decision: 'reject', savedAt },
+        }),
+      ],
       attention: [],
       turns: new Map(),
     });
 
     expect(works).toMatchObject([
-      { state: 'answer-saved', needsOwner: false, activityAt: savedAt },
+      {
+        state: 'answer-saved',
+        needsOwner: false,
+        activityAt: savedAt,
+        answer: { state: 'saved', decision: 'reject' },
+      },
     ]);
     // Real Session ids are UUIDs.
     const sessionId = '0193a5f2-6a1b-7c3d-8e4f-0123456789ab';
     expect(Value.Check(ActiveWorkSchema, { ...works[0], sessionId })).toBe(true);
     expect(attention).toEqual([]);
+  });
+
+  it('marks a result whose answer could not be applied, which waits for the owner again', () => {
+    const answer = { state: 'needs-review', decision: 'confirm' } as const;
+    const { works } = activeWorksOf({
+      attempts: [
+        attempt('a', { position: 'awaiting-confirmation', answer: { ...answer, savedAt } }),
+      ],
+      attention: [confirmation('a')],
+      turns: new Map(),
+    });
+
+    expect(works).toMatchObject([{ state: 'awaiting-confirmation', needsOwner: true, answer }]);
+    expect(Value.Check(ActiveWorkSchema.properties.answer, works[0]!.answer)).toBe(true);
   });
 
   it('lists a result waiting for confirmation exactly when the attention projection has its item', () => {
@@ -496,7 +520,7 @@ describe('openAgentAttemptsOf', () => {
         taskId: 'b',
         position: 'awaiting-confirmation',
         endedAt: '2026-12-01T11:00:00.000Z',
-        answeredAt: savedAt,
+        answer: { state: 'saved', decision: 'confirm', savedAt },
       }),
     ]);
   });

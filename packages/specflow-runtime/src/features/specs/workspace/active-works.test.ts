@@ -113,7 +113,7 @@ describe('composeActiveWorks', () => {
 });
 
 describe('orderActiveWorks', () => {
-  it('puts those that need the owner first, then the most recent activity, then Task id', () => {
+  it('puts those that need the owner first and saved answers last, then the most recent activity, then Task id', () => {
     const ordered = orderActiveWorks([
       work('old', { activityAt: '2026-12-01T09:00:00.000Z' }),
       work('confirm', {
@@ -121,6 +121,7 @@ describe('orderActiveWorks', () => {
         needsOwner: true,
         activityAt: '2026-12-01T08:00:00.000Z',
       }),
+      work('saved', { state: 'answer-saved', activityAt: '2026-12-01T12:00:00.000Z' }),
       work('new', { activityAt: '2026-12-01T11:00:00.000Z' }),
       work('stopped', {
         state: 'stopped',
@@ -138,6 +139,7 @@ describe('orderActiveWorks', () => {
       'tie-a',
       'tie-b',
       'old',
+      'saved',
     ]);
   });
 });

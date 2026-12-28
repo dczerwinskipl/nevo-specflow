@@ -349,6 +349,19 @@ export const ActiveWorkSchema = Type.Object(
      * (`awaiting-confirmation`), when the owner answered (`answer-saved`), or the attempt's start (`owner-working`).
      */
     activityAt: Type.String({ minLength: 1, maxLength: 40 }),
+    /**
+     * The owner's answer to its result while it is not applied (ADR 0049): `saved` with `answer-saved`,
+     * `needs-review` with `awaiting-confirmation`, when it could not be applied.
+     */
+    answer: Type.Optional(
+      Type.Object(
+        {
+          state: Type.Union([Type.Literal('saved'), Type.Literal('needs-review')]),
+          decision: Type.Union([Type.Literal('confirm'), Type.Literal('reject')]),
+        },
+        { additionalProperties: false },
+      ),
+    ),
     /** The attempt's Session; absent when it has none or the caller may not view it. */
     sessionId: Type.Optional(SessionIdSchema),
     /**

@@ -57,17 +57,15 @@ const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/;
 /** PowerShell treats typographic quotes as quote delimiters and Unicode dashes as `-`. */
 const POWERSHELL_TYPOGRAPHIC =
   /[\u2013\u2014\u2015\u2018\u2019\u201A\u201B\u201C\u201D\u201E\u201F]/;
-/** Characters besides space and tab that end an unquoted word in PowerShell. */
-const POWERSHELL_WHITESPACE = /[\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/;
-/** Additional unquoted characters that alter PowerShell or Windows `.cmd` parsing. */
-const POWERSHELL_SPECIAL: Readonly<Record<string, string>> = {
-  '@': 'a PowerShell "@" splatting or subexpression operator',
-  ',': 'a PowerShell "," array operator',
-  '#': 'a PowerShell "#" comment',
-  '%': 'a "%" operator or Windows environment expansion',
-  '^': 'a "^" Windows escape character',
-  '!': 'a "!" operator',
-};
+/**
+ * The only words read in PowerShell mode, because Windows PowerShell 5.1 passes exactly these on as one
+ * argument with the text written: a bare word of plain characters, a word quoted as a whole, or `--name=`
+ * with a quoted value. A bare word starts with no dash or with `--` and a letter or digit: PowerShell reads
+ * `-a:b` as two arguments and drops a lone `--`. Mixed forms such as `a'b'` or `'a'b` may become
+ * several arguments, and `"` or a final backslash in single quotes changes where the program splits them.
+ */
+const POWERSHELL_WORD =
+  /(?:(?!-(?!-[\p{L}\p{N}]))[\p{L}\p{N}_./\\:=-]+|(?:--[a-z][a-z0-9-]*=)?(?:'([^'"]*[^'"\\])'|"([^"$`]*[^"$`\\])"))(?=$|[ \t\n;&|<>()])/uy;
 
 type Token =
   | { readonly kind: 'word'; readonly value: string }
@@ -115,15 +113,26 @@ function tokenize(command: string, shell: AgentShellFlavour = 'posix'): Token[] 
     }
   };
 
-  /**
-   * Whether PowerShell keeps the quoted text from `open` to `close` in the word that began at `start`.
-   * A word that starts with a quote ends at its closing quote: `'a'b` is two arguments.
-   */
-  const staysOneWord = (start: number, open: number, close: number): boolean =>
-    open !== start || close + 1 === command.length || METACHARACTERS.has(command[close + 1]!);
+  /** One word of `POWERSHELL_WORD` from `index`, quotes removed. */
+  const readPowershellWord = (): string => {
+    POWERSHELL_WORD.lastIndex = index;
+    const match =
+      POWERSHELL_WORD.exec(command) ??
+      refuse('It has a word that is neither plain nor quoted as a whole, as PowerShell needs it.');
+    index += match[0].length;
+    const quoted = match[1] ?? match[2];
+
+    return quoted === undefined
+      ? match[0]
+      : match[0].slice(0, match[0].length - quoted.length - 2) + quoted;
+  };
 
   /** One word from `index`: quotes removed; refuses anything that would expand. */
   const readWord = (): string => {
+    if (shell === 'powershell') {
+      return readPowershellWord();
+    }
+
     let value = '';
     const start = index;
     while (index < command.length) {
@@ -138,27 +147,12 @@ function tokenize(command: string, shell: AgentShellFlavour = 'posix'): Token[] 
           refuse('A single quote is not closed.');
         }
 
-        if (
-          shell === 'powershell' &&
-          (command[close + 1] === "'" || !staysOneWord(start, index, close))
-        ) {
-          refuse('Escaped or adjacent single quotes are not allowed in PowerShell mode.');
-        }
-
-        const quoted = command.slice(index + 1, close);
-        if (shell === 'powershell' && (quoted.includes('"') || quoted.endsWith('\\'))) {
-          refuse(
-            'A double quote or a final backslash inside single quotes does not reach a program as written from Windows PowerShell.',
-          );
-        }
-
-        value += quoted;
+        value += command.slice(index + 1, close);
         index = close + 1;
         continue;
       }
 
       if (character === '"') {
-        const open = index;
         index++;
         for (;;) {
           if (index >= command.length) {
@@ -167,13 +161,6 @@ function tokenize(command: string, shell: AgentShellFlavour = 'posix'): Token[] 
 
           const inner = command[index]!;
           if (inner === '"') {
-            if (
-              shell === 'powershell' &&
-              (command[index + 1] === '"' || !staysOneWord(start, open, index))
-            ) {
-              refuse('Escaped or adjacent double quotes are not allowed in PowerShell mode.');
-            }
-
             index++;
             break;
           }
@@ -184,11 +171,7 @@ function tokenize(command: string, shell: AgentShellFlavour = 'posix'): Token[] 
             );
           }
 
-          if (inner === '\\' && shell === 'powershell' && command[index + 1] === '"') {
-            refuse('A backslash before a double quote is ambiguous on Windows.');
-          }
-
-          if (inner === '\\' && shell === 'posix') {
+          if (inner === '\\') {
             const escaped = command[index + 1];
             if (escaped === undefined) {
               refuse('A double quote is not closed.');
@@ -215,7 +198,7 @@ function tokenize(command: string, shell: AgentShellFlavour = 'posix'): Token[] 
         continue;
       }
 
-      if (character === '\\' && shell === 'posix') {
+      if (character === '\\') {
         const escaped = command[index + 1];
         if (escaped === undefined) {
           refuse('It ends with a backslash.');
@@ -230,29 +213,9 @@ function tokenize(command: string, shell: AgentShellFlavour = 'posix'): Token[] 
         continue;
       }
 
-      if (character === '\\' && shell === 'powershell' && command[index + 1] === '"') {
-        refuse('A backslash before a double quote is ambiguous on Windows.');
-      }
-
       const expanding = EXPANDING[character];
       if (expanding) {
         refuse(`It has ${expanding}.`);
-      }
-
-      if (shell === 'powershell') {
-        const special = POWERSHELL_SPECIAL[character];
-        if (special) {
-          refuse(`It has ${special}.`);
-        }
-
-        if (POWERSHELL_WHITESPACE.test(character)) {
-          refuse('It has a Unicode space, which separates words in PowerShell.');
-        }
-
-        // `-a:b` and `-a.b` are two arguments there; no product command has such an option.
-        if (index === start && character === '-' && command[index + 1] !== '-') {
-          refuse('It has an option with a single dash, which PowerShell reads itself.');
-        }
       }
 
       // An unquoted tilde anywhere: bash expands it at a word's start and after `=` or `:` in
@@ -273,10 +236,6 @@ function tokenize(command: string, shell: AgentShellFlavour = 'posix'): Token[] 
 
     if (index === start) {
       refuse('A word is missing.');
-    }
-
-    if (shell === 'powershell' && value === '') {
-      refuse('Windows PowerShell drops an empty argument.');
     }
 
     return value;

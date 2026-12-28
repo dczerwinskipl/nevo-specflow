@@ -317,6 +317,7 @@ describe('a merge', () => {
       start('git.example.com', 'team/app'),
     ];
     await expect(start('github.com', 'team/app')).rejects.toThrow();
+    await expect(start('github.com', 'Team/App')).rejects.toThrow();
     expect(await Promise.all([first, ...others])).toEqual(Array(4).fill({ result: 'merged' }));
   });
 

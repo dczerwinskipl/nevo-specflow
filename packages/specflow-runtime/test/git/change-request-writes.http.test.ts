@@ -348,3 +348,30 @@ it('creates one pull request, whatever fails on the way, and merges it', async (
   git(root, 'commit', '-am', 'feat: more');
   expect((await app.inject(route)).json()).toMatchObject({ create: 'update-first', behind: 1 });
 }, 180_000);
+
+it('shows what the host says after a push, not what it said before', async () => {
+  const { engine, specId, origin, root } = await setUp();
+  const branch = git(root, 'branch', '--show-current');
+  const head = () => git(root, 'rev-parse', 'HEAD');
+  git(root, 'push', '-q', 'origin', branch);
+  vi.stubEnv('TEST_TOKEN', TOKEN);
+  const { open } = gitHub(origin, branch);
+  const existing = { number: 7, headRefName: branch, headRefOid: head() };
+  open.push(pull([], existing));
+  const app = gitAppFor(['spec.view', 'spec.push-branch', 'repository.view'], { engine });
+  const list = async () =>
+    (await app.inject(`/api/specs/${specId}/change-requests`)).json<object>();
+  expect(await list()).toMatchObject({ changeRequests: [{ merge: { headCommit: head() } }] });
+
+  await writeFile(join(root, 'app.txt'), 'two\n');
+  git(root, 'commit', '-qam', 'feat: more');
+  open[0] = pull([], { ...existing, headRefOid: head() });
+  const push = await app.inject({
+    method: 'POST',
+    url: `/api/specs/${specId}/branch/push`,
+    payload: { branch, head: head() },
+  });
+
+  expect(push.json()).toMatchObject({ pushed: true });
+  expect(await list()).toMatchObject({ changeRequests: [{ merge: { headCommit: head() } }] });
+}, 60_000);

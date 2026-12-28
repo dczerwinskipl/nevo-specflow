@@ -200,8 +200,9 @@ nothing from Sessions, no names of people and no paths of the computer.
 
 The request to create repeats `branch`, `head` and `base`, and has the `title`, the `description` and
 `draft`. `push` is the `kind` the user saw. Without it nothing is pushed. The commit is compared with the
-one the host has just before. GitHub takes no commit here, so a commit pushed after that is in the pull
-request.
+one the host has just before. After a push it is compared again: the host may then still name the commit
+from before the push, and any other than these two is refused. GitHub takes no commit here, so a commit
+pushed after that is in the pull request.
 
 | `result`      | Meaning                                                                                                                                                 |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -215,7 +216,8 @@ repeats no step, and the same request can be sent again after every result: an o
 found first, and the host refuses a second one of a branch. After `branch-not-found` SpecFlow fetches, so
 the next form offers to push the branch again.
 
-A refusal is a 409 unless the table says otherwise, and then no pull request was asked for:
+A refusal is a 409 unless the table says otherwise, and then no pull request was asked for. Commits
+pushed before it stay on the remote:
 
 | `code`                       | Meaning                                                                                                                                                                                                                                         |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -249,8 +251,10 @@ MUST also name the state of CI in `withoutCi`: `merge.ci`, or `unknown` when tha
 ```
 
 SpecFlow reads the pull request anew and compares. The host gets the commit too and refuses another
-one. A base branch or a state of CI that changes after that read is not compared again. The host is never
-asked to bypass a rule.
+one. A base branch or a state of CI that changes after that read is not compared again by SpecFlow. The
+host still applies its own rules, so a required check that fails then stops the merge; one that is not
+required does not. On GitHub Enterprise Server it may not stop a merge by an administrator. The host is
+never asked to bypass a rule.
 
 | `result`        | Meaning                                                                                                                                                   |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -302,8 +306,10 @@ plain text.
 
 ## How often to ask
 
-An answer is repeated for 15 seconds or until a fetch moves the project's integration branch, the one of all Specifications for a minute, a failure for 3
-seconds (a missing sign-in not at all), and equal reads at the same time share one request. Ask when the
+An answer is repeated for 15 seconds, the one of all Specifications for a minute and a failure for 3
+seconds (a missing sign-in not at all). That ends early when a fetch moves the project's integration
+branch, and after a push, a new pull request, the end of a draft or a merge from the Runtime. A push from
+the CLI or a terminal does not end it. Equal reads at the same time share one request. Ask when the
 page opens or gets the focus back. Ask in between, not more often than every 15 seconds (every minute
 for the list of all Specifications), only while a check is `queued` or `running` and the page is visible.
 Between two stages of a workflow nothing may be queued or running for a moment, and `ci.result` is

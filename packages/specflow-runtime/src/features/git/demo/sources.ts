@@ -122,6 +122,7 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
       // A new one starts with a push, and the demo has no repository to push from.
       creatable: () => Promise.resolve(undefined),
       draft: () => Promise.resolve(undefined),
+      push: unavailable,
       publish: unavailable,
       fetch: unavailable,
       fetchHeads: () => Promise.resolve(),

@@ -2,11 +2,10 @@ import { useState } from 'react';
 import type { BranchUpdatePreview, TakenBackChoice } from '@nevo/specflow-contracts/specs';
 
 interface Answer {
-  readonly choice: TakenBackChoice;
   /** What was asked. */
   readonly about: string;
-  /** When the preview the person asked to read again was read; the next read is the one asked for. */
-  readonly readAgain?: number;
+  /** Without one the update was asked for before a choice was made. */
+  readonly choice?: TakenBackChoice;
 }
 
 /** What the person decides about; not the fingerprint, which any commit changes. */
@@ -26,29 +25,26 @@ function questionOf(preview: BranchUpdatePreview): string | undefined {
 }
 
 /**
- * What an open dialog was told to do with work the integration branch took back. The preview can be
- * read again under it: the same question keeps its answer, and an answer to another one makes the
- * dialog `outdated`, never a choice nobody made. `readAt`: when the last read of the preview ended,
- * also one that failed or brought the same.
+ * What an open dialog was told to do with work the integration branch took back. Nothing is chosen
+ * for the person. The preview can be read again under the dialog: the same question keeps its
+ * answer, another one starts without.
  */
-export function useTakenBackChoice(preview: BranchUpdatePreview, open: boolean, readAt: number) {
+export function useTakenBackChoice(preview: BranchUpdatePreview, open: boolean) {
   const [answer, setAnswer] = useState<Answer>();
   const about = questionOf(preview);
-  if (answer && !open) {
+  const isCurrent = open && answer?.about === about;
+  if (answer && !isCurrent) {
     setAnswer(undefined);
-  } else if (answer?.readAgain !== undefined && answer.readAgain !== readAt) {
-    setAnswer(answer.about === about ? { choice: answer.choice, about } : undefined);
   }
 
-  const outdated = answer !== undefined && answer.readAgain === undefined && answer.about !== about;
+  const current = isCurrent ? answer : undefined;
 
   return {
-    choice: answer && answer.about === about ? answer.choice : ('keep' as const),
-    outdated,
+    choice: current?.choice,
+    /** The update was asked for without a choice. */
+    missing: current !== undefined && current.choice === undefined,
     choose: (choice: TakenBackChoice) =>
-      setAnswer(about === undefined ? undefined : { choice, about }),
-    /** The person asks for a new preview. */
-    onReadAgain: () =>
-      setAnswer(answer && !outdated ? { ...answer, readAgain: readAt } : undefined),
+      setAnswer(about === undefined ? undefined : { about, choice }),
+    onMissing: () => setAnswer(about === undefined ? undefined : { about }),
   };
 }

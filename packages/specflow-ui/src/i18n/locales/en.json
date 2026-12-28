@@ -5979,6 +5979,7 @@
         "choice": "Changes from {{changes}}",
         "keep": "Keep them on the branch",
         "remove": "Remove them from the branch too",
+        "chooseFirst": "Choose what to do with these changes.",
         "confirmRemove": "Update and remove"
       },
       "mergedUnknown": "It could not be checked which changes of this branch are already in {{integration}}."

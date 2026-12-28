@@ -39,7 +39,6 @@ function statusIcons(preview: Partial<BranchUpdatePreview>, stale = false) {
       <BranchUpdatePreviewDialog
         open
         preview={value}
-        readAt={1}
         pending={false}
         stale={stale}
         blockers={<BlockerLines held={value} integration="main" actions={actions} />}
@@ -207,6 +206,7 @@ describe('the choice for work main took back', () => {
   /** The dialog under which the preview can be read again. */
   function openDialog() {
     const onRefresh = vi.fn();
+    const onConfirm = vi.fn();
     const i18n = createSpecFlowI18n('en');
     const dialog = (
       preview: Partial<BranchUpdatePreview>,
@@ -216,12 +216,11 @@ describe('the choice for work main took back', () => {
         <BranchUpdatePreviewDialog
           open
           preview={previewOf(preview)}
-          readAt={1}
           pending={false}
           stale={false}
           blockers={null}
           onCancel={() => undefined}
-          onConfirm={() => undefined}
+          onConfirm={onConfirm}
           onRefresh={onRefresh}
           {...props}
         />
@@ -231,6 +230,7 @@ describe('the choice for work main took back', () => {
 
     return {
       onRefresh,
+      onConfirm,
       show: (...next: Parameters<typeof dialog>) => rerender(dialog(...next)),
     };
   }
@@ -246,9 +246,34 @@ describe('the choice for work main took back', () => {
     expect(radio('Remove them from the branch too').disabled).toBe(true);
   });
 
+  const CHOOSE = 'Choose what to do with these changes.';
+
+  it('has to be made: without it the update is not sent and the options say so', () => {
+    const { onConfirm } = openDialog();
+    expect(radio('Keep them on the branch').getAttribute('aria-checked')).toBe('false');
+    expect(removes()).toBe(false);
+    expect(screen.queryByText(CHOOSE)).toBeNull();
+
+    // Never a disabled button: pressing it says what is missing.
+    expect(confirm('Update branch').disabled).toBe(false);
+    fireEvent.click(confirm('Update branch'));
+    expect(onConfirm).not.toHaveBeenCalled();
+    const group = screen.getByRole('radiogroup');
+    expect(group.contains(document.activeElement)).toBe(true);
+    expect(removes()).toBe(false);
+    expect(screen.getByRole('alert').textContent).toBe(CHOOSE);
+    expect(group.getAttribute('aria-invalid')).toBe('true');
+    expect(group.getAttribute('aria-describedby')).toBe(screen.getByRole('alert').id);
+
+    fireEvent.click(radio('Keep them on the branch'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(group.getAttribute('aria-invalid')).toBeNull();
+    fireEvent.click(confirm('Update branch'));
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith('keep');
+  });
+
   it('stays when a new preview asks the same, and the button says it', () => {
     const { show } = openDialog();
-    expect(confirm('Update branch').disabled).toBe(false);
     fireEvent.click(radio('Remove them from the branch too'));
     expect(confirm('Update and remove').disabled).toBe(false);
 
@@ -257,52 +282,46 @@ describe('the choice for work main took back', () => {
     expect(confirm('Update and remove').disabled).toBe(false);
   });
 
-  it.each([
-    ['asks about other work', other],
-    ['asks nothing', { references: ['#82'] }],
-  ])('makes the dialog out of date when a new preview %s', (_case, next) => {
-    const { show, onRefresh } = openDialog();
+  it('is cleared when a new preview asks about other work, and has to be made again', () => {
+    const { show, onConfirm } = openDialog();
     fireEvent.click(radio('Remove them from the branch too'));
 
-    show({ merged: next, fingerprint: NEXT });
-    expect(screen.getByText(STALE)).toBeTruthy();
-    expect(screen.queryByRole('radio')).toBeNull();
-    expect(confirm('Update branch').disabled).toBe(true);
-
-    fireEvent.click(confirm('Refresh'));
-    expect(onRefresh).toHaveBeenCalledOnce();
-    expect(screen.queryByText(STALE)).toBeNull();
-    expect(confirm('Update branch').disabled).toBe(false);
-  });
-
-  it('is asked again, once, after a refused update and Refresh', () => {
-    const { show } = openDialog();
-    fireEvent.click(radio('Remove them from the branch too'));
-    show({ merged }, { stale: true });
-    fireEvent.click(confirm('Refresh'));
-
-    // Read again: the same question keeps its answer, another one starts from "keep".
-    show({ merged, fingerprint: NEXT }, { readAt: 2 });
-    expect(removes()).toBe(true);
-    show({ merged, fingerprint: NEXT }, { readAt: 2, stale: true });
-    fireEvent.click(confirm('Refresh'));
-    show({ merged: other, fingerprint: LAST }, { readAt: 3 });
+    show({ merged: other, fingerprint: NEXT });
     expect(screen.queryByText(STALE)).toBeNull();
     expect(removes()).toBe(false);
+    fireEvent.click(confirm('Update branch'));
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(screen.getByText(CHOOSE)).toBeTruthy();
+
+    // Nor does it come back with the first question.
+    show({ merged, fingerprint: LAST });
+    expect(removes()).toBe(false);
+    expect(screen.queryByText(CHOOSE)).toBeNull();
   });
 
-  it('ends the reading that was asked for when it brings the same preview', () => {
-    const { show } = openDialog();
+  it('is not needed any more when a new preview asks nothing', () => {
+    const { show, onConfirm } = openDialog();
+    fireEvent.click(radio('Remove them from the branch too'));
+
+    show({ merged: { references: ['#82'] }, fingerprint: NEXT });
+    expect(screen.queryByRole('radio')).toBeNull();
+    fireEvent.click(confirm('Update branch'));
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith(undefined);
+  });
+
+  it('stays through a refused update and Refresh when the same is asked', () => {
+    const { show, onRefresh } = openDialog();
     fireEvent.click(radio('Remove them from the branch too'));
     show({ merged }, { stale: true });
+    expect(confirm('Update branch').disabled).toBe(true);
     fireEvent.click(confirm('Refresh'));
-    show({ merged }, { readAt: 2 });
-    expect(removes()).toBe(true);
+    expect(onRefresh).toHaveBeenCalledOnce();
 
-    // Nobody asked for this one, so its other question is not answered silently.
-    show({ merged: other, fingerprint: NEXT }, { readAt: 3 });
-    expect(screen.getByText(STALE)).toBeTruthy();
-    expect(screen.queryByRole('radio')).toBeNull();
+    show({ merged, fingerprint: NEXT });
+    expect(removes()).toBe(true);
+    show({ merged, fingerprint: NEXT }, { stale: true });
+    show({ merged: other, fingerprint: LAST });
+    expect(removes()).toBe(false);
   });
 
   it('says of merged work that nobody could check, without an icon', () => {
@@ -311,13 +330,13 @@ describe('the choice for work main took back', () => {
     expect(confirm('Update branch').disabled).toBe(false);
   });
 
-  it('starts from "keep" each time the dialog opens', () => {
+  it('is made anew each time the dialog opens', () => {
     const { show } = openDialog();
     fireEvent.click(radio('Remove them from the branch too'));
     show({ merged }, { open: false });
     show({ merged });
 
-    expect(removes()).toBe(false);
+    expect(screen.queryByRole('radio', { checked: true })).toBeNull();
   });
 });
 

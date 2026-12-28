@@ -141,7 +141,7 @@ export const MergedUnknown: Story = {
   },
 };
 
-/** `main` no longer has a part of the merged pull request: what the update does with it here. */
+/** `main` no longer has a part of the merged pull request: the person chooses what happens to it here. */
 export const TakenBack: Story = {
   tags: ['contract', 'visual'],
   parameters: { chromatic: { disableSnapshot: false } },
@@ -154,7 +154,27 @@ export const TakenBack: Story = {
     await waitFor(() =>
       expect(confirm.getByText('main nie ma już części zmian z #82')).toBeVisible(),
     );
-    await expect(confirm.getByRole('radio', { name: 'Zostaw je na gałęzi' })).toBeChecked();
+    await expect(confirm.getByRole('radio', { name: 'Zostaw je na gałęzi' })).not.toBeChecked();
+    await expect(confirm.getByRole('radio', { name: 'Usuń je też z gałęzi' })).not.toBeChecked();
+  },
+};
+
+/** The update was asked for without a choice: nothing is sent, and the options say what is missing. */
+export const TakenBackChooseFirst: Story = {
+  tags: ['contract', 'visual'],
+  parameters: { chromatic: { disableSnapshot: false } },
+  args: { scenario: 'taken-back', locale: 'pl' },
+  globals: phone,
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await userEvent.click(block.getByRole('button', { name: 'Aktualizuj gałąź' }));
+    const confirm = within(await dialog());
+    await userEvent.click(confirm.getByRole('button', { name: 'Aktualizuj gałąź' }));
+    await expect(confirm.getByRole('alert')).toHaveTextContent(
+      'Wybierz, co zrobić z tymi zmianami.',
+    );
+    await expect(confirm.getByRole('radio', { name: 'Zostaw je na gałęzi' })).toHaveFocus();
+    await expect(confirm.getByRole('radio', { name: 'Zostaw je na gałęzi' })).not.toBeChecked();
   },
 };
 
@@ -168,7 +188,7 @@ export const TakenBackUnknown: Story = {
     await userEvent.click(block.getByRole('button', { name: 'Aktualizuj gałąź' }));
     const confirm = within(await dialog());
     await waitFor(() => expect(confirm.getByText(/^Nie udało się sprawdzić/)).toBeVisible());
-    await expect(confirm.getByRole('radio', { name: 'Zostaw je na gałęzi' })).toBeChecked();
+    await expect(confirm.getByRole('radio', { name: 'Zostaw je na gałęzi' })).toBeVisible();
   },
 };
 
@@ -195,17 +215,16 @@ export const TakenBackAnswerKept: Story = {
   },
 };
 
-/** The new preview asks about other work: the answer was not about it. */
-export const TakenBackAnswerOutdated: Story = {
+/** The new preview asks about other work: the answer was not about it, so it is asked again. */
+export const TakenBackAnswerCleared: Story = {
   tags: ['contract'],
   args: { scenario: 'taken-back', later: 'taken-back-several', locale: 'pl' },
   globals: phone,
   play: async (context) => {
     await removeThenReturn(context);
     const confirm = within(await dialog());
-    await expect(await confirm.findByRole('button', { name: 'Odśwież' })).toBeVisible();
-    await expect(confirm.queryByRole('radio')).toBeNull();
-    await expect(confirm.getByRole('button', { name: 'Aktualizuj gałąź' })).toBeDisabled();
+    await expect(await confirm.findByRole('button', { name: 'Aktualizuj gałąź' })).toBeEnabled();
+    await expect(confirm.getByRole('radio', { name: 'Usuń je też z gałęzi' })).not.toBeChecked();
   },
 };
 

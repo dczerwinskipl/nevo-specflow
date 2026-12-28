@@ -231,8 +231,13 @@ describe('BranchUpdatePanel', () => {
       scenario: 'behind-merged' | 'taken-back' | 'taken-back-only-remove' | 'taken-back-warning',
     ) => renderPanel(branchUpdateScenarios[scenario]());
 
-    it('stays on the branch unless the owner removes it', async () => {
+    it('is what the owner chooses: without a choice nothing is sent', async () => {
       const { calls, dialog } = await openDialog('taken-back');
+      fireEvent.click(dialog.getByRole('button', { name: 'Update branch' }));
+      expect(dialog.getByRole('alert').textContent).toBe('Choose what to do with these changes.');
+      expect(calls).toHaveLength(0);
+
+      fireEvent.click(dialog.getByRole('radio', { name: 'Keep them on the branch' }));
       fireEvent.click(dialog.getByRole('button', { name: 'Update branch' }));
 
       await waitFor(() => expect(calls).toHaveLength(1));
@@ -267,9 +272,7 @@ describe('BranchUpdatePanel', () => {
       expect(await screen.findByText('Git is busy')).toBeTruthy();
 
       const second = await open();
-      expect(
-        second.getByRole('radio', { name: 'Keep them on the branch' }).getAttribute('aria-checked'),
-      ).toBe('true');
+      expect(second.queryByRole('radio', { checked: true })).toBeNull();
     });
 
     it('is only removed when it cannot be kept', async () => {
@@ -394,8 +397,8 @@ describe('BranchUpdatePanel', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
 
       fireEvent.click(await button('Update branch'));
-      const keep = await screen.findByRole('radio', { name: 'Keep them on the branch' });
-      expect(keep.getAttribute('aria-checked')).toBe('true');
+      await screen.findByRole('radio', { name: 'Keep them on the branch' });
+      expect(screen.queryByRole('radio', { checked: true })).toBeNull();
     });
 
     it('is still there when the page reads its own update before that answers', async () => {

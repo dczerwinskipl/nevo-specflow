@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -270,7 +270,6 @@ export function BranchUpdatePreviewDialog({
   title,
   confirm,
   preview,
-  readAt,
   pending,
   progress,
   stale,
@@ -285,8 +284,6 @@ export function BranchUpdatePreviewDialog({
   readonly title?: string;
   readonly confirm?: string;
   readonly preview: BranchUpdatePreview;
-  /** When the last read of the preview ended, also one that failed. */
-  readonly readAt: number;
   readonly pending: boolean;
   /** What the update request does now, shown at the top while it is pending. */
   readonly progress?: ReactNode;
@@ -304,19 +301,24 @@ export function BranchUpdatePreviewDialog({
   readonly onRefresh: () => void;
 }) {
   const { t } = useTranslation();
-  const answer = useTakenBackChoice(preview, open, readAt);
-  // Under the update itself nothing is asked any more: the Engine refuses an old preview.
-  const old = stale || (answer.outdated && !pending);
+  const answer = useTakenBackChoice(preview, open);
+  const options = useRef<HTMLDivElement>(null);
   // Asked only about an update that can run: what holds it, or a newer preview, comes first.
-  const merged = old || preview.blockers.length > 0 ? undefined : preview.merged;
+  const merged = stale || preview.blockers.length > 0 ? undefined : preview.merged;
   const takenBack = merged?.takenBack;
   const choice = takenBack && (takenBack.canKeep ? answer.choice : 'remove');
-  const readAgain = () => {
-    answer.onReadAgain();
-    onRefresh();
+  const isMissing = takenBack !== undefined && choice === undefined;
+  const update = () => {
+    if (isMissing) {
+      answer.onMissing();
+      options.current?.querySelector<HTMLElement>('[role="radio"]')?.focus();
+    } else {
+      onConfirm(choice);
+    }
   };
 
-  // The preview itself is the one of `keep`, or of `remove` when that is all there is.
+  // The preview itself is the one of `keep`, or of `remove` when that is all there is. So it is before
+  // a choice.
   const consequences =
     takenBack && choice === 'remove' ? takenBack.remove.consequences : preview.consequences;
   const integration = preview.integration ? sourceName(preview.integration) : '';
@@ -337,10 +339,10 @@ export function BranchUpdatePreviewDialog({
   const upstream = preview.integration?.source === 'upstream';
   const bothSides = preview.relation?.bothSides.count ?? 0;
   const summaryId = useId();
-  const blocked = pending || old || refreshing !== undefined || preview.blockers.length > 0;
+  const blocked = pending || stale || refreshing !== undefined || preview.blockers.length > 0;
   const status = statusOf({
-    stale: old,
-    onRefresh: readAgain,
+    stale,
+    onRefresh,
     preview,
     blockers,
     refreshing,
@@ -382,7 +384,7 @@ export function BranchUpdatePreviewDialog({
             variant={blocked ? 'secondary' : 'primary'}
             disabled={blocked}
             aria-busy={pending}
-            onClick={() => onConfirm(choice)}
+            onClick={update}
           >
             {pending
               ? t('git.branchUpdate.updating')
@@ -396,13 +398,15 @@ export function BranchUpdatePreviewDialog({
       {pending ? progress : null}
       {refreshing ? <Refreshing label={refreshing} /> : null}
       {status}
-      {takenBack && choice ? (
+      {takenBack ? (
         <div className="grid min-w-0 gap-6 not-first:mt-2" id={questionId}>
           <TakenBackQuestion
             takenBack={takenBack}
             integration={integrationBranch}
             plain={Boolean(status)}
             choice={choice}
+            missing={answer.missing}
+            options={options}
             // A new preview is on its way: what it asks may differ.
             disabled={pending || refreshing !== undefined}
             onChoice={answer.choose}

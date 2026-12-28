@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import { RadioGroup, RadioGroupOption, cn } from '@nevo/ui';
+import { useCallback, useId, useState, type Ref } from 'react';
+import { Field, RadioGroup, RadioGroupOption, cn } from '@nevo/ui';
 import type { BranchUpdatePreview, TakenBackChoice } from '@nevo/specflow-contracts/specs';
 import { useTranslation } from 'react-i18next';
 import { formatList } from '../../../i18n/formatList';
@@ -101,13 +101,16 @@ export function RewrittenRow({
 
 /**
  * The integration branch no longer has work of the branch's merged pull requests: which, and what the
- * update does with it here. Without `canKeep` removing it is the only way SpecFlow has.
+ * update does with it here, which the person has to choose. Without `canKeep` removing it is the only
+ * way SpecFlow has.
  */
 export function TakenBackQuestion({
   takenBack: { references, count, paths, canKeep },
   integration,
   plain,
   choice,
+  missing,
+  options,
   disabled,
   onChoice,
 }: {
@@ -115,13 +118,17 @@ export function TakenBackQuestion({
   readonly integration: string;
   /** Another status has the icon. */
   readonly plain: boolean;
-  readonly choice: TakenBackChoice;
+  readonly choice: TakenBackChoice | undefined;
+  /** The update was asked for without a choice. */
+  readonly missing: boolean;
+  readonly options: Ref<HTMLDivElement>;
   readonly disabled: boolean;
   readonly onChoice: (choice: TakenBackChoice) => void;
 }) {
   const { t, i18n } = useTranslation();
   const changes = formatList(references, i18n.language);
   const about = t('git.branchUpdate.takenBack.choice', { changes });
+  const errorId = useId();
 
   return (
     <>
@@ -137,15 +144,27 @@ export function TakenBackQuestion({
         behind={<MergedFiles label={about} count={count} paths={paths} />}
       />
       {canKeep ? (
-        <RadioGroup
-          aria-label={about}
-          value={choice}
-          disabled={disabled}
-          onValueChange={(value) => onChoice(value === 'remove' ? 'remove' : 'keep')}
-        >
-          <RadioGroupOption value="keep" label={t('git.branchUpdate.takenBack.keep')} />
-          <RadioGroupOption value="remove" label={t('git.branchUpdate.takenBack.remove')} />
-        </RadioGroup>
+        <div className="grid gap-2">
+          <RadioGroup
+            ref={options}
+            aria-label={about}
+            aria-invalid={missing || undefined}
+            aria-describedby={missing ? errorId : undefined}
+            required
+            // Controlled from the start, also while nothing is chosen.
+            value={choice ?? ''}
+            disabled={disabled}
+            onValueChange={(value) => onChoice(value === 'remove' ? 'remove' : 'keep')}
+          >
+            <RadioGroupOption value="keep" label={t('git.branchUpdate.takenBack.keep')} />
+            <RadioGroupOption value="remove" label={t('git.branchUpdate.takenBack.remove')} />
+          </RadioGroup>
+          {missing ? (
+            <Field.Error id={errorId} role="alert">
+              {t('git.branchUpdate.takenBack.chooseFirst')}
+            </Field.Error>
+          ) : null}
+        </div>
       ) : null}
     </>
   );

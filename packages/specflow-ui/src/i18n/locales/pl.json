@@ -5979,6 +5979,7 @@
         "choice": "Zmiany z {{changes}}",
         "keep": "Zostaw je na gałęzi",
         "remove": "Usuń je też z gałęzi",
+        "chooseFirst": "Wybierz, co zrobić z tymi zmianami.",
         "confirmRemove": "Aktualizuj i usuń"
       },
       "mergedUnknown": "Nie udało się sprawdzić, które zmiany z tej gałęzi są już w {{integration}}."

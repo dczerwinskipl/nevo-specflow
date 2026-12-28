@@ -287,6 +287,8 @@ export function taskWorkCommands(
       ];
     case 'awaiting-confirmation':
       return [onTask('review', t('workflowExecution.nowGrammar.reviewResult'))];
+    case 'answer-saved':
+      return [onTask('open', t('automation.action.openTask'))];
     case 'stopped': {
       const limited = handlers.resumeBlocked !== undefined && handlers.switchAgent !== undefined;
       const behind = handlers.resumeBehind !== undefined && handlers.switchAgent !== undefined;
@@ -454,10 +456,10 @@ export function TaskWorkRow({
     person === undefined || person === t('workflowExecution.actor.you')
       ? t(`workflowExecution.now.activeWorks.state.${work.state}`)
       : t('workflowExecution.now.activeWorks.personWorking', { actor: person });
-  // One facts line (owner, 2026-12-11): a result waiting for confirmation says no time, so the row
+  // One facts line (owner, 2026-12-11): a result waiting for confirmation, or answered, says no time, so the row
   // reads like the others and stays one line on a phone.
   const time =
-    work.state === 'awaiting-confirmation'
+    work.state === 'awaiting-confirmation' || work.state === 'answer-saved'
       ? undefined
       : // An agent that ended its Turn may not have asked anything: only when it ended is true.
         asks || (work.state === 'waiting-for-owner' && work.stop)

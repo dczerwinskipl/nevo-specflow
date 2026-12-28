@@ -496,7 +496,7 @@ function useAgentAttemptNowParts({
               ...agentOf(provider, sessionId),
               ...(attempt.actor.class === 'agent' ? agentOfActor(attempt.actor, titles) : {}),
             }}
-            state="awaiting-confirmation"
+            state={confirmation.saved ? 'answer-saved' : 'awaiting-confirmation'}
             title={confirmation.status}
             at={attempt.endedAt ?? attempt.startedAt}
             sessionId={sessionId}
@@ -539,7 +539,7 @@ function useAgentAttemptNowParts({
               : {})}
             tone="waiting"
           />
-          {confirmation.onlyReject ? null : (
+          {confirmation.onlyReject || confirmation.saved ? null : (
             <ConfirmApplies confirmation={position} links={links} />
           )}
           {position.notDelivered?.length ? (

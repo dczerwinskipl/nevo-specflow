@@ -228,6 +228,8 @@ export function workflowRefusalKey(refusal: WorkflowRefusal) {
       return 'workflowExecution.refusal.stateChanged';
     case 'WORKFLOW_CONFIRMATION_CHANGED':
       return 'workflowExecution.refusal.confirmationChanged';
+    case 'WORKFLOW_ANSWER_SAVED':
+      return 'workflowExecution.refusal.answerSaved';
     case 'WORKFLOW_ATTEMPT_COMMIT_REQUIRED':
       return 'workflowExecution.refusal.attemptCommitRequired';
     case 'WORKFLOW_SUSPENSION_HELD':

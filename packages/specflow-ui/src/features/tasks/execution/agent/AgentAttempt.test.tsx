@@ -824,6 +824,33 @@ describe('a result that waits for the owner', () => {
     );
   });
 
+  it('says that an answer is saved, with no Confirm or Reject, and reads until it is applied', () => {
+    const projection = agentAttemptProjection('confirmation');
+    const { position } = projection;
+    if (position.kind !== 'awaiting-confirmation') {
+      throw new Error('The fixture waits for the owner');
+    }
+
+    const answer = {
+      state: 'saved',
+      decision: 'confirm',
+      requestId: 'request',
+      savedAt: position.attempt.startedAt,
+    } as const;
+    const saved: WorkflowActionProjection = {
+      ...projection,
+      position: { ...position, answer },
+      actions: { withdrawAnswer: { step: 'breakdown', attempt: 1, requestId: 'request' } },
+    };
+    const { container } = renderNow('confirmation', {}, { projection: saved });
+
+    expect(rowState(container)).toBe('answer-saved');
+    expect(screen.getByText('Your answer is saved')).toBeTruthy();
+    expect(screen.queryByText(/Confirming approves/)).toBeNull();
+    expect(actions(container)).toEqual([]);
+    expect(needsPolling(saved)).toBe(true);
+  });
+
   it('says what Confirm would apply changed, and offers it again after reading', async () => {
     const confirmResult = vi.fn(() => Promise.reject(refusal('WORKFLOW_CONFIRMATION_CHANGED')));
     renderNow('confirmation', { confirmResult });

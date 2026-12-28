@@ -195,6 +195,10 @@ export const activeWorkLook: Record<
     mark: { icon: productIcons.review, className: taskToneText.attention },
     tone: 'attention',
   },
+  'answer-saved': {
+    mark: { icon: productIcons.review, className: taskToneText.neutral },
+    tone: 'neutral',
+  },
   stopped: {
     mark: { icon: 'circle-pause', className: taskToneText.attention },
     tone: 'attention',

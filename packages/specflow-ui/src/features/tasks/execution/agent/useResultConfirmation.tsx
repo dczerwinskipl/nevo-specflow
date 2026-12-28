@@ -26,6 +26,11 @@ export interface ResultConfirmation {
   readonly confirmRefused?: string;
   /** What the result waits for when that is not the owner's Confirm; the row's title. */
   readonly status?: string;
+  /**
+   * The owner answered while an agent works in the checkout: the answer is saved and applied after it
+   * (ADR 0049). Neither button is offered, and `status` says it.
+   */
+  readonly saved: boolean;
   /** Confirm can never succeed for this result: it is not offered, and Reject leads. */
   readonly onlyReject: boolean;
   /** A Confirm or Reject that was refused, for the place's alert (absent while Reject is open). */
@@ -108,11 +113,14 @@ export function useResultConfirmation({
   };
 
   const onlyReject = refusedConfirm?.reason === 'task-decisions-conflict';
-  const status = onlyReject
-    ? t('workflowExecution.confirmation.statusReject')
-    : refusedConfirm?.reason === 'tasks-undecided'
-      ? t('workflowExecution.confirmation.statusTasks')
-      : undefined;
+  const saved = position.answer?.state === 'saved';
+  const status = saved
+    ? t('workflowExecution.now.activeWorks.state.answer-saved')
+    : onlyReject
+      ? t('workflowExecution.confirmation.statusReject')
+      : refusedConfirm?.reason === 'tasks-undecided'
+        ? t('workflowExecution.confirmation.statusTasks')
+        : undefined;
   const sizeProps = size ? { size } : {};
 
   return {
@@ -120,6 +128,7 @@ export function useResultConfirmation({
     commitWaits,
     ...(confirmRefused !== undefined ? { confirmRefused } : {}),
     ...(status !== undefined ? { status } : {}),
+    saved,
     onlyReject,
     failed: rejecting ? undefined : failed,
     ...(heldByGit

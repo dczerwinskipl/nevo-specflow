@@ -350,12 +350,16 @@ export function StepOutcomeNotice({
           next: (
             <HandoffNextRow
               icon={productIcons.review}
-              prefix={t('workflowExecution.sessionNotice.next.confirmLabel')}
+              prefix={
+                confirmation.saved
+                  ? `${t('workflowExecution.now.activeWorks.state.answer-saved')}:`
+                  : t('workflowExecution.sessionNotice.next.confirmLabel')
+              }
               label={result}
               onLabelClick={openResultPreview}
               wrapSecondary
               secondary={
-                !commitWaits && !confirmation.onlyReject ? (
+                !commitWaits && !confirmation.onlyReject && !confirmation.saved ? (
                   <>
                     <span className="block">{confirmGoesToLine(t, position)}</span>
                     {confirmAlsoLines(t, position).map((line) => (

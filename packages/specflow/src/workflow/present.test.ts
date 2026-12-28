@@ -898,6 +898,68 @@ describe('an agent result that waits for the owner (D17)', () => {
     ]);
   });
 
+  it('shows a saved answer with its withdrawal, and one that could not be applied (ADR 0049)', () => {
+    const answered = (answer: object, actions: object) =>
+      actionLines({
+        subject: spec,
+        position: {
+          kind: 'awaiting-confirmation',
+          step: { id: 'review', title: 'Review' },
+          attempt: { number: 1, startedAt: 'then', endedAt: 'now', actor: { class: 'agent' } },
+          proposal: { transition: { id: 'approved', feedback: 'optional' }, artifacts: [] },
+          confirms: {},
+          confirmsDigest: 'd'.repeat(64),
+          answer: { requestId: 'request', savedAt: 'now', ...answer },
+        },
+        actions,
+      } as unknown as ActionProjection);
+    const ref = { step: 'review', attempt: 1 };
+
+    const saved = answered(
+      { state: 'saved', decision: 'reject', feedback: 'Add tests.', waitsFor: 'agent-turn' },
+      { withdrawAnswer: { ...ref, requestId: 'request' } },
+    );
+    expect(saved.slice(1, 4)).toEqual([
+      'State: your answer to the result of Review (review) (attempt 1) is saved',
+      'Your answer: Reject; it is applied after the agent that works in this checkout',
+      'Your feedback: Add tests.',
+    ]);
+    expect(saved.filter((line) => line.startsWith('Action:'))).toEqual([
+      'Action: withdraw-answer "review" attempt 1 --request-id request',
+    ]);
+
+    const review = answered(
+      {
+        state: 'needs-review',
+        decision: 'confirm',
+        reason: { code: 'WORKFLOW_CONFIRMATION_CHANGED', message: 'It changed.' },
+      },
+      { confirm: ref, reject: ref },
+    );
+    expect(review.slice(1, 3)).toEqual([
+      'State: waiting for your confirmation of Review (review) (attempt 1)',
+      'Your answer (Confirm) could not be applied: It changed.',
+    ]);
+    expect(review.filter((line) => line.startsWith('Action:'))).toHaveLength(2);
+  });
+
+  it('says that an answer was saved, and when it is applied', () => {
+    const answer = {
+      state: 'saved',
+      decision: 'confirm',
+      requestId: 'request',
+      savedAt: 'now',
+      waitsFor: 'agent-turn',
+    } as const;
+    const lines = [
+      'Saved: Confirm of the result of Specification; it is applied after the agent that works in this checkout',
+      'Take it back until then: workflow withdraw-answer ("workflow actions" shows it).',
+    ];
+
+    expect(confirmLines({ subject: spec, answer })).toEqual(lines);
+    expect(rejectLines({ subject: spec, answer, replayed: true })[0]).toMatch(/^Already saved: /u);
+  });
+
   it('says once that the workflow waits for an agent attempt’s commit, and how to retry it', () => {
     const waiting = (reason: string, code?: string, action?: string) => {
       const unavailable = { reason, ...(code ? { code } : {}) };

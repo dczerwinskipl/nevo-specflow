@@ -19,7 +19,10 @@ import type {
   RejectAgentResultResult,
   RetryAgentAttemptCommitResult,
   OwnerReturnResult,
+  ResultAnswer,
   RunPosition,
+  SavedAnswer,
+  SavedAnswerResult,
   SpecificationExitActions,
   StartBlocker,
   StartResult,
@@ -30,6 +33,7 @@ import type {
   WorkflowSubject,
   TakeOverAgentAttemptResult,
   UnconfirmedFindings,
+  WithdrawAnswerResult,
 } from '@nevo/specflow-engine';
 import { draftGateLines } from '@nevo/specflow-engine';
 import type { AgentBrokerResult, AgentBrokerScope } from '@nevo/specflow-contracts/runtime';
@@ -134,6 +138,31 @@ function entryGateLines(next: StartableStep | undefined): string[] {
   return (next?.entryGates ?? []).map((gate) => `  ${gateLine(gate)}`);
 }
 
+const ANSWER_WAIT_WORDS: Record<NonNullable<SavedAnswer['waitsFor']>, string> = {
+  'agent-turn': 'it is applied after the agent that works in this checkout',
+  'agent-turn-unknown':
+    'it is applied once you checked the outcome of the agent Turn in this checkout',
+  'git-operation': 'it is applied after the Git operation in this checkout is finished or aborted',
+  'attempt-commit': "it is applied after the waiting commit of a finished attempt's work",
+};
+
+const appliedWhen = ({ waitsFor }: SavedAnswer): string =>
+  waitsFor === undefined
+    ? 'it is applied before the next agent starts'
+    : ANSWER_WAIT_WORDS[waitsFor];
+
+/** The owner's answer to a result while it is not applied (ADR 0049). */
+function answerLines(answer: ResultAnswer): string[] {
+  const given = answer.decision === 'confirm' ? 'Confirm' : 'Reject';
+
+  return [
+    answer.state === 'saved'
+      ? `Your answer: ${given}; ${appliedWhen(answer)}`
+      : `Your answer (${given}) could not be applied: ${answer.reason.message}`,
+    ...(answer.feedback !== undefined ? [`Your feedback: ${answer.feedback}`] : []),
+  ];
+}
+
 function positionLines(position: ActionPosition): string[] {
   switch (position.kind) {
     case 'not-started':
@@ -154,11 +183,14 @@ function positionLines(position: ActionPosition): string[] {
         `Worked by: ${position.attempt.actor.class}`,
       ];
     case 'awaiting-confirmation': {
-      const { proposal, confirms } = position;
+      const { proposal, confirms, answer } = position;
       const transition = proposal.transition;
 
       return [
-        `State: waiting for your confirmation of ${named(position.step)} (attempt ${position.attempt.number})`,
+        answer?.state === 'saved'
+          ? `State: your answer to the result of ${named(position.step)} (attempt ${position.attempt.number}) is saved`
+          : `State: waiting for your confirmation of ${named(position.step)} (attempt ${position.attempt.number})`,
+        ...(answer ? answerLines(answer) : []),
         `The agent proposes: ${transition.label ?? transition.result ?? transition.id}` +
           (transition.targetTitle !== undefined ? `, to ${transition.targetTitle}` : ''),
         ...(proposal.feedback !== undefined ? [`Feedback: ${proposal.feedback}`] : []),
@@ -292,7 +324,9 @@ function taskReason(reason: TaskActionUnavailableReason, projection: ActionProje
       return projection.heldSuspension
         ? "the agent's suspension waits: confirm or reject it first"
         : projection.position.kind === 'awaiting-confirmation'
-          ? 'the result of its step waits: confirm or reject it first'
+          ? projection.position.answer?.state === 'saved'
+            ? 'your answer to the result of its step is saved: it is applied first'
+            : 'the result of its step waits: confirm or reject it first'
           : 'an attempt is active: finish or return its step first';
     case 'started':
       return 'the Task has started: cancel it instead';
@@ -479,7 +513,7 @@ export function actionLines(projection: ActionProjection, reader?: AgentReader):
     );
   }
 
-  const { confirm, reject } = projection.actions;
+  const { confirm, reject, withdrawAnswer: withdraw } = projection.actions;
   // Every workflow write of the Specification waits for an agent attempt's own commit: one line
   // says so, naming the attempt and its Retry commit; no action that writes is listed meanwhile.
   // While a set-aside's or discard's snapshot is what waits (ADR 0037), the line names it and its
@@ -554,6 +588,12 @@ export function actionLines(projection: ActionProjection, reader?: AgentReader):
 
   if (reject && !reject.unavailable && !held) {
     lines.push(`Action: reject "${reject.step}" attempt ${reject.attempt} --feedback <text>`);
+  }
+
+  if (withdraw) {
+    lines.push(
+      `Action: withdraw-answer "${withdraw.step}" attempt ${String(withdraw.attempt)} --request-id ${withdraw.requestId}`,
+    );
   }
 
   if (back?.unavailable && !waiting && !held) {
@@ -1087,7 +1127,11 @@ export function interruptLines(result: InterruptAgentAttemptResult): string[] {
 }
 
 /** `workflow confirm`: the agent's result applied as the owner's, what follows and what the owner's commit did. */
-export function confirmLines(result: ConfirmAgentResultResult): string[] {
+export function confirmLines(result: ConfirmAgentResultResult | SavedAnswerResult): string[] {
+  if ('answer' in result) {
+    return savedLines(result);
+  }
+
   return [
     `${result.replayed ? 'Already confirmed' : 'Confirmed'}: ${subjectLabel(result.subject)} via "${result.transition}"`,
     `Position: ${positionLine(result.position)}`,
@@ -1097,8 +1141,25 @@ export function confirmLines(result: ConfirmAgentResultResult): string[] {
   ];
 }
 
+/** Confirm or Reject while an agent works in the checkout: saved, not applied (ADR 0049). */
+function savedLines({ subject, answer, replayed }: SavedAnswerResult): string[] {
+  return [
+    `${replayed ? 'Already saved' : 'Saved'}: ${answer.decision === 'confirm' ? 'Confirm' : 'Reject'} of the result of ${subjectLabel(subject)}; ${appliedWhen(answer)}`,
+    'Take it back until then: workflow withdraw-answer ("workflow actions" shows it).',
+  ];
+}
+
+/** `workflow withdraw-answer`. */
+export const withdrawLines = ({ subject }: WithdrawAnswerResult): string[] => [
+  `Withdrawn: the result of ${subjectLabel(subject)} waits for your Confirm or Reject again`,
+];
+
 /** `workflow reject`: back at the step, with the owner's feedback as its handoff. */
-export function rejectLines(result: RejectAgentResultResult): string[] {
+export function rejectLines(result: RejectAgentResultResult | SavedAnswerResult): string[] {
+  if ('answer' in result) {
+    return savedLines(result);
+  }
+
   // A rejected suspension (#328): nothing was committed and the same attempt continues.
   if (result.continues) {
     return [

@@ -6667,7 +6667,7 @@
       "paused": "Automatyzacja wstrzymana",
       "finished": "Automatyzacja zakończona",
       "cannotGoOn": "Automatyzacja nie może ruszyć dalej",
-      "settingsUnreadable": "Automatyzacja nie działa: nie udało się odczytać jej ustawień"
+      "settingsUnreadable": "Automatyzacja nie działa: nie udało się odczytać ustawień"
     },
     "fact": {
       "pausing": "agent może jeszcze wystartować, kolejne kroki już nie",

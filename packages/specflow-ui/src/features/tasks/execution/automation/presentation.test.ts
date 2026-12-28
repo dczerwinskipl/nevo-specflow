@@ -86,7 +86,7 @@ describe('the row of automation', () => {
       'Automation is not running: its settings could not be read · Choose the tasks again and switch automation on.',
     );
     expect(text(damaged, polish)).toBe(
-      'Automatyzacja nie działa: nie udało się odczytać jej ustawień · Wybierz zadania jeszcze raz i włącz automatyzację.',
+      'Automatyzacja nie działa: nie udało się odczytać ustawień · Wybierz zadania jeszcze raz i włącz automatyzację.',
     );
     expect(buttons(damaged)).toEqual(['Choose tasks…']);
     // Away from the Tasks nothing can be chosen, and a viewer cannot do it.

@@ -216,7 +216,11 @@ export function createSessionCoordinator(
     }
   }
 
-  async function validate(driver: SessionDriver, selection: Invocation['selection']) {
+  async function validate(
+    driver: SessionDriver,
+    selection: Invocation['selection'],
+    options?: Parameters<SessionDriver['validate']>[2],
+  ) {
     if (
       isWritingSessionMode(selection.mode) &&
       (!effects ||
@@ -230,7 +234,7 @@ export function createSessionCoordinator(
       );
     }
 
-    await bounded((signal) => driver.validate(selection, signal));
+    await bounded((signal) => driver.validate(selection, signal, options));
   }
 
   /**
@@ -867,7 +871,7 @@ export function createSessionCoordinator(
      */
     async validate(
       selection: Invocation['selection'],
-      association?: { readonly specId: string },
+      association?: { readonly specId: string; readonly productCommands?: boolean },
     ): Promise<void> {
       accepting();
       if (!available) {
@@ -875,7 +879,9 @@ export function createSessionCoordinator(
       }
 
       const driver = driverFor(selection.providerId);
-      await validate(driver, selection);
+      await validate(driver, selection, {
+        productCommands: association?.productCommands === true,
+      });
       if (association && checkoutBound(driver) && (await inSeparateWorktree(association.specId))) {
         throw worktreeProviderUnsupported();
       }

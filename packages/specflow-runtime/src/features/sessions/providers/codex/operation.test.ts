@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest';
 import type { DriverFact } from '../../persistence/protocol';
 import type { Invocation } from '../driver';
 import type { CodexArtifactLaunch } from './artifact-channel';
+import { productCommandNote } from './command-shell';
 import { disabledCodexFeatures } from './installation';
 import { createCodexOperation, resumeCodexThread } from './operation';
 import { CodexRpcError } from './rpc';
@@ -29,11 +30,13 @@ function fixture(
     artifacts?: Invocation['artifacts'];
     /** The MCP servers the process reports; none by default. */
     servers?: { name: string; tools: Record<string, unknown> }[];
-    commandShell?: Parameters<typeof createCodexOperation>[3]['commandShell'];
+    commandPath?: string;
+    /** A folder that exists, when the test judges paths. */
+    workspace?: string;
     productCli?: Parameters<typeof createCodexOperation>[3]['productCli'];
   } = {},
 ) {
-  const workspace = resolve('codex-owned-workspace');
+  const workspace = options.workspace ?? resolve('codex-owned-workspace');
   const facts: DriverFact[] = [];
   const stopped: string[] = [];
   const ignored: string[] = [];
@@ -100,7 +103,7 @@ function fixture(
       cliVersion: () => '0.167.0',
       onStopped: (reason) => stopped.push(reason),
       onIgnored: (name) => ignored.push(name),
-      ...(options.commandShell ? { commandShell: options.commandShell } : {}),
+      commandPath: () => options.commandPath,
       ...(options.productCli ? { productCli: options.productCli } : {}),
       beforeInput() {
         if (options.beforeInputFails) {
@@ -825,148 +828,145 @@ it('still refuses an unknown server request', async () => {
   expect(f.facts.at(-1)).toMatchObject({ outcome: 'interrupted', error: { code: 'INTERRUPTED' } });
 });
 
-it('auto-approves allowlisted product CLI commandExecution requests when productCli is trusted and declines otherwise', async () => {
+const powershellDirectory = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0';
+/** `script` as Codex 0.167 asks to run it on Windows: the argument vector, quoted for a POSIX shell. */
+const inPowershell = (script: string) =>
+  `"C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe" -NoProfile -Command '${script}'`;
+const trustedCli = {
+  trusted: true as const,
+  identity: { real: 'C:\\tools\\nevo-specflow.ps1', size: 1, mtimeMs: 1, sha256: 'abc' },
+};
+const productCommands: NonNullable<Parameters<typeof fixture>[0]> = {
+  permissions: {
+    allow: ['Bash(nevo-specflow docs find *)', 'Bash(nevo-specflow specs documents save *)'],
+  },
+  commandPath: `C:\\tools;${powershellDirectory}\\`,
+  productCli: () => Promise.resolve(trustedCli),
+};
+
+async function decide(
+  f: ReturnType<typeof fixture>,
+  id: number,
+  params: Record<string, unknown>,
+): Promise<unknown> {
+  f.push({
+    id,
+    method: 'item/commandExecution/requestApproval',
+    params: { threadId: 'native-thread', turnId: 'native-turn', itemId: `cmd-${id}`, ...params },
+  });
+  await vi.waitFor(() => expect(f.sent.some((frame) => frame.id === id)).toBe(true));
+
+  return (f.sent.find((frame) => frame.id === id) as { result?: { decision?: unknown } }).result
+    ?.decision;
+}
+
+it('approves only product CLI calls that PowerShell runs outside the sandbox', async () => {
   let trusted = true;
   const f = fixture({
-    permissions: {
-      allow: ['Bash(nevo-specflow docs find *)', 'Bash(nevo-specflow specs documents save *)'],
-    },
-    commandShell: process.platform === 'win32' ? 'powershell' : 'posix',
+    ...productCommands,
     productCli: () =>
-      trusted
-        ? Promise.resolve({
-            trusted: true as const,
-            identity: { real: '/usr/local/bin/nevo-specflow', size: 1, mtimeMs: 1, sha256: 'abc' },
-          })
-        : Promise.resolve({ trusted: false as const, reason: 'CLI binary changed mid-Turn.' }),
+      Promise.resolve(
+        trusted ? trustedCli : { trusted: false as const, reason: 'CLI binary changed mid-Turn.' },
+      ),
   });
   await f.ready();
-  f.push({
-    id: 91,
-    method: 'item/commandExecution/requestApproval',
-    params: {
-      threadId: 'native-thread',
-      turnId: 'native-turn',
-      itemId: 'cmd-1',
-      command: 'nevo-specflow docs find persistence',
-    },
-  });
-  await vi.waitFor(() => expect(f.sent.some((frame) => frame.id === 91)).toBe(true));
-  expect(f.sent.find((frame) => frame.id === 91)).toMatchObject({
-    id: 91,
-    result: { decision: 'accept' },
-  });
+  const find = inPowershell('nevo-specflow docs find persistence');
+  // The fields of a request recorded with Codex 0.167.0-alpha.3.2.
+  const recorded = {
+    kind: 'command',
+    environmentId: 'local',
+    command: find,
+    availableDecisions: [
+      'accept',
+      { acceptWithExecpolicyAmendment: { execpolicy_amendment: ['nevo-specflow', 'docs'] } },
+      'cancel',
+    ],
+  };
+  expect(await decide(f, 91, recorded)).toBe('accept');
   expect(f.facts.some((entry) => entry.kind === 'text' && entry.channel === 'commentary')).toBe(
     false,
   );
 
-  // Non-allowlisted command, outside-workspace file/cwd, additionalPermissions, networkApprovalContext,
-  // or missing 'accept' in availableDecisions are all declined fail-closed.
-  for (const [id, params] of [
-    [92, { command: 'rm -rf /' }],
-    [
-      93,
-      {
-        command:
-          'nevo-specflow specs documents save S doc --expected-revision r --content-file ../outside.md',
-      },
-    ],
-    [94, { command: 'nevo-specflow docs find persistence', cwd: resolve('outside-workspace') }],
-    [
-      95,
-      {
-        command: 'nevo-specflow docs find persistence',
-        additionalPermissions: { network: { enabled: true } },
-      },
-    ],
-    [
-      96,
-      {
-        command: 'nevo-specflow docs find persistence',
-        networkApprovalContext: { host: 'example.com' },
-      },
-    ],
-    [
-      97,
-      {
-        command: 'nevo-specflow docs find persistence',
-        availableDecisions: ['decline'],
-      },
-    ],
-  ] as const) {
-    f.push({
-      id,
-      method: 'item/commandExecution/requestApproval',
-      params: { threadId: 'native-thread', turnId: 'native-turn', itemId: `cmd-${id}`, ...params },
-    });
-    await vi.waitFor(() => expect(f.sent.some((frame) => frame.id === id)).toBe(true));
-    expect(f.sent.find((frame) => frame.id === id)).toMatchObject({
-      id,
-      result: { decision: 'decline' },
-    });
+  const declined: Record<string, unknown>[] = [
+    { command: inPowershell('rm -rf /') },
+    { command: inPowershell('nevo-specflow docs find x; calc') },
+    { command: inPowershell('nevo-specflow docs find $(calc)') },
+    { command: inPowershell('nevo-specflow docs find x > out.txt') },
+    { command: inPowershell('powershell -Command "nevo-specflow docs find x"') },
+    {
+      command: inPowershell(
+        'nevo-specflow specs documents save S doc --expected-revision r --content-file ../outside.md',
+      ),
+    },
+    // Another shell, one that is not on PATH, and a command without a shell.
+    { command: `"C:\\\\Windows\\\\system32\\\\cmd.exe" /c 'nevo-specflow docs find x'` },
+    { command: find.replace('System32', 'Planted') },
+    { command: 'nevo-specflow docs find persistence' },
+    { command: find, cwd: resolve('outside-workspace') },
+    { command: find, additionalPermissions: { network: { enabled: true } } },
+    { command: find, networkApprovalContext: { host: 'example.com' } },
+    { command: find, availableDecisions: ['decline'] },
+    { command: find, kind: 'writeStdin' },
+    { command: find, environmentId: 'remote' },
+  ];
+  for (const [index, params] of declined.entries()) {
+    expect(await decide(f, 100 + index, params), JSON.stringify(params)).toBe('decline');
   }
 
   // Once productCli trust fails mid-Turn, even allowlisted commands are declined with a one-time notice.
   trusted = false;
-  f.push({
-    id: 98,
-    method: 'item/commandExecution/requestApproval',
-    params: {
-      threadId: 'native-thread',
-      turnId: 'native-turn',
-      itemId: 'cmd-98',
-      command: 'nevo-specflow docs find persistence',
-    },
-  });
-  await vi.waitFor(() => expect(f.sent.some((frame) => frame.id === 98)).toBe(true));
-  expect(f.sent.find((frame) => frame.id === 98)).toMatchObject({
-    id: 98,
-    result: { decision: 'decline' },
-  });
+  expect(await decide(f, 98, recorded)).toBe('decline');
   expect(
     f.facts.some(
       (entry) => entry.kind === 'work-open' && entry.title === 'Product CLI approval off',
     ),
   ).toBe(true);
-
-  f.push({
-    method: 'turn/completed',
-    params: { threadId: 'native-thread', turn: { id: 'native-turn', status: 'completed' } },
-  });
+  f.finish();
   await f.operation.done;
 });
 
-it('fails closed on Codex commandExecution/requestApproval when commandShell is unconfirmed', async () => {
-  const f = fixture({
-    permissions: { allow: ['Bash(nevo-specflow docs find *)'] },
-    productCli: () =>
-      Promise.resolve({
-        trusted: true as const,
-        identity: { real: '/usr/local/bin/nevo-specflow', size: 1, mtimeMs: 1, sha256: 'abc' },
-      }),
-  });
+it('judges a relative file from the folder of the request', async () => {
+  const workspace = process.cwd();
+  const f = fixture({ ...productCommands, workspace });
   await f.ready();
-  f.push({
-    id: 99,
-    method: 'item/commandExecution/requestApproval',
-    params: {
-      threadId: 'native-thread',
-      turnId: 'native-turn',
-      itemId: 'cmd-99',
-      command: 'nevo-specflow docs find persistence',
-    },
+  const save = (file: string) => ({
+    command: inPowershell(
+      `nevo-specflow specs documents save S doc --expected-revision r --content-file ${file}`,
+    ),
   });
-  await vi.waitFor(() => expect(f.sent.some((frame) => frame.id === 99)).toBe(true));
-  expect(f.sent.find((frame) => frame.id === 99)).toMatchObject({
-    id: 99,
-    result: { decision: 'decline' },
-  });
+  const cases: [Record<string, unknown>, string][] = [
+    [{ ...save('src/text.md'), cwd: workspace }, 'accept'],
+    [{ ...save('text.md'), cwd: resolve(workspace, 'src') }, 'accept'],
+    [{ ...save('../text.md'), cwd: resolve(workspace, 'src') }, 'decline'],
+    [{ ...save('text.md'), cwd: resolve(workspace, '..') }, 'decline'],
+    [{ ...save('text.md'), cwd: 'src' }, 'decline'],
+    [save('src/text.md'), 'decline'],
+  ];
+  for (const [index, [params, decision]] of cases.entries()) {
+    expect(await decide(f, 200 + index, params), JSON.stringify(params)).toBe(decision);
+  }
 
-  f.push({
-    method: 'turn/completed',
-    params: { threadId: 'native-thread', turn: { id: 'native-turn', status: 'completed' } },
-  });
+  f.finish();
   await f.operation.done;
+});
+
+it('tells the agent of an allowlisted Turn how its product commands leave the sandbox', async () => {
+  const contextOf = async (options: Parameters<typeof fixture>[0]) => {
+    const f = fixture(options);
+    await f.ready();
+    f.finish();
+    await f.operation.done;
+
+    return f.sent.find((frame) => frame.method === 'turn/start')?.params?.additionalContext;
+  };
+
+  expect(await contextOf(productCommands)).toEqual({
+    'nevo-specflow': { kind: 'application', value: productCommandNote },
+  });
+  const resumed = await contextOf({ ...productCommands, resume: true });
+  expect(JSON.stringify(resumed)).toContain('newly started Codex process');
+  expect(JSON.stringify(resumed)).toContain('require_escalated');
+  expect(await contextOf({})).toBeUndefined();
 });
 
 const artifactPort = () => ({

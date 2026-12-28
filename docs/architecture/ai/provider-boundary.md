@@ -115,7 +115,8 @@ Approved host execution does not require an OS workspace sandbox. Engine admissi
 ownership and filesystem containment remain separate responsibilities; a Job Object proves process
 ownership, not confinement. No mode, resumed context or hook replay may turn a one-operation grant
 into a persistent permission, and permission suggestions or persistent policy updates are never
-forwarded. An adapter MAY deny host execution entirely (Codex denies sandbox escalation).
+forwarded. An adapter MAY deny host execution entirely (Codex denies every command outside its sandbox
+except an agent step's allowlisted product commands).
 
 Native modes keep their native names and semantics and are separate from effect authority
 (`read-only`, `workspace-write` and `unrestricted`): a native Plan mode does not inherit another

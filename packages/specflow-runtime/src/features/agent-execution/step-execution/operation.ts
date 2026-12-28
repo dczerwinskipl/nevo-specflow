@@ -2389,7 +2389,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     }
 
     try {
-      await sessions.validate(selection, { specId: subject.specId });
+      await sessions.validate(selection, { specId: subject.specId, productCommands: true });
     } catch (error) {
       if (!(error instanceof SessionError)) {
         throw error;

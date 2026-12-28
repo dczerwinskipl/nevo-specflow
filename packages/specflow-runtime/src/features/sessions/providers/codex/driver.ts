@@ -16,8 +16,14 @@ import {
   type ExecutableResolution,
 } from '../executable';
 import { projectProviderEnvironment, withRuntimeEntries } from '../process';
-import { productCliGuard, withAbsolutePath, type ProductCliTrust } from '../claude/cli-path';
+import {
+  productCliGuard,
+  productCliTrust,
+  withAbsolutePath,
+  type ProductCliTrust,
+} from '../claude/cli-path';
 import { installationUnavailable, ProviderUnavailableError } from '../unavailable';
+import { hasPowershell } from './command-shell';
 import { codexExecutable } from './executable';
 import { admitProvider } from '../compatibility/admission';
 import { inspectCodexInstallation, codexArguments } from './installation';
@@ -28,6 +34,9 @@ import { createCodexOperation } from './operation';
 import { createProviderAuthentication } from '../authentication';
 import type { ProviderCompatibilityOverrides } from '../../configuration';
 import { readCodexLimits } from './telemetry';
+
+const pathOf = (values: Readonly<Record<string, string>>): string | undefined =>
+  Object.entries(values).find(([name]) => name.toUpperCase() === 'PATH')?.[1];
 
 /** Characters of Codex's error output logged with a stop. */
 const loggedErrorOutput = 8192;
@@ -463,13 +472,39 @@ export function createCodexDriver(
     describe: () => structuredClone(descriptor),
     refresh,
     contextScope: () => scope,
-    async validate(selection, signal = AbortSignal.timeout(ProviderTimeouts.discoveryMs)) {
+    async validate(
+      selection,
+      signal = AbortSignal.timeout(ProviderTimeouts.discoveryMs),
+      { productCommands = false } = {},
+    ) {
       if (selection.providerId !== 'codex') {
         throw new SessionError('PROVIDER_UNAVAILABLE', 'Codex provider identity is required.');
       }
 
-      await readyInstallation(signal);
+      const installation = await readyInstallation(signal);
       validateSelection(selection);
+      // The sandbox lets no command reach SpecFlow, so an agent whose product commands could not be
+      // approved outside it would do its work and then fail to hand it over.
+      if (productCommands && selection.mode === 'workspace-write') {
+        const pathValue = pathOf(withAbsolutePath(installation.environment.values, 'win32'));
+        const trust = await productCliTrust({
+          pathValue,
+          platform: 'win32',
+          workspace: options.workspace,
+          shell: 'powershell',
+        });
+        const reason = !trust.trusted
+          ? trust.reason
+          : (await hasPowershell(pathValue ?? ''))
+            ? undefined
+            : 'PowerShell was not found on PATH.';
+        if (reason !== undefined) {
+          throw new SessionError(
+            'PROVIDER_UNAVAILABLE',
+            `Codex cannot hand over its work in this work mode: ${reason}`,
+          );
+        }
+      }
     },
     start(invocation, emit, signal) {
       const context = invocation.executionContext;
@@ -497,6 +532,7 @@ export function createCodexDriver(
       let launchAuthentication: string | undefined;
       let nativeHome: string | undefined;
       let cliVersion: string | undefined;
+      let commandPath: string | undefined;
       let checkProductCli: (() => Promise<ProductCliTrust>) | undefined;
       let dispatched = false;
       const beforeDispatch = invocation.beforeDispatch;
@@ -551,9 +587,7 @@ export function createCodexDriver(
 
             return nativeHome;
           },
-          // Codex's shell is POSIX sh on Linux/macOS; on Windows Codex does not confirm whether
-          // `commandExecution/requestApproval` runs under PowerShell, cmd.exe or bash, so fail closed.
-          ...(process.platform === 'win32' ? {} : { commandShell: 'posix' as const }),
+          commandPath: () => commandPath,
           cliVersion: () => cliVersion,
           onStopped: (reason) =>
             options.logStop?.(
@@ -627,12 +661,12 @@ export function createCodexDriver(
               ...mergedEnvironment,
               values: withAbsolutePath(mergedEnvironment.values, process.platform),
             };
+            commandPath = pathOf(environment.values);
             checkProductCli = productCliGuard({
-              pathValue: Object.entries(environment.values).find(
-                ([name]) => name.toUpperCase() === 'PATH',
-              )?.[1],
+              pathValue: commandPath,
               platform: process.platform,
               workspace,
+              shell: 'powershell',
             });
 
             return launch({

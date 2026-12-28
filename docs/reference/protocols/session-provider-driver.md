@@ -43,9 +43,10 @@ They do not extend this implemented contract.
   subprocess probes; unknown is honest.
 - `refresh(signal)` (optional): bounded cached discovery. Positive/negative availability is cached
   for at most 30 seconds and invalidated by an authoritative start or authentication error.
-- `validate(selection, signal)`: validate requested model/mode/effort and readiness before
+- `validate(selection, signal, { productCommands })`: validate requested model/mode/effort and readiness before
   admission, without execution effects. It may await refresh; the coordinator bounds discovery and
-  validation together to 30 seconds and maps a timeout to `PROVIDER_UNAVAILABLE`.
+  validation together to 30 seconds and maps a timeout to `PROVIDER_UNAVAILABLE`. `productCommands` says that
+  the Turn's agent must run SpecFlow's own commands: a driver that knows it could not refuses here.
 - `start(invocation, emit, signal)`: returns a `ProviderOperation` after resource acquisition, or
   rejects with explicit startup evidence. Resource acquisition is not execution completion.
   Cancellation is the AbortSignal: the driver requests stop and reports evidence rather than

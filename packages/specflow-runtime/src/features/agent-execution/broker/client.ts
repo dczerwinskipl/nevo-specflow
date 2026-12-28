@@ -74,7 +74,10 @@ export async function sendAgentBrokerRequest(options: {
       socket.once('error', (error: NodeJS.ErrnoException) =>
         reject(
           new AgentBrokerClientError(
-            `The agent broker of this Turn is not reachable (${error.code ?? 'unknown'}).`,
+            `The agent broker of this Turn is not reachable (${error.code ?? 'unknown'}).` +
+              (error.code === 'EPERM' || error.code === 'EACCES'
+                ? ' This command runs in a sandbox that does not let it through: run it outside the sandbox.'
+                : ''),
           ),
         ),
       );

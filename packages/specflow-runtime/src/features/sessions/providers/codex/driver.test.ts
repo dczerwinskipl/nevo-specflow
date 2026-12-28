@@ -297,6 +297,7 @@ it('maps unrestricted mode to danger-full-access and approval never without muta
   expect(unrestrictedArgs).toContain('sandbox_mode="danger-full-access"');
   expect(unrestrictedArgs).toContain('approval_policy="never"');
   expect(unrestrictedArgs).not.toContain('windows.sandbox="unelevated"');
+  expect(unrestrictedArgs).not.toContain('allow_login_shell=false');
 
   const writeArgs = codexArguments(workspace, false, {
     providerId: 'codex',
@@ -304,6 +305,8 @@ it('maps unrestricted mode to danger-full-access and approval never without muta
   });
   expect(writeArgs).toContain('sandbox_mode="workspace-write"');
   expect(writeArgs).toContain('approval_policy="on-request"');
+  // A command SpecFlow approves outside the sandbox starts without the user's shell profile.
+  expect(writeArgs).toContain('allow_login_shell=false');
 });
 
 it('reads automatic account limits with the checked installation, without inspecting it', async () => {
@@ -727,4 +730,21 @@ it('rejects Codex start when admission workspace does not match execution worksp
       signal(),
     ),
   ).toThrow(expect.objectContaining({ code: 'CAPABILITY_UNSUPPORTED' }));
+});
+
+it('refuses, before the start, an agent that could not hand over its work from the sandbox', async () => {
+  // This installation's environment has no PATH, so no product CLI and no PowerShell.
+  const f = fixture({ modes: ['default', 'unrestricted', 'plan'] });
+  const sandboxed = { providerId: 'codex', mode: 'workspace-write' } as const;
+  await expect(
+    f.driver.validate(sandboxed, signal(), { productCommands: true }),
+  ).rejects.toMatchObject({
+    code: 'PROVIDER_UNAVAILABLE',
+    message: expect.stringContaining('Codex cannot hand over its work in this work mode') as string,
+  });
+  // A Session without the product commands, and a mode without a sandbox, start as before.
+  await f.driver.validate(sandboxed, signal());
+  await f.driver.validate({ providerId: 'codex', mode: 'unrestricted' }, signal(), {
+    productCommands: true,
+  });
 });

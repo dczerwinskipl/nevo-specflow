@@ -242,7 +242,7 @@ export function createDecisionSessions({
       modelId: model,
       ...(effort !== undefined ? { effort } : {}),
     };
-    await sessions.validate(selection, { specId });
+    await sessions.validate(selection, { specId, productCommands: true });
     await commitsMade(specId);
     const role = await roleThatAsked(entry, specId, roleOfSession);
 

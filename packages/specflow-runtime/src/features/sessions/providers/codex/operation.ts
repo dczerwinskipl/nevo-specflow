@@ -1,5 +1,5 @@
 import { isWritingSessionMode } from '@nevo/specflow-contracts/sessions';
-import { judgeAgentCliCommand, type AgentShellFlavour } from '@nevo/specflow-contracts/documents';
+import { judgeAgentCliCommand } from '@nevo/specflow-contracts/documents';
 import {
   NATIVE_RESUME_REFUSED_REASON,
   type RespondInteraction,
@@ -42,6 +42,7 @@ import {
   createCodexArtifactChannel,
   type CodexArtifactLaunch,
 } from './artifact-channel';
+import { powershellScript, productCommandNote } from './command-shell';
 import { codexMode, codexSandbox } from './modes';
 import { createCodexProtocol, knownCodexNotification } from './protocol';
 import { codexLimitUpdate } from './telemetry';
@@ -72,7 +73,8 @@ export function createCodexOperation(
     /** `artifacts`: what the process needs to reach the artifact tools, if the Turn has them. */
     launch(signal: AbortSignal, artifacts?: CodexArtifactLaunch): Promise<Process>;
     beforeInput?(signal: AbortSignal): Promise<void>;
-    commandShell?: AgentShellFlavour;
+    /** The `PATH` of the launched Codex and so of its commands; absent: no command is approved. */
+    commandPath?(): string | undefined;
     productCli?: () => Promise<ProductCliTrust>;
     /** The version of the launched Codex, once known. */
     cliVersion?(): string | undefined;
@@ -235,11 +237,18 @@ export function createCodexOperation(
 
           seen.set(message.id, hash);
           if (message.method === 'item/commandExecution/requestApproval') {
+            const path = options.commandPath?.();
             const command =
-              typeof message.params.command === 'string' ? message.params.command : undefined;
+              typeof message.params.command === 'string' && path !== undefined
+                ? powershellScript(message.params.command, path)
+                : undefined;
             const requestCwd =
               typeof message.params.cwd === 'string' ? message.params.cwd : undefined;
-            const shell = options.commandShell;
+            const shell = 'powershell';
+            // Not input for a running terminal, and not a command for another machine.
+            const startsHere =
+              (message.params.kind === undefined || message.params.kind === 'command') &&
+              (message.params.environmentId == null || message.params.environmentId === 'local');
             const availableDecisions = message.params.availableDecisions;
             const acceptAvailable =
               availableDecisions === undefined ||
@@ -251,14 +260,12 @@ export function createCodexOperation(
               invocation.selection.mode === 'workspace-write' &&
               invocation.permissions &&
               command &&
-              shell &&
+              startsHere &&
               acceptAvailable &&
               noExtraPermissions
                 ? judgeAgentCliCommand(command, invocation.permissions.allow, { shell })
                 : undefined;
             if (
-              command &&
-              shell &&
               judgement?.kind === 'allowlisted' &&
               (!requestCwd ||
                 (await commandPathsInsideWorkspace(
@@ -268,8 +275,9 @@ export function createCodexOperation(
                   undefined,
                   shell,
                 ))) &&
+              // Each command is a new shell started in the request's folder, without a profile.
               (await commandPathsInsideWorkspace(
-                judgement.paths,
+                { ...(requestCwd ? { cd: requestCwd } : {}), ...judgement.paths },
                 options.workspace,
                 process.platform,
                 undefined,
@@ -573,6 +581,10 @@ export function createCodexOperation(
       operationSignal.throwIfAborted();
       dispatched = true;
       signal.throwIfAborted();
+      const notes = [
+        ...(context.resume ? [earlierSessionsGone] : []),
+        ...(invocation.permissions && mode.mode === 'workspace-write' ? [productCommandNote] : []),
+      ];
       const started = rpcObject(
         await peer.request(
           'turn/start',
@@ -593,10 +605,10 @@ export function createCodexOperation(
                 developer_instructions: null,
               },
             },
-            ...(context.resume
+            ...(notes.length > 0
               ? {
                   additionalContext: {
-                    'nevo-specflow': { kind: 'application', value: earlierSessionsGone },
+                    'nevo-specflow': { kind: 'application', value: notes.join('\n') },
                   },
                 }
               : {}),

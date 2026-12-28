@@ -31,12 +31,14 @@ async function openMerge(
   scenario: ChangeRequestScenario,
   answer?: ChangeRequestAnswer,
   remote: 'in-sync' | 'to-push' = 'in-sync',
+  { rebasing = false } = {},
 ) {
   const view = render(
     <ChangeRequestPage
       page="ci"
       scenario={scenario}
       remote={remote}
+      rebasing={rebasing}
       {...(answer ? { answer } : {})}
     />,
   );
@@ -84,6 +86,18 @@ describe('the confirmation of a merge', () => {
   it('says what stays out', async () => {
     await openMerge('passed', undefined, 'to-push');
     expect(inDialog().getByText('3 commits with code will not go into main')).toBeTruthy();
+    expect(inDialog().queryByText(/A local rebase is in progress/)).toBeNull();
+  });
+
+  it('says what it takes while the commits are rebased here', async () => {
+    await openMerge('passed', undefined, 'in-sync', { rebasing: true });
+    const line = await inDialog().findByText(
+      'A local rebase is in progress. The merge takes the commits on GitHub, not the local changes.',
+    );
+    expect(line.closest('[data-dialog-row]')?.querySelector('svg, button')).toBeNull();
+    expect(inDialog().getByRole<HTMLButtonElement>('button', { name: 'Merge' }).disabled).toBe(
+      false,
+    );
   });
 });
 

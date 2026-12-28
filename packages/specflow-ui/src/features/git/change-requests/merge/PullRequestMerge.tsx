@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppServices } from '../../../../app/useAppServices';
 import { message, useMessage, type Message } from '../../../../i18n/message';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
+import { useCheckoutGitState } from '../../read-model';
 import { ExternalLink } from '../ExternalLink';
 import { hostRefusalText } from '../hostFailure';
 import { MergeDialog, type Outgoing } from './MergeDialog';
@@ -165,6 +166,12 @@ export function PullRequestMerge({
   const [reading, setReading] = useState(false);
   /** Why the last "Check again" brought nothing. */
   const [unread, setUnread] = useState<Message>();
+
+  // Another operation adds commits; only a rebase replaces those the host has.
+  const { state: checkout } = useCheckoutGitState(specId, {
+    onlyDuringOperation: true,
+    enabled: can.merge && isOffered(changeRequest),
+  });
 
   const isRunShown = run !== undefined && isShown(run.run, changeRequest, read);
   const progress = run && !isRunShown ? progressOf(run, read) : undefined;
@@ -327,6 +334,7 @@ export function PullRequestMerge({
         shown={dialog.shown}
         progress={progress}
         outgoing={outgoing}
+        rebasing={checkout?.operation?.kind === 'rebase'}
         reading={reading}
         unread={unread}
         onMerge={send}

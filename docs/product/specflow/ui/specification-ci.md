@@ -119,6 +119,9 @@ finished", "CI failed" and "The CI result cannot be read" are separate, each wit
 user accepted and refuses the merge when CI is in another state by then. Under it stand the base branch,
 how the commits land there and the title of the commit. A row to change the method shows only where the
 host allows several. Another row says how many commits with code stay out because they were not pushed.
+While a rebase of the checkout is unfinished, a row says "A local rebase is in progress. The merge takes
+the commits on GitHub, not the local changes."; other Git operations do not replace commits and say
+nothing here.
 Where the base branch has a merge queue, the same dialog adds to it. SpecFlow never merges what the
 host blocks, and does not turn on auto-merge.
 
@@ -170,8 +173,8 @@ is next:
 
 **Update branch** and **Create pull request** open the Repository page with their dialog.
 
-An unfinished rebase in the checkout changes nothing on this page: the host's pull request can still
-be marked as ready and merged.
+An unfinished rebase in the checkout holds nothing on this page: the host's pull request can still be
+marked as ready and merged. [The confirmation of a merge](#merging) says which commits that takes.
 
 ## Checks
 

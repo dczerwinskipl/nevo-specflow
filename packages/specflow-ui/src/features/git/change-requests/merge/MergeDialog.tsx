@@ -73,21 +73,25 @@ function Lands({
 /** What does not go in with the merge, and the method, where there is a choice. */
 function MethodAndLeftOut({
   merge: { base, methods, via },
+  provider,
   method,
   onMethod,
   outgoing,
+  rebasing,
   disabled,
 }: {
   readonly merge: MergeState;
+  readonly provider: HostingProvider;
   readonly method: MergeMethod | undefined;
   readonly onMethod: (method: MergeMethod) => void;
   readonly outgoing: Outgoing | undefined;
+  readonly rebasing: boolean;
   readonly disabled: boolean;
 }) {
   const { t } = useTranslation();
   const { code = 0, records = 0, commits = [] } = outgoing ?? {};
   const hasChoice = via === 'merge' && methods.length > 1 && method !== undefined;
-  if (code === 0 && !hasChoice) {
+  if (code === 0 && !hasChoice && !rebasing) {
     return null;
   }
 
@@ -126,6 +130,7 @@ function MethodAndLeftOut({
           {records === 0 && commits.length > 0 ? <CommitLines commits={commits} /> : null}
         </Row>
       ) : null}
+      {rebasing ? <Row name={t(`git.changeRequests.mergeDialog.rebasing.${provider.id}`)} /> : null}
     </FormRows>
   );
 }
@@ -141,6 +146,7 @@ export function MergeDialog({
   shown,
   progress,
   outgoing,
+  rebasing,
   reading,
   unread,
   onMerge,
@@ -158,6 +164,8 @@ export function MergeDialog({
   /** Absent: nothing was asked for yet. */
   readonly progress: MergeProgress | undefined;
   readonly outgoing: Outgoing | undefined;
+  /** The commits of the branch are being rebased in the checkout: the merge takes those on the host. */
+  readonly rebasing: boolean;
   /** The pull request is read again because the user asked for it. */
   readonly reading: boolean;
   /** Why it could not be read then. */
@@ -338,9 +346,11 @@ export function MergeDialog({
             <Lands changeRequest={shown} merge={merge} method={method} provider={provider} />
             <MethodAndLeftOut
               merge={merge}
+              provider={provider}
               method={method}
               onMethod={(next) => setChosen({ opening, method: next })}
               outgoing={outgoing}
+              rebasing={rebasing}
               disabled={sending}
             />
           </>

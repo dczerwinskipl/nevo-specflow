@@ -5568,6 +5568,10 @@
             "effect": "Wszystkie commity, bez merge commita"
           }
         },
+        "rebasing": {
+          "github": "Trwa lokalny rebase. Merge obejmie commity z GitHuba, bez lokalnych zmian.",
+          "gitlab": "Trwa lokalny rebase. Merge obejmie commity z GitLaba, bez lokalnych zmian."
+        },
         "leftOut_one": "{{count}} commit z kodem nie wejdzie do {{base}}",
         "leftOut_few": "{{count}} commity z kodem nie wejdą do {{base}}",
         "leftOut_many": "{{count}} commitów z kodem nie wejdzie do {{base}}",

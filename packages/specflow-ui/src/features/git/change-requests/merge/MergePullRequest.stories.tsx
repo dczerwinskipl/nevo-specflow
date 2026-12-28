@@ -183,6 +183,12 @@ export const ReadyUnknown: Story = ready('ready-unknown');
 
 /** A rebase that stopped holds the checkout, not what the host does. */
 export const DuringRebase: Story = {
+  ...visual,
+  ...asked('passed', { rebasing: true }),
+  globals: phone,
+};
+export const SeveralMethodsDuringRebase: Story = asked('methods', { rebasing: true });
+export const MergedDuringRebase: Story = {
   tags: ['contract'],
   args: { scenario: 'passed', rebasing: true, answer: 'merged', locale: 'en' },
   play: async (context) => {

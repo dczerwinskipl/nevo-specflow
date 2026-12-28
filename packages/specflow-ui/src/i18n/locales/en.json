@@ -5568,6 +5568,10 @@
             "effect": "All commits, without a merge commit"
           }
         },
+        "rebasing": {
+          "github": "A local rebase is in progress. The merge takes the commits on GitHub, not the local changes.",
+          "gitlab": "A local rebase is in progress. The merge takes the commits in GitLab, not the local changes."
+        },
         "leftOut_one": "{{count}} commit with code will not go into {{base}}",
         "leftOut_few": "{{count}} commits with code will not go into {{base}}",
         "leftOut_many": "{{count}} commits with code will not go into {{base}}",

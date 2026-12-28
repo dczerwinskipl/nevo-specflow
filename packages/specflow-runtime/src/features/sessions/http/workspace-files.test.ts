@@ -269,6 +269,13 @@ describe('session workspace file routes', () => {
     expect(htmlRaw.headers['content-security-policy']).toBe("default-src 'none'; sandbox");
     expect(htmlRaw.headers['content-disposition']).toContain('attachment');
 
+    // An invalid request is refused with the Session error, on both reads.
+    for (const query of ['file/raw?path=page.html&download=maybe', 'file/raw', 'file?path=']) {
+      const refused = await ctx.app.inject(`/api/sessions/${ctx.sessionWt1}/workspace/${query}`);
+      expect(refused.statusCode, query).toBe(400);
+      expect(refused.json<{ code: string }>().code).toBe('SESSION_INPUT_INVALID');
+    }
+
     // Validated PNG image is served inline with exact binary bytes (no JSON serialization)
     const pngRaw = await ctx.app.inject({
       method: 'GET',

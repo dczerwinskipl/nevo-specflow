@@ -43,16 +43,17 @@ const launch = {
   model: 'claude-sonnet-5-5',
 };
 
-function appWith(agentStepExecution: Partial<AgentStepExecution>, user = alice) {
+function appWith(agentStepExecution?: Partial<AgentStepExecution>, user = alice) {
   const app = Fastify({ ajv, schemaController });
   registerSharedContracts(app);
   registerRuntimeErrorHandler(app);
   app.decorateRequest('authz', {
     getter: () => createRequestAuthorization({ mode: 'subject', subject: user }, policy),
   });
-  app.register(agentStepExecutionEndpoint, {
-    agentStepExecution: agentStepExecution as AgentStepExecution,
-  });
+  app.register(
+    agentStepExecutionEndpoint,
+    agentStepExecution ? { agentStepExecution: agentStepExecution as AgentStepExecution } : {},
+  );
 
   return app;
 }
@@ -427,41 +428,30 @@ describe('agent step execution routes', () => {
 
   it('passes request.authz to interruptCheck so successor checkout holds are authorized (#257)', async () => {
     let seenAuthz: unknown;
-    const app = Fastify({
-      ajv: { customOptions: { ...ajv.customOptions, coerceTypes: true } },
-      schemaController,
-    });
-    registerSharedContracts(app);
-    registerRuntimeErrorHandler(app);
-    app.decorateRequest('authz', {
-      getter: () => createRequestAuthorization({ mode: 'subject', subject: alice }, policy),
-    });
-    app.register(agentStepExecutionEndpoint, {
-      agentStepExecution: {
-        interruptCheck: (_input, authz) => {
-          seenAuthz = authz;
+    const app = appWith({
+      interruptCheck: (_input, authz) => {
+        seenAuthz = authz;
 
-          return Promise.resolve({
-            interrupt: {
-              kind: 'available',
-              work: 'none',
-              paths: [],
-              count: 0,
-              digest: 'a'.repeat(64),
+        return Promise.resolve({
+          interrupt: {
+            kind: 'available',
+            work: 'none',
+            paths: [],
+            count: 0,
+            digest: 'a'.repeat(64),
+          },
+          successor: {
+            step: 'review',
+            agent: {
+              kind: 'unavailable',
+              reason: 'checkout-busy',
+              detail:
+                "An agent is working in this checkout; wait until it stops. Agents in other Specifications' worktrees do not block this one.",
+              holder: { kind: 'agent-working', redacted: true },
             },
-            successor: {
-              step: 'review',
-              agent: {
-                kind: 'unavailable',
-                reason: 'checkout-busy',
-                detail:
-                  "An agent is working in this checkout; wait until it stops. Agents in other Specifications' worktrees do not block this one.",
-                holder: { kind: 'agent-working', redacted: true },
-              },
-            },
-          });
-        },
-      } satisfies Partial<AgentStepExecution> as unknown as AgentStepExecution,
+          },
+        });
+      },
     });
 
     const response = await app.inject({
@@ -469,7 +459,7 @@ describe('agent step execution routes', () => {
       url: `/api/specs/${SPEC}/workflow/agent-execution/interrupt/check?step=implement&attempt=1`,
     });
 
-    expect(response.statusCode).toBe(200);
+    expect(response.statusCode, response.body).toBe(200);
     expect(seenAuthz).toBeDefined();
     expect(response.json()).toMatchObject({
       successor: {
@@ -482,5 +472,128 @@ describe('agent step execution routes', () => {
       },
     });
     await app.close();
+  });
+
+  it('lists no secured work where no agent runs (the demo); the other routes answer 503', async () => {
+    const app = appWith();
+    try {
+      const base = `/api/specs/${SPEC}/workflow/agent-execution`;
+      const listed = await app.inject(`${base}/secured-work?all=true`);
+      expect(listed.statusCode, listed.body).toBe(200);
+      expect(listed.json()).toEqual({ items: [] });
+      const check = await app.inject(`${base}/interrupt/check?step=implement&attempt=1`);
+      expect(check.statusCode, check.body).toBe(503);
+    } finally {
+      await app.close();
+    }
+  });
+
+  // The addresses as the UI's client sends them (`execution/api.test.ts` there): every value is text.
+  describe.each([
+    {
+      base: `/api/specs/${SPEC}/workflow/agent-execution`,
+      subject: { kind: 'specification', specId: SPEC },
+    },
+    {
+      base: `/api/specs/${SPEC}/tasks/t1/workflow/agent-execution`,
+      subject: { kind: 'task', specId: SPEC, taskId: 't1' },
+    },
+  ] as const)('reads with a number or a switch in the address, $subject.kind', (route) => {
+    function reads() {
+      const asked: unknown[] = [];
+      const app = appWith({
+        interruptCheck: (input) => {
+          asked.push(input);
+
+          return Promise.resolve({
+            interrupt: { kind: 'unavailable', code: 'WORKFLOW_POSITION_INVALID', message: 'No.' },
+          });
+        },
+        secureCheck: (input) => {
+          asked.push(input);
+
+          return Promise.resolve({ kind: 'available', count: 1, paths: ['a.txt'] });
+        },
+        securedWork: (subject, options) => {
+          asked.push({ subject, ...options });
+
+          return Promise.resolve([]);
+        },
+      });
+
+      return { app, asked };
+    }
+
+    it('takes an attempt written as text as its number', async () => {
+      const { app, asked } = reads();
+      try {
+        for (const check of ['interrupt/check', 'secure/check']) {
+          for (const attempt of [1, 12, 999_999_999_999_999]) {
+            const response = await app.inject(
+              `${route.base}/${check}?step=implement&attempt=${attempt}`,
+            );
+            expect(response.statusCode, response.body).toBe(200);
+            expect(asked.pop()).toEqual({ subject: route.subject, step: 'implement', attempt });
+          }
+        }
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('refuses what is not the number of an attempt (400), asking nothing', async () => {
+      const { app, asked } = reads();
+      try {
+        for (const check of ['interrupt/check', 'secure/check']) {
+          for (const attempt of [
+            '',
+            '0',
+            '-1',
+            '1.5',
+            '1e3',
+            '01',
+            '%201',
+            'abc',
+            '9007199254740993',
+            '1&attempt=2',
+          ]) {
+            const response = await app.inject(
+              `${route.base}/${check}?step=implement&attempt=${attempt}`,
+            );
+            expect(response.statusCode, `${check} ${attempt}`).toBe(400);
+          }
+
+          expect((await app.inject(`${route.base}/${check}?step=implement`)).statusCode).toBe(400);
+        }
+
+        expect(asked).toEqual([]);
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('lists the secured work of the subject, or of every subject with all=true', async () => {
+      const { app, asked } = reads();
+      try {
+        for (const [query, all] of [
+          ['', false],
+          ['?all=false', false],
+          ['?all=true', true],
+        ] as const) {
+          const response = await app.inject(`${route.base}/secured-work${query}`);
+          expect(response.statusCode, response.body).toBe(200);
+          expect(asked.pop()).toEqual({ subject: route.subject, all });
+        }
+
+        for (const all of ['', 'maybe', '1', 'TRUE']) {
+          const response = await app.inject(`${route.base}/secured-work?all=${all}`);
+          expect(response.statusCode, all).toBe(400);
+        }
+
+        expect(asked).toEqual([]);
+      } finally {
+        await app.close();
+      }
+    });
   });
 });

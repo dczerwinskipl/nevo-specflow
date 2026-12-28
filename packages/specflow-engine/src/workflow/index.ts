@@ -205,6 +205,7 @@ export {
   type ResultAnswer,
   type SavedAnswer,
 } from './state/result-answer';
+export type { ResultAnswers } from './operations/result-answers';
 export { judgingResults, transitionVerdict } from './definitions/finish-result';
 export { finishStep, type FinishStepInput, type FinishStepResult } from './operations/finish';
 export {

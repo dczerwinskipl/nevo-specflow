@@ -182,6 +182,10 @@ function fakePort(overrides: Partial<WorkflowPort> = {}): { port: WorkflowPort; 
       continuation: { kind: 'attention', step: 'review', reason: 'owner-action' },
       postActions: [{ action: 'commit-execution-state', status: 'completed' }],
     }),
+    withdrawAnswer: record('withdrawAnswer', {
+      subject: subjectSpec,
+      withdrawnAt: '2026-12-28T20:00:00.000Z',
+    }),
     ...overrides,
   };
 
@@ -841,6 +845,55 @@ describe('workflow action routes', () => {
     expect(answer.json()).toMatchObject({ code: 'WORKFLOW_ATTEMPT_MISMATCH' });
     await refused.close();
   });
+
+  it.each(['confirm', 'reject'] as const)(
+    'answers a %s given while an agent works with the saved answer, and takes it back',
+    async (decision) => {
+      const answer = {
+        state: 'saved' as const,
+        decision,
+        requestId: REQUEST_ID,
+        savedAt: '2026-12-28T20:00:00.000Z',
+        waitsFor: 'agent-turn' as const,
+        ...(decision === 'reject' ? { feedback: 'Add tests.' } : {}),
+      };
+      const saved = { subject: subjectSpec, answer, replayed: true as const };
+      const { port, calls } = fakePort({
+        confirm: () => Promise.resolve(saved),
+        reject: () => Promise.resolve(saved),
+      });
+      const app = appWith(port);
+      const base = `/api/specs/${SPEC}/workflow/confirmation`;
+      const ref = { requestId: REQUEST_ID, step: 'review', attempt: 1 };
+
+      const response = await app.inject({
+        method: 'POST',
+        url: `${base}/${decision}`,
+        payload: {
+          ...ref,
+          ...(decision === 'confirm'
+            ? { confirmsDigest: 'd'.repeat(64) }
+            : { feedback: 'Add tests.' }),
+        },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual(saved);
+
+      const url = `${base}/withdraw`;
+      const withdrawn = await app.inject({ method: 'POST', url, payload: ref });
+      expect(withdrawn.statusCode).toBe(200);
+      expect(withdrawn.json()).toEqual({
+        subject: subjectSpec,
+        withdrawnAt: '2026-12-28T20:00:00.000Z',
+      });
+      expect(calls.last).toMatchObject({ ...ref, subject: subjectSpec, actor: { class: 'human' } });
+      await app.close();
+
+      const viewerApp = appWith(port, viewer);
+      expect((await viewerApp.inject({ method: 'POST', url, payload: ref })).statusCode).toBe(403);
+      await viewerApp.close();
+    },
+  );
 
   it('answers a refused abandon with 409 and the blockers', async () => {
     const blockers = [

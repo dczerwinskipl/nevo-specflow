@@ -5,6 +5,7 @@ import {
   decideFinding,
   finishStep,
   rejectAgentResult,
+  withdrawSavedAnswer,
   inspectActionsForRead,
   listFindingsForRead,
   readWorkflowHistory,
@@ -126,6 +127,14 @@ export function createEngineWorkflowPort(
       }
 
       return rejectAgentResult(await openAgentAttempts(), input);
+    },
+
+    async withdrawAnswer(input) {
+      if (!openAgentAttempts) {
+        throw new WorkflowUnavailableError();
+      }
+
+      return withdrawSavedAnswer(await openAgentAttempts(), input);
     },
   };
 }

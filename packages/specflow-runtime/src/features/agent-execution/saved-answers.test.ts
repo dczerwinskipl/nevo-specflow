@@ -1,0 +1,103 @@
+import { applySavedAnswers, type AnswerOutcome, type SavedAnswersRun } from '@nevo/specflow-engine';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+import { createSavedAnswers } from './saved-answers';
+
+vi.mock('@nevo/specflow-engine', async (original) => ({
+  ...(await original<typeof import('@nevo/specflow-engine')>()),
+  applySavedAnswers: vi.fn(),
+}));
+const run = vi.mocked(applySavedAnswers);
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  run.mockReset();
+});
+
+const found = (...outcomes: AnswerOutcome[]): SavedAnswersRun => ({
+  answers: outcomes.map((outcome) => ({
+    attemptId: 'attempt',
+    subject: { kind: 'specification', specId: 'spec' },
+    workspaceId: 'workspace',
+    decision: 'confirm',
+    outcome,
+  })),
+  unreadable: [],
+  truncated: false,
+});
+const waits = found({ kind: 'waits', waitsFor: 'git-operation' });
+const setup = () => {
+  const warn = vi.fn();
+  const answers = createSavedAnswers(() => Promise.resolve({} as never), warn);
+
+  return { answers, warn };
+};
+
+it('looks again while an answer waits, also after a run that failed, and then stops', async () => {
+  const { answers, warn } = setup();
+  run.mockResolvedValueOnce(waits);
+  await answers.apply('workspace');
+  expect(run).toHaveBeenLastCalledWith({}, 'workspace');
+
+  run.mockRejectedValueOnce(new Error('unreadable'));
+  await vi.advanceTimersByTimeAsync(60_000);
+  // What ended the wait may be in any checkout.
+  expect(run).toHaveBeenLastCalledWith({}, undefined);
+  expect(warn).toHaveBeenCalledTimes(1);
+
+  run.mockResolvedValue(found({ kind: 'applied', postActions: [] }));
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(run).toHaveBeenCalledTimes(3);
+  expect(vi.getTimerCount()).toBe(0);
+
+  run.mockResolvedValueOnce(waits);
+  await answers.apply();
+  answers.stop();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('keeps looking when only the checkout it was asked for has no answer left', async () => {
+  const { answers } = setup();
+  run.mockResolvedValueOnce(waits);
+  await answers.apply();
+  run.mockResolvedValueOnce(found());
+  await answers.apply('other');
+  expect(vi.getTimerCount()).toBe(1);
+  answers.stop();
+});
+
+it('says in the log what was not applied or not committed', async () => {
+  const { answers, warn } = setup();
+  const reason = { code: 'WORKFLOW_CONFIRMATION_CHANGED', message: 'It changed.' };
+  run.mockResolvedValueOnce(
+    found(
+      { kind: 'needs-review', reason },
+      {
+        kind: 'applied',
+        postActions: [
+          { action: 'commit-execution-state', status: 'failed', code: 'GIT', message: 'No.' },
+        ],
+      },
+    ),
+  );
+  await answers.apply();
+
+  expect(warn.mock.calls.map(([fields]) => fields as unknown)).toEqual([
+    { attemptId: 'attempt', code: reason.code },
+    { attemptId: 'attempt', code: 'GIT' },
+  ]);
+});
+
+it('looks once for several changes at a time', async () => {
+  const { answers } = setup();
+  run.mockResolvedValue(found());
+  answers.look();
+  answers.look();
+  await vi.runAllTimersAsync();
+  expect(run).toHaveBeenCalledTimes(1);
+
+  answers.look();
+  await vi.runAllTimersAsync();
+  expect(run).toHaveBeenCalledTimes(2);
+});

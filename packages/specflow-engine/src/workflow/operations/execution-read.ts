@@ -31,6 +31,7 @@ import { deriveAttention } from './attention';
 import { inspectSnapshot, type ExecutionInspection } from './inspect';
 import { resolveSpecificationExecution } from '../definitions/catalogue';
 import { pinnedDefinitionIfUnchanged } from './loaded-execution';
+import type { ResultAnswers } from './result-answers';
 import type { StartBlocker } from './start-blockers';
 import { forOneRead } from './task-references';
 
@@ -102,6 +103,8 @@ export interface ExecutionReading {
   /** Over every Task of the inspection, whichever Tasks were projected. */
   readonly progress: TaskProgress;
   readonly preparation: TaskPreparation;
+  /** The owner's answers to agents' results that are not applied yet (ADR 0049), by attempt id. */
+  readonly answers: ResultAnswers;
 }
 
 export interface ReadExecutionOptions {
@@ -172,7 +175,11 @@ export async function deriveReading(
   const listed = snapshot.manifests.map((entry) => entry.value.id);
   const wanted =
     options.tasks === 'all' ? listed : options.tasks.filter((taskId) => listed.includes(taskId));
-  const { inspection, projections } = await inspectSnapshot(dependencies, snapshot, wanted);
+  const { inspection, projections, answers } = await inspectSnapshot(
+    dependencies,
+    snapshot,
+    wanted,
+  );
   const actions = new Map<string, ActionProjection>();
   const facts = new Map<string, TaskFacts>();
   for (const entry of inspection.tasks) {
@@ -189,6 +196,7 @@ export async function deriveReading(
     actions,
     facts,
     broken: brokenFactsOf(snapshot, inspection),
+    answers,
     ...progressAndPreparation(
       inspection.tasks.map((entry) => entry.record),
       inspection.brokenTasks.length,

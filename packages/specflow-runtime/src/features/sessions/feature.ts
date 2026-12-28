@@ -64,6 +64,8 @@ export function createSessionsFeature(
     artifacts?: SessionArtifacts;
     /** The finalize that settles a Turn of an agent attempt (the agent-execution feature, D12). */
     settleAgentAttempt?: AgentAttemptSettlement;
+    /** Applies the owner's saved answers in a checkout (ADR 0049). */
+    applySavedAnswers?: (workspaceId: string) => Promise<void>;
     /** The admission and abandon judgement of agent attempt Turns (the agent-execution feature). */
     agentTurns?: AgentTurnAdmission;
     /** What follows the end of a Turn without an attempt (the decision Sessions feature). */
@@ -123,6 +125,9 @@ export function createSessionsFeature(
                 ? { settleAgentAttempt: options.settleAgentAttempt }
                 : {}),
               ...(options.agentTurns ? { agentTurns: options.agentTurns } : {}),
+              ...(options.applySavedAnswers
+                ? { applySavedAnswers: options.applySavedAnswers }
+                : {}),
               ...(options.turnSettled ? { turnSettled: options.turnSettled } : {}),
               maxConcurrentAgents:
                 options.config?.maxConcurrentAgents ?? DEFAULT_MAX_CONCURRENT_AGENTS,

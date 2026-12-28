@@ -52,6 +52,12 @@ const confirmation = (taskId: string): AttentionItem => ({
   message: 'The agent finished: confirm or reject its result.',
 });
 
+const savedAt = '2026-12-01T12:00:00.000Z';
+/** The owner's saved answer to the result of the attempt `answered`. */
+const answers = new Map([
+  ['answered', { state: 'saved', decision: 'confirm', requestId: 'request', savedAt }],
+]);
+
 describe('activeWorksOf', () => {
   it.each(['working', 'ended'] as const)(
     'waits for the owner once while the agent asks for a change of its Task (its Turn: %s)',
@@ -279,6 +285,22 @@ describe('activeWorksOf', () => {
     expect(works[0]).toMatchObject({ state: 'working', activityAt: '2026-12-01T10:00:00.000Z' });
   });
 
+  it('lists a result whose answer is saved, which needs nobody', () => {
+    const { works, attention } = activeWorksOf({
+      attempts: [attempt('a', { position: 'awaiting-confirmation', answeredAt: savedAt })],
+      attention: [],
+      turns: new Map(),
+    });
+
+    expect(works).toMatchObject([
+      { state: 'answer-saved', needsOwner: false, activityAt: savedAt },
+    ]);
+    // Real Session ids are UUIDs.
+    const sessionId = '0193a5f2-6a1b-7c3d-8e4f-0123456789ab';
+    expect(Value.Check(ActiveWorkSchema, { ...works[0], sessionId })).toBe(true);
+    expect(attention).toEqual([]);
+  });
+
   it('lists a result waiting for confirmation exactly when the attention projection has its item', () => {
     const waiting = attempt('a', {
       position: 'awaiting-confirmation',
@@ -399,7 +421,7 @@ describe('openAgentAttemptsOf', () => {
   });
   const basis = (tasks: readonly object[]) =>
     ({
-      reading: { inspection: { tasks } },
+      reading: { inspection: { tasks }, answers },
       catalogue: {
         taskType: () => undefined,
       },
@@ -428,7 +450,11 @@ describe('openAgentAttemptsOf', () => {
           workflow: pin,
           position: { state: 'awaiting-confirmation', step: 'implement', attempt: 1 },
           attempts: [
-            record('implement', { actor: agentActor, endedAt: '2026-12-01T11:00:00.000Z' }),
+            record('implement', {
+              actor: agentActor,
+              endedAt: '2026-12-01T11:00:00.000Z',
+              hostData: { kind: 'agent-attempt', attemptId: 'answered', workspaceId: 'w' },
+            }),
           ],
         }),
         // A person's attempt (see openOwnerAttemptsOf), a Task not started, a changed workflow:
@@ -470,6 +496,7 @@ describe('openAgentAttemptsOf', () => {
         taskId: 'b',
         position: 'awaiting-confirmation',
         endedAt: '2026-12-01T11:00:00.000Z',
+        answeredAt: savedAt,
       }),
     ]);
   });
@@ -480,7 +507,7 @@ describe('openOwnerAttemptsOf', () => {
   const owner = { class: 'human', details: { actorId: 'local:dominik', trust: 'local' } } as const;
   const basis = (tasks: readonly object[]) =>
     ({
-      reading: { inspection: { tasks } },
+      reading: { inspection: { tasks }, answers },
       catalogue: {
         taskType: () => undefined,
       },

@@ -6,7 +6,6 @@ import type { ExecutionCatalogue } from '../definitions/catalogue';
 import type { CompletionNotes } from '../state/completion-notes';
 import type { FindingDecision } from '../state/finding-decision';
 import { agentAttemptBindingOf, type WorkflowRun, type WorkflowSubject } from '../state/model';
-import { readResultAnswers, type ResultAnswers } from '../operations/result-answers';
 import type { SpecificationAttemptCommitWait } from '../../specs/uncommitted/attempts';
 
 /** What automation decides from: one snapshot of the Specification's execution. */
@@ -19,8 +18,6 @@ export interface AutomationReading extends ExecutionReading {
   readonly attemptCommit?: SpecificationAttemptCommitWait;
   /** The suspensions held for the owner in the Specification's checkout. */
   readonly heldSuspensions: readonly SpecificationAttemptCommitWait[];
-  /** The owner's answers to results that wait for them, not applied yet (ADR 0049). */
-  readonly answers: ResultAnswers;
 }
 
 export function readAutomation(
@@ -42,7 +39,6 @@ export function readAutomation(
       findingDecisions: snapshot.findingDecisions ?? [],
       ...(attemptCommit ? { attemptCommit } : {}),
       heldSuspensions: held.map((hold) => hold.wait),
-      answers: await readResultAnswers(outer.holds, snapshot),
     };
   });
 }

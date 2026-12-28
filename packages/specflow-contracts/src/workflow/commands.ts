@@ -24,6 +24,7 @@ import {
   UndecidedTaskSchema,
   OpenDecisionSchema,
   OpenNoteSchema,
+  SavedAnswerSchema,
   WorkflowAttemptRefSchema,
   WorkflowRunPositionSchema,
   WorkflowStepSchema,
@@ -455,11 +456,46 @@ export const RejectWorkflowRequestSchema = Type.Object(
 export type RejectWorkflowRequest = Static<typeof RejectWorkflowRequestSchema>;
 
 /**
+ * Confirm or Reject while an agent works in the checkout: the answer is saved and applied after that
+ * agent, before any other one starts (ADR 0049). It is judged like one that is applied at once, so the
+ * same refusals come now. The same request again returns it with `replayed: true`; another one is
+ * refused `WORKFLOW_ANSWER_SAVED` until this one is withdrawn.
+ */
+export const SavedAnswerResultSchema = Type.Object({
+  subject: WorkflowSubjectSchema,
+  answer: SavedAnswerSchema,
+  replayed: Type.Optional(Type.Literal(true)),
+});
+export type SavedAnswerResult = Static<typeof SavedAnswerResultSchema>;
+
+/**
+ * The owner takes a saved answer back (`actions.withdrawAnswer`): the result waits for them again.
+ * An answer that is not there any more, with nothing applied, was withdrawn already; one that was
+ * applied is refused `WORKFLOW_ATTEMPT_MISMATCH`, saying how the result was decided.
+ */
+export const WithdrawAnswerRequestSchema = Type.Object(
+  {
+    /** The `requestId` of the answer the owner was shown. */
+    requestId: RequestIdSchema,
+    step: StepId,
+    attempt: Type.Integer({ minimum: 1 }),
+  },
+  { additionalProperties: false },
+);
+export type WithdrawAnswerRequest = Static<typeof WithdrawAnswerRequestSchema>;
+
+export const WithdrawAnswerResultSchema = Type.Object({
+  subject: WorkflowSubjectSchema,
+  withdrawnAt: Type.String(),
+});
+export type WithdrawAnswerResult = Static<typeof WithdrawAnswerResultSchema>;
+
+/**
  * The confirmed result: the transition taken and what follows, as after a finish, and what the
  * owner's post actions reported (`postActions`: the commit of the workflow state, as after an
  * owner's finish; a replay runs them again). The agent's attempt commit ran when it finished.
  */
-export const ConfirmWorkflowResultSchema = Type.Object({
+const ConfirmedResultSchema = Type.Object({
   subject: WorkflowSubjectSchema,
   transition: Type.String(),
   position: WorkflowRunPositionSchema,
@@ -468,9 +504,14 @@ export const ConfirmWorkflowResultSchema = Type.Object({
   replayed: Type.Optional(Type.Literal(true)),
   postActions: Type.Array(PostActionResultSchema),
 });
+/** Applied, or saved (`answer`) while an agent works in the checkout. */
+export const ConfirmWorkflowResultSchema = Type.Union([
+  ConfirmedResultSchema,
+  SavedAnswerResultSchema,
+]);
 export type ConfirmWorkflowResult = Static<typeof ConfirmWorkflowResultSchema>;
 
-export const RejectWorkflowResultSchema = Type.Object({
+const RejectedResultSchema = Type.Object({
   subject: WorkflowSubjectSchema,
   position: WorkflowRunPositionSchema,
   /** What follows a rejected result; absent for a rejected suspension (`continues`). */
@@ -484,6 +525,11 @@ export const RejectWorkflowResultSchema = Type.Object({
   /** The owner's commit of the Reject (`commit-execution-state`), as after Confirm. */
   postActions: Type.Array(PostActionResultSchema),
 });
+/** Applied, or saved (`answer`) while an agent works in the checkout. */
+export const RejectWorkflowResultSchema = Type.Union([
+  RejectedResultSchema,
+  SavedAnswerResultSchema,
+]);
 export type RejectWorkflowResult = Static<typeof RejectWorkflowResultSchema>;
 
 /**
@@ -669,6 +715,11 @@ export const WORKFLOW_ERROR_CODES = [
    * the Task decisions) is not what they were shown (`confirmsDigest`): read the result again.
    */
   'WORKFLOW_CONFIRMATION_CHANGED',
+  /**
+   * The owner's answer to an agent's result is saved and not applied yet: another answer needs its
+   * withdrawal first, and no agent starts before it was applied.
+   */
+  'WORKFLOW_ANSWER_SAVED',
   /**
    * With Git on, the owner's Confirm or Reject of an agent's result while its attempt commit has not
    * run or failed: the agent's work is committed on its own first (retry the attempt commit), then

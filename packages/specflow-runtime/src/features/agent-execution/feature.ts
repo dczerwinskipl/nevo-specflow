@@ -59,6 +59,7 @@ import type { HandedOverArtifacts } from './broker/handed-over';
 import { createEngineBrokerWorkflow } from './broker/workflow';
 import { createBrokerPrevious } from './broker/previous';
 import { createCapabilityRegistry } from './capability/registry';
+import { createSavedAnswers } from './saved-answers';
 import { createWaitingCommits } from './waiting-commits';
 import { redactCapabilities } from './capability/redaction';
 
@@ -114,6 +115,8 @@ export function createAgentExecutionFeature(
 ): RuntimeFeature & {
   readonly capabilities: InvocationCapabilities;
   readonly settleAgentAttempt: AgentAttemptSettlement;
+  /** Applies the owner's saved answers in a checkout; it never rejects. */
+  readonly applySavedAnswers: (workspaceId: string) => Promise<void>;
   readonly agentTurns: AgentTurnAdmission;
   /** The agent step attempts of a Session with their finishing Turns (`stepAttempts`). */
   readonly stepAttempts: SessionStepAttempts;
@@ -149,6 +152,8 @@ export function createAgentExecutionFeature(
   );
   const openAttempts = () =>
     openAgentAttempts(engine, { ...workflowOptions(), commitWaits: waitingCommits.wait });
+  let warn: (fields: object, message: string) => void = () => undefined;
+  const savedAnswers = createSavedAnswers(openAttempts, (fields, message) => warn(fields, message));
   /** Reads whether the agent of the attempt waits for the answer to a change of its Task. */
   const waitsForAnswer = (attemptId: string | undefined) => async () => {
     const journal =
@@ -213,6 +218,7 @@ export function createAgentExecutionFeature(
       engine,
       openWorkflow: () => openWorkflow(engine, workflowOptions()),
       openAttempts,
+      applySavedAnswers: savedAnswers.apply,
       ...(options.agentInstructions !== undefined
         ? { agentInstructions: options.agentInstructions }
         : {}),
@@ -438,6 +444,7 @@ export function createAgentExecutionFeature(
     authorizationResources: [],
     capabilities,
     settleAgentAttempt,
+    applySavedAnswers: savedAnswers.apply,
     agentTurns,
     // One workflow open: the attempt operations carry the workflow their journal is read with.
     stepAttempts: async (specId, sessionId) => {
@@ -462,10 +469,19 @@ export function createAgentExecutionFeature(
     commitWaits: waitingCommits.wait,
     close: () => server.close(),
     async register(app) {
+      warn = (fields, message) => app.log.warn(fields, message);
       app.addHook('onClose', () => {
         waitingCommits.stop();
+        savedAnswers.stop();
 
         return server.close();
+      });
+      app.addHook('onResponse', (request, reply, done) => {
+        if (request.method !== 'GET' && request.method !== 'HEAD' && reply.statusCode < 400) {
+          savedAnswers.look();
+        }
+
+        done();
       });
       app.register(agentStepExecutionEndpoint, {
         agentStepExecution,
@@ -486,6 +502,7 @@ export function createAgentExecutionFeature(
           );
         }
 
+        await savedAnswers.apply();
         const coordinator = options.coordinator?.();
         if (coordinator) {
           await syncTaskChangeMarks({

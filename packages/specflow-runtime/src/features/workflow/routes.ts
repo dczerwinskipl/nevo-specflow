@@ -21,6 +21,8 @@ import {
   ReevaluateWaitResultSchema,
   RejectWorkflowRequestSchema,
   RejectWorkflowResultSchema,
+  WithdrawAnswerRequestSchema,
+  WithdrawAnswerResultSchema,
   ReturnWorkflowRequestSchema,
   ReturnWorkflowResultSchema,
   RetryAttemptCommitRequestSchema,
@@ -109,6 +111,7 @@ function unavailablePort(port: WorkflowPort | undefined): WorkflowPort {
     retryAttemptCommit: refuse,
     confirm: refuse,
     reject: refuse,
+    withdrawAnswer: refuse,
   };
 }
 
@@ -430,6 +433,8 @@ export const workflowEndpoint: FastifyPluginCallback<WorkflowRoutesOptions> = (
         schema: {
           tags,
           summary: `Confirm an agent's result that waits for the owner on a ${label}`,
+          description:
+            'Applied at once in a free checkout. While an agent works there the answer is saved and applied after it, before any other agent starts: the result then has answer in place of transition and position. It is judged when it is saved and again when it is applied; one that cannot be applied goes back to the owner (answer of the action projection, state needs-review). The same requestId again returns the recorded outcome; another answer while one is saved is refused WORKFLOW_ANSWER_SAVED. Requires spec.manage.',
           params,
           body: ConfirmWorkflowRequestSchema,
           response: { 200: ConfirmWorkflowResultSchema, ...errors },
@@ -459,6 +464,8 @@ export const workflowEndpoint: FastifyPluginCallback<WorkflowRoutesOptions> = (
         schema: {
           tags,
           summary: `Reject an agent's result that waits for the owner on a ${label}`,
+          description:
+            'The step is ready to start again with the feedback. Saved while an agent works in the checkout, exactly as a confirm. Requires spec.manage.',
           params,
           body: RejectWorkflowRequestSchema,
           response: { 200: RejectWorkflowResultSchema, ...errors },
@@ -478,6 +485,32 @@ export const workflowEndpoint: FastifyPluginCallback<WorkflowRoutesOptions> = (
         });
 
         return reply.code(200).send(toWire(rejected));
+      }),
+    );
+
+    typed.post(
+      `${base}/confirmation/withdraw`,
+      {
+        onRequest: manage,
+        bodyLimit: BODY_LIMIT_BYTES,
+        schema: {
+          tags,
+          summary: `Take back a saved answer to an agent's result on a ${label}`,
+          description:
+            'Names the saved confirm or reject by its requestId (actions.withdrawAnswer of the action projection); the result waits for the owner again. Repeating it is a success. An answer that was applied already is refused WORKFLOW_ATTEMPT_MISMATCH, saying how the result was decided. Requires spec.manage.',
+          params,
+          body: WithdrawAnswerRequestSchema,
+          response: { 200: WithdrawAnswerResultSchema, ...errors },
+        },
+      },
+      refusing(async (request, reply) => {
+        const withdrawn = await port.withdrawAnswer({
+          subject: subjectOf(request),
+          ...request.body,
+          actor: actorOf(request),
+        });
+
+        return reply.code(200).send(toWire(withdrawn));
       }),
     );
   }

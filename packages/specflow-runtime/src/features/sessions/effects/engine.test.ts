@@ -173,7 +173,12 @@ it('goes on with the finalize of an attempt whose claim is settled, and answers 
   } as unknown as Awaited<ReturnType<typeof inspectWorkspaceExecution>>);
   const settleAgentAttempt = vi.fn(() => Promise.resolve());
   const warn = vi.fn();
-  const effects = createEngineSessionEffects(engine, { settleAgentAttempt, log: { warn } });
+  const applySavedAnswers = vi.fn(() => Promise.resolve());
+  const effects = createEngineSessionEffects(engine, {
+    settleAgentAttempt,
+    applySavedAnswers,
+    log: { warn },
+  });
   const { signal } = new AbortController();
 
   await expect(effects.reconcile(identity, signal)).resolves.toEqual({
@@ -183,6 +188,11 @@ it('goes on with the finalize of an attempt whose claim is settled, and answers 
   expect(settleAgentAttempt).toHaveBeenCalledExactlyOnceWith(intent, receipt);
   // Then what the owner decided meanwhile is committed; a refusal of that never holds the Turn.
   expect(commitLeft).toHaveBeenCalledExactlyOnceWith(engine, 'workspace');
+  // After it the answers the owner saved are applied: the attempt's own commit was the finalize's.
+  expect(applySavedAnswers).toHaveBeenCalledExactlyOnceWith('workspace');
+  expect(applySavedAnswers.mock.invocationCallOrder[0]).toBeGreaterThan(
+    commitLeft.mock.invocationCallOrder[0]!,
+  );
 
   // Still busy: asked again later. Anything else does not take the settlement back, but is logged.
   settleAgentAttempt.mockRejectedValueOnce(busy());
@@ -371,6 +381,40 @@ describe('a checkout another writer holds', () => {
     ).rejects.toMatchObject({ code: 'TURN_CONFLICT' });
     expect(flush).not.toHaveBeenCalled();
     expect(admit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a checkout with an answer the owner saved', () => {
+  const saved = () => Object.assign(new Error('It is saved.'), { code: 'WORKFLOW_ANSWER_SAVED' });
+
+  it('has it applied, and asks once more', async () => {
+    const engine = engineIn(join(tmpdir(), 'checkout'));
+    const applySavedAnswers = vi.fn(() => Promise.resolve());
+    admit.mockRejectedValueOnce(saved()).mockResolvedValueOnce({
+      phase: 'admitted',
+      workspace: { root: engine.workspace.root },
+    } as Awaited<ReturnType<typeof admitWorkspaceExecution>>);
+
+    await expect(
+      createEngineSessionEffects(engine, { applySavedAnswers }).admit(identityIn(engine)),
+    ).resolves.toMatchObject({ workspace: engine.workspace.root });
+    expect(applySavedAnswers).toHaveBeenCalledExactlyOnceWith('workspace');
+  });
+
+  it('starts no agent while it is still not applied', async () => {
+    const engine = engineIn(join(tmpdir(), 'checkout'));
+    const applySavedAnswers = vi.fn(() => Promise.resolve());
+    admit.mockRejectedValue(saved());
+
+    await expect(
+      createEngineSessionEffects(engine, { applySavedAnswers }).admit(identityIn(engine)),
+    ).rejects.toMatchObject({
+      code: 'TURN_CONFLICT',
+      message: 'It is saved.',
+      details: { reason: 'saved-answer' },
+    });
+    expect(applySavedAnswers).toHaveBeenCalledTimes(1);
+    expect(admit).toHaveBeenCalledTimes(2);
   });
 });
 

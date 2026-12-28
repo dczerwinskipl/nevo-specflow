@@ -65,6 +65,8 @@ export const AUTOMATION_CAUSES = [
   'notes-unreadable',
   /** An agent's result waits for Confirm or Reject. */
   'awaiting-confirmation',
+  /** The owner's answer to an agent's result is saved and is applied by itself. */
+  'answer-saved',
   /** The checkout has uncommitted changes. */
   'uncommitted-changes',
   /** The checkout is in the middle of a Git operation (a merge, rebase, cherry-pick or revert). */

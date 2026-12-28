@@ -24,6 +24,8 @@ export interface OpenAgentAttempt {
   readonly sessionId?: string;
   readonly startedAt: string;
   readonly endedAt?: string;
+  /** The owner's answer to its result is saved and not applied yet: when they gave it. */
+  readonly answeredAt?: string;
 }
 
 /**
@@ -94,7 +96,9 @@ export function openAgentAttemptsOf(
       continue;
     }
 
-    const effort = agentAttemptBindingOf(record)?.launch?.effort;
+    const binding = agentAttemptBindingOf(record);
+    const effort = binding?.launch?.effort;
+    const answer = binding && basis.reading.answers.get(binding.attemptId);
     const { details } = actor;
     attempts.push({
       ...open,
@@ -110,6 +114,7 @@ export function openAgentAttemptsOf(
       ...(details.sessionId ? { sessionId: details.sessionId } : {}),
       startedAt: record.startedAt,
       ...(record.endedAt !== undefined ? { endedAt: record.endedAt } : {}),
+      ...(answer?.state === 'saved' ? { answeredAt: answer.savedAt } : {}),
     });
   }
 
@@ -360,6 +365,7 @@ export function specificationAttemptAttentionOf(input: {
  * - an attempt whose result waits for the owner is listed exactly when the attention projection has
  *   its Task's `awaiting-confirmation` item (the Engine lists none for a Task that is not open); an
  *   active attempt with that item holds its suspension for the owner (#328) and is listed so too;
+ * - one whose answer the owner gave already is `answer-saved` until it is applied (ADR 0049);
  * - an active attempt is `working`, `stopping`, `outcome-unknown` or `stopped`
  *   ({@link activeStateOf}); each stopped one adds its Task's `attempt-interrupted` item and
  *   each unknown one its `attempt-outcome-unknown` item, unless the Engine has an item on
@@ -397,7 +403,10 @@ export function activeWorksOf(input: {
     let stop: AgentTurnEnd | undefined;
     let unrecorded: true | undefined;
     let turnEnded: true | undefined;
-    if (attempt.position === 'awaiting-confirmation') {
+    if (attempt.position === 'awaiting-confirmation' && attempt.answeredAt !== undefined) {
+      state = 'answer-saved';
+      at = attempt.answeredAt;
+    } else if (attempt.position === 'awaiting-confirmation') {
       if (!confirming.has(attempt.taskId)) {
         continue;
       }

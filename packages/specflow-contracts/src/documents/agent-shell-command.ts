@@ -65,7 +65,7 @@ const POWERSHELL_TYPOGRAPHIC =
  * several arguments, and `"` or a final backslash in single quotes changes where the program splits them.
  */
 const POWERSHELL_WORD =
-  /(?:(?!-(?!-[\p{L}\p{N}]))[\p{L}\p{N}_./\\:=-]+|(?:--[a-z][a-z0-9-]*=)?(?:'([^'"]*[^'"\\])'|"([^"$`]*[^"$`\\])"))(?=$|[ \t\n;&|<>()])/uy;
+  /^(?:(?!-(?!-[\p{L}\p{N}]))[\p{L}\p{N}_./\\:=-]+|(?:--[a-z][a-z0-9-]*=)?(?:'([^'"]*[^'"\\])'|"([^"$`]*[^"$`\\])"))(?=$|[ \t\n;&|<>()])/u;
 
 type Token =
   | { readonly kind: 'word'; readonly value: string }
@@ -115,9 +115,8 @@ function tokenize(command: string, shell: AgentShellFlavour = 'posix'): Token[] 
 
   /** One word of `POWERSHELL_WORD` from `index`, quotes removed. */
   const readPowershellWord = (): string => {
-    POWERSHELL_WORD.lastIndex = index;
     const match =
-      POWERSHELL_WORD.exec(command) ??
+      POWERSHELL_WORD.exec(command.slice(index)) ??
       refuse('It has a word that is neither plain nor quoted as a whole, as PowerShell needs it.');
     index += match[0].length;
     const quoted = match[1] ?? match[2];

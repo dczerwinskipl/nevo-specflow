@@ -3829,7 +3829,7 @@
       "suspendedWorkChanged": "Files of the agent’s unfinished work changed after it stopped, so nothing was committed. Read the step again; reject the suspension if the work should continue.",
       "workUnsupported": "Git cannot keep the agent’s files exactly, so nothing was stashed or discarded. Commit the work instead.",
       "workRestoreRefused": "This work cannot come back without a merge: some of its files changed since, or have uncommitted changes. Nothing changed; it is still kept until you restore or drop it.",
-      "workNotFound": "This work is not there any more: it was restored or dropped meanwhile.",
+      "workNotFound": "This work cannot be found or read. Nothing was changed.",
       "findingsOpen": "Some blocking findings are still open. Say what became of each one, shown below.",
       "findingChanged": "This finding changed in the meantime. Close this window and see where it stands now."
     },

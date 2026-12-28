@@ -777,7 +777,7 @@ allows it. **It is final**: there is no reopen.
   documents, Tasks and history stay readable. It names the agents' stashed and discarded work that
   stays, by Task and files. While that list is read, or when it cannot be read, whole or in part, one
   line says so (beside the work that could be read): a missing answer never looks like "there is
-  none". Cancel task and the Now block do the same with the Task's own list, except that Now shows
+  none". With Git off for the project nothing is listed. Cancel task and the Now block do the same with the Task's own list, except that Now shows
   nothing while it is read. A reason is required.
 - **Blocked** says so in an attention note under the title, then lists the blockers in the same
   grouped layout, with only **Dismiss**, when something is still running

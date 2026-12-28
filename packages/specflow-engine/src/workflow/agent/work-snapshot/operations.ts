@@ -212,7 +212,7 @@ async function locate(
   if (root === undefined) {
     throw new WorkflowError(
       'WORKFLOW_WORK_NOT_FOUND',
-      'Secured work lives in Git; with Git off, or the Specification unavailable, there is none.',
+      'Secured work lives in Git, which is off for this project, or the Specification is not available.',
     );
   }
 
@@ -249,7 +249,7 @@ async function assertNoClose(
 function notFound(input: SecuredWorkInput): never {
   throw new WorkflowError(
     'WORKFLOW_WORK_NOT_FOUND',
-    `No secured work of the attempt ${input.attemptId} is kept; it was restored or dropped.`,
+    `No secured work of the attempt ${input.attemptId} can be found or read.`,
   );
 }
 

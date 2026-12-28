@@ -3829,7 +3829,7 @@
       "suspendedWorkChanged": "Pliki niedokończonej pracy agenta zmieniły się po jego zatrzymaniu, więc nic nie zostało zapisane. Wczytaj krok ponownie; odrzuć wstrzymanie, jeśli praca ma być kontynuowana.",
       "workUnsupported": "Git nie zachowa dokładnie plików agenta, więc nic nie trafiło do stashu ani nie zostało porzucone. Zamiast tego zacommituj pracę.",
       "workRestoreRefused": "Ta praca nie wróci bez scalania: część jej plików zmieniła się od tego czasu albo ma niezacommitowane zmiany. Nic się nie zmieniło; praca jest nadal zachowana, dopóki jej nie przywrócisz albo nie usuniesz.",
-      "workNotFound": "Tej pracy już nie ma: w międzyczasie została przywrócona albo usunięta.",
+      "workNotFound": "Nie można znaleźć ani odczytać tej pracy. Nic nie zostało zmienione.",
       "findingsOpen": "Część blokujących uwag jest nadal otwarta. Powiedz poniżej, co stało się z każdą z nich.",
       "findingChanged": "Ta uwaga zmieniła się w międzyczasie. Zamknij to okno i sprawdź jej obecny stan."
     },

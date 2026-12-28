@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { resolve } from 'node:path';
+import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import type { DriverFact } from '../../persistence/protocol';
 import type { Invocation } from '../driver';
@@ -836,11 +838,14 @@ const trustedCli = {
   trusted: true as const,
   identity: { real: 'C:\\tools\\nevo-specflow.ps1', size: 1, mtimeMs: 1, sha256: 'abc' },
 };
+const checkout = resolve('..', '..');
 const productCommands: NonNullable<Parameters<typeof fixture>[0]> = {
   permissions: {
     allow: ['Bash(nevo-specflow docs find *)', 'Bash(nevo-specflow specs documents save *)'],
   },
   commandPath: `C:\\tools;${powershellDirectory}\\`,
+  // A real checkout: the approval compares real paths and its `.git`.
+  workspace: checkout,
   productCli: () => Promise.resolve(trustedCli),
 };
 
@@ -875,6 +880,7 @@ it('approves only product CLI calls that PowerShell runs outside the sandbox', a
   const recorded = {
     kind: 'command',
     environmentId: 'local',
+    cwd: checkout,
     command: find,
     availableDecisions: [
       'accept',
@@ -902,7 +908,12 @@ it('approves only product CLI calls that PowerShell runs outside the sandbox', a
     { command: `"C:\\\\Windows\\\\system32\\\\cmd.exe" /c 'nevo-specflow docs find x'` },
     { command: find.replace('System32', 'Planted') },
     { command: 'nevo-specflow docs find persistence' },
-    { command: find, cwd: resolve('outside-workspace') },
+    // Another folder than the root of the worktree, one inside it included, and an unnamed one.
+    { command: find, cwd: dirname(checkout) },
+    { command: find, cwd: join(checkout, 'docs') },
+    { command: find, cwd: 'docs' },
+    { command: find, cwd: undefined },
+    { command: inPowershell(`cd "${join(checkout, 'docs')}"; nevo-specflow docs find x`) },
     { command: find, additionalPermissions: { network: { enabled: true } } },
     { command: find, networkApprovalContext: { host: 'example.com' } },
     { command: find, availableDecisions: ['decline'] },
@@ -910,7 +921,9 @@ it('approves only product CLI calls that PowerShell runs outside the sandbox', a
     { command: find, environmentId: 'remote' },
   ];
   for (const [index, params] of declined.entries()) {
-    expect(await decide(f, 100 + index, params), JSON.stringify(params)).toBe('decline');
+    expect(await decide(f, 100 + index, { cwd: checkout, ...params }), JSON.stringify(params)).toBe(
+      'decline',
+    );
   }
 
   // Once productCli trust fails mid-Turn, even allowlisted commands are declined with a one-time notice.
@@ -925,9 +938,9 @@ it('approves only product CLI calls that PowerShell runs outside the sandbox', a
   await f.operation.done;
 });
 
-it('judges a relative file from the folder of the request', async () => {
-  const workspace = process.cwd();
-  const f = fixture({ ...productCommands, workspace });
+it('judges a relative file from the root of the worktree', async () => {
+  const workspace = checkout;
+  const f = fixture(productCommands);
   await f.ready();
   const save = (file: string) => ({
     command: inPowershell(
@@ -936,11 +949,9 @@ it('judges a relative file from the folder of the request', async () => {
   });
   const cases: [Record<string, unknown>, string][] = [
     [{ ...save('src/text.md'), cwd: workspace }, 'accept'],
-    [{ ...save('text.md'), cwd: resolve(workspace, 'src') }, 'accept'],
-    [{ ...save('../text.md'), cwd: resolve(workspace, 'src') }, 'decline'],
-    [{ ...save('text.md'), cwd: resolve(workspace, '..') }, 'decline'],
-    [{ ...save('text.md'), cwd: 'src' }, 'decline'],
-    [save('src/text.md'), 'decline'],
+    [{ ...save(resolve(workspace, 'src', 'text.md')), cwd: workspace }, 'accept'],
+    [{ ...save('../text.md'), cwd: workspace }, 'decline'],
+    [{ ...save(resolve(workspace, '..', 'text.md')), cwd: workspace }, 'decline'],
   ];
   for (const [index, [params, decision]] of cases.entries()) {
     expect(await decide(f, 200 + index, params), JSON.stringify(params)).toBe(decision);
@@ -948,6 +959,28 @@ it('judges a relative file from the folder of the request', async () => {
 
   f.finish();
   await f.operation.done;
+});
+
+it("approves nothing once the agent replaced the worktree's repository", async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'codex-repository-'));
+  try {
+    const git = join(workspace, '.git');
+    await writeFile(git, 'gitdir: /repository/.git/worktrees/one\n');
+    const f = fixture({ ...productCommands, workspace });
+    await f.ready();
+    const request = { command: inPowershell('nevo-specflow docs find x'), cwd: workspace };
+    expect(await decide(f, 300, request)).toBe('accept');
+
+    // The sandbox of Codex 0.167 on Windows refuses to write `.git` but lets a command rename it.
+    await rename(git, join(workspace, 'moved'));
+    expect(await decide(f, 301, request)).toBe('decline');
+    await mkdir(git);
+    expect(await decide(f, 302, request)).toBe('decline');
+    f.finish();
+    await f.operation.done;
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
 });
 
 it('tells the agent of an allowlisted Turn how its product commands leave the sandbox', async () => {

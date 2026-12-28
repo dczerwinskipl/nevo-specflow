@@ -1,5 +1,5 @@
-import { realpath } from 'node:fs/promises';
-import { posix, win32 } from 'node:path';
+import { lstat, readFile, realpath } from 'node:fs/promises';
+import { isAbsolute, join, posix, relative, win32 } from 'node:path';
 
 import {
   AGENT_SCRATCH_DIRECTORY,
@@ -168,6 +168,45 @@ export async function commandPathsInsideWorkspace(
   }
 
   return true;
+}
+
+/**
+ * Whether `folder` is the workspace's own root, not a folder in it: Git takes its configuration from a
+ * repository of the folder it runs in, and one an agent made below the root can name programs to start.
+ */
+export async function isWorkspaceRoot(folder: string, workspace: string): Promise<boolean> {
+  if (!isAbsolute(folder)) {
+    return false;
+  }
+
+  try {
+    const [real, root] = await Promise.all([realpath(folder), realpath(workspace)]);
+
+    return relative(root, real) === '';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Which `.git` the workspace root has: the text of a linked worktree's file, or the identity of the
+ * directory; `undefined` when there is neither. A sandbox may protect it from writes and still let an
+ * agent rename it and put its own repository there.
+ */
+export async function repositoryEntry(workspace: string): Promise<string | undefined> {
+  const path = join(workspace, '.git');
+  try {
+    const entry = await lstat(path, { bigint: true });
+    if (entry.isFile()) {
+      return 'file:' + (await readFile(path, 'utf8'));
+    }
+
+    return entry.isDirectory()
+      ? 'directory:' + String(entry.dev) + ':' + String(entry.ino)
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** A Windows device name (`NUL`, `CON`, `COM1`, …) or an alternate data stream (`a:b`) in a path. */

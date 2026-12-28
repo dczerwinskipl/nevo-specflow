@@ -583,8 +583,10 @@ what runs without the owner only where the Turn has it, and by what the provider
 An agent attempt Turn starts with the archetype's per-provider `permissions.allow`, else the
 provider's default (every product CLI command of the command table). Rules are opaque provider
 strings validated at load (over-broad rules such as an unrestricted shell or write tools are
-refused) and applied only for that Turn, never merged with owner or project permissions. Only the
-Claude driver applies an allowlist today; others report that it was not applied.
+refused) and applied only for that Turn, never merged with owner or project permissions. The Claude,
+Antigravity and Codex drivers apply an allowlist; any other reports that it was not applied. What each
+of them approves and declines is in
+[agent step execution](../runtime/agent-step-execution.md).
 
 The Runtime launches Claude with a PATH without empty or relative entries (dropped from the
 environment it builds, never from the user's own PATH), so its shell never resolves a bare

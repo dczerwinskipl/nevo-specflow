@@ -70,6 +70,7 @@ export async function hasPowershell(pathValue: string): Promise<boolean> {
 export const productCommandNote = [
   'The commands of SpecFlow (`nevo-specflow …`) cannot reach it from the sandbox. Run every one of them with `sandbox_permissions: "require_escalated"` from the first try, in the default shell (PowerShell). SpecFlow allows such a call at once, without asking anyone, when:',
   '- the command line has only `nevo-specflow` calls, joined by `;` or new lines (not `&&`). Do everything else, such as writing files, in the sandbox in a call before it;',
-  '- a value with spaces or symbols is in single quotes and has no quote character, typographic dash or `%`. Put other and longer texts into a file and pass the file (`--content-file`, `--feedback-file`; not `--stdin`).',
+  '- it runs in the root folder of the worktree, where your commands start by default: no other `workdir` and no `cd` to a subfolder;',
+  '- a value with spaces or symbols is in single quotes and has no quote character, typographic dash, `%` or `\\` at its end. Put other and longer texts into a file and pass the file (`--content-file`, `--feedback-file`; not `--stdin`).',
   'SpecFlow refuses any other command outside the sandbox. A refusal ("rejected by user") means that the command line breaks these rules, not that the owner said no: correct it and run it again.',
 ].join('\n');

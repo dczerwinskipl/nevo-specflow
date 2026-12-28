@@ -245,15 +245,21 @@ call, when all of this holds:
 - The shell's folder is an entry of the Turn's `PATH`, which has no entry inside the workspace.
 - It runs without a profile, which could change `PATH` after the check. `allow_login_shell=false` makes
   Codex start every shell of this mode that way, so commands of the agent get no profile either.
+- It runs in the root of the worktree: the request's `cwd`, which must be there, and the folder of a
+  leading `cd` are that root by their real paths. A folder inside the worktree is declined. An agent can make
+  a repository there whose Git configuration names a program, and the approved command would start it
+  outside the sandbox. The root's `.git` must be the one from before the Turn: Codex refuses to write into
+  it, but lets a command rename it and put another there. The check runs at the approval, so a process the
+  agent left running could still replace it before Git starts.
 - `<script>` passes the [shared judgement](../../architecture/runtime/agent-step-execution.md) for
-  PowerShell, its folder and files lie inside the worktree, and `nevo-specflow` is the installed one, as
+  PowerShell, its files lie inside the worktree, and `nevo-specflow` is the installed one, as
   the `.ps1` that PowerShell takes (or an `.exe`; a lone `.cmd` is not trusted). A relative file path
   needs no leading `cd` here: each command is a new shell in the request's `cwd`.
 - It is a new command (`kind`) on this computer (`environmentId`), and asks for no additional permission and
   no network.
 
 When `nevo-specflow` or PowerShell cannot be used like this, the step does not start in this mode and
-the refusal says why. A PowerShell execution policy that forbids scripts is not detected: it stops
+the refusal says why; `nevo-specflow` is judged there for the checkout the Turn will run in. A PowerShell execution policy that forbids scripts is not detected: it stops
 every command npm or pnpm installed, `nevo-specflow` included.
 
 Evidence (2026-12-28, Windows 11 x64, `codex-cli 0.167.0-alpha.3.2`, Windows PowerShell 5.1, a real

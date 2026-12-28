@@ -24,7 +24,11 @@ import {
   type ProviderOperation,
 } from '../driver';
 import type { ProductCliTrust } from '../claude/cli-path';
-import { commandPathsInsideWorkspace } from '../claude/command-paths';
+import {
+  commandPathsInsideWorkspace,
+  isWorkspaceRoot,
+  repositoryEntry,
+} from '../claude/command-paths';
 import type { launchOwnedProcess } from '../process';
 import { ProviderProcessError } from '../process';
 import { artifactServerName } from '../../turn-artifacts/tools';
@@ -184,6 +188,8 @@ export function createCodexOperation(
     );
     deadline.unref();
     let failure: unknown;
+    /** The root's `.git` before the agent could do anything. */
+    let repository: string | undefined;
     try {
       if (invocation.artifacts) {
         artifacts = await createCodexArtifactChannel({
@@ -193,6 +199,7 @@ export function createCodexOperation(
         });
       }
 
+      repository = await repositoryEntry(options.workspace);
       owner = await options.launch(operationSignal, artifacts?.launch);
       clearTimeout(deadline);
       deadline = setTimeout(
@@ -267,17 +274,14 @@ export function createCodexOperation(
                 : undefined;
             if (
               judgement?.kind === 'allowlisted' &&
-              (!requestCwd ||
-                (await commandPathsInsideWorkspace(
-                  { cd: requestCwd, inputs: [], outputs: [] },
-                  options.workspace,
-                  process.platform,
-                  undefined,
-                  shell,
-                ))) &&
+              requestCwd !== undefined &&
+              (await isWorkspaceRoot(requestCwd, options.workspace)) &&
+              (await isWorkspaceRoot(judgement.paths.cd ?? requestCwd, options.workspace)) &&
+              repository !== undefined &&
+              (await repositoryEntry(options.workspace)) === repository &&
               // Each command is a new shell started in the request's folder, without a profile.
               (await commandPathsInsideWorkspace(
-                { ...(requestCwd ? { cd: requestCwd } : {}), ...judgement.paths },
+                { cd: requestCwd, ...judgement.paths },
                 options.workspace,
                 process.platform,
                 undefined,

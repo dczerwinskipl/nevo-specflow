@@ -907,9 +907,10 @@ for every command of the table; other providers none). `planPermissionAllowlist`
 Every supported driver judges candidate shell commands fail-closed through `judgeAgentCliCommand`
 (parsed for the provider's confirmed shell flavour — POSIX sh/Git Bash or a strict PowerShell
 subset that refuses typographic quotes, Unicode dashes, `%` anywhere for Windows `.cmd` shim
-safety, here-documents, input redirection, quote doubling and whatever Windows PowerShell passes to a
-program other than written: a double quote or a final backslash in single quotes, text after a closing
-quote, an empty argument, a single-dash option, a Unicode space —
+safety, here-documents and input redirection, and reads only the words Windows PowerShell passes on as
+written: a bare word of letters, digits and `_ . / \ : = -` that starts with no single dash, a word quoted
+as a whole, or `--name=` with a quoted value; no quoted text is empty, has another quote that would end
+it for the program or ends with a backslash —
 joined by `&&`, `;`, `|` or new lines, with an optional leading absolute `cd` and literal words
 only), checks paths with `commandPathsInsideWorkspace` using the same shell flavour (so Git Bash
 `/c/...` drive mapping is never applied to PowerShell; `cd` and read files stay inside the
@@ -931,8 +932,8 @@ Provider behavior differs for commands that are **not** allowlisted or when CLI 
   verification. Any other command, or any allowlisted command when CLI trust fails (with a one-time
   warning in the Turn), is escalated to the owner as a one-shot permission interaction.
 - **Codex:** in `workspace-write` mode the agent asks to run its product commands outside the sandbox,
-  as each Turn tells it to. An allowlisted call that PowerShell runs without a profile is answered
-  with `{ decision: 'accept' }`
+  as each Turn tells it to. An allowlisted call that PowerShell runs without a profile in the worktree's
+  root is answered with `{ decision: 'accept' }`
   ([what is checked](../../reference/providers/codex-provider.md#product-commands-outside-the-sandbox)).
   Any other command, or any allowlisted command when CLI trust fails (with a one-time warning in the
   Turn), is declined (`{ decision: 'decline' }`) because Codex does not expose an owner host-shell

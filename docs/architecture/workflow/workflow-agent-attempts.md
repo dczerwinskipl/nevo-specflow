@@ -331,19 +331,25 @@ answer is saved instead of applied
   `savedAt`, `order`, the `operationId` of its commit, and the `confirmsDigest` or the feedback. The same
   request replays; another one is `WORKFLOW_ANSWER_SAVED`.
 - The projection's position stays `awaiting-confirmation` with `answer`: `saved` (and `waitsFor`:
-  `agent-turn`, `agent-turn-unknown`, `git-operation` or `attempt-commit`) or `needs-review` with its
-  `reason`. A saved answer has no attention item and offers `actions.withdrawAnswer` instead of `confirm`
+  `agent-turn`, `agent-turn-unknown`, `git-operation` or `attempt-commit`; without it, `reason` when the
+  last try was refused) or `needs-review` with its `reason`. A saved answer has no attention item and offers `actions.withdrawAnswer` instead of `confirm`
   and `reject`; automation waits with `answer-saved`. With `needs-review` the item is back
   (`answer: needs-review`), and Confirm and Reject work as before.
 - `applySavedAnswers` applies the answers of a checkout in their order, each with its own commit. One that
   still waits stays saved, one that is refused becomes `needs-review`, and both leave the others alone.
+  It waits for a commit that runs in the checkout. What passes by itself keeps the answer saved with its
+  `reason`: `WORKFLOW_SPECIFICATION_BUSY`, `WORKFLOW_TASK_BUSY`, `SPEC_SOURCE_UNAVAILABLE` and `SPEC_BUSY`,
+  except its causes `held-limit` and `recovery-required`, which the owner has to clear, and a
+  `COMMIT_BLOCKED` that the commit queue would try again too (`index-locked`, for example).
   The host calls it ([when](../runtime/agent-step-execution.md#saved-answers)).
 - The admission of a Turn refuses `WORKFLOW_ANSWER_SAVED` while an answer that waits for nothing is saved
   in the checkout, and `WORKFLOW_STATE_CORRUPT` while the journal of an attempt cannot be read: it may
-  hold one. An answer that waits for a commit or a Git operation refuses no Turn, because an agent may be
+  hold one. The message names the files and what to do. An answer that waits for a commit or a Git operation refuses no Turn, because an agent may be
   what ends that wait.
-- `withdrawSavedAnswer` removes a `saved` or `needs-review` answer by its request id. One that was applied
-  already is `WORKFLOW_ATTEMPT_MISMATCH`, saying how the result was decided.
+- `withdrawSavedAnswer` removes a `saved` or `needs-review` answer by its request id and returns its
+  decision and feedback, which nothing keeps. Once the result is decided it is `WORKFLOW_ATTEMPT_MISMATCH`
+  with that decision (`resultDecision`); while another answer is saved, `WORKFLOW_ANSWER_SAVED`. A
+  repeated withdrawal succeeds with nothing to return.
 - A held suspension is decided at once, never saved: no agent starts in its checkout.
 
 ### Held suspension

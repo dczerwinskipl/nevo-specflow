@@ -64,12 +64,12 @@ attempt, then the decisions on notes, then the saved answers in their order, eac
 in a free checkout and with its own commit. Also when the Runtime starts, and once what an answer waited for
 (a commit, a Git operation) is over.
 
-**No agent Turn starts before they were dealt with.** The admission of a Turn refuses (`WORKFLOW_ANSWER_SAVED`)
-while an answer that could be applied is saved in the checkout, and the Runtime applies them first. It also refuses
-while the journal of an attempt cannot be read, because that one may hold an answer. This holds for every agent: started by
-hand, by automation, in a Session without a step, or continuing its own attempt. The one exception is the agent that
-resolves SpecFlow's own branch update: the answers wait for the end of that Git operation. Automation does not
-need to be on.
+**No agent Turn starts before they were dealt with.** The admission of a Turn refuses (`WORKFLOW_ANSWER_SAVED`) while
+an answer that could be applied is saved in the checkout, and the Runtime applies them first. It also refuses while
+the journal of an attempt cannot be read, because that one may hold an answer, and names the file. This holds for
+every agent: started by hand, by automation, in a Session without a step, or continuing its own attempt. The one
+exception is the agent that resolves SpecFlow's own branch update: the answers wait for the end of that Git operation.
+Automation does not need to be on.
 
 **An answer is dealt with** when it was applied or needs another look:
 
@@ -78,10 +78,16 @@ need to be on.
   again. A change of a Task the answer does not concern is not in the digest and changes nothing.
 - An unexpected failure is treated the same way. The answer stays readable with its reason, and the others go on.
 - While the commit of another attempt waits or a Git operation is unfinished, the answer stays saved and says so.
+- Another SpecFlow operation in the way, such as a commit of documents, or Git holding the index is no verdict on the
+  answer either: it stays saved with what refused it, and is tried again. Only what the owner has to clear (a document
+  commit that needs recovery, too many that wait for a decision) gives it back.
+- An answer whose Specification was abandoned meanwhile becomes `needs-review` too. It holds no agent, and no screen
+  asks for it, because the run ended.
 
-**Withdrawal** takes the same lock and removes the saved answer. Applying reads the answer again in its own
-section, so exactly one of them happens. A withdrawal that came too late is refused, saying what was applied. A
-second, different answer is refused (`WORKFLOW_ANSWER_SAVED`) until the first is withdrawn; the same request again is a
+**Withdrawal** takes the same lock and removes the saved answer. Applying reads the answer again in its own section,
+so exactly one of them happens. It returns what was taken back once and keeps nothing. A withdrawal that came too late
+is refused, saying how the result was decided, and so is one that names another answer than the saved one. A second,
+different answer is refused (`WORKFLOW_ANSWER_SAVED`) until the first is withdrawn; the same request again is a
 replay.
 
 **A crash** between the change and the journal is repaired by the same request id: the run record says that the
@@ -99,8 +105,8 @@ saved answer never counts as a finished step.
 | needs another look             | `awaiting-confirmation` | `needs-review` | yes                 |
 
 The attention items, the counts, automation and every screen take the state from it. While an answer is `saved`, it
-says what it waits for (`waitsFor`), and the actions offer its withdrawal (`withdrawAnswer`) instead of Confirm and
-Reject.
+says what it waits for (`waitsFor`) or what refused it last (`reason`), and the actions offer its withdrawal
+(`withdrawAnswer`) instead of Confirm and Reject.
 
 ## Consequences
 

@@ -795,13 +795,14 @@ the Runtime (`agent-execution/saved-answers.ts`), with automation on or off:
 - after a Turn settled in the checkout: its finalize and attempt commit first, then the commits of the
   decisions on notes, then the saved answers, all before the Turn's end is announced;
 - before an agent's attempt starts there, and once more when the admission of any Turn refuses
-  `WORKFLOW_ANSWER_SAVED`; a Turn that is still refused ends with `TURN_CONFLICT` (`saved-answer`);
+  `WORKFLOW_ANSWER_SAVED`; a Turn that is still refused ends with `TURN_CONFLICT` (`saved-answer`), and one
+  refused for a record that cannot be read with `workflow-record-unreadable` and a notice that names it;
 - at startup, after the recovery of the Sessions and of the waiting commits;
 - after the Runtime made an attempt commit that waited for a Git operation;
 - after a successful request over HTTP that may have ended what an answer waits for, and about once a
   minute while one waits: the end of a Git operation in a terminal announces nothing.
 
-An answer that is not applied is logged with its code. It never stops the Runtime or another answer.
+An answer that is not applied is logged with its code, and so are attempt records that cannot be read. It never stops the Runtime or another answer.
 
 ## Owner actions during and after an attempt
 

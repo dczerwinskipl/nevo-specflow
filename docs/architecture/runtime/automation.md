@@ -83,7 +83,7 @@ and the state of each open agent Turn. In this order:
    A Task whose result the owner answered while another agent worked
    ([saved answers](agent-step-execution.md#saved-answers)) holds too, without being in `needsYou`; when nothing
    else can start, the standing is `waiting` with `answer-saved`. An answer to a result of the Specification
-   holds everything with the same cause.
+   holds everything with the same cause. A start that a saved answer refuses waits with it as well.
 4. **The next automatic step** of a started Task is the next start, then the first start of a chosen Task
    whose dependencies are completed and whose gates hold, in the order of the Tasks page.
 5. **Nothing to start:** `waiting` while Tasks are left to the owner, `cannot-go-on` when the rest needs

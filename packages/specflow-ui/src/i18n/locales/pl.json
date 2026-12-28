@@ -4830,6 +4830,7 @@
       "cancelKeeps": "Zmiany w stashu zostaną zachowane i zablokują zamknięcie specyfikacji.",
       "cancelKeepsReading": "Sprawdzanie zmian w stashu…",
       "cancelKeepsUnreadable": "Nie udało się odczytać zmian w stashu. Jeśli istnieją, zostaną zachowane.",
+      "someUnreadable": "Nie udało się odczytać części zmian w stashu lub porzuconej pracy. Pozostają zachowane.",
       "unreadable": "Nie udało się odczytać zmian w stashu ani porzuconej pracy. Odśwież stronę, aby spróbować ponownie.",
       "cancelDrop": {
         "label": "Trwale usuń zmiany w stashu",

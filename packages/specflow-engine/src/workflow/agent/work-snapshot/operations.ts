@@ -8,6 +8,7 @@ import { workflowSubjectOf } from './manifest';
 import {
   listLocated,
   newestFirst,
+  readSecuredRefs,
   summaryOf,
   type SecuredWorkSummary,
   type Located,
@@ -137,24 +138,53 @@ export type SecuredWork = Omit<SecuredWorkSummary, 'ref'> & {
   readonly restore: SecuredWorkRestore;
 };
 
-/** The secured work of a Specification, newest first; none with Git off. Lock-free. */
+export interface SecuredWorkListing {
+  /** Newest first. */
+  readonly items: readonly SecuredWork[];
+  /** `items` is not all: some work cannot be read, or its Specification's checkout is not available. */
+  readonly unreadable?: true;
+}
+
+/**
+ * The secured work of a Specification, or of one `subject` of it; none with Git off. Work that
+ * cannot be read never looks like none: the listing says so beside what it can name. Lock-free.
+ */
 export async function listSecuredWork(
   dependencies: Pick<AgentAttemptDependencies, 'work' | 'workflow' | 'journal'>,
   specId: string,
-): Promise<readonly SecuredWork[]> {
-  const root = await rootOf(dependencies, specId);
-  if (root === undefined) {
-    return [];
+  subject?: WorkflowSubject,
+): Promise<SecuredWorkListing> {
+  const workspaceId = await dependencies.work?.workspaceOf(specId);
+  if (dependencies.work !== undefined && workspaceId === undefined) {
+    return { items: [], unreadable: true };
   }
 
-  const located = await listLocated(dependencies, root, specId);
-  const listed: SecuredWork[] = [];
+  const root = workspaceId && (await dependencies.work?.root(workspaceId));
+  if (!root) {
+    return { items: [] };
+  }
+
+  const wanted = (entry: WorkflowSubject) => subject === undefined || isSame(entry, subject);
+  const { located, unreadable } = await readSecuredRefs(dependencies, root, specId);
+  const items: SecuredWork[] = [];
   for (const entry of located) {
     const { ref: _ref, ...item } = summaryOf(entry);
-    listed.push({ ...item, restore: await restoreOptionOf(dependencies, entry, located) });
+    if (wanted(item.subject)) {
+      items.push({ ...item, restore: await restoreOptionOf(dependencies, entry, located) });
+    }
   }
 
-  return newestFirst(listed);
+  return {
+    items: newestFirst(items),
+    ...(unreadable.some((entry) => wanted(entry.subject)) ? { unreadable: true as const } : {}),
+  };
+}
+
+/** Whether two subjects of one Specification are the same. */
+function isSame(a: WorkflowSubject, b: WorkflowSubject): boolean {
+  return a.kind === 'task'
+    ? b.kind === 'task' && a.taskId === b.taskId
+    : b.kind === 'specification';
 }
 
 export interface SecuredWorkInput {
@@ -189,14 +219,10 @@ async function locate(
   const all = await listLocated(dependencies, root, input.specId);
 
   const entry = all.find((candidate) => candidate.manifest.attemptId === input.attemptId);
-  const subject = entry === undefined ? undefined : workflowSubjectOf(entry.manifest);
   const elsewhere =
     input.subject !== undefined &&
-    subject !== undefined &&
-    (input.subject.kind !== subject.kind ||
-      (input.subject.kind === 'task' &&
-        subject.kind === 'task' &&
-        input.subject.taskId !== subject.taskId));
+    entry !== undefined &&
+    !isSame(workflowSubjectOf(entry.manifest), input.subject);
 
   return { entry: elsewhere ? undefined : entry, all };
 }

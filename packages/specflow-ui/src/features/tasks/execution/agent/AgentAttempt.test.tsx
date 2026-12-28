@@ -1256,6 +1256,25 @@ describe('discarded work', () => {
     ).toBeTruthy();
   });
 
+  it('says that the Engine could not read all of it, with and without what it could', async () => {
+    const line = 'Some stashed or discarded work could not be read. It is kept.';
+    const available = item({ kind: 'available', tier: 'A' });
+    renderNow('stopped', {
+      listSecuredWork: vi.fn(() =>
+        Promise.resolve({ items: [available], unreadable: true as const }),
+      ),
+    });
+    expect((await screen.findByText(line)).getAttribute('role')).toBe('status');
+    expect(screen.getByRole('button', { name: 'Restore' })).toBeTruthy();
+    cleanup();
+
+    renderNow('stopped', {
+      listSecuredWork: vi.fn(() => Promise.resolve({ items: [], unreadable: true as const })),
+    });
+    expect(await screen.findByText(line)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
+  });
+
   it('restores it at the next start of its step, and says when it comes back', async () => {
     const restoreSecuredWork = vi.fn(() =>
       Promise.resolve({ attemptId: ATTEMPT_ID, step: 'implement', tier: 'B' as const }),

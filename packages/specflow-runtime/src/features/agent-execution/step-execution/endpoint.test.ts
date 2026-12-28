@@ -525,7 +525,7 @@ describe('agent step execution routes', () => {
         securedWork: (subject, options) => {
           asked.push({ subject, ...options });
 
-          return Promise.resolve([]);
+          return Promise.resolve({ items: [], unreadable: true });
         },
       });
 
@@ -591,6 +591,7 @@ describe('agent step execution routes', () => {
           const response = await app.inject(`${route.base}/secured-work${query}`);
           expect(response.statusCode, response.body).toBe(200);
           expect(asked.pop()).toEqual({ subject: route.subject, all });
+          expect(response.json()).toEqual({ items: [], unreadable: true });
         }
 
         for (const all of ['', 'maybe', '1', 'TRUE']) {

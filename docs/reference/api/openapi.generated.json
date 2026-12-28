@@ -128996,6 +128996,12 @@
                         },
                         "additionalProperties": false
                       }
+                    },
+                    "unreadable": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
                     }
                   },
                   "additionalProperties": false
@@ -145368,6 +145374,12 @@
                         },
                         "additionalProperties": false
                       }
+                    },
+                    "unreadable": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
                     }
                   },
                   "additionalProperties": false

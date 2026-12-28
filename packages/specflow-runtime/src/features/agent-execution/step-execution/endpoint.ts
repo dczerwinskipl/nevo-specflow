@@ -501,11 +501,9 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
           toWire(
             options.demo
               ? { items: [] }
-              : {
-                  items: await execution().securedWork(subjectOf(request), {
-                    all: request.query.all === 'true',
-                  }),
-                },
+              : await execution().securedWork(subjectOf(request), {
+                  all: request.query.all === 'true',
+                }),
           ),
         ),
       ),

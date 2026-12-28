@@ -4830,6 +4830,7 @@
       "cancelKeeps": "Stashed changes will be preserved and block specification closure.",
       "cancelKeepsReading": "Checking for stashed changes…",
       "cancelKeepsUnreadable": "Stashed changes could not be read. If there are any, they are kept.",
+      "someUnreadable": "Some stashed or discarded work could not be read. It is kept.",
       "unreadable": "Stashed changes and discarded work could not be read. Reload the page to try again.",
       "cancelDrop": {
         "label": "Permanently delete stashed changes",

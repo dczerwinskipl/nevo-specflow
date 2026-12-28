@@ -1345,9 +1345,12 @@ export const SetAsideBlockerSchema = Type.Union([
 ]);
 export type SetAsideBlocker = Static<typeof SetAsideBlockerSchema>;
 
-/** `GET .../agent-execution/secured-work`: the subject's set-aside and discarded work, newest first. */
+/**
+ * `GET .../agent-execution/secured-work`: the subject's set-aside and discarded work, newest first.
+ * `unreadable`: `items` is not all, because some of the work cannot be read. It is kept.
+ */
 export const SecuredWorkListSchema = Type.Object(
-  { items: Type.Array(SecuredWorkSchema) },
+  { items: Type.Array(SecuredWorkSchema), unreadable: Type.Optional(Type.Literal(true)) },
   { additionalProperties: false },
 );
 export type SecuredWorkList = Static<typeof SecuredWorkListSchema>;

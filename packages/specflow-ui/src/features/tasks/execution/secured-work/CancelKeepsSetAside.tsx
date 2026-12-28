@@ -8,7 +8,8 @@ import { useSecuredWork } from './securedWork';
  * attempt, and the choice to delete it with the cancel. Unchecked, cancelling keeps it and it blocks
  * the Specification's Close until restored or dropped. Checking captures the listed attempts:
  * `selected` is exactly what the cancel then drops, whatever a later refresh of the list shows.
- * Nothing while the Task has none; one line while the list is read or could not be read.
+ * Nothing while the Task has none; one line while the list is read or could not be read, whole or
+ * in part.
  */
 export function CancelKeepsSetAside({
   specId,
@@ -26,20 +27,17 @@ export function CancelKeepsSetAside({
 }) {
   const { t } = useTranslation();
   const { list } = useSecuredWork({ specId, taskId });
-  if (list.data === undefined && selected === undefined) {
-    return (
+  const unreadable = list.data?.unreadable;
+  const items = (list.data?.items ?? []).filter((item) => item.disposition === 'set-aside');
+  const shown = selected ?? items;
+  if (shown.length === 0) {
+    return list.data && !unreadable ? null : (
       <p className="text-body-sm text-content-secondary" role="status">
-        {list.isError
+        {list.data || list.isError
           ? t('workflowExecution.work.cancelKeepsUnreadable')
           : t('workflowExecution.work.cancelKeepsReading')}
       </p>
     );
-  }
-
-  const items = (list.data?.items ?? []).filter((item) => item.disposition === 'set-aside');
-  const shown = selected ?? items;
-  if (shown.length === 0) {
-    return null;
   }
 
   return (
@@ -62,6 +60,11 @@ export function CancelKeepsSetAside({
           </li>
         ))}
       </ul>
+      {unreadable ? (
+        <p className="text-body-sm text-content-secondary" role="status">
+          {t('workflowExecution.work.someUnreadable')}
+        </p>
+      ) : null}
       <CheckboxField
         checked={selected !== undefined}
         disabled={disabled}

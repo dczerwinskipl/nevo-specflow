@@ -177,8 +177,10 @@ later without the risk that a Close deletes it.
    kept and still blocks Close. The Task's cancel confirmation lists it with an unchecked
    "Permanently delete stashed changes" box; when checked, the UI cancels the Task first and then
    sends an explicit Drop for each listed attempt. A refused cancel drops nothing, and a refused
-   Drop leaves the Task cancelled with that work still listed. Only a Drop deletes it. Refs whose attempt journal cannot be read are
-   never listed, dropped or deleted by the product; they stay until removed manually.
+   Drop leaves the Task cancelled with that work still listed. Only a Drop deletes it. Refs whose
+   attempt journal or snapshot cannot be read are never dropped or deleted by the product; they stay
+   until removed manually. A list cannot name their work, so it says that some could not be read
+   (`unreadable`), beside the work it can name.
 
 10. **Refs.** Every move and deletion is one `git update-ref --stdin` transaction with the expected
     old value. Objects reachable from the refs are never pruned. SpecFlow never pushes them; a

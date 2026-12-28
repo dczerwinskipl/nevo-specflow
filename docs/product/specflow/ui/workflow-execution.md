@@ -1699,6 +1699,12 @@ Confirm and Reject in its notice, with a preview of the result
   leaves no uncommitted agent work. A required field **What should change (required)** ("The next
   attempt reads it first, whether you start it yourself or run it with an agent"). **Cancel** and
   **Reject** (disabled until the field has text).
+- **While another agent works in the checkout** both are taken as usual and saved; they are applied after
+  that agent ([ADR 0049](../../../architecture/decisions/0049-saved-answer-to-an-agents-result.md)). The row,
+  the workflow inspector and the Session's notice then read "Your answer is saved" in the neutral tone,
+  without Confirm, Reject and what Confirm applies, and the result is not under "Waiting for you". Its
+  withdrawal and the reason of an answer that could not be applied have no place in the UI yet: the CLI
+  shows them (`workflow actions`).
 
 ### Suspension waiting for the owner
 

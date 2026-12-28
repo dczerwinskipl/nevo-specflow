@@ -94,7 +94,9 @@ and contribute through narrow ports. Project mode never falls back to demo fixtu
   `prepared`; when the Tasks source cannot be read, it stays `empty`.
 - `activeWorks` lists the Tasks' open attempts (an agent's or a person's) and the agent results
   that wait for the owner, one per Task, from the same Engine reading as the Tasks attention: an
-  attempt whose result waits is listed exactly when its Task has the `awaiting-confirmation` item; an active agent
+  attempt whose result waits is listed exactly when its Task has the `awaiting-confirmation` item, and one whose
+  answer is saved ([ADR 0049](../decisions/0049-saved-answer-to-an-agents-result.md)) is `answer-saved`, which needs
+  no one and has no item; an active agent
   attempt is `working`, `stopping`, `outcome-unknown` or `interrupted` by agent step
   execution's reading of its current Turn (its journal, execution claim and Session; a proposed
   result being applied is still working; a process SpecFlow cannot tell has ended is

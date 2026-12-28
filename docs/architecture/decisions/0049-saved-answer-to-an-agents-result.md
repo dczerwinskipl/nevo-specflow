@@ -56,15 +56,17 @@ queue and no other store. The journal fits because:
 It is local state: until the answer is applied it exists on this computer only.
 
 **What is saved:** Confirm or Reject, its request id, the owner, the time, the `confirmsDigest` or the feedback, and
-its place in the order. The place is a number given under the lock, not a time: clocks step back.
+its place in the order. The place is a number given under the lock, not a time: clocks step back. An answer is
+judged when it is saved like one that is applied at once, so what would refuse it now is said now.
 
 **When saved answers are applied.** After a Turn settled in the checkout: first the finalize and commit of that
 attempt, then the decisions on notes, then the saved answers in their order, each by the same Confirm or Reject as
 in a free checkout and with its own commit. Also when the Runtime starts, and once what an answer waited for
 (a commit, a Git operation) is over.
 
-**No agent Turn starts before they were dealt with.** The admission of a Turn refuses while an answer that could
-be applied is saved in the checkout, and the Runtime applies them first. This holds for every agent: started by
+**No agent Turn starts before they were dealt with.** The admission of a Turn refuses (`WORKFLOW_ANSWER_SAVED`)
+while an answer that could be applied is saved in the checkout, and the Runtime applies them first. It also refuses
+while the journal of an attempt cannot be read, because that one may hold an answer. This holds for every agent: started by
 hand, by automation, in a Session without a step, or continuing its own attempt. The one exception is the agent that
 resolves SpecFlow's own branch update: the answers wait for the end of that Git operation. Automation does not
 need to be on.
@@ -79,10 +81,12 @@ need to be on.
 
 **Withdrawal** takes the same lock and removes the saved answer. Applying reads the answer again in its own
 section, so exactly one of them happens. A withdrawal that came too late is refused, saying what was applied. A
-second, different answer is refused until the first is withdrawn; the same request again is a replay.
+second, different answer is refused (`WORKFLOW_ANSWER_SAVED`) until the first is withdrawn; the same request again is a
+replay.
 
 **A crash** between the change and the journal is repaired by the same request id: the run record says that the
-answer was applied, and the change and its commit are made once.
+answer was applied, and the change is made once. The answer then stays in the journal as `applied`, with a fixed id
+for its commit, until that commit was asked for, so the commit is made once too. No agent starts before that.
 
 **Four states, from one projection.** The position stays `awaiting-confirmation` until the answer is applied, so a
 saved answer never counts as a finished step.
@@ -94,8 +98,9 @@ saved answer never counts as a finished step.
 | applied                        | what follows            | in the history | as the next step    |
 | needs another look             | `awaiting-confirmation` | `needs-review` | yes                 |
 
-The attention items, the counts, automation and every screen take the state from it. While an answer is `saved`,
-the actions offer its withdrawal instead of Confirm and Reject.
+The attention items, the counts, automation and every screen take the state from it. While an answer is `saved`, it
+says what it waits for (`waitsFor`), and the actions offer its withdrawal (`withdrawAnswer`) instead of Confirm and
+Reject.
 
 ## Consequences
 

@@ -321,6 +321,31 @@ on committed work.
 - The attention item `awaiting-confirmation` (actions `confirm-result`, `reject-result`) names the
   waiting result on the Specification or the Task.
 
+**While an agent works in the checkout** (its Turn's claim is not settled, or its outcome is unknown) the
+answer is saved instead of applied
+([ADR 0049](../decisions/0049-saved-answer-to-an-agents-result.md), `agent/confirmation/`):
+
+- `confirmAgentResult` and `rejectAgentResult` decide it in their control-lock section, the one that also
+  admits Turns. They judge the answer as if it were applied, write nothing to the run and record it as
+  `confirmation.answer` of the decided attempt's journal: `state`, `decision`, `requestId`, `actor`,
+  `savedAt`, `order`, the `operationId` of its commit, and the `confirmsDigest` or the feedback. The same
+  request replays; another one is `WORKFLOW_ANSWER_SAVED`.
+- The projection's position stays `awaiting-confirmation` with `answer`: `saved` (and `waitsFor`:
+  `agent-turn`, `agent-turn-unknown`, `git-operation` or `attempt-commit`) or `needs-review` with its
+  `reason`. A saved answer has no attention item and offers `actions.withdrawAnswer` instead of `confirm`
+  and `reject`; automation waits with `answer-saved`. With `needs-review` the item is back
+  (`answer: needs-review`), and Confirm and Reject work as before.
+- `applySavedAnswers` applies the answers of a checkout in their order, each with its own commit. One that
+  still waits stays saved, one that is refused becomes `needs-review`, and both leave the others alone.
+  The host calls it ([when](../runtime/agent-step-execution.md#saved-answers)).
+- The admission of a Turn refuses `WORKFLOW_ANSWER_SAVED` while an answer that waits for nothing is saved
+  in the checkout, and `WORKFLOW_STATE_CORRUPT` while the journal of an attempt cannot be read: it may
+  hold one. An answer that waits for a commit or a Git operation refuses no Turn, because an agent may be
+  what ends that wait.
+- `withdrawSavedAnswer` removes a `saved` or `needs-review` answer by its request id. One that was applied
+  already is `WORKFLOW_ATTEMPT_MISMATCH`, saying how the result was decided.
+- A held suspension is decided at once, never saved: no agent starts in its checkout.
+
 ### Held suspension
 
 An agent's escalating finish of a Task step (a suspension, `escalate: true`) that leaves uncommitted

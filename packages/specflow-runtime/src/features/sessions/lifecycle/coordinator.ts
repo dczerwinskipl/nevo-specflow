@@ -291,15 +291,27 @@ export function createSessionCoordinator(
    * the Turn start resolves it again and refuses with its own reason.
    */
   async function inSeparateWorktree(specId: string): Promise<boolean> {
-    if (!specificationWorkspace || executionContext.kind !== 'read-only') {
-      return false;
+    const checkout = await checkoutOf(specId);
+
+    return (
+      checkout !== undefined &&
+      executionContext.kind === 'read-only' &&
+      checkout !== executionContext.workspace
+    );
+  }
+
+  /** The checkout a Turn of the Specification runs in; `undefined` when a start could not tell either. */
+  async function checkoutOf(specId: string): Promise<string | undefined> {
+    if (executionContext.kind !== 'read-only') {
+      return undefined;
     }
 
-    try {
-      return (await specificationWorkspace(specId)).root !== executionContext.workspace;
-    } catch {
-      return false;
-    }
+    return specificationWorkspace
+      ? specificationWorkspace(specId).then(
+          (workspace) => workspace.root,
+          () => undefined,
+        )
+      : executionContext.workspace;
   }
 
   /**
@@ -879,9 +891,14 @@ export function createSessionCoordinator(
       }
 
       const driver = driverFor(selection.providerId);
-      await validate(driver, selection, {
-        productCommands: association?.productCommands === true,
-      });
+      const checkout = association?.productCommands
+        ? await checkoutOf(association.specId)
+        : undefined;
+      await validate(
+        driver,
+        selection,
+        checkout !== undefined ? { productCommandsIn: checkout } : undefined,
+      );
       if (association && checkoutBound(driver) && (await inSeparateWorktree(association.specId))) {
         throw worktreeProviderUnsupported();
       }

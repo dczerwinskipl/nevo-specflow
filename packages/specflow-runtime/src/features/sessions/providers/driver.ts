@@ -184,13 +184,13 @@ export interface SessionDriver {
    */
   close?(): Promise<void>;
   /**
-   * `productCommands`: the Turn's agent has to run SpecFlow's own commands (`Invocation.permissions`);
-   * a driver that already knows it could not refuses here, before the start.
+   * `productCommandsIn`: the checkout of a Turn whose agent has to run SpecFlow's own commands
+   * (`Invocation.permissions`); a driver that already knows it could not refuses here, before the start.
    */
   validate(
     selection: Invocation['selection'],
     signal?: AbortSignal,
-    options?: { readonly productCommands?: boolean },
+    options?: { readonly productCommandsIn?: string },
   ): void | Promise<void>;
   start(invocation: Invocation, emit: EmitFact, signal: AbortSignal): ProviderOperation;
 }

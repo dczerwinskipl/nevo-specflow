@@ -475,7 +475,7 @@ export function createCodexDriver(
     async validate(
       selection,
       signal = AbortSignal.timeout(ProviderTimeouts.discoveryMs),
-      { productCommands = false } = {},
+      { productCommandsIn } = {},
     ) {
       if (selection.providerId !== 'codex') {
         throw new SessionError('PROVIDER_UNAVAILABLE', 'Codex provider identity is required.');
@@ -485,12 +485,12 @@ export function createCodexDriver(
       validateSelection(selection);
       // The sandbox lets no command reach SpecFlow, so an agent whose product commands could not be
       // approved outside it would do its work and then fail to hand it over.
-      if (productCommands && selection.mode === 'workspace-write') {
+      if (productCommandsIn !== undefined && selection.mode === 'workspace-write') {
         const pathValue = pathOf(withAbsolutePath(installation.environment.values, 'win32'));
         const trust = await productCliTrust({
           pathValue,
           platform: 'win32',
-          workspace: options.workspace,
+          workspace: productCommandsIn,
           shell: 'powershell',
         });
         const reason = !trust.trusted

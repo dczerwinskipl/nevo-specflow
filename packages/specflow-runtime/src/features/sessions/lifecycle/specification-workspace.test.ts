@@ -69,6 +69,7 @@ async function fixture(
     })(),
     respond: () => Promise.resolve({ deliveredKeys: [] }),
   }));
+  const validate = vi.fn<SessionDriver['validate']>();
   const driver: SessionDriver = {
     ...createMockDriver(),
     supportsManagedWrites: true,
@@ -78,7 +79,7 @@ async function fixture(
       providerId: 'controlled',
       modes: ['read-only', 'workspace-write'],
     }),
-    validate: () => undefined,
+    validate,
     contextScope: () => 'account',
     start,
   };
@@ -127,6 +128,7 @@ async function fixture(
     worktreeIdentity,
     resolve,
     start,
+    validate,
     admit,
     create,
     occupancy,
@@ -153,6 +155,19 @@ describe("A Specification's Session workspace", () => {
       specId: 'S1',
       workspaceIdentity: '2'.repeat(64),
     });
+  });
+
+  it("checks an agent's product commands for the Specification's workspace", async () => {
+    const { worktree, validate } = await fixture();
+    const selection = { providerId: 'controlled', mode: 'read-only' } as const;
+
+    await runtime!.validate(selection, { specId: 'S1', productCommands: true });
+    await runtime!.validate(selection, { specId: 'S1' });
+
+    expect(validate.mock.calls.map((call) => call[2])).toEqual([
+      { productCommandsIn: worktree },
+      undefined,
+    ]);
   });
 
   it("claims the Specification's worktree for a write, never the Runtime's checkout", async () => {

@@ -40,7 +40,11 @@ const failure = { kind: 'timeout' } as const;
 /** Each look at the host answers the next of `looks`, the last one again and again. */
 function setUp(
   looks: readonly HostingRead<HostedBranch>[],
-  { pushed = false, sent }: { pushed?: boolean; sent?: ChangeRequestHost['create'] } = {},
+  {
+    pushed = false,
+    sent,
+    path = 'team/app',
+  }: { pushed?: boolean; sent?: ChangeRequestHost['create']; path?: string } = {},
 ) {
   const rest = [...looks];
   const look = vi.fn<ChangeRequestHost['ofBranch']>(() =>
@@ -55,7 +59,11 @@ function setUp(
   const create = () =>
     createChangeRequest(
       { publish, fetch, creatable } as unknown as ChangeRequestSource,
-      { ofBranch: look, create: send } as unknown as ChangeRequestHost,
+      {
+        repository: { host: 'github.com', path },
+        ofBranch: look,
+        create: send,
+      } as unknown as ChangeRequestHost,
       'spec',
       input,
       1,
@@ -268,6 +276,9 @@ it('refuses a second request while the first one runs', async () => {
   });
   const first = create();
   await expect(create()).rejects.toMatchObject({ code: 'CHANGE_REQUEST_BUSY' });
+  // A branch of the same name in another repository has nothing to do with it.
+  const other = setUp([has()], { path: 'team/other' });
+  expect(await other.create()).toMatchObject({ result: 'created' });
   await vi.waitFor(() => {
     expect(answer).toBeDefined();
   });

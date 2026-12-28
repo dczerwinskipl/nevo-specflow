@@ -22,6 +22,7 @@ import type {
   HostedChangeRequest,
   HostedDetails,
   HostedMerge,
+  HostedRepository,
   HostWrite,
   MergeInput,
   NewChangeRequestInput,
@@ -39,6 +40,7 @@ import { chooseHosting, type HostingChoice } from './registry';
 export interface ChangeRequestHost {
   readonly status: 'ready';
   readonly provider: HostingProvider;
+  readonly repository: HostedRepository;
   /** See `HostingReads`. */
   ofBranch(
     branch: string,
@@ -126,6 +128,7 @@ export function createEngineChangeRequestSource(
       return {
         status: 'ready',
         provider: provider.identity,
+        repository,
         ofBranch: (branch, options) => reads.ofBranch(target, branch, options),
         lastOfBranch: (branch) => reads.lastOfBranch(target, branch),
         details: (number, branch, options) => reads.details(target, number, branch, options),

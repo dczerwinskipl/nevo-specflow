@@ -128,10 +128,12 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
     to push. Merging needs one of its own, `spec.merge-change-request`, because it changes the
     integration branch for everybody, and agents get neither.
 12. **A request names what the user saw.** To create: the branch, its commit, the base and the push that
-    was shown. To merge: the commit, the base, the way and, where CI has not passed, its state. When one
-    of them is different now, nothing is sent and the user decides again. The host gets the commit of a
-    merge too, because it can change after the last read. A new pull request brings what the branch has
-    on the host, so none is created when that is another commit than the one shown.
+    was shown. To merge: the commit, the base, the way and, where CI has not passed, its state. SpecFlow
+    reads the host once more and compares. When one of them is different, nothing is sent and the user
+    decides again. A new pull request brings what the branch has on the host, so none is created when
+    that is another commit than the one shown. Of all this, GitHub itself compares only the commit of a
+    merge, so a commit pushed after that read is never merged. Another change in the moment before the
+    request arrives is not seen (Known limitations).
 13. **A write is asked for once.** SpecFlow does not repeat it. After a lost answer it reads the host to
     see what happened, and says "unknown" when that does not tell. GitHub merges in the background, so
     SpecFlow watches the merge for two minutes and says "merged" only when the host does. The user can

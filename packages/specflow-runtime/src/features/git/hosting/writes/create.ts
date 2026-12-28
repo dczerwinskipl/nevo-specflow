@@ -13,6 +13,7 @@ import { mergedOf } from '../merged-changes';
 import type { HostedChangeRequest } from '../port';
 import type { HostedBranch } from '../reads';
 import type { ChangeRequestHost, ChangeRequestSource } from '../source';
+import { oneAtATime } from './one-at-a-time';
 
 /** GitHub can need a moment until a new one is in its lists. */
 const LOOK_AGAIN_MS = 2_000;
@@ -23,9 +24,6 @@ const referenceOf = ({
   title,
   url,
 }: HostedChangeRequest): ChangeRequestReference => ({ number, reference, title, url });
-
-/** The branches this process is creating a change request of. */
-const creating = new Set<string>();
 
 /** Refused before anything was sent. */
 export class CreationRefusedError extends Error {
@@ -46,6 +44,8 @@ export class CreationRefusedError extends Error {
   }
 }
 
+const whileCreating = oneAtATime(() => new CreationRefusedError('CHANGE_REQUEST_BUSY'));
+
 /**
  * Pushes the branch when it is needed and creates the change request. No step is repeated: whatever
  * failed, the user can send the request again, and an open one is found before anything is sent. The
@@ -58,16 +58,9 @@ export async function createChangeRequest(
   input: CreateChangeRequestRequest,
   lookAgainMs = LOOK_AGAIN_MS,
 ): Promise<CreateChangeRequestResult> {
-  if (creating.has(input.branch)) {
-    throw new CreationRefusedError('CHANGE_REQUEST_BUSY');
-  }
-
-  creating.add(input.branch);
-  try {
-    return await create(source, host, specId, input, lookAgainMs);
-  } finally {
-    creating.delete(input.branch);
-  }
+  return whileCreating(host.repository, input.branch, () =>
+    create(source, host, specId, input, lookAgainMs),
+  );
 }
 
 async function create(

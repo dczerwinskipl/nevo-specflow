@@ -199,7 +199,9 @@ host would take no new pull request at the address of the remote. Both are for t
 nothing from Sessions, no names of people and no paths of the computer.
 
 The request to create repeats `branch`, `head` and `base`, and has the `title`, the `description` and
-`draft`. `push` is the `kind` the user saw. Without it nothing is pushed.
+`draft`. `push` is the `kind` the user saw. Without it nothing is pushed. The commit is compared with the
+one the host has just before. GitHub takes no commit here, so a commit pushed after that is in the pull
+request.
 
 | `result`      | Meaning                                                                                                                                                 |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -247,7 +249,8 @@ MUST also name the state of CI in `withoutCi`: `merge.ci`, or `unknown` when tha
 ```
 
 SpecFlow reads the pull request anew and compares. The host gets the commit too and refuses another
-one. It is never asked to bypass a rule.
+one. A base branch or a state of CI that changes after that read is not compared again. The host is never
+asked to bypass a rule.
 
 | `result`        | Meaning                                                                                                                                                   |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |

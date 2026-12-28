@@ -37,6 +37,7 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
   const host: ChangeRequestHost = {
     status: 'ready',
     provider: { id: 'github', name: 'GitHub', term: 'pull-request' },
+    repository: { host: 'github.com', path: 'demo/demo' },
     ofBranch: (branch) =>
       answered((all) => ({
         fork: false,

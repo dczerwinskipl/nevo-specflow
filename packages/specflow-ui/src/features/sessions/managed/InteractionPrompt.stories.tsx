@@ -95,6 +95,8 @@ export const QuestionWithExplainedOptions: Story = {
     await expect(rows[1]).toHaveTextContent(/Default \+ partial-word fix.*Only the default batch/);
     await expect(canvas.queryByText(/All batches A–E \(Recommended\): Full/)).toBeNull();
     await userEvent.click(canvas.getByRole('button', { name: 'Default only' }));
+    await expect(args.onRespond).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole('button', { name: 'Respond' }));
     await expect(args.onRespond).toHaveBeenCalledWith({
       kind: 'question',
       answer: { optionIds: ['2'] },

@@ -108,6 +108,7 @@ export async function inspectSnapshot(
     snapshot,
     await read.completionNotes(),
     held.map((hold) => hold.wait),
+    await read.answers(),
   );
   const projections = new Map<string, ActionProjection>();
   const attention = [...derived];

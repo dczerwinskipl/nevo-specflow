@@ -199,6 +199,12 @@ export {
   type FindingList,
 } from './operations/decide-finding';
 export type { FindingDecision, FindingDecisionState } from './state/finding-decision';
+export {
+  ANSWER_WAITS,
+  type AnswerWait,
+  type ResultAnswer,
+  type SavedAnswer,
+} from './state/result-answer';
 export { judgingResults, transitionVerdict } from './definitions/finish-result';
 export { finishStep, type FinishStepInput, type FinishStepResult } from './operations/finish';
 export {
@@ -244,6 +250,14 @@ export {
   type ConfirmAgentResultResult,
   type RejectAgentResultInput,
   type RejectAgentResultResult,
+  type SavedAnswerResult,
+  applySavedAnswers,
+  withdrawSavedAnswer,
+  type AnsweredAttempt,
+  type AnswerOutcome,
+  type SavedAnswersRun,
+  type WithdrawAnswerInput,
+  type WithdrawAnswerResult,
   finalizeAgentAttempt,
   openAgentAttempts,
   type AgentDeclaredChanges,

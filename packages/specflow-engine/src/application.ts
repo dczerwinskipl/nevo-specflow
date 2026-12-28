@@ -2,6 +2,7 @@ import { runFreshVerification, runReadRequest } from './project/request-verifica
 import type { CheckoutQuiescence } from './specs/lifecycle/checkout-quiescence-port';
 import type { SpecificationExitGuard } from './specs/lifecycle/exit-guard';
 import type { AttemptCommitHolds } from './specs/uncommitted/attempts';
+import type { ResultAnswer } from './workflow/state/result-answer';
 import {
   resolveProjectHome,
   type ResolveProjectHomeOptions,
@@ -53,6 +54,8 @@ export interface SpecFlowEngine {
    * they act on. Absent where no workflow is composed.
    */
   readonly attemptCommitHolds?: (workspaceId: string) => Promise<AttemptCommitHolds>;
+  /** The owner's saved answers to agents' results (ADR 0049). Absent where no workflow is composed. */
+  readonly savedAnswers?: SavedAnswersPort;
   /**
    * Whether the Turn of the agent execution `executionId` may change the scope (`task.md`) of the
    * Task `taskId`: the Task document write asks it before it changes a Task's required document
@@ -74,6 +77,13 @@ export interface SpecFlowEngine {
  * The ports one capability supplies to another through the opened Engine, so neither imports the
  * other; the composition root (`./engine`) supplies them.
  */
+export interface SavedAnswersPort {
+  /** Refuses while an answer in the checkout could be applied: the admission of an agent asks it. */
+  assertApplied(workspaceId: string): Promise<void>;
+  /** The answer to the result of an attempt that is not applied. */
+  read(attemptId: string): Promise<ResultAnswer | undefined>;
+}
+
 export interface EnginePorts {
   readonly specificationExit: (engine: SpecFlowEngine) => SpecificationExitGuard;
   readonly stepInProgress?: (
@@ -82,6 +92,7 @@ export interface EnginePorts {
   readonly attemptCommitHolds?: (
     engine: SpecFlowEngine,
   ) => (workspaceId: string) => Promise<AttemptCommitHolds>;
+  readonly savedAnswers?: (engine: SpecFlowEngine) => SavedAnswersPort;
   readonly agentTaskScopeWrite?: (
     engine: SpecFlowEngine,
   ) => NonNullable<SpecFlowEngine['agentTaskScopeWrite']>;
@@ -111,6 +122,14 @@ export async function openEngineBoundary(
       ? {
           attemptCommitHolds: (workspaceId: string) =>
             ports.attemptCommitHolds!(engine)(workspaceId),
+        }
+      : {}),
+    ...(ports.savedAnswers
+      ? {
+          savedAnswers: {
+            assertApplied: (workspaceId) => ports.savedAnswers!(engine).assertApplied(workspaceId),
+            read: (attemptId) => ports.savedAnswers!(engine).read(attemptId),
+          },
         }
       : {}),
     ...(ports.agentTaskScopeWrite

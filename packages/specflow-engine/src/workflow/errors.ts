@@ -97,6 +97,12 @@ export const WORKFLOW_ERROR_CODES = [
    */
   'WORKFLOW_CONFIRMATION_CHANGED',
   /**
+   * The owner's answer to an agent's result is saved and not applied yet (ADR 0049): another answer to
+   * that result, and the start of an agent in that checkout, are refused until it was applied or
+   * withdrawn.
+   */
+  'WORKFLOW_ANSWER_SAVED',
+  /**
    * With Git on, the owner's Confirm of an agent's result while the attempt's own commit (D15) has
    * not run (`pending`) or failed: Confirm would commit the owner's transition before, or together
    * with, the agent's work. Retry the attempt commit first (Retry commit).

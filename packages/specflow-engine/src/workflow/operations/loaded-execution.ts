@@ -20,6 +20,7 @@ import type {
   AttemptCommitPathHold,
   SpecificationAttemptCommitWait,
 } from '../../specs/uncommitted/attempts';
+import type { ResultAnswer } from '../state/result-answer';
 import type { TaskReferences } from './task-references';
 import type { WorkflowPostActions } from './post-actions';
 
@@ -91,6 +92,11 @@ export interface ExecutionHolds {
    * Git-free. Absent: the host runs no agent attempts.
    */
   heldSuspensions?(specId: string): Promise<readonly AttemptCommitPathHold[]>;
+  /**
+   * The owner's answer to the result of the agent attempt `attemptId` that is not applied (ADR 0049);
+   * `undefined` when there is none. Lock-free. Absent: the host runs no agent attempts.
+   */
+  resultAnswer?(attemptId: string): Promise<ResultAnswer | undefined>;
 }
 
 /** One subject of a snapshot with its run, carrying the definition it is executed with. */

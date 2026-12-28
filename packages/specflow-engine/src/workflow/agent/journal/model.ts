@@ -20,7 +20,7 @@ import type { JournalKind } from '../../../specs/durable';
 import type { AttemptCommitWait } from '../../../specs/uncommitted/attempts';
 import { WorkflowError } from '../../errors';
 import { assertFinishInputShape } from '../../input-schema';
-import { RESOURCE_BYTES_MAX } from '../../limits';
+import { FEEDBACK_MAX, RESOURCE_BYTES_MAX } from '../../limits';
 import type { FinishStepInput } from '../../operations/finish';
 import { ActorSchema } from '../../state/codec';
 import type { AgentActor, AgentWorkMode, OwnerActor, WorkflowSubject } from '../../state/model';
@@ -59,12 +59,14 @@ export const AGENT_COMMITTED_PATHS_CHARACTERS_MAX = 64 * 1024;
  * What a proposal holds: 1 MiB for the finish input and the last Turn's dirty set (at most
  * {@link AGENT_DIRTY_PATHS_MAX} paths), and the findings, whose indented JSON takes less than three
  * times the size a finish is measured with (the shortest entry takes 69 bytes for 27). The Task
- * changes hold two texts each, which JSON escapes to at most twice their size.
+ * changes hold two texts each, which JSON escapes to at most twice their size. The feedback of a saved
+ * Reject takes at most six bytes for a character.
  */
 const AGENT_ATTEMPT_JOURNAL_MAX_BYTES =
   4 * RESOURCE_BYTES_MAX +
   3 * FINDINGS_PER_FINISH_MAX_BYTES +
-  AGENT_TASK_CHANGES_MAX * 4 * AGENT_TASK_CHANGE_MAX_BYTES;
+  AGENT_TASK_CHANGES_MAX * 4 * AGENT_TASK_CHANGE_MAX_BYTES +
+  6 * FEEDBACK_MAX;
 
 /**
  * The trusted binding of one Turn of the attempt, recorded before it is dispatched: the Runtime
@@ -635,6 +637,38 @@ export interface AgentOwnerConfirmation {
    * it. Absent while pending, and for a decision whose record was repaired after a crash.
    */
   readonly operationIds?: readonly string[];
+  /** The owner's answer given while an agent worked in the checkout (ADR 0049). */
+  readonly answer?: SavedOwnerAnswer;
+}
+
+/** The reason of an answer that needs another look is cut to this length. */
+export const ANSWER_REASON_MAX_LENGTH = 4000;
+
+/**
+ * The owner's Confirm or Reject of the attempt's result, given while an agent Turn held the checkout
+ * (ADR 0049):
+ *
+ * - `saved`: it waits to be applied, or to be withdrawn;
+ * - `needs-review`: it could not be applied (`reason`); the result waits for the owner again;
+ * - `applied`: the run records the decision and its commit is still to be made. Then the answer is
+ *   removed: what is left of it is the decision in the run.
+ */
+export interface SavedOwnerAnswer {
+  readonly state: 'saved' | 'needs-review' | 'applied';
+  readonly decision: 'confirm' | 'reject';
+  /** The request that gave the answer: applying it repeats that request. */
+  readonly requestId: string;
+  readonly actor: OwnerActor;
+  readonly savedAt: string;
+  /** Its place among the saved answers, given under the control lock. */
+  readonly order: number;
+  /** The id of the change that applies it, fixed here so that a crash cannot lose its commit. */
+  readonly operationId: string;
+  /** A Confirm: the digest of what the owner was shown. */
+  readonly confirmsDigest?: string;
+  /** A Reject: what should change. */
+  readonly feedback?: string;
+  readonly reason?: { readonly code: string; readonly message: string };
 }
 
 /**
@@ -720,6 +754,7 @@ export function isAttemptJournalSettled(journal: AgentAttemptJournal): boolean {
   return (
     isAttemptResolved(journal) &&
     journal.confirmation?.state !== 'pending' &&
+    journal.confirmation?.answer === undefined &&
     (journal.postActions ?? []).every((action) => action.state === 'done')
   );
 }
@@ -967,6 +1002,29 @@ const JournalSchema = Type.Object(
             Type.Literal('rejected'),
           ]),
           operationIds: Type.Optional(Type.Array(uuid, { maxItems: 1 })),
+          answer: Type.Optional(
+            Type.Object(
+              {
+                state: Type.Union([
+                  Type.Literal('saved'),
+                  Type.Literal('needs-review'),
+                  Type.Literal('applied'),
+                ]),
+                decision: Type.Union([Type.Literal('confirm'), Type.Literal('reject')]),
+                requestId: uuid,
+                actor: ActorSchema,
+                savedAt: timestamp,
+                order: Type.Integer({ minimum: 1 }),
+                operationId: uuid,
+                confirmsDigest: Type.Optional(sha256),
+                feedback: Type.Optional(text(FEEDBACK_MAX)),
+                reason: Type.Optional(
+                  Type.Object({ code: text(100), message: text(ANSWER_REASON_MAX_LENGTH) }, closed),
+                ),
+              },
+              closed,
+            ),
+          ),
         },
         closed,
       ),
@@ -1248,6 +1306,19 @@ export function parseAgentAttemptJournal(value: unknown, operationId: string): A
             (action.suspended !== undefined && action.interrupted !== undefined),
         ) ||
         !hasValidPostActionOrder(journal.postActions)))
+  ) {
+    throw invalidAgentAttemptJournal();
+  }
+
+  // Only the owner decides the result, and an answer is `applied` once the run has its decision.
+  const answer = journal.confirmation?.answer;
+  if (
+    answer !== undefined &&
+    (answer.actor.class !== 'human' ||
+      (answer.state === 'applied') !== (journal.confirmation?.state !== 'pending') ||
+      (answer.state === 'needs-review') !== (answer.reason !== undefined) ||
+      (answer.decision === 'confirm') !== (answer.confirmsDigest !== undefined) ||
+      (answer.decision === 'reject') !== (answer.feedback !== undefined))
   ) {
     throw invalidAgentAttemptJournal();
   }

@@ -124,6 +124,10 @@ function assertSameIncarnation(
  *
  * A checkout in the middle of a Git operation admits only the resolver of SpecFlow's own merge
  * (`EXECUTION_GIT_OPERATION_IN_PROGRESS`), before any conflict on it.
+ *
+ * No agent starts before the owner's saved answers in the checkout were dealt with
+ * (`WORKFLOW_ANSWER_SAVED`, ADR 0049): the host applies them and asks again. An answer that waits for
+ * something else refuses nobody, so what ends that wait can run.
  */
 export async function admitWorkspaceExecution(
   engine: SpecFlowEngine,
@@ -204,6 +208,10 @@ export async function admitWorkspaceExecution(
           }
         : {}),
     });
+    if (options.startsNoAgent !== true) {
+      await engine.savedAnswers?.assertApplied(workspace.workspaceId);
+    }
+
     if (options.maxConcurrent !== undefined) {
       await assertBelowExecutionLimit(engine, options.maxConcurrent);
     }

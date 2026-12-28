@@ -1,0 +1,574 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+
+import { createDefaultDefinitionRegistry } from '../../../definitions/shipped-registry';
+import { loadDefinitions } from '../../../specs/definitions/loader';
+import { MemoryDefinitionSource } from '../../../specs/definitions/test-support';
+import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../../definitions/catalogue';
+import { inspectActions } from '../../operations/actions';
+import { finishStep } from '../../operations/finish';
+import { inspectExecution } from '../../operations/inspect';
+import {
+  SPEC,
+  claude,
+  owner,
+  positionOf,
+  runToBreakdown,
+  seedDefinitionFiles,
+  specification,
+  task,
+  work,
+} from '../../operations/operations.test-support';
+import { editTask } from '../../operations/task-resource';
+
+import type { AgentActor, WorkflowSubject } from '../../state/model';
+import { finalizeAgentAttempt } from '../finalize/finalize';
+import { memoryAgentDependencies } from '../memory.test-support';
+import { proposeAgentFinish } from '../proposal/propose';
+import { startAgentAttempt } from '../start';
+import { assertAnswersApplied } from './answer';
+import { confirmAgentResult, rejectAgentResult } from './confirmation';
+import {
+  ATTEMPT_ID,
+  AWAITING,
+  REQUEST_1,
+  REQUEST_2,
+  REVIEW,
+  WORKSPACE,
+  confirmShown,
+  reviewAwaitingOwner,
+  taskStatuses,
+  type Fixture,
+} from './confirmation.test-support';
+import { applySavedAnswers, withdrawSavedAnswer } from './saved-answers';
+
+/** Everything an agent works on while the owner answers. */
+const working = async (answer: (fixture: Fixture) => Promise<unknown>) => {
+  const fixture = await reviewAwaitingOwner();
+  fixture.state.agentTurn = 'agent-turn';
+  await answer(fixture);
+
+  return fixture;
+};
+
+const confirmed = async (fixture: Fixture) =>
+  confirmAgentResult(fixture.dependencies, await confirmShown(fixture));
+const rejection = {
+  ...REVIEW,
+  actor: owner,
+  requestId: REQUEST_1,
+  feedback: 'Split the API Task.',
+};
+const rejected = (fixture: Fixture) => rejectAgentResult(fixture.dependencies, rejection);
+const withdrawal = { ...REVIEW, actor: owner, requestId: REQUEST_1 };
+
+type Dependencies = Fixture['dependencies'];
+
+/** The result as the owner reads it: the position's answer, the actions and what waits for them. */
+async function read({ workflow }: Dependencies, subject: WorkflowSubject = specification) {
+  const { position, actions } = await inspectActions(workflow, subject);
+
+  return {
+    kind: position.kind,
+    answer: position.kind === 'awaiting-confirmation' ? position.answer : undefined,
+    actions,
+    waiting: (await inspectExecution(workflow, SPEC)).attention.filter(
+      (item) => item.reason === 'awaiting-confirmation',
+    ),
+  };
+}
+
+const outcomes = async (dependencies: Dependencies) =>
+  (await applySavedAnswers(dependencies, WORKSPACE)).answers.map(({ outcome }) => outcome);
+
+/** What the owner's answers did: each change of the run by its summary, and each commit asked for. */
+function observe({ workflow, events }: Pick<Fixture, 'workflow' | 'events'>) {
+  const [changes, before] = [workflow.store.applied.length, events.length];
+
+  return () => ({
+    changes: workflow.store.applied.slice(changes).map(({ summary }) => summary),
+    commits: events
+      .slice(before)
+      .filter((event) => event === 'owner-post-action' || event === 'owner-commit'),
+  });
+}
+
+const OF_REVIEW = `the result of step ${REVIEW.step} (attempt 1)`;
+
+describe('an answer to a result while an agent works in the checkout', () => {
+  it.each([
+    {
+      decision: 'confirm' as const,
+      answer: confirmed,
+      commit: 'owner-post-action',
+      after: { state: 'active', step: 'implementation' },
+      statuses: { api: 'ready', screen: 'ready' },
+    },
+    {
+      decision: 'reject' as const,
+      answer: rejected,
+      commit: 'owner-commit',
+      after: { state: 'ready', step: 'breakdown-review' },
+      statuses: { api: 'draft', screen: 'draft' },
+    },
+  ])(
+    'is saved, leaves "Waiting for you", and is applied and committed once ($decision)',
+    async ({ decision, answer, commit, after, statuses }) => {
+      const fixture = await reviewAwaitingOwner();
+      const { dependencies, state, workflow } = fixture;
+      expect((await read(dependencies)).waiting).toHaveLength(1);
+      state.agentTurn = 'agent-turn';
+      const written = observe(fixture);
+
+      const saved = {
+        state: 'saved',
+        decision,
+        requestId: REQUEST_1,
+        waitsFor: 'agent-turn',
+        ...(decision === 'reject' ? { feedback: rejection.feedback } : {}),
+      };
+      expect(await answer(fixture)).toMatchObject({ subject: specification, answer: saved });
+      // Nothing of the Specification is written while the agent works.
+      expect(written()).toEqual({ changes: [], commits: [] });
+      expect(await positionOf(workflow, specification)).toEqual(AWAITING);
+      expect(await taskStatuses(fixture)).toEqual({ api: 'draft', screen: 'draft' });
+
+      const shown = await read(dependencies);
+      expect(shown).toMatchObject({ kind: 'awaiting-confirmation', answer: saved, waiting: [] });
+      expect(shown.actions).toMatchObject({
+        withdrawAnswer: { step: REVIEW.step, attempt: 1, requestId: REQUEST_1 },
+      });
+      expect(shown.actions.confirm ?? shown.actions.reject).toBeUndefined();
+
+      expect(await outcomes(dependencies)).toEqual([{ kind: 'waits', waitsFor: 'agent-turn' }]);
+      state.agentTurn = undefined;
+      expect((await read(dependencies)).answer).not.toHaveProperty('waitsFor');
+      expect(await outcomes(dependencies)).toMatchObject([
+        { kind: 'applied', postActions: [{ status: 'completed' }] },
+      ]);
+      expect(await positionOf(workflow, specification)).toMatchObject(after);
+      expect(await taskStatuses(fixture)).toEqual(statuses);
+      expect(await outcomes(dependencies)).toEqual([]);
+      expect(written()).toEqual({ changes: [`${decision} ${OF_REVIEW}`], commits: [commit] });
+      expect(fixture.journal.settled.has(ATTEMPT_ID)).toBe(true);
+    },
+  );
+
+  it('is applied at once in a free checkout', async () => {
+    const fixture = await reviewAwaitingOwner();
+
+    expect(await confirmed(fixture)).toMatchObject({ transition: 'approved' });
+    expect(await outcomes(fixture.dependencies)).toEqual([]);
+  });
+
+  it('is saved while the outcome of the Turn is unknown', async () => {
+    const fixture = await reviewAwaitingOwner();
+    fixture.state.agentTurn = 'agent-turn-unknown';
+
+    expect(await rejected(fixture)).toMatchObject({ answer: { waitsFor: 'agent-turn-unknown' } });
+  });
+
+  it('is saved once for the same request; another answer needs the withdrawal of the first', async () => {
+    const fixture = await working(rejected);
+    const { dependencies } = fixture;
+
+    expect(await rejected(fixture)).toMatchObject({ answer: { state: 'saved' }, replayed: true });
+    const other = { ...(await confirmShown(fixture)), requestId: REQUEST_2 };
+    await expect(confirmAgentResult(dependencies, other)).rejects.toMatchObject({
+      code: 'WORKFLOW_ANSWER_SAVED',
+    });
+    await withdrawSavedAnswer(dependencies, withdrawal);
+    expect(await confirmAgentResult(dependencies, other)).toMatchObject({
+      answer: { decision: 'confirm', requestId: REQUEST_2 },
+    });
+    fixture.state.agentTurn = undefined;
+    // The request of an applied answer still returns what was decided.
+    await outcomes(dependencies);
+    expect(await confirmAgentResult(dependencies, other)).toMatchObject({
+      transition: 'approved',
+      replayed: true,
+    });
+  });
+
+  it('is refused at once when it could not be applied, and nothing is saved', async () => {
+    const fixture = await reviewAwaitingOwner();
+    fixture.state.agentTurn = 'agent-turn';
+
+    await expect(
+      confirmAgentResult(fixture.dependencies, {
+        ...(await confirmShown(fixture)),
+        confirmsDigest: '0'.repeat(64),
+      }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_CONFIRMATION_CHANGED' });
+    expect((await read(fixture.dependencies)).answer).toBeUndefined();
+  });
+});
+
+describe('a stop of the host while a saved answer is applied', () => {
+  it.each([
+    {
+      between: 'the change and the journal',
+      stopped: (dependencies: Dependencies): Dependencies => ({
+        ...dependencies,
+        journal: {
+          ...dependencies.journal,
+          publish: () => Promise.reject(new Error('Stopped.')),
+        },
+      }),
+    },
+    {
+      between: 'the journal and the commit',
+      stopped: (dependencies: Dependencies): Dependencies => ({
+        ...dependencies,
+        workflow: {
+          ...dependencies.workflow,
+          postActions: { afterStepFinished: () => Promise.reject(new Error('Stopped.')) },
+        },
+      }),
+    },
+  ])('applies it once when it stopped between $between', async ({ stopped }) => {
+    const fixture = await working(confirmed);
+    const { dependencies, state } = fixture;
+    state.agentTurn = undefined;
+    const written = observe(fixture);
+
+    expect(await outcomes(stopped(dependencies))).toEqual([{ kind: 'waits', waitsFor: 'busy' }]);
+    // It still comes before the next agent.
+    await expect(assertAnswersApplied(dependencies, WORKSPACE)).rejects.toMatchObject({
+      code: 'WORKFLOW_ANSWER_SAVED',
+    });
+    expect(await outcomes(dependencies)).toMatchObject([{ kind: 'applied' }]);
+    expect(written()).toEqual({
+      changes: [`confirm ${OF_REVIEW}`],
+      commits: ['owner-post-action'],
+    });
+    // The commit names the change that applied the answer, which the stopped run never did.
+    expect(state.ownerPostActions[0]?.operationIds).toEqual([
+      fixture.workflow.store.applied.at(-1)?.operationId,
+    ]);
+    await assertAnswersApplied(dependencies, WORKSPACE);
+  });
+});
+
+describe('the withdrawal of a saved answer', () => {
+  it('gives the result back to the owner, also when it is asked for twice', async () => {
+    const fixture = await working(confirmed);
+    const { dependencies } = fixture;
+
+    for (let time = 0; time < 2; time += 1) {
+      expect(await withdrawSavedAnswer(dependencies, withdrawal)).toMatchObject({
+        subject: specification,
+      });
+    }
+
+    const shown = await read(dependencies);
+    expect(shown.answer).toBeUndefined();
+    expect(shown.waiting).toHaveLength(1);
+    fixture.state.agentTurn = undefined;
+    expect(await outcomes(dependencies)).toEqual([]);
+    expect(await positionOf(fixture.workflow, specification)).toEqual(AWAITING);
+  });
+
+  it('is too late once the answer was applied, and says what was', async () => {
+    const fixture = await working(rejected);
+    fixture.state.agentTurn = undefined;
+    await outcomes(fixture.dependencies);
+
+    await expect(withdrawSavedAnswer(fixture.dependencies, withdrawal)).rejects.toMatchObject({
+      code: 'WORKFLOW_ATTEMPT_MISMATCH',
+      message: expect.stringContaining('was rejected') as string,
+    });
+  });
+
+  it.each(['apply first', 'withdraw first'])(
+    'lets exactly one of the two win: %s',
+    async (order) => {
+      const fixture = await working(confirmed);
+      const { dependencies, state, workflow } = fixture;
+      state.agentTurn = undefined;
+      const written = observe(fixture);
+      const apply = () => outcomes(dependencies);
+      const withdraw = () =>
+        withdrawSavedAnswer(dependencies, withdrawal).then(
+          () => 'withdrawn',
+          () => 'too late',
+        );
+      const both =
+        order === 'apply first'
+          ? await Promise.all([apply(), withdraw()])
+          : (await Promise.all([withdraw(), apply()])).toReversed();
+
+      const position = await positionOf(workflow, specification);
+      expect(both[1]).toBe(position?.state === 'awaiting-confirmation' ? 'withdrawn' : 'too late');
+      expect(written().changes).toHaveLength(both[1] === 'withdrawn' ? 0 : 1);
+    },
+  );
+});
+
+describe('a saved answer that cannot be applied', () => {
+  it('goes back to the owner with the reason, holds no agent, and can be given again', async () => {
+    const fixture = await working(confirmed);
+    const { dependencies, state } = fixture;
+    // The working agent changed a draft the Confirm would approve.
+    fixture.workflow.references.taskDocuments.set('screen', [
+      { path: 'task.md', revision: 'b'.repeat(64) },
+    ]);
+    state.agentTurn = undefined;
+    const written = observe(fixture);
+
+    const reason = { code: 'WORKFLOW_CONFIRMATION_CHANGED' };
+    expect(await outcomes(dependencies)).toMatchObject([{ kind: 'needs-review', reason }]);
+    expect(written()).toEqual({ changes: [], commits: [] });
+    const shown = await read(dependencies);
+    expect(shown.answer).toMatchObject({ state: 'needs-review', decision: 'confirm', reason });
+    expect(shown.waiting).toEqual([
+      expect.objectContaining({
+        answer: 'needs-review',
+        message: expect.stringContaining('was not applied') as string,
+      }),
+    ]);
+    expect(shown.actions).toMatchObject({ confirm: {}, reject: {} });
+    expect(shown.actions).not.toHaveProperty('withdrawAnswer');
+    await assertAnswersApplied(dependencies, WORKSPACE);
+    expect(await outcomes(dependencies)).toEqual([]);
+
+    // Answered again while the next agent works: a new saved answer, applied after it.
+    state.agentTurn = 'agent-turn';
+    const again = { ...(await confirmShown(fixture)), requestId: REQUEST_2 };
+    expect(await confirmAgentResult(dependencies, again)).toMatchObject({
+      answer: { state: 'saved', requestId: REQUEST_2 },
+    });
+    state.agentTurn = undefined;
+    expect(await outcomes(dependencies)).toMatchObject([{ kind: 'applied' }]);
+    expect(await taskStatuses(fixture)).toEqual({ api: 'ready', screen: 'ready' });
+  });
+
+  it('is answered again in a free checkout', async () => {
+    const fixture = await working(confirmed);
+    fixture.workflow.references.taskDocuments.set('screen', [
+      { path: 'task.md', revision: 'b'.repeat(64) },
+    ]);
+    fixture.state.agentTurn = undefined;
+    await outcomes(fixture.dependencies);
+
+    expect(
+      await rejectAgentResult(fixture.dependencies, { ...rejection, requestId: REQUEST_2 }),
+    ).toMatchObject({ position: { state: 'ready', step: 'breakdown-review' } });
+    expect(fixture.journal.settled.get(ATTEMPT_ID)?.confirmation).toEqual({
+      state: 'rejected',
+      operationIds: expect.any(Array) as string[],
+    });
+  });
+});
+
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+/** Tasks `a` and `b`, whose agents' results wait for the owner; `c` has not started. */
+async function twoResults(catalogue: ExecutionCatalogue) {
+  const fixture = memoryAgentDependencies(catalogue, ATTEMPT_ID);
+  const { workflow, claims, state } = fixture;
+  await runToBreakdown(workflow);
+  await finishStep(workflow, {
+    subject: specification,
+    step: 'breakdown',
+    attempt: 1,
+    input: {
+      tasks: ['a', 'b', 'c'].map((id) => ({ id, title: id, type: 'implementation' })),
+    },
+    actor: claude,
+  });
+  await work(workflow, specification, { result: 'pass' }, owner);
+
+  const actor = (n: number): AgentActor => ({
+    class: 'agent',
+    details: { archetype: 'implementer', provider: 'codex', sessionId: `session-${n}` },
+  });
+  const start = async (taskId: string, n: number) => {
+    claims.set(uuid(n + 10), { phase: 'dispatched' });
+    state.claimDispatched = true;
+
+    return startAgentAttempt(
+      { ...fixture.dependencies, newId: () => uuid(n) },
+      {
+        subject: task(taskId),
+        archetype: 'feature',
+        actor: actor(n),
+        expected: { step: 'implement' },
+        workspaceId: WORKSPACE,
+        turn: { invocationId: uuid(n + 10), turnId: `turn-${n}` },
+      },
+    );
+  };
+
+  const finish = async (taskId: string, n: number) => {
+    await start(taskId, n);
+    const invocationId = uuid(n + 10);
+    await proposeAgentFinish(fixture.dependencies, {
+      turn: {
+        attemptId: uuid(n),
+        invocationId,
+        actor: actor(n),
+        subject: task(taskId),
+        step: 'implement',
+        attempt: 1,
+      },
+      input: {},
+    });
+    state.claimDispatched = false;
+    await finalizeAgentAttempt(fixture.dependencies, {
+      attemptId: uuid(n),
+      intent: { operationId: invocationId, ownerId: `session-${n}`, binding: 'c'.repeat(64) },
+      receipt: { invocationId, process: 'stopped', outcome: 'completed' },
+    });
+  };
+
+  await finish('a', 1);
+  await finish('b', 2);
+  fixture.events.length = 0;
+
+  const answer = async (taskId: string, n: number, decision: 'confirm' | 'reject') => {
+    const subject = task(taskId);
+    const given = { subject, step: 'implement', attempt: 1, actor: owner, requestId: uuid(n + 20) };
+    const { position } = await inspectActions(fixture.dependencies.workflow, subject);
+    if (position.kind !== 'awaiting-confirmation') {
+      throw new Error(`Nothing awaits the owner (${position.kind}).`);
+    }
+
+    return decision === 'confirm'
+      ? confirmAgentResult(fixture.dependencies, {
+          ...given,
+          confirmsDigest: position.confirmsDigest,
+        })
+      : rejectAgentResult(fixture.dependencies, { ...given, feedback: 'Not yet.' });
+  };
+
+  return { ...fixture, answer, start };
+}
+
+describe('several results in one checkout', () => {
+  let catalogue: ExecutionCatalogue;
+
+  beforeAll(async () => {
+    const files = await seedDefinitionFiles();
+    files['workflow/task-standard.yaml'] = (files['workflow/task-standard.yaml'] ?? '').replace(
+      '        to: { step: review }\n        continuation: auto\n',
+      '        to: { step: review }\n        continuation: auto\n        confirmation: owner\n',
+    );
+    catalogue = resolveExecutionCatalogue(
+      await loadDefinitions(new MemoryDefinitionSource(files), createDefaultDefinitionRegistry()),
+    );
+  });
+
+  it('applies the answers in the order they were given, and no agent starts before them', async () => {
+    const fixture = await twoResults(catalogue);
+    const { dependencies, state, workflow, answer, start, journal } = fixture;
+    state.agentTurn = 'agent-turn';
+    await answer('b', 2, 'reject');
+    await answer('a', 1, 'confirm');
+    state.agentTurn = undefined;
+    // Another Task changed meanwhile: neither answer is about it.
+    const { task: other } = await inspectActions(workflow, task('c'));
+    await editTask(workflow, {
+      specId: SPEC,
+      taskId: 'c',
+      expectedRevision: other?.revision ?? '',
+      title: 'C, renamed',
+      actor: owner,
+    });
+
+    await expect(start('c', 3)).rejects.toMatchObject({ code: 'WORKFLOW_ANSWER_SAVED' });
+    expect(journal.journals.has(uuid(3))).toBe(false);
+    expect(await positionOf(workflow, task('c'))).toBeUndefined();
+
+    const written = observe(fixture);
+    expect((await applySavedAnswers(dependencies)).answers).toMatchObject([
+      { subject: task('b'), decision: 'reject', outcome: { kind: 'applied' } },
+      { subject: task('a'), decision: 'confirm', outcome: { kind: 'applied' } },
+    ]);
+    expect(written()).toEqual({
+      changes: [
+        'reject the result of step implement of task b (attempt 1)',
+        'confirm the result of step implement of task a (attempt 1)',
+      ],
+      commits: ['owner-commit', 'owner-post-action'],
+    });
+    expect(await positionOf(workflow, task('a'))).toEqual({ state: 'ready', step: 'review' });
+    expect(await positionOf(workflow, task('b'))).toEqual({ state: 'ready', step: 'implement' });
+    await start('c', 3);
+  });
+
+  it('applies the others when one cannot be applied', async () => {
+    const { dependencies, state, answer, journal } = await twoResults(catalogue);
+    state.agentTurn = 'agent-turn';
+    await answer('a', 1, 'confirm');
+    await answer('b', 2, 'confirm');
+    state.agentTurn = undefined;
+    // What `a` would confirm is not what the owner was shown.
+    const first = (await journal.read(uuid(1)))!;
+    await journal.publish({
+      ...first,
+      confirmation: {
+        state: 'pending',
+        answer: { ...first.confirmation!.answer!, confirmsDigest: 'f'.repeat(64) },
+      },
+    });
+
+    expect(await outcomes(dependencies)).toMatchObject([
+      { kind: 'needs-review' },
+      { kind: 'applied' },
+    ]);
+  });
+
+  it('starts no agent beside a record that cannot be read: it may hold an answer', async () => {
+    const { dependencies, journal } = await twoResults(catalogue);
+    journal.unreadable.add(uuid(9));
+
+    expect(await applySavedAnswers(dependencies, WORKSPACE)).toMatchObject({
+      answers: [],
+      unreadable: [uuid(9)],
+    });
+    await expect(assertAnswersApplied(dependencies, WORKSPACE)).rejects.toMatchObject({
+      code: 'WORKFLOW_STATE_CORRUPT',
+    });
+  });
+
+  it('waits for the commit of another attempt and for a Git operation, holding nobody', async () => {
+    const { dependencies, state, answer, journal } = await twoResults(catalogue);
+    state.agentTurn = 'agent-turn';
+    await answer('a', 1, 'confirm');
+    state.agentTurn = undefined;
+
+    state.gitOperation = { operation: 'merge', mergeHead: 'a'.repeat(40) } as never;
+    expect(await outcomes(dependencies)).toEqual([{ kind: 'waits', waitsFor: 'git-operation' }]);
+    // What ends the wait has to be able to run, so the answer does not refuse it.
+    await assertAnswersApplied(dependencies, WORKSPACE);
+    state.gitOperation = undefined;
+
+    const other = (await journal.read(uuid(2)))!;
+    const [record, ...rest] = other.postActions!;
+    await journal.publish({
+      ...other,
+      postActions: [
+        {
+          ...record!,
+          state: 'failed',
+          outcomes: [
+            {
+              action: 'attempt-commit',
+              status: 'failed',
+              code: 'MANUAL_COMMIT_CONFLICT',
+            },
+          ],
+        } as never,
+        ...rest,
+      ],
+    });
+    expect((await read(dependencies, task('a'))).answer).toMatchObject({
+      waitsFor: 'attempt-commit',
+    });
+    expect(await outcomes(dependencies)).toEqual([{ kind: 'waits', waitsFor: 'attempt-commit' }]);
+    await assertAnswersApplied(dependencies, WORKSPACE);
+
+    await journal.publish(other);
+    expect(await outcomes(dependencies)).toMatchObject([{ kind: 'applied' }]);
+  });
+});

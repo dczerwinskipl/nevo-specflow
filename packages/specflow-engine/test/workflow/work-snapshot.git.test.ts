@@ -503,10 +503,12 @@ it('discards the work of a held suspension on Confirm: secured, cleaned, the rec
     });
   await expect(confirm(false)).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
   const confirmed = await confirm(true);
-  expect(confirmed.postActions.map((post) => [post.action, post.status])).toEqual([
-    ['work-snapshot', 'completed'],
-    ['attempt-commit', 'completed'],
-  ]);
+  expect(confirmed).toMatchObject({
+    postActions: [
+      { action: 'work-snapshot', status: 'completed' },
+      { action: 'attempt-commit', status: 'completed' },
+    ],
+  });
   const sha = git(root, 'rev-parse', refOf(spec, attempt.attemptId));
   expect(git(root, 'status', '--porcelain')).toBe('');
   const [commit] = attemptCommits(attempt.attemptId);
@@ -1367,10 +1369,9 @@ it('holds an undelegated choice; the owner Confirm starts from the proposal', as
   expect(attemptCommits(attempt.attemptId)).toEqual([]);
   // The owner names no --work: the agent's proposal is what Confirm does.
   const confirmed = await confirmHeld(agent, subject, held!.confirmsDigest);
-  expect(confirmed.postActions.map((post) => post.action)).toEqual([
-    'work-snapshot',
-    'attempt-commit',
-  ]);
+  expect(confirmed).toMatchObject({
+    postActions: [{ action: 'work-snapshot' }, { action: 'attempt-commit' }],
+  });
   expect(refExists(refOf(spec, attempt.attemptId, 'set-aside'))).toBe(true);
   const [commit] = attemptCommits(attempt.attemptId);
   expect(git(root, 'log', '-1', '--format=%B', commit!)).not.toContain('Nevo-Delegated');

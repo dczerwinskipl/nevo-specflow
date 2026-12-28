@@ -14,7 +14,17 @@ export {
   type ConfirmAgentResultResult,
   type RejectAgentResultInput,
   type RejectAgentResultResult,
+  type SavedAnswerResult,
 } from './confirmation/confirmation';
+export {
+  applySavedAnswers,
+  withdrawSavedAnswer,
+  type AnsweredAttempt,
+  type AnswerOutcome,
+  type SavedAnswersRun,
+  type WithdrawAnswerInput,
+  type WithdrawAnswerResult,
+} from './confirmation/saved-answers';
 export {
   interruptAgentAttempt,
   recoverInterruption,

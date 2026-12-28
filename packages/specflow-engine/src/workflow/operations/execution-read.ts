@@ -375,7 +375,13 @@ async function listingOf(
   const { tasks, broken } = read.tasks;
   // The Overview's order: what the state decides, then the start blockers in Task order.
   const attention = [
-    ...deriveAttention(dependencies.catalogue, snapshot, await read.completionNotes()),
+    ...deriveAttention(
+      dependencies.catalogue,
+      snapshot,
+      await read.completionNotes(),
+      [],
+      await read.answers(),
+    ),
   ];
   let inProgress = 0;
   let readyToStart = 0;

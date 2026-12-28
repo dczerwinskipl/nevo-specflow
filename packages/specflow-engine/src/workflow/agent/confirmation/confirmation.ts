@@ -1,9 +1,12 @@
+import { randomUUID } from 'node:crypto';
+
 import { canonicalJson, decide, findStep, type RunPosition } from '@nevo/workflow';
 
 import { sha256Hex } from '../../../hash';
 import type { ContinuationDecision } from '../../continuation/resolve';
 import { assertNoAttemptCommitWait } from '../../attempt-commit-admission';
-import { WorkflowError } from '../../errors';
+import { SpecificationBusyError, WorkflowError } from '../../errors';
+import { FEEDBACK_MAX } from '../../limits';
 import { assertOwner } from '../../operations/actors';
 import { readCompletionNotes, type AdvanceContext } from '../../operations/advance';
 import { pendingTaskDecisions } from '../../tasks/tasks';
@@ -25,14 +28,20 @@ import {
   type ExecutionChange,
   type ExecutionSnapshot,
 } from '../../state/store';
+import type { SavedAnswer } from '../../state/result-answer';
 import type { AgentAttemptDependencies } from '../dependencies';
 import { runAgentPostActions } from '../finalize/post-actions';
-import { isAttemptJournalSettled, type AgentAttemptJournal } from '../journal/model';
+import {
+  isAttemptJournalSettled,
+  type AgentAttemptJournal,
+  type SavedOwnerAnswer,
+} from '../journal/model';
 import {
   confirmHeldSuspension,
   decidesHeldSuspension,
   rejectHeldSuspension,
 } from '../suspension/decide';
+import { namedResult, nextAnswerOrder, resultAnswerOf } from './answer';
 
 /**
  * The owner's decision on an agent's result held for confirmation (D17): an agent proposal that
@@ -46,6 +55,10 @@ import {
  * it: the step is ready to start again with the owner's feedback as its handoff; the agent's work
  * was committed with its attempt and the Reject is committed by the owner's commit, so the next
  * attempt starts from a clean checkout.
+ *
+ * While an agent Turn holds the checkout neither is applied: it is saved in the attempt's journal and
+ * applied once that Turn settled (ADR 0049, `saved-answers.ts`). Which of the two happens is decided
+ * in the control-lock section that also admits the Turns.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
@@ -119,6 +132,14 @@ export interface RejectAgentResultResult {
   readonly postActions: readonly PostActionResult[];
 }
 
+/** The answer was saved, not applied: an agent works in the checkout (ADR 0049). */
+export interface SavedAnswerResult {
+  readonly subject: WorkflowSubject;
+  readonly answer: SavedAnswer;
+  /** The same request had saved it already. */
+  readonly replayed?: true;
+}
+
 function mismatch(message: string): never {
   throw new WorkflowError('WORKFLOW_ATTEMPT_MISMATCH', message);
 }
@@ -137,7 +158,9 @@ function assertRequest(input: AgentResultDecisionInput, action: string): void {
  */
 function requestDigest(
   kind: 'confirm' | 'reject',
-  input: AgentResultDecisionInput & { readonly feedback?: string },
+  input: Pick<AgentResultDecisionInput, 'step' | 'attempt' | 'requestId'> & {
+    readonly feedback?: string;
+  },
 ): string {
   return sha256Hex(
     canonicalJson({
@@ -149,6 +172,25 @@ function requestDigest(
     }),
   );
 }
+
+/** {@link requestDigest} of the request that gave a saved answer. */
+const answerDigest = (journal: AgentAttemptJournal, answer: SavedOwnerAnswer): string =>
+  requestDigest(answer.decision, {
+    step: journal.step,
+    attempt: journal.attempt,
+    requestId: answer.requestId,
+    ...(answer.feedback !== undefined ? { feedback: answer.feedback } : {}),
+  });
+
+/** Whether the owner's decision the run records is this answer. */
+const isDecidedBy = (
+  { confirmation }: AttemptRecord,
+  journal: AgentAttemptJournal,
+  answer: SavedOwnerAnswer,
+): boolean =>
+  confirmation !== undefined &&
+  confirmation.state !== 'pending' &&
+  confirmation.requestDigest === answerDigest(journal, answer);
 
 /**
  * A confirm or reject of an attempt another request decided already: refused, saying what was
@@ -179,7 +221,7 @@ function assertNotDecidedByAnother(
 function attemptRecordOf(
   dependencies: AgentAttemptDependencies,
   snapshot: ExecutionSnapshot,
-  input: AgentResultDecisionInput,
+  input: Pick<AgentResultDecisionInput, 'subject' | 'step' | 'attempt'>,
 ): AttemptRecord | undefined {
   return loadSubject(dependencies.workflow.catalogue, snapshot, input.subject).run.attempts.find(
     (attempt) => attempt.step === input.step && attempt.attempt === input.attempt,
@@ -208,7 +250,8 @@ async function agentAttemptOf(
  * The attempt's journal as the run's record says the owner decided: confirmed or rejected; once
  * nothing of the attempt is left to run (its attempt commit ran at the finalize), the journal
  * settles. Written after the store change in the same section; run again before every decision, so
- * a crash between the two is repaired by the next confirm or reject of the attempt.
+ * a crash between the two is repaired by the next confirm or reject of the attempt. A saved answer
+ * that decided it stays, `applied`, until its commit was made.
  */
 async function recordDecision(
   dependencies: AgentAttemptDependencies,
@@ -221,9 +264,17 @@ async function recordDecision(
     return journal;
   }
 
+  const { answer } = journal.confirmation;
+  const applied =
+    answer?.state === 'saved' && isDecidedBy(record, journal, answer) ? answer : undefined;
+  const ids = applied ? [applied.operationId] : operationIds;
   const next: AgentAttemptJournal = {
     ...journal,
-    confirmation: { state: decided, ...(operationIds.length > 0 ? { operationIds } : {}) },
+    confirmation: {
+      state: decided,
+      ...(ids.length > 0 ? { operationIds: ids } : {}),
+      ...(applied ? { answer: { ...applied, state: 'applied' } } : {}),
+    },
   };
   await dependencies.admission(undefined).admitWrite({ specId: journal.subject.specId });
   await dependencies.journal.publish(next);
@@ -240,10 +291,6 @@ interface DecisionPlan<TResult> {
 }
 
 /**
- * The section shared by Confirm and Reject: repair, plan, publish (an ordinary owner write through
- * the workflow store, never attributed to the agent's Turns), record.
- */
-/**
  * The summaries of the owner's decision on an attempt's result: its Confirm and its Reject (an
  * attempt's result is decided once).
  */
@@ -255,24 +302,153 @@ function decisionSummaries(
   return [`confirm ${of}`, `reject ${of}`];
 }
 
+/** Who decides: the owner's request now, or the answer they saved, applied for them. */
+type DecisionSource = 'request' | 'saved-answer';
+
+type SectionOutcome<TResult> =
+  | {
+      readonly kind: 'decided';
+      readonly result: TResult;
+      readonly attemptId: string;
+      /** The decision's commit operation ids: its change's own, or for a replay the recorded ones. */
+      readonly operationIds: readonly string[];
+    }
+  | { readonly kind: 'saved'; readonly saved: SavedAnswerResult }
+  /** `saved-answer`: it was withdrawn, or needs another look. */
+  | { readonly kind: 'gone' };
+
+/** The agent Turn that holds the Specification's checkout, as the refusal of a write names it. */
+async function agentTurnHolding(
+  dependencies: AgentAttemptDependencies,
+  specId: string,
+): Promise<SpecificationBusyError | undefined> {
+  try {
+    await dependencies.admission(undefined).admitWrite({ specId });
+
+    return undefined;
+  } catch (error) {
+    if (
+      error instanceof SpecificationBusyError &&
+      (error.busy.cause === 'agent-turn' || error.busy.cause === 'agent-turn-unknown')
+    ) {
+      return error;
+    }
+
+    throw error;
+  }
+}
+
+/** The owner answered already: the same request again replays, another one is refused. */
+async function answeredAlready(
+  dependencies: AgentAttemptDependencies,
+  journal: AgentAttemptJournal,
+  answer: SavedOwnerAnswer,
+  digest: string,
+): Promise<SavedAnswerResult> {
+  if (answerDigest(journal, answer) !== digest) {
+    throw new WorkflowError(
+      'WORKFLOW_ANSWER_SAVED',
+      `Your ${answer.decision === 'confirm' ? 'Confirm' : 'Reject'} of the result of ${namedResult(journal)} is saved and waits to be applied. Withdraw it to answer differently.`,
+    );
+  }
+
+  return { ...(await savedResultOf(dependencies, journal)), replayed: true };
+}
+
+async function savedResultOf(
+  dependencies: AgentAttemptDependencies,
+  journal: AgentAttemptJournal,
+): Promise<SavedAnswerResult> {
+  const answer = await resultAnswerOf(journal, dependencies.answerWait);
+  if (answer?.state !== 'saved') {
+    throw new WorkflowError('WORKFLOW_STATE_CORRUPT', 'The saved answer is not in the journal.');
+  }
+
+  return { subject: journal.subject, answer };
+}
+
+/**
+ * The section shared by Confirm and Reject: repair, plan, publish (an ordinary owner write through
+ * the workflow store, never attributed to the agent's Turns), record. While an agent Turn holds the
+ * checkout nothing of the run is written: an answer that could be applied now is saved instead.
+ */
 async function decideInSection<TResult>(
   dependencies: AgentAttemptDependencies,
   input: AgentResultDecisionInput,
+  answer: Pick<SavedOwnerAnswer, 'decision' | 'confirmsDigest' | 'feedback'>,
+  source: DecisionSource,
   plan: (snapshot: ExecutionSnapshot, record: AttemptRecord) => Promise<DecisionPlan<TResult>>,
-): Promise<{
-  readonly result: TResult;
-  readonly attemptId: string;
-  /** The decision's commit operation ids: its change's own, or for a replay the recorded ones. */
-  readonly operationIds: readonly string[];
-}> {
+): Promise<SectionOutcome<TResult>> {
   const { workflow } = dependencies;
+  const digest = requestDigest(answer.decision, {
+    ...input,
+    ...(answer.feedback !== undefined ? { feedback: answer.feedback } : {}),
+  });
 
   return workflow.serialize(async () => {
     const snapshot = await workflow.store.read(input.subject.specId);
     const found = await agentAttemptOf(dependencies, snapshot, input);
-    const journal = await recordDecision(dependencies, found.journal, found.record);
+    const working = await agentTurnHolding(dependencies, input.subject.specId);
+    if (working && source === 'saved-answer') {
+      throw working;
+    }
+
+    const journal = working
+      ? found.journal
+      : await recordDecision(dependencies, found.journal, found.record);
+    const saved = journal.confirmation?.answer;
+    if (
+      source === 'saved-answer' &&
+      (saved === undefined || saved.state === 'needs-review' || saved.requestId !== input.requestId)
+    ) {
+      return { kind: 'gone' };
+    }
+
+    if (source === 'request' && saved?.state === 'saved') {
+      return {
+        kind: 'saved',
+        saved: await answeredAlready(dependencies, journal, saved, digest),
+      };
+    }
+
     const planned = await plan(snapshot, found.record);
-    const applied = await workflow.store.apply(input.subject.specId, planned.change);
+    if (working) {
+      // Decided already: the plan is its replay, and what is left of it waits for the Turn's end.
+      if (found.record.confirmation?.state !== 'pending') {
+        return {
+          kind: 'decided',
+          result: planned.result,
+          attemptId: journal.operationId,
+          operationIds: [],
+        };
+      }
+
+      const next: AgentAttemptJournal = {
+        ...journal,
+        confirmation: {
+          state: 'pending',
+          answer: {
+            ...answer,
+            state: 'saved',
+            requestId: input.requestId,
+            actor: input.actor,
+            savedAt: isoNow(workflow),
+            order: nextAnswerOrder(await dependencies.journal.listActive()),
+            operationId: randomUUID(),
+          },
+        },
+      };
+      await dependencies.journal.publish(next);
+
+      return { kind: 'saved', saved: await savedResultOf(dependencies, next) };
+    }
+
+    const applied = await workflow.store.apply(input.subject.specId, {
+      ...planned.change,
+      ...(source === 'saved-answer' && saved && planned.change.summary !== undefined
+        ? { operationId: saved.operationId }
+        : {}),
+    });
     const own = ownOperationIds(applied);
     const decided = attemptRecordOf(
       dependencies,
@@ -292,6 +468,7 @@ async function decideInSection<TResult>(
       recoveredOperationIds(applied, decisionSummaries(input));
 
     return {
+      kind: 'decided',
       result: planned.result,
       attemptId: journal.operationId,
       operationIds: own.length > 0 ? own : replayed,
@@ -317,11 +494,14 @@ async function decideInSection<TResult>(
  * while the attempt's own commit has not run or failed (the agent's work is committed on its own
  * first, never by the owner's commit). The same request (`requestId`) again is replayed:
  * nothing changes, and the post actions run again (an interruption before its commit is completed).
+ *
+ * While an agent Turn holds the checkout the Confirm is judged the same way and saved
+ * ({@link SavedAnswerResult}); another answer is then `WORKFLOW_ANSWER_SAVED` until it is withdrawn.
  */
 export async function confirmAgentResult(
   dependencies: AgentAttemptDependencies,
   input: ConfirmAgentResultInput,
-): Promise<ConfirmAgentResultResult> {
+): Promise<ConfirmAgentResultResult | SavedAnswerResult> {
   assertRequest(input, 'confirms an agent’s result');
   // An agent's suspension held inside its open attempt (#328 S3a) is decided there.
   if (await decidesHeldSuspension(dependencies, input, 'confirm')) {
@@ -342,15 +522,39 @@ export async function confirmAgentResult(
     );
   }
 
+  return answered(await confirmResult(dependencies, input, 'request'));
+}
+
+/** An answer of the owner's request is applied or saved; only a saved one can be `gone`. */
+function answered<TResult>(result: TResult | undefined): TResult {
+  if (result === undefined) {
+    throw new WorkflowError('WORKFLOW_STATE_CORRUPT', 'The answer was neither applied nor saved.');
+  }
+
+  return result;
+}
+
+async function confirmResult(
+  dependencies: AgentAttemptDependencies,
+  input: ConfirmAgentResultInput,
+  source: DecisionSource,
+): Promise<ConfirmAgentResultResult | SavedAnswerResult | undefined> {
   const { workflow } = dependencies;
   const operation = workflow.operation ?? ((work) => work());
 
   return operation(async () => {
-    const { result, attemptId, operationIds } = await decideInSection(
+    const decided = await decideInSection(
       dependencies,
       input,
+      { decision: 'confirm', confirmsDigest: input.confirmsDigest },
+      source,
       (snapshot, record) => planConfirm(dependencies, snapshot, record, input),
     );
+    if (decided.kind !== 'decided') {
+      return decided.kind === 'saved' ? decided.saved : undefined;
+    }
+
+    const { result, attemptId, operationIds } = decided;
     // With Git on, Confirm applied only after the attempt commit ran (`assertNoAttemptCommitWait`).
     // With Git off an attempt commit a crash left pending is run first all the same (it records
     // nothing); then the owner's own post actions, as after an owner's finish.
@@ -493,24 +697,48 @@ async function planConfirm(
  * 2026-11-21), and the owner's commit (`afterOwnerChange`, `commit-execution-state`) commits the
  * Reject itself, so the next attempt starts from a clean checkout. Refusals and replay as
  * {@link confirmAgentResult} (with Git on, `WORKFLOW_ATTEMPT_COMMIT_REQUIRED` too while the
- * attempt's own commit has not run or failed); empty feedback is `WORKFLOW_INPUT_INVALID`.
+ * attempt's own commit has not run or failed); empty feedback is `WORKFLOW_INPUT_INVALID`. Saved while
+ * an agent Turn holds the checkout, as a Confirm is.
  */
 export async function rejectAgentResult(
   dependencies: AgentAttemptDependencies,
   input: RejectAgentResultInput,
-): Promise<RejectAgentResultResult> {
+): Promise<RejectAgentResultResult | SavedAnswerResult> {
   assertRequest(input, 'rejects an agent’s result');
   if (await decidesHeldSuspension(dependencies, input, 'reject')) {
     return rejectHeldSuspension(dependencies, input);
   }
 
+  if (input.feedback.length > FEEDBACK_MAX) {
+    throw new WorkflowError(
+      'WORKFLOW_INPUT_INVALID',
+      `The feedback is longer than ${String(FEEDBACK_MAX)} characters.`,
+    );
+  }
+
+  return answered(await rejectResult(dependencies, input, 'request'));
+}
+
+async function rejectResult(
+  dependencies: AgentAttemptDependencies,
+  input: RejectAgentResultInput,
+  source: DecisionSource,
+): Promise<RejectAgentResultResult | SavedAnswerResult | undefined> {
   const { workflow } = dependencies;
   const operation = workflow.operation ?? ((work) => work());
 
   return operation(async () => {
-    const decided = await decideInSection(dependencies, input, (snapshot, record) =>
-      planReject(dependencies, snapshot, record, input),
+    const decided = await decideInSection(
+      dependencies,
+      input,
+      { decision: 'reject', feedback: input.feedback },
+      source,
+      (snapshot, record) => planReject(dependencies, snapshot, record, input),
     );
+    if (decided.kind !== 'decided') {
+      return decided.kind === 'saved' ? decided.saved : undefined;
+    }
+
     const { result, stepTitle } = decided.result;
     // The owner's run write is an owner change: committed by the owner's commit at once, never left
     // for the next attempt to build on (its commit would then refuse it as mixed).
@@ -578,4 +806,58 @@ async function planReject(
       stepTitle: findStep(loaded.definition, input.step)?.title ?? input.step,
     },
   };
+}
+
+/**
+ * Applies the answer the journal holds, as the owner's own Confirm or Reject would now: with the same
+ * request id, so an answer the run records already is a replay. `undefined`: it was withdrawn meanwhile.
+ */
+export async function applyAnswer(
+  dependencies: AgentAttemptDependencies,
+  journal: AgentAttemptJournal,
+  answer: SavedOwnerAnswer,
+): Promise<{ readonly postActions: readonly PostActionResult[] } | undefined> {
+  const input = {
+    subject: journal.subject,
+    step: journal.step,
+    attempt: journal.attempt,
+    actor: answer.actor,
+    requestId: answer.requestId,
+  };
+  const applied =
+    answer.decision === 'confirm'
+      ? await confirmResult(
+          dependencies,
+          { ...input, confirmsDigest: answer.confirmsDigest! },
+          'saved-answer',
+        )
+      : await rejectResult(dependencies, { ...input, feedback: answer.feedback! }, 'saved-answer');
+
+  return applied && 'postActions' in applied ? applied : undefined;
+}
+
+/** How the owner decided the attempt's result, as the run records it; `undefined` while it waits. */
+export async function decisionOf(
+  dependencies: AgentAttemptDependencies,
+  input: Pick<AgentResultDecisionInput, 'subject' | 'step' | 'attempt'>,
+): Promise<'confirmed' | 'rejected' | undefined> {
+  const snapshot = await dependencies.workflow.store.read(input.subject.specId);
+  const state = attemptRecordOf(dependencies, snapshot, input)?.confirmation?.state;
+
+  return state === 'pending' ? undefined : state;
+}
+
+/** Whether the run records the answer as the owner's decision already. */
+export async function isAnswerRecorded(
+  dependencies: AgentAttemptDependencies,
+  journal: AgentAttemptJournal,
+  answer: SavedOwnerAnswer,
+): Promise<boolean> {
+  const record = attemptRecordOf(
+    dependencies,
+    await dependencies.workflow.store.read(journal.subject.specId),
+    journal,
+  );
+
+  return record !== undefined && isDecidedBy(record, journal, answer);
 }

@@ -276,6 +276,9 @@ function engineHolds(engine: SpecFlowEngine): ExecutionHolds {
     closeInProgress: (specId) => closeInProgress(engine, specId),
     attemptCommit: (specId) => specificationAttemptCommitWait(engine, specId),
     heldSuspensions: (specId) => checkoutHeldSuspensions(engine, specId),
+    ...(engine.savedAnswers
+      ? { resultAnswer: (attemptId: string) => engine.savedAnswers!.read(attemptId) }
+      : {}),
   };
 }
 

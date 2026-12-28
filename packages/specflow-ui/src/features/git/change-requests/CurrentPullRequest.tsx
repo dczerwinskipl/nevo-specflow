@@ -96,23 +96,30 @@ const nowLineClassName = `${hitAreaClassName} rounded-control-inline font-medium
 
 /**
  * The pull request in Now once the Tasks are finished: the open one, or the way to create one where
- * there is something to propose. A merged or closed one asks for nothing here.
+ * there is something to propose. A merged or closed one asks for nothing here. `onlyOpen`: creating
+ * one is among the actions of Now ({@link CloseAfterIntegration}), so this line is not.
  */
-export function PullRequestInNow({ specId }: { readonly specId: string }) {
+export function PullRequestInNow({
+  specId,
+  onlyOpen = false,
+}: {
+  readonly specId: string;
+  readonly onlyOpen?: boolean;
+}) {
   const { t } = useTranslation();
   const collection = useApplicationCollection();
   const { data } = useChangeRequests(specId);
   // The Repository block of the same screen follows the checks.
   const pullRequest = useCurrentPullRequest(specId, { enabled: true });
   if (pullRequest === 'reading') {
-    return (
+    return onlyOpen ? null : (
       <div className="flex h-[1lh] items-center text-body-sm" aria-hidden="true">
         <Skeleton className="h-3.5 w-48" />
       </div>
     );
   }
 
-  if (data?.status === 'available' && data.create === 'available') {
+  if (!onlyOpen && data?.status === 'available' && data.create === 'available') {
     return (
       <p className="flex text-body-sm">
         <Link

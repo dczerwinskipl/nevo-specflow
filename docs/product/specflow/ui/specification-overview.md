@@ -227,9 +227,23 @@ dashboard configuration). The Overview renders what the reads deliver.
   summary, "Pull request #82 · CI running ›" ("CI failed" or "Waiting for review" the same way, in the
   words of the [Repository page](specification-repository.md#pull-requests)), which leads to the
   [CI/CD page](specification-ci.md). It has no status icon or colour of its own, as Now has a status
-  and a primary action already. Without an open one, and with work to propose, the same line is
+  and a primary action already. A merged or closed one is left out: Now is then about the next action alone.
+  While the workflow has steps left and there is work to propose, the same line is
   "Create pull request ›" and opens [that dialog](specification-repository.md#creating-a-pull-request)
-  on the Repository page. A merged or closed one is left out: Now is then about the next action alone.
+  on the Repository page.
+
+  <a id="actions-of-finished-work"></a>**The actions of finished work** (the workflow ended) put the
+  changes before Close:
+
+  | What the list of pull requests says                                                     | Actions                                                |
+  | --------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+  | a new one can be created                                                                | **Create pull request** (primary), Close specification |
+  | one is open, the branch has to be updated or pulled first, or an agent works            | Close specification, not primary                       |
+  | nothing left to integrate, no Git host, no right to push, or the list could not be read | **Close specification** (primary)                      |
+  | not read yet                                                                            | their place is held; Close is in the page's menu       |
+
+  Create pull request opens the same dialog. An open pull request that the list of Specifications
+  already gave counts before the answer, so no action changes its colour or place while the list loads.
 
   **Last completed** closes Now: the newest completed result of the Specification or one of its
   Tasks (the workspace's `recentResults`): the Task's title (a link to the Task), then "step ·

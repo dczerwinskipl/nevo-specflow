@@ -10,7 +10,7 @@ import type {
 import type { NoteAction } from '../../../../app/navigation/noteAction';
 import { useSpecificationWorkspace, type TaskProgressData } from '../../../specs/read-model';
 import { TextAction } from '../../../../shared/actions';
-import { PullRequestInNow } from '../../../git';
+import { CloseAfterIntegration, PullRequestInNow } from '../../../git';
 import { useCheckoutGitState } from '../../../git/read-model';
 import {
   leftToOwnerOf,
@@ -284,10 +284,16 @@ function SpecificationNowBlock({
 
   // The pull request matters here once the work itself is finished; before that it is the Repository
   // block's alone.
-  const pullRequest =
-    progress && allTasksDone(progress) && !abandonment && workspace.data?.hasCheckout ? (
-      <PullRequestInNow specId={specId} />
-    ) : undefined;
+  const isWorkDone =
+    progress && allTasksDone(progress) && !abandonment && workspace.data?.hasCheckout === true;
+  const pullRequest = isWorkDone ? (
+    <PullRequestInNow specId={specId} onlyOpen={terminal} />
+  ) : undefined;
+  const closeButton = (variant: 'primary' | 'secondary') => (
+    <Button variant={variant} onClick={() => workflow.openExit('close')}>
+      {t('workflowExecution.close.action')}
+    </Button>
+  );
 
   const waitingContent = (ownRow: ReactNode | undefined) => (
     <>
@@ -458,10 +464,10 @@ function SpecificationNowBlock({
               <Typography as="p" variant="body-sm" className="text-content-muted">
                 {t('workflowExecution.close.noRepository')}
               </Typography>
+            ) : isWorkDone ? (
+              <CloseAfterIntegration specId={specId}>{closeButton}</CloseAfterIntegration>
             ) : (
-              <Button onClick={() => workflow.openExit('close')}>
-                {t('workflowExecution.close.action')}
-              </Button>
+              closeButton('primary')
             )
           ) : undefined
         }

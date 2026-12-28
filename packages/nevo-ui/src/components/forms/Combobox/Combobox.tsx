@@ -402,7 +402,7 @@ export function ComboboxPopover({
               )
             }
           >
-            {children}
+            {toDesktopComboboxChildren(children)}
           </AriaListBox>
         </AriaPopover>
       </DismissableLayer>
@@ -625,6 +625,18 @@ export function ComboboxItem({
       )}
     </AriaListBoxItem>
   );
+}
+
+function toDesktopComboboxChildren(children: ReactNode): ReactNode {
+  return Children.map(children, (child) => {
+    if (isValidElement(child) && child.type === ComboboxGroup) {
+      const { children: groupChildren } = child.props as ComboboxGroupProps;
+
+      return groupChildren;
+    }
+
+    return child;
+  });
 }
 
 export interface ComboboxGroupProps {

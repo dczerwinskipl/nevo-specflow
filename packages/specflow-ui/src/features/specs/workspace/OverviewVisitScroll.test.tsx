@@ -98,4 +98,33 @@ describe('OverviewVisitScroll', () => {
     view.unmount();
     expect(bodyScroller.hasAttribute('data-scroll-restoration-id')).toBe(false);
   });
+
+  it('restores title focus at most once and never steals focus after user interaction', () => {
+    const title = document.createElement('h1');
+    title.setAttribute('data-page-title', '');
+    title.tabIndex = -1;
+    const otherControl = document.createElement('button');
+    state.scroller!.appendChild(title);
+    state.scroller!.appendChild(otherControl);
+    document.body.appendChild(state.scroller!);
+
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      cb(0);
+
+      return 1;
+    });
+    vi.stubGlobal('cancelAnimationFrame', () => undefined);
+
+    const view = render(<OverviewVisitScroll />);
+    expect(document.activeElement).toBe(title);
+
+    otherControl.focus();
+    expect(document.activeElement).toBe(otherControl);
+
+    // Late refresh updates remembered scrollY: focus must NOT jump back to title.
+    state.remembered = { scrollY: 450 };
+    view.rerender(<OverviewVisitScroll />);
+    expect(document.activeElement).toBe(otherControl);
+    state.scroller!.remove();
+  });
 });

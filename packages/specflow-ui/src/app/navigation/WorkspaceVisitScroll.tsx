@@ -30,8 +30,9 @@ export function WorkspaceVisitScroll({
     select: (state) => state.location.state.specflowFocusTitle === true,
   });
   const top = remembered?.scrollY;
-  // One mount is one visit: once the reader acts, the visit's position is theirs.
+  // One mount is one visit: once the reader acts, the visit's position and focus are theirs.
   const readerActed = useRef(false);
+  const focusRestored = useRef(false);
 
   useLayoutEffect(() => {
     if (!scroller) {
@@ -75,12 +76,17 @@ export function WorkspaceVisitScroll({
     }
 
     const frame =
-      top !== undefined || focusTitle
-        ? requestAnimationFrame(() =>
+      (top !== undefined || focusTitle) && !readerActed.current && !focusRestored.current
+        ? requestAnimationFrame(() => {
+            if (readerActed.current || focusRestored.current) {
+              return;
+            }
+
+            focusRestored.current = true;
             scroller
               .querySelector<HTMLElement>('[data-page-title]')
-              ?.focus({ preventScroll: true }),
-          )
+              ?.focus({ preventScroll: true });
+          })
         : 0;
 
     return () => {

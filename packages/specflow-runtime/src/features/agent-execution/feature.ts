@@ -147,9 +147,11 @@ export function createAgentExecutionFeature(
     };
   };
 
-  const waitingCommits = createWaitingCommits(async (attemptId) =>
-    runAgentPostActions(await openAttempts(), attemptId),
-  );
+  const waitingCommits = createWaitingCommits(async (attemptId) => {
+    await runAgentPostActions(await openAttempts(), attemptId);
+    // An answer may have waited for this commit.
+    savedAnswers.look();
+  });
   const openAttempts = () =>
     openAgentAttempts(engine, { ...workflowOptions(), commitWaits: waitingCommits.wait });
   let warn: (fields: object, message: string) => void = () => undefined;

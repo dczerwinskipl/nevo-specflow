@@ -797,6 +797,7 @@ the Runtime (`agent-execution/saved-answers.ts`), with automation on or off:
 - before an agent's attempt starts there, and once more when the admission of any Turn refuses
   `WORKFLOW_ANSWER_SAVED`; a Turn that is still refused ends with `TURN_CONFLICT` (`saved-answer`);
 - at startup, after the recovery of the Sessions and of the waiting commits;
+- after the Runtime made an attempt commit that waited for a Git operation;
 - after a successful request over HTTP that may have ended what an answer waits for, and about once a
   minute while one waits: the end of a Git operation in a terminal announces nothing.
 

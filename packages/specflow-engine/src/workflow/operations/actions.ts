@@ -1251,6 +1251,8 @@ export function withAttemptCommitWait<P extends ActionProjection>(
     ...(actions.finish ? { finish: held(actions.finish) } : {}),
     ...(actions.confirm ? { confirm: held(actions.confirm) } : {}),
     ...(actions.reject ? { reject: held(actions.reject) } : {}),
+    // It writes only the attempt's journal: a saved answer can be taken back meanwhile.
+    ...(actions.withdrawAnswer ? { withdrawAnswer: actions.withdrawAnswer } : {}),
     ...(actions.return ? { return: held(actions.return) } : {}),
     ...(actions.handToAgent
       ? { handToAgent: { ...actions.handToAgent, agent: heldOption(actions.handToAgent.agent) } }

@@ -4,7 +4,7 @@ import { createDefaultDefinitionRegistry } from '../../../definitions/shipped-re
 import { loadDefinitions } from '../../../specs/definitions/loader';
 import { MemoryDefinitionSource } from '../../../specs/definitions/test-support';
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../../definitions/catalogue';
-import { inspectActions } from '../../operations/actions';
+import { inspectActions, withAttemptCommitWait } from '../../operations/actions';
 import { finishStep } from '../../operations/finish';
 import { inspectExecution } from '../../operations/inspect';
 import {
@@ -562,9 +562,19 @@ describe('several results in one checkout', () => {
         ...rest,
       ],
     });
-    expect((await read(dependencies, task('a'))).answer).toMatchObject({
-      waitsFor: 'attempt-commit',
-    });
+    const held = await inspectActions(dependencies.workflow, task('a'));
+    expect(held.position).toMatchObject({ answer: { waitsFor: 'attempt-commit' } });
+    // It can be taken back meanwhile.
+    expect(
+      withAttemptCommitWait(held, {
+        reason: 'attempt-commit-failed',
+        attemptId: uuid(2),
+        subject: task('b'),
+        step: 'implement',
+        attempt: 1,
+        stepTitle: 'Implement',
+      }).actions,
+    ).toEqual({ withdrawAnswer: held.actions.withdrawAnswer });
     expect(await outcomes(dependencies)).toEqual([{ kind: 'waits', waitsFor: 'attempt-commit' }]);
     await assertAnswersApplied(dependencies, WORKSPACE);
 

@@ -280,12 +280,7 @@ opened by the header's history toggle.
 
 ## Dialogs
 
-- **Finish step.** The result is a radio list of the projection's transitions, each with where it
-  goes ("Goes to Implement · feedback required", "Ends the workflow"). Feedback is required when the
-  chosen transition requires it (inline error, Finish disabled); artifacts are optional (attach a
-  document). A step that produces Tasks lists the drafts it proposed earlier, ticked: ticked drafts stay
-  drafts, unticked ones are cancelled, Tasks created by hand are not affected; keeping a draft that
-  depends on an unticked one is refused in the dialog.
+- **Finish step.** The result is a full-row clickable list (`ChoiceList`) of the projection's transitions, each with where it goes ("Goes to Implement · feedback required", "Ends the workflow"). Feedback is required when the chosen transition requires it (inline error, Finish disabled); when feedback exceeds `TASK_STATUS_REASON_MAX_LENGTH` (16,384 characters), **Save as artifact** becomes the primary action (also pinned in the footer so it stays reachable with a mobile keyboard open), saving the text to a new `.md` document, attaching it, and replacing the inline text with a short reference while preserving entered text on any failure. Artifacts are optional: existing documents can be attached (with `Combobox` / mobile `PickerSheet`) or files imported directly from disk in-form (using `planImport` and idempotent `operationId` retention on unconfirmed writes). Finishing is blocked while an artifact import or feedback-artifact save is in flight; draft documents attached as artifacts clarify that they stay draft documents, and uncommitted-artifact warnings follow the real Git commit state rather than hiding newly imported files when commits are manual. Below `sm`, the dialog fills the viewport with a pinned compact footer (omitting duplicate Cancel when `×` closes and keeps the draft). A step that produces Tasks lists the drafts it proposed earlier, ticked: ticked drafts stay drafts, unticked ones are cancelled, Tasks created by hand are not affected; keeping a draft that depends on an unticked one is refused in the dialog.
 - **What the commit did.** With automatic commits off, a Finish, a Return, a Confirm, a Reject and a
   Retry commit commit only their own workflow changes. When that commit left something behind, the
   Now block says so beside the subject's position (the latest such change of the subject; until its

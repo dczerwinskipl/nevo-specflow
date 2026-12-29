@@ -183,6 +183,7 @@ export function Combobox({
   );
   const [uncontrolledValue, setUncontrolledValue] = useState<string | null>(defaultValue ?? null);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [focusOptionOnOpen, setFocusOptionOnOpen] = useState(false);
   const [mobileQuery, setMobileQuery] = useState('');
   const currentValue = value !== undefined ? value : uncontrolledValue;
   const title = useResolvedPickerTitle({
@@ -238,8 +239,17 @@ export function Combobox({
               'flex items-center justify-between gap-2 pr-9 text-left',
               !displayLabel && 'text-content-placeholder',
             )}
-            onClick={() => {
+            onClick={(event) => {
               if (!field.disabled) {
+                setFocusOptionOnOpen(event.detail === 0);
+                setMobileQuery(inputValue ?? '');
+                setMobileOpen(true);
+              }
+            }}
+            onKeyDown={(event) => {
+              if (!field.disabled && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+                event.preventDefault();
+                setFocusOptionOnOpen(true);
                 setMobileQuery(inputValue ?? '');
                 setMobileOpen(true);
               }
@@ -257,9 +267,11 @@ export function Combobox({
           onOpenChange={(next) => {
             setMobileOpen(next);
             if (!next) {
+              setFocusOptionOnOpen(false);
               setMobileQuery('');
             }
           }}
+          focusOptionOnOpen={focusOptionOnOpen}
           title={title}
           closeLabel={labels.close ?? 'Close'}
           search={{
@@ -484,6 +496,8 @@ export function ComboboxItem({
   const keepsReasonReadable = structured && unavailable;
   const resolvedTextValue = textValue ?? (typeof children === 'string' ? children : '');
 
+  const [isFocused, setIsFocused] = useState(false);
+
   if (mobile) {
     if (mobile.query.trim() !== '' && !mobile.filterFn(resolvedTextValue, mobile.query)) {
       return null;
@@ -495,17 +509,21 @@ export function ComboboxItem({
       <button
         type="button"
         role="option"
+        tabIndex={-1}
         aria-selected={isSelected}
         aria-disabled={unavailable ? true : undefined}
+        data-focused={isFocused ? '' : undefined}
         data-selected={isSelected ? '' : undefined}
         data-unavailable={unavailable ? '' : undefined}
         className={cn(
           optionItemClassName({ keepsReasonReadable, unavailable }),
-          'min-h-target-touch w-full text-left',
+          'min-h-target-touch w-full text-left focus:outline-solid focus:outline-1 focus:-outline-offset-1 focus:outline-focus-ring',
           isSelected && 'bg-surface-selected',
           mobile.mode === 'multiple' && 'pr-9',
           className,
         )}
+        onFocus={() => setIsFocused(true)}
+        onBlur={() => setIsFocused(false)}
         onClick={() => {
           if (!unavailable) {
             mobile.onToggle(value);

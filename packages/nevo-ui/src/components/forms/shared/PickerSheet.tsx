@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   Drawer,
   DrawerBody,
@@ -66,7 +66,26 @@ export interface PickerSheetProps {
   /** Optional accessible role on the list container. */
   listRole?: 'listbox';
   multiselectable?: boolean;
+  /** Focus the first/selected option when opened via keyboard (never opens on-screen keyboard). */
+  focusOptionOnOpen?: boolean;
   children: ReactNode;
+}
+
+function getFocusableOptions(container: HTMLElement | null): HTMLElement[] {
+  if (!container) {
+    return [];
+  }
+
+  const enabled = Array.from(
+    container.querySelectorAll<HTMLElement>(
+      '[role="option"]:not(:disabled):not([aria-disabled="true"])',
+    ),
+  );
+  if (enabled.length > 0) {
+    return enabled;
+  }
+
+  return Array.from(container.querySelectorAll<HTMLElement>('[role="option"]'));
 }
 
 /**
@@ -84,8 +103,61 @@ export function PickerSheet({
   footer,
   listRole = 'listbox',
   multiselectable,
+  focusOptionOnOpen = false,
   children,
 }: PickerSheetProps) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open || !focusOptionOnOpen) {
+      return;
+    }
+
+    const frame = requestAnimationFrame(() => {
+      const options = getFocusableOptions(listRef.current);
+      if (options.length === 0) {
+        return;
+      }
+
+      const target = options.find((el) => el.hasAttribute('data-selected')) ?? options[0];
+      target?.focus();
+    });
+
+    return () => cancelAnimationFrame(frame);
+  }, [focusOptionOnOpen, open]);
+
+  const handleListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const options = getFocusableOptions(listRef.current);
+    if (options.length === 0) {
+      return;
+    }
+
+    const currentIndex = options.indexOf(document.activeElement as HTMLElement);
+
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      const nextIndex = currentIndex === -1 ? 0 : (currentIndex + 1) % options.length;
+      options[nextIndex]?.focus();
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (currentIndex <= 0 && searchInputRef.current) {
+        searchInputRef.current.focus();
+
+        return;
+      }
+
+      const prevIndex = currentIndex <= 0 ? options.length - 1 : currentIndex - 1;
+      options[prevIndex]?.focus();
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      options[0]?.focus();
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      options[options.length - 1]?.focus();
+    }
+  };
+
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent
@@ -108,8 +180,24 @@ export function PickerSheet({
                 className="pointer-events-none absolute left-3 text-content-muted"
               />
               <TextInput
+                ref={searchInputRef}
                 value={search.value}
                 onChange={(event) => search.onChange(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'ArrowDown') {
+                    const options = getFocusableOptions(listRef.current);
+                    if (options.length > 0) {
+                      event.preventDefault();
+                      options[0]?.focus();
+                    }
+                  } else if (event.key === 'ArrowUp') {
+                    const options = getFocusableOptions(listRef.current);
+                    if (options.length > 0) {
+                      event.preventDefault();
+                      options[options.length - 1]?.focus();
+                    }
+                  }
+                }}
                 placeholder={search.placeholder}
                 aria-label={search.placeholder ?? title}
                 className={search.value ? 'pl-9 pr-9' : 'pl-9'}
@@ -129,10 +217,12 @@ export function PickerSheet({
         </DrawerHeader>
         <DrawerBody className="px-2 py-2">
           <div
+            ref={listRef}
             role={listRole}
             aria-label={title}
             aria-multiselectable={multiselectable ?? undefined}
             className="grid gap-0.5"
+            onKeyDown={handleListKeyDown}
           >
             {children}
           </div>

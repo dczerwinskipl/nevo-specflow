@@ -132,6 +132,7 @@ export function MultiSelect({
     [filter],
   );
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [focusOptionOnOpen, setFocusOptionOnOpen] = useState(false);
   const [mobileQuery, setMobileQuery] = useState('');
   const [draftValue, setDraftValue] = useState<readonly string[]>(value);
   const title = useResolvedPickerTitle({
@@ -146,11 +147,12 @@ export function MultiSelect({
     const hasMatches = items.some(
       (i) => mobileQuery.trim() === '' || defaultFilter(i.textValue, mobileQuery),
     );
-    const openSheet = () => {
+    const openSheet = (fromKeyboard = false) => {
       if (field.disabled) {
         return;
       }
 
+      setFocusOptionOnOpen(fromKeyboard);
       setDraftValue(value);
       setMobileQuery('');
       setMobileOpen(true);
@@ -170,7 +172,7 @@ export function MultiSelect({
           data-disabled={field.disabled ? '' : undefined}
           data-invalid={isAriaInvalid(field.ariaInvalid) ? '' : undefined}
           className="input-group relative flex min-h-control-height-default w-full min-w-0 cursor-pointer flex-wrap items-center gap-1 rounded-control border border-solid border-control-edge bg-surface-field py-1 pl-1 pr-9 text-content-primary shadow-(--shadow-recessed) transition-colors data-[disabled]:cursor-not-allowed data-[disabled]:border-border-subtle data-[disabled]:bg-surface-subtle data-[disabled]:text-content-muted data-[disabled]:shadow-none"
-          onClick={openSheet}
+          onClick={() => openSheet(false)}
           {...(field.insideField ? designSlot('Field', 'control') : {})}
         >
           {value.map((key) => {
@@ -199,7 +201,13 @@ export function MultiSelect({
             aria-haspopup="listbox"
             onClick={(event) => {
               event.stopPropagation();
-              openSheet();
+              openSheet(event.detail === 0);
+            }}
+            onKeyDown={(event) => {
+              if (!field.disabled && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+                event.preventDefault();
+                openSheet(true);
+              }
             }}
             className="min-w-2 flex-1 truncate bg-transparent px-control-padding-inline text-left text-body-md text-content-placeholder outline-none disabled:cursor-not-allowed"
           >
@@ -218,9 +226,11 @@ export function MultiSelect({
             // Closing without pressing Done discards buffered draft changes.
             setMobileOpen(next);
             if (!next) {
+              setFocusOptionOnOpen(false);
               setMobileQuery('');
             }
           }}
+          focusOptionOnOpen={focusOptionOnOpen}
           title={title}
           closeLabel={labels.close ?? 'Close'}
           multiselectable

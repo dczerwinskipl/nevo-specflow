@@ -47,6 +47,8 @@ const ScopedSelectRoot = withPortalOpenState(SelectPrimitive.Root);
 interface MobileSelectContextValue {
   open: boolean;
   setOpen: (open: boolean) => void;
+  focusOptionOnOpen: boolean;
+  setFocusOptionOnOpen: (focus: boolean) => void;
   value: string | undefined;
   onSelect: (value: string) => void;
   selectedLabel: ReactNode;
@@ -118,10 +120,15 @@ export function Select({
     ariaLabelledBy?: string | undefined;
   }>({});
   const [placeholder, setPlaceholder] = useState<string | undefined>(undefined);
+  const [focusOptionOnOpen, setFocusOptionOnOpen] = useState(false);
 
   const open = controlledOpen ?? uncontrolledOpen;
   const currentValue = controlledValue ?? uncontrolledValue;
   const setOpen = (next: boolean) => {
+    if (!next) {
+      setFocusOptionOnOpen(false);
+    }
+
     if (controlledOpen === undefined) {
       setUncontrolledOpen(next);
     }
@@ -147,6 +154,8 @@ export function Select({
           value={{
             open,
             setOpen,
+            focusOptionOnOpen,
+            setFocusOptionOnOpen,
             value: currentValue,
             onSelect,
             selectedLabel,
@@ -229,6 +238,7 @@ export const SelectTrigger = forwardRef<
     id,
     invalidAppearance = 'border',
     onClick,
+    onKeyDown,
     ...props
   },
   ref,
@@ -278,6 +288,19 @@ export const SelectTrigger = forwardRef<
         onClick={(event) => {
           onClick?.(event);
           if (!event.defaultPrevented && !field.disabled) {
+            mobile.setFocusOptionOnOpen(event.detail === 0);
+            mobile.setOpen(true);
+          }
+        }}
+        onKeyDown={(event) => {
+          onKeyDown?.(event);
+          if (
+            !event.defaultPrevented &&
+            !field.disabled &&
+            (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === ' ')
+          ) {
+            event.preventDefault();
+            mobile.setFocusOptionOnOpen(true);
             mobile.setOpen(true);
           }
         }}
@@ -400,7 +423,13 @@ export const SelectContent = forwardRef<
 
   if (mobile) {
     return (
-      <PickerSheet open={mobile.open} onOpenChange={mobile.setOpen} size="compact" title={title}>
+      <PickerSheet
+        open={mobile.open}
+        onOpenChange={mobile.setOpen}
+        size="compact"
+        title={title}
+        focusOptionOnOpen={mobile.focusOptionOnOpen}
+      >
         {children}
       </PickerSheet>
     );
@@ -536,6 +565,8 @@ export const SelectItem = forwardRef<ComponentRef<typeof SelectPrimitive.Item>, 
       label
     );
 
+    const [isFocused, setIsFocused] = useState(false);
+
     if (mobile) {
       const selected = mobile.value === value;
 
@@ -544,19 +575,23 @@ export const SelectItem = forwardRef<ComponentRef<typeof SelectPrimitive.Item>, 
           ref={ref as React.Ref<HTMLButtonElement>}
           type="button"
           role="option"
+          tabIndex={-1}
           aria-selected={selected}
           aria-describedby={describedBy}
           aria-disabled={blocked ? true : undefined}
+          data-highlighted={isFocused ? '' : undefined}
           data-selected={selected ? '' : undefined}
           data-state={selected ? 'checked' : 'unchecked'}
           data-unavailable={unavailable ? '' : undefined}
           disabled={disabled}
           className={cn(
             selectItemClassName({ keepsReasonReadable, unavailable }),
-            'min-h-target-touch w-full text-left',
+            'min-h-target-touch w-full text-left focus:outline-solid focus:outline-1 focus:-outline-offset-1 focus:outline-focus-ring',
             selected && 'bg-surface-selected',
             className,
           )}
+          onFocus={() => setIsFocused(true)}
+          onBlur={() => setIsFocused(false)}
           onClick={() => {
             if (!blocked) {
               mobile.onSelect(value);

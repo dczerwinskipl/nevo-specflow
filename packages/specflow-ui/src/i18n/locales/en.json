@@ -2594,7 +2594,8 @@
     "sessionsDisabledHelp": "A project maintainer can set sessions.enabled: true in .nevo/config.yaml and restart Nevo SpecFlow. Starting a session also requires an allowed, ready provider.",
     "limitCheck": {
       "check": "Check {{agent}} limit",
-      "allow": "Allow starts until {{time}}",
+      "allow": "Use anyway until {{time}}",
+      "allowAgent": "Use {{agent}} anyway until {{time}}",
       "unchecked": "Couldn't check the limit. Try again later.",
       "extraUsage": {
         "on": "Extra usage is on and may add cost.",
@@ -7142,7 +7143,7 @@
         "failed": "The limits could not be read",
         "denied": "Your role does not let you see the limits",
         "bought": "After buying usage",
-        "allowed": "Starts allowed until {{time}}"
+        "allowed": "Used anyway until {{time}}"
       },
       "settings": "Settings",
       "use": "Agent",

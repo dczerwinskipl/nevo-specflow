@@ -64,30 +64,57 @@ describe('the check of a limit that holds an agent', () => {
 
       expect(await screen.findByText(line)).toBeTruthy();
       expect(check).toHaveBeenCalledTimes(1);
-      expect(button(/Allow starts until/) !== null).toBe(asks);
+      // One button: the check gives way to the one that may cost money.
+      expect(button(/Check Claude Code limit/) === null).toBe(asks);
+      expect(button(/Use anyway until/) !== null).toBe(asks);
       if (asks) {
-        fireEvent.click(button(/Allow starts until/)!);
+        fireEvent.click(button(/Use anyway until/)!);
         await waitFor(() => expect(check).toHaveBeenLastCalledWith('claude', 'allow'));
       }
     },
   );
 
+  it.each([
+    ['refused', () => Promise.resolve({ state: 'limit', extraUsage: 'on', until } as const)],
+    ['failed', () => Promise.reject(new Error('offline'))],
+  ])('offers the check again when the permission was %s', async (_how, allow) => {
+    const { check } = setup((action) =>
+      action === 'allow'
+        ? allow()
+        : Promise.resolve({ state: 'limit', extraUsage: 'on', until } as const),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Use anyway/ }));
+
+    await waitFor(() => expect(button(/Check Claude Code limit/)).toBeTruthy());
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(button(/Use anyway/)).toBeNull();
+  });
+
+  it('takes no second press for a permission: the focus goes to the result', async () => {
+    const { check } = setup(() => Promise.resolve({ state: 'limit', extraUsage: 'on', until }));
+
+    const line = await screen.findByText('Extra usage is on and may add cost.');
+    await waitFor(() => expect(document.activeElement).toBe(line));
+    fireEvent.click(button(/Use anyway/)!, { detail: 2 });
+    expect(check).toHaveBeenCalledTimes(1);
+  });
+
   it('offers no permission without a known end', async () => {
     setup(() => Promise.resolve({ state: 'limit', extraUsage: 'unknown' }));
 
     expect(await screen.findByText(/Can't tell/)).toBeTruthy();
-    expect(button(/Allow starts/)).toBeNull();
+    expect(button(/Use anyway/)).toBeNull();
   });
 
   it('says that it could not check when the request fails, and allows nothing', async () => {
     setup(() => Promise.reject(new Error('offline')));
 
     expect(await screen.findByText("Couldn't check the limit. Try again later.")).toBeTruthy();
-    expect(button(/Allow starts/)).toBeNull();
+    expect(button(/Use anyway/)).toBeNull();
     expect(button(/Check Claude Code limit/)).toHaveProperty('disabled', false);
   });
 
-  it('stands under the picker only for an agent whose hold the caller may see', () => {
+  it('stands under the picker only for an agent whose hold the caller may see, and names it', async () => {
     const picker = (startHeld: { cause?: 'provider-limit'; until?: string }) => (
       <LocalizationProvider instance={createSpecFlowI18n('en')}>
         <QueryClientProvider client={createSpecFlowQueryClient()}>
@@ -103,16 +130,17 @@ describe('the check of a limit that holds an agent', () => {
             limits={{
               queryKey: [{}],
               read: () => Promise.resolve({ items: [] }),
-              check: () => Promise.resolve({ state: 'clear' }),
+              check: () => Promise.resolve({ state: 'limit', extraUsage: 'on', until }),
             }}
           />
         </QueryClientProvider>
       </LocalizationProvider>
     );
     const { rerender } = render(picker({ cause: 'provider-limit', until }));
-    expect(screen.getAllByRole('button', { name: /Check .* limit/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: /Check .* limit/ }));
+    expect(await screen.findByRole('button', { name: /^Use Claude.* anyway until/ })).toBeTruthy();
 
     rerender(picker({}));
-    expect(button(/Check .* limit/)).toBeNull();
+    expect(button(/Check .* limit|anyway/)).toBeNull();
   });
 });

@@ -2594,7 +2594,8 @@
     "sessionsDisabledHelp": "Opiekun projektu może ustawić sessions.enabled: true w .nevo/config.yaml i ponownie uruchomić Nevo SpecFlow. Rozpoczęcie sesji wymaga też dozwolonego, gotowego dostawcy.",
     "limitCheck": {
       "check": "Sprawdź limit {{agent}}",
-      "allow": "Zezwól na start do {{time}}",
+      "allow": "Używaj mimo limitu do {{time}}",
+      "allowAgent": "Używaj {{agent}} mimo limitu do {{time}}",
       "unchecked": "Nie udało się sprawdzić limitu. Spróbuj później.",
       "extraUsage": {
         "on": "Dodatkowe użycie jest włączone i może kosztować.",
@@ -7142,7 +7143,7 @@
         "failed": "Nie udało się odczytać limitów",
         "denied": "Twoja rola nie pozwala zobaczyć limitów",
         "bought": "Po dokupieniu użycia",
-        "allowed": "Start dozwolony do {{time}}"
+        "allowed": "Używany mimo limitu do {{time}}"
       },
       "settings": "Ustawienia",
       "use": "Agent",

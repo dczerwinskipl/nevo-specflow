@@ -7,6 +7,7 @@ import {
   LimitCheck,
   limitFillStyle,
   LimitResetTime,
+  limitUntilTime,
   limitWindowName,
   selectLimitWindows,
   type ProviderLimitsSource,
@@ -70,7 +71,7 @@ export function AgentLimits({
           value={
             allowedUntil && !held ? (
               t('settings.agents.limits.allowed', {
-                time: formatResetTime(allowedUntil, i18n.language, now),
+                time: limitUntilTime(allowedUntil, i18n.language, now),
               })
             ) : (
               <LimitCheck providerId={providerId} name={name} limits={source} />

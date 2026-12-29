@@ -617,14 +617,18 @@ full-form alternatives A/B were rejected and are not an implementation target.
 - **Check of a limit.** Under the cards, for each agent held by a limit until a known time: **Check
   Claude Code limit**, which asks the provider for its limits again. Room in the limit makes the agent
   available. Else one line says what was found ("Limit still used up. No extra usage found.",
-  "Extra usage is on and may add cost.", "Can't tell whether you bought more usage.", "Couldn't check the
-  limit. Try again later."); with the second and the third there is **Allow starts until 6:04 PM**. It
-  starts nothing: the agent can be chosen again and keeps **Limit 100%**. Every start with these cards has
-  it, and **Check again** is not offered for such an agent.
+  "Extra usage is on and may add cost.", "Can't tell whether you bought more usage.", "Couldn't check
+  the limit. Try again later."). With the second and the third, **Use Claude Code anyway until
+  6:04 PM** (without the name where the screen is about one agent) takes the place of the check,
+  which comes back when that was refused or failed. The focus goes to the line, never to the button
+  that may cost money. The button starts nothing: the agent can be chosen again and keeps
+  **Limit 100%**.
+  Every start with these cards has it, and **Check again** is not offered for such an agent.
 - **Diagnostics.** Under the picker one line names the agents that cannot start ("Codex: CLI not
-  found", or "Unavailable: Codex and Antigravity") with **How to fix**; when every one is only
-  undetermined, the line uses the neutral clock and offers **Check again** and **Details**. The
-  details open in a Drawer: a side panel on the split layout, a bottom sheet on a phone. One agent:
+  found", or "Unavailable: Codex and Antigravity") with **How to fix**. An agent held by a limit until a
+  known time is named only when no other is unavailable, since its card and the check say it. When
+  every one named is only undetermined, the line uses the neutral clock and offers **Check again** and
+  **Details**. The details open in a Drawer: a side panel on the split layout, a bottom sheet on a phone. One agent:
   its name is the title and its status the description; several: the title is **How to fix** and a
   segmented control switches between them. Only the body scrolls; the header and the footer stay.
   The body gives the Runtime's own account, what was checked (the full paths behind **Checked

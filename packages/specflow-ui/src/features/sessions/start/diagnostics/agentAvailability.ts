@@ -2,7 +2,8 @@ import type { StartCatalogue, StartProvider } from '../catalogue/startCatalogue'
 
 /**
  * What the start screen says about the agents that cannot start, under the picker:
- * - `some`: one line naming them, the details on request;
+ * - `some`: one line naming them, the details on request. One held by a limit the caller may see is
+ *   named only when no other is: its card says until when and `LimitCheck` stands under the cards;
  * - `none`: no agent is available and every one is confirmed unavailable;
  * - `undetermined`: no agent is available and at least one check gave no result, so availability
  *   is not known ("check again" leads, not "how to fix");
@@ -14,7 +15,7 @@ export type AgentAvailabilitySummary =
   | {
       readonly kind: 'some' | 'none' | 'undetermined';
       readonly unavailable: readonly StartProvider[];
-      /** Every unavailable agent is only undetermined: checking again is the first action. */
+      /** Every one of them is only undetermined: checking again is the first action. */
       readonly onlyUndetermined: boolean;
     };
 
@@ -28,15 +29,19 @@ export function agentAvailability(catalogue: StartCatalogue): AgentAvailabilityS
     return { kind: 'all' };
   }
 
-  const onlyUndetermined = unavailable.every((provider) => provider.undetermined);
+  const onlyUndetermined = (providers: readonly StartProvider[]) =>
+    providers.every((provider) => provider.undetermined);
   if (unavailable.length < catalogue.providers.length) {
-    return { kind: 'some', unavailable, onlyUndetermined };
+    const others = unavailable.filter((provider) => provider.held?.until === undefined);
+    const named = others.length > 0 ? others : unavailable;
+
+    return { kind: 'some', unavailable: named, onlyUndetermined: onlyUndetermined(named) };
   }
 
   return {
     kind: unavailable.some((provider) => provider.undetermined) ? 'undetermined' : 'none',
     unavailable,
-    onlyUndetermined,
+    onlyUndetermined: onlyUndetermined(unavailable),
   };
 }
 

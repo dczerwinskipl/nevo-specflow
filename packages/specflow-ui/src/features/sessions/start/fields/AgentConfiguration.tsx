@@ -51,7 +51,7 @@ function ConfigurationWithLimits({
             .map(({ id, title }) => (
               // Its result stays with it, apart from what follows the picker.
               <div key={id} className="pb-2">
-                <LimitCheck providerId={id} name={title} limits={limits} />
+                <LimitCheck providerId={id} name={title} limits={limits} amongAgents />
               </div>
             ))}
         </>

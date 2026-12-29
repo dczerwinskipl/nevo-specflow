@@ -59,7 +59,7 @@ describe('the check of a limit in the settings of an agent', () => {
 
   it('gives way to the permission, until a new stop holds starts again', () => {
     show('claudeAtLimit', { allowed: true });
-    expect(screen.getByText(/^Starts allowed until /)).toBeTruthy();
+    expect(screen.getByText(/^Used anyway until /)).toBeTruthy();
     expect(check()).toBeNull();
     cleanup();
 

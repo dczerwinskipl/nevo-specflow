@@ -110,6 +110,30 @@ describe('Tasks page', () => {
     );
   });
 
+  it('says a result to decide again once, in the reader’s language', () => {
+    const task = controlCenterTaskList('waiting')
+      .groups.flatMap((group) => group.tasks)
+      .find(({ id }) => id === 'T-02')!;
+    const row = taskRowViewOf({
+      ...task,
+      attention: {
+        subject: { kind: 'task', specId: 'spec', taskId: task.id },
+        reason: 'awaiting-confirmation',
+        actor: 'owner',
+        action: 'confirm-result',
+        message: 'Your Confirm of the agent’s result of Implement was not applied: Changed.',
+        answer: 'needs-review',
+      },
+    });
+    const { t } = createSpecFlowI18n('pl');
+
+    // The row's state says it; without the open attempts the overlay does, never the Engine's text.
+    expect(
+      taskRowLines(row, t, undefined, undefined, false, { state: 'awaiting-confirmation' }).overlay,
+    ).toBeUndefined();
+    expect(taskRowLines(row, t).overlay?.text).toBe('Wymaga uwagi · Zdecyduj ponownie');
+  });
+
   it('words findings that repeat as the Overview does, in the reader’s language', () => {
     const [task] = controlCenterTaskList('waiting').groups.flatMap((group) => group.tasks);
     const row = taskRowViewOf({

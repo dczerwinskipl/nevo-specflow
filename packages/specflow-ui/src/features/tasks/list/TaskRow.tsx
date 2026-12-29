@@ -55,7 +55,8 @@ export function TaskRow({
   const { t } = useTranslation();
   const canStart =
     (row.statusId === 'ready' || row.runState === 'ready') && workOf?.(row.id) === undefined;
-  const lines = taskRowLines(row, t, specificationTitle, titleOf, queued && canStart);
+  const work = workOf?.(row.id);
+  const lines = taskRowLines(row, t, specificationTitle, titleOf, queued && canStart, work);
   // Two supporting lines (an overlay and the hold reason) share the two-line budget.
   const both = lines.overlay !== undefined && lines.text !== undefined;
   const step = row.stepId ? (stepTitleOf?.(row.typeId, row.stepId) ?? undefined) : undefined;
@@ -65,7 +66,7 @@ export function TaskRow({
       statusId: row.statusId,
       ...(row.runState !== undefined ? { runState: row.runState } : {}),
       ...(row.changesRequested ? { changesRequested: true } : {}),
-      ...(workOf ? { work: workOf(row.id) } : {}),
+      work,
     },
     t,
   );

@@ -18,7 +18,7 @@ import { documentTypeIcon, productIcons } from '../../../shared/product-icons';
 import { apiErrorCode } from '../../../shared/http/apiErrorCode';
 import { useAppServices } from '../../../app/useAppServices';
 import { useMessage } from '../../../i18n/message';
-import { parseTaskDocumentScope } from '../api';
+import { parseTaskDocumentScope } from '../read-model/documentScope';
 import { useDocumentCatalogue } from '../catalogue/useDocumentCatalogue';
 import {
   archetypeTitle,

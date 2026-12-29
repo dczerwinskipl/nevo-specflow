@@ -1,7 +1,8 @@
 import { HttpClientError, type HttpRequestClient } from '@nevo/http-client';
 import { describe, expect, it, vi } from 'vitest';
 import { createApiTransport, isApiError } from '../../api';
-import { documentFrameUrl, documentImageUrl, documentRawUrl, taskDocumentScope } from './api';
+import { documentFrameUrl, documentImageUrl, documentRawUrl } from './api';
+import { taskDocumentScope } from './read-model/documentScope';
 import { createProjectDocumentsApi } from './api.project';
 
 const operationId = '0b8f1c1e-0a11-4c6e-9a01-000000000001';

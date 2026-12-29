@@ -7,7 +7,7 @@ export { documentReadingStack } from './content/documentReadingStack';
 export { DocumentDescription, descriptionScrollOwner } from './description/DocumentDescription';
 export { restoreScrollPosition } from './description/restoreScrollPosition';
 export { TaskDocumentEditorHost, taskDocumentStack } from './task/TaskDocumentEditor';
-export { taskDocumentScope } from './api';
+export { taskDocumentScope } from './read-model/documentScope';
 export { documentRelations, documentStateLabel } from './workflow/documentState';
 export { draftsGateNeed, gateLabel, gateLine, isNotesGate } from './workflow/gateLabel';
 export type { RestOfNotesGate } from './workflow/gateLabel';

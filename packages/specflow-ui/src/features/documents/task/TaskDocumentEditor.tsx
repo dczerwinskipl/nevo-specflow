@@ -26,7 +26,7 @@ import {
 } from '@nevo/ui';
 import { useAppServices } from '../../../app/useAppServices';
 import { translateNow } from '../../../i18n/message';
-import { taskDocumentScope } from '../api';
+import { taskDocumentScope } from '../read-model/documentScope';
 import { DocumentEditor } from '../editor/DocumentEditor';
 import { DocumentEditorProvider, useDocumentEditor } from '../editor/DocumentEditorProvider';
 import { documentReadOnlyReason } from '../catalogue/documentTypePolicy';
@@ -34,7 +34,7 @@ import { useDocumentPaneHeight } from '../editor/useDocumentPaneHeight';
 import { documentHeaderModel } from '../editor/documentHeaderModel';
 import { useDocumentDraftStore } from '../editor/DocumentDraftProvider';
 import { UnsavedChangesDialog } from '../editor/UnsavedChangesDialog';
-import { documentKeys } from '../read-model/queries';
+import { documentKeys, openInEditor } from '../read-model/queries';
 import { DocumentTypeRecovery } from '../type/DocumentTypeRecovery';
 import { DocumentTypeContext, useDocumentRetype } from '../type/useDocumentRetype';
 import { writeRetention } from '../writeRetention';
@@ -92,6 +92,7 @@ export function TaskDocumentEditorHost({
     queryKey: documentKeys.detail(scope, documentId ?? ''),
     queryFn: ({ signal }) => documentApi.getDocument(scope, documentId!, signal),
     enabled: documentId !== undefined,
+    meta: openInEditor,
   });
   const document = documentId && query.data?.id === documentId ? query.data : undefined;
   const refreshTaskDocuments = useCallback(

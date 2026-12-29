@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { launchOwnedProcess } from '../process';
 import { disabledCodexFeatures } from './installation';
 import { probeCodex } from './probe';
+import { projectFolder } from './project-folder.fixture';
 
 let root = '';
 afterEach(async () => {
@@ -68,6 +69,7 @@ async function probeSynthetic(homeName = 'home') {
         switch (message.method) {
           case 'initialize':
             push({ id: message.id, result: { userAgent: 'codex-test/1.0', codexHome: home } });
+            push(projectFolder.notice);
             break;
           case 'configRequirements/read':
             push({ id: message.id, result: { requirements: null } });
@@ -83,6 +85,9 @@ async function probeSynthetic(homeName = 'home') {
                 nextCursor: null,
               },
             });
+            break;
+          case 'config/read':
+            push({ id: message.id, result: { layers: projectFolder.layers } });
             break;
           case 'mcpServerStatus/list':
             push({ id: message.id, result: { data: [], nextCursor: null } });

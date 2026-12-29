@@ -8,6 +8,7 @@ import type { Invocation } from '../driver';
 import type { CodexArtifactLaunch } from './artifact-channel';
 import { productCommandNote } from './command-shell';
 import { disabledCodexFeatures } from './installation';
+import { projectFolder } from './project-folder.fixture';
 import { createCodexOperation, resumeCodexThread } from './operation';
 import { CodexRpcError } from './rpc';
 import { ProviderProcessError } from '../process';
@@ -32,6 +33,8 @@ function fixture(
     artifacts?: Invocation['artifacts'];
     /** The MCP servers the process reports; none by default. */
     servers?: { name: string; tools: Record<string, unknown> }[];
+    /** The project has its own `.codex` folder. */
+    projectFolder?: boolean;
     commandPath?: string;
     /** A folder that exists, when the test judges paths. */
     workspace?: string;
@@ -137,6 +140,7 @@ function fixture(
                   { name: 'code_mode_host', enabled: true },
                 ],
               },
+              'config/read': { layers: options.projectFolder ? projectFolder.layers : [] },
               'mcpServerStatus/list': { data: options.servers ?? [] },
               'account/read': { account: { type: 'chatgpt' } },
               'model/list': {
@@ -189,6 +193,9 @@ function fixture(
                 }
 
                 push({ id: frame.id, result: responses[frame.method] });
+                if (frame.method === 'initialize' && options.projectFolder) {
+                  push(projectFolder.notice);
+                }
               }
 
               if (frame.method === 'turn/start') {
@@ -799,6 +806,15 @@ it('claims no cause while the process tree is not proven ended', async () => {
   expect(settled).toMatchObject({ source: 'unverified', stop: { by: 'unknown' } });
   expect(settled.stop?.detail).toBeUndefined();
   expect(f.facts.at(-1)).toMatchObject({ kind: 'lost', stop: { by: 'unknown' } });
+});
+
+it('runs a Turn in a project with its own .codex folder', async () => {
+  const f = fixture({ projectFolder: true });
+  await f.ready();
+  f.finish();
+  await f.operation.done;
+  expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
+  expect(f.ignored).toEqual([]);
 });
 
 it('ignores unknown notifications and reports each name once per Turn, also before the thread', async () => {

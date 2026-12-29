@@ -53,7 +53,7 @@ async function executionBoundary(
     return Promise.resolve();
   });
   try {
-    await initializeCodex(peer, options.signal, options.home);
+    await initializeCodex(peer, options.signal, options.home, workspace);
 
     // The positive and readonly-negative targets are inside this process's SAME
     // implicit workspace. Ignoring a readonly override would make that test fail.
@@ -89,7 +89,7 @@ export async function probeCodex(
     return Promise.resolve();
   });
   try {
-    await initializeCodex(peer, options.signal, options.home);
+    await initializeCodex(peer, options.signal, options.home, options.workspace);
     const account = rpcObject(
       await peer.request('account/read', { refreshToken: false }, options.signal),
     );

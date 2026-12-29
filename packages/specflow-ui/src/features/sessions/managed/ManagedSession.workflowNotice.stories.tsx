@@ -1930,7 +1930,7 @@ export const ConfirmationPreview: Story = {
     await expect(preview.getByText('token-exchange.ts')).toBeVisible();
     await expect(preview.queryByRole('button', { name: /^token-exchange\.ts/ })).toBeNull();
     await expect(await preview.findByText(/3f9c2a1/)).toBeVisible();
-    await expect(preview.getByText(/Odrzucenie cofa krok Implementation/)).toBeVisible();
+    await expect(preview.getByText(/Odrzucenie cofa Implementation/)).toBeVisible();
   },
 };
 

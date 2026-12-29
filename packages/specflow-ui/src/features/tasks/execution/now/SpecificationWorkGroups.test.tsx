@@ -126,6 +126,7 @@ function renderGroups(
     readonly next?: NextWork | 'failed';
     readonly ownRow?: ReactNode;
     readonly onOpenTask?: (taskId: string, section?: 'now') => void;
+    readonly onReviewResult?: (work: ActiveWork) => void;
     readonly automation?: AutomationInNow;
     readonly queued?: ReadonlySet<string>;
     readonly startHeld?: boolean;
@@ -148,6 +149,7 @@ function renderGroups(
           {...(props.ownRow ? { ownRow: props.ownRow } : {})}
           fullTaskHref={(taskId) => `/specs/spec-1/tasks/${taskId}`}
           onOpenTask={props.onOpenTask ?? vi.fn()}
+          {...(props.onReviewResult ? { onReviewResult: props.onReviewResult } : {})}
           onOpenReadyTasks={vi.fn()}
           startHeld={props.startHeld ?? false}
           automation={props.automation}
@@ -272,6 +274,20 @@ describe('SpecificationWorkGroups', () => {
     );
     fireEvent.click(screen.getByRole('menuitem', { name: 'Stop agent' }));
     expect(commands.stop).toHaveBeenCalledWith('T-4');
+  });
+
+  it('opens Review result directly via onReviewResult instead of opening the Task page', () => {
+    const onReviewResult = vi.fn();
+    const onOpenTask = vi.fn();
+    renderGroups({
+      activeWorks: [work('T-2', 'awaiting-confirmation')],
+      onOpenTask,
+      onReviewResult,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Review result' }));
+    expect(onReviewResult).toHaveBeenCalledOnce();
+    expect(onOpenTask).not.toHaveBeenCalled();
   });
 
   it('shows a Task whose agent waits after its Turn ended once, with nothing to stop', () => {

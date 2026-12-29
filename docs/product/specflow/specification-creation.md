@@ -123,11 +123,13 @@ last fetched state. Create fetches again by itself.
 **Committed configuration of the starting point.** Before submit, every offered starting branch
 reports whether its commit contains a regular `.nevo/config.yaml`, valid YAML and a `runtime`
 object. The starting-branch picker gives the full option width to the branch name, followed by its
-workspace metadata and then an explicit **Unavailable** danger badge with a short cause. Long branch
-names wrap in full. Selection uses the shared Select/Combobox background and left accent; it takes
-no column or checkmark gutter. This does not change the workspace cards.
+workspace metadata and then the short cause when unavailable. Available branches appear first;
+unavailable branches are grouped under a separate **Unavailable** section (collapsed by default in
+long lists, yet still findable through search). Long branch names wrap in full. Selection uses the
+shared Select/Combobox subtle background and right check icon in a reserved trailing gutter. This does
+not change the workspace cards.
 An unusable branch stays visible but cannot be chosen by pointer or keyboard; this never depends on
-whether the person reads its explanation. The badge identifies a blocking availability state, not
+whether the person reads its explanation. The cause identifies a blocking availability state, not
 branch metadata or a warning that can be ignored. The cause names the specific reason:
 missing file, non-regular file, invalid YAML or missing runtime configuration. The selected source has a short actionable error on the Start from row (also used by the footer):
 "Cannot start from this branch. Choose another branch." A quiet **Why?** action opens the existing responsive details pattern: a right-side Drawer in

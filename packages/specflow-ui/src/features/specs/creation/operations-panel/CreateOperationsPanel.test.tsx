@@ -58,7 +58,7 @@ describe('Create operation kind', () => {
       'Tworzenie specyfikacji',
     );
     expect(polishText(createOperationKind.stepTitle('committing-specification'))).toBe(
-      'Zapisywanie specyfikacji w commicie',
+      'Commit specyfikacji',
     );
     expect(createOperationKind.stepTitle('a-future-step')).toEqual({
       key: 'create.progress.steps.unknown.title',

@@ -501,7 +501,7 @@ export const InProgressWithSteps: Story = {
     await waitFor(() => expect(running.closest('li')).toHaveAttribute('aria-current', 'step'));
     await expect(canvas.getByText('Tworzymy środowisko pracy')).toBeVisible();
     await expect(canvas.getByText('Rezerwowanie nazwy').closest('li')).toHaveTextContent(/gotowe/);
-    await expect(canvas.getByText('Nazwa i gałąź zarezerwowane')).toBeVisible();
+    await expect(canvas.getByText('Nazwa i branch zarezerwowane')).toBeVisible();
     // Pending steps are muted titles only: no repeated "waiting" line.
     await expect(canvas.queryByText('Czeka na poprzedni krok')).not.toBeInTheDocument();
     // The configuration is a compact secondary summary below the steps.
@@ -510,7 +510,7 @@ export const InProgressWithSteps: Story = {
     await expect(settings.getByText('W nowym środowisku pracy')).toBeInTheDocument();
     await expect(settings.getByText('feature/limity-platnosci')).toBeInTheDocument();
     await expect(settings.getByText('Zacznij od')).toBeInTheDocument();
-    await expect(settings.getByText('Scal do')).toBeInTheDocument();
+    await expect(settings.getByText('Merge do')).toBeInTheDocument();
     // Technical values are behind a closed disclosure, not in the summary.
     await expect(settings.queryByText('/work/acme-app-worktrees')).not.toBeInTheDocument();
     await expect(canvas.getByRole('button', { name: 'Szczegóły techniczne' })).toHaveAttribute(
@@ -548,7 +548,7 @@ export const InProgressExistingWorkspace: Story = {
     await expect(settings.getByText('platform')).toBeInTheDocument();
     await expect(settings.getByText('feature/platform')).toBeInTheDocument();
     await expect(settings.queryByText('Katalog worktree')).not.toBeInTheDocument();
-    await expect(settings.queryByText('Scal do')).not.toBeInTheDocument();
+    await expect(settings.queryByText('Merge do')).not.toBeInTheDocument();
     await expect(canvas.getByText('Przygotowujemy specyfikację.', visibleText)).toBeVisible();
   },
 };
@@ -564,7 +564,7 @@ export const MergeTargetWarningStaysInTheForm: Story = {
   },
   play: async ({ canvas, userEvent }) => {
     await canvas.findByLabelText('Ustawienia tworzenia');
-    await expect(canvas.queryByText(/niezapisane zmiany/)).not.toBeInTheDocument();
+    await expect(canvas.queryByText(/niezacommitowane zmiany/)).not.toBeInTheDocument();
     const settings = settingsList(canvas);
     await expect(
       settings.getByText('Ograniczyć limity płatności cyklicznych.'),
@@ -790,7 +790,7 @@ export const DirectLinkInProgress: Story = {
 };
 
 /**
- * Git enabled: the checklist has its own step "Zapisywanie specyfikacji w commicie" between writing the
+ * Git enabled: the checklist has its own step "Commit specyfikacji" between writing the
  * files and registering, and the configuration says on which branch the files are committed.
  */
 export const InProgressWithTheCommitStep: Story = {
@@ -800,11 +800,11 @@ export const InProgressWithTheCommitStep: Story = {
     stream: 'commit-steps',
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const running = (await canvas.findAllByText('Zapisywanie specyfikacji w commicie')).find(
-      (node) => node.closest('li'),
+    const running = (await canvas.findAllByText('Commit specyfikacji')).find((node) =>
+      node.closest('li'),
     )!;
     await waitFor(() => expect(running.closest('li')).toHaveAttribute('aria-current', 'step'));
-    await expect(canvas.getByText('Zapisujemy pliki specyfikacji w commicie')).toBeVisible();
+    await expect(canvas.getByText('Commitujemy pliki specyfikacji')).toBeVisible();
     await expect(steps(canvasElement).getAllByRole('listitem')).toHaveLength(5);
     await expect(canvas.getByText('Pliki specyfikacji zapisane')).toBeVisible();
     // The commit is system behaviour, not a choice: it lives in the technical details.
@@ -828,7 +828,7 @@ export const InProgressWithTheCommitStepInAnExistingWorkspace: Story = {
     stream: 'commit-steps-existing',
   },
   play: async ({ canvas, canvasElement }) => {
-    await canvas.findAllByText('Zapisywanie specyfikacji w commicie');
+    await canvas.findAllByText('Commit specyfikacji');
     // No workspace step for an existing workspace: four rows.
     await expect(steps(canvasElement).getAllByRole('listitem')).toHaveLength(4);
     await expect(
@@ -853,9 +853,11 @@ export const RefusedBecauseTheBranchIsProtected: Story = {
       level: 1,
       name: 'Nie utworzono specyfikacji: Limity płatności',
     });
-    await expect(await canvas.findByRole('alert')).toHaveTextContent('Gałąź jest chroniona');
+    await expect(await canvas.findByRole('alert')).toHaveTextContent('Branch jest chroniony');
     await expect(canvas.getByText(/^Nic nie zostało utworzone./, visibleText)).toBeVisible();
-    await expect(canvas.getByText(/Gałąź wybranego środowiska pracy jest chroniona/)).toBeVisible();
+    await expect(
+      canvas.getByText(/Branch wybranego środowiska pracy jest chroniony/),
+    ).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: 'Odśwież opcje' }));
     await expect(args.onBackToForm).toHaveBeenCalledOnce();
   },
@@ -902,7 +904,7 @@ export const RefusedBecauseGitCannotCommitNow: Story = {
       'Git nie może teraz przyjąć commita',
     );
     await expect(canvas.getByText(/^Nic nie zostało utworzone./, visibleText)).toBeVisible();
-    await expect(canvas.getByText(/trwa scalanie lub rebase/)).toBeVisible();
+    await expect(canvas.getByText(/trwa merge lub rebase/)).toBeVisible();
   },
 };
 
@@ -922,11 +924,11 @@ export const CreatedButNotCommitted: Story = {
       name: 'Wynik jeszcze niepotwierdzony: Limity płatności',
     });
     await expect(await canvas.findByRole('alert')).toHaveTextContent(
-      'Pliki specyfikacji powstały, ale nie udało się zapisać ich w commicie',
+      'Pliki specyfikacji powstały, ale nie udało się ich zacommitować',
     );
     await expect(
       canvas.getByText(
-        'Pliki specyfikacji powstały, ale nie udało się zapisać ich w commicie.',
+        'Pliki specyfikacji powstały, ale nie udało się ich zacommitować.',
         visibleText,
       ),
     ).toBeVisible();

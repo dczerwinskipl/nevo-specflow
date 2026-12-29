@@ -7,7 +7,7 @@ import { useAppServices } from '../../../../app/useAppServices';
 import { useNotify } from '../../../../shared/notifications/notifications';
 import type { WorkflowSubjectRef } from '../api';
 import { useNowStale, useStaleReason } from '../now/nowStale';
-import { workflowRefusalOf } from '../refusal';
+import { AnswerNotWithdrawn, workflowRefusalOf } from '../refusal';
 
 /** Withdraws a saved answer. `feedback`: what a saved Reject said, which only this client keeps. */
 interface WithdrawRequest extends WithdrawAnswerRequest {
@@ -15,24 +15,17 @@ interface WithdrawRequest extends WithdrawAnswerRequest {
 }
 
 /**
- * Refused because nothing tells whether the answer was applied already: the workflow does not read. The
- * answer stays saved, and the page cannot read what stands in the way either, so the toast says it.
+ * What the toast says, so that no alert repeats it: it was too late, or an unfinished Git operation keeps
+ * the workflow from reading, which the page cannot read either.
  */
-const UNTOLD = {
-  WORKFLOW_GIT_OPERATION_IN_PROGRESS: 'gitOperation',
-  WORKFLOW_STATE_CORRUPT: 'unreadable',
-} as const;
-
-const untoldOf = (code: string | undefined) =>
-  code !== undefined && Object.hasOwn(UNTOLD, code)
-    ? UNTOLD[code as keyof typeof UNTOLD]
-    : undefined;
-
-/** Whether the toast says why, so that no alert repeats it. */
-function isSaidInToast(error: unknown): boolean {
+function toastOf(error: unknown) {
   const { resultDecision, code } = workflowRefusalOf(error);
 
-  return resultDecision !== undefined || untoldOf(code) !== undefined;
+  return resultDecision
+    ? (`workflowExecution.answer.tooLate.${resultDecision}` as const)
+    : code === 'WORKFLOW_GIT_OPERATION_IN_PROGRESS'
+      ? 'workflowExecution.answer.notWithdrawn.gitOperation'
+      : undefined;
 }
 
 const withdrawKey = ({ specId, taskId }: WorkflowSubjectRef) =>
@@ -64,7 +57,7 @@ export function useWithdrawal(
 
   return {
     feedback: ofResult.findLast((request) => request.feedback !== undefined)?.feedback,
-    ...(last?.error && last.requestId === requestId && !isSaidInToast(last.error)
+    ...(last?.error && last.requestId === requestId && toastOf(last.error) === undefined
       ? { failed: last.error }
       : {}),
   };
@@ -97,15 +90,15 @@ export function WithdrawAnswer({
     // Its variables hold the feedback for the whole visit (`useWithdrawal`).
     gcTime: Infinity,
     mutationFn: ({ feedback: _kept, ...sent }: WithdrawRequest) =>
-      workflowExecutionApi.withdrawAnswer(subject, sent),
-    // Too late: the answer was applied a moment before, and the page shows what followed.
+      workflowExecutionApi.withdrawAnswer(subject, sent).catch((error: unknown) => {
+        throw workflowRefusalOf(error).code === 'WORKFLOW_STATE_CORRUPT'
+          ? new AnswerNotWithdrawn(error)
+          : error;
+      }),
     onError: (error) => {
-      const { resultDecision, code } = workflowRefusalOf(error);
-      const untold = untoldOf(code);
-      if (resultDecision) {
-        notify(t(`workflowExecution.answer.tooLate.${resultDecision}`));
-      } else if (untold) {
-        notify(t(`workflowExecution.answer.notWithdrawn.${untold}`));
+      const toast = toastOf(error);
+      if (toast) {
+        notify(t(toast));
       }
     },
     onSettled: async () => {

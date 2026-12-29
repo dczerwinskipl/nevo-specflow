@@ -1186,29 +1186,50 @@ describe('a saved answer to an agent’s result', () => {
     },
   );
 
-  it.each([
-    [
-      'WORKFLOW_GIT_OPERATION_IN_PROGRESS',
-      'Not withdrawn. Finish or abort the Git operation first.',
-    ],
-    ['WORKFLOW_STATE_CORRUPT', 'Not withdrawn. SpecFlow cannot read the state of this step.'],
-  ])(
-    'keeps Withdraw and says that nothing was withdrawn while nothing tells whether the answer was applied (%s)',
-    async (code, text) => {
-      const withdrawAnswer = vi.fn(() => Promise.reject(refusal(code)));
-      const { container } = renderNow(
-        'confirmation',
-        { withdrawAnswer },
-        { projection: confirmationAnswered({}) },
-      );
+  it('keeps Withdraw and says that nothing was withdrawn while a Git operation is unfinished', async () => {
+    const withdrawAnswer = vi.fn(() =>
+      Promise.reject(refusal('WORKFLOW_GIT_OPERATION_IN_PROGRESS')),
+    );
+    const { container } = renderNow(
+      'confirmation',
+      { withdrawAnswer },
+      { projection: confirmationAnswered({}) },
+    );
 
-      fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
 
-      expect(await screen.findByText(text)).toBeTruthy();
-      await waitFor(() => expect(actions(container)).toEqual(['Withdraw']));
-      expect(screen.queryByRole('alert')).toBeNull();
-    },
-  );
+    expect(
+      await screen.findByText('Not withdrawn. Finish or abort the Git operation first.'),
+    ).toBeTruthy();
+    await waitFor(() => expect(actions(container)).toEqual(['Withdraw']));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says that nothing was withdrawn while the workflow does not read, with what to repair in the details', async () => {
+    const message =
+      'Nothing was withdrawn: its workflow cannot be read (.execution/tasks/a.yaml has conflicts). Repair it, then withdraw again.';
+    // A 503 of a command, which the API client classes as an unknown outcome.
+    const unread = Object.assign(refusal('WORKFLOW_STATE_CORRUPT', { message }), {
+      outcome: 'unknown',
+    });
+    const withdrawAnswer = vi.fn(() => Promise.reject(unread));
+    const { container } = renderNow(
+      'confirmation',
+      { withdrawAnswer },
+      { projection: confirmationAnswered({}) },
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
+
+    const alert = await screen.findByRole('alert');
+    const line = 'Not withdrawn. SpecFlow cannot read the state of this step.';
+    expect(within(alert).getByText(line)).toBeTruthy();
+    const details = within(alert).getByRole('button', { name: 'Details' });
+    expect(details.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(details);
+    expect(within(alert).getByText(message)).toBeTruthy();
+    expect(actions(container)).toContain('Withdraw');
+  });
 
   it('keeps Withdraw with the reason when it failed', async () => {
     const withdrawAnswer = vi.fn(() => Promise.reject(refusal('WORKFLOW_ANSWER_SAVED')));

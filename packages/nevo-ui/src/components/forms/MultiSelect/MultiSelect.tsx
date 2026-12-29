@@ -136,6 +136,7 @@ export function MultiSelect({
   const [focusOptionOnOpen, setFocusOptionOnOpen] = useState(false);
   const [mobileQuery, setMobileQuery] = useState('');
   const [draftValue, setDraftValue] = useState<readonly string[]>(value);
+  const mobileTriggerRef = useRef<HTMLButtonElement>(null);
   const title = useResolvedPickerTitle({
     ariaLabel,
     ariaLabelledBy: field.ariaLabelledBy,
@@ -190,11 +191,13 @@ export function MultiSelect({
             );
           })}
           <button
+            ref={mobileTriggerRef}
             type="button"
             role="combobox"
             id={field.id}
             disabled={field.disabled}
             aria-invalid={field.ariaInvalid}
+            aria-required={required ? true : undefined}
             aria-describedby={field.ariaDescribedBy}
             aria-label={ariaLabel}
             aria-labelledby={field.ariaLabelledBy}
@@ -235,6 +238,9 @@ export function MultiSelect({
             value={value.length > 0 ? value.join(',') : ''}
             onChange={() => {
               /* Controlled by MultiSelect picker state. */
+            }}
+            onInvalid={() => {
+              requestAnimationFrame(() => mobileTriggerRef.current?.focus());
             }}
             className="pointer-events-none absolute inset-x-0 bottom-0 h-px w-full opacity-0"
           />
@@ -320,6 +326,7 @@ export function MultiSelect({
       defaultFilter={defaultFilter}
       isDisabled={field.disabled}
       isInvalid={isAriaInvalid(field.ariaInvalid)}
+      isRequired={Boolean(required && value.length === 0)}
       name={name}
       selectionMode="multiple"
       value={value}

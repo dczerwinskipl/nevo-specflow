@@ -5,6 +5,7 @@ import {
   isValidElement,
   useContext,
   useMemo,
+  useRef,
   useState,
   type AriaAttributes,
   type ReactNode,
@@ -189,6 +190,7 @@ export function Combobox({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [focusOptionOnOpen, setFocusOptionOnOpen] = useState(false);
   const [mobileQuery, setMobileQuery] = useState('');
+  const mobileTriggerRef = useRef<HTMLButtonElement>(null);
   const currentValue = value !== undefined ? value : uncontrolledValue;
   const title = useResolvedPickerTitle({
     ariaLabel,
@@ -226,7 +228,14 @@ export function Combobox({
       <>
         <div className={cn('relative flex w-full min-w-0 flex-col', className)}>
           <button
-            ref={inputRef as Ref<HTMLButtonElement>}
+            ref={(node) => {
+              mobileTriggerRef.current = node;
+              if (typeof inputRef === 'function') {
+                inputRef(node as unknown as HTMLInputElement | null);
+              } else if (inputRef && 'current' in inputRef) {
+                (inputRef as { current: HTMLButtonElement | null }).current = node;
+              }
+            }}
             type="button"
             role="combobox"
             id={field.id}
@@ -235,6 +244,7 @@ export function Combobox({
             aria-labelledby={field.ariaLabelledBy}
             aria-describedby={field.ariaDescribedBy}
             aria-invalid={field.ariaInvalid}
+            aria-required={required ? true : undefined}
             aria-expanded={mobileOpen}
             aria-haspopup="listbox"
             data-invalid-appearance={invalidAppearance}
@@ -275,6 +285,9 @@ export function Combobox({
               value={currentValue ?? ''}
               onChange={() => {
                 /* Controlled by Combobox picker state. */
+              }}
+              onInvalid={() => {
+                requestAnimationFrame(() => mobileTriggerRef.current?.focus());
               }}
               className="pointer-events-none absolute inset-x-0 bottom-0 h-px w-full opacity-0"
             />

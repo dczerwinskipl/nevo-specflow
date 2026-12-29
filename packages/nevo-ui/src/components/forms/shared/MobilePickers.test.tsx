@@ -151,9 +151,10 @@ describe('mobile pickers form submission, groups, and presentation switching', (
     vi.unstubAllGlobals();
   });
 
-  it('enforces native required validation on mobile Select, Combobox, and MultiSelect', () => {
-    const { rerender } = render(
-      <form data-testid="req-form">
+  it('enforces native required validation and aria-required separately for Select, Combobox, and MultiSelect', () => {
+    // 1. Select (mobile)
+    const selectView = render(
+      <form data-testid="select-form">
         <Select presentation="mobile" name="env" required>
           <SelectTrigger aria-label="Environment">
             <SelectValue placeholder="Choose" />
@@ -162,26 +163,14 @@ describe('mobile pickers form submission, groups, and presentation switching', (
             <SelectItem value="alpha">Alpha</SelectItem>
           </SelectContent>
         </Select>
-        <Combobox presentation="mobile" name="branch" required aria-label="Branch">
-          <ComboboxItem value="main">main</ComboboxItem>
-        </Combobox>
-        <MultiSelect
-          presentation="mobile"
-          name="langs"
-          required
-          value={[]}
-          onValueChange={() => {}}
-        >
-          <ComboboxItem value="pl">Polish</ComboboxItem>
-        </MultiSelect>
       </form>,
     );
-
-    const form = screen.getByTestId<HTMLFormElement>('req-form');
-    expect(form.checkValidity()).toBe(false);
-
-    rerender(
-      <form data-testid="req-form">
+    expect(
+      screen.getByRole('combobox', { name: 'Environment' }).getAttribute('aria-required'),
+    ).toBe('true');
+    expect(screen.getByTestId<HTMLFormElement>('select-form').checkValidity()).toBe(false);
+    selectView.rerender(
+      <form data-testid="select-form">
         <Select presentation="mobile" name="env" required value="alpha" onValueChange={() => {}}>
           <SelectTrigger aria-label="Environment">
             <SelectValue placeholder="Choose" />
@@ -190,6 +179,25 @@ describe('mobile pickers form submission, groups, and presentation switching', (
             <SelectItem value="alpha">Alpha</SelectItem>
           </SelectContent>
         </Select>
+      </form>,
+    );
+    expect(screen.getByTestId<HTMLFormElement>('select-form').checkValidity()).toBe(true);
+    cleanup();
+
+    // 2. Combobox (mobile)
+    const comboboxView = render(
+      <form data-testid="combobox-form">
+        <Combobox presentation="mobile" name="branch" required aria-label="Branch">
+          <ComboboxItem value="main">main</ComboboxItem>
+        </Combobox>
+      </form>,
+    );
+    expect(screen.getByRole('combobox', { name: 'Branch' }).getAttribute('aria-required')).toBe(
+      'true',
+    );
+    expect(screen.getByTestId<HTMLFormElement>('combobox-form').checkValidity()).toBe(false);
+    comboboxView.rerender(
+      <form data-testid="combobox-form">
         <Combobox
           presentation="mobile"
           name="branch"
@@ -200,10 +208,37 @@ describe('mobile pickers form submission, groups, and presentation switching', (
         >
           <ComboboxItem value="main">main</ComboboxItem>
         </Combobox>
+      </form>,
+    );
+    expect(screen.getByTestId<HTMLFormElement>('combobox-form').checkValidity()).toBe(true);
+    cleanup();
+
+    // 3. MultiSelect (mobile & desktop)
+    const multiMobileView = render(
+      <form data-testid="multi-mobile-form">
         <MultiSelect
           presentation="mobile"
           name="langs"
           required
+          aria-label="Languages"
+          value={[]}
+          onValueChange={() => {}}
+        >
+          <ComboboxItem value="pl">Polish</ComboboxItem>
+        </MultiSelect>
+      </form>,
+    );
+    expect(screen.getByRole('combobox', { name: 'Languages' }).getAttribute('aria-required')).toBe(
+      'true',
+    );
+    expect(screen.getByTestId<HTMLFormElement>('multi-mobile-form').checkValidity()).toBe(false);
+    multiMobileView.rerender(
+      <form data-testid="multi-mobile-form">
+        <MultiSelect
+          presentation="mobile"
+          name="langs"
+          required
+          aria-label="Languages"
           value={['pl']}
           onValueChange={() => {}}
         >
@@ -211,7 +246,39 @@ describe('mobile pickers form submission, groups, and presentation switching', (
         </MultiSelect>
       </form>,
     );
-    expect(form.checkValidity()).toBe(true);
+    expect(screen.getByTestId<HTMLFormElement>('multi-mobile-form').checkValidity()).toBe(true);
+    cleanup();
+
+    const multiDesktopView = render(
+      <form data-testid="multi-desktop-form">
+        <MultiSelect
+          presentation="desktop"
+          name="langs"
+          required
+          aria-label="Languages"
+          value={[]}
+          onValueChange={() => {}}
+        >
+          <ComboboxItem value="pl">Polish</ComboboxItem>
+        </MultiSelect>
+      </form>,
+    );
+    expect(screen.getByTestId<HTMLFormElement>('multi-desktop-form').checkValidity()).toBe(false);
+    multiDesktopView.rerender(
+      <form data-testid="multi-desktop-form">
+        <MultiSelect
+          presentation="desktop"
+          name="langs"
+          required
+          aria-label="Languages"
+          value={['pl']}
+          onValueChange={() => {}}
+        >
+          <ComboboxItem value="pl">Polish</ComboboxItem>
+        </MultiSelect>
+      </form>,
+    );
+    expect(screen.getByTestId<HTMLFormElement>('multi-desktop-form').checkValidity()).toBe(true);
   });
 
   it('preserves ComboboxGroup headings on desktop', () => {

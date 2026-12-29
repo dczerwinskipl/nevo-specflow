@@ -12,6 +12,7 @@ import {
   type ComponentPropsWithoutRef,
   type ComponentRef,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { tv } from 'tailwind-variants/lite';
 import { designSlot, useDesignMetadata } from '@nevo/figma-capture/metadata';
@@ -54,6 +55,8 @@ interface MobileSelectContextValue {
   ariaLabel: string | undefined;
   ariaLabelledBy: string | undefined;
   placeholder: string | undefined;
+  required: boolean;
+  triggerRef: RefObject<HTMLButtonElement | null>;
   setTriggerInfo: (info: {
     ariaLabel?: string | undefined;
     ariaLabelledBy?: string | undefined;
@@ -120,6 +123,7 @@ export function Select({
   }>({});
   const [placeholder, setPlaceholder] = useState<string | undefined>(undefined);
   const [focusOptionOnOpen, setFocusOptionOnOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   const open = controlledOpen ?? uncontrolledOpen;
   const currentValue = controlledValue ?? uncontrolledValue;
@@ -161,6 +165,8 @@ export function Select({
             ariaLabel: triggerInfo.ariaLabel,
             ariaLabelledBy: triggerInfo.ariaLabelledBy ?? field.ariaLabelledBy,
             placeholder,
+            required: Boolean(props.required),
+            triggerRef,
             setTriggerInfo,
             setPlaceholder,
           }}
@@ -177,6 +183,9 @@ export function Select({
                 value={currentValue ?? ''}
                 onChange={() => {
                   /* Controlled by Select picker state. */
+                }}
+                onInvalid={() => {
+                  requestAnimationFrame(() => triggerRef.current?.focus());
                 }}
                 className="pointer-events-none absolute inset-x-0 bottom-0 h-px w-full opacity-0"
               />
@@ -292,13 +301,21 @@ export const SelectTrigger = forwardRef<
 
     return (
       <button
-        ref={ref}
+        ref={(node) => {
+          mobile.triggerRef.current = node;
+          if (typeof ref === 'function') {
+            ref(node);
+          } else if (ref) {
+            ref.current = node;
+          }
+        }}
         type="button"
         role="combobox"
         aria-describedby={field.ariaDescribedBy}
         aria-expanded={mobile.open}
         aria-haspopup="listbox"
         aria-invalid={field.ariaInvalid}
+        aria-required={mobile.required || undefined}
         aria-label={ariaLabel}
         aria-labelledby={field.ariaLabelledBy}
         data-invalid-appearance={invalidAppearance}

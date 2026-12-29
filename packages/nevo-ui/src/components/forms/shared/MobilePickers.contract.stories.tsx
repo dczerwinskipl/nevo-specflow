@@ -273,3 +273,65 @@ export const MultiSelectMobileBufferedDoneAndDiscard: Story = {
     );
   },
 };
+
+export const MobileRequiredFormSubmitFocusesVisibleTrigger: Story = {
+  render: function MobileRequiredFormRender() {
+    const [env, setEnv] = useState<string | undefined>(undefined);
+    const [submitted, setSubmitted] = useState('');
+
+    return (
+      <form
+        className="grid w-72 gap-3"
+        data-testid="required-mobile-form"
+        data-submitted={submitted}
+        onSubmit={(event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          const raw = data.get('env');
+          setSubmitted(typeof raw === 'string' ? raw : '');
+        }}
+      >
+        <Field>
+          <Field.Label>Environment</Field.Label>
+          <Select presentation="mobile" name="env" required value={env} onValueChange={setEnv}>
+            <SelectTrigger>
+              <SelectValue placeholder="Choose environment" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="alpha">Alpha</SelectItem>
+              <SelectItem value="beta">Beta</SelectItem>
+            </SelectContent>
+          </Select>
+        </Field>
+        <button type="submit">Submit</button>
+      </form>
+    );
+  },
+  play: async ({ canvas, userEvent }) => {
+    const form = canvas.getByTestId('required-mobile-form');
+    const trigger = canvas.getByRole('combobox', { name: 'Environment' });
+    assert(trigger.getAttribute('aria-required') === 'true', 'Trigger exposes aria-required.');
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Submit' }));
+    assert(form.getAttribute('data-submitted') === '', 'Empty required Select blocks submit.');
+    await until(
+      () => document.activeElement === trigger,
+      'Native validation moves focus to the visible trigger, not the hidden input.',
+    );
+
+    await userEvent.click(trigger);
+    const dialog = await until(
+      () => document.querySelector<HTMLElement>('[role=dialog]'),
+      'Select sheet opens after validation focus',
+    );
+    const beta = [...dialog.querySelectorAll<HTMLElement>('[role=option]')].find((el) =>
+      el.textContent?.includes('Beta'),
+    );
+    assert(beta, 'Beta option is present');
+    await userEvent.click(beta);
+    await until(() => !document.querySelector('[role=dialog]'), 'Sheet closes after selection');
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Submit' }));
+    assert(form.getAttribute('data-submitted') === 'beta', 'Valid form submits chosen value.');
+  },
+};

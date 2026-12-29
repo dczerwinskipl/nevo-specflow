@@ -7,6 +7,10 @@
   overflow: hidden;
 }
 
+.standalone-shell-root:has(.standalone-shell-mobile-header) {
+  --toast-viewport-offset-top: 3.5rem;
+}
+
 .standalone-shell-mobile-header {
   display: flex;
   height: calc(3.5rem + env(safe-area-inset-top));
@@ -53,6 +57,10 @@
     min-height: 100dvh;
     overflow: visible;
     padding: 2rem;
+  }
+
+  .standalone-shell-root:has(.standalone-shell-mobile-header) {
+    --toast-viewport-offset-top: 0px;
   }
 
   .standalone-shell-mobile-header {

@@ -572,4 +572,35 @@ describe('AppShell workspace width sync', () => {
     expect(measuredDetached).toBe(0);
     expectQuiet();
   });
+
+  it('publishes --toast-viewport-offset-top for wide and narrow shell layouts', () => {
+    const { container, unmount } = render(
+      <AppShell navigation={<nav>Navigation</nav>}>
+        <div>Workspace</div>
+      </AppShell>,
+    );
+    const wideRoot = container.firstElementChild as HTMLElement;
+    expect(wideRoot.style.getPropertyValue('--toast-viewport-offset-top')).toBe('4.5rem');
+    unmount();
+
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 375,
+      height: 667,
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      right: 375,
+      bottom: 667,
+      toJSON: () => ({}),
+    });
+    const narrow = render(
+      <AppShell navigation={<nav>Navigation</nav>}>
+        <div>Workspace</div>
+      </AppShell>,
+    );
+    const narrowRoot = narrow.container.firstElementChild as HTMLElement;
+    expect(narrowRoot.style.getPropertyValue('--toast-viewport-offset-top')).toBe('3.5rem');
+    expectQuiet();
+  });
 });

@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { DAMAGED, type AutomationStore } from './store';
 import {
   SPEC,
+  blockDamagedCopy,
   damage,
+  damagedCopy,
   files,
   pause,
   quiet,
@@ -80,6 +82,7 @@ describe('a damaged record', () => {
     await switchOn(loop);
     await damage();
     await loop.set(SPEC, on(0), 'another');
+    expect(await damagedCopy()).toBe('{"version":1,');
     // The agent of before still works, and nothing is started beside it.
     await loop.look(SPEC);
     expect(w.sent).toHaveLength(1);
@@ -88,6 +91,16 @@ describe('a damaged record', () => {
     w.finish();
     await loop.look(SPEC);
     expect(w.sent).toHaveLength(2);
+    // A good record that is replaced leaves the copy alone.
+    expect(await damagedCopy()).toBe('{"version":1,');
+  });
+
+  it('is replaced also when its copy cannot be made', async () => {
+    const loop = world().loop();
+    await damage();
+    await blockDamagedCopy();
+    await loop.set(SPEC, on(0), 'someone');
+    expect(await record()).toMatchObject({ state: 'on' });
   });
 
   it('refuses a change based on the record that was lost, and the second of two', async () => {

@@ -99,8 +99,12 @@ export function createAutomationFeature(options?: AutomationFeatureOptions): Run
       }
 
       const views = options.views ?? engineAutomationViews(options.openWorkflow);
-      const store = createFileAutomationStore(directory, (specId) =>
-        app.log.warn({ specId }, 'The automation record is damaged; automation starts nothing'),
+      const store = createFileAutomationStore(
+        directory,
+        (specId) =>
+          app.log.warn({ specId }, 'The automation record is damaged; automation starts nothing'),
+        (specId, err) =>
+          app.log.warn({ err, specId }, 'The damaged automation record could not be copied'),
       );
       onFailure = (error) => app.log.warn({ err: error }, 'Automation could not look again');
       const { check, startAgentStepExecution, turnAdmitted, turnActivity, startedBy } =

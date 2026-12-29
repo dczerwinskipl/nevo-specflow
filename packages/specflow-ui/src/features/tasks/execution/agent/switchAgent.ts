@@ -108,9 +108,7 @@ export const canInterrupt = (view: Pick<AgentAttemptView, 'interrupt'>) =>
 
 /** The reading that may hold a resume back; none while the owner allowed starts in spite of it. */
 const readingOf = (limits: ProviderLimitsState, provider: string): LimitsReading | undefined =>
-  'allowedUntil' in limits && limits.allowedUntil?.has(provider)
-    ? undefined
-    : limits.readings?.get(provider);
+  'allowed' in limits && limits.allowed?.has(provider) ? undefined : limits.readings?.get(provider);
 
 /**
  * The exhausted limit that puts Switch agent… before Resume agent of a stopped attempt: read only

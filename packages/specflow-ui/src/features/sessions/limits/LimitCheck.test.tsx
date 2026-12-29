@@ -36,6 +36,63 @@ function setup(answer: (action: 'check' | 'allow') => Promise<ProviderLimitCheck
   return { check, onChecked, reread };
 }
 
+describe('the permission to use an agent despite its limit', () => {
+  const allowed = { at: '2026-12-28T10:00:00.000Z', until };
+
+  /** `withdrawn`: the limits that are read again have no permission any more. */
+  function shown(withdraw: () => Promise<void>, withdrawn: boolean) {
+    const request = vi.fn((_provider: string, _allowedAt: string) => withdraw());
+    const client = createSpecFlowQueryClient();
+    const row = (permission: typeof allowed | undefined) => (
+      <LocalizationProvider instance={createSpecFlowI18n('en')}>
+        <QueryClientProvider client={client}>
+          <LimitCheck
+            providerId="claude"
+            name="Claude Code"
+            allowed={permission}
+            limits={{
+              queryKey: [{}],
+              read: vi.fn(),
+              check: vi.fn(),
+              withdraw: request,
+              onChecked: () => rerender(row(withdrawn ? undefined : allowed)),
+            }}
+          />
+        </QueryClientProvider>
+      </LocalizationProvider>
+    );
+    const { rerender } = render(row(allowed));
+
+    return request;
+  }
+
+  it('is withdrawn by the name it was read under, and the check comes back with the focus', async () => {
+    const request = shown(() => Promise.resolve(), true);
+    button(/^Withdraw$/)!.focus();
+    fireEvent.click(button(/^Withdraw$/)!);
+
+    await waitFor(() => expect(button(/Check Claude Code limit/)).toBeTruthy());
+    expect(request.mock.calls).toEqual([['claude', allowed.at]]);
+    expect(screen.queryByText(/Used anyway/)).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(button(/Check Claude Code limit/)));
+  });
+
+  it('stays, and says so, when it could not be withdrawn', async () => {
+    shown(() => Promise.reject(new Error('offline')), false);
+    fireEvent.click(button(/^Withdraw$/)!);
+
+    expect(await screen.findByText("Couldn't withdraw it. Try again.")).toBeTruthy();
+    expect(screen.getByText(/^Used anyway until /)).toBeTruthy();
+    expect(button(/^Withdraw$/)).toHaveProperty('disabled', false);
+  });
+
+  it('is not withdrawn by the second click of the one that gave it', () => {
+    const request = shown(() => Promise.resolve(), true);
+    fireEvent.click(button(/^Withdraw$/)!, { detail: 2 });
+    expect(request).not.toHaveBeenCalled();
+  });
+});
+
 describe('the check of a limit that holds an agent', () => {
   it('reads the holds again after every answer', async () => {
     const { check, onChecked, reread } = setup(() => Promise.resolve({ state: 'clear' }));
@@ -67,6 +124,7 @@ describe('the check of a limit that holds an agent', () => {
       // One button: the check gives way to the one that may cost money.
       expect(button(/Check Claude Code limit/) === null).toBe(asks);
       expect(button(/Use anyway until/) !== null).toBe(asks);
+      expect(screen.queryByText('For the whole account, not one Session.') !== null).toBe(asks);
       if (asks) {
         fireEvent.click(button(/Use anyway until/)!);
         await waitFor(() => expect(check).toHaveBeenLastCalledWith('claude', 'allow'));

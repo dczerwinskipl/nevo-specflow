@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -415,6 +415,10 @@ export const files = () => {
 export const record = async (specId = SPEC) => (await files().read(specId)) as StoredAutomation;
 /** Puts `text` in place of the record. */
 export const damage = (text = '{"version":1,') => writeFile(join(directory, `${SPEC}.json`), text);
+const copy = () => join(directory, `${SPEC}.json.damaged`);
+export const damagedCopy = () => readFile(copy(), 'utf8');
+/** Something else stands where the copy would go. */
+export const blockDamagedCopy = () => mkdir(copy());
 export const switchOn = async (loop: AutomationLoop, expectedRevision = 0) => {
   await loop.set(SPEC, { state: 'on', tasks: ['a'], expectedRevision }, 'someone');
   await loop.look(SPEC);

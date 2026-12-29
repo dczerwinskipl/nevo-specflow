@@ -219,6 +219,11 @@ launch, workMode?, context?}`; `source` is `current` (the run's latest agent att
      ([ADR 0042](0042-automation-of-a-specification.md), points 5 and 10). The account's next stop by a
      limit takes the permission back and holds starts again, so nothing repeats a start on a permission
      that did not help; a stop during the check before the permission prevents it.
+   - The permission covers the whole provider account, not one Session, and the owner can withdraw it before
+     the reset (`.../limits/withdraw`). The limit then holds again as if it had never been allowed, for
+     automation too: the stops it suspended were not ended, and a Turn that completed on it is no evidence
+     that the limit is over. A running Turn is not stopped. The withdrawal names the permission it is about,
+     so it never removes a newer one.
    - Extra usage counts as off while the plan is used up and the provider reports none, whichever limit
      stopped the Turn. While the plan has room, it does so only for a limit the reading carries and was
      asked after; otherwise the answer cannot tell.

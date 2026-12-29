@@ -220,12 +220,13 @@ export type StoreCommand =
   /**
    * The Turns a provider ended on a limit that still hold at `now` (`RecordedLimitStop[]`,
    * `recordedLimitStops`). `accounts`: the account each provider runs under now; one whose account
-   * is not known is left out.
+   * is not known is left out. `withAllowed`: also those the owner's permission suspends now.
    */
   | {
       op: 'limit-stops';
       now: number;
       accounts: { readonly providerId: string; readonly account: string }[];
+      withAllowed?: true;
     }
   /**
    * The questions of the Turn the owner answered but whose answers never reached the agent (their
@@ -391,9 +392,9 @@ export type StoreCommand =
     }
   | { op: 'provider-limits-failed'; providerId: string; account: string }
   /**
-   * The owner allows starts on the account until `until` although its limit is reached: ends its
-   * stops from before `at` and keeps the permission until then or until the next stop. Answers
-   * false, and changes nothing, when a limit stopped a Turn of the account since `at`.
+   * The owner allows starts on the account until `until` although its limit is reached: its stops
+   * from before `at` hold nothing until then, the next stop or a withdrawal. Answers false, and
+   * changes nothing, when a limit stopped a Turn of the account since `at`.
    */
   | {
       op: 'provider-limits-allow';
@@ -402,6 +403,8 @@ export type StoreCommand =
       at: string;
       until: string;
     }
+  /** Takes back the permission given at `at`, and no other: one that is gone changes nothing. */
+  | { op: 'provider-limits-withdraw'; providerId: string; at: string }
   | { op: 'telemetry-expiry-deadline'; sessionId: string }
   | { op: 'telemetry-expire'; sessionId: string }
   /** `SessionIdentity`, including the home `specId` of an associated Session. */
@@ -549,7 +552,7 @@ export interface BriefDelivery {
 export interface StoredAccountLimits {
   readonly reading: TelemetryReading<TelemetryLimitsUsage>;
   /** The owner's permission to start although the limit is reached, while it is in force. */
-  readonly allowedUntil?: string;
+  readonly allowed?: { readonly at: string; readonly until: string };
 }
 /** A provider its own limit stops: when it ended a Turn on it and until when no agent can start. */
 export interface ProviderLimitStop {
@@ -581,10 +584,16 @@ export interface StoredTurn {
    */
   limitId?: string;
   /**
-   * When the limit that ended the Turn was shown to be over before its reset, or the owner allowed
-   * starts in spite of it (`limit-stops.ts`). Final: it is never removed. Absent until then.
+   * When the limit that ended the Turn was shown to be over before its reset (`limit-stops.ts`).
+   * Final: it is never removed. Absent until then.
    */
   limitEndedAt?: string;
+  /**
+   * When the owner first allowed starts in spite of that limit. It suspends the stop only while a
+   * permission is in force; a Turn started since then may run on bought usage and shows nothing
+   * about the limit.
+   */
+  limitAllowedAt?: string;
   /** The model the provider said the Turn runs on; absent when it said none. */
   reportedModel?: string;
   /** Absent for Turns created before Runtime maintained it (never backfilled). */

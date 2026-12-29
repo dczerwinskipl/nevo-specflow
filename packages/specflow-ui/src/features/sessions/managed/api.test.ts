@@ -51,6 +51,18 @@ describe('managed Session command responses', () => {
     );
   });
 
+  it('withdraws the permission it names, for the start it is shown in', async () => {
+    const { api, http } = apiAnswering('');
+    await expect(
+      api.withdrawProviderLimitPermission('claude', '2026-12-28T10:00:00.000Z', { specId: 's' }),
+    ).resolves.toBeUndefined();
+    expect(http.post).toHaveBeenCalledWith(
+      '/api/session-providers/claude/limits/withdraw',
+      { allowedAt: '2026-12-28T10:00:00.000Z' },
+      expect.objectContaining({ params: { specId: 's' } }),
+    );
+  });
+
   it('posts reconcile with the given request id and validates the settled outcome', async () => {
     const { api, http } = apiAnswering({ turnId, outcome: 'interrupted', reconciled: true });
     await expect(api.reconcile(sessionId, turnId, interactionId)).resolves.toEqual({

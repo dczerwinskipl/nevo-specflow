@@ -1,4 +1,4 @@
-import { readdir } from 'node:fs/promises';
+import { copyFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import {
@@ -104,6 +104,11 @@ export interface AutomationStore {
   read(specId: string): Promise<AutomationRecordRead>;
   /** Replaces the record atomically. */
   write(record: StoredAutomation): Promise<void>;
+  /**
+   * Copies a damaged record beside its file for diagnosis, over the copy before; nothing reads it.
+   * Never rejects: a copy that fails must not keep the owner from replacing the record.
+   */
+  keepDamaged(specId: string): Promise<void>;
   /** The Specifications that have a record. */
   list(): Promise<readonly string[]>;
 }
@@ -112,6 +117,8 @@ export interface AutomationStore {
 export const AUTOMATION_RELATIVE_DIR = join('runtime', 'automation');
 
 const FILE_SUFFIX = '.json';
+/** After the record's whole name, so the copy is no record (`list`). */
+const DAMAGED_SUFFIX = '.damaged';
 
 /** For who only shows the record or asks what it says: that it cannot be read now is an answer too. */
 export async function readForDisplay(
@@ -132,6 +139,7 @@ export async function readForDisplay(
 export function createFileAutomationStore(
   directory: () => string,
   onDamaged: (specId: string) => void = () => undefined,
+  onCopyFailed: (specId: string, error: unknown) => void = () => undefined,
 ): AutomationStore {
   const pathOf = (specId: string) => {
     if (!Value.Check(SpecIdSchema, specId)) {
@@ -169,6 +177,14 @@ export function createFileAutomationStore(
     },
     async write(record) {
       await writeRecordFile(pathOf(record.specId), `${JSON.stringify(record, null, 2)}\n`);
+    },
+    async keepDamaged(specId) {
+      try {
+        const path = pathOf(specId);
+        await copyFile(path, `${path}${DAMAGED_SUFFIX}`);
+      } catch (error) {
+        onCopyFailed(specId, error);
+      }
     },
     async list() {
       let names: string[];

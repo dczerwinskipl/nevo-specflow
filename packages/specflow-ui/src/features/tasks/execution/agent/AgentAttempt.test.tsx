@@ -639,7 +639,10 @@ describe('an agent that stopped', () => {
       {},
       {
         limits: {
-          items: limits.items.map((item) => ({ ...item, allowedUntil: '2099-01-01T10:00:00Z' })),
+          items: limits.items.map((item) => ({
+            ...item,
+            allowed: { at: '2026-12-24T10:00:00.000Z', until: '2099-01-01T10:00:00Z' },
+          })),
         },
       },
     );

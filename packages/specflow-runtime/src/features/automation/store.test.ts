@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -79,6 +79,32 @@ it('says apart from that when the file cannot be opened, and rejects for who may
     'read-failed',
   );
   expect(failures).toHaveLength(1);
+});
+
+it('keeps the last damaged content beside the record, which nothing reads', async () => {
+  const failures: unknown[] = [];
+  const store = createFileAutomationStore(
+    () => directory,
+    undefined,
+    (specId, error) => failures.push([specId, error]),
+  );
+  const file = join(directory, 'spec-1.json');
+  // Not valid UTF-8: the copy has the bytes as they were.
+  for (const content of [Buffer.from('first'), Buffer.from([0x7b, 0xff, 0x00])]) {
+    await writeFile(file, content);
+    await store.keepDamaged('spec-1');
+    await store.write(record);
+    expect(await readFile(`${file}.damaged`)).toEqual(content);
+  }
+
+  expect((await readdir(directory)).sort()).toEqual(['spec-1.json', 'spec-1.json.damaged']);
+  expect(await store.list()).toEqual(['spec-1']);
+  expect(await store.read('spec-1')).toEqual(record);
+  expect(failures).toEqual([]);
+
+  await rm(file);
+  await store.keepDamaged('spec-1');
+  expect(failures).toMatchObject([['spec-1', { code: 'ENOENT' }]]);
 });
 
 it('refuses an id that is no file name', async () => {

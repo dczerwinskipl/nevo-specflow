@@ -17,7 +17,7 @@ export function createAutomationRecord(store: AutomationStore) {
    * Reads, changes and writes the record of a Specification, one change at a time. The owner's Pause
    * waits only for such a change, never for a start. `change` returns nothing to leave it as it is, and
    * is not asked when the file cannot be read now: it is never replaced unread. Only the owner's change
-   * makes a record where there is none or a damaged one.
+   * makes a record where there is none or a damaged one, of which it keeps a copy.
    */
   function set<Changed extends StoredAutomation | undefined>(
     specId: string,
@@ -27,6 +27,10 @@ export function createAutomationRecord(store: AutomationStore) {
       const stored = await store.read(specId);
       const changed = change(stored);
       if (changed && !isDeepStrictEqual(changed, stored)) {
+        if (stored === DAMAGED) {
+          await store.keepDamaged(specId);
+        }
+
         await store.write(changed);
       }
 

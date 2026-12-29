@@ -99,7 +99,7 @@ stops where the owner is needed.
     Specification in the local state of the Runtime. Every decision is made again from the workflow, so a
     lost or unreadable file stops automation and changes nothing else. A file that cannot be read is no
     choice of the owner: every reader says `unreadable`, never `off`. The owner replaces a damaged one by
-    switching automation on again. One that could not be opened may be good, so nothing replaces it.
+    switching automation on again. Its last content is kept beside it for diagnosis and never read. One that could not be opened may be good, so nothing replaces it.
 13. **The standing is one stored value with a number.** It says whether automation runs, waits, stopped,
     finished or cannot go on, why, and about which note, attempt or Task. The number rises only when that
     changes, so a later notification can be sent once for each number and needs no analysis of its own.

@@ -226,9 +226,10 @@ Only a missing file means that automation was never switched on. A file that doe
 reads `unreadable`, with the reason, and nothing starts from it:
 
 - **`damaged`**: no JSON, or no record of this version and Specification. A look leaves it as it is, and no
-  timer runs for it. `on` and `off` replace it, based on revision 0, and nothing of it is kept. The new revision
-  is the current time in milliseconds: a page may still show a number of the lost record, which must never name
-  the new one.
+  timer runs for it. `on` and `off` replace it, based on revision 0. Its content is first copied to
+  `<specId>.json.damaged` for diagnosis, over the copy of an earlier damage. Nothing reads the copy, and one
+  that cannot be made is logged and does not stop the change. The new revision is the current time in
+  milliseconds: a page may still show a number of the lost record, which must never name the new one.
 - **`read-failed`**: the file could not be opened, for example because another program has it locked (Windows
   tries that for about three seconds first) or the right to read it is missing. It may hold a good record, so every
   change fails and writes nothing. Each look fails too and the timer looks again, so automation goes on by

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -522,7 +522,8 @@ describe('journal transitions', () => {
 
 describe('the progress of one update', () => {
   it('is its journal: not reserved, running, stopped by a restart, waiting and ended', async () => {
-    const stateRoot = await mkdtemp(join(tmpdir(), 'branch-update-stage-'));
+    // The full path: Windows can name the directory for temporary files in a short form.
+    const stateRoot = await realpath(await mkdtemp(join(tmpdir(), 'branch-update-stage-')));
     const context = { project: { projectId: 'project-1', stateRoot } };
     // No workspace root and no Git: a read of anything but the journal would fail.
     const engine = { context } as unknown as SpecFlowEngine;

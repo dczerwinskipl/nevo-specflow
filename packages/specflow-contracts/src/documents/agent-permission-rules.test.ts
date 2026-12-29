@@ -4,7 +4,30 @@ import {
   checkAgentPermissionRule,
   judgeAgentCliCommand,
   partitionAgentPermissionRules,
+  readOnlyAgentPermissionRules,
 } from './agent-permission-rules';
+
+describe('readOnlyAgentPermissionRules', () => {
+  it('keeps the reads and drops every rule that lets a command write', () => {
+    const reads = [
+      'Read(src/**)',
+      'Bash(nevo-specflow docs find *)',
+      'Bash(nevo-specflow workflow brief)',
+      'Bash(nevo-specflow workflow previous *)',
+    ];
+    expect(
+      readOnlyAgentPermissionRules([
+        ...reads,
+        'Bash(nevo-specflow workflow finish *)',
+        'Bash(nevo-specflow specs documents save *)',
+        'Bash(nevo-specflow tasks create *)',
+        'Bash(nevo-specflow notes add *)',
+        'Bash(git status)',
+        'Write',
+      ]),
+    ).toEqual(reads);
+  });
+});
 
 describe('checkAgentPermissionRule', () => {
   it.each([

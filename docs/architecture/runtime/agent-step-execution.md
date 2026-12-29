@@ -933,7 +933,9 @@ Provider behavior differs for commands that are **not** allowlisted or when CLI 
 - **Antigravity:** allowlisted product CLI calls on `/hooks/pre-tool-use` (`run_command`) are
   returned with `{ decision: 'auto_approve' }` after workspace revalidation and `productCliGuard`
   verification. Any other command, or any allowlisted command when CLI trust fails (with a one-time
-  warning in the Turn), is escalated to the owner as a one-shot permission interaction.
+  warning in the Turn), is escalated to the owner as a one-shot permission interaction. In Plan only
+  the reads of the allowlist are approved this way, and the broker refuses the step's finish
+  (`SessionDriver.plansOnly`; [Antigravity: Plan](../../reference/providers/antigravity-provider.md#plan)).
 - **Codex:** in `workspace-write` mode the agent asks to run its product commands outside the sandbox,
   as each Turn tells it to. An allowlisted call that PowerShell runs without a profile in the worktree's
   root is answered with `{ decision: 'accept' }`

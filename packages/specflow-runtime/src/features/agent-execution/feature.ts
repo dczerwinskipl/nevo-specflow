@@ -341,6 +341,7 @@ export function createAgentExecutionFeature(
         workspace: binding.workspace,
         scope,
         actor,
+        ...(binding.planning ? { planning: true } : {}),
       });
 
       return {

@@ -1,6 +1,10 @@
 import type { ServerResponse } from 'node:http';
 import { createHash } from 'node:crypto';
-import { judgeAgentCliCommand, type AgentShellFlavour } from '@nevo/specflow-contracts/documents';
+import {
+  judgeAgentCliCommand,
+  readOnlyAgentPermissionRules,
+  type AgentShellFlavour,
+} from '@nevo/specflow-contracts/documents';
 import type { EmitFact, Invocation } from '../driver';
 import { SessionError } from '../../errors';
 import { createMcpQuestionTransport } from '../../interactions/mcp/question-transport';
@@ -310,9 +314,14 @@ export async function createAntigravityQuestionBridge(
       ) {
         const command = permission.interaction.action.command;
         const shell = options.commandShell;
-        const judgement = judgeAgentCliCommand(command, options.allowlist, { shell });
+        // Plan changes nothing without the owner: only reads that leave no file behind.
+        const rules = context.planning
+          ? readOnlyAgentPermissionRules(options.allowlist)
+          : options.allowlist;
+        const judgement = judgeAgentCliCommand(command, rules, { shell });
         if (
           judgement.kind === 'allowlisted' &&
+          (!context.planning || judgement.paths.outputs.length === 0) &&
           (await commandPathsInsideWorkspace(
             judgement.paths,
             context.workspace,

@@ -130,6 +130,24 @@ export function checkAgentPermissionRule(rule: string): AgentPermissionRuleCheck
   return { kind: 'unrecognised', reason: `The tool ${name} is not one the Runtime allows.` };
 }
 
+/**
+ * The rules that allow only reads: the read tools and the CLI commands `AGENT_COMMANDS` places as
+ * reads. What a Turn that only plans may run without the owner's answer.
+ */
+export function readOnlyAgentPermissionRules(rules: readonly string[]): readonly string[] {
+  return rules.filter((rule) => {
+    const specifier = bashSpecifier(rule);
+    if (specifier === undefined) {
+      return checkAgentPermissionRule(rule).kind === 'ok';
+    }
+
+    const entry = agentCliRuleKey(specifier);
+    const placement = entry && AGENT_COMMANDS[entry.key]?.placement;
+
+    return placement === 'read' || placement === 'brokered-read';
+  });
+}
+
 export interface AgentPermissionAllowlist {
   readonly accepted: readonly string[];
   readonly ignored: readonly { readonly rule: string; readonly reason: string }[];

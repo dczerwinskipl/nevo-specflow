@@ -93,6 +93,11 @@ export function useHeldSuspension({
     enabled: held !== undefined,
     retryOnMount: true,
   });
+  // Decided, also when the response to its Reject was lost: a later one does not open the dialog.
+  if (projection && !held && rejecting) {
+    setRejecting(false);
+  }
+
   if (!held) {
     return undefined;
   }

@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import {
@@ -214,13 +214,17 @@ export interface RejectResultDialogProps {
 
 /**
  * Reject the agent's result: the step goes back to ready to start with the owner's feedback as its
- * hand-off. The feedback is required, so the next attempt knows what to change.
+ * hand-off. The feedback is required, so the next attempt knows what to change. While it is sent the
+ * text is fixed and the dialog stays open, so a refusal always finds the text it speaks about.
  */
 export function RejectResultDialog(props: RejectResultDialogProps) {
   const { t } = useTranslation();
 
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+    <Dialog
+      open={props.open}
+      onOpenChange={(open) => (props.pending ? undefined : props.onOpenChange(open))}
+    >
       <DialogContent closeLabel={t('common.close')} onOpenAutoFocus={focusInitial}>
         {/* Mounted only while open: every opening starts with an empty field. */}
         {props.open ? <RejectForm {...props} /> : null}
@@ -247,14 +251,38 @@ function RejectForm({
   const formId = useId();
   const [feedback, setFeedback] = useState(initialFeedback ?? '');
   const blocked = feedback.trim() === '' || held !== undefined;
+  // The button that sent it says so and keeps the focus; the other one waits.
+  const [pressed, setPressed] = useState<'reject' | 'primary'>('primary');
+  // `pending` arrives a moment after the press: a second press before it must not send again.
+  const sending = useRef(false);
+  useEffect(() => {
+    sending.current = pending;
+  }, [pending, error]);
+
+  const send = (button: 'reject' | 'primary') => {
+    if (blocked || pending || sending.current) {
+      return;
+    }
+
+    sending.current = true;
+    setPressed(button);
+    // A held suspension's form submits its primary, Reject and continue.
+    (button === 'primary' && suspension ? suspension.onSubmitAndContinue : onSubmit)(
+      feedback.trim(),
+    );
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!blocked && !pending) {
-      // A held suspension's form submits its primary, Reject and continue.
-      (suspension ? suspension.onSubmitAndContinue : onSubmit)(feedback.trim());
-    }
+    send('primary');
   };
+
+  const stateOf = (button: 'reject' | 'primary') =>
+    pending && pressed === button
+      ? { 'aria-disabled': true, 'aria-busy': true }
+      : { disabled: blocked || pending };
+  const labelOf = (button: 'reject' | 'primary', label: string) =>
+    pending && pressed === button ? t('workflowExecution.confirmation.rejecting') : label;
 
   return (
     <>
@@ -290,6 +318,7 @@ function RejectForm({
               rows={4}
               value={feedback}
               aria-required
+              readOnly={pending}
               onChange={(event) => {
                 setFeedback(event.target.value);
                 onFeedbackChange?.(event.target.value);
@@ -304,29 +333,21 @@ function RejectForm({
         </form>
       </DialogBody>
       <DialogFooter>
-        <DialogDismiss data-initial-focus="" onClick={() => onOpenChange(false)}>
+        <DialogDismiss data-initial-focus="" disabled={pending} onClick={() => onOpenChange(false)}>
           {t('common.cancel')}
         </DialogDismiss>
         {suspension ? (
           <>
-            <Button
-              variant="secondary"
-              disabled={blocked || pending}
-              onClick={() => {
-                if (!blocked && !pending) {
-                  onSubmit(feedback.trim());
-                }
-              }}
-            >
-              {t('workflowExecution.confirmation.reject')}
+            <Button variant="secondary" {...stateOf('reject')} onClick={() => send('reject')}>
+              {labelOf('reject', t('workflowExecution.confirmation.reject'))}
             </Button>
-            <Button type="submit" form={formId} disabled={blocked || pending} aria-busy={pending}>
-              {t('workflowExecution.suspension.rejectAndContinue')}
+            <Button type="submit" form={formId} {...stateOf('primary')}>
+              {labelOf('primary', t('workflowExecution.suspension.rejectAndContinue'))}
             </Button>
           </>
         ) : (
-          <Button type="submit" form={formId} disabled={blocked || pending} aria-busy={pending}>
-            {t('workflowExecution.confirmation.reject')}
+          <Button type="submit" form={formId} {...stateOf('primary')}>
+            {labelOf('primary', t('workflowExecution.confirmation.reject'))}
           </Button>
         )}
       </DialogFooter>

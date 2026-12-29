@@ -4181,6 +4181,7 @@
       "confirm": "Confirm",
       "confirming": "Confirming…",
       "reject": "Reject",
+      "rejecting": "Rejecting…",
       "rejectTitle": "Reject the agent’s result",
       "notDelivered_one": "Not delivered to the agent before it finished:",
       "notDelivered_other": "Not delivered to the agent before it finished ({{count}}):",

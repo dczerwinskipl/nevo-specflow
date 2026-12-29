@@ -4181,6 +4181,7 @@
       "confirm": "Potwierdź",
       "confirming": "Potwierdzanie…",
       "reject": "Odrzuć",
+      "rejecting": "Odrzucanie…",
       "rejectTitle": "Odrzuć wynik agenta",
       "notDelivered_one": "Nie dostarczono agentowi, zanim skończył:",
       "notDelivered_few": "Nie dostarczono agentowi, zanim skończył ({{count}}):",

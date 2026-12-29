@@ -1711,7 +1711,9 @@ Confirm and Reject in its notice, with a preview of the result
   description is one line, "<step> goes back to the start with your feedback.", and says that the drafts
   and documents stay when it wrote drafts. The attempt's work is already committed, so Reject
   leaves no uncommitted agent work. A required field **What should change (required)**. **Cancel** and
-  **Reject** (disabled until the field has text).
+  **Reject** (disabled until the field has text). While it is sent the button says "Rejecting…", the text
+  cannot be changed, and the dialog cannot be closed or sent again. When it fails, the dialog shows why, with the text
+  ready to edit; the dialog of a suspension does the same.
 - <a id="saved-answers"></a>**While another agent works in the checkout** both are taken as usual, without a
   warning before the click, and saved; they are applied after that agent
   ([ADR 0049](../../../architecture/decisions/0049-saved-answer-to-an-agents-result.md)). The row then reads
@@ -1736,8 +1738,8 @@ Confirm and Reject in its notice, with a preview of the result
   - When an answer is saved elsewhere (another device) while the Reject dialog is open, the dialog keeps its text,
     says "An answer to this result is already saved. Withdraw it to send this one; your text is kept.", and Reject
     waits. Closed, it opens again only by Reject, with that text. The dialog closes when the saved answer is the
-    Reject it sent, also when the response was lost. A refusal of an earlier Confirm or Reject is not shown once the
-    answer it speaks about is withdrawn or comes back.
+    Reject it sent, also when the response was lost, unless the text was changed since. A refusal of an earlier
+    Confirm or Reject is not shown once the answer it speaks about is withdrawn or comes back.
   - An answer that could not be applied comes back: **Decide again** in the attention tone with the reason, Confirm
     and Reject (with the feedback of the Reject already written). When what Confirm applies changed (the drafts it
     approves, their content, or the decisions on Tasks), the reason is "What you confirmed has changed."; SpecFlow

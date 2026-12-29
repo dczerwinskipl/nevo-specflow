@@ -1322,6 +1322,24 @@ describe('a saved answer to an agent’s result', () => {
     });
   });
 
+  it('keeps what the owner wrote after the response was lost, when that Reject turns out saved', async () => {
+    const { showAfterRead } = renderNow('confirmation', {
+      rejectResult: vi.fn(() => Promise.reject(lostAnswer())),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const field = dialog.getByRole<HTMLTextAreaElement>('textbox');
+    fireEvent.change(field, { target: { value: 'Split t-05.' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Reject' }));
+    await screen.findByRole('alert');
+    fireEvent.change(field, { target: { value: 'Split t-05 and t-06.' } });
+
+    showAfterRead(confirmationAnswered({ decision: 'reject', feedback: 'Split t-05.' }));
+    expect(field.isConnected).toBe(true);
+    expect(field.value).toBe('Split t-05 and t-06.');
+    expect(screen.getByRole('alert').textContent).toContain('already saved');
+  });
+
   it('drops the refusal of a Confirm once the answer it speaks about is withdrawn', async () => {
     let refuse: () => void = () => undefined;
     const confirmResult = vi.fn(
@@ -1361,6 +1379,103 @@ describe('a saved answer to an agent’s result', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole<HTMLTextAreaElement>('textbox').value).toBe('Split t-05.');
+  });
+});
+
+describe.each([
+  ['a result', 'confirmation', 'Reject'],
+  ['a suspension', 'suspension-held', 'Reject'],
+  ['a suspension, then continued', 'suspension-held', 'Reject and continue'],
+] as const)('while a Reject is sent: %s', (_what, attempt, submit) => {
+  const dialog = () => screen.getByRole('dialog');
+  const field = () => within(dialog()).getByRole<HTMLTextAreaElement>('textbox');
+  /** What a person can do: a field that is read-only or disabled takes no text. */
+  const type = (text: string) => {
+    if (!field().readOnly && !field().disabled) {
+      fireEvent.change(field(), { target: { value: text } });
+    }
+  };
+
+  const send = async () => {
+    let answer: { resolve: () => void; reject: (error: unknown) => void } | undefined;
+    const rejectResult = vi.fn(
+      () =>
+        new Promise<never>((resolve, reject) => {
+          answer = { resolve: () => resolve(settled as never), reject };
+        }),
+    );
+    const now = renderNow(attempt, { rejectResult });
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    await screen.findByRole('dialog');
+    type('Split t-05.');
+    const pressed = within(dialog()).getByRole('button', { name: submit });
+    pressed.focus();
+    fireEvent.click(pressed);
+    await waitFor(() => expect(rejectResult).toHaveBeenCalledTimes(1));
+
+    return { ...now, rejectResult, pressed, answer: answer! };
+  };
+
+  it('takes no text and sends nothing again, and says that it is sending', async () => {
+    const { rejectResult, pressed } = await send();
+
+    await waitFor(() => expect(pressed.textContent).toBe('Rejecting…'));
+    expect(pressed.getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(pressed);
+    type('Split t-05 and t-06.');
+    expect(field().value).toBe('Split t-05.');
+    for (const button of within(dialog()).getAllByRole('button')) {
+      fireEvent.click(button);
+    }
+
+    fireEvent.submit(dialog().querySelector('form')!);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(rejectResult).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends once when it is pressed twice before the dialog shows it', async () => {
+    const rejectResult = vi.fn(never);
+    renderNow(attempt, { rejectResult });
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    await screen.findByRole('dialog');
+    type('Split t-05.');
+    const pressed = within(dialog()).getByRole('button', { name: submit });
+    fireEvent.click(pressed);
+    fireEvent.click(pressed);
+    await waitFor(() => expect(rejectResult).toHaveBeenCalled());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(rejectResult).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not close until it is answered, so a refusal finds the text', async () => {
+    const { rejectResult, answer } = await send();
+
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Close' }));
+    fireEvent.pointerDown(document.body);
+    fireEvent.click(document.body);
+    fireEvent.keyDown(dialog(), { key: 'Escape' });
+    act(() => answer.reject(lostAnswer()));
+
+    expect(await within(dialog()).findByRole('alert')).toBeTruthy();
+    expect(field().value).toBe('Split t-05.');
+    await waitFor(() => expect(field().readOnly).toBe(false));
+    type('Split t-05 and t-06.');
+    expect(field().value).toBe('Split t-05 and t-06.');
+    fireEvent.click(within(dialog()).getByRole('button', { name: submit }));
+    await waitFor(() => expect(rejectResult).toHaveBeenCalledTimes(2));
+    expect(rejectResult).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ feedback: 'Split t-05 and t-06.' }),
+    );
+  });
+
+  it('closes once it went through', async () => {
+    const { answer } = await send();
+
+    act(() => answer.resolve());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });
 
@@ -1421,6 +1536,22 @@ describe('a suspension that waits for the owner', () => {
       'The agent cannot resume: 1 file changed since it stopped.',
     );
     expect(screen.getByText('src/auth/refresh.ts')).toBeTruthy();
+  });
+
+  it('does not open Reject for a later suspension after the response of an earlier one was lost', async () => {
+    const { showAfterRead } = renderNow('suspension-held', {
+      rejectResult: vi.fn(() => Promise.reject(lostAnswer())),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Keep the lifetime.' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Reject' }));
+    await dialog.findByRole('alert');
+
+    // The Reject went through all the same; the agent worked on and proposed again.
+    showAfterRead(agentAttemptProjection('working'));
+    showAfterRead(agentAttemptProjection('suspension-held'));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('discards the held work from the row’s ⋯ after the owner confirms it, or says why it cannot', async () => {

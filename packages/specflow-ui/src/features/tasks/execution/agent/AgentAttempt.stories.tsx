@@ -621,6 +621,24 @@ export const ConfirmationReject: Story = {
   },
 };
 
+/** While the Reject is sent the text is fixed and the dialog stays; the pressed button says so. */
+export const ConfirmationRejectSending: Story = {
+  ...ConfirmationReject,
+  play: async (context) => {
+    await ConfirmationReject.play?.(context);
+    const dialog = within(within(document.body).getByRole('dialog'));
+    await userEvent.click(dialog.getByRole('button', { name: 'Reject' }));
+    const sending = await dialog.findByRole('button', { name: 'Rejecting…' });
+    await expect(sending).toHaveFocus();
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    const field = dialog.getByRole('textbox');
+    await userEvent.type(field, ' And its screen.');
+    await userEvent.keyboard('{Escape}');
+    await expect(field).toHaveValue('Split the audit log task.');
+    await expect(sending).toBeVisible();
+  },
+};
+
 /*
  * The Task's history after the owner took Implementation over: the agent's attempt says how it
  * ended, lists what it kept (documents linked, files) and its Session; its events open on request.

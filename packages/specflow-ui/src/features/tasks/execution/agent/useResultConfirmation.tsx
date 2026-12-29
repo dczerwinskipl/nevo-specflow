@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@nevo/ui';
 import type { ResultAnswer, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
@@ -139,7 +139,7 @@ interface RejectDraft {
   /** `step#attempt` */
   readonly result: string;
   readonly open: boolean;
-  /** What the field starts with; in a closed one, what the owner could not send. */
+  /** What the owner wrote so far; in a closed one, what they could not send. */
   readonly feedback?: string | undefined;
 }
 
@@ -195,7 +195,6 @@ export function useResultConfirmation({
 }): ResultConfirmation | undefined {
   const { t } = useTranslation();
   const [rejectDraft, setRejectDraft] = useState<RejectDraft | undefined>();
-  const typed = useRef('');
   // A stale page decides nothing: both wait for a read that succeeds (F6).
   const stale = useNowStale();
   const staleReason = useStaleReason();
@@ -224,12 +223,14 @@ export function useResultConfirmation({
   const resultKey = confirming && `${confirming.step.id}#${String(confirming.attempt.number)}`;
   const draft = rejectDraft?.result === resultKey ? rejectDraft : undefined;
   const rejecting = draft?.open === true;
-  // The Reject sent from here is the saved answer, also when its response was lost: it is done.
+  // The Reject sent from here is the saved answer, also when its response was lost: it is done, unless
+  // the owner wrote on after that.
   if (
     rejecting &&
     saved?.decision === 'reject' &&
     commands.reject.variables !== undefined &&
-    commands.reject.variables.feedback === saved.feedback
+    commands.reject.variables.feedback === saved.feedback &&
+    draft.feedback?.trim() === saved.feedback
   ) {
     setRejectDraft(undefined);
   }
@@ -262,17 +263,12 @@ export function useResultConfirmation({
   const openReject = (given?: string) => {
     const feedback = given ?? draft?.feedback ?? answer?.feedback ?? withdrawal.feedback;
     commands.reject.reset();
-    typed.current = feedback ?? '';
     setRejectDraft({ result: resultKey, open: true, feedback });
   };
 
   // Cancel drops what was written; what a saved answer kept from being sent is there again later.
   const closeReject = () =>
-    setRejectDraft(
-      saved && typed.current.trim() !== ''
-        ? { result: resultKey, open: false, feedback: typed.current }
-        : undefined,
-    );
+    setRejectDraft(saved && draft?.feedback?.trim() ? { ...draft, open: false } : undefined);
 
   const onlyReject = refusedConfirm?.reason === 'task-decisions-conflict';
   const decideAgain =
@@ -363,9 +359,9 @@ export function useResultConfirmation({
           pending={commands.reject.isPending}
           error={refusal}
           held={saved ? t('workflowExecution.answer.held') : undefined}
-          onFeedbackChange={(feedback) => {
-            typed.current = feedback;
-          }}
+          onFeedbackChange={(feedback) =>
+            setRejectDraft({ result: resultKey, open: true, feedback })
+          }
           specId={specId}
           {...(draft?.feedback !== undefined ? { initialFeedback: draft.feedback } : {})}
           onSubmit={(feedback) =>

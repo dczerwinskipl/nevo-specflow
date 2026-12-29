@@ -2,7 +2,7 @@ import type { BigIntStats } from 'node:fs';
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { isGitRead } from '../../git/ask-once';
+import { isGitRead, outsideOfRead } from '../../git/ask-once';
 import { currentClientRead } from '../../git/client-read';
 import { executeGit, type GitCommandResult } from '../../git/process';
 import { assertSameRepository } from '../../git/repository-pin';
@@ -80,7 +80,11 @@ export async function askFixed(root: string, question: FixedQuestion): Promise<G
 
   // Before the question: what arrives after it does not make the answer right.
   const isWhole = (await Promise.all(silent.map((id) => hasHistory(root, id)))).every(Boolean);
-  const result = await executeGit(root, args);
+  // Another read may have proved it after this one got an answer, which must not be kept then.
+  const result =
+    isWhole && silent.length > 0
+      ? await outsideOfRead(() => executeGit(root, args))
+      : await executeGit(root, args);
   if (
     isWhole &&
     isAnswer(result) &&

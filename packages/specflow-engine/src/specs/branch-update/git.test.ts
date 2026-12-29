@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { askGitOnce } from '../../git/ask-once';
+import { askGitOnce, outsideOfRead } from '../../git/ask-once';
 import { refCommit } from '../../version-control/git/ref-commit';
 import { aheadBehind, isAncestor, mergeBases, readFixed } from './git';
 
@@ -88,6 +88,25 @@ it('keeps nothing it was told while a part of the history was missing', async ()
 
   await rename(join(home, 'away'), object);
   expect(await factsOf(older, newer)).toEqual(whole(older, newer, parent, 3));
+});
+
+it('does not keep its own answer from before another read found the history whole', async () => {
+  const [older, between, newer] = ['first', 'second', 'third'].map((message) =>
+    commit(root, message),
+  ) as [string, string, string];
+  const object = join(root, '.git', 'objects', between.slice(0, 2), between.slice(2));
+  const left = () =>
+    readFixed(root, ['rev-list', '--count', older, `^${newer}`], [older, newer], [newer]);
+  const count = () => readFixed(root, ['rev-list', '--count', newer], [newer]);
+
+  await askGitOnce(async () => {
+    await rename(object, join(home, 'away'));
+    expect(await left()).toBe('1\n');
+    await rename(join(home, 'away'), object);
+    expect(await outsideOfRead(() => askGitOnce(count))).toBe('3\n');
+    expect(await left()).toBe('0\n');
+  });
+  expect(await askGitOnce(left)).toBe('0\n');
 });
 
 it('answers rightly after a fetch that was read in the middle of it', async () => {

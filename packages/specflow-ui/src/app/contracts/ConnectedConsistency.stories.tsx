@@ -1246,12 +1246,15 @@ export const LongDocumentPosition: Story = {
     }
 
     await viewport(390, 844);
-    const next = EditorView.findFromDOM(
-      (await canvas.findByRole('textbox', { name: 'Treść specification.md' })).closest(
-        '.cm-editor',
-      )!,
-    )!;
     await waitFor(() => {
+      const mobileEditor = document.querySelector<HTMLElement>(
+        '.mobile-workspace-scroll .cm-editor',
+      );
+      const next = mobileEditor ? EditorView.findFromDOM(mobileEditor) : null;
+      if (!next) {
+        throw new Error('Mobile source editor did not mount after handoff');
+      }
+
       if (Math.abs(topLine(next) - scroll) > 1 || next.state.selection.main.anchor !== 1200) {
         throw new Error(
           `Caret or scroll changed on handoff: line ${topLine(next)} vs ${scroll}, caret ${next.state.selection.main.anchor}`,

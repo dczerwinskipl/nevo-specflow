@@ -3,7 +3,9 @@ import { SCROLL_MEMORY_ATTRIBUTE, SCROLL_MEMORY_OPT_OUT } from '@nevo/ui';
 import {
   clamp01,
   clampAnchor,
+  createScrollQuietGuard,
   ratioOf,
+  RESTORE_MAX_FRAMES,
   restoreWhileIdle,
   sameAnchor,
   trackUserScroll,
@@ -112,8 +114,48 @@ export function attachSourceScroll(
       editor.scrollDOM.scrollLeft = restoredState.scrollLeft;
     }
   });
-  const stopTracking = trackUserScroll(scroller, readAnchor, (next) =>
-    owner().onAnchorChange?.(next),
+  const quietGuard = createScrollQuietGuard(scroller);
+  let settleToken = 0;
+  // CodeMirror measures wrapped lines lazily across animation frames after a scroll: keep
+  // re-reading inside requestMeasure until two consecutive passes agree on the anchor.
+  const settleAfterScroll = (initialRead: ScrollAnchor) => {
+    const token = ++settleToken;
+    let last = initialRead;
+    let stable = 0;
+    const step = (remaining: number) => {
+      editor.requestMeasure({
+        read: () => readAnchor(),
+        write: (measured) => {
+          if (token !== settleToken || quietGuard.isQuiet()) {
+            return;
+          }
+
+          if (sameAnchor(measured, last)) {
+            stable += 1;
+          } else {
+            stable = 0;
+            last = measured;
+            owner().onAnchorChange?.(measured);
+          }
+
+          if (stable < 2 && remaining > 1) {
+            step(remaining - 1);
+          }
+        },
+      });
+    };
+
+    step(RESTORE_MAX_FRAMES);
+  };
+
+  const stopTracking = trackUserScroll(
+    scroller,
+    readAnchor,
+    (next) => {
+      owner().onAnchorChange?.(next);
+      settleAfterScroll(next);
+    },
+    quietGuard,
   );
   // The mobile keyboard shrinks the visual viewport: keep the caret visible, never move the anchor.
   let heightBefore = scroller.clientHeight;
@@ -146,9 +188,11 @@ export function attachSourceScroll(
   }
 
   return () => {
+    settleToken += 1;
     cancelAnimationFrame(restore);
     cancelRestore?.();
     stopTracking();
+    quietGuard.detach();
     window.visualViewport?.removeEventListener('resize', keepCaretVisible);
     // Scrolling is persisted as the shared anchor (a ref, no re-render); the caret and snapshot are
     // handed over once, right before the mode changes or the editor unmounts.

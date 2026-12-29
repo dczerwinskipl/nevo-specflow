@@ -1,5 +1,6 @@
 import { ProjectControlLockError } from '../../../project/control-lock';
 import { DocumentError } from '../../../specs/document-rules/errors';
+import { SpecificationError } from '../../../specs/model';
 import { isAnotherCommitRunning, waitWhileRefused } from '../../../specs/manual-commit/wait';
 import { isBlockedBeforeCommit } from '../../../version-control/commits/failure-class';
 import { ResultDecidedError, TaskBusyError, WorkflowError } from '../../errors';
@@ -8,6 +9,7 @@ import { isoNow } from '../../operations/loaded-execution';
 import type { PostActionResult } from '../../operations/post-actions';
 import type { OwnerActor, WorkflowSubject } from '../../state/model';
 import type { AnswerWait } from '../../state/result-answer';
+import { assertNoGitOperation } from '../boundary/git-operation';
 import type { AgentAttemptDependencies } from '../dependencies';
 import { failedRecovery } from '../finalize/post-actions';
 import { PASSING_REFUSALS } from '../finalize/refusal';
@@ -89,8 +91,8 @@ function inTurn<T>(workspaceId: string, work: () => Promise<T>): Promise<T> {
  * Applies the owner's saved answers in their order (ADR 0049), of the checkout `workspaceId` or, at the
  * start of the host, of every checkout: each by the same Confirm or Reject as in a free checkout, with
  * its own commit, before the next one. What keeps one from being applied leaves it saved; what refuses it
- * makes it `needs-review`. Neither keeps the others from being applied, and one checkout never waits for
- * another. Call it without the control lock.
+ * makes it `needs-review`. Neither keeps the others from being applied, and no checkout waits for
+ * another: only their sections under the control lock take turns. Call it without that lock.
  */
 export async function applySavedAnswers(
   dependencies: AgentAttemptDependencies,
@@ -101,13 +103,23 @@ export async function applySavedAnswers(
   }
 
   const { journals, unreadable, truncated } = await dependencies.journal.listActive();
-  const checkouts = new Set(openAnswersOf(journals).map((journal) => journal.workspaceId));
-  const answers: AnsweredAttempt[] = [];
-  for (const checkout of checkouts) {
-    answers.push(...(await applySavedAnswers(dependencies, checkout)).answers);
-  }
+  const checkouts = Map.groupBy(openAnswersOf(journals), (journal) => journal.workspaceId);
+  const answers = await Promise.all(
+    [...checkouts].map(([checkout, saved]) =>
+      applySavedAnswers(dependencies, checkout).then(
+        (run) => run.answers,
+        // What became of the others stays known, and the host tries these again.
+        (error: unknown) =>
+          saved.map((journal) => {
+            const reason = reasonOf(journal.operationId, error);
 
-  return { answers, unreadable, truncated };
+            return answered(journal, { kind: 'failed', reason });
+          }),
+      ),
+    ),
+  );
+
+  return { answers: answers.flat(), unreadable, truncated };
 }
 
 async function applyIn(
@@ -118,17 +130,19 @@ async function applyIn(
   const listing = await dependencies.journal.listActive();
   const answers: AnsweredAttempt[] = [];
   for (const journal of openAnswersOf(listing.journals, workspaceId)) {
-    answers.push({
-      attemptId: journal.operationId,
-      subject: journal.subject,
-      workspaceId: journal.workspaceId,
-      decision: journal.confirmation.answer.decision,
-      outcome: await applyOne(dependencies, journal, until),
-    });
+    answers.push(answered(journal, await applyOne(dependencies, journal, until)));
   }
 
   return { answers, unreadable: listing.unreadable, truncated: listing.truncated };
 }
+
+const answered = (journal: JournalWithAnswer, outcome: AnswerOutcome): AnsweredAttempt => ({
+  attemptId: journal.operationId,
+  subject: journal.subject,
+  workspaceId: journal.workspaceId,
+  decision: journal.confirmation.answer.decision,
+  outcome,
+});
 
 async function applyOne(
   dependencies: AgentAttemptDependencies,
@@ -208,18 +222,31 @@ function passesByItself(error: unknown): boolean {
 /**
  * An answer that was not applied stays saved while something keeps it, with what refused it unless its
  * wait says so; any other refusal gives it back to the owner. One the run records after all is kept for
- * its commit.
+ * its commit, and so is one of which the run does not tell: it stays as it is until the run reads again.
  */
 async function leave(
   dependencies: AgentAttemptDependencies,
-  { operationId, confirmation: { answer } }: JournalWithAnswer,
+  applying: JournalWithAnswer,
   error: unknown,
 ): Promise<AnswerOutcome> {
+  const {
+    operationId,
+    confirmation: { answer },
+  } = applying;
   if (error instanceof ProjectControlLockError) {
     return { kind: 'waits', waitsFor: 'busy' };
   }
 
   if (answer.state === 'applied' && !passesByItself(error)) {
+    const told = await isRecordedOrGone(dependencies, applying, answer).then(
+      () => true,
+      () => false,
+    );
+    if (!told) {
+      // Its commit is still to be made, once the run reads again.
+      return { kind: 'waits', waitsFor: 'busy' };
+    }
+
     await removeApplied(dependencies, operationId);
 
     return { kind: 'failed', reason: reasonOf(operationId, error) };
@@ -232,11 +259,6 @@ async function leave(
       return { kind: 'withdrawn' };
     }
 
-    if (current.state !== 'saved' || (await isRecorded(dependencies, journal, current))) {
-      // Its change was written: the next run makes its commit.
-      return { kind: 'waits', waitsFor: 'busy' };
-    }
-
     let [refusal, passes] = [error, passesByItself(error)];
     try {
       // What began since the answer was tried, a merge for example, is what refused it.
@@ -244,7 +266,13 @@ async function leave(
       if (waitsFor !== undefined) {
         return { kind: 'waits', waitsFor };
       }
+
+      if (current.state !== 'saved' || (await isRecordedOrGone(dependencies, journal, current))) {
+        // Its change was written: the next run makes its commit.
+        return { kind: 'waits', waitsFor: 'busy' };
+      }
     } catch (unread) {
+      // Whether it was applied is not known: no verdict on it.
       [refusal, passes] = [unread, true];
     }
 
@@ -261,12 +289,23 @@ async function leave(
   });
 }
 
-/** {@link isAnswerRecorded}; a run that does not read back (a merge with conflicts) tells nothing. */
-const isRecorded = (
+/**
+ * {@link isAnswerRecorded}, and `false` when the Specification is gone from the project: nothing is left
+ * that the answer could be applied to. It rejects while the run does not read back (a merge with
+ * conflicts): then nothing tells whether the answer was applied.
+ */
+const isRecordedOrGone = (
   dependencies: AgentAttemptDependencies,
   journal: AgentAttemptJournal,
   answer: SavedOwnerAnswer,
-): Promise<boolean> => isAnswerRecorded(dependencies, journal, answer).catch(() => false);
+): Promise<boolean> =>
+  isAnswerRecorded(dependencies, journal, answer).catch((error: unknown) => {
+    if (error instanceof SpecificationError && error.code === 'SPEC_NOT_FOUND') {
+      return false;
+    }
+
+    throw error;
+  });
 
 /** Its commit was made, or reported why not: the decision in the run is all that is left of it. */
 async function removeApplied(
@@ -310,7 +349,9 @@ export interface WithdrawAnswerResult {
  * as applying does, so exactly one of the two happens; once the result is decided it is
  * `WORKFLOW_ATTEMPT_MISMATCH` ({@link ResultDecidedError}), saying how. Only the answer the request names is taken back: while another
  * one is saved it is `WORKFLOW_ANSWER_SAVED`. With no answer saved and nothing decided it was withdrawn
- * already.
+ * already. While the run does not read back nobody can tell whether the answer was applied, so nothing is
+ * withdrawn: `WORKFLOW_GIT_OPERATION_IN_PROGRESS` while an unfinished Git operation keeps it from reading,
+ * else `WORKFLOW_STATE_CORRUPT`.
  */
 export async function withdrawSavedAnswer(
   dependencies: AgentAttemptDependencies,
@@ -337,7 +378,10 @@ export async function withdrawSavedAnswer(
     );
     const answer = journal?.confirmation?.answer;
     if (journal && answer && answer.state !== 'applied') {
-      if (!(await isRecorded(dependencies, journal, answer))) {
+      const recorded = await isAnswerRecorded(dependencies, journal, answer).catch(
+        (error: unknown) => refuseUntold(dependencies, journal, answer, error),
+      );
+      if (!recorded) {
         await journals.publish({ ...journal, confirmation: { state: 'pending' } });
         const { decision, feedback } = answer;
 
@@ -357,7 +401,13 @@ export async function withdrawSavedAnswer(
       );
     }
 
-    const decided = await decisionOf(dependencies, input);
+    const decided = await decisionOf(dependencies, input).catch((error: unknown) => {
+      if (journal && answer) {
+        return refuseUntold(dependencies, journal, answer, error);
+      }
+
+      throw error;
+    });
     if (decided === undefined) {
       if (!journal) {
         assertAnswersReadable(listing, 'Nothing was withdrawn');
@@ -371,4 +421,20 @@ export async function withdrawSavedAnswer(
       decided === 'confirmed' ? 'confirm' : 'reject',
     );
   });
+}
+
+/** Refuses a withdrawal while the run does not read back, saying what to do first. */
+async function refuseUntold(
+  dependencies: AgentAttemptDependencies,
+  journal: AgentAttemptJournal,
+  { decision }: SavedOwnerAnswer,
+  error: unknown,
+): Promise<never> {
+  const untold =
+    `Nothing was withdrawn: SpecFlow cannot tell whether your ${decision === 'confirm' ? 'Confirm' : 'Reject'} ` +
+    `of the result of ${namedResult(journal)} was applied already, because its workflow cannot be read ` +
+    `(${reasonOf(journal.operationId, error).message.replace(/\.$/u, '')})`;
+  await assertNoGitOperation(dependencies, journal.workspaceId, untold);
+
+  throw new WorkflowError('WORKFLOW_STATE_CORRUPT', `${untold}. Repair it, then withdraw again.`);
 }

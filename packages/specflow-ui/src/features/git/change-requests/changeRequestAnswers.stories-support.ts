@@ -7,8 +7,11 @@ import type {
 import { ApiError, type ApiErrorKind } from '../../../api';
 import { HOOK_REFUSAL, remoteRefusal } from '../remote/remote.stories-support';
 import {
+  LONG_COMMIT_BODY,
   changeRequestScenarios,
+  github,
   newPullRequest,
+  squashMessage,
   type ChangeRequestScenario,
   type ChangeRequestWrites,
 } from './changeRequests.stories-support';
@@ -86,7 +89,23 @@ const readies = (
   ...(then ? { then } : {}),
 });
 
+const says = (text: Parameters<typeof squashMessage>[1]) => ({
+  ...merges({ result: 'merged' }, 'merged-now'),
+  squashMessage: () => Promise.resolve(squashMessage(undefined, text)),
+});
+
 export const changeRequestAnswers = {
+  // The text of a squash commit, before the merge.
+  'text-loading': { squashMessage: pending },
+  'text-long': says({ commitBody: LONG_COMMIT_BODY }),
+  /** The pull request has no description, and its commits one author. */
+  'text-none': says({ commitBody: '' }),
+  'text-authors-incomplete': says({ authorsIncomplete: true }),
+  'text-unread': { squashMessage: rejects(refusedAs('server')) },
+  'text-host-silent': {
+    squashMessage: () =>
+      Promise.resolve({ status: 'available', provider: github, failure: { kind: 'timeout' } }),
+  },
   merging: { merge: pending },
   merged: merges({ result: 'merged' }, 'merged-now'),
   'merged-other-commit': merges(

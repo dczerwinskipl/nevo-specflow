@@ -64,10 +64,16 @@ const KEEP_MS = 15 * 60_000;
 
 type Runs = Readonly<Record<string, MergeRun>>;
 
+/** One kept by an older version has no text of the squash commit: the Runtime would refuse it. */
+const isWhole = (request: Partial<Record<string, unknown>>): boolean =>
+  request.method !== 'squash' ||
+  (typeof request.commitTitle === 'string' && typeof request.commitBody === 'string');
+
 const isRun = (value: unknown): value is MergeRun =>
   typeof value === 'object' &&
   value !== null &&
-  'request' in value &&
+  typeof (value as MergeRun).request === 'object' &&
+  isWhole((value as MergeRun).request) &&
   typeof (value as MergeRun).startedAt === 'number' &&
   typeof (value as MergeRun).until === 'number';
 

@@ -39,5 +39,8 @@ export const changeRequestKeys = {
     ['git', 'change-requests', specId, 'details', number] as const,
   /** Outside `all`: read when its dialog asks for it, not under the user's hands. */
   form: (specId: string) => ['git', 'new-change-request', specId] as const,
+  /** Outside `all`: the text the user confirms does not change under them. */
+  squashMessage: (specId: string, number: number, opening: number) =>
+    ['git', 'squash-message', specId, number, opening] as const,
   listed: ['git', 'listed-change-requests'] as const,
 };

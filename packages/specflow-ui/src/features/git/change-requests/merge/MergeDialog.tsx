@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Button, DialogDismiss, RadioGroup, RadioGroupOption } from '@nevo/ui';
 import type {
   ChangeRequest,
+  HostingFailure,
   HostingProvider,
   MergeChangeRequestRequest,
   MergeMethod,
@@ -13,37 +14,83 @@ import { Row, StatusFact, type DialogStatus } from '../../../../shared/dialog-st
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { LongDialog } from '../../branch-update/BranchUpdateDialogs';
 import { CommitLines } from '../../branch-update/StatusParts';
+import { useSquashMessage } from '../../read-model';
 import type { RemoteState } from '../../remote/remoteView';
 import { ExternalLink } from '../ExternalLink';
 import { hostRefusalText } from '../hostFailure';
 import { FormRows } from '../FormRows';
 import { SignInCommand } from '../SignInCommand';
 import { failureOf, type MergeProgress } from './mergeRun';
-import { mergeRequestOf } from './mergeRequest';
+import { mergeRequestOf, type SquashText } from './mergeRequest';
 import { nextAfter, refusalText, withoutCiTitle, type Next } from './mergeTexts';
 
 /** What the branch has and the pull request does not. */
 export type Outgoing = NonNullable<RemoteState['branch']>['outgoing'];
 
-/** How the commits land on the base branch, then their title in a line of its own. */
+/** The rest of a squash commit, closed at first; without one the commit has only its title. */
+function CommitDescription({ text }: { readonly text: SquashText | undefined }) {
+  const { t } = useTranslation();
+  const name = t('git.changeRequests.mergeDialog.description');
+  if (text?.commitBody === '') {
+    return null;
+  }
+
+  return (
+    <FormRows>
+      {text ? (
+        <Row quiet name={name} show={t('git.changeRequests.show')}>
+          <div
+            role="region"
+            aria-label={name}
+            // Focusable, so it scrolls from the keyboard too.
+            tabIndex={0}
+            // Half a line at the edge shows that there is more.
+            className="scrollbar-subtle max-h-[min(40dvh,12.5lh)] min-w-0 overflow-y-auto overscroll-contain rounded-control-inline whitespace-pre-wrap text-content-primary wrap-anywhere focus-visible:outline-2 focus-visible:outline-focus-ring"
+            data-commit-body=""
+          >
+            {text.commitBody}
+          </div>
+          {text.authorsIncomplete ? (
+            <p>{t('git.changeRequests.mergeDialog.authorsIncomplete')}</p>
+          ) : null}
+        </Row>
+      ) : (
+        // As tall as the row that takes its place.
+        <li
+          className="flex min-h-6 min-w-0 items-center justify-between gap-x-4"
+          data-description-loading=""
+        >
+          <span>{name}</span>
+          <span className="shrink-0 text-content-muted">{t('common.loading')}</span>
+        </li>
+      )}
+    </FormRows>
+  );
+}
+
+/** How the commits land on the base branch, then their text. A merge queue writes its own. */
 function Lands({
-  changeRequest: { title, ci },
+  changeRequest: { title, reference, ci },
   merge,
   method,
-  provider,
+  text,
 }: {
   readonly changeRequest: ChangeRequest;
   readonly merge: MergeState;
   readonly method: MergeMethod | undefined;
-  readonly provider: HostingProvider;
+  /** Of a squash commit; absent until it is read. */
+  readonly text: SquashText | undefined;
 }) {
   const { t } = useTranslation();
   const say = useMessage();
-  const { base, commits: count, via, methods, state } = merge;
+  const { base, commits: count, via, state } = merge;
   const how = via === 'queue' || method === undefined ? 'queue' : method;
-  const commitTitle = methods.find((one) => one.method === method)?.commitTitle;
-  // A squash makes a new commit: without its title, the title of the pull request would be a guess.
-  const line = how === 'squash' ? commitTitle : title;
+  const line =
+    how === 'queue'
+      ? undefined
+      : how === 'squash'
+        ? (text?.commitTitle ?? `${title} (${reference})`)
+        : title;
 
   return (
     <StatusFact
@@ -51,19 +98,15 @@ function Lands({
       title={
         state === 'ready' ? t('git.changeRequests.headline.ready') : say(withoutCiTitle(merge, ci))
       }
-      detail={
-        line === undefined
-          ? t('git.changeRequests.mergeDialog.lands.untitled', { base, provider: provider.name })
-          : t(`git.changeRequests.mergeDialog.lands.${how}`, { base, count })
-      }
+      detail={t(`git.changeRequests.mergeDialog.lands.${how}`, { base, count })}
       below={
         line === undefined ? undefined : (
-          <p
-            className="line-clamp-3 text-body-sm text-content-primary [overflow-wrap:anywhere]"
-            data-commit-title=""
-          >
-            {line}
-          </p>
+          <div className="grid min-w-0 gap-2">
+            <p className="text-content-primary wrap-anywhere" data-commit-title="">
+              {line}
+            </p>
+            {how === 'squash' ? <CommitDescription text={text} /> : null}
+          </div>
         )
       }
     />
@@ -140,6 +183,7 @@ function MethodAndLeftOut({
  * opened (`shown`): the Runtime compares and refuses anything newer. Closing it stops nothing.
  */
 export function MergeDialog({
+  specId,
   open,
   opening,
   provider,
@@ -149,6 +193,7 @@ export function MergeDialog({
   rebasing,
   reading,
   unread,
+  onOtherHead,
   onMerge,
   onRetry,
   onCheck,
@@ -156,6 +201,7 @@ export function MergeDialog({
   onClose,
   onCloseAutoFocus,
 }: {
+  readonly specId: string;
   readonly open: boolean;
   /** Counts the openings: each starts from the default method. */
   readonly opening: number;
@@ -170,6 +216,8 @@ export function MergeDialog({
   readonly reading: boolean;
   /** Why it could not be read then. */
   readonly unread: Message | undefined;
+  /** The text of the commit is about other commits: reads the pull request again into `shown`. */
+  readonly onOtherHead: () => Promise<HostingFailure | undefined>;
   readonly onMerge: (request: MergeChangeRequestRequest) => void;
   /** The same request again. */
   readonly onRetry: () => void;
@@ -181,17 +229,28 @@ export function MergeDialog({
   const { t, i18n } = useTranslation();
   const say = useMessage();
   const now = useNow();
-  const { reference, url, merge } = shown;
+  const { number, reference, url, merge } = shown;
   const [chosen, setChosen] = useState<{ opening: number; method: MergeMethod }>();
   const method =
     (chosen?.opening === opening ? chosen.method : undefined) ??
     merge?.defaultMethod ??
     merge?.methods[0]?.method;
   const queue = merge?.via === 'queue';
-  const request = merge && mergeRequestOf(merge, method);
   // Merged or in the queue, the dialog closes as it is.
   const sending =
     progress?.kind === 'sending' || progress?.kind === 'merged' || progress?.kind === 'queued';
+  const isSquash = !queue && method === 'squash';
+  const read = useSquashMessage(specId, number, merge?.headCommit, {
+    opening,
+    enabled: open && isSquash && !progress,
+    onOtherHead,
+  });
+  const answer =
+    read.data?.status === 'available' && !read.isFetching ? read.data.message : undefined;
+  const text = answer?.headCommit === merge?.headCommit ? answer : undefined;
+  const request = merge && mergeRequestOf(merge, method, text);
+  const isAsking = !progress && isSquash;
+  const isLoadingText = isAsking && (read.isPending || read.isFetching);
 
   function statusOf(): { readonly status: DialogStatus; readonly next?: Next } | undefined {
     const text = (key: Message, detail?: Message): DialogStatus => ({
@@ -276,7 +335,29 @@ export function MergeDialog({
     }
   }
 
+  /** Why there is no text of the squash commit. Another method, where there is one, stays open. */
+  function textStatus(): DialogStatus | undefined {
+    if (!isAsking || text || isLoadingText) {
+      return undefined;
+    }
+
+    const failure = read.data?.status === 'available' ? read.data.failure : undefined;
+    const why = failure && hostRefusalText(failure, provider, now, i18n.language);
+    const reason = read.isError
+      ? message('git.changeRequests.refusal.silent', { provider: 'SpecFlow' })
+      : why?.text;
+
+    return {
+      title: t('git.changeRequests.mergeDialog.descriptionUnread'),
+      ...(reason ? { detail: say(reason) } : {}),
+      ...(why?.signIn
+        ? { show: t(why.signIn.label), behind: <SignInCommand>{why.signIn.code}</SignInCommand> }
+        : {}),
+    };
+  }
+
   const answered = statusOf();
+  const unreadText = textStatus();
   const actions: Record<
     NonNullable<Next>,
     { readonly label: string; readonly start: () => void }
@@ -285,7 +366,9 @@ export function MergeDialog({
     check: { label: t('git.changeRequests.checkAgain'), start: onCheck },
     retry: { label: t('common.retry'), start: onRetry },
   };
-  const action = answered?.next && actions[answered.next];
+  const action = unreadText
+    ? { label: t('git.changeRequests.checkAgain'), start: () => void read.refetch() }
+    : answered?.next && actions[answered.next];
   const confirm = t(
     merge?.state === 'allowed-without-ci'
       ? `git.changeRequests.mergeDialog.anyway.${merge.ci ?? 'unknown'}.${queue ? 'queue' : 'merge'}`
@@ -293,36 +376,37 @@ export function MergeDialog({
         ? 'git.changeRequests.mergeDialog.queue'
         : 'git.changeRequests.mergeDialog.merge',
   );
-  const footer: ReactNode = answered ? (
-    <>
-      <DialogDismiss onClick={onClose}>{t('git.changeRequests.closeWindow')}</DialogDismiss>
-      {action ? (
-        <Button disabled={reading} aria-busy={reading} onClick={action.start}>
-          {action.label}
+  const footer: ReactNode =
+    answered || unreadText ? (
+      <>
+        <DialogDismiss onClick={onClose}>{t('git.changeRequests.closeWindow')}</DialogDismiss>
+        {action ? (
+          <Button disabled={reading} aria-busy={reading} onClick={action.start}>
+            {action.label}
+          </Button>
+        ) : null}
+      </>
+    ) : (
+      <>
+        <DialogDismiss onClick={onClose}>
+          {t(sending ? 'git.changeRequests.closeWindow' : 'common.cancel')}
+        </DialogDismiss>
+        <Button
+          variant={sending || isLoadingText || merge?.state !== 'ready' ? 'secondary' : 'primary'}
+          disabled={sending || request === undefined}
+          aria-busy={sending || isLoadingText}
+          onClick={() => (request ? onMerge(request) : undefined)}
+        >
+          {sending
+            ? t(
+                queue
+                  ? 'git.changeRequests.mergeDialog.queueing'
+                  : 'git.changeRequests.mergeDialog.merging',
+              )
+            : confirm}
         </Button>
-      ) : null}
-    </>
-  ) : (
-    <>
-      <DialogDismiss onClick={onClose}>
-        {t(sending ? 'git.changeRequests.closeWindow' : 'common.cancel')}
-      </DialogDismiss>
-      <Button
-        variant={sending || merge?.state !== 'ready' ? 'secondary' : 'primary'}
-        disabled={sending || request === undefined}
-        aria-busy={sending}
-        onClick={() => (request ? onMerge(request) : undefined)}
-      >
-        {sending
-          ? t(
-              queue
-                ? 'git.changeRequests.mergeDialog.queueing'
-                : 'git.changeRequests.mergeDialog.merging',
-            )
-          : confirm}
-      </Button>
-    </>
-  );
+      </>
+    );
 
   return (
     <LongDialog
@@ -343,7 +427,11 @@ export function MergeDialog({
           <StatusFact {...answered.status} />
         ) : merge ? (
           <>
-            <Lands changeRequest={shown} merge={merge} method={method} provider={provider} />
+            {unreadText ? (
+              <StatusFact {...unreadText} />
+            ) : (
+              <Lands changeRequest={shown} merge={merge} method={method} text={text} />
+            )}
             <MethodAndLeftOut
               merge={merge}
               provider={provider}

@@ -32,4 +32,5 @@ export {
   useKnownChangeRequest,
   useListedChangeRequests,
   useNewChangeRequest,
+  useSquashMessage,
 } from './useChangeRequests';

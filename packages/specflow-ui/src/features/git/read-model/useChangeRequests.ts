@@ -10,8 +10,10 @@ import type {
   ChangeRequest,
   ChangeRequestDetails,
   ChangeRequestOverview,
+  HostingFailure,
   NewChangeRequest,
   SpecChangeRequests,
+  SquashMessage,
 } from '@nevo/specflow-contracts/specs';
 import { useAppServices } from '../../../app/useAppServices';
 import {
@@ -195,6 +197,57 @@ export function useNewChangeRequest(specId: string, { enabled }: { readonly enab
     enabled,
     // Each opening of the dialog reads it.
     staleTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+/**
+ * The text of a squash commit, for the dialog that asks for the merge: read once for each `opening`,
+ * and then only on request, as the user confirms what it shows. A text of other commits than
+ * `headCommit` is not shown: the pull request is read again, then its text.
+ */
+export function useSquashMessage(
+  specId: string,
+  number: number,
+  headCommit: string | undefined,
+  {
+    opening,
+    enabled,
+    onOtherHead,
+  }: {
+    readonly opening: number;
+    readonly enabled: boolean;
+    /** Reads the pull request again. Answers why the host did not say; no Runtime: rejects. */
+    readonly onOtherHead: () => Promise<HostingFailure | undefined>;
+  },
+) {
+  const { changeRequestsApi } = useAppServices();
+
+  return useQuery<SquashMessage>({
+    queryKey: changeRequestKeys.squashMessage(specId, number, opening),
+    queryFn: async ({ signal }) => {
+      const answer = await changeRequestsApi.squashMessage(specId, number, signal);
+      if (
+        answer.status !== 'available' ||
+        !answer.message ||
+        answer.message.headCommit === headCommit
+      ) {
+        return answer;
+      }
+
+      signal.throwIfAborted();
+      const failure = await onOtherHead();
+
+      return failure
+        ? { status: 'available', provider: answer.provider, failure }
+        : changeRequestsApi.squashMessage(specId, number, signal);
+    },
+    enabled,
+    staleTime: Infinity,
+    // The openings are counted anew when the page is.
+    gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,

@@ -1,12 +1,18 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SquashMessage } from '@nevo/specflow-contracts/specs';
 import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
 import {
   changeRequestAnswers,
   type ChangeRequestAnswer,
 } from '../changeRequestAnswers.stories-support';
-import type { ChangeRequestScenario } from '../changeRequests.stories-support';
+import {
+  PUSHED,
+  squashMessage,
+  type ChangeRequestScenario,
+  type ChangeRequestWrites,
+} from '../changeRequests.stories-support';
 import { ChangeRequestPage } from '../ChangeRequestPage.stories-support';
 import { forgetMerge } from './mergeRun';
 
@@ -26,6 +32,11 @@ const press = async (name: string | RegExp) => fireEvent.click(await button(name
 const inDialog = () => within(screen.getByRole('dialog'));
 const pressInDialog = (name: string) => fireEvent.click(inDialog().getByRole('button', { name }));
 
+const showText = async () => {
+  await waitFor(() => expect(document.querySelector('[data-description-loading]')).toBeNull());
+  pressInDialog('Show');
+};
+
 /** The page with the merge of its pull request open. */
 async function openMerge(
   scenario: ChangeRequestScenario,
@@ -44,6 +55,9 @@ async function openMerge(
   );
   await press(/^(Merge|Add to queue)$/);
   await screen.findByRole('dialog');
+  if (!answer?.startsWith('text-')) {
+    await waitFor(() => expect(document.querySelector('[data-description-loading]')).toBeNull());
+  }
 
   return view;
 }
@@ -52,8 +66,7 @@ describe('the confirmation of a merge', () => {
   it.each<[ChangeRequestScenario, string, string]>([
     ['passed', 'Into main as one commit:', 'Merge'],
     ['merge-commit', 'Into main as 5 commits and a merge commit:', 'Merge'],
-    ['squash-untitled', 'Into main as one commit. GitHub gives it a title.', 'Merge'],
-    ['ready-queue', 'Into main through the queue:', 'Add to queue'],
+    ['ready-queue', 'Into main through the queue.', 'Add to queue'],
     ['ready-other-base', 'Into release/1.4 as one commit:', 'Merge'],
     ['none-required', 'CI has not finished', 'Merge without waiting'],
     ['ci-failed-allowed', 'CI failed', 'Merge anyway'],
@@ -98,6 +111,165 @@ describe('the confirmation of a merge', () => {
     expect(inDialog().getByRole<HTMLButtonElement>('button', { name: 'Merge' }).disabled).toBe(
       false,
     );
+  });
+});
+
+describe('the text of a squash commit', () => {
+  const shownText = () => ({
+    commitTitle: document.querySelector('[data-commit-title]')?.textContent,
+    commitBody: document.querySelector('[data-commit-body]')?.textContent,
+  });
+  const confirm = () => inDialog().getByRole<HTMLButtonElement>('button', { name: 'Merge' });
+  const choose = (name: string) => fireEvent.click(inDialog().getByRole('radio', { name }));
+  /** One read of the text: held until it is answered. */
+  const holdText = () => {
+    const read = Promise.withResolvers<SquashMessage>();
+    const squashMessages = vi
+      .spyOn(changeRequestAnswers['text-loading'], 'squashMessage')
+      .mockReturnValue(read.promise as Promise<never>);
+
+    return { ...read, squashMessages };
+  };
+
+  it('is sent as it is shown, with its line breaks and as plain text', async () => {
+    const merge = vi.spyOn(changeRequestAnswers['text-long'], 'merge');
+    await openMerge('passed', 'text-long');
+    expect(shownText().commitBody).toBeUndefined();
+    await showText();
+    const text = shownText();
+    expect(text.commitBody).toMatch(/^## Summary\n\nThe form [^]*\n<b>Not bold<\/b> and \*\*not/);
+    expect(document.querySelector('[data-commit-body]')?.children).toHaveLength(0);
+    fireEvent.click(confirm());
+
+    await waitFor(() => expect(merge).toHaveBeenCalledOnce());
+    expect(merge.mock.calls[0]).toEqual([expect.objectContaining({ method: 'squash', ...text })]);
+  });
+
+  it('is the same, and not read again, after another method was looked at', async () => {
+    const { resolve, squashMessages } = holdText();
+    await openMerge('methods', 'text-loading');
+    resolve(squashMessage(undefined, { commitBody: 'Closes #41' }));
+    pressInDialog('Change');
+    choose('Rebase');
+    expect(inDialog().queryByText('Commit description')).toBeNull();
+    expect(confirm().disabled).toBe(false);
+    choose('Squash');
+    fireEvent.blur(window);
+    fireEvent.focus(window);
+    await showText();
+    expect(shownText().commitBody).toBe('Closes #41');
+    expect(squashMessages).toHaveBeenCalledOnce();
+
+    // Another opening asks about the pull request as it is then.
+    pressInDialog('Cancel');
+    await press('Merge');
+    await waitFor(() => expect(squashMessages).toHaveBeenCalledTimes(2));
+  });
+
+  it('is of the commits that are merged: somebody pushed between two openings', async () => {
+    const mine = { commitBody: 'Co-authored-by: Anna Nowak <anna.nowak@example.com>' };
+    const theirs = { commitBody: 'Co-authored-by: Jan Kowalski <jan@example.com>' };
+    const pushed = squashMessage(undefined, { ...theirs, headCommit: PUSHED });
+    const merge = vi.spyOn(changeRequestAnswers['text-long'], 'merge');
+    const reads = vi
+      .spyOn(changeRequestAnswers['text-long'], 'squashMessage')
+      .mockResolvedValueOnce(squashMessage(undefined, mine));
+    await openMerge('passed', 'text-long');
+    await showText();
+    expect(shownText()).toMatchObject(mine);
+    pressInDialog('Cancel');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    // The page still knows the old commit: the dialog reads the pull request, then the text of it.
+    const last = Promise.withResolvers<typeof pushed>();
+    reads.mockResolvedValueOnce(pushed).mockReturnValueOnce(last.promise);
+    await press('Merge');
+    expect(document.querySelector('[data-description-loading]')).toBeTruthy();
+    expect(await inDialog().findByText('Into main as one commit:')).toBeTruthy();
+    await waitFor(() => expect(reads).toHaveBeenCalledTimes(3));
+    expect(document.querySelector('[data-description-loading]')).toBeTruthy();
+    expect(confirm().disabled).toBe(true);
+    last.resolve(pushed);
+    await showText();
+    expect(shownText()).toMatchObject(theirs);
+    fireEvent.click(confirm());
+
+    await waitFor(() => expect(merge).toHaveBeenCalledOnce());
+    expect(merge.mock.calls[0]).toEqual([
+      expect.objectContaining({ ...theirs, headCommit: PUSHED }),
+    ]);
+  });
+
+  it('is not sent with other commits than its own', async () => {
+    // The host still tells of the old ones, also when it is asked again.
+    vi.spyOn(changeRequestAnswers['text-long'], 'squashMessage').mockResolvedValue(
+      squashMessage(undefined, { headCommit: 'c3'.repeat(20) }),
+    );
+    await openMerge('passed', 'text-long');
+    expect(await inDialog().findByText('The commit description could not be read')).toBeTruthy();
+    expect(inDialog().getByRole('button', { name: 'Check again' })).toBeTruthy();
+    expect(inDialog().queryByRole('button', { name: 'Merge' })).toBeNull();
+  });
+
+  it('has no row when the commit has only a title', async () => {
+    const merge = vi.spyOn(changeRequestAnswers['text-none'], 'merge');
+    await openMerge('passed', 'text-none');
+    await waitFor(() => expect(confirm().disabled).toBe(false));
+    expect(inDialog().queryByText('Commit description')).toBeNull();
+    fireEvent.click(confirm());
+
+    await waitFor(() => expect(merge).toHaveBeenCalledOnce());
+    expect(merge.mock.calls[0]).toEqual([expect.objectContaining({ commitBody: '' })]);
+  });
+
+  it('is waited for in its place, without a blue button', async () => {
+    const { resolve } = holdText();
+    await openMerge('passed', 'text-loading');
+    const { commitTitle } = shownText();
+    expect(document.querySelector('[data-description-loading]')?.textContent).toBe(
+      'Commit descriptionLoading…',
+    );
+    expect(confirm().disabled).toBe(true);
+    expect(confirm().className).not.toContain('bg-action-primary');
+
+    resolve(squashMessage());
+    await waitFor(() => expect(confirm().disabled).toBe(false));
+    expect(confirm().className).toContain('bg-action-primary');
+    expect(shownText().commitTitle).toBe(commitTitle);
+  });
+
+  it('says only inside that co-authors can be missing', async () => {
+    await openMerge('passed', 'text-authors-incomplete');
+    await waitFor(() => expect(confirm().disabled).toBe(false));
+    expect(inDialog().queryByText('Some co-authors could not be read.')).toBeNull();
+    await showText();
+    expect(inDialog().getByText('Some co-authors could not be read.')).toBeTruthy();
+    expect(shownText().commitBody).not.toContain('could not be read');
+  });
+
+  it.each<[ChangeRequestAnswer, string]>([
+    ['text-unread', 'SpecFlow does not answer.'],
+    ['text-host-silent', 'GitHub does not answer.'],
+  ])('stops only a squash when it cannot be read: %s', async (answer, reason) => {
+    const read = vi.spyOn(
+      changeRequestAnswers[answer] as Required<ChangeRequestWrites>,
+      'squashMessage',
+    );
+    await openMerge('methods', answer);
+    expect(await inDialog().findByText('The commit description could not be read')).toBeTruthy();
+    expect(inDialog().getByText(reason)).toBeTruthy();
+    expect(inDialog().queryByRole('button', { name: 'Merge' })).toBeNull();
+    pressInDialog('Change');
+    choose('Rebase');
+    expect(confirm().disabled).toBe(false);
+    choose('Squash');
+    const again = await inDialog().findByRole('button', { name: 'Check again' });
+
+    read.mockResolvedValue(squashMessage());
+    fireEvent.click(again);
+    await waitFor(() => expect(confirm().disabled).toBe(false));
+    await showText();
+    expect(shownText().commitBody).toContain('Closes #41');
   });
 });
 

@@ -230,6 +230,24 @@ export function PullRequestMerge({
     }
   };
 
+  /** Somebody pushed after the dialog opened: it goes on with the pull request as it is now. */
+  const renew = async () => {
+    const { opening } = dialog;
+    const { changeRequest: next, failure } = await read.again();
+    if (next) {
+      setDialog((current) =>
+        current.open && current.opening === opening
+          ? // When it cannot be merged now, the page says why.
+            { ...current, ...(can.merge && isOffered(next) ? { shown: next } : { open: false }) }
+          : current,
+      );
+    } else if (!failure) {
+      throw new Error('The Runtime does not answer.');
+    }
+
+    return next ? undefined : failure;
+  };
+
   const close = () => {
     show(undefined);
     // Read in the dialog: the line need not repeat it.
@@ -329,6 +347,7 @@ export function PullRequestMerge({
       ) : null}
       <MergeDialog
         open={dialog.open}
+        specId={specId}
         opening={dialog.opening}
         provider={provider}
         shown={dialog.shown}
@@ -337,6 +356,7 @@ export function PullRequestMerge({
         rebasing={checkout?.operation?.kind === 'rebase'}
         reading={reading}
         unread={unread}
+        onOtherHead={renew}
         onMerge={send}
         onRetry={retry}
         onCheck={() => void readAgain()}

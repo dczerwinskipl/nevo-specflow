@@ -146,9 +146,9 @@ export interface CheckoutWaits {
    */
   readonly commit?: CheckoutWaitReason;
   /**
-   * The workflow admission refuses a write: the Git operation while SpecFlow commits it (with
-   * automatic commits off Confirm saves, and only its commit waits), an agent, or a waiting attempt
-   * commit.
+   * An answer to an agent's result is refused: the Git operation while SpecFlow commits it (with
+   * automatic commits off Confirm saves, and only its commit waits), or a waiting attempt commit. An
+   * agent at work refuses none: the answer is saved and applied after its Turn (ADR 0049).
    */
   readonly confirm?: CheckoutWaitReason;
   /**
@@ -572,12 +572,12 @@ async function isSymbolicLink(absolute: string): Promise<boolean> {
 /**
  * Which actions wait and why, judged by the very rules that admit them, never re-derived: an
  * unfinished Git operation first, whatever the files (`unfinishedGitOperationOf`); then an agent's
- * claim on the checkout, which refuses every start, commit and workflow write; Run with agent by the
+ * claim on the checkout, which refuses every start and commit, and Close; Run with agent by the
  * clean-baseline admission of an agent Turn (`assertCleanBaseline`) and the workflow write admission
  * of a waiting attempt commit (`specificationWaitOf`); Close by its clean-tree check
  * (`isAcceptedDirtyPath`: the Specification's own and its siblings' execution state are accepted, an
  * attempt's held path never; a save still in the queue is committed by Close before it looks);
- * Confirm and Reject by the workflow write admission. A rule that cannot judge (records unreadable)
+ * Confirm and Reject by what refuses an answer, which an agent at work only delays. A rule that cannot judge (records unreadable)
  * waits. Files only the work of open attempts are named so (`attempt-open`): SpecFlow commits them
  * when the step ends, so they are no request to the owner, who still may commit them.
  *
@@ -665,7 +665,7 @@ function waitsOf(input: {
     (attempt === 'attempt-commit-pending' ? attempt : undefined) ??
     documents ??
     nothingToCommit(files, elsewhere, held);
-  const confirm = (input.autoCommit ? operation : undefined) ?? input.agent ?? attempt;
+  const confirm = (input.autoCommit ? operation : undefined) ?? attempt;
 
   return {
     ...(runWithAgent ? { runWithAgent } : {}),

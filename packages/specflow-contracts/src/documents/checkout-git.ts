@@ -142,8 +142,8 @@ export type CheckoutAttempt = Static<typeof CheckoutAttemptSchema>;
  * while the project has Git disabled (no Repository block). `waits` says which actions wait and why;
  * an action without a reason does not wait. An unfinished Git operation holds Run with agent, every commit
  * (Commit & switch and Commit & suspend included) and Close, and Confirm and Reject while SpecFlow
- * commits its saves itself. An agent at work in the checkout holds all of them. Otherwise Run with
- * agent waits for a file changed outside SpecFlow or an attempt's work, never for SpecFlow's own
+ * commits its saves itself. An agent at work in the checkout holds all of them but Confirm and Reject,
+ * whose answer is saved and applied after its Turn. Otherwise Run with agent waits for a file changed outside SpecFlow or an attempt's work, never for SpecFlow's own
  * saves; Close waits for every file but one SpecFlow is still saving; Confirm and Reject wait for a
  * failed or pending commit of the Specification's own attempt. The agent, its commit and the files are
  * read in that order for one answer, so it never asks for a commit of what SpecFlow commits itself,

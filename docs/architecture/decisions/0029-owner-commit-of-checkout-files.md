@@ -65,7 +65,9 @@ CLI's `nevo-specflow commit`) is unchanged.
      attempt's paths come first; an open or taken-over attempt holds nothing.
      `waits` derives what is blocked from the kinds, by the shipped rules: Run with agent waits for a
      file that is not `saved` or for a waiting attempt commit (SpecFlow's own saves never hold it),
-     Close for any file, Confirm and Reject for a waiting attempt commit of the Specification itself.
+     Close for any file, Confirm and Reject for a waiting attempt commit of the Specification itself. An
+     agent at work does not hold Confirm and Reject: the answer is saved
+     ([ADR 0049](0049-saved-answer-to-an-agents-result.md)).
      It also names who has the files (amended for issue #506), in this order: an agent at work or of
      unknown outcome, an attempt commit that failed or is pending, a held suspension, a document commit
      that failed or is pending, the work of an open attempt, files another Specification commits, and

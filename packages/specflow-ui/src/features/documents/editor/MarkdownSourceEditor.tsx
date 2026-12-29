@@ -49,6 +49,9 @@ export function MarkdownSourceEditor({
     callbacks.current = { onSave, onViewStateChange, onAnchorChange, readerRef };
   });
   const anchorRef = useRef(anchor);
+  useLayoutEffect(() => {
+    anchorRef.current = anchor;
+  }, [anchor]);
 
   // Read by the code view once, when it creates the editor (once per mode and label).
   const setup = (doc: string): CodeViewSetup => {

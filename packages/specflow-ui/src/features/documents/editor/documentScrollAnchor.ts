@@ -99,6 +99,40 @@ const RESIZE_QUIET_MS = 700;
 /** A wheel or touch-drag is the user scrolling, even right after a resize (a tap that opens the keyboard is not). */
 const GESTURE_WINDOW_MS = 400;
 
+export interface ScrollQuietGuard {
+  /** True while a recent viewport resize should suppress programmatic scroll tracking. */
+  isQuiet: () => boolean;
+  detach: () => void;
+}
+
+/**
+ * Tracks viewport resizes and user scroll gestures so callers can ignore layout-driven scrolls
+ * during the quiet window after a window or visual viewport resize.
+ */
+export function createScrollQuietGuard(scroller: HTMLElement): ScrollQuietGuard {
+  let quietUntil = 0;
+  let lastGesture = Number.NEGATIVE_INFINITY;
+  const isQuiet = () =>
+    performance.now() < quietUntil && performance.now() - lastGesture > GESTURE_WINDOW_MS;
+  const onResize = () => (quietUntil = performance.now() + RESIZE_QUIET_MS);
+  const onGesture = () => (lastGesture = performance.now());
+
+  scroller.addEventListener('wheel', onGesture, { passive: true });
+  scroller.addEventListener('touchmove', onGesture, { passive: true });
+  window.addEventListener('resize', onResize);
+  window.visualViewport?.addEventListener('resize', onResize);
+
+  return {
+    isQuiet,
+    detach: () => {
+      scroller.removeEventListener('wheel', onGesture);
+      scroller.removeEventListener('touchmove', onGesture);
+      window.removeEventListener('resize', onResize);
+      window.visualViewport?.removeEventListener('resize', onResize);
+    },
+  };
+}
+
 /**
  * Reports an anchor whenever the view scrolls, except in the quiet window after a window or visual
  * viewport resize (mobile keyboard, rotation), which never reaches `save`.
@@ -107,12 +141,11 @@ export function trackUserScroll(
   scroller: HTMLElement,
   read: () => ScrollAnchor | undefined,
   save: (anchor: ScrollAnchor) => void,
+  quietGuard?: ScrollQuietGuard,
 ): () => void {
-  let quietUntil = 0;
-  let lastGesture = Number.NEGATIVE_INFINITY;
+  const ownedGuard = quietGuard ? undefined : createScrollQuietGuard(scroller);
+  const guard = quietGuard ?? ownedGuard!;
   let frame = 0;
-  const quiet = () =>
-    performance.now() < quietUntil && performance.now() - lastGesture > GESTURE_WINDOW_MS;
   const flush = () => {
     const anchor = read();
     if (anchor) {
@@ -120,12 +153,10 @@ export function trackUserScroll(
     }
   };
 
-  const onResize = () => (quietUntil = performance.now() + RESIZE_QUIET_MS);
   // Leading edge saves at once (a resize right after a scroll must not lose it); the trailing
   // frame catches the rest of a scroll burst without measuring on every event.
-  const onGesture = () => (lastGesture = performance.now());
   const onScroll = () => {
-    if (quiet()) {
+    if (guard.isQuiet()) {
       return;
     }
 
@@ -137,24 +168,17 @@ export function trackUserScroll(
     // The trailing read runs after the editor's own measure pass, so estimated heights are settled.
     frame = requestAnimationFrame(() => {
       frame = 0;
-      if (!quiet()) {
+      if (!guard.isQuiet()) {
         flush();
       }
     });
   };
 
   scroller.addEventListener('scroll', onScroll, { passive: true });
-  scroller.addEventListener('wheel', onGesture, { passive: true });
-  scroller.addEventListener('touchmove', onGesture, { passive: true });
-  window.addEventListener('resize', onResize);
-  window.visualViewport?.addEventListener('resize', onResize);
 
   return () => {
     scroller.removeEventListener('scroll', onScroll);
-    scroller.removeEventListener('wheel', onGesture);
-    scroller.removeEventListener('touchmove', onGesture);
-    window.removeEventListener('resize', onResize);
-    window.visualViewport?.removeEventListener('resize', onResize);
+    ownedGuard?.detach();
     cancelAnimationFrame(frame);
   };
 }

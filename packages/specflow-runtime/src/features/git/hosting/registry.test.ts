@@ -112,6 +112,7 @@ const gitLab: GitHostingProvider = {
         ],
       },
     }),
+  squashMessage: () => Promise.resolve({ ok: true, value: undefined }),
   template: () => Promise.resolve({ ok: true, value: undefined }),
   create: ({ repository }, { branch }) =>
     Promise.resolve({

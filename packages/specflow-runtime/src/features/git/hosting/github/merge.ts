@@ -2,7 +2,6 @@ import type { MergeFacts } from '../merge-rule';
 import { plainLine } from '../untrusted';
 import type { About, AnswerErrors, PullRequest } from './answers';
 
-const TITLE_MAX = 300;
 const LOGIN_MAX = 100;
 
 /** GitHub's name of each method, in the order they are offered. */
@@ -16,7 +15,7 @@ const METHODS = [
 export function mergeFactsOf(pull: PullRequest, { about, viewer }: About): MergeFacts {
   const rules = rulesOf(pull);
   const viaQueue = pull.isMergeQueueEnabled === true;
-  const methods = viaQueue ? [] : methodsOf(pull, about, rules);
+  const methods = viaQueue ? [] : methodsOf(about, rules);
   const preferred = METHODS.find(([name]) => name === about?.viewerDefaultMergeMethod)?.[1];
   const conflict = pull.mergeable === 'CONFLICTING' || pull.mergeStateStatus === 'DIRTY';
   const behindBy = pull.baseRef?.compare?.behindBy ?? 0;
@@ -124,22 +123,13 @@ function approvalsOf(
   return given < required ? { given, required } : 'without-count';
 }
 
-function methodsOf(
-  { squashTitle }: PullRequest,
-  about: About['about'],
-  { linear, methods }: BaseRules,
-): MergeFacts['methods'] {
+function methodsOf(about: About['about'], { linear, methods }: BaseRules): MergeFacts['methods'] {
   return METHODS.filter(
     ([name, method, setting]) =>
       about?.[setting] === true &&
       methods.every((allowed) => allowed.includes(name)) &&
       !(linear && method === 'merge'),
-  ).map(([, method]) => ({
-    method,
-    ...(method === 'squash' && squashTitle
-      ? { commitTitle: plainLine(squashTitle, TITLE_MAX) }
-      : {}),
-  }));
+  ).map(([, method]) => ({ method }));
 }
 
 /**

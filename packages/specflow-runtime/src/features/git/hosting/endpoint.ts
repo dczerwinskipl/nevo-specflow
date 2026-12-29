@@ -11,6 +11,7 @@ import {
   ChangeRequestErrorSchema,
   ChangeRequestOverviewSchema,
   SpecChangeRequestsSchema,
+  SquashMessageSchema,
   type ChangeRequestCheck,
 } from '@nevo/specflow-contracts/specs';
 import { runBranchRead } from '@nevo/specflow-engine';
@@ -232,6 +233,41 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
           ...(value.checks !== undefined ? { checks: value.checks.map(shownCheck) } : {}),
           ...(skipHint !== undefined ? { skipHint } : {}),
         };
+      }),
+  );
+
+  typed.get(
+    '/api/specs/:specId/change-requests/:number/squash-message',
+    {
+      preHandler: [viewSpec, viewRepository],
+      schema: {
+        tags: ['Specifications'],
+        summary: 'Read the text a squash commit of a pull request gets',
+        description:
+          'The title and the body a squash of the pull request has, for a merge request to send back as the user saw them. `commitTitle` is its title with its number. `commitBody` is its description without the comments of a template, then `Co-authored-by` lines for the authors of the commits since the last merged pull request of the branch, other than who opened it; empty when there is neither. `headCommit` is the newest commit the text is about. `authorsIncomplete` when somebody may be missing: not all of these commits could be read, or title and body would have more than the 65,000 bytes a merge accepts. The text can be used all the same. It is read anew each time and never repeated, so `message` is absent with a `failure`. Access, failures and refusals are the ones of the read of one pull request.',
+        params: DetailsParamsSchema,
+        response: { 200: SquashMessageSchema, ...specErrors },
+      },
+    },
+    (request, reply) =>
+      answer(reply, async (current) => {
+        const { answer: none, host } = await hostOf(current);
+        if (host === undefined) {
+          return none;
+        }
+
+        const { specId, number } = request.params;
+        const { branch } = await current.branchOf(specId);
+        if (branch === undefined) {
+          return undefined;
+        }
+
+        const read = await host.squashMessage(Number(number), branch);
+        const { value: message, failure } = read;
+
+        return message === undefined && failure === undefined
+          ? undefined
+          : { ...available(host, read), ...(message !== undefined ? { message } : {}) };
       }),
   );
 

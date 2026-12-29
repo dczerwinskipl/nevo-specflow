@@ -8,6 +8,7 @@ import type {
   NewChangeRequest,
   ReadyChangeRequestResult,
   SpecChangeRequests,
+  SquashMessage,
 } from '@nevo/specflow-contracts/specs';
 import type { ApiTransport } from '../../../api';
 
@@ -23,6 +24,8 @@ export interface ChangeRequestsApi {
   form(specId: string, signal?: AbortSignal): Promise<NewChangeRequest>;
   /** Pushes the branch when the request allows it, and creates one. Safe to repeat. */
   create(specId: string, input: CreateChangeRequestRequest): Promise<CreateChangeRequestResult>;
+  /** The text of the commit that a squash of one would make. */
+  squashMessage(specId: string, number: number, signal?: AbortSignal): Promise<SquashMessage>;
   /** Ends a draft. */
   markReady(specId: string, number: number): Promise<ReadyChangeRequestResult>;
   /** Merges what the user saw; a refusal of the host is an answer. The same request is safe to repeat. */
@@ -49,6 +52,8 @@ export function createRuntimeChangeRequestsApi(transport: ApiTransport): ChangeR
     details: (specId, number, signal) => transport.get(`${path(specId)}/${number}`, { signal }),
     current: (signal) => transport.get('/api/change-requests', { signal }),
     form: (specId, signal) => transport.get(`${path(specId)}/new`, { signal }),
+    squashMessage: (specId, number, signal) =>
+      transport.get(`${path(specId)}/${number}/squash-message`, { signal }),
     create: (specId, input) =>
       transport.post(path(specId), input, {
         operation: 'git.change-requests.create',

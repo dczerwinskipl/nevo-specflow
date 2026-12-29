@@ -1,4 +1,5 @@
 import {
+  COMMIT_QUEUED,
   applySavedAnswers,
   type AgentAttemptDependencies,
   type AnsweredAttempt,
@@ -10,10 +11,8 @@ import { createHoldTimer } from '../hold-timer';
 /** Every checkout: a wait may end in one that nobody names (Git in a terminal, another process). */
 const ALL = 'all';
 
-const failedCommitOf = ({ outcome }: AnsweredAttempt) =>
-  outcome.kind === 'applied'
-    ? outcome.postActions.find((action) => action.status === 'failed')
-    : undefined;
+const uncommittedOf = ({ outcome }: AnsweredAttempt) =>
+  outcome.kind === 'applied' ? outcome.uncommitted : undefined;
 
 /** What went wrong with an answer, for the log; `undefined`: it was applied and committed, or waits. */
 function problemOf(answer: AnsweredAttempt): { code: string; message: string } | undefined {
@@ -24,10 +23,10 @@ function problemOf(answer: AnsweredAttempt): { code: string; message: string } |
     case 'failed':
       return { code: outcome.reason.code, message: 'A saved answer could not be finished' };
     case 'applied': {
-      const failed = failedCommitOf(answer);
+      const uncommitted = uncommittedOf(answer);
 
-      return failed
-        ? { code: failed.code, message: 'The commit of a saved answer failed' }
+      return uncommitted && uncommitted.code !== COMMIT_QUEUED
+        ? { code: uncommitted.code, message: 'A saved answer was applied but not committed' }
         : undefined;
     }
 
@@ -39,7 +38,7 @@ function problemOf(answer: AnsweredAttempt): { code: string; message: string } |
 
 /** Something of the answer is left to do: it was not applied, or its commit was not made. */
 const isTriedAgain = (answer: AnsweredAttempt): boolean =>
-  ['waits', 'failed'].includes(answer.outcome.kind) || failedCommitOf(answer) !== undefined;
+  ['waits', 'failed'].includes(answer.outcome.kind) || uncommittedOf(answer) !== undefined;
 
 /**
  * Applies the owner's saved answers to agents' results (ADR 0049): when the Turn that held the checkout

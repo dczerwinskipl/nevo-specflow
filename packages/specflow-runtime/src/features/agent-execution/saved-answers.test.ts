@@ -98,6 +98,7 @@ it('tries a failed commit again until it is made, and says it in the log once', 
   const failed = found({
     kind: 'applied',
     postActions: [{ ...commit, status: 'failed', code: 'COMMIT_BLOCKED', message: 'No.' }],
+    uncommitted: { code: 'COMMIT_BLOCKED', message: 'No.' },
   });
   run.mockResolvedValueOnce(failed).mockResolvedValueOnce(failed);
   await answers.apply('workspace');
@@ -115,6 +116,21 @@ it('tries a failed commit again until it is made, and says it in the log once', 
   ]);
 });
 
+it('looks again for a commit the queue has, and says nothing in the log', async () => {
+  const { answers, warn } = setup();
+  run.mockResolvedValueOnce(
+    found({
+      kind: 'applied',
+      postActions: [],
+      uncommitted: { code: 'COMMIT_QUEUED', message: 'Not made yet.' },
+    }),
+  );
+  await answers.apply('workspace');
+  expect(vi.getTimerCount()).toBe(1);
+  expect(warn).not.toHaveBeenCalled();
+  answers.stop();
+});
+
 it('says in the log what was not applied or not committed', async () => {
   const { answers, warn } = setup();
   const reason = { code: 'WORKFLOW_CONFIRMATION_CHANGED', message: 'It changed.' };
@@ -123,9 +139,8 @@ it('says in the log what was not applied or not committed', async () => {
       { kind: 'needs-review', reason },
       {
         kind: 'applied',
-        postActions: [
-          { action: 'commit-execution-state', status: 'failed', code: 'GIT', message: 'No.' },
-        ],
+        postActions: [{ action: 'commit-execution-state', status: 'completed' }],
+        uncommitted: { code: 'COMMIT_HELD', message: 'It left out tasks/index.yaml.' },
       },
     ),
   );
@@ -133,7 +148,7 @@ it('says in the log what was not applied or not committed', async () => {
 
   expect(warn.mock.calls.map(([fields]) => fields as unknown)).toEqual([
     { attemptId: 'attempt', code: reason.code },
-    { attemptId: 'attempt-1', code: 'GIT' },
+    { attemptId: 'attempt-1', code: 'COMMIT_HELD' },
   ]);
 });
 

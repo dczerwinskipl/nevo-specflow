@@ -74,6 +74,25 @@ describe('the text of a squash commit', () => {
     expect(await reads.squashMessage(target, 1, 'a')).toEqual({ failure: { kind: 'unreachable' } });
   });
 
+  it('ends the short time of details with another commit', async () => {
+    const { reads, target, read, squashMessage } = setUp();
+    const text = (headCommit: string) => ({
+      ok: true as const,
+      value: { headCommit, commitTitle: 'A title (#1)', commitBody: '' },
+    });
+    read.mockResolvedValue({ ok: true, value: { change: change('a') } });
+    await reads.details(target, 1, 'a');
+    squashMessage.mockResolvedValueOnce(text('a'.repeat(40)));
+    await reads.squashMessage(target, 1, 'a');
+    await reads.details(target, 1, 'a');
+    expect(read).toHaveBeenCalledOnce();
+
+    squashMessage.mockResolvedValueOnce(text('c'.repeat(40)));
+    await reads.squashMessage(target, 1, 'a');
+    await reads.details(target, 1, 'a');
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
   it('is given when the host says to wait, and then nothing is sent', async () => {
     const { reads, target, squashMessage, list, pass } = setUp();
     const value = {

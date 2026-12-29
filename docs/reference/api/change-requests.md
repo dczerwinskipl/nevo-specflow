@@ -166,7 +166,8 @@ about to merge and send it back with the [merge](#merging):
 ```
 
 - `headCommit` is the newest commit the text is about. When it is not the `headCommit` of the merge, read
-  the text again: a new commit can have another author.
+  the pull request and the text again: a new commit can have another author. That read is sent to the host,
+  also within the 15 seconds in which an answer is repeated.
 - `commitTitle` is the title of the pull request with its number.
 - `commitBody` is the description with `\n` as line breaks, without control characters and without HTML
   comments that begin a line. Pictures, lists, `Closes #9` and comments in code stay.

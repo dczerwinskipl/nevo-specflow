@@ -334,6 +334,12 @@ export function createHostingReads({
       const { answer } = await send(target, {}, (request) =>
         target.provider.squashMessage(request, number, branch),
       );
+      // Somebody pushed: who compares the two heads and reads the details gets the new one.
+      const details = entries.get(keyOf(target, ['details', number, branch]));
+      const known = details?.last as HostingRead<HostedDetails | undefined> | undefined;
+      if (details && answer.value && known?.value?.change.headCommit !== answer.value.headCommit) {
+        expireEntry(details);
+      }
 
       return answer;
     },

@@ -3,6 +3,7 @@ import {
   useContext,
   useMemo,
   useRef,
+  useState,
   type HTMLAttributes,
   type PropsWithChildren,
 } from 'react';
@@ -135,6 +136,13 @@ export function AppWorkspaceHeader({
   );
 }
 
+const WorkspaceBodyScrollContext = createContext<HTMLElement | null>(null);
+
+/** The scroll viewport of an enclosing `AppWorkspaceBody` when it owns its own scroll (split layout). */
+export function useWorkspaceBodyScroll(): HTMLElement | null {
+  return useContext(WorkspaceBodyScrollContext);
+}
+
 export function AppWorkspaceBody({
   children,
   className,
@@ -167,6 +175,7 @@ export function AppWorkspaceBody({
 >) {
   const ancestorOwnsScroll = useContext(AppContentScrollContext) !== null;
   const nativeRef = useRef<HTMLDivElement>(null);
+  const [areaViewport, setAreaViewport] = useState<HTMLDivElement | null>(null);
   useWorkspaceScrollMemory(
     nativeRef,
     scroll === 'native' && !ancestorOwnsScroll ? scrollMemoryId : undefined,
@@ -182,8 +191,11 @@ export function AppWorkspaceBody({
         scrollMemoryId={scrollMemoryId}
         scrollMemoryReady={scrollMemoryReady}
         tabIndex={tabIndex}
+        viewportRef={setAreaViewport}
       >
-        {children}
+        <WorkspaceBodyScrollContext.Provider value={areaViewport}>
+          {children}
+        </WorkspaceBodyScrollContext.Provider>
       </ScrollArea>
     );
   }

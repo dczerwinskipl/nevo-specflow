@@ -1770,6 +1770,7 @@ export {
   AppContent,
   AppContentContainer,
   AppWorkspaceBody,
+  useWorkspaceBodyScroll,
   AppWorkspaceHeader,
   useAppContentScrollOwner,
   type AppContentContainerProps,

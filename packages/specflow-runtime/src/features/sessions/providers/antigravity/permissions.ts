@@ -40,6 +40,8 @@ export interface AntigravityPermissionContext {
   workspace: string;
   writable: boolean;
   unrestricted?: boolean;
+  /** A Plan Turn: file changes are refused. An approved or allowlisted command can still make them. */
+  planning?: boolean;
   commandsAllowed?: boolean;
   discoveryEnabled?: boolean;
   /** The Turn has artifacts: exactly their tools are allowed, and the pictures they returned. */
@@ -72,6 +74,13 @@ const webTools = ['search_web', 'read_url_content'] as const;
 const WEB_OFF = 'The web is switched off for this Turn in SpecFlow. Go on without it.';
 const SEARCH_ONLY =
   'SpecFlow opens no web pages in Antigravity, because it cannot check where they lead. Use search_web.';
+
+/**
+ * In `--mode plan` the CLI asks a person before each file change and, with nobody to ask, refuses it
+ * after the hook allowed it. The hook would keep the file reserved for a change that never comes.
+ */
+const PLAN_ONLY =
+  'File changes are off in Plan mode. Write the plan in your answer instead of a file.';
 
 type Permission = Extract<DriverFact, { kind: 'interaction' }>['interaction'] & {
   kind: 'permission';
@@ -320,12 +329,20 @@ export async function prepareAntigravityPermission(
     };
   }
 
+  const name = typeof tool.name === 'string' ? tool.name : '';
+  const file = Object.hasOwn(antigravityFileTools, name) ? antigravityFileTools[name] : undefined;
+  if (file?.writable && context.planning) {
+    return {
+      step,
+      decision: { decision: 'deny', reason: PLAN_ONLY },
+      revalidate: () => Promise.resolve(),
+    };
+  }
+
   let target: unknown;
   let directory = false;
   let writable = false;
   let interaction: Permission | undefined;
-  const name = typeof tool.name === 'string' ? tool.name : '';
-  const file = Object.hasOwn(antigravityFileTools, name) ? antigravityFileTools[name] : undefined;
   if (file && (!file.writable || context.writable)) {
     validateAntigravityToolArguments(name, args);
     target = args[file.path];

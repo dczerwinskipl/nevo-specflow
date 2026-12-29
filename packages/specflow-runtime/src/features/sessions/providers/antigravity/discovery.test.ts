@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { antigravityArguments, antigravityMode, antigravityModels } from './discovery';
+import {
+  antigravityArguments,
+  antigravityMessage,
+  antigravityMode,
+  antigravityModels,
+} from './discovery';
 
 const selection = { providerId: 'antigravity', mode: 'workspace-write' } as const;
 
@@ -19,8 +24,6 @@ describe('Antigravity native selection', () => {
       { ...selection, modelId: 'fixture-model', effort: 'low' },
       { nativeSessionId: 'original-context', resume: true },
     );
-    expect(args).toContain('--disable-slash-commands');
-    expect(args).toContain('--disable-slash-commands');
     expect(args).not.toContain('--sandbox');
     expect(args.slice(-6)).toEqual([
       '--conversation',
@@ -39,6 +42,40 @@ describe('Antigravity native selection', () => {
       antigravityArguments(selection, { nativeSessionId: '../other', resume: true }),
     ).toThrow();
   });
+
+  const inMode = (providerModeId: string) =>
+    ({
+      ...selection,
+      mode: providerModeId === 'unrestricted' ? 'unrestricted' : 'workspace-write',
+      providerModeId,
+    }) as const;
+
+  it.each([
+    ['accept-edits', ['--mode', 'accept-edits']],
+    ['unrestricted', ['--mode', 'accept-edits', '--dangerously-skip-permissions']],
+    ['plan', ['--mode', 'plan']],
+  ])('never expands commands in %s, in a new and in a resumed conversation', (modeId, mode) => {
+    const common = ['--input-format', 'stream-json', '--output-format', 'stream-json'];
+    const launch = [...common, '--disable-slash-commands', ...mode];
+    expect(antigravityArguments(inMode(modeId))).toEqual(launch);
+    expect(
+      antigravityArguments(inMode(modeId), { nativeSessionId: 'context', resume: true }),
+    ).toEqual([...launch, '--conversation', 'context']);
+  });
+
+  it.each(['/goal do it', '/src/a.ts explain', '  \n/clear', 'first\n/plan', '@src/a.ts', '!ls'])(
+    'sends %j as written, and asks for a plan only in Plan',
+    (message) => {
+      expect(antigravityMessage(selection, message)).toBe(message);
+      expect(antigravityMessage(inMode('accept-edits'), message)).toBe(message);
+      expect(antigravityMessage(inMode('unrestricted'), message)).toBe(message);
+      const planned = antigravityMessage(inMode('plan'), message);
+      expect(planned).toMatch(
+        /^Note from SpecFlow, not from the owner: this Turn is in Plan mode\. /,
+      );
+      expect(planned.endsWith('\n\nThe message of this Turn:\n\n' + message)).toBe(true);
+    },
+  );
 });
 
 describe('Antigravity native model catalogue', () => {

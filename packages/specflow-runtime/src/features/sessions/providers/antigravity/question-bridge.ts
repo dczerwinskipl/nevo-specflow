@@ -159,7 +159,8 @@ export async function createAntigravityQuestionBridge(
         current.artifactsEnabled !== context.artifactsEnabled ||
         current.webAllowed !== context.webAllowed ||
         current.commandsAllowed !== context.commandsAllowed ||
-        current.unrestricted !== context.unrestricted
+        current.unrestricted !== context.unrestricted ||
+        current.planning !== context.planning
       ) {
         throw expired();
       }

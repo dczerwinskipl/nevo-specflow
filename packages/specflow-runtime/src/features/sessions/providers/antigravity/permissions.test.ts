@@ -82,6 +82,49 @@ describe('native Antigravity hook policy', () => {
     ).rejects.toThrow();
   });
 
+  it('refuses every file change of a Plan Turn and says why, and still asks about a command', async () => {
+    const f = await fixture();
+    const planning = { ...f.context, planning: true };
+    const target = join(f.workspace, 'new.txt');
+    for (const call of [
+      f.hook('write_to_file', { TargetFile: target, CodeContent: 'x' }),
+      f.hook('write_file', { Path: target, Content: 'x' }),
+      f.hook('edit_file', { Path: target, Target: 'a', Replacement: 'b' }),
+      f.hook('replace_file_content', {
+        TargetFile: target,
+        TargetContent: 'a',
+        ReplacementContent: 'b',
+      }),
+      f.hook('multi_replace_file_content', {
+        TargetFile: target,
+        ReplacementChunks: [{ TargetContent: 'a', ReplacementContent: 'b' }],
+      }),
+    ]) {
+      expect((await prepareAntigravityPermission(call, f.context)).fileAccess).toBeDefined();
+      const refused = await prepareAntigravityPermission(call, planning);
+      expect(refused.decision).toEqual({
+        decision: 'deny',
+        reason: expect.stringContaining('Write the plan in your answer') as string,
+      });
+      expect(refused.fileAccess).toBeUndefined();
+    }
+
+    const read = f.hook('view_file', { AbsolutePath: target });
+    expect((await prepareAntigravityPermission(read, planning)).decision).toEqual({
+      decision: 'allow',
+    });
+    const command = f.hook('run_command', {
+      CommandLine: 'git status',
+      Cwd: f.workspace,
+      WaitMsBeforeAsync: 1000,
+      toolSummary: 'Status',
+    });
+    expect((await prepareAntigravityPermission(command, planning)).interaction).toMatchObject({
+      kind: 'permission',
+      action: { command: 'git status' },
+    });
+  });
+
   it.each([{ writable: true }, { writable: false }, { writable: true, unrestricted: true }])(
     'allows the search of Google, opens no page from this computer, and says why ($writable, $unrestricted)',
     async (mode) => {

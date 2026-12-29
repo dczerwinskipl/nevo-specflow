@@ -10,7 +10,7 @@ export const antigravityModes = [
     title: 'Unrestricted (local host)',
     mode: 'unrestricted',
   },
-  // Native Plan is a planning instruction, not a filesystem permission boundary.
+  // Not read-only: a command the owner approves or the Turn's allowlist covers can still write.
   { modeId: 'plan', nativeMode: 'plan', title: 'Plan (workspace write)', mode: 'workspace-write' },
 ] as const;
 
@@ -29,6 +29,22 @@ export function antigravityMode(selection: Invocation['selection']) {
   return mode;
 }
 
+/**
+ * What makes the agent plan. The CLI's `--mode plan` has two halves. Its instruction is the text of the
+ * `/plan` command and needs slash command expansion. With expansion a `/name` in the user's text adds a
+ * skill or command of the CLI, and a text that starts with `/` gets no plan at all, so expansion stays
+ * off and this note takes its place. The other half stays active: the CLI asks before each file change
+ * that no permission rule allows, which refuses it here.
+ * The note is an instruction, not a limit; the limit of Plan is that the hook refuses file changes.
+ */
+const PLAN_NOTE =
+  'Note from SpecFlow, not from the owner: this Turn is in Plan mode. Do not carry out the message below. Read what you need, then answer with a plan the owner can accept: what to change and in which files, how to check it, and what is still open. If the message asks for no change, just answer it. Write the whole plan in your answer. Create, change or delete no files, and run no command that does. This note is for this Turn only.\n\nThe message of this Turn:\n\n';
+
+/** The text sent to the agent for the user's message; only Plan adds to it. */
+export function antigravityMessage(selection: Invocation['selection'], message: string) {
+  return antigravityMode(selection).modeId === 'plan' ? PLAN_NOTE + message : message;
+}
+
 export function antigravityArguments(
   selection: Invocation['selection'],
   context?: Invocation['providerContext'],
@@ -39,6 +55,7 @@ export function antigravityArguments(
     'stream-json',
     '--output-format',
     'stream-json',
+    // A `/name` in a message or a brief never starts a skill or command of the CLI.
     '--disable-slash-commands',
     '--mode',
     mode.nativeMode,

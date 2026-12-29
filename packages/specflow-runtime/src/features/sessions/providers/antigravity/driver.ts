@@ -705,6 +705,7 @@ export function createAntigravityDriver(
                         ...(invocation.selection.mode === 'unrestricted'
                           ? { unrestricted: true }
                           : {}),
+                        planning: antigravityMode(invocation.selection).modeId === 'plan',
                         // Every command requires an explicit, one-shot host grant unless allowed
                         // by the invocation's verified product CLI allowlist (D20) or running in
                         // the explicit unrestricted profile.

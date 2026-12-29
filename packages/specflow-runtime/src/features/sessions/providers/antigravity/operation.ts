@@ -21,6 +21,7 @@ import {
   type ProviderOperation,
 } from '../driver';
 import { ProviderProcessError, type launchOwnedProcess } from '../process';
+import { antigravityMessage } from './discovery';
 import {
   AntigravityProtocolError,
   createAntigravityProtocol,
@@ -206,7 +207,12 @@ export function createAntigravityOperation(
       );
       dispatched = true;
       await owner.write(
-        JSON.stringify({ event: 'user', message: { content: invocation.request.message } }) + '\n',
+        JSON.stringify({
+          event: 'user',
+          message: {
+            content: antigravityMessage(invocation.selection, invocation.request.message),
+          },
+        }) + '\n',
       );
       clearTimeout(deadline);
       const bridgeFailure = interactions

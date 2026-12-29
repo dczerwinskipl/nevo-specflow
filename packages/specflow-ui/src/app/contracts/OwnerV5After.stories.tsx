@@ -350,8 +350,10 @@ export const GuardFromDrawer: Story = {
       within(document.body).getByRole('button', { name: 'Porzuć konfigurację' }),
     );
     await canvas.findByRole('heading', { name: 'Specyfikacje', level: 1 });
-    await expect(within(document.body).queryByRole('dialog')).not.toBeInTheDocument();
-    await expect(within(document.body).queryByRole('alertdialog')).not.toBeInTheDocument();
+    await waitFor(async () => {
+      await expect(within(document.body).queryByRole('dialog')).not.toBeInTheDocument();
+      await expect(within(document.body).queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
   },
 };
 const Loading = secondaryLoadingMeta.component;

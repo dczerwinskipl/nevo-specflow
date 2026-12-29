@@ -1,24 +1,11 @@
-import type { TFunction } from 'i18next';
-import { useNavigate } from '@tanstack/react-router';
 import type { SessionStepAttempt } from '@nevo/specflow-contracts/sessions';
 import type { WorkflowActionProjection, WorkflowActor } from '@nevo/specflow-contracts/workflow';
-import { useSpecificationActions } from '../../read-model';
-import { useTaskActions } from '../../authoring/useTaskAuthoring';
-import { SPECIFICATION_NOW_HEADING } from '../../execution/specification/SpecificationWorkflow';
-import { TASK_NOW_HEADING } from '../../execution/TaskNow';
-
-/**
- * The workflow projection of the Session's subject: its Task's, else its Specification's. It is read
- * again whenever the owner comes back to the tab (it becomes visible again), however fresh the last
- * read: what another tab or Session did shows then, without a poll (workflow-execution.md "Continue
- * from the agent's Session").
- */
-export function useSubjectProjection(specId: string, taskId: string | undefined, enabled: boolean) {
-  const specification = useSpecificationActions(specId, enabled && taskId === undefined, 'always');
-  const task = useTaskActions(specId, taskId ?? '', enabled && taskId !== undefined, 'always');
-
-  return taskId === undefined ? specification : task;
-}
+export {
+  openSubjectLabel,
+  useOpenTasks,
+  useShowStep,
+  useSubjectProjection,
+} from '../../execution/result/subjectNavigation';
 
 /**
  * Where a Session's workflow notice shows: above the Composer while the owner can act on it here
@@ -178,51 +165,4 @@ export function sessionStepState(
   }
 
   return 'stale';
-}
-
-/**
- * The way to the subject's Now block, named by what it opens ("Open the Task", "Open the
- * Specification"), the same in every notice of the Session and in the next step's preview.
- */
-export function openSubjectLabel(t: TFunction, taskId: string | undefined): string {
-  return taskId === undefined
-    ? t('workflowExecution.sessionNotice.next.openSpecification')
-    : t('workflowExecution.sessionNotice.next.openTask');
-}
-
-/**
- * Leads to the subject's Now block, where the step's reasons, actions and decisions are (Confirm and
- * Reject included): on the Task, or on the Specification's Overview.
- */
-export function useShowStep(
-  specId: string,
-  taskId: string | undefined,
-  collection: 'current' | 'archive',
-) {
-  const navigate = useNavigate();
-
-  // The Now block itself (its heading, scrolled into view and focused by the application's in-page
-  // section anchors): the step's reasons, actions and decisions are there, not at the page top.
-  return () =>
-    void (taskId === undefined
-      ? navigate({
-          to: '/specs/$specId',
-          params: { specId },
-          search: { collection },
-          hash: SPECIFICATION_NOW_HEADING,
-        })
-      : navigate({
-          to: '/specs/$specId/tasks/$taskId',
-          params: { specId, taskId },
-          search: { collection },
-          hash: TASK_NOW_HEADING,
-        }));
-}
-
-/** The Specification's Tasks page, where Confirm's drafts and decisions are (Now's "See tasks"). */
-export function useOpenTasks(specId: string, collection: 'current' | 'archive') {
-  const navigate = useNavigate();
-
-  return () =>
-    void navigate({ to: '/specs/$specId/tasks', params: { specId }, search: { collection } });
 }

@@ -1,7 +1,11 @@
 import {
+  Children,
+  Fragment,
+  isValidElement,
   useContext,
   useMemo,
   useRef,
+  useState,
   type AriaAttributes,
   type ContextType,
   type KeyboardEvent,
@@ -18,30 +22,62 @@ import {
 } from 'react-aria-components';
 import { designSlot } from '@nevo/figma-capture/metadata';
 import { cn } from '../../../lib';
+import { Button } from '../../actions/Button';
+import { Spinner } from '../../feedback/Spinner';
 import { Icon } from '../../foundations/Icon';
 import {
+  ComboboxItem,
   ComboboxPopover,
+  MobileComboboxContext,
   defaultComboboxLabels,
   type ComboboxLabels,
   type ComboboxProps,
 } from '../Combobox/Combobox';
 import { defaultComboboxFilter } from '../Combobox/filterOptions';
 import { useFieldControl } from '../Field';
+import { PickerSheet, useResolvedPickerTitle } from '../shared/PickerSheet';
+import { usePickerPresentation, type PickerPresentation } from '../shared/usePickerPresentation';
 import { isAriaInvalid } from '../shared/textControlState';
 
 export interface MultiSelectLabels extends ComboboxLabels {
   /** Accessible name of the button that removes a chosen option. */
   remove: (name: string) => string;
+  /** Confirm button in the mobile sheet footer. */
+  done?: string;
 }
 
 export const defaultMultiSelectLabels: MultiSelectLabels = {
   ...defaultComboboxLabels,
   remove: (name) => `Remove ${name}`,
+  done: 'Done',
 };
+
+function extractMultiSelectItems(children: ReactNode): { value: string; textValue: string }[] {
+  const result: { value: string; textValue: string }[] = [];
+
+  for (const child of Children.toArray(children)) {
+    if (!isValidElement(child)) {
+      continue;
+    }
+
+    const props = child.props as { value?: string; textValue?: string; children?: ReactNode };
+    if (child.type === ComboboxItem && props.value !== undefined) {
+      result.push({
+        value: props.value,
+        textValue:
+          props.textValue ?? (typeof props.children === 'string' ? props.children : props.value),
+      });
+    } else if (child.type === Fragment || props.children !== undefined) {
+      result.push(...extractMultiSelectItems(props.children));
+    }
+  }
+
+  return result;
+}
 
 export interface MultiSelectProps extends Pick<
   ComboboxProps,
-  'className' | 'disabled' | 'filter' | 'id' | 'invalid' | 'loading' | 'name'
+  'className' | 'disabled' | 'filter' | 'id' | 'invalid' | 'loading' | 'name' | 'required'
 > {
   /** The chosen `ComboboxItem` values, in the order they are shown. */
   value: readonly string[];
@@ -58,6 +94,7 @@ export interface MultiSelectProps extends Pick<
   'aria-invalid'?: AriaAttributes['aria-invalid'];
   /** `ComboboxItem` and `ComboboxGroup`. */
   children: ReactNode;
+  presentation?: PickerPresentation;
 }
 
 /** `Combobox` for several options: the chosen ones stay in the field and the list stays open. */
@@ -78,8 +115,11 @@ export function MultiSelect({
   onInputChange,
   onValueChange,
   placeholder,
+  presentation: requestedPresentation = 'auto',
+  required,
   value,
 }: MultiSelectProps) {
+  const presentation = usePickerPresentation(requestedPresentation);
   const labels = { ...defaultMultiSelectLabels, ...labelOverrides };
   const field = useFieldControl({
     ariaDescribedBy,
@@ -92,6 +132,188 @@ export function MultiSelect({
     () => (filter === false ? () => true : (filter ?? defaultComboboxFilter)),
     [filter],
   );
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [focusOptionOnOpen, setFocusOptionOnOpen] = useState(false);
+  const [mobileQuery, setMobileQuery] = useState('');
+  const [draftValue, setDraftValue] = useState<readonly string[]>(value);
+  const mobileTriggerRef = useRef<HTMLButtonElement>(null);
+  const title = useResolvedPickerTitle({
+    ariaLabel,
+    ariaLabelledBy: field.ariaLabelledBy,
+    placeholder,
+    fallback: labels.showOptions,
+  });
+
+  if (presentation === 'mobile') {
+    const items = extractMultiSelectItems(children);
+    const hasMatches = items.some(
+      (i) => mobileQuery.trim() === '' || defaultFilter(i.textValue, mobileQuery),
+    );
+    const openSheet = (fromKeyboard = false) => {
+      if (field.disabled) {
+        return;
+      }
+
+      setFocusOptionOnOpen(fromKeyboard);
+      setDraftValue(value);
+      setMobileQuery('');
+      setMobileOpen(true);
+    };
+
+    const toggleDraft = (targetValue: string) => {
+      setDraftValue((prev) =>
+        prev.includes(targetValue)
+          ? prev.filter((other) => other !== targetValue)
+          : [...prev, targetValue],
+      );
+    };
+
+    return (
+      <div className={cn('relative w-full min-w-0', className)}>
+        <div
+          data-disabled={field.disabled ? '' : undefined}
+          data-invalid={isAriaInvalid(field.ariaInvalid) ? '' : undefined}
+          className="input-group relative flex min-h-control-height-default w-full min-w-0 cursor-pointer flex-wrap items-center gap-1 rounded-control border border-solid border-control-edge bg-surface-field py-1 pl-1 pr-9 text-content-primary shadow-(--shadow-recessed) transition-colors data-[disabled]:cursor-not-allowed data-[disabled]:border-border-subtle data-[disabled]:bg-surface-subtle data-[disabled]:text-content-muted data-[disabled]:shadow-none"
+          onClick={() => openSheet(false)}
+          {...(field.insideField ? designSlot('Field', 'control') : {})}
+        >
+          {value.map((key) => {
+            const label = items.find((item) => item.value === key)?.textValue ?? key;
+
+            return (
+              <Chosen
+                disabled={field.disabled}
+                key={key}
+                label={label}
+                removeLabel={labels.remove}
+                onRemove={() => onValueChange(value.filter((other) => other !== key))}
+              />
+            );
+          })}
+          <button
+            ref={mobileTriggerRef}
+            type="button"
+            role="combobox"
+            id={field.id}
+            disabled={field.disabled}
+            aria-invalid={field.ariaInvalid}
+            aria-required={required ? true : undefined}
+            aria-describedby={field.ariaDescribedBy}
+            aria-label={ariaLabel}
+            aria-labelledby={field.ariaLabelledBy}
+            aria-expanded={mobileOpen}
+            aria-haspopup="listbox"
+            onClick={(event) => {
+              event.stopPropagation();
+              openSheet(event.detail === 0);
+            }}
+            onKeyDown={(event) => {
+              if (!field.disabled && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+                event.preventDefault();
+                openSheet(true);
+              }
+            }}
+            className="min-w-2 flex-1 truncate bg-transparent px-control-padding-inline text-left text-body-md text-content-placeholder outline-none disabled:cursor-not-allowed"
+          >
+            {value.length === 0 ? placeholder : null}
+          </button>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute right-0 top-0 inline-flex h-control-height-default w-control-height-default items-center justify-center text-content-muted"
+          >
+            <Icon name="chevron-down" size="sm" />
+          </span>
+        </div>
+        {name
+          ? value.map((item) => (
+              <input key={item} type="hidden" name={name} value={item} disabled={field.disabled} />
+            ))
+          : null}
+        {required ? (
+          <input
+            tabIndex={-1}
+            aria-hidden="true"
+            required
+            disabled={field.disabled}
+            value={value.length > 0 ? value.join(',') : ''}
+            onChange={() => {
+              /* Controlled by MultiSelect picker state. */
+            }}
+            onInvalid={() => {
+              requestAnimationFrame(() => mobileTriggerRef.current?.focus());
+            }}
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-px w-full opacity-0"
+          />
+        ) : null}
+        <PickerSheet
+          open={mobileOpen}
+          onOpenChange={(next) => {
+            // Closing without pressing Done discards buffered draft changes.
+            setMobileOpen(next);
+            if (!next) {
+              setFocusOptionOnOpen(false);
+              setMobileQuery('');
+            }
+          }}
+          focusOptionOnOpen={focusOptionOnOpen}
+          title={title}
+          closeLabel={labels.close ?? 'Close'}
+          multiselectable
+          search={{
+            value: mobileQuery,
+            onChange: (next) => {
+              setMobileQuery(next);
+              onInputChange?.(next);
+            },
+            placeholder: labels.searchPlaceholder ?? 'Search…',
+          }}
+          footer={
+            <Button
+              variant="primary"
+              className="w-full"
+              onClick={() => {
+                onValueChange([...draftValue]);
+                setMobileOpen(false);
+                setMobileQuery('');
+              }}
+            >
+              {labels.done ?? 'Done'}
+            </Button>
+          }
+        >
+          <MobileComboboxContext.Provider
+            value={{
+              mode: 'multiple',
+              selectedValues: draftValue,
+              onToggle: toggleDraft,
+              query: mobileQuery,
+              filterFn: defaultFilter,
+            }}
+          >
+            {children}
+            {!hasMatches ? (
+              loading ? (
+                <div
+                  className="flex items-center gap-2 px-control-padding-compact py-2 text-body-sm text-content-muted"
+                  role="status"
+                >
+                  <Spinner size="sm" />
+                  {labels.loading}
+                </div>
+              ) : (
+                <div
+                  className="px-control-padding-compact py-2 text-body-sm text-content-muted"
+                  role="status"
+                >
+                  {labels.noResults}
+                </div>
+              )
+            ) : null}
+          </MobileComboboxContext.Provider>
+        </PickerSheet>
+      </div>
+    );
+  }
 
   return (
     <AriaComboBox
@@ -104,6 +326,7 @@ export function MultiSelect({
       defaultFilter={defaultFilter}
       isDisabled={field.disabled}
       isInvalid={isAriaInvalid(field.ariaInvalid)}
+      isRequired={Boolean(required && value.length === 0)}
       name={name}
       selectionMode="multiple"
       value={value}
@@ -259,7 +482,10 @@ function Chosen({
           type="button"
           // The input keeps the focus, so the list does not close.
           onMouseDown={(event) => event.preventDefault()}
-          onClick={onRemove}
+          onClick={(event) => {
+            event.stopPropagation();
+            onRemove();
+          }}
         >
           <Icon name="close" size="sm" />
         </button>

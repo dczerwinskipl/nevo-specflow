@@ -274,8 +274,10 @@ export const AnswerQuestion: Story = {
     answerApi.respond.mockClear();
     const canvas = within(canvasElement);
     await userEvent.click(
-      await canvas.findByRole('button', { name: 'Wczytywanie starszych wiadomości' }),
+      await canvas.findByRole('radio', { name: 'Wczytywanie starszych wiadomości' }),
     );
+    await expect(answerApi.respond).not.toHaveBeenCalled();
+    await userEvent.click(await canvas.findByRole('button', { name: 'Odpowiedz' }));
     await waitFor(() => expect(answerApi.respond).toHaveBeenCalledOnce());
     await expect(answerApi.respond.mock.calls[0]?.[2]).toMatchObject({
       kind: 'question',

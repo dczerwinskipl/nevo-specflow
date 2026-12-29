@@ -50,7 +50,7 @@ export const designSpecs = [
   defineDesignComponent({
     component: 'SelectItem',
     description:
-      'Listbox option with stacked label, metadata and reason; selection uses a background and left accent.',
+      'Listbox option with stacked label, metadata and reason; selection uses a subtle background and right check.',
     order: 38,
     variants: {
       state: ['default', 'highlighted', 'disabled'],

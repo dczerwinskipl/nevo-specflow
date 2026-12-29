@@ -120,7 +120,7 @@ function createTextArea(presentation: 'control' | 'embedded') {
         autoFocus={autoFocus}
         className={cn(
           presentation === 'embedded' ? embeddedTextAreaClassName : textAreaControlClassName,
-          autoGrow ? 'resize-none' : 'resize-y',
+          autoGrow ? 'resize-none' : 'resize-none md:resize-y',
           className,
         )}
         disabled={field.disabled}

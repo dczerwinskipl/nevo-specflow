@@ -23,7 +23,9 @@
     "options": {
       "show": "Show options",
       "noResults": "No results",
-      "loading": "Loading"
+      "loading": "Loading",
+      "search": "Search…",
+      "unavailableGroup": "Unavailable"
     },
     "selected": "Selected",
     "clearSearch": "Clear search",
@@ -989,8 +991,7 @@
         "not-regular-file": "Settings are not a file",
         "invalid-yaml": "Invalid YAML",
         "runtime-missing": "Missing runtime section"
-      },
-      "baseConfigUnavailable": "Unavailable"
+      }
     },
     "project": {
       "goalLabel": "Goal (optional)",
@@ -1984,6 +1985,15 @@
       "info": "SpecFlow note."
     },
     "responseRequired": "Response required",
+    "agentQuestion": "Agent question",
+    "answerAgent": "Answer",
+    "expandQuestion": "Expand",
+    "addCommentPlaceholder": "Add a comment…",
+    "answerPlaceholder": "Type your answer…",
+    "reviewPermission": "Review",
+    "draftSaved": "Draft saved",
+    "sendErrorDraftKept": "Could not send your response. Your draft was kept — try again.",
+    "customAnswerOptional": "Additional comment (optional)",
     "selectionCount": "Selected {{count}} of at most {{max}}.",
     "commandDirectory": "Directory relative to the workspace: {{cwd}}",
     "hostExecutionScope": "One-time permission to run this command with your account permissions. It may change files outside the workspace.",
@@ -2427,6 +2437,7 @@
       "noChangesLeft": "The workspace has no uncommitted changes now."
     },
     "composerPlaceholder": "Message {{agent}}…",
+    "composerPlaceholderInteraction": "Answer the agent's question above first",
     "composerPlaceholderWorking": "Add an instruction for {{agent}}…",
     "composerPlaceholderAnswer": "Reply to the agent…",
     "continueAttempt": "Resume with a message",
@@ -4093,11 +4104,15 @@
       },
       "result": {
         "title": "Result",
+        "proposalSubtitle": "Agent proposal — awaiting your decision",
         "notWaiting": "This result no longer waits for your confirmation.",
         "artifacts": "Files it hands over",
+        "showAllArtifacts": "Show all ({{count}})",
+        "showFewerArtifacts": "Show fewer",
+        "reviewFullResult": "Review full result",
         "decision": "Your decision",
-        "rejectLeads": "Rejecting returns {{step}} to ready to start, with your feedback as its hand-off.",
-        "rejectLeadsDrafts": "Rejecting returns {{step}} to ready to start, with your feedback as its hand-off; the agent’s draft tasks and documents stay."
+        "rejectLeads": "Rejecting returns {{step}} to ready to start with your feedback.",
+        "rejectLeadsDrafts": "Rejecting returns {{step}} to ready to start with your feedback; agent drafts stay."
       }
     },
     "confirmation": {
@@ -4143,7 +4158,8 @@
       "rejectDescriptionDrafts": "{{step}} goes back to ready to start, with your feedback as its hand-off. The agent’s proposal {{result}} is not applied; the draft tasks and documents it wrote stay as they are.",
       "feedbackLabel": "What should change (required)",
       "feedbackHint": "The next attempt reads it first, whether you start it yourself or run it with an agent.",
-      "resultHeading": "The agent's result"
+      "resultHeading": "The agent's result",
+      "summary": "Summary"
     },
     "attemptCommit": {
       "committed": "The agent finished {{step}}. Its work is committed.",

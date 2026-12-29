@@ -5,6 +5,7 @@ import {
   terminateGitProcessTree,
   type GitProcessInput,
 } from '../../git/process-shared';
+import { ProjectHomeError } from '../../project/home/error';
 import { readSshEnvironment } from './ssh';
 
 export interface RemoteGitResult extends GitCommandResult {
@@ -34,7 +35,7 @@ const TERMINATION_GRACE_MS = 3000;
 /**
  * Runs one Git command that talks to a remote, without a terminal or stdin. It always answers: a
  * command past `timeoutMs` is ended with everything it started, and a Git that could not be started
- * is exit code -1 with the reason as its message.
+ * is exit code -1 with the reason as its message. Only a replaced repository is an error.
  */
 export async function runRemoteGit(
   cwd: string,
@@ -45,7 +46,12 @@ export async function runRemoteGit(
   let env: GitProcessInput['env'];
   try {
     env = { ...REMOTE_ENV, ...(await readSshEnvironment(cwd)) };
-  } catch {
+  } catch (error) {
+    // A replaced repository is no failure of the remote: it stops every Git command alike.
+    if (error instanceof ProjectHomeError) {
+      throw error;
+    }
+
     return { exitCode: -1, stdout: '', stderr: NOT_STARTED, timedOut: false };
   }
 

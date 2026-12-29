@@ -341,6 +341,8 @@ function SpecificationNowBlock({
               onReviewResult: (work) =>
                 onReviewResult({
                   taskId: work.taskId,
+                  stepId: work.step.id,
+                  attempt: work.attempt,
                   ...(work.sessionId ? { sessionId: work.sessionId } : {}),
                   result: work.taskTitle,
                 }),
@@ -400,6 +402,8 @@ function SpecificationNowBlock({
               onReviewResult: (work) =>
                 onReviewResult({
                   taskId: work.taskId,
+                  stepId: work.step.id,
+                  attempt: work.attempt,
                   ...(work.sessionId ? { sessionId: work.sessionId } : {}),
                   result: work.taskTitle,
                 }),

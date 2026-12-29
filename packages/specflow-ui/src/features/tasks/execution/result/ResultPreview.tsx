@@ -28,6 +28,7 @@ import { ResultArtifactsList } from '../agent/ResultArtifactsList';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 import type { NowLinks } from '../StartBlockerLines';
 import { useSpecificationTask } from '../../useSpecificationTask';
+import { useSpecificationWorkspace } from '../../../specs/read-model';
 import { documentReadingStack, taskDocumentScope } from '../../../documents';
 import {
   openSubjectLabel,
@@ -124,26 +125,41 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
   const showStep = useShowStep(specId, taskId, collection);
   const openTasks = useOpenTasks(specId, collection);
   const task = useSpecificationTask(specId, taskId ?? '', undefined, taskId !== undefined);
+  const workspace = useSpecificationWorkspace(specId);
   const confirmation = waitingConfirmation(projection, root);
-  const documentOf = (path: string) =>
-    task.data?.resource.documents.find((item) => path.endsWith(`/${item.path}`));
-  const links: NowLinks =
-    taskId === undefined
-      ? { tasks: openTasks }
-      : {
-          document: (path) => {
-            const document = documentOf(path);
-            if (document) {
-              void stack.navTo(documentReadingStack, {
-                scope: taskDocumentScope(specId, taskId),
-                documentId: document.id,
-                name: document.path.split('/').at(-1) ?? document.id,
-              });
-            }
+  const documentScope = taskId === undefined ? specId : taskDocumentScope(specId, taskId);
+  const documentOf = (path: string): { readonly id: string; readonly name: string } | undefined => {
+    if (taskId === undefined) {
+      const doc = workspace.data?.documents.find(
+        (item) =>
+          path === item.id || path.endsWith(`/${item.id}`) || path.endsWith(`/${item.title}`),
+      );
 
-            return document !== undefined;
-          },
-        };
+      return doc ? { id: doc.id, name: doc.title } : undefined;
+    }
+
+    const doc = task.data?.resource.documents.find(
+      (item) => path === item.path || path.endsWith(`/${item.path}`),
+    );
+
+    return doc ? { id: doc.id, name: doc.path.split('/').at(-1) ?? doc.id } : undefined;
+  };
+
+  const links: NowLinks = {
+    ...(taskId === undefined ? { tasks: openTasks } : {}),
+    document: (path) => {
+      const document = documentOf(path);
+      if (document) {
+        void stack.navTo(documentReadingStack, {
+          scope: documentScope,
+          documentId: document.id,
+          name: document.name,
+        });
+      }
+
+      return document !== undefined;
+    },
+  };
   const quiet = 'text-content-secondary';
   const openSubject =
     root.onSubjectScreen === true ? null : (
@@ -271,16 +287,19 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
             {resultConfirmation?.failed ? (
               <WorkflowRefusalAlert specId={specId} error={resultConfirmation.failed} />
             ) : null}
-            {resultConfirmation && (resultConfirmation.confirm || resultConfirmation.reject) ? (
-              <div className="flex flex-wrap gap-2 pt-1">
-                {resultConfirmation.confirm}
-                {resultConfirmation.reject}
-              </div>
-            ) : null}
           </div>
         </PreviewSection>
         {openSubject}
       </ScrollArea>
+      {resultConfirmation && (resultConfirmation.confirm || resultConfirmation.reject) ? (
+        <div
+          data-result-actions=""
+          className="flex shrink-0 flex-wrap gap-2 border-t border-border-subtle bg-surface-elevated px-4 py-3"
+        >
+          {resultConfirmation.confirm}
+          {resultConfirmation.reject}
+        </div>
+      ) : null}
     </AppContent>
   );
 }

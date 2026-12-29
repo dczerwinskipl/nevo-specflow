@@ -709,7 +709,7 @@ export function createClaudeDriver(
     signal: AbortSignal,
   ): Promise<MeasurementFact[]> {
     try {
-      const windows = await (dependencies.readLimits ?? readClaudeLimits)({
+      const reading = await (dependencies.readLimits ?? readClaudeLimits)({
         executable: installation.executable,
         secrets: installation.secrets,
         workspace: options.workspace,
@@ -727,7 +727,7 @@ export function createClaudeDriver(
           // A window the answer omits (no value now) is unknown, not gone: the answer updates
           // only the windows it reports and is never a full snapshot of the account.
           windowUpdate: true,
-          value: { windows },
+          value: reading,
         },
       ];
     } catch (error) {

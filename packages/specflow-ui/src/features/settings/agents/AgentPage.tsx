@@ -178,7 +178,15 @@ export function AgentPage({
           <Availability name={name} provider={provider} programs={programs} />
         </Section>
       ) : null}
-      {ready ? <AgentLimits providerId={providerId} name={name} limits={programs.limits} /> : null}
+      {ready ? (
+        <AgentLimits
+          providerId={providerId}
+          name={name}
+          limits={programs.limits}
+          source={programs.limitsSource}
+          held={provider?.startHeld?.cause === 'provider-limit'}
+        />
+      ) : null}
       <Section title={t('settings.agents.settings')}>
         <ValueRow
           label={t('settings.agents.use')}

@@ -413,7 +413,8 @@ export function createAntigravityDriver(
           // A bucket the answer omits (or cannot be read) is unknown, not gone: the answer
           // updates only the windows it reports and is never a full snapshot of the account.
           windowUpdate: true,
-          value: { windows },
+          // SpecFlow runs `agy` with its credits switched off, so bought ones are never used.
+          value: { windows, extraUsage: 'off' },
         },
       ];
     } catch (error) {

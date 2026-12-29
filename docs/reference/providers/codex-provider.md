@@ -258,6 +258,11 @@ During a Turn, native `account/rateLimits/updated` notifications are sparse roll
 bucket: they update only the windows they report, of the bucket named by `limitId` (the
 `rateLimitsByLimitId` key of the read). An update without a `limitId` or with an invalid window
 cannot be attributed and is ignored; it never fails the Turn.
+The answer of `account/rateLimits/read` also tells whether the account has usage beyond the plan
+(`rateLimits.credits`: `hasCredits` or `unlimited`, unless `spendControlReached`). A
+[check of the limit](../api/session-telemetry.md#check-of-a-limit) tells it to the owner and it is
+never stored; without `credits`, or while `ordinaryUsageAllowed` is true, nothing is said about it. The
+answer after a purchase was not observed.
 Native input already includes cached input and output includes reasoning (`totalTokens` = input +
 output); cache writes are not mapped. Occupancy is the last request's `totalTokens`, never the
 thread total.

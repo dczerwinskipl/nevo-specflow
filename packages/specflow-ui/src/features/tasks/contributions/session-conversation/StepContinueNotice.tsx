@@ -7,7 +7,13 @@ import type {
   AgentStepExecutionResult,
   WorkflowActionProjection,
 } from '@nevo/specflow-contracts/workflow';
-import type { ComposerBusyReason, SessionWorkflowNoticeContext } from '../../../sessions';
+import { useAppServices } from '../../../../app/useAppServices';
+import {
+  LimitCheck,
+  providerLimitsSource,
+  type ComposerBusyReason,
+  type SessionWorkflowNoticeContext,
+} from '../../../sessions';
 import { GitOperationLine } from '../../../git';
 import { useGitOperationHolding } from '../../../git/read-model';
 import type { WorkflowSubjectRef } from '../../execution/api';
@@ -92,6 +98,7 @@ export function StepContinueNotice({
   const now = useNow();
   const titles = useAgentTitles(specId);
   const showStep = useShowStep(specId, step.taskId, collection);
+  const { managedSessionsApi } = useAppServices();
   const showSpecification = useShowStep(specId, undefined, collection);
   const { taskId } = step;
   const subject: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
@@ -332,6 +339,20 @@ export function StepContinueNotice({
       ? stopCauseText(t, view.turn.end, i18n.language, now, name.provider).text
       : undefined;
   const limitBlocks = limitHold !== undefined;
+  // Any limit that holds it can be checked at the provider, by whoever may see until when it holds.
+  const limitCheck =
+    canManage && !operation && shown?.cause === 'provider-limit' && shown.until !== undefined ? (
+      // On the rows' text track, under the reason it is about.
+      <div className="grid grid-cols-[var(--spacing-icon-md)_minmax(0,1fr)] gap-x-3">
+        <div className="col-start-2 min-w-0">
+          <LimitCheck
+            providerId={view.provider}
+            name={name.provider ?? view.provider}
+            limits={providerLimitsSource(managedSessionsApi, specId, checkAgain.check)}
+          />
+        </div>
+      </div>
+    ) : undefined;
   // The provider refused to resume the conversation at the last Turn (ADR 0036): Switch agent…
   // leads while it can run; Resume agent stays available in the ⋯ with why (owner, #218 PR 2
   // option a). The same while the limit it stopped at still reads 100%. When Switch agent… cannot
@@ -381,7 +402,7 @@ export function StepContinueNotice({
       // A viewer gets the rows and the ⋯, no empty band where the actions would be.
       actions: canManage ? (
         <>
-          {ownRefusal(refusal) !== 'session-gone' ? (
+          {!limitCheck && ownRefusal(refusal) !== 'session-gone' ? (
             <Button
               size="sm"
               variant="secondary"
@@ -398,6 +419,7 @@ export function StepContinueNotice({
           <RowCommands commands={switchCommand(true)} primary stale={false} subject={stepTitle} />
         </>
       ) : undefined,
+      alert: limitCheck,
       details: {
         trigger: t('workflowExecution.sessionNotice.blocked.details'),
         content: <ContinueRefused refusal={refusal} specId={specId} step={stepTitle} compact />,
@@ -568,6 +590,6 @@ export function StepContinueNotice({
         splitAlternatives
       />
     ) : undefined,
-    alert: failed ? <WorkflowRefusalAlert error={failed} specId={specId} /> : undefined,
+    alert: failed ? <WorkflowRefusalAlert error={failed} specId={specId} /> : limitCheck,
   });
 }

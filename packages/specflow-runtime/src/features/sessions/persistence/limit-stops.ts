@@ -57,7 +57,8 @@ export function recordedLimitStops(
 }
 
 /**
- * Records that stops are over, with the stopped Turns, in the transaction that stores the evidence.
+ * Records that stops are over, with the stopped Turns, in the transaction that stores the evidence
+ * or the owner's permission.
  * An end is final: no later reading, failure or restart opens the stop again, and recording it again
  * changes nothing.
  */
@@ -93,6 +94,44 @@ export function endLimitStopsByReading(
       reading.observedAt,
     );
   }
+}
+
+/**
+ * Whether a limit stopped a Turn of the account at `at` or later, with a known reset or without one
+ * (Codex), also a Turn whose account is not known.
+ */
+export function limitStoppedSince(
+  { get }: Pick<StoreDatabase, 'get'>,
+  since: { readonly providerId: string; readonly account: string; readonly at: string },
+): boolean {
+  return (
+    get(
+      `SELECT t.id ${OPEN_STOPS} AND s.provider=? AND COALESCE(c.scope,'') IN ('',?)
+       AND json_extract(t.data,'$.summary.completedAt')>=? LIMIT 1`,
+      since.providerId,
+      since.account,
+      since.at,
+    ) !== undefined
+  );
+}
+
+/**
+ * Ends the account's stops from before the owner allowed starts at `at`, also those whose account is
+ * not known. It says nothing about the limit itself: a later stop holds again.
+ */
+export function endLimitStopsByOwner(
+  db: Pick<StoreDatabase, 'run'>,
+  allowed: { readonly providerId: string; readonly account: string; readonly at: string },
+): void {
+  endStops(
+    db,
+    `s.provider=? AND COALESCE(c.scope,'') IN ('',?)
+     AND json_extract(t.data,'$.summary.completedAt')<?`,
+    allowed.at,
+    allowed.providerId,
+    allowed.account,
+    allowed.at,
+  );
 }
 
 /**

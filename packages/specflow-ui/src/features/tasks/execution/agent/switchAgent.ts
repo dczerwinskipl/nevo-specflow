@@ -14,8 +14,10 @@ import {
   formatResetTime,
   holdRefetchInterval,
   useHoldEnd,
+  providerLimitsSource,
   useProviderLimitsState,
   type LimitsReading,
+  type ProviderLimitsState,
 } from '../../../sessions';
 
 /**
@@ -104,6 +106,12 @@ export function interruptUnavailableHint(
 export const canInterrupt = (view: Pick<AgentAttemptView, 'interrupt'>) =>
   view.interrupt.kind === 'available';
 
+/** The reading that may hold a resume back; none while the owner allowed starts in spite of it. */
+const readingOf = (limits: ProviderLimitsState, provider: string): LimitsReading | undefined =>
+  'allowedUntil' in limits && limits.allowedUntil?.has(provider)
+    ? undefined
+    : limits.readings?.get(provider);
+
 /**
  * The exhausted limit that puts Switch agent… before Resume agent of a stopped attempt: read only
  * when the attempt stopped at its provider's limit, from the same limits reading the agent picker
@@ -118,13 +126,10 @@ export function useExhaustedLimit(
   const { managedSessionsApi } = useAppServices();
   const limits = useProviderLimitsState(
     end?.cause === 'provider-limit' && provider !== undefined
-      ? {
-          queryKey: [{ specId }],
-          read: (signal) => managedSessionsApi.providerLimits({ specId }, signal),
-        }
+      ? providerLimitsSource(managedSessionsApi, specId)
       : undefined,
   );
-  const reading = provider !== undefined ? limits.readings?.get(provider) : undefined;
+  const reading = provider !== undefined ? readingOf(limits, provider) : undefined;
 
   return exhaustedLimitOf(end, reading, now);
 }
@@ -202,10 +207,7 @@ export function useResumeBlocked(
   const stopped = works.filter((work) => work.state === 'stopped');
   const limits = useProviderLimitsState(
     stopped.some((work) => work.stop?.cause === 'provider-limit')
-      ? {
-          queryKey: [{ specId }],
-          read: (signal) => managedSessionsApi.providerLimits({ specId }, signal),
-        }
+      ? providerLimitsSource(managedSessionsApi, specId)
       : undefined,
   );
   // Another provider's hold is nothing to these rows.
@@ -245,7 +247,7 @@ export function useResumeBlocked(
       };
     }
 
-    const exhausted = exhaustedLimitOf(work.stop, limits.readings?.get(providerId), now);
+    const exhausted = exhaustedLimitOf(work.stop, readingOf(limits, providerId), now);
 
     return exhausted
       ? { held: false, hint: limitHint(t, work.stop, exhausted, locale, now) }

@@ -33,7 +33,8 @@ describe('AgentEntryUnavailable', () => {
     expect(text).toContain('start blocked by limit');
     expect(text).toMatch(/resets /);
     expect(screen.queryByRole('button', { name: 'How to fix' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
+    // The Agent section below checks the limit itself.
+    expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull();
   });
 
   it('names no limit when the Runtime tells no cause', () => {
@@ -41,5 +42,6 @@ describe('AgentEntryUnavailable', () => {
 
     expect(text).toContain('unavailable now');
     expect(text).not.toMatch(/limit|resets/);
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
   });
 });

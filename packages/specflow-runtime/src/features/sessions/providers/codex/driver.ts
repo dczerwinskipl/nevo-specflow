@@ -392,7 +392,7 @@ export function createCodexDriver(
         }
 
         requireAuthentication(installation.authenticationFingerprint);
-        const windows = await (dependencies.readLimits ?? readCodexLimits)({
+        const reading = await (dependencies.readLimits ?? readCodexLimits)({
           ...installation,
           workspace: options.workspace,
           temporaryRoot: options.temporaryRoot,
@@ -414,7 +414,7 @@ export function createCodexDriver(
             kind: 'measurement',
             metric: 'limits',
             sampleId: 'codex-account-limits',
-            value: { windows },
+            value: reading,
           },
         ];
       },
@@ -439,7 +439,7 @@ export function createCodexDriver(
         }
 
         requireAuthentication(installation.authenticationFingerprint);
-        const windows = await (dependencies.readLimits ?? readCodexLimits)({
+        const reading = await (dependencies.readLimits ?? readCodexLimits)({
           ...installation,
           workspace: options.workspace,
           temporaryRoot: options.temporaryRoot,
@@ -451,7 +451,7 @@ export function createCodexDriver(
             kind: 'measurement',
             metric: 'limits',
             sampleId: 'codex-account-limits',
-            value: { windows },
+            value: reading,
           },
         ];
       },

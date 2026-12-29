@@ -1002,7 +1002,8 @@ action order. Then, in order:
      selectable.
    - An agent that its provider stopped on a limit with a known reset cannot start until then, also not
      by hand: its card is disabled with **Start blocked by limit** and "Limit resets at 6:04 PM.". A session of
-     that provider is disabled the same way. The check is read again by itself when the reset has
+     that provider is disabled the same way. Under the cards the limit can be checked at the provider
+     ([check of a limit](full-session.md)). The check is read again by itself when the reset has
      passed. One that was already chosen stays chosen, and the start waits.
    - An agent that is not ready (not signed in, not installed) stays disabled with its own status.
    - An agent picked by hand starts with the model and effort the role names for it, when its provider
@@ -1158,7 +1159,9 @@ Both become ready by themselves when the operation ends.
   agent then; the row's one button follows what can run now (owner, 2026-12-15 round 4): Resume
   agent, unless Continue's own check (shown before the action) refuses it, or the provider limit
   that stopped it still reads 100% in the agent picker's limits reading; then
-  Switch agent… leads ([Switch agent…](#switch-agent)). Then what Continue
+  Switch agent… leads ([Switch agent…](#switch-agent)). While a limit refuses it, the note has the
+  picker's check of that limit in place of Check again; once the owner allowed starts, Resume agent
+  leads. Then what Continue
   and Take over do; a quiet line "Kept so far: <documents as links> and N changed files. **See the
   attempt**", where a Task's documents are named with the Task's title ("Kept so far: Sign-in
   screen: task.md, screens.md; Audit log: task.md", since every Task has its own `task.md`; the
@@ -1287,7 +1290,8 @@ says so and links the note left in its place. A change replaced by a newer one i
   the attempt still reads 100%, Switch agent… leads and Resume agent stays in the ⋯ with the reason
   on the item's second line ("Usage limit · 14:20"), disabled only when the Runtime refuses it. While the agent cannot resume,
   Check again stays a visible button (left of it, none when the Session no longer exists), and
-  Switch agent… is the primary. The dialog opens over the Session.
+  Switch agent… is the primary. While a limit holds the agent, the check of that limit stands under the
+  actions in place of Check again. The dialog opens over the Session.
 - **A suspension the agent proposed** waits for the owner (#328): "Implementation · Suspension
   proposed" in the `waiting` mark, the proposed result as the workflow names it under it,
   **What Confirm and Reject do** folded under that, and **Reject** and the proposed Confirm

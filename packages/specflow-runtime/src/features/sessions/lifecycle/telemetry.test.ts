@@ -901,7 +901,11 @@ describe('account limits without a Session', () => {
           (command.op === 'telemetry-migrate'
             ? { done: true }
             : command.op === 'provider-limits-read'
-              ? [reading, undefined, undefined]
+              ? [
+                  { reading, allowedUntil: '2026-12-05T17:00:00.000Z' },
+                  undefined,
+                  { reading: { ...unavailable } },
+                ]
               : undefined) as T,
         );
       },
@@ -942,7 +946,7 @@ describe('account limits without a Session', () => {
     );
     services.push(service);
     await expect(service.providerLimits()).resolves.toEqual([
-      { providerId: 'claude', limits: reading },
+      { providerId: 'claude', limits: reading, allowedUntil: '2026-12-05T17:00:00.000Z' },
       { providerId: 'codex', limits: { ...unavailable } },
       { providerId: 'antigravity', limits: { ...unavailable, reason: 'NOT_SUPPORTED' } },
     ]);
@@ -989,7 +993,7 @@ describe('account limits without a Session', () => {
             : command.op === 'telemetry-source'
               ? { providerId: 'antigravity' }
               : command.op === 'provider-limits-read'
-                ? [structuredClone(stored)]
+                ? [{ reading: structuredClone(stored) }]
                 : command.op === 'telemetry'
                   ? {
                       sessionId: command.sessionId,

@@ -2591,7 +2591,18 @@
       "emptyHeading": "Brak agentów na liście",
       "emptyLine": "Nevo SpecFlow nie udostępnia żadnego agenta dla tego projektu. Opiekun projektu dopuszcza agenta ustawieniem sessions.providers.<dostawca>.allowed: true w .nevo/config.yaml; po ponownym uruchomieniu Nevo SpecFlow sprawdź ponownie."
     },
-    "sessionsDisabledHelp": "Opiekun projektu może ustawić sessions.enabled: true w .nevo/config.yaml i ponownie uruchomić Nevo SpecFlow. Rozpoczęcie sesji wymaga też dozwolonego, gotowego dostawcy."
+    "sessionsDisabledHelp": "Opiekun projektu może ustawić sessions.enabled: true w .nevo/config.yaml i ponownie uruchomić Nevo SpecFlow. Rozpoczęcie sesji wymaga też dozwolonego, gotowego dostawcy.",
+    "limitCheck": {
+      "check": "Sprawdź limit {{agent}}",
+      "allow": "Używaj mimo limitu do {{time}}",
+      "allowAgent": "Używaj {{agent}} mimo limitu do {{time}}",
+      "unchecked": "Nie udało się sprawdzić limitu. Spróbuj później.",
+      "extraUsage": {
+        "on": "Dodatkowe użycie jest włączone i może kosztować.",
+        "off": "Limit bez zmian. Nie widać dodatkowego użycia.",
+        "unknown": "Nie wiadomo, czy dokupiono użycie."
+      }
+    }
   },
   "sessionNaming": {
     "pending": "Nadawanie nazwy…",
@@ -7471,7 +7482,9 @@
         "stale": "Odczyt może być nieaktualny",
         "unknown": "{{agent}} nie podaje teraz limitów",
         "failed": "Nie udało się odczytać limitów",
-        "denied": "Twoja rola nie pozwala zobaczyć limitów"
+        "denied": "Twoja rola nie pozwala zobaczyć limitów",
+        "bought": "Po dokupieniu użycia",
+        "allowed": "Używany mimo limitu do {{time}}"
       },
       "settings": "Ustawienia",
       "use": "Agent",

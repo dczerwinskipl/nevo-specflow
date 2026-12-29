@@ -415,10 +415,28 @@ describe('Session telemetry HTTP', () => {
       expect(refused.statusCode).toBe(503);
       expect(refused.json()).toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
 
+      const checked = (action: 'check' | 'allow', provider = 'mock') =>
+        app!.inject({
+          method: 'POST',
+          url: `/api/session-providers/${provider}/limits/${action}`,
+        });
+      // This provider does not answer, so nothing is allowed either.
+      for (const action of ['check', 'allow'] as const) {
+        const answer = await checked(action);
+        expect(answer.statusCode).toBe(200);
+        expect(answer.json()).toEqual({ state: 'unchecked' });
+      }
+
+      expect((await checked('check', 'other')).json()).toMatchObject({
+        code: 'PROVIDER_UNAVAILABLE',
+      });
+
       // Without session.view-provider-limits: that it is unavailable, and an ordinary error.
       await app!.close();
       await setup('developer', directory, resets);
       expect(await held()).toEqual({});
+      expect((await checked('check')).statusCode).toBe(403);
+      expect((await checked('allow')).statusCode).toBe(403);
       const read = await session();
       expect(read.body).toContain('PROVIDER_FAILED');
       // The whole date: a random id in the answer can contain "2099".

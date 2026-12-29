@@ -269,6 +269,32 @@ export function createProviderLimits(deps: StoreDatabase & { now(this: void): st
     };
   }
 
+  /** The owner allowed starts on the account until `until` although its limit is reached. */
+  function allow(provider: string, account: string, until: string): void {
+    run(
+      'INSERT OR REPLACE INTO provider_limit_permissions VALUES(?,?,?)',
+      provider,
+      account,
+      until,
+    );
+  }
+
+  /** Takes the permission back: the provider stopped a Turn of the account on a limit again. */
+  function disallow(provider: string, account: string): void {
+    run('DELETE FROM provider_limit_permissions WHERE provider=? AND account=?', provider, account);
+  }
+
+  /** Until when the owner's permission is in force; absent without one. */
+  function allowedUntil(provider: string, account: string): string | undefined {
+    const until = get(
+      'SELECT until FROM provider_limit_permissions WHERE provider=? AND account=?',
+      provider,
+      account,
+    )?.until;
+
+    return typeof until === 'string' && Date.parse(until) > Date.parse(now()) ? until : undefined;
+  }
+
   function nextExpiry(): number | undefined {
     const row = get('SELECT due FROM provider_limit_expiries ORDER BY due LIMIT 1');
 
@@ -298,6 +324,9 @@ export function createProviderLimits(deps: StoreDatabase & { now(this: void): st
     failedAt: failureOf,
     windows,
     read,
+    allow,
+    disallow,
+    allowedUntil,
     nextExpiry,
     takeExpired,
   };

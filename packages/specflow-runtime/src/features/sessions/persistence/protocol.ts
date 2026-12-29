@@ -14,7 +14,9 @@ import type {
   RefreshTelemetry,
   TelemetryGroup,
   TelemetryContextUsage,
+  TelemetryLimitsUsage,
   TelemetryLimitWindow,
+  TelemetryReading,
   RenameSession,
   ArchiveSession,
   SelectSessionMode,
@@ -57,6 +59,17 @@ export type {
   StoredListSummary,
 } from './catalogue';
 
+/** One reading of a provider account's limits: its windows and whether it can spend beyond them. */
+export interface AccountLimitsReading {
+  windows: TelemetryLimitWindow[];
+  /**
+   * Whether the provider says that usage bought beyond the plan (extra usage, credits) would be used
+   * now. Absent when it does not say. Never stored and never ends a stop: only the owner's check
+   * reads it (`lifecycle/limit-checks.ts`), because bought usage costs money.
+   */
+  extraUsage?: 'on' | 'off';
+}
+
 export type MeasurementFact =
   | {
       kind: 'measurement';
@@ -79,7 +92,7 @@ export type MeasurementFact =
       metric: 'limits';
       /** Native push updates only these windows; full read snapshots omit this flag. */
       windowUpdate?: true;
-      value: { windows: TelemetryLimitWindow[] };
+      value: AccountLimitsReading;
     };
 
 export type DriverFact =
@@ -360,8 +373,8 @@ export type StoreCommand =
   /** Automatic account-limits refresh: its plan, a full read of the account and a failed read. */
   | { op: 'provider-limits-plan'; providerId: string; account: string; watched: string[] }
   /**
-   * The shared limits reading of each provider's current account, in order (`undefined` for a
-   * provider without one); reads only, no Session needed.
+   * The shared limits of each provider's current account, in order (`StoredAccountLimits`,
+   * `undefined` for a provider without one); reads only, no Session needed.
    */
   | {
       op: 'provider-limits-read';
@@ -377,6 +390,18 @@ export type StoreCommand =
       endedLimitStops?: readonly string[];
     }
   | { op: 'provider-limits-failed'; providerId: string; account: string }
+  /**
+   * The owner allows starts on the account until `until` although its limit is reached: ends its
+   * stops from before `at` and keeps the permission until then or until the next stop. Answers
+   * false, and changes nothing, when a limit stopped a Turn of the account since `at`.
+   */
+  | {
+      op: 'provider-limits-allow';
+      providerId: string;
+      account: string;
+      at: string;
+      until: string;
+    }
   | { op: 'telemetry-expiry-deadline'; sessionId: string }
   | { op: 'telemetry-expire'; sessionId: string }
   /** `SessionIdentity`, including the home `specId` of an associated Session. */
@@ -520,6 +545,12 @@ export interface StoredSession {
 export interface BriefDelivery {
   sections: { section: string; sha256: string | null }[];
 }
+/** What the store knows of a provider account's limits. */
+export interface StoredAccountLimits {
+  readonly reading: TelemetryReading<TelemetryLimitsUsage>;
+  /** The owner's permission to start although the limit is reached, while it is in force. */
+  readonly allowedUntil?: string;
+}
 /** A provider its own limit stops: when it ended a Turn on it and until when no agent can start. */
 export interface ProviderLimitStop {
   readonly providerId: string;
@@ -550,8 +581,8 @@ export interface StoredTurn {
    */
   limitId?: string;
   /**
-   * When the limit that ended the Turn was shown to be over before its reset (`limit-stops.ts`).
-   * Final: it is never removed. Absent while nothing showed it.
+   * When the limit that ended the Turn was shown to be over before its reset, or the owner allowed
+   * starts in spite of it (`limit-stops.ts`). Final: it is never removed. Absent until then.
    */
   limitEndedAt?: string;
   /** The model the provider said the Turn runs on; absent when it said none. */

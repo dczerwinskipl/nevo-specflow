@@ -53,6 +53,7 @@ import { engineCode, executionBinding, isProjectBusy, type SessionEffects } from
 import { createManagedInvocation } from './managed-invocation';
 import { redactFact, type InvocationCapabilities } from './invocation-capabilities';
 import { redactAgentCapabilityShapes } from '@nevo/specflow-contracts/runtime';
+import { createLimitChecks } from './limit-checks';
 import { limitStopsWithRoom } from './limit-stops';
 import { createSessionTelemetryService } from './telemetry';
 import {
@@ -233,13 +234,9 @@ export function createSessionCoordinator(
     await bounded((signal) => driver.validate(selection, signal));
   }
 
-  /**
-   * The providers whose agents cannot start at `now`, and until when: the one answer every start,
-   * recommendation and screen uses. The store records each stop and its end; of several stops of a
-   * provider the last reset counts.
-   */
-  async function limitStops(now: number): Promise<readonly ProviderLimitStop[]> {
-    const recorded = await call<readonly RecordedLimitStop[]>({
+  /** The recorded stops that hold at `now` under the accounts the providers run as. */
+  const recordedStops = (now: number) =>
+    call<readonly RecordedLimitStop[]>({
       op: 'limit-stops',
       now,
       accounts: [...registry].flatMap(([providerId, driver]) => {
@@ -248,6 +245,15 @@ export function createSessionCoordinator(
         return account ? [{ providerId, account }] : [];
       }),
     });
+  const limitChecks = createLimitChecks({ store, telemetry, driverFor, stops: recordedStops });
+
+  /**
+   * The providers whose agents cannot start at `now`, and until when: the one answer every start,
+   * recommendation and screen uses. The store records each stop and its end; of several stops of a
+   * provider the last reset counts.
+   */
+  async function limitStops(now: number): Promise<readonly ProviderLimitStop[]> {
+    const recorded = await recordedStops(now);
     const held = new Map<string, ProviderLimitStop>();
     for (const { providerId, at, resetsAt } of recorded) {
       const known = held.get(providerId);
@@ -1483,6 +1489,8 @@ export function createSessionCoordinator(
     turnEnding: readTurnEnding,
     /** The providers their own limit still stops at `now` (local store, no provider is asked). */
     limitStops,
+    /** The owner's check of a provider's limit and their permission to start in spite of it. */
+    limitChecks,
     /** Whether the Session has the Turn `turnId` (a Turn start that may have been admitted). */
     hasTurn: (sessionId: string, turnId: string) =>
       call<boolean>({ op: 'has-turn', sessionId, turnId }),

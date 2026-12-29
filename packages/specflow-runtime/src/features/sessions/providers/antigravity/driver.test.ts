@@ -733,7 +733,8 @@ describe('Antigravity account limits read', () => {
         metric: 'limits',
         sampleId: 'antigravity-account-limits',
         windowUpdate: true,
-        value: { windows },
+        // Its credits are switched off in SpecFlow, so they are never extra usage.
+        value: { windows, extraUsage: 'off' },
       },
     ]);
     expect(readLimits.mock.calls[0]![0].installation).toMatchObject({

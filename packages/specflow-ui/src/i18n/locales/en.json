@@ -2591,7 +2591,17 @@
       "emptyHeading": "No agents are listed",
       "emptyLine": "Nevo SpecFlow lists no agent for this project. A project maintainer allows one with sessions.providers.<provider>.allowed: true in .nevo/config.yaml; after a restart of Nevo SpecFlow, check again."
     },
-    "sessionsDisabledHelp": "A project maintainer can set sessions.enabled: true in .nevo/config.yaml and restart Nevo SpecFlow. Starting a session also requires an allowed, ready provider."
+    "sessionsDisabledHelp": "A project maintainer can set sessions.enabled: true in .nevo/config.yaml and restart Nevo SpecFlow. Starting a session also requires an allowed, ready provider.",
+    "limitCheck": {
+      "check": "Check {{agent}} limit",
+      "allow": "Allow starts until {{time}}",
+      "unchecked": "Couldn't check the limit. Try again later.",
+      "extraUsage": {
+        "on": "Extra usage is on and may add cost.",
+        "off": "The limit is still used up. No extra usage found.",
+        "unknown": "Can't tell whether you bought more usage."
+      }
+    }
   },
   "sessionNaming": {
     "pending": "Naming…",
@@ -7130,7 +7140,9 @@
         "stale": "The reading may be out of date",
         "unknown": "{{agent}} reports no limits now",
         "failed": "The limits could not be read",
-        "denied": "Your role does not let you see the limits"
+        "denied": "Your role does not let you see the limits",
+        "bought": "After buying usage",
+        "allowed": "Starts allowed until {{time}}"
       },
       "settings": "Settings",
       "use": "Agent",

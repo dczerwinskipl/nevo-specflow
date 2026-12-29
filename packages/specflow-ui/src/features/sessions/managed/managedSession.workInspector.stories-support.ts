@@ -417,6 +417,7 @@ export function createWorkInspectorFixtureApi(
   return {
     providers: () => Promise.resolve({ items: [] as ProviderDescriptor[] }),
     providerLimits: () => Promise.resolve({ items: [] }),
+    checkProviderLimit: () => Promise.resolve({ state: 'unchecked' }),
     create: () => Promise.resolve({ sessionId: fixtureSessionId }),
     snapshot: () => Promise.reject(new Error('not used by these stories')),
     history: () => Promise.reject(new Error('not used by these stories')),

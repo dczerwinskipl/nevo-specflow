@@ -610,6 +610,39 @@ describe('an agent that stopped', () => {
     expect(
       screen.getByRole('menuitem', { name: /Resume agent/ }).getAttribute('aria-disabled'),
     ).toBe('true');
+    expect(screen.getByRole('button', { name: /^Check Claude.* limit$/ })).toBeTruthy();
+  });
+
+  it('checks the limit in place of the plain check when another stop holds the agent', () => {
+    renderNow(
+      'refused',
+      {},
+      {
+        projection: heldContinue('refused', {
+          cause: 'provider-limit',
+          until: '2099-01-01T10:00:00Z',
+        }),
+      },
+    );
+
+    expect(screen.getAllByRole('button', { name: /^Check / })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /^Check Claude.* limit$/ })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: 'Check again' })).toBeNull();
+  });
+
+  it('leads with Resume agent once the owner allowed starts in spite of the limit', async () => {
+    const limits = providerLimitsScenario('claudeAtLimit');
+    const { container } = renderNow(
+      'stopped-limit',
+      {},
+      {
+        limits: {
+          items: limits.items.map((item) => ({ ...item, allowedUntil: '2099-01-01T10:00:00Z' })),
+        },
+      },
+    );
+
+    await waitFor(() => expect(actions(container)).toEqual(['Resume agent']));
   });
 
   it('keeps Resume agent possible at a limit of 100% the Runtime does not hold the agent for', async () => {

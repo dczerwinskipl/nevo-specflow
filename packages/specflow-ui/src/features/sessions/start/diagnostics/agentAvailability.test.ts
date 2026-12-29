@@ -59,6 +59,8 @@ describe('recheck or restart', () => {
   it('offers only Check again for a held agent, which has nothing to fix', () => {
     const held = { ...unavailable, held: {} };
     expect(recheckCanHelp(held)).toBe(true);
+    // A limit the caller may see has its own check, which asks the provider.
+    expect(recheckCanHelp({ ...held, held: { until: '2099-01-01T10:00:00Z' } })).toBe(false);
     expect(diagnosable([held, undetermined])).toEqual([undetermined]);
   });
 

@@ -47,6 +47,7 @@ import {
   restoreProviderDraft,
   startCatalogueFromProviders,
   useProviderDrafts,
+  providerLimitsSource,
   useProviderLimitsState,
   withStoppedProviders,
   type AgentMark,
@@ -524,10 +525,8 @@ export function AgentStartDialog({
           withStoppedProviders(providers.data.items, option && (option.stoppedProviders ?? [])),
         ),
         providers: providers.data.items,
-        limits: {
-          queryKey: [{ specId: subject.specId }],
-          read: (signal) => managedSessionsApi.providerLimits({ specId: subject.specId }, signal),
-        },
+        // A start refused by that limit gives way to the new check.
+        limits: providerLimitsSource(managedSessionsApi, subject.specId, () => start.reset()),
       }
     : providers.isError
       ? { status: 'error' }

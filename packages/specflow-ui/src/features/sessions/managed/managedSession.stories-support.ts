@@ -220,6 +220,7 @@ export function fixtureApi(served: SessionSnapshot, historyError = false): Manag
   return {
     providers: () => Promise.resolve({ items: [providerFixture(snapshot.session.providerId)] }),
     providerLimits: () => Promise.resolve({ items: [] }),
+    checkProviderLimit: () => Promise.resolve({ state: 'unchecked' }),
     create: () => Promise.resolve({ sessionId: fixtureSessionId }),
     snapshot: () => Promise.resolve(snapshot),
     history: () =>

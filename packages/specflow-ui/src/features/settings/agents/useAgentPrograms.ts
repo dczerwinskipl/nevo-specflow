@@ -1,7 +1,12 @@
 import type { Settings } from '@nevo/specflow-contracts/settings';
 import { useAppServices } from '../../../app/useAppServices';
 import { useNow } from '../../../shared/operations/panel/relativeTime';
-import { useAgentProviders, useHoldEnd, useProviderLimitsState } from '../../sessions';
+import {
+  useAgentProviders,
+  useHoldEnd,
+  providerLimitsSource,
+  useProviderLimitsState,
+} from '../../sessions';
 import { agentPrograms, type AgentPrograms } from './agentPrograms';
 
 /**
@@ -16,14 +21,9 @@ export function useAgentPrograms(settings: Settings, needed: boolean): AgentProg
   // Only an agent that is signed in has limits. The limits of a start without a Specification: the
   // entry the Create screen reads.
   const signedIn = catalogue.data?.items.some(({ readiness }) => readiness === 'ready');
-  const limits = useProviderLimitsState(
-    needed && sessions && signedIn
-      ? {
-          queryKey: [{}],
-          read: (signal) => managedSessionsApi.providerLimits({}, signal),
-        }
-      : undefined,
-  );
+  const limitsSource =
+    needed && sessions && signedIn ? providerLimitsSource(managedSessionsApi) : undefined;
+  const limits = useProviderLimitsState(limitsSource);
 
   return agentPrograms({
     agents: settings.agents,
@@ -36,6 +36,7 @@ export function useAgentPrograms(settings: Settings, needed: boolean): AgentProg
           ? 'failed'
           : 'pending',
     limits,
+    limitsSource,
     now: useNow(),
     retry: () => void catalogue.refetch(),
   });

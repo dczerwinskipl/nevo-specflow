@@ -98,7 +98,8 @@ export function SpecificationAggregatePage({
     message: t('specification.resourceAccessDeniedDescription'),
   };
   // Why the read failed, in plain words; a section the Runtime could not read is `source`.
-  const failedCopy = unreadableCopy(unreadableCauseOf(query.error));
+  const failedCause = unreadableCauseOf(query.error);
+  const failedCopy = unreadableCopy(failedCause);
   const unavailableCopy = { title: t(failedCopy.title), message: t(failedCopy.description) };
   const sourceCopy = unreadableCopy(
     unreadableCauseOfSection(section && query.data?.sectionUnavailableReason?.[section]),
@@ -168,7 +169,9 @@ export function SpecificationAggregatePage({
                   {showingStaleData ? (
                     <Alert role="status" tone="attention" title={t('specification.staleDataTitle')}>
                       <Typography variant="body-sm">
-                        {t('specification.staleDataDescription')}
+                        {failedCause === 'replaced'
+                          ? unavailableCopy.message
+                          : t('specification.staleDataDescription')}
                       </Typography>
                       <Button variant="secondary" size="sm" onClick={() => void query.refetch()}>
                         {t('common.retry')}

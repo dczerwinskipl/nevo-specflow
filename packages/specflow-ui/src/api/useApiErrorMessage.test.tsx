@@ -26,5 +26,6 @@ it('tells what to do about a damaged workflow state instead of the text of its k
 
   expect(damaged.description).toContain('.execution');
   expect(damaged).not.toEqual(messageOf());
+  expect(messageOf('PROJECT_HOME_MISMATCH').description).toContain('restart SpecFlow');
   expect(messageOf('CONTROL_LOCK_CORRUPT')).toEqual(messageOf());
 });

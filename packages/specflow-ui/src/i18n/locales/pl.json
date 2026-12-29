@@ -1876,6 +1876,10 @@
       "title": "Nie można tego teraz odczytać",
       "description": "SpecFlow jest zajęty, wznawia pracę po zatrzymaniu albo nie mógł odczytać swoich plików. Spróbuj ponownie za chwilę. Jeśli to się powtarza, uruchom SpecFlow ponownie."
     },
+    "replaced": {
+      "title": "Repozytorium Git zostało podmienione",
+      "description": "Repozytorium Git projektu zostało podmienione. Sprawdź je, a potem uruchom SpecFlow ponownie."
+    },
     "unreachable": {
       "title": "SpecFlow nie odpowiada",
       "description": "SpecFlow Runtime nie odpowiedział. Upewnij się, że działa, i spróbuj ponownie."

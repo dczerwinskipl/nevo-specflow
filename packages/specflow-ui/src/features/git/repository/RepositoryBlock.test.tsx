@@ -3,6 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
+import { ApiError } from '../../../api';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { createSpecFlowAppServices } from '../../../services';
@@ -24,9 +25,12 @@ const state = (files: readonly File[]): CheckoutGitState => ({
   waits: { close: 'uncommitted-files' },
 });
 
-function renderBlock(git: CheckoutGitState, onOpenRepository?: () => void) {
+function renderBlock(git: CheckoutGitState | Error, onOpenRepository?: () => void) {
   const services = createSpecFlowAppServices({
-    checkoutGitApi: { state: vi.fn(() => Promise.resolve(git)), commit: vi.fn() },
+    checkoutGitApi: {
+      state: vi.fn(() => (git instanceof Error ? Promise.reject(git) : Promise.resolve(git))),
+      commit: vi.fn(),
+    },
   });
 
   return render(
@@ -237,6 +241,21 @@ describe('RepositoryBlock', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Open repository' }));
     expect(open).toHaveBeenCalledOnce();
+  });
+
+  it('says that the repository was replaced and what to do, instead of hiding itself', async () => {
+    renderBlock(
+      new ApiError({
+        kind: 'unavailable',
+        operation: 'git.state',
+        outcome: 'not-applied',
+        retryable: false,
+        status: 503,
+        code: 'PROJECT_HOME_MISMATCH',
+      }),
+    );
+
+    expect(await screen.findByText(/was replaced\. Check it, then restart SpecFlow/)).toBeTruthy();
   });
 
   it('offers no Repository link without a destination', async () => {

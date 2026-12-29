@@ -12,6 +12,7 @@ import {
 import type { TFunction } from 'i18next';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { isReplacedRepository } from '../../../api';
 import { TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
 import { WorkspaceSection } from '../../../shared/workspace-section';
@@ -167,7 +168,7 @@ export function RepositoryBlock({
   readonly commitEmphasis?: 'primary' | 'secondary';
 }) {
   const { t } = useTranslation();
-  const { hidden, state, refetch } = useCheckoutGitState(specId);
+  const { hidden, state, error, refetch } = useCheckoutGitState(specId);
   if (hidden) {
     return null;
   }
@@ -292,7 +293,9 @@ export function RepositoryBlock({
         </>
       ) : (
         <Typography as="p" variant="body-sm" className="text-content-secondary">
-          {t('git.repository.failed')}{' '}
+          {isReplacedRepository(error)
+            ? t('unreadable.replaced.description')
+            : t('git.repository.failed')}{' '}
           <TextAction onClick={() => void refetch()}>{t('common.retry')}</TextAction>
         </Typography>
       )}

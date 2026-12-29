@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
 import { useAppServices } from '../../../app/useAppServices';
-import { isApiError } from '../../../api';
+import { isApiError, isReplacedRepository } from '../../../api';
 import { followCheckout, operationOf } from './followCheckout';
 import { checkoutGitKey } from './keys';
 
@@ -46,6 +46,7 @@ export function useCheckoutGitState(
   return {
     ...query,
     hidden: unanswered || code === 'SPEC_SOURCE_UNAVAILABLE' || data?.git === 'off',
-    state: data?.git === 'on' ? data : undefined,
+    // What was read before the repository was replaced says nothing about the one there now.
+    state: data?.git === 'on' && !isReplacedRepository(query.error) ? data : undefined,
   };
 }

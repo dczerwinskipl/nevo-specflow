@@ -1876,6 +1876,10 @@
       "title": "Can't be read right now",
       "description": "SpecFlow is busy or recovering from a stop, or couldn't read its files. Try again in a moment. If it keeps happening, restart SpecFlow."
     },
+    "replaced": {
+      "title": "The Git repository was replaced",
+      "description": "The project's Git repository was replaced. Check it, then restart SpecFlow."
+    },
     "unreachable": {
       "title": "SpecFlow isn't responding",
       "description": "SpecFlow Runtime did not answer. Make sure it is running, then try again."

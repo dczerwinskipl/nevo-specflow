@@ -281,6 +281,8 @@ export function workflowRefusalKey(refusal: WorkflowRefusal) {
     case 'CONTROL_LOCK_RECOVERY_REQUIRED':
     case 'CONTROL_LOCK_CORRUPT':
       return 'workflowExecution.refusal.lockRecovery';
+    case 'PROJECT_HOME_MISMATCH':
+      return 'unreadable.replaced.description';
     case 'WORKFLOW_FINDINGS_OPEN':
       return 'workflowExecution.refusal.findingsOpen';
     case 'WORKFLOW_FINDING_STATE_INVALID':

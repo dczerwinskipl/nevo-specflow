@@ -120,6 +120,24 @@ it('never keeps that a commit is missing, and finds it after a fetch', async () 
   expect(await starts(() => refCommit(root, id))).toEqual([id, 0]);
 });
 
+it('makes no path of a commit that is not a full id', async () => {
+  await writeFile(join(root, 'outside'), '');
+  const id = git('rev-parse', 'HEAD');
+  const present = '../../outside';
+  const ask = () =>
+    askGitOnce(() =>
+      askFixed(root, {
+        args: ['rev-parse', '--verify', id],
+        revisions: [id],
+        isAnswer: () => true,
+        present,
+      }),
+    );
+  await ask();
+  // Found in place of an object, the file would have the answer kept.
+  expect((await starts(ask))[1]).toBe(1);
+});
+
 it('sees that Git removed a commit, loose or from a pack', async () => {
   const [loose, packed] = [commit('loose'), commit('packed')];
   git('reset', '-q', '--hard', `${loose}^`);

@@ -57,7 +57,10 @@ export interface FixedQuestion {
 export async function askFixed(root: string, question: FixedQuestion): Promise<GitCommandResult> {
   const { args, revisions, isAnswer, present, silent = [] } = question;
   const repository =
-    isGitRead() && revisions.every((revision) => FIXED_REVISION.test(revision))
+    isGitRead() &&
+    revisions.every((revision) => FIXED_REVISION.test(revision)) &&
+    // It becomes a path ({@link placeOf}).
+    (present === undefined || isCommitId(present))
       ? await fixedRepositoryOf(root)
       : undefined;
   if (repository === undefined) {

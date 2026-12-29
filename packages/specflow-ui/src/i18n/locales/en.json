@@ -4124,7 +4124,8 @@
       "rejectDescriptionDrafts": "{{step}} goes back to ready to start, with your feedback as its hand-off. The agent’s proposal {{result}} is not applied; the draft tasks and documents it wrote stay as they are.",
       "feedbackLabel": "What should change (required)",
       "feedbackHint": "The next attempt reads it first, whether you start it yourself or run it with an agent.",
-      "resultHeading": "The agent's result"
+      "resultHeading": "The agent's result",
+      "summary": "Summary"
     },
     "attemptCommit": {
       "committed": "The agent finished {{step}}. Its work is committed.",

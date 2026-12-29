@@ -3218,7 +3218,7 @@
       "youActTakenOverCanHand": "Przejąłeś ten krok od agenta, więc teraz należy do Ciebie: dokończ pracę sam i zakończ krok albo przekaż go z powrotem agentowi w nowej próbie.",
       "handUnavailable": "Przekazanie agentowi nie jest teraz możliwe: {{why}}.",
       "personActs": "Ten krok wykonuje {{actor}}; możesz śledzić go tutaj.",
-      "handoffCommittedAll": "Praca zatwierdzona",
+      "handoffCommittedAll": "Commit w Git",
       "sessionGone": "Sesja usunięta",
       "activityAgentWorking": "Agent pracuje · {{step}}",
       "activityAgentStopping": "Zatrzymywanie agenta · {{step}}",
@@ -4160,7 +4160,8 @@
       "rejectDescriptionDrafts": "Krok {{step}} wraca do stanu gotowego do startu, a Twoja informacja zwrotna staje się jego przekazaniem. Propozycja agenta „{{result}}” nie jest stosowana; zadania robocze i dokumenty, które agent napisał, zostają bez zmian.",
       "feedbackLabel": "Co należy zmienić (wymagane)",
       "feedbackHint": "Następna próba przeczyta to jako pierwsze, niezależnie od tego, czy uruchomisz ją sam, czy z agentem.",
-      "resultHeading": "Wynik agenta"
+      "resultHeading": "Wynik agenta",
+      "summary": "Podsumowanie"
     },
     "attemptCommit": {
       "committed": "Agent skończył krok {{step}}. Jego praca jest zatwierdzona.",

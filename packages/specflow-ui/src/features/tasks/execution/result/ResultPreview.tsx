@@ -180,7 +180,7 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
 
   if (!confirmation) {
     return (
-      <AppContent className="h-full w-full" data-result-preview="">
+      <AppContent className="flex min-h-full w-full flex-1 flex-col" data-result-preview="">
         <ScrollArea
           className="min-h-0 w-full flex-1"
           contentClassName="grid gap-5 px-4 pt-4 pb-6"
@@ -211,7 +211,7 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
   });
 
   return (
-    <AppContent className="h-full w-full" data-result-preview="">
+    <AppContent className="flex min-h-full w-full flex-1 flex-col" data-result-preview="">
       {resultConfirmation?.dialog}
       <ScrollArea
         className="min-h-0 w-full flex-1"
@@ -274,6 +274,17 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
             : {})}
           tone="waiting"
         />
+        {proposal.feedback?.trim() ? (
+          <PreviewSection title={t('workflowExecution.confirmation.summary')}>
+            <Typography
+              as="p"
+              variant="body-sm"
+              className="whitespace-pre-wrap break-words text-content-primary"
+            >
+              {proposal.feedback.trim()}
+            </Typography>
+          </PreviewSection>
+        ) : null}
         <ResultArtifactsList
           artifacts={proposal.artifacts}
           openDocumentFor={
@@ -326,7 +337,7 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
       (resultConfirmation.confirm || resultConfirmation.reject || resultConfirmation.withdraw) ? (
         <div
           data-result-actions=""
-          className="flex shrink-0 flex-wrap gap-2 border-t border-border-subtle bg-surface-elevated px-4 py-3"
+          className="mt-auto flex shrink-0 flex-wrap gap-2 border-t border-border-subtle bg-surface-elevated px-4 py-3"
         >
           {resultConfirmation.confirm}
           {resultConfirmation.reject}

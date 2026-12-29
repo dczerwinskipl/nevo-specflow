@@ -1,4 +1,5 @@
 import type { SpecFlowEngine } from '../../application';
+import { forgetGitAnswers } from '../../git/ask-once';
 import { runSharedWork } from '../../git/client-read';
 import { openVersionControl } from '../../version-control';
 import { isFullRef } from '../../version-control/git/refs';
@@ -79,6 +80,8 @@ export async function fetchMergedHeads(
       );
     running.set(key, started);
     const result = await started;
+    // Here or for another read: what Git said of the missing commit is old.
+    forgetGitAnswers();
     if (result.ok) {
       failedAt.delete(key);
       continue;

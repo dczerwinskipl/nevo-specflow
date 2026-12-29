@@ -236,6 +236,7 @@ export {
   type ManualCommitRecoverMode,
   type ManualCommitScope,
 } from './specs/manual-commit';
+export { runBranchRead } from './specs/branch-read';
 export { integrationName } from './specs/integration-branch';
 export {
   BranchUpdateError,

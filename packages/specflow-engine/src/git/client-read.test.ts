@@ -20,6 +20,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { withProjectControlLock } from '../project/control-lock';
 import { runReadRequest } from '../project/request-verification-memo';
 import { bootstrapProjectHome } from '../testing';
+import { askGitOnce } from './ask-once';
 import {
   ClientLeftError,
   ClientRead,
@@ -120,6 +121,21 @@ it('ends neither a command that changes the repository nor shared work', async (
 
   const shared = await runClientRead(read, () => runSharedWork(status));
   expect(shared.exitCode).toBe(0);
+});
+
+it('answers one read from the first time, until a command of its own changes the repository', async () => {
+  const other = async () =>
+    (await executeGit(root, ['rev-parse', '--verify', '--quiet', 'other'])).stdout.trim();
+  await askGitOnce(async () => {
+    expect([await other(), await other()]).toEqual(['', '']);
+    expect(started).toBe(1);
+    await executeGitMutation(root, ['update-ref', 'refs/heads/other', 'HEAD']);
+    expect(await other()).toBe(git('rev-parse', 'HEAD'));
+    // Another checkout, or other input, is another question.
+    await executeGit(join(root, '.git'), ['rev-parse', 'HEAD']);
+    await executeGit(root, ['rev-parse', 'HEAD']);
+    expect(started).toBe(5);
+  });
 });
 
 it('stops waiting for the control lock, and releases one it holds for the next reader', async () => {

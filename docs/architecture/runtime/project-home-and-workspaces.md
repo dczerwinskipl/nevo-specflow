@@ -56,6 +56,25 @@ The stage of one branch update (`GET /api/specs/{specId}/branch-update/{operatio
 from its journal alone: a dialog asks it while the update runs, instead of the status with its preview.
 The queries of a request [end with its client](ownership-and-lifecycle.md#a-read-ends-with-its-client-an-operation-does-not).
 
+The reads of a branch (`branch-update`, `branch/commits`, `branch/remote`, `change-requests`, and the
+Git state at `git`) are such reads. They ask much, so:
+
+- **One read asks each question once** (`git/ask-once.ts`): the same command in the same checkout. What
+  it answered is gone when the read ends, and when the read itself runs a command that can change the
+  repository, such as the fetch of merged commits. Refs, HEAD, files and configuration are therefore
+  asked again by every read, whoever changed them.
+- **What only commit ids decide is kept for the life of the process** (`version-control/git/fixed-answers.ts`):
+  whether one commit is an ancestor of another, their merge base, how many commits lie between them, the
+  tree of a commit, and that the repository has it. It is kept by the identity of the shared Git
+  directory and the full ids, at most 5000 answers, the ones not used for longest dropped first. Never
+  kept is that a commit is missing, and that it is there only while its object file or the pack directory
+  is the same, as Git removes unused commits. Nothing is kept in a shallow repository, with grafts, with
+  `git replace`, or with refs in a reftable; these are files, so a read finds them without Git. A
+  comparison of files (`diff`, `merge-tree`) is not kept: attributes and configuration can change it.
+
+An operation uses the kept answers too, but proves the checkout with Git and asks for refs, HEAD, files
+and configuration itself, each time. A changed preview is refused whatever a read saw.
+
 A workflow mutation (a step start, a whole agent start or Continue request from its first check to its Turn, finish, return or abandon, a Task change, together with the
 post actions of a finish) proves the Project Home **once per operation**: its first control-lock
 admission resolves it with Git, and the rest of the operation reuses those answers instead of

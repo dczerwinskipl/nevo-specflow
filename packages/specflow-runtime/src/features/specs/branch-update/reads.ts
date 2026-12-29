@@ -2,6 +2,7 @@ import {
   readBranchCommits,
   readBranchUpdateProgress,
   readBranchUpdateStatus,
+  runBranchRead,
   type MergedFacts,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
@@ -30,7 +31,7 @@ export interface BranchReads {
 }
 
 export const engineBranchReads = (engine: SpecFlowEngine): BranchReads => ({
-  status: (...input) => readBranchUpdateStatus(engine, ...input),
+  status: (...input) => runBranchRead(() => readBranchUpdateStatus(engine, ...input)),
   progress: (...input) => readBranchUpdateProgress(engine, ...input),
-  commits: (...input) => readBranchCommits(engine, ...input),
+  commits: (...input) => runBranchRead(() => readBranchCommits(engine, ...input)),
 });

@@ -1,3 +1,5 @@
+import { currentClientRead } from '@nevo/specflow-engine';
+
 export interface RuntimeRequestLogSource {
   readonly method: string;
   readonly url: string;
@@ -31,4 +33,20 @@ export function sanitizeRequestUrl(url: string): string {
     .reduce((smallest, index) => Math.min(smallest, index), url.length);
 
   return url.slice(0, end);
+}
+
+/**
+ * Writes a line, unless it is about a failure of a read whose client left: that read fails because it
+ * was stopped, and nobody gets its answer.
+ */
+export function writeUnlessAbandoned<Line extends unknown[]>(
+  this: unknown,
+  line: Line,
+  write: (...line: Line) => void,
+): void {
+  const [first] = line;
+  const hasError = typeof first === 'object' && first !== null && 'err' in first;
+  if (!hasError || currentClientRead()?.left !== true) {
+    write.apply(this, line);
+  }
 }

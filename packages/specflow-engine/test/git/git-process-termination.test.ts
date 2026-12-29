@@ -83,6 +83,14 @@ describe('terminateGitProcessTree', () => {
     expect(signalGroup).toHaveBeenCalledWith(4242, 'SIGKILL');
   });
 
+  it('sweeps nothing on Windows: by then the PID is nobody, or somebody else', () => {
+    const child = { ...fakeChild(4242), exitCode: 1 };
+    const taskkill = vi.fn();
+    terminateGitProcessTree(child, 'SIGKILL', { platform: 'win32', taskkill, sweep: true });
+    expect(taskkill).not.toHaveBeenCalled();
+    expect(child.kill).not.toHaveBeenCalled();
+  });
+
   it('kills a child without a pid directly', () => {
     const child = fakeChild(undefined);
     terminateGitProcessTree(child, 'SIGKILL', { platform: 'linux', signalGroup: vi.fn() });

@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import type { SpecFlowEngine } from '../../src/application';
+import { ClientRead, currentClientRead, runClientRead } from '../../src/git/client-read';
 import { fetchMergedHeads } from '../../src/specs/branch-remote';
 import type { MergedChange } from '../../src/specs/branch-update';
 import type { RemoteFailure, RemoteFetchResult } from '../../src/version-control/remote/port';
@@ -70,6 +71,24 @@ it.each(['unreachable', 'timeout', 'auth'] as const)(
     expect(asked()).toHaveLength(2);
   },
 );
+
+it('remembers no failure when the client that started a fetch leaves', async () => {
+  fetchObjects.mockImplementation(async () => {
+    await new Promise((resolve) => setImmediate(resolve));
+    currentClientRead()?.throwIfLeft();
+
+    return { ok: true };
+  });
+  const read = new ClientRead();
+  const first = runClientRead(read, () => fetchMergedHeads(engine, 'spec', [change(1)]));
+  await vi.waitFor(() => expect(asked()).toHaveLength(1));
+  read.leave();
+  await first;
+
+  // This stand-in never brings the commit, so a remembered failure would keep the next try away.
+  await fetchMergedHeads(engine, 'spec', [change(1)]);
+  expect(asked()).toHaveLength(2);
+});
 
 it('goes on when only one commit cannot be fetched', async () => {
   fetchObjects.mockResolvedValueOnce(failure('other'));

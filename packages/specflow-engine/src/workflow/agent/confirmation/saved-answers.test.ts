@@ -21,13 +21,20 @@ import {
   work,
 } from '../../operations/operations.test-support';
 import { editTask } from '../../operations/task-resource';
-import { GitOperationInProgressError, TaskBusyError, WorkflowError } from '../../errors';
+import {
+  GitOperationInProgressError,
+  SpecificationMissingError,
+  TaskBusyError,
+  WorkflowError,
+} from '../../errors';
 import type { AgentActor, WorkflowSubject } from '../../state/model';
+import type { ExecutionSnapshot } from '../../state/store';
+import type { EngineWriteFact } from '../boundary/attribution';
 import { finalizeAgentAttempt } from '../finalize/finalize';
 import { memoryAgentDependencies } from '../memory.test-support';
 import { proposeAgentFinish } from '../proposal/propose';
 import { startAgentAttempt } from '../start';
-import { assertAnswersApplied } from './answer';
+import { answersToCommit, assertAnswersApplied } from './answer';
 import { confirmAgentResult, rejectAgentResult } from './confirmation';
 import {
   ATTEMPT_ID,
@@ -588,6 +595,176 @@ describe('the commit of an applied answer that fails', () => {
     expect(workflow.store.applied).toHaveLength(changes + 1);
   });
 
+  /** What the answer wrote is uncommitted (or, when not `own`, what another operation wrote). */
+  async function leaveUncommitted(
+    { state, answer }: Awaited<ReturnType<typeof failing>>,
+    { own = true, ...write }: Partial<EngineWriteFact> & { readonly own?: boolean } = {},
+  ) {
+    const operationId = own ? (await answer())!.operationId : 'another-operation';
+    const sha256 = 'a'.repeat(64);
+    state.attribution = {
+      paths: [
+        {
+          path: 'tasks/index.yaml',
+          sha256,
+          added: false,
+          area: { kind: 'specification', registered: true },
+          engine: [
+            {
+              sha256,
+              source: 'ledger',
+              operationIds: [operationId],
+              operationCount: 1,
+              executions: [],
+              latest: true,
+              ...write,
+            },
+          ],
+        },
+      ],
+      incomplete: false,
+    };
+  }
+
+  /** The commit is made without files of the plan, as `commit-execution-state` reports it. */
+  const leftOut = {
+    action: failure.action,
+    status: 'completed',
+    held: { edited: [], paths: ['tasks/index.yaml'], shared: ['tasks/index.yaml'] },
+  } as const;
+
+  it('is told at once when it left files of the answer out, until they are committed', async () => {
+    const fixture = await failing(0);
+    const { dependencies, commit, answer, journal } = fixture;
+    commit.mockResolvedValue([leftOut] as never);
+    await leaveUncommitted(fixture);
+
+    const held = {
+      code: 'COMMIT_HELD',
+      message: expect.stringContaining('tasks/index.yaml') as string,
+    };
+    expect(await outcomes(dependencies)).toMatchObject([{ kind: 'applied', uncommitted: held }]);
+    expect(await answer()).toMatchObject({ state: 'applied', reason: held });
+    // The start of an agent judges the uncommitted files itself.
+    await assertAnswersApplied(dependencies, WORKSPACE);
+
+    // Somebody committed them: only what is not of the answer is still left out.
+    await leaveUncommitted(fixture, { own: false });
+    expect(await outcomes(dependencies)).toEqual([{ kind: 'applied', postActions: [leftOut] }]);
+    expect(journal.settled.has(ATTEMPT_ID)).toBe(true);
+  });
+
+  it('is done when it left out only what somebody else wrote', async () => {
+    const fixture = await failing(0);
+    const { dependencies, commit, journal } = fixture;
+    commit.mockResolvedValue([leftOut] as never);
+    await leaveUncommitted(fixture, { own: false });
+
+    expect(await outcomes(dependencies)).toEqual([{ kind: 'applied', postActions: [leftOut] }]);
+    expect(journal.settled.has(ATTEMPT_ID)).toBe(true);
+  });
+
+  it.each([
+    { error: Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' }), says: 'EBUSY' },
+    {
+      error: new SpecificationError(
+        'SPEC_CONFLICT',
+        'Workspace registry changed during discovery.',
+      ),
+      says: 'registry changed',
+    },
+  ])('is kept with its reason when asking for it goes wrong: $says', async ({ error, says }) => {
+    const fixture = await failing(1);
+    const { dependencies, commit, answer, state } = fixture;
+    await outcomes(dependencies);
+    await leaveUncommitted(fixture);
+
+    commit.mockRejectedValueOnce(error);
+    const message = expect.stringContaining(says) as string;
+    expect(await outcomes(dependencies)).toMatchObject([{ kind: 'failed', reason: { message } }]);
+    expect(await answer()).toMatchObject({ state: 'applied', reason: { message } });
+
+    commit.mockRejectedValueOnce(error);
+    // Committed in a terminal meanwhile: nothing is left to say or to try.
+    state.attribution = { paths: [], incomplete: false };
+    await outcomes(dependencies);
+    expect(await answer()).toBeUndefined();
+  });
+
+  describe('with automatic commits', () => {
+    const byQueue = {
+      action: failure.action,
+      status: 'skipped',
+      reason: 'auto-commit-on',
+    } as const;
+    const pending = { source: 'journal', change: 'pending' } as const;
+
+    async function queued() {
+      const fixture = await failing(0);
+      fixture.commit.mockResolvedValue([byQueue] as never);
+      await leaveUncommitted(fixture, pending);
+      const { dependencies, answer } = fixture;
+      expect(await outcomes(dependencies)).toMatchObject([
+        { kind: 'applied', uncommitted: { code: 'COMMIT_QUEUED' } },
+      ]);
+      expect(await answer()).toMatchObject({ state: 'applied', reason: { code: 'COMMIT_QUEUED' } });
+      expect(answersToCommit([(await fixture.journal.read(ATTEMPT_ID))!], SPEC)).toEqual([]);
+      // The queue has it: no agent waits for it.
+      await assertAnswersApplied(dependencies, WORKSPACE);
+
+      return fixture;
+    }
+
+    it('is done once the queue made it', async () => {
+      const { dependencies, state, journal } = await queued();
+      state.attribution = { paths: [], incomplete: false };
+
+      expect(await outcomes(dependencies)).toEqual([{ kind: 'applied', postActions: [byQueue] }]);
+      expect(journal.settled.has(ATTEMPT_ID)).toBe(true);
+    });
+
+    it('is told while Git keeps refusing it', async () => {
+      const fixture = await queued();
+      const { dependencies, journal } = fixture;
+      await leaveUncommitted(fixture, { ...pending, refusals: 5 });
+
+      expect(await outcomes(dependencies)).toMatchObject([
+        { uncommitted: { code: 'COMMIT_BLOCKED' } },
+      ]);
+      expect(answersToCommit([(await journal.read(ATTEMPT_ID))!], SPEC)).toMatchObject([
+        { confirmation: { answer: { reason: { code: 'COMMIT_BLOCKED' } } } },
+      ]);
+    });
+
+    it('is left to the queue, which says so itself, once it failed for good', async () => {
+      const fixture = await queued();
+      const { dependencies, answer } = fixture;
+      await leaveUncommitted(fixture, { source: 'journal', change: 'failed', refusals: 5 });
+
+      expect(await outcomes(dependencies)).toEqual([{ kind: 'applied', postActions: [byQueue] }]);
+      expect(await answer()).toBeUndefined();
+    });
+  });
+
+  it('is given up when its Specification is gone', async () => {
+    const fixture = await failing(1);
+    const { dependencies, answer, workflow } = fixture;
+    await outcomes(dependencies);
+    await leaveUncommitted(fixture);
+    const reads = vi
+      .spyOn(workflow.store, 'read')
+      .mockRejectedValue(new SpecificationMissingError('It is not in this checkout.'));
+
+    // Its journal still says how the owner decided.
+    await expect(withdrawSavedAnswer(dependencies, withdrawal)).rejects.toMatchObject({
+      code: 'WORKFLOW_ATTEMPT_MISMATCH',
+      decision: 'confirm',
+    });
+    await outcomes(dependencies);
+    expect(await answer()).toBeUndefined();
+    reads.mockRestore();
+  });
+
   it('is too late to withdraw', async () => {
     const { dependencies } = await failing(1);
     await outcomes(dependencies);
@@ -946,6 +1123,81 @@ describe('several results in one checkout', () => {
     expect((await applySavedAnswers(dependencies)).answers).toMatchObject([
       { subject: task('a'), outcome: { kind: 'applied' } },
     ]);
+  });
+
+  describe('while its Task is not usable in the checkout', () => {
+    /** The answer to the result of `a` is saved; from then on the snapshot is what `change` makes of it. */
+    async function savedThen(change: (snapshot: ExecutionSnapshot) => ExecutionSnapshot) {
+      const fixture = await twoResults(catalogue);
+      const { state, workflow, dependencies } = fixture;
+      state.agentTurn = 'agent-turn';
+      await fixture.answer('a', 1, 'reject');
+      state.agentTurn = undefined;
+      const read = workflow.store.read.bind(workflow.store);
+      vi.spyOn(workflow.store, 'read').mockImplementation(async (specId) =>
+        change(await read(specId)),
+      );
+      const withdraw = () =>
+        withdrawSavedAnswer(dependencies, {
+          subject: task('a'),
+          step: 'implement',
+          attempt: 1,
+          actor: owner,
+          requestId: uuid(21),
+        });
+
+      return { ...fixture, withdraw };
+    }
+
+    const without = <T extends { readonly value: object }>(entries: readonly T[], key: string) =>
+      entries.filter(({ value }) => (value as Record<string, unknown>)[key] !== 'a');
+    const returned = { answer: { decision: 'reject', feedback: 'Not yet.' } };
+
+    it.each([
+      {
+        lacks: 'its Task',
+        change: (snapshot: ExecutionSnapshot): ExecutionSnapshot => ({
+          ...snapshot,
+          manifests: without(snapshot.manifests, 'id'),
+          runs: without(snapshot.runs, 'taskId'),
+        }),
+      },
+      {
+        lacks: 'the run of its Task',
+        change: (snapshot: ExecutionSnapshot): ExecutionSnapshot => ({
+          ...snapshot,
+          runs: without(snapshot.runs, 'taskId'),
+        }),
+      },
+      {
+        lacks: 'the manifest of its Task, whose run says that the result waits',
+        change: (snapshot: ExecutionSnapshot): ExecutionSnapshot => ({
+          ...snapshot,
+          manifests: without(snapshot.manifests, 'id'),
+          issues: [{ kind: 'broken', taskId: 'a', reason: 'unregistered-run' }],
+        }),
+      },
+    ])('goes back to the owner when the checkout lacks $lacks', async ({ change }) => {
+      const { dependencies, withdraw } = await savedThen(change);
+
+      expect(await outcomes(dependencies)).toMatchObject([{ kind: 'needs-review' }]);
+      await assertAnswersApplied(dependencies, WORKSPACE);
+      expect(await withdraw()).toMatchObject(returned);
+    });
+
+    it('stays saved while the run does not follow from its history', async () => {
+      const { dependencies, withdraw } = await savedThen((snapshot) => ({
+        ...snapshot,
+        runs: snapshot.runs.map((entry) =>
+          entry.value.taskId === 'a'
+            ? { ...entry, value: { ...entry.value, run: { ...entry.value.run, attempts: [] } } }
+            : entry,
+        ),
+      }));
+
+      expect(await outcomes(dependencies)).toEqual([{ kind: 'waits', waitsFor: 'busy' }]);
+      await expect(withdraw()).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CORRUPT' });
+    });
   });
 
   it('applies the others when one cannot be applied', async () => {

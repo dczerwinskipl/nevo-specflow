@@ -188,6 +188,16 @@ export type WorkflowErrorCode = (typeof WORKFLOW_ERROR_CODES)[number];
 
 export class WorkflowError extends CoreWorkflowError<WorkflowErrorCode> {}
 
+/**
+ * `WORKFLOW_SUBJECT_NOT_FOUND`: the checkout the Specification belongs to reads, and does not hold it (another
+ * branch is checked out, for example).
+ */
+export class SpecificationMissingError extends WorkflowError {
+  constructor(message: string) {
+    super('WORKFLOW_SUBJECT_NOT_FOUND', message);
+  }
+}
+
 /** `WORKFLOW_GIT_OPERATION_IN_PROGRESS`, and the operation. */
 export class GitOperationInProgressError extends WorkflowError {
   readonly operation: Pick<UnfinishedGitOperation, 'kind' | 'startedBy'>;

@@ -13,7 +13,7 @@ import {
 import { createFilesystemDefinitionWriter } from '../specs/definitions/filesystem-writer';
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from './definitions/catalogue';
 import { WorkflowError as CoreWorkflowError } from '@nevo/workflow';
-import { WorkflowError } from './errors';
+import { SpecificationMissingError, WorkflowError } from './errors';
 import type { ExecutionHolds, WorkflowDependencies } from './operations/loaded-execution';
 import type { WorkflowSubject } from './state/model';
 import type { DecisionReader } from './operations/decision-facts';
@@ -94,10 +94,11 @@ function definitionsRoot(engine: SpecFlowEngine): string {
 async function availableSpecification(engine: SpecFlowEngine, specId: string) {
   const found = await resolveSpecification(engine, specId);
   if (found.status !== 'available') {
-    throw new WorkflowError(
-      'WORKFLOW_SUBJECT_NOT_FOUND',
-      `The Specification "${specId}" is not available in a registered checkout (${found.status}).`,
-    );
+    const message = `The Specification "${specId}" is not available in a registered checkout (${found.status}).`;
+
+    throw found.status === 'manifest_missing'
+      ? new SpecificationMissingError(message)
+      : new WorkflowError('WORKFLOW_SUBJECT_NOT_FOUND', message);
   }
 
   return found;

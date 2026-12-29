@@ -7,20 +7,23 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import {
   abandonSpecification,
   admitWorkspaceExecution,
   applyTaskDocumentChange,
   applySavedAnswers,
+  commitCheckoutFiles,
   confirmAgentResult,
+  createTask,
   inspectActions,
   openAgentAttempts,
   openSpecFlowEngine,
   openWorkflow,
   readCheckoutGitState,
   rejectAgentResult,
+  withdrawSavedAnswer,
   type WorkflowSubject,
 } from '../../src/testing';
 import { withProjectControlLock } from '../../src/project/control-lock';
@@ -85,6 +88,57 @@ async function confirmedByOwner(workflow: string, marker: string): Promise<void>
   await put(path, definition.replace(marker, `${marker}        confirmation: owner\n`));
   git(root, 'add', '-A');
   commitStaged(root, 'confirm the result');
+}
+
+/** The owner gives an answer while an agent works on another Specification of the checkout. */
+async function whileAgentWorks(answer: (agent: Agent) => Promise<unknown>): Promise<Agent> {
+  const agent = await openAgentAttempts(engine);
+  const busy = await newSpecification(`Busy ${randomUUID().slice(0, 8)}`, ONE_STEP);
+  const working = await agentAttempt(busy, {
+    ...RESULT,
+    archetype: 'spec-writer',
+    work: async () => {
+      expect(await answer(agent)).toMatchObject({ answer: { state: 'saved' } });
+    },
+  });
+  await working.finalize(working.agent);
+
+  return agent;
+}
+
+type Agent = Awaited<ReturnType<typeof openAgentAttempts>>;
+
+const rejection = (subject: WorkflowSubject, step: string = RESULT.step) => ({
+  step,
+  attempt: 1,
+  subject,
+  actor: owner,
+  requestId: randomUUID(),
+  feedback: 'Say it shorter.',
+});
+
+/** What the owner sees of the checkout, read as after a restart. */
+const gitStateOf = async ({ specId }: Pick<Spec, 'specId'>) => {
+  const state = await readCheckoutGitState(engine, await openAgentAttempts(engine), specId);
+  if (state.git !== 'on') {
+    throw new Error('Git is off.');
+  }
+
+  return state;
+};
+
+/** The owner's commit of `paths` (all files when absent) with the button of the Repository. */
+async function commitOf(spec: Pick<Spec, 'specId'>, paths?: readonly string[]) {
+  const { files, revision } = await gitStateOf(spec);
+
+  return commitCheckoutFiles(engine, await openAgentAttempts(engine), {
+    specId: spec.specId,
+    operationId: randomUUID(),
+    paths: paths ?? files.map(({ path }) => path),
+    revision,
+    message: 'What was left out',
+    principal: 'local:owner',
+  });
 }
 
 it('applies the answers of two Specifications after the working agent’s Turn, one of them refused', async () => {
@@ -390,6 +444,9 @@ it('leaves the commit of an applied answer to the owner once Git refused it agai
     waits: { runWithAgent: 'uncommitted-files' },
   });
 
+  // The owner's own commit does not help while the lock is there.
+  await expect(commitOf(spec)).rejects.toMatchObject({ code: 'COMMIT_BLOCKED' });
+
   // The owner commits in a terminal: it ends at once, and nothing is left to try.
   await rm(lock);
   git(root, 'add', '-A');
@@ -400,4 +457,244 @@ it('leaves the commit of an applied answer to the owner once Git refused it agai
   await applySavedAnswers(reopened);
   expect((await applySavedAnswers(reopened)).answers).toEqual([]);
   expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+}, 600_000);
+
+it('gives an answer back on a branch that has its Specification but not its Task', async () => {
+  await autoCommitDocuments(false);
+  await confirmedByOwner(
+    'task-standard',
+    '        to: { step: review }\n        continuation: auto\n',
+  );
+  const spec = await newSpecification('Two branches');
+  for (let step = 0; step < 3; step += 1) {
+    await ownerStep(spec);
+  }
+
+  const branch = git(root, 'branch', '--show-current');
+  git(root, 'branch', 'without-tasks');
+  await ownerStep(spec, {
+    tasks: ['a', 'b'].map((id) => ({ id, title: id, type: 'implementation' })),
+  });
+  await ownerStep(spec, { result: 'pass' });
+  const [a, b] = ['a', 'b'].map(
+    (taskId) => ({ kind: 'task', specId: spec.specId, taskId }) as const,
+  );
+  for (const subject of [a!, b!]) {
+    const attempt = await agentAttempt(spec, {
+      step: 'implement',
+      archetype: 'implementer',
+      subject,
+      work: () => Promise.resolve(),
+    });
+    expect(await attempt.finalize(attempt.agent)).toMatchObject({ kind: 'awaiting-confirmation' });
+  }
+
+  const [first, second] = [rejection(a!, 'implement'), rejection(b!, 'implement')];
+  const agent = await whileAgentWorks(async () => {
+    const answering = await openAgentAttempts(engine);
+    await rejectAgentResult(answering, first);
+
+    return rejectAgentResult(answering, second);
+  });
+  expect(dirty()).toEqual([]);
+  const head = git(root, 'rev-parse', 'HEAD');
+
+  git(root, 'checkout', 'without-tasks');
+  // Also before it was tried: the workflow reads and has no such Task, so it was not applied.
+  expect(await withdrawSavedAnswer(agent, first)).toMatchObject({
+    answer: { decision: 'reject', feedback: first.feedback },
+  });
+  expect((await applySavedAnswers(agent)).answers).toMatchObject([
+    {
+      subject: b,
+      outcome: { kind: 'needs-review', reason: { code: 'WORKFLOW_SUBJECT_NOT_FOUND' } },
+    },
+  ]);
+  // Nothing holds the agents of this branch any more.
+  await admitWorkspaceExecution(
+    engine,
+    { operationId: randomUUID(), ownerId: 'session-next', binding: 'a'.repeat(64) },
+    { workspaceId: engine.workspace.workspaceId, specId: spec.specId },
+  );
+  expect(await withdrawSavedAnswer(agent, second)).toMatchObject({
+    answer: { decision: 'reject', feedback: second.feedback },
+  });
+
+  git(root, 'checkout', branch);
+  expect((await applySavedAnswers(agent)).answers).toEqual([]);
+  expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+  for (const subject of [a!, b!]) {
+    expect(await positionOf({ subject })).toMatchObject({ kind: 'awaiting-confirmation' });
+  }
+}, 600_000);
+
+it('applies an answer once, also when its branch is left before its commit was seen', async () => {
+  await autoCommitDocuments(false);
+  await confirmedByOwner(ONE_STEP, '        to: { terminal: completed }\n');
+  const branch = git(root, 'branch', '--show-current');
+  git(root, 'branch', 'before');
+  const [other, spec] = [await finished('Taken back'), await finished('Left branch')];
+  const [takenBack, answer] = [rejection(other.subject), rejection(spec.subject)];
+  const agent = await whileAgentWorks(async (answering) => {
+    await rejectAgentResult(answering, takenBack);
+
+    return rejectAgentResult(answering, answer);
+  });
+
+  // The Specification itself is not on this branch: nothing of it was applied here.
+  git(root, 'checkout', 'before');
+  expect(await withdrawSavedAnswer(agent, takenBack)).toMatchObject({
+    answer: { decision: 'reject', feedback: takenBack.feedback },
+  });
+  git(root, 'checkout', branch);
+
+  const lock = join(root, '.git', 'index.lock');
+  await writeFile(lock, '');
+  expect((await applySavedAnswers(agent)).answers).toMatchObject([
+    { outcome: { kind: 'applied', uncommitted: { code: 'COMMIT_BLOCKED' } } },
+  ]);
+  await rm(lock);
+  git(root, 'add', '-A');
+  commitStaged(root, 'by hand');
+  const head = git(root, 'rev-parse', 'HEAD');
+
+  git(root, 'checkout', 'before');
+  // Its run is not here, and still it is no answer that could be taken back.
+  await expect(withdrawSavedAnswer(agent, answer)).rejects.toMatchObject({
+    code: 'WORKFLOW_ATTEMPT_MISMATCH',
+    decision: 'reject',
+  });
+  await applySavedAnswers(agent);
+
+  git(root, 'checkout', branch);
+  expect((await applySavedAnswers(agent)).answers).toEqual([]);
+  expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+  expect(await positionOf(spec)).toMatchObject({ kind: 'ready' });
+  expect(dirty()).toEqual([]);
+}, 600_000);
+
+it('tells the owner at once when the commit of an answer leaves files of it out', async () => {
+  await autoCommitDocuments(false);
+  const REVIEW = { step: 'breakdown-review', attempt: 1 } as const;
+  const held = async (title: string) => {
+    const spec = await newSpecification(title);
+    await toBreakdownReview(spec);
+    const review = await agentAttempt(spec, {
+      step: REVIEW.step,
+      archetype: 'reviewer',
+      input: { result: 'pass', feedback: 'Ready.' },
+      work: () => Promise.resolve(),
+    });
+    expect(await review.finalize(review.agent)).toMatchObject({ kind: 'awaiting-confirmation' });
+    // A draft that Confirm approves too, and that the owner did not commit.
+    await createTask(await openWorkflow(engine), {
+      specId: spec.specId,
+      taskId: 'docs',
+      title: 'Docs',
+      type: 'implementation',
+      actor: owner,
+    });
+    const agent = await whileAgentWorks(async (answering) => {
+      const shown = await positionOf(spec);
+
+      return confirmAgentResult(answering, {
+        ...REVIEW,
+        subject: spec.subject,
+        actor: owner,
+        requestId: randomUUID(),
+        confirmsDigest: shown.kind === 'awaiting-confirmation' ? shown.confirmsDigest : '',
+      });
+    });
+    const head = git(root, 'rev-parse', 'HEAD');
+    expect((await applySavedAnswers(agent)).answers).toMatchObject([
+      {
+        outcome: {
+          kind: 'applied',
+          postActions: [{ status: 'completed', held: { inseparable: expect.any(Array) as [] } }],
+          uncommitted: { code: 'COMMIT_HELD' },
+        },
+      },
+    ]);
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+    expect(await gitStateOf(spec)).toMatchObject({
+      uncommittedDecisions: [{ ...REVIEW, decision: 'confirm', code: 'COMMIT_HELD' }],
+      waits: { runWithAgent: 'uncommitted-files' },
+    });
+
+    return { spec, agent };
+  };
+
+  const ended = async ({ spec, agent }: Awaited<ReturnType<typeof held>>) => {
+    expect(await gitStateOf(spec)).not.toHaveProperty('uncommittedDecisions');
+    const head = git(root, 'rev-parse', 'HEAD');
+    await applySavedAnswers(agent);
+    expect((await applySavedAnswers(agent)).answers).toEqual([]);
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+    expect(dirty()).toEqual([]);
+  };
+
+  // The button takes what the commit left out.
+  const button = await held('Held, then the button');
+  await commitOf(button.spec);
+  await ended(button);
+
+  const terminal = await held('Held, then a terminal');
+  git(root, 'add', '-A');
+  commitStaged(root, 'by hand');
+  await ended(terminal);
+}, 600_000);
+
+it('tells the owner when Git keeps refusing the automatic commit of an answer', async () => {
+  await autoCommitDocuments(false);
+  await confirmedByOwner(ONE_STEP, '        to: { terminal: completed }\n');
+  const spec = await finished('Refused automatic commit');
+  await autoCommitDocuments(true);
+  const agent = await whileAgentWorks((answering) =>
+    rejectAgentResult(answering, rejection(spec.subject)),
+  );
+  await runQueueOnce(engine, isolatedQueue(), undefined, { flush: true });
+  const applied = (code: string) => [{ outcome: { kind: 'applied', uncommitted: { code } } }];
+
+  expect((await applySavedAnswers(agent)).answers).toMatchObject(applied('COMMIT_QUEUED'));
+  expect(await gitStateOf(spec)).not.toHaveProperty('uncommittedDecisions');
+  const lock = join(root, '.git', 'index.lock');
+  await writeFile(lock, '');
+
+  // The queue tries it on its own schedule.
+  const refusals = async () =>
+    Math.max(
+      0,
+      ...((await agent.boundary.facts(engine.workspace.workspaceId))?.paths ?? []).flatMap(
+        ({ engine: writes = [] }) => writes.map((write) => write.refusals ?? 0),
+      ),
+    );
+  await vi.waitUntil(
+    async () => {
+      await runQueueOnce(engine, isolatedQueue(), undefined, { flush: true });
+
+      return (await refusals()) > 1;
+    },
+    { timeout: 30_000, interval: 500 },
+  );
+  expect((await applySavedAnswers(agent)).answers).toMatchObject(applied('COMMIT_BLOCKED'));
+  const told = await gitStateOf(spec);
+  expect(told).toMatchObject({
+    uncommittedDecisions: [{ ...RESULT, decision: 'reject', code: 'COMMIT_BLOCKED' }],
+    waits: { commit: 'document-save-pending' },
+  });
+  // The queue makes the commit, so no agent is told to wait for the owner's.
+  expect(told.waits).not.toHaveProperty('runWithAgent');
+
+  await rm(lock);
+  await vi.waitUntil(
+    async () => {
+      await runQueueOnce(engine, isolatedQueue(), undefined, { flush: true });
+
+      return dirty().length === 0;
+    },
+    { timeout: 30_000, interval: 500 },
+  );
+  expect(await gitStateOf(spec)).not.toHaveProperty('uncommittedDecisions');
+  await applySavedAnswers(agent);
+  expect((await applySavedAnswers(agent)).answers).toEqual([]);
 }, 600_000);

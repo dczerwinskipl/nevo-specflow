@@ -3,20 +3,29 @@ import { randomUUID } from 'node:crypto';
 import { canonicalJson, decide, findStep, type RunPosition } from '@nevo/workflow';
 
 import { sha256Hex } from '../../../hash';
+import { SpecificationError } from '../../../specs/model';
 import type { ContinuationDecision } from '../../continuation/resolve';
 import { assertNoAttemptCommitWait } from '../../attempt-commit-admission';
-import { SpecificationBusyError, WorkflowError } from '../../errors';
+import { SpecificationBusyError, SpecificationMissingError, WorkflowError } from '../../errors';
 import { FEEDBACK_MAX } from '../../limits';
 import { assertOwner } from '../../operations/actors';
 import { readCompletionNotes, type AdvanceContext } from '../../operations/advance';
 import { pendingTaskDecisions } from '../../tasks/tasks';
 import { confirmsDigestOf, describeConfirms, resultConfirmsOf } from '../../operations/confirms';
 import { completeFinish, recordedContinuation } from '../../operations/finish';
-import { executionTasks, isoNow, loadSubject, ofSubject } from '../../operations/loaded-execution';
+import {
+  executionTasks,
+  findTask,
+  isoNow,
+  isRunJustified,
+  loadSubject,
+  ofSubject,
+} from '../../operations/loaded-execution';
 import { NO_POST_ACTIONS, type PostActionResult } from '../../operations/post-actions';
 import { ExecutionWorkingSet } from '../../operations/working-set';
 import {
   agentAttemptBindingOf,
+  brokenTask,
   pendingOwnerDecisionsOf,
   type AttemptRecord,
   type OwnerActor,
@@ -836,28 +845,73 @@ export async function applyAnswer(
   return applied && 'postActions' in applied ? applied : undefined;
 }
 
-/** How the owner decided the attempt's result, as the run records it; `undefined` while it waits. */
+/**
+ * The attempt as its run records it now, whatever its Task's manifest says. `undefined`: the state reads and
+ * holds no such Specification, run or attempt, as on another branch of the checkout. It rejects while the
+ * state does not read, or the run is broken and says nothing of a decision.
+ */
+async function recordedAttemptOf(
+  { workflow }: AgentAttemptDependencies,
+  { subject, step, attempt }: Pick<AgentResultDecisionInput, 'subject' | 'step' | 'attempt'>,
+): Promise<AttemptRecord | undefined> {
+  let snapshot: ExecutionSnapshot;
+  try {
+    snapshot = await workflow.store.read(subject.specId);
+  } catch (error) {
+    if (
+      error instanceof SpecificationMissingError ||
+      (error instanceof SpecificationError && error.code === 'SPEC_NOT_FOUND')
+    ) {
+      return undefined;
+    }
+
+    throw error;
+  }
+
+  const run =
+    subject.kind === 'task'
+      ? findTask(snapshot, subject.taskId).run?.value.run
+      : snapshot.specification?.value.run;
+  const record = run?.attempts.find((entry) => entry.step === step && entry.attempt === attempt);
+  const decided = record?.confirmation !== undefined && record.confirmation.state !== 'pending';
+  if (subject.kind === 'task' && run && !decided && !isRunJustified(workflow.catalogue, run)) {
+    brokenTask(subject.taskId);
+  }
+
+  return record;
+}
+
+/**
+ * How the owner decided the result of an attempt, `undefined` while it waits. `known` is the attempt's
+ * journal: it says so too when the run is not in the checkout. Without one the attempt has to be there.
+ */
 export async function decisionOf(
   dependencies: AgentAttemptDependencies,
   input: Pick<AgentResultDecisionInput, 'subject' | 'step' | 'attempt'>,
+  known: AgentAttemptJournal | undefined,
 ): Promise<'confirmed' | 'rejected' | undefined> {
-  const snapshot = await dependencies.workflow.store.read(input.subject.specId);
-  const state = attemptRecordOf(dependencies, snapshot, input)?.confirmation?.state;
+  const record = known
+    ? await recordedAttemptOf(dependencies, input)
+    : attemptRecordOf(
+        dependencies,
+        await dependencies.workflow.store.read(input.subject.specId),
+        input,
+      );
+  const state = (record ?? known)?.confirmation?.state;
 
   return state === 'pending' ? undefined : state;
 }
 
-/** Whether the run records the answer as the owner's decision already. */
+/**
+ * Whether the run records the answer as the owner's decision already; not when there is no such run. It
+ * rejects while the state does not read (a merge with conflicts): then nothing tells.
+ */
 export async function isAnswerRecorded(
   dependencies: AgentAttemptDependencies,
   journal: AgentAttemptJournal,
   answer: SavedOwnerAnswer,
 ): Promise<boolean> {
-  const record = attemptRecordOf(
-    dependencies,
-    await dependencies.workflow.store.read(journal.subject.specId),
-    journal,
-  );
+  const record = await recordedAttemptOf(dependencies, journal);
 
   return record !== undefined && isDecidedBy(record, journal, answer);
 }

@@ -16,6 +16,7 @@ export {
   type RejectAgentResultResult,
   type SavedAnswerResult,
 } from './confirmation/confirmation';
+export { COMMIT_QUEUED } from './confirmation/answer';
 export {
   applySavedAnswers,
   withdrawSavedAnswer,

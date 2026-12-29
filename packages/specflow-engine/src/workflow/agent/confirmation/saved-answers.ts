@@ -1,6 +1,5 @@
 import { ProjectControlLockError } from '../../../project/control-lock';
 import { DocumentError } from '../../../specs/document-rules/errors';
-import { SpecificationError } from '../../../specs/model';
 import { isAnotherCommitRunning, waitWhileRefused } from '../../../specs/manual-commit/wait';
 import { isBlockedBeforeCommit } from '../../../version-control/commits/failure-class';
 import { ResultDecidedError, TaskBusyError, WorkflowError } from '../../errors';
@@ -9,6 +8,7 @@ import { isoNow } from '../../operations/loaded-execution';
 import type { PostActionResult } from '../../operations/post-actions';
 import type { OwnerActor, WorkflowSubject } from '../../state/model';
 import type { AnswerWait } from '../../state/result-answer';
+import type { EngineWriteFact } from '../boundary/attribution';
 import { assertNoGitOperation } from '../boundary/git-operation';
 import type { AgentAttemptDependencies } from '../dependencies';
 import { failedRecovery } from '../finalize/post-actions';
@@ -22,35 +22,48 @@ import {
 import {
   answerPlaceOf,
   assertAnswersReadable,
+  COMMIT_QUEUED,
   namedResult,
   openAnswersOf,
   type JournalWithAnswer,
 } from './answer';
 import { applyAnswer, decisionOf, isAnswerRecorded } from './confirmation';
 
+interface AnswerReason {
+  readonly code: string;
+  readonly message: string;
+}
+
+/**
+ * The reason of an applied answer whose commit left files of it out, because they hold other uncommitted
+ * changes too (`HeldPostActionPaths`): only a commit of the owner takes them.
+ */
+const COMMIT_HELD = 'COMMIT_HELD';
+
+/** The reasons kept from the first try on: one does not pass by itself, the other must hold no agent. */
+const KEPT_AT_ONCE: ReadonlySet<string> = new Set([COMMIT_HELD, COMMIT_QUEUED]);
+
 /** What became of one saved answer. */
 export type AnswerOutcome =
   /**
-   * The run records it; `postActions` is what its commit reported. While that failed, the answer is kept
-   * and each run tries the commit again.
+   * The run records it; `postActions` is what its commit reported. `uncommitted`: why files of it are left
+   * without a commit. The answer is then kept, and each run tries the commit again.
    */
-  | { readonly kind: 'applied'; readonly postActions: readonly PostActionResult[] }
+  | {
+      readonly kind: 'applied';
+      readonly postActions: readonly PostActionResult[];
+      readonly uncommitted?: AnswerReason;
+    }
   /**
    * It stays saved. `busy`: another SpecFlow operation held the project or the Specification, and the
    * saved answer says which (`reason`) once it was more than the project's lock.
    */
   | { readonly kind: 'waits'; readonly waitsFor: AnswerWait | 'busy' }
-  | {
-      readonly kind: 'needs-review';
-      readonly reason: { readonly code: string; readonly message: string };
-    }
+  | { readonly kind: 'needs-review'; readonly reason: AnswerReason }
   /** Withdrawn before it was its turn. */
   | { readonly kind: 'withdrawn' }
   /** What refused it could not be recorded, or its commit could not be asked for. */
-  | {
-      readonly kind: 'failed';
-      readonly reason: { readonly code: string; readonly message: string };
-    };
+  | { readonly kind: 'failed'; readonly reason: AnswerReason };
 
 export interface AnsweredAttempt {
   readonly attemptId: string;
@@ -170,15 +183,20 @@ async function applyOne(
     }
 
     const { postActions } = applied;
-    const failed = postActions.find((action) => action.status === 'failed');
-    if (failed === undefined) {
+    const uncommitted = await uncommittedOf(dependencies, journal, postActions);
+    if (uncommitted === undefined) {
       await removeApplied(dependencies, journal.operationId);
-    } else if (answer.state === 'applied') {
-      // Tried before: what refused it does not pass at once, so the owner is told (`answersToCommit`).
-      await keepToCommit(dependencies, journal.operationId, failed);
+
+      return { kind: 'applied', postActions };
     }
 
-    return { kind: 'applied', postActions };
+    // A refused commit may pass by itself, so the owner is told once it was tried before
+    // (`answersToCommit`); files left out stay so until somebody commits them.
+    if (answer.state === 'applied' || KEPT_AT_ONCE.has(uncommitted.code)) {
+      await keepToCommit(dependencies, journal.operationId, uncommitted);
+    }
+
+    return { kind: 'applied', postActions, uncommitted };
   } catch (error) {
     return leave(dependencies, journal, error).catch((failure: unknown): AnswerOutcome =>
       failure instanceof ProjectControlLockError
@@ -188,7 +206,75 @@ async function applyOne(
   }
 }
 
-function reasonOf(attemptId: string, error: unknown) {
+/** Why files of an applied answer have no commit yet; `undefined` when none is left, or the queue tells. */
+async function uncommittedOf(
+  dependencies: AgentAttemptDependencies,
+  journal: JournalWithAnswer,
+  postActions: readonly PostActionResult[],
+): Promise<AnswerReason | undefined> {
+  const failed = postActions.find((action) => action.status === 'failed');
+  if (failed !== undefined) {
+    return { code: failed.code, message: failed.message };
+  }
+
+  const queued = postActions.some(
+    (action) => action.status === 'skipped' && action.reason === 'auto-commit-on',
+  );
+  const held = postActions.some((action) => action.status === 'completed' && action.held);
+  if (!queued && !held) {
+    return undefined;
+  }
+
+  // What was left out may be somebody else's alone (a note of an earlier attempt, for example).
+  const writes = await uncommittedWritesOf(dependencies, journal);
+  const pending = writes.filter(({ change }) => change === 'pending');
+  if (pending.some(({ refusals = 0 }) => refusals > 1)) {
+    return { code: 'COMMIT_BLOCKED', message: 'Git refuses the automatic commit of its files.' };
+  }
+
+  if (pending.length > 0) {
+    return { code: COMMIT_QUEUED, message: 'Its automatic commit was not made yet.' };
+  }
+
+  // A commit of the queue that failed for good says so itself, with its own retry.
+  const left = writes.filter(({ source }) => source === 'ledger').map(({ path }) => path);
+  if (left.length === 0) {
+    return undefined;
+  }
+
+  return held
+    ? {
+        code: COMMIT_HELD,
+        message: `Its commit left out ${left.join(', ')}: they also hold other changes that are not committed.`,
+      }
+    : // Automatic commits were turned on after its commit failed, and the queue takes only later changes.
+      journal.confirmation.answer.reason;
+}
+
+/**
+ * What the applied answer wrote that no commit holds yet, one made in a terminal included. It rejects while
+ * the uncommitted files cannot all be told.
+ */
+async function uncommittedWritesOf(
+  { boundary }: AgentAttemptDependencies,
+  { workspaceId, confirmation }: JournalWithAnswer,
+): Promise<readonly (EngineWriteFact & { readonly path: string })[]> {
+  const facts = await boundary.facts(workspaceId);
+  if (facts?.incomplete) {
+    throw new WorkflowError(
+      'WORKFLOW_STATE_CORRUPT',
+      'SpecFlow cannot tell which uncommitted files of this checkout are of the answer.',
+    );
+  }
+
+  return (facts?.paths ?? []).flatMap(({ path, engine = [] }) =>
+    engine
+      .filter(({ operationIds }) => operationIds.includes(confirmation.answer.operationId))
+      .map((write) => ({ ...write, path })),
+  );
+}
+
+function reasonOf(attemptId: string, error: unknown): AnswerReason {
   const { code, message } = failedRecovery(attemptId, error);
   const blockedBy = error instanceof DocumentError ? error.details?.blockedBy : undefined;
 
@@ -248,18 +334,26 @@ async function leave(
   }
 
   if (answer.state === 'applied' && !passesByItself(error)) {
-    const told = await isRecordedOrGone(dependencies, applying, answer).then(
-      () => true,
-      () => false,
-    );
-    if (!told) {
+    const recorded = await isAnswerRecorded(dependencies, applying, answer).catch(() => undefined);
+    if (recorded === undefined) {
       // Its commit is still to be made, once the run reads again.
       return { kind: 'waits', waitsFor: 'busy' };
     }
 
-    await removeApplied(dependencies, operationId);
+    // Asking for the commit went wrong: it is tried again, and the owner is told, while there is something
+    // to commit. Nothing is left of an answer whose run is gone from the checkout.
+    const reason = reasonOf(operationId, error);
+    const left =
+      recorded &&
+      (await uncommittedWritesOf(dependencies, applying).then(
+        (writes) => writes.length > 0,
+        () => true,
+      ));
+    await (left
+      ? keepToCommit(dependencies, operationId, reason)
+      : removeApplied(dependencies, operationId));
 
-    return { kind: 'failed', reason: reasonOf(operationId, error) };
+    return { kind: 'failed', reason };
   }
 
   return dependencies.workflow.serialize(async () => {
@@ -277,7 +371,7 @@ async function leave(
         return { kind: 'waits', waitsFor };
       }
 
-      if (current.state !== 'saved' || (await isRecordedOrGone(dependencies, journal, current))) {
+      if (current.state !== 'saved' || (await isAnswerRecorded(dependencies, journal, current))) {
         // Its change was written: the next run makes its commit.
         return { kind: 'waits', waitsFor: 'busy' };
       }
@@ -299,29 +393,11 @@ async function leave(
   });
 }
 
-/**
- * {@link isAnswerRecorded}, and `false` when the Specification is gone from the project: nothing is left
- * that the answer could be applied to. It rejects while the run does not read back (a merge with
- * conflicts): then nothing tells whether the answer was applied.
- */
-const isRecordedOrGone = (
-  dependencies: AgentAttemptDependencies,
-  journal: AgentAttemptJournal,
-  answer: SavedOwnerAnswer,
-): Promise<boolean> =>
-  isAnswerRecorded(dependencies, journal, answer).catch((error: unknown) => {
-    if (error instanceof SpecificationError && error.code === 'SPEC_NOT_FOUND') {
-      return false;
-    }
-
-    throw error;
-  });
-
-/** Keeps why the commit of an applied answer failed. */
+/** Keeps why files of an applied answer have no commit. */
 async function keepToCommit(
   { workflow, journal }: AgentAttemptDependencies,
   attemptId: string,
-  failed: { readonly code: string; readonly message: string },
+  { code, message }: AnswerReason,
 ): Promise<void> {
   await workflow.serialize(async () => {
     const current = await journal.read(attemptId);
@@ -331,8 +407,8 @@ async function keepToCommit(
     }
 
     const reason = {
-      code: failed.code.slice(0, 100),
-      message: (failed.message || failed.code).slice(0, ANSWER_REASON_MAX_LENGTH),
+      code: code.slice(0, 100),
+      message: (message || code).slice(0, ANSWER_REASON_MAX_LENGTH),
     };
     if (reason.code !== answer.reason?.code || reason.message !== answer.reason.message) {
       await journal.publish({
@@ -401,14 +477,15 @@ export async function withdrawSavedAnswer(
     const { taskId } = input.subject.kind === 'task' ? input.subject : {};
     // Found by its journal: the run may not read back while a Git operation is unfinished.
     const listing = await journals.listActive();
-    const answered = listing.journals.filter(
+    const ofResult = listing.journals.filter(
       ({ confirmation, subject, step, attempt }) =>
-        confirmation?.answer !== undefined &&
+        confirmation !== undefined &&
         subject.specId === input.subject.specId &&
         (subject.kind === 'task' ? subject.taskId : undefined) === taskId &&
         step === input.step &&
         attempt === input.attempt,
     );
+    const answered = ofResult.filter(({ confirmation }) => confirmation?.answer !== undefined);
     const journal = answered.find(
       ({ confirmation }) => confirmation?.answer?.requestId === input.requestId,
     );
@@ -437,13 +514,15 @@ export async function withdrawSavedAnswer(
       );
     }
 
-    const decided = await decisionOf(dependencies, input).catch((error: unknown) => {
-      if (journal && answer) {
-        return refuseUntold(dependencies, journal, answer, error);
-      }
+    const decided = await decisionOf(dependencies, input, journal ?? ofResult[0]).catch(
+      (error: unknown) => {
+        if (journal && answer) {
+          return refuseUntold(dependencies, journal, answer, error);
+        }
 
-      throw error;
-    });
+        throw error;
+      },
+    );
     if (decided === undefined) {
       if (!journal) {
         assertAnswersReadable(listing, 'Nothing was withdrawn');

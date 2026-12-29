@@ -112,8 +112,14 @@ export function openAnswersOf(
 }
 
 /**
- * The applied answers of a Specification whose commit failed, also when it was tried again: what they
- * wrote is the owner's to commit until a later try makes the commit.
+ * The reason of an applied answer whose commit the queue of automatic commits has: it holds nothing, and
+ * nobody is told, unless Git keeps refusing it.
+ */
+export const COMMIT_QUEUED = 'COMMIT_QUEUED';
+
+/**
+ * The applied answers of a Specification whose commit failed, also when it was tried again, or left files
+ * of them out: what they wrote waits for a later try, or for a commit of the owner.
  */
 export const answersToCommit = (
   journals: readonly AgentAttemptJournal[],
@@ -121,10 +127,13 @@ export const answersToCommit = (
 ): readonly JournalWithAnswer[] =>
   openAnswersOf(journals).filter(
     ({ subject, confirmation }) =>
-      subject.specId === specId && isCommitRefused(confirmation.answer),
+      subject.specId === specId &&
+      isLeftToCommit(confirmation.answer) &&
+      confirmation.answer.reason?.code !== COMMIT_QUEUED,
   );
 
-const isCommitRefused = ({ state, reason }: SavedOwnerAnswer): boolean =>
+/** Applied, and why it has no commit yet is known: the start of an agent judges the files themselves. */
+const isLeftToCommit = ({ state, reason }: SavedOwnerAnswer): boolean =>
   state === 'applied' && reason !== undefined;
 
 /** The place of a new answer: after every one that is still kept. */
@@ -182,7 +191,7 @@ export async function assertAnswersApplied(
 
   for (const answered of openAnswersOf(listing.journals, workspaceId)) {
     if (
-      !isCommitRefused(answered.confirmation.answer) &&
+      !isLeftToCommit(answered.confirmation.answer) &&
       (await answerWait(answerPlaceOf(answered))) === undefined
     ) {
       const { decision, reason } = answered.confirmation.answer;

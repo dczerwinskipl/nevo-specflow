@@ -8,7 +8,7 @@ import {
   type UnfinishedGitOperation,
 } from '../../version-control/git/unfinished-operation';
 import { resolveSpecificationForRead } from '../../specs/discovery';
-import type { LedgerEntry, LedgerRecord } from '../../specs/durable/ledger/model';
+import type { LedgerRecord } from '../../specs/durable/ledger/model';
 import { listLedgerRecords } from '../../specs/durable';
 import { closureOf, scopeEntriesOf, type ScopeEntry } from '../../specs/manual-commit';
 import type { AttemptCommitPathHold } from '../../specs/uncommitted/attempts';
@@ -431,8 +431,15 @@ export async function readCheckoutGitFacts(
     });
   }
 
+  const { journals } = await dependencies.journal.listActive();
   const decisions = decisionsToCommit(
-    (await dependencies.journal.listActive()).journals,
+    journals,
+    specId,
+    dirtyFacts.flatMap(({ engine = [] }) => engine),
+  );
+  // An agent waits for what the owner has to commit, never for what the queue does.
+  const decided = decisionsToCommit(
+    journals,
     specId,
     ledgerEntries.filter((entry) => dirty.has(entry.path)),
   );
@@ -506,7 +513,7 @@ export async function readCheckoutGitFacts(
     openAttempts: new Set(
       attempts.filter((entry) => entry.state === 'open').flatMap((entry) => entry.paths),
     ),
-    decided: decisions.length > 0,
+    decided: decided.length > 0,
     elsewhere: committedElsewhere(files, othersHold, definitions),
     directory,
     autoCommit: effectiveAutoCommit(policy, 'documents').auto,
@@ -552,9 +559,9 @@ export async function readCheckoutGitFacts(
 function decisionsToCommit(
   journals: readonly AgentAttemptJournal[],
   specId: string,
-  uncommitted: readonly LedgerEntry[],
+  uncommitted: readonly { readonly operationIds: readonly string[] }[],
 ): readonly UncommittedDecision[] {
-  const operations = new Set(uncommitted.flatMap((entry) => entry.operationIds));
+  const operations = new Set(uncommitted.flatMap(({ operationIds }) => operationIds));
 
   return answersToCommit(journals, specId)
     .filter(({ confirmation }) => operations.has(confirmation.answer.operationId))
@@ -635,7 +642,7 @@ function waitsOf(input: {
   readonly files: readonly CheckoutFile[];
   /** The uncommitted paths of open attempts. */
   readonly openAttempts: ReadonlySet<string>;
-  /** A commit of the owner's decision failed, and its files still wait for it. */
+  /** A commit of the owner's decision was not made, and its files still wait for one of the owner. */
   readonly decided: boolean;
   /** What belongs to the checkout's other Specifications. */
   readonly elsewhere: CommittedElsewhere;

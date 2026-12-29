@@ -8,13 +8,29 @@ import {
 } from '@nevo/specflow-contracts/documents';
 
 /**
+ * `path` of a command as this platform writes it, or `undefined` for one that starts at the root of
+ * the current drive: `/x` in PowerShell, and in Git Bash everything but a drive (`/c/work` is `C:\work`).
+ */
+function nativePath(path: string, windows: boolean, shell: AgentShellFlavour): string | undefined {
+  if (!windows) {
+    return path;
+  }
+
+  const drive = shell === 'posix' ? /^\/([a-zA-Z])(?=\/|$)(.*)$/.exec(path) : null;
+  if (drive) {
+    return `${drive[1]!.toUpperCase()}:${drive[2] === '' ? '\\' : drive[2]!}`;
+  }
+
+  return /^[/\\](?![/\\])/.test(path) ? undefined : path;
+}
+
+/**
  * Whether the paths an allowlisted product CLI command touches are ones the host may approve (D20),
  * fail-closed:
  *
  * - the leading `cd` folder is absolute (the judge refuses any other) and inside the worktree;
- * - a relative path is judged only from that folder: without a leading absolute `cd` the shell's
- *   current folder is not known to the host (Claude's shell may keep an earlier `cd`), so a relative
- *   path is refused;
+ * - a relative path is judged only from that folder: without a leading absolute `cd` the provider's
+ *   request does not name the shell's current folder, so a relative path is refused;
  * - output redirections go only into the worktree's scratch folder (`AGENT_SCRATCH_DIRECTORY`),
  *   never into `.git`, its hooks, other `.nevo` files or anything else;
  * - input redirections and `--…-file` values stay inside the worktree.
@@ -38,26 +54,7 @@ export async function commandPathsInsideWorkspace(
   const windows = platform === 'win32';
   const flavour = windows ? win32 : posix;
   const fold = (path: string) => (windows ? path.toLowerCase() : path);
-  const native = (path: string): string | undefined => {
-    if (!windows) {
-      return path;
-    }
-
-    // Only Git Bash (`posix` on Windows) maps `/c/work` to `C:\work`; PowerShell resolves
-    // leading `/` or `\` against the current drive root, so refuse them fail-closed.
-    if (shell === 'posix') {
-      const drive = /^\/([a-zA-Z])(?=\/|$)(.*)$/.exec(path);
-      if (drive) {
-        const rest = drive[2] ?? '';
-
-        return `${drive[1]!.toUpperCase()}:${rest === '' ? '\\' : rest}`;
-      }
-    }
-
-    // `/x` (not a drive, or any leading `/` or `\` in PowerShell) is relative to the current
-    // drive's root, outside the worktree.
-    return /^[/\\](?![/\\])/.test(path) ? undefined : path;
-  };
+  const native = (path: string) => nativePath(path, windows, shell);
 
   const root = flavour.resolve(workspace);
   let realRoot: string;
@@ -171,16 +168,22 @@ export async function commandPathsInsideWorkspace(
 }
 
 /**
- * Whether `folder` is the workspace's own root, not a folder in it: Git takes its configuration from a
- * repository of the folder it runs in, and one an agent made below the root can name programs to start.
+ * Whether `folder`, written as `shell` reads it, is the workspace's own root and not a folder in it. The
+ * host approves the product CLI there alone: Git and the CLI take their configuration from the folder
+ * they run in.
  */
-export async function isWorkspaceRoot(folder: string, workspace: string): Promise<boolean> {
-  if (!isAbsolute(folder)) {
+export async function isWorkspaceRoot(
+  folder: string,
+  workspace: string,
+  shell: AgentShellFlavour,
+): Promise<boolean> {
+  const path = nativePath(folder, process.platform === 'win32', shell);
+  if (path === undefined || !isAbsolute(path)) {
     return false;
   }
 
   try {
-    const [real, root] = await Promise.all([realpath(folder), realpath(workspace)]);
+    const [real, root] = await Promise.all([realpath(path), realpath(workspace)]);
 
     return relative(root, real) === '';
   } catch {

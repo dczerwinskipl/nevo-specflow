@@ -913,12 +913,19 @@ as a whole, or `--name=` with a quoted value; no quoted text is empty, has anoth
 it for the program or ends with a backslash —
 joined by `&&`, `;`, `|` or new lines, with an optional leading absolute `cd` and literal words
 only), checks paths with `commandPathsInsideWorkspace` using the same shell flavour (so Git Bash
-`/c/...` drive mapping is never applied to PowerShell; `cd` and read files stay inside the
+`/c/...` drive mapping is never applied to PowerShell; read files stay inside the
 worktree, outputs go only into its scratch folder, relative paths require the leading absolute
 `cd`, except where the provider names the folder each command starts in, as Codex does; `command-paths.ts`), and verifies `nevo-specflow` on `PATH` via `productCliGuard` (no
 relative or empty `PATH` entry, no entry or resolved executable inside the workspace, for
 PowerShell the `.ps1` or `.exe` it takes and no batch file;
 `cli-path.ts`). When a provider cannot confirm its command shell, auto-approval fails closed.
+
+An allowlisted command is approved **only in the worktree's root** (`isWorkspaceRoot`: real paths, for a
+leading `cd` and for the folder the provider starts the command in), because Git and the CLI take their
+configuration from the folder they run in. Codex and Antigravity name that folder in each request. Claude's
+request does not; the Turn's settings make Claude start every Bash command in the root, whatever an earlier
+command did ([evidence](../../reference/providers/claude-provider.md)). In any other folder the command goes the
+way of a command that is not allowlisted.
 
 Provider behavior differs for commands that are **not** allowlisted or when CLI trust fails:
 

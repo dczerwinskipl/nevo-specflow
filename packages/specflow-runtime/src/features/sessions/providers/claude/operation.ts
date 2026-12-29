@@ -26,7 +26,7 @@ import {
   object,
 } from './protocol';
 import type { ProductCliTrust } from './cli-path';
-import { commandPathsInsideWorkspace } from './command-paths';
+import { commandPathsInsideWorkspace, isWorkspaceRoot } from './command-paths';
 import { claudeUserMessage } from './requests';
 import { prepareClaudeRequest } from './permissions';
 import { artifactServerName, offeredArtifactTools } from '../../turn-artifacts/tools';
@@ -539,8 +539,8 @@ export function createClaudeOperation(
           // Only what Claude's own permission mode asks about arrives here (auto: its classifier did
           // not allow it; manual/acceptEdits: not a read-only command). In an agent step execution
           // Turn, a command made only of product CLI calls of its allowlist (judgeAgentCliCommand:
-          // parsed, never matched as text), whose `cd` and redirections stay in the worktree, is
-          // approved here by Nevo's allowlist and recorded in the Turn. It fails closed: without a
+          // parsed, never matched as text), that runs in the root of the worktree and redirects only
+          // inside it, is approved here by Nevo's allowlist and recorded in the Turn. It fails closed: without a
           // product CLI identity verified for this very decision, the owner decides. Anything else
           // goes to the owner.
           const action = request.questions[0]?.interaction;
@@ -558,11 +558,19 @@ export function createClaudeOperation(
               ? judgement.paths.cd === undefined &&
                 judgement.paths.outputs.length === 0 &&
                 judgement.paths.inputs.length === 0
-              : await commandPathsInsideWorkspace(
+              : // The request names no folder. Claude starts each command in the worktree's root,
+                // whatever an earlier one did (`claudeSettings`), so only this `cd` can leave it.
+                (judgement.paths.cd === undefined ||
+                  (await isWorkspaceRoot(
+                    judgement.paths.cd,
+                    invocation.executionContext.workspace,
+                    'posix',
+                  ))) &&
+                (await commandPathsInsideWorkspace(
                   judgement.paths,
                   invocation.executionContext.workspace,
                   process.platform,
-                ))
+                )))
           ) {
             const trust: ProductCliTrust = options.productCli
               ? await options.productCli()

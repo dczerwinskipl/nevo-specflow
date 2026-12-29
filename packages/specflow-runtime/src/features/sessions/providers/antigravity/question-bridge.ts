@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import type { ServerResponse } from 'node:http';
 import { createHash } from 'node:crypto';
 import { judgeAgentCliCommand, type AgentShellFlavour } from '@nevo/specflow-contracts/documents';
@@ -10,7 +11,7 @@ import { handleArtifactRequest } from '../../turn-artifacts/http';
 import { artifactServerName, offeredArtifactTools } from '../../turn-artifacts/tools';
 import { stable } from '../../persistence/encoding';
 import type { ProductCliTrust } from '../claude/cli-path';
-import { commandPathsInsideWorkspace } from '../claude/command-paths';
+import { commandPathsInsideWorkspace, isWorkspaceRoot } from '../claude/command-paths';
 import { acquireWindowsFileAccess, type NativeFileAccess } from '../process/windows-file-access';
 import { createAntigravityDiscovery } from './discovery/transport';
 import { DiscoveryEndpoint } from './discovery/contract';
@@ -307,11 +308,14 @@ export async function createAntigravityQuestionBridge(
         permission.interaction.kind === 'permission' &&
         permission.interaction.action?.operation === 'command'
       ) {
-        const command = permission.interaction.action.command;
+        const { command, cwd } = permission.interaction.action;
         const shell = options.commandShell;
         const judgement = judgeAgentCliCommand(command, options.allowlist, { shell });
         if (
           judgement.kind === 'allowlisted' &&
+          (await isWorkspaceRoot(resolve(context.workspace, cwd), context.workspace, shell)) &&
+          (judgement.paths.cd === undefined ||
+            (await isWorkspaceRoot(judgement.paths.cd, context.workspace, shell))) &&
           (await commandPathsInsideWorkspace(
             judgement.paths,
             context.workspace,

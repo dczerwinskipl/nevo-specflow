@@ -478,17 +478,25 @@ describe('controlled native hook HTTP/helper boundary', () => {
     const allowed = f.body(1);
     allowed.toolCall.args.CommandLine = 'nevo-specflow docs find persistence';
     await expect(f.post('pre-tool-use', allowed)).resolves.toEqual({ decision: 'auto_approve' });
+    const fromRoot = f.body(7);
+    fromRoot.toolCall.args.CommandLine = `cd "${f.workspace}"; nevo-specflow docs find persistence`;
+    await expect(f.post('pre-tool-use', fromRoot)).resolves.toEqual({ decision: 'auto_approve' });
     expect(f.facts.some((entry) => entry.kind === 'interaction')).toBe(false);
     expect(f.facts.some((entry) => entry.kind === 'text')).toBe(false);
 
     // Non-allowlisted shell command, outside-workspace file, or PowerShell smart quotes ask the owner.
+    // So does an allowlisted command in a folder of the worktree that is not its root.
+    const docs = join(f.workspace, 'docs');
+    await mkdir(docs);
     let expectedInteractions = 0;
-    for (const [step, commandLine] of [
+    for (const [step, commandLine, cwd = f.workspace] of [
       [2, 'nevo-specflow docs find persistence; echo pwned'],
       [
         3,
         `cd ${f.workspace}; nevo-specflow specs documents save S doc --expected-revision r --content-file ../outside.md`,
       ],
+      [5, 'nevo-specflow docs find persistence', docs],
+      [6, `cd "${docs}"; nevo-specflow docs find persistence`],
       ...(process.platform === 'win32'
         ? [[4, 'nevo-specflow docs find \u201cpersistence\u201d'] as const]
         : []),
@@ -496,6 +504,7 @@ describe('controlled native hook HTTP/helper boundary', () => {
       expectedInteractions++;
       const other = f.body(step);
       other.toolCall.args.CommandLine = commandLine;
+      other.toolCall.args.Cwd = cwd;
       const native = f.post('pre-tool-use', other);
       const fact = await vi.waitFor(() => {
         const interactions = f.facts.filter((entry) => entry.kind === 'interaction');

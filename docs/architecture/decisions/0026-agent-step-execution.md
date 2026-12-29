@@ -625,12 +625,14 @@ a strict parser for a small subset of the shell language), never matched as text
   quoted delimiter (its body is literal stdin); here-strings, process substitution, `<>`, `>|`,
   `&>` and `<<-` are refused; a control character or anything the parser cannot read is refused;
 - paths, judged by the host as written and as canonical real paths (links and junctions resolved;
-  a Git Bash drive path `/c/x` is read as `C:\x`): the `cd` folder lies inside the worktree;
+  a Git Bash drive path `/c/x` is read as `C:\x`): the `cd` folder is the worktree's root, and so is the
+  folder the command starts in (amended 2026-12-29; before, a folder inside the worktree was enough for
+  Claude and Antigravity). Git and the CLI take their configuration from the folder they run in;
   output redirections go only into the scratch folder `.nevo/local/scratch/` (never `.git`, its
   hooks or other `.nevo` files); input redirections and the value of every `--…-file` option
   (`--content-file`, `--tasks-file`, `--task-decisions-file`, `--context-file`) lie inside the
-  worktree. A relative path is judged only from the leading absolute `cd`: Claude's shell may keep
-  an earlier `cd`, so without one the host does not know the current folder and refuses it. No path
+  worktree. A relative path is judged only from the leading absolute `cd`: Claude's request does not
+  name the current folder, so without one the host refuses it. No path
   word may contain a `..` segment (the kernel follows a link before it applies `..`, so a lexical
   normalisation would judge another folder), the `cd` folder's real path must be the folder as
   written (a folder reached through a link is the owner's call), and a scratch output may not name

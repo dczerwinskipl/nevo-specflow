@@ -101,13 +101,37 @@ describe('Tasks page', () => {
     // Its agent running: the open attempt's state, never the kind.
     const running = renderPage({
       stepTitleOf,
-      workStateOf: (taskId) => (taskId === 'T-02' ? 'working' : undefined),
+      workOf: (taskId) => (taskId === 'T-02' ? { state: 'working' } : undefined),
     });
     expect(identity(running.container)).toBe('T-02 · Implementation · Agent working');
     // A Task that has not started keeps its kind.
     expect(row(running.container, 'T-05')!.querySelector('[data-task-identity]')?.textContent).toBe(
       'T-05 · Backend',
     );
+  });
+
+  it('says a result to decide again once, in the reader’s language', () => {
+    const task = controlCenterTaskList('waiting')
+      .groups.flatMap((group) => group.tasks)
+      .find(({ id }) => id === 'T-02')!;
+    const row = taskRowViewOf({
+      ...task,
+      attention: {
+        subject: { kind: 'task', specId: 'spec', taskId: task.id },
+        reason: 'awaiting-confirmation',
+        actor: 'owner',
+        action: 'confirm-result',
+        message: 'Your Confirm of the agent’s result of Implement was not applied: Changed.',
+        answer: 'needs-review',
+      },
+    });
+    const { t } = createSpecFlowI18n('pl');
+
+    // The row's state says it; without the open attempts the overlay does, never the Engine's text.
+    expect(
+      taskRowLines(row, t, undefined, undefined, false, { state: 'awaiting-confirmation' }).overlay,
+    ).toBeUndefined();
+    expect(taskRowLines(row, t).overlay?.text).toBe('Wymaga uwagi · Zdecyduj ponownie');
   });
 
   it('words findings that repeat as the Overview does, in the reader’s language', () => {
@@ -462,10 +486,10 @@ describe('Tasks page', () => {
     ['outcome-unknown', 'Agent status unknown'],
   ] as const)('renders activeWorks state %s in TaskRow', (workState, expectedLabel) => {
     const view = taskListViewOf(controlCenterTaskList('waiting'));
-    const workStateOf = (taskId: string) => (taskId === 'T-02' ? workState : undefined);
+    const workOf = (taskId: string) => (taskId === 'T-02' ? { state: workState } : undefined);
     const { container } = renderPage({
       state: { status: 'ready', view },
-      workStateOf,
+      workOf,
     });
 
     const t02 = row(container, 'T-02');

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { isDeepStrictEqual } from 'node:util';
 
 import type { WorkspaceExecutionReceipt } from '../../execution/model';
@@ -18,6 +19,7 @@ import type { AgentContextSource } from './context/gather';
 import { attemptCommitOf, refusedFindingsOf } from './context/attempt-commits';
 import type { PriorAttemptCommit, RefusedFindings } from '../operations/prior-work';
 import type { AgentAttemptDependencies } from './dependencies';
+import { resultAnswerOf, type AnswerWaitReader } from './confirmation/answer';
 import type { FinalizeBoundary } from './finalize/finalize';
 import { memoryAgentAttemptJournal } from './journal/memory.test-support';
 import { specificationWaitOf } from '../attempt-commit-admission';
@@ -63,6 +65,8 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
     }[],
     /** What the attribution checks read; `undefined` is Git off (nothing is checked). */
     attribution: undefined as AttributionFacts | undefined,
+    /** The agent Turn that holds the checkout: it refuses the owner's writes. */
+    agentTurn: undefined as 'agent-turn' | 'agent-turn-unknown' | undefined,
     /** The Git operation the checkout is in the middle of. */
     gitOperation: undefined as UnfinishedGitOperation | undefined,
     /** The paths whose change Git reports as whitespace or line endings only (`whitespaceOnly`). */
@@ -145,6 +149,8 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
     },
   };
   const serialize = workflow.serialize;
+  /** Set within a section: only its own work is refused another one, other work waits for its turn. */
+  const section = new AsyncLocalStorage<true>();
   const lockedWorkflow = {
     ...workflow,
     holds: {
@@ -178,7 +184,7 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
       },
     },
     serialize: <T>(operation: () => Promise<T>): Promise<T> => {
-      if (state.held) {
+      if (section.getStore()) {
         return Promise.reject(new Error('The control lock is not re-entrant.'));
       }
 
@@ -187,7 +193,7 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
         state.sections += 1;
         events.push('lock');
         try {
-          return await operation();
+          return await section.run(true, operation);
         } finally {
           state.held = false;
           events.push('unlock');
@@ -225,13 +231,37 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
       return workflow.store.apply(specId, change);
     },
   };
+  const answerWait: AnswerWaitReader = async ({ specId }) =>
+    state.agentTurn ??
+    (state.gitOperation
+      ? 'git-operation'
+      : (await lockedWorkflow.holds.attemptCommit(specId)) && 'attempt-commit');
   const dependencies: AgentAttemptDependencies = {
-    workflow: lockedWorkflow,
+    workflow: {
+      ...lockedWorkflow,
+      holds: {
+        ...lockedWorkflow.holds,
+        async resultAnswer(id) {
+          const recorded = await journal.read(id);
+
+          return recorded && resultAnswerOf(recorded, answerWait);
+        },
+      },
+    },
     journal: loggedJournal,
     context,
     admission: (owned) => ({
       admitWrite() {
         admitted.push(owned);
+        if (owned === undefined && state.agentTurn) {
+          return Promise.reject(
+            new SpecificationBusyError('An agent works in the checkout.', {
+              cause: state.agentTurn,
+              sessionId: 'session-b',
+            }),
+          );
+        }
+
         if (owned?.form === 'turn' && !state.claimDispatched) {
           return Promise.reject(
             new SpecificationBusyError('An agent Turn ended.', {
@@ -252,6 +282,7 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
       whitespaceOnly: (_workspaceId, paths) =>
         Promise.resolve(paths.filter((path) => state.whitespaceOnly.includes(path))),
     },
+    answerWait,
     finishDocuments: {
       completeOpen: () => Promise.reject(new Error('This test hands no document over.')),
       plan: () => Promise.reject(new Error('This test hands no document over.')),

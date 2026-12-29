@@ -19,7 +19,7 @@ const MESSAGE = <span className="font-mono text-content-primary [overflow-wrap:a
  * commit is offered, the same action as after a failure. The Runtime makes a commit that waited for a
  * Git operation up to a minute after it ended, so this is longer.
  */
-const COMMIT_STALLED_MS = 75_000;
+export const COMMIT_STALLED_MS = 75_000;
 
 /** Whether `afterMs` passed since the caller mounted (a note shown while a state lasts). */
 export function useStalled(afterMs: number): boolean {

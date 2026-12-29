@@ -110,6 +110,8 @@ export const REFUSED: ReadonlySet<string> = new Set([
   'workflow return',
   'workflow start',
   'workflow take-over',
+  // The owner's saved answer to a result (ADR 0049): theirs to take back, never an agent's.
+  'workflow withdraw-answer',
   // The agents' discarded work (ADR 0037): the owner's to list, restore or drop, never an agent's.
   'workflow work drop',
   'workflow work list',

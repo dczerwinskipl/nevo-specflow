@@ -156,7 +156,7 @@ const HINTS: Readonly<Record<string, string>> = {
   WORKFLOW_DEFINITION_CHANGED:
     'When nothing was started yet, read the actions again with "nevo-specflow workflow actions" and repeat. A started run needs the definition it started with: this one carries no copy of it, so restore that definition in .nevo/definitions/workflow/.',
   WORKFLOW_ATTEMPT_MISMATCH:
-    'The attempt is not the one you finished. Read the actions again with "nevo-specflow workflow actions".',
+    'The attempt or its result is not where you left it. Read the actions again with "nevo-specflow workflow actions".',
   WORKFLOW_TASK_BUSY:
     'A change of the Task documents is pending. Flush it with "nevo-specflow specs documents flush" and repeat.',
   WORKFLOW_EXIT_BLOCKED:

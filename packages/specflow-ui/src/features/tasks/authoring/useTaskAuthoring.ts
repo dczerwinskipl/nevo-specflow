@@ -6,6 +6,7 @@ import type {
 } from '@nevo/specflow-contracts/tasks';
 import { useAppServices } from '../../../app/useAppServices';
 import { taskKeys } from '../queries';
+import { readWorkflowActions } from '../read-model/readWorkflowActions';
 import { invalidateAfterTaskChange, taskAuthoringKeys } from './queries';
 
 /**
@@ -20,10 +21,15 @@ export function useTaskActions(
   refetchOnWindowFocus: 'always' | false = false,
 ) {
   const { taskAuthoringApi } = useAppServices();
+  const queryClient = useQueryClient();
+  const queryKey = taskAuthoringKeys.taskActions(specId, taskId);
 
   return useQuery({
-    queryKey: taskAuthoringKeys.taskActions(specId, taskId),
-    queryFn: ({ signal }) => taskAuthoringApi.taskActions(specId, taskId, signal),
+    queryKey,
+    queryFn: ({ signal }) =>
+      readWorkflowActions(queryClient, queryKey, specId, () =>
+        taskAuthoringApi.taskActions(specId, taskId, signal),
+      ),
     enabled,
     refetchOnWindowFocus,
   });

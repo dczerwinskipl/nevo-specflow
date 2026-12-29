@@ -159,6 +159,9 @@ dashboard configuration). The Overview renders what the reads deliver.
   answer (the Session mark), ready for your confirmation (the review mark) and stopped, needs
   your decision (the pause mark) are in the attention tone with "asked / stopped … ago" (a result waiting for your confirmation
   says no time, so its row stays one line on a phone, owner 2026-12-11);
+  a result the owner answered while another agent works ([saved answers](workflow-execution.md#saved-answers)) is
+  In progress and neutral (the Waiting clock), "Confirmation saved" or "Rejection saved", without a time, and "Decide again" in the
+  attention tone when the answer could not be applied;
   an unknown outcome is in the attention tone too ("Agent status unknown (i) ·
   started … ago"), never "stopped" and never red (owner, 2026-12-25), with one line that says what to
   do: "Check whether the agent has finished.", or "The agent may still be working. Check again in a
@@ -192,7 +195,7 @@ dashboard configuration). The Overview renders what the reads deliver.
 
   **Row commands** are the existing operations, by the attempt's state: working — Open session, Stop
   agent (in the row's ⋯ menu); stopping — Open session; waiting for your answer — Open session
-  (the question, permission or change of the Task is there), Stop agent (⋯) while a Turn runs; ready for your confirmation — Review result (opens the standalone Review result panel with summary, artifacts, changes, and Confirm/Reject); waiting after the Turn ended without a result — **Answer in the session**, with Resume
+  (the question, permission or change of the Task is there), Stop agent (⋯) while a Turn runs; ready for your confirmation, and Decide again — Review result (opens the standalone Review result panel with summary, artifacts, changes, and Confirm/Reject); an answer saved — none (it is applied by itself, and the row opens the Task, where Withdraw is); waiting after the Turn ended without a result — **Answer in the session**, with Resume
   without an answer, Switch agent… and Take over… in the ⋯; stopped — Resume agent (continues the current attempt and opens its Session), or
   Switch agent… while its provider is held or the limit
   that stopped it still reads 100%, which opens the Switch agent dialog here; Switch agent… or
@@ -596,20 +599,22 @@ Runtime stops), and its documents, Sessions and history are the demo data
 The reason comes from the checkout's Git state. Commit is filled only while the owner is asked to
 commit, and here it is secondary while Now has Commit changes… for the same files.
 
-| The files                                        | The line                                                                           | Commit    |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------- | --------- |
-| An agent works in the checkout                   | "Commit waits for the agent"; whose the files are is not said until its Turn ends  | Disabled  |
-| It is not known whether an agent still works     | The same, with an (i)                                                              | Disabled  |
-| SpecFlow commits an attempt's work               | "Attempt 2’s work is being committed. Commit waits for it."                        | Disabled  |
-| The same, for another specification's attempt    | "SpecFlow is committing another agent’s work"                                      | Disabled² |
-| SpecFlow commits its own saves                   | "SpecFlow is committing these files"                                               | Disabled  |
-| The commit of a save failed                      | "A document commit failed. Retry it in Documents."                                 | Disabled  |
-| An agent's suspension waits                      | "An agent’s suspension waits for your decision"                                    | Disabled¹ |
-| An open attempt left its work (stopped, asked)   | "The agent’s files are committed when the step ends"                               | Secondary |
-| Another specification has to commit them³        | "Commit required in another specification"                                         | Disabled² |
-| They are another specification's, nothing waits⁴ | "These files belong to another specification"                                      | Disabled² |
-| The commit of an attempt failed                  | "Commit required to confirm or reject"                                             | Filled    |
-| Changed by hand, or SpecFlow's own saves         | "Commit required to run with an agent and to close", or "Commit required to close" | Filled    |
+| The files                                        | The line                                                                            | Commit    |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------- | --------- |
+| An agent works in the checkout                   | "Commit waits for the agent"; whose the files are is not said until its Turn ends   | Disabled  |
+| It is not known whether an agent still works     | The same, with an (i)                                                               | Disabled  |
+| SpecFlow commits an attempt's work               | "Attempt 2’s work is being committed. Commit waits for it."                         | Disabled  |
+| The same, for another specification's attempt    | "SpecFlow is committing another agent’s work"                                       | Disabled² |
+| SpecFlow commits its own saves                   | "SpecFlow is committing these files"                                                | Disabled  |
+| The commit of a save failed                      | "A document commit failed. Retry it in Documents."                                  | Disabled  |
+| An agent's suspension waits                      | "An agent’s suspension waits for your decision"                                     | Disabled¹ |
+| An open attempt left its work (stopped, asked)   | "The agent’s files are committed when the step ends"                                | Secondary |
+| Another specification has to commit them³        | "Commit required in another specification"                                          | Disabled² |
+| They are another specification's, nothing waits⁴ | "These files belong to another specification"                                       | Disabled² |
+| The commit of an attempt failed                  | "Commit required to confirm or reject"                                              | Filled    |
+| Changed by hand, or SpecFlow's own saves         | "Commit required to run with an agent and to close", or "Commit required to close"  | Filled    |
+| The commit of your Confirm or Reject failed⁵     | "The commit of your confirmation failed" (or "rejection", "decisions"), with an (i) | Filled⁶   |
+| That commit left files out⁵                      | "Your confirmation needs a commit" (or "rejection", "decisions"), with an (i)       | Filled    |
 
 ¹ Secondary when other files can be committed beside those of the suspension.
 
@@ -619,6 +624,13 @@ commit, and here it is secondary while Now has Commit changes… for the same fi
 not committed them, and they hold an agent's start or Close here.
 
 ⁴ Its saved files hold neither, such as the workflow state of a step it has started: neutral, nobody has to act.
+
+⁵ Now says the same beside Commit changes…. The line ends with the commit, wherever it is made. The (i), named "Why",
+gives the cause. A failed commit is said once SpecFlow tried it again; the (i) says that it tries every minute and, when
+Git could not make it, to check `.git/index.lock`, because a commit of yours is refused by the same file. Files are left
+out when they also hold other uncommitted changes: that is said at once, and only your own commit ends it.
+
+⁶ Disabled with automatic commits, where the files stay SpecFlow's to commit.
 
 ## One or two columns
 

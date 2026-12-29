@@ -21,7 +21,7 @@ export function StepNoticeCard({
   /** Which notice it is (`data-step-notice`). */
   readonly kind: string;
   readonly rows: ReactNode;
-  /** Secondary first, primary last; at most two. */
+  /** Secondary first, primary last; at most two. A decision keeps its own order (`DecisionActions`). */
   readonly actions?: ReactNode;
   readonly alert?: ReactNode;
   readonly details?: { readonly trigger: string; readonly content: ReactNode };

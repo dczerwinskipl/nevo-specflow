@@ -20,6 +20,7 @@ import type {
   AttemptCommitPathHold,
   SpecificationAttemptCommitWait,
 } from '../../specs/uncommitted/attempts';
+import type { ResultAnswer } from '../state/result-answer';
 import type { TaskReferences } from './task-references';
 import type { WorkflowPostActions } from './post-actions';
 
@@ -91,6 +92,11 @@ export interface ExecutionHolds {
    * Git-free. Absent: the host runs no agent attempts.
    */
   heldSuspensions?(specId: string): Promise<readonly AttemptCommitPathHold[]>;
+  /**
+   * The owner's answer to the result of the agent attempt `attemptId` that is not applied (ADR 0049);
+   * `undefined` when there is none. Lock-free. Absent: the host runs no agent attempts.
+   */
+  resultAnswer?(attemptId: string): Promise<ResultAnswer | undefined>;
 }
 
 /** One subject of a snapshot with its run, carrying the definition it is executed with. */
@@ -136,17 +142,11 @@ export function executionTasks(
       .filter((issue) => issue.kind === 'broken' || issue.kind === 'dangling')
       .map((issue) => issue.taskId),
   );
-  const justified = (run: WorkflowRun) => {
-    const definition = definitionOfRun(catalogue, run);
-
-    return !definition || isPositionJustified(run, definition);
-  };
-
   const tasks: ExecutionTask[] = [];
   const broken = new Set(reported);
   for (const { value: manifest } of snapshot.manifests) {
     const record = runs.get(manifest.id);
-    if (reported.has(manifest.id) || (record && !justified(record.run))) {
+    if (reported.has(manifest.id) || (record && !isRunJustified(catalogue, record.run))) {
       broken.add(manifest.id);
     } else {
       tasks.push(
@@ -163,6 +163,13 @@ export function executionTasks(
     tasks: tasks.sort((left, right) => (left.taskId < right.taskId ? -1 : 1)),
     broken: [...broken].sort(),
   };
+}
+
+/** Whether a run's stored position follows from its history; also when its definition is not available. */
+export function isRunJustified(catalogue: ExecutionCatalogue, run: WorkflowRun): boolean {
+  const definition = definitionOfRun(catalogue, run);
+
+  return !definition || isPositionJustified(run, definition);
 }
 
 /** The stored parts of a Task: its manifest and its run record, each with its revision. */

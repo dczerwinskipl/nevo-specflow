@@ -5,6 +5,7 @@ import {
   taskAttentionOverlay,
   taskStatusSupporting,
   type TaskAttentionOverlay,
+  type ShownWork,
   type TaskAttentionSource,
 } from '../read-model';
 import { findingsRepeatReason } from '../overview/attentionWording';
@@ -56,8 +57,13 @@ export function taskRowLines(
   specificationTitle?: string,
   titleOf?: (taskId: string) => string | undefined,
   queued = false,
+  /** What the row says about its open attempt. */
+  work?: ShownWork,
 ): TaskRowLines {
-  const source = taskRowAttention(row, specificationTitle);
+  const { item, ...others } = taskRowAttention(row, specificationTitle);
+  // The row's state already says that a result waits for the owner, or that they decide again.
+  const named = item?.reason === 'awaiting-confirmation' && work?.state === 'awaiting-confirmation';
+  const source = { ...others, ...(item && !named ? { item } : {}) };
   // The Overview's words for findings that repeat; the Engine's message is English.
   const repeats =
     row.attention?.reason === 'findings-repeat'

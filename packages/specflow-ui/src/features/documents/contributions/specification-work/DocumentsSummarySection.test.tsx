@@ -21,7 +21,10 @@ const doc = (id: string, contentState: DocumentItem['contentState']): DocumentIt
 });
 
 const projection = (relations: WorkflowActionProjection['documentRelations'] = []) =>
-  ({ documentRelations: relations }) as WorkflowActionProjection;
+  ({
+    position: { kind: 'none' },
+    documentRelations: relations,
+  }) as unknown as WorkflowActionProjection;
 
 function renderSection(
   documents: readonly DocumentItem[],

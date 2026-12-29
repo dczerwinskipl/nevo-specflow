@@ -16,7 +16,8 @@ import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { createSpecFlowAppServices } from '../../../services';
-import { taskDocumentScope } from '../api';
+import { taskDocumentScope } from '../read-model/documentScope';
+import { documentKeys, dropDocumentReads } from '../read-model/queries';
 import { createDocumentDraftStore } from '../editor/documentDraftStore';
 import { DocumentDraftProvider } from '../editor/DocumentDraftProvider';
 import { TaskDocumentEditorHost, taskDocumentStack } from './TaskDocumentEditor';
@@ -68,7 +69,8 @@ function Controls() {
   );
 }
 
-async function setup() {
+async function setup(read = () => Promise.resolve({ content: 'saved', revision: 'f1' })) {
+  const cache = createSpecFlowQueryClient();
   const store = createDocumentDraftStore();
   // An edited task.md: its draft differs from the version on disk.
   store.set(scope, 'task', {
@@ -79,14 +81,12 @@ async function setup() {
   });
   const services = createSpecFlowAppServices({
     documentApi: {
-      getDocument: (_scope, id) =>
-        Promise.resolve(
-          documentContentFixture({ id, path: `${id}.md`, content: 'saved', revision: 'f1' }),
-        ),
+      getDocument: async (_scope, id) =>
+        documentContentFixture({ id, path: `${id}.md`, ...(await read()) }),
     },
   });
   const view = render(
-    <QueryClientProvider client={createSpecFlowQueryClient()}>
+    <QueryClientProvider client={cache}>
       <TestServicesRouterContext services={services}>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
           <DocumentDraftProvider store={store}>
@@ -110,10 +110,37 @@ async function setup() {
   // The document loads and its edit session (dirty) is on screen.
   await screen.findByText('unsaved changes');
 
-  return { store, view };
+  return { cache, store, view };
 }
 
 const question = () => screen.queryByText(/task\.md has unsaved changes/);
+
+describe('a Task document that changed outside the editor', () => {
+  it('stays open with the unsaved text while it is read again', async () => {
+    const saved = { content: 'saved', revision: 'f1' };
+    let answer: (version: typeof saved) => void = () => undefined;
+    const read = vi.fn(() => Promise.resolve(saved));
+    const { cache, store } = await setup(read);
+    const again = new Promise<typeof saved>((resolve) => (answer = resolve));
+    read.mockReturnValueOnce(again);
+
+    act(() => dropDocumentReads(cache, scope));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    // The read has not ended: the edit session is still on screen.
+    expect(screen.getByText('unsaved changes')).toBeTruthy();
+    answer({ content: 'changed by the agent', revision: 'f2' });
+    await waitFor(() =>
+      expect(
+        cache.getQueryData<{ revision: string }>(documentKeys.detail(scope, 'task'))?.revision,
+      ).toBe('f2'),
+    );
+    expect(screen.getByText('unsaved changes')).toBeTruthy();
+    // Its base stays the version it was written on, so a save asks about the newer one.
+    expect(store.get(scope, 'task')).toMatchObject({ content: 'edited', revision: 'f1' });
+  });
+});
 
 describe('Task document leave guard', () => {
   it('asks before closing a dirty tab; Keep editing keeps it and its draft', async () => {

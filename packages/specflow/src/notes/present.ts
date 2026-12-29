@@ -141,7 +141,7 @@ const OWNER_CARRIES = {
   'automation-unreadable': 'the owner: what automation saved cannot be read',
   'not-carried-out': 'the owner: the agent that started on it ended without doing it',
   'no-agent': 'the owner: no agent could be started for it',
-  'awaiting-confirmation': "nobody yet: a result waits for the owner's confirmation",
+  'awaiting-confirmation': 'nobody yet: the result of a step is not confirmed or rejected yet',
   'person-working': 'nobody yet: a person works on the step',
   'no-step': 'no workflow step: an agent started for it, or the owner',
 } as const;

@@ -120,6 +120,7 @@ async function renderAt(
           Promise.resolve({ subject: { kind: 'specification' as const, specId: SPEC }, items: [] }),
         ),
         rejectResult: vi.fn(),
+        withdrawAnswer: vi.fn(),
         closePreview: vi.fn(),
         closeOccupancy: vi.fn(),
         close: vi.fn(),

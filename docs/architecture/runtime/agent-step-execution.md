@@ -786,6 +786,30 @@ two, the recovery of the Turn makes the commit or finds it made. A refused one i
 files uncommitted. Only the Turn of the start is committed; a message the owner sends later in that
 Session starts an ordinary ad-hoc Turn.
 
+### Saved answers
+
+The owner's Confirm or Reject given while an agent worked in the checkout is saved
+([owner confirmation](../workflow/workflow-agent-attempts.md#owner-confirmation), ADR 0049) and applied by
+the Runtime (`agent-execution/saved-answers.ts`), with automation on or off:
+
+- after a Turn settled in the checkout: its finalize and attempt commit first, then the commits of the
+  decisions on notes, then the saved answers, all before the Turn's end is announced;
+- before an agent's attempt starts there, and once more when the admission of any Turn refuses
+  `WORKFLOW_ANSWER_SAVED`; a Turn that is still refused ends with `TURN_CONFLICT` (`saved-answer`), and one
+  refused for a record that cannot be read with `workflow-record-unreadable` and a notice that names it;
+- at startup, after the recovery of the Sessions and of the waiting commits;
+- after the Runtime made an attempt commit that waited for a Git operation;
+- after a successful request over HTTP that may have ended what an answer waits for, and about once a
+  minute while one waits or its commit was not made: the end of a Git operation in a terminal announces nothing.
+
+An admission waits for the answers of its own checkout, within its own time limit and until the Turn is
+stopped; applying them goes on without it. An answer that is not applied is logged with its code, and so are attempt records that cannot be read. It never stops the Runtime or another answer.
+
+A run for every checkout takes them side by side, so at startup the longest wait of one checkout, about ten seconds, is
+the longest of all. An applied answer whose commit Git refused or left files out of is logged once and looked at again. The
+Git state of the checkout names it (`uncommittedDecisions`): at once for files left out, from the second refusal otherwise,
+with automatic commits too.
+
 ## Owner actions during and after an attempt
 
 All are owner routes (`spec.manage`) or the offline CLI's `local:<os-user>`; an agent Turn cannot
@@ -805,6 +829,7 @@ call them (the CLI refuses them inside a Turn, and the broker has no such operat
 | Secured work                | `GET .../workflow/agent-execution/secured-work?all=true`                     | The stashed and discarded work of the subject; with `all=true` that of the Specification and all its Tasks. `unreadable: true` when some of it cannot be read.                                                |
 | Restore, Drop               | `POST .../workflow/agent-execution/secured-work/restore\|drop`               | Asks for one of them back at the next start of its step, or deletes it ([ADR 0037](../decisions/0037-discarded-work-snapshot.md)).                                                                            |
 | Confirm, Reject             | `POST .../workflow/confirmation/confirm\|reject`, `workflow confirm\|reject` | Decide a result that waits (`awaiting-confirmation`); with Git on, both only once the attempt commit ran; see [owner confirmation](../workflow/workflow-agent-attempts.md#owner-confirmation).                |
+| Withdraw answer             | `POST .../workflow/confirmation/withdraw`, `workflow withdraw-answer`        | Takes a [saved answer](#saved-answers) back; the result waits for the owner again.                                                                                                                            |
 | Retry commit                | `POST .../workflow/attempt-commit/retry`, `workflow retry-commit`            | Runs a failed or pending attempt commit (not while it runs); for a confirmed attempt whose commit ran, the confirmation's owner commit.                                                                       |
 
 The projection's `agentAttempt` (Session, Turn state `working|stopping|unknown|ended|session-missing|unrecorded`,

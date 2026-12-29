@@ -18,6 +18,7 @@ import {
   ProjectHomeError,
   SpecificationError,
   GitOperationInProgressError,
+  ResultDecidedError,
   SpecificationBusyError,
   SpecificationExitBlockedError,
   TaskContextInvalidError,
@@ -218,6 +219,11 @@ export function workflowFailure(error: unknown): WorkflowFailure | undefined {
   // 409: the checkout is in the middle of a Git operation.
   if (error instanceof GitOperationInProgressError) {
     return failure(error.code, error.message, { gitOperation: error.operation });
+  }
+
+  // 409: a saved answer was withdrawn too late.
+  if (error instanceof ResultDecidedError) {
+    return failure(error.code, error.message, { resultDecision: error.decision });
   }
 
   // 409: another writer holds the Specification (an agent Turn's claim names its Session).

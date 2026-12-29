@@ -70,6 +70,7 @@ export function taskRowViewOf(task: TaskListEntry): TaskListRowView {
         reason: task.attention.reason,
         message: task.attention.message,
         ...(task.attention.stepTitle !== undefined ? { stepTitle: task.attention.stepTitle } : {}),
+        ...(task.attention.answer ? { answer: task.attention.answer } : {}),
         ...(task.attention.blocks ? { blocks: task.attention.blocks } : {}),
         ...(task.attention.findingSignals
           ? { action: task.attention.action, findingSignals: task.attention.findingSignals }

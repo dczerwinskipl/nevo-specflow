@@ -1,5 +1,4 @@
-import type { ReactNode } from 'react';
-import type { TFunction } from 'i18next';
+import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -22,7 +21,7 @@ import { useAgentAttemptCommands } from '../../execution/agent/useAgentAttemptCo
 import { ExecutionSplitButton } from '../../execution/agent/ExecutionSplitButton';
 import { ExecutionTargetLine } from '../../execution/agent/ExecutionTargetLine';
 import { useResultConfirmation } from '../../execution/agent/useResultConfirmation';
-import { confirmGoesToLine } from '../../execution/agent/ConfirmationParts';
+import { SeeCurrentContent, confirmAppliesText } from '../../execution/agent/ConfirmationParts';
 import { workflowHistoryKey } from '../../execution/agent/useAttemptCommit';
 import { attemptChangesIn } from '../../execution/changes/commitChanges';
 import { attemptCommitIn, type HandoffModel } from './handoff/deriveHandoff';
@@ -45,27 +44,6 @@ import {
   useShowStep,
   type NoticePlacement,
 } from './sessionStepState';
-
-/**
- * What Confirm does besides moving the run on, from the projection's `confirms` (what the Now
- * block's note says in full): "It also approves 3 tasks." and the agent's Task decisions it records,
- * as one line; none when Confirm does nothing more.
- */
-function confirmAlsoLines(
-  t: TFunction,
-  confirmation: Extract<WorkflowActionProjection['position'], { kind: 'awaiting-confirmation' }>,
-): string[] {
-  const drafts = confirmation.confirms.approvesDrafts?.length ?? 0;
-  const decisions = confirmation.confirms.taskDecisions?.length ?? 0;
-  const parts = [
-    drafts > 0 ? t('workflowExecution.sessionNotice.next.alsoApproves', { count: drafts }) : '',
-    decisions > 0
-      ? t('workflowExecution.sessionNotice.next.alsoRecords', { count: decisions })
-      : '',
-  ].filter(Boolean);
-
-  return parts.length > 0 ? [parts.join(' ')] : [];
-}
 
 /**
  * The commit row of the attempt the notice is about (#418): its commit as the subject's workflow
@@ -185,7 +163,7 @@ export function StepOutcomeNotice({
   /** Run with agent: the Session's notice opens the start dialog for this step (and keeps it). */
   readonly onRun: (next: NextStepStart) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { sessionId, specId, collection, step: session, canManage } = context;
   const { taskId } = session;
   const navigation = useSecondaryNavigation();
@@ -207,11 +185,13 @@ export function StepOutcomeNotice({
   });
   // Confirm and Reject of this Session's result: the Now block's own owner of them.
   const attemptCommands = useAgentAttemptCommands(subject);
+  const resultRowId = useId();
   const confirmation = useResultConfirmation({
     projection,
     commands: attemptCommands,
     size: 'sm',
     enabled: end === 'confirmation',
+    focusId: resultRowId,
   });
   const gitHolds = useNextStepGitHolds(specId, projection, {
     enabled: end === 'handoff',
@@ -331,6 +311,11 @@ export function StepOutcomeNotice({
     // or once it failed (its retry is in the Now block).
     const committing = projection.actions.confirm?.unavailable?.reason === 'attempt-commit-pending';
 
+    // Retry commit is in the subject's Now block, also for the commit a saved answer waits for.
+    const retriedInNow = confirmation.saved
+      ? attemptCommit?.reason === 'attempt-commit-failed'
+      : commitWaits && !committing;
+
     const openResultPreview = () =>
       void (supportsSplit
         ? navigation.openTab(resultPreviewStack, root)
@@ -339,7 +324,11 @@ export function StepOutcomeNotice({
     return (
       <>
         {notice({
-          summary: { mark: 'waiting', step: position.step.title, result: agentFinished },
+          summary: {
+            mark: confirmation.saved ? 'answered' : 'waiting',
+            step: position.step.title,
+            result: agentFinished,
+          },
           commitRow: !commitWaits
             ? committedRow
             : committing
@@ -349,35 +338,44 @@ export function StepOutcomeNotice({
           // and wrap together when narrow.
           next: (
             <HandoffNextRow
-              icon={productIcons.review}
-              prefix={t('workflowExecution.sessionNotice.next.confirmLabel')}
+              // The eye asks the owner to look; an answer that is saved only waits.
+              icon={confirmation.saved ? 'clock' : productIcons.review}
+              id={resultRowId}
+              prefixTone={confirmation.decideAgain ? 'attention' : undefined}
+              prefix={
+                position.answer && confirmation.status
+                  ? `${confirmation.status}:`
+                  : t('workflowExecution.sessionNotice.next.confirmLabel')
+              }
               label={result}
               onLabelClick={openResultPreview}
               wrapSecondary
               secondary={
-                !commitWaits && !confirmation.onlyReject ? (
+                confirmation.saved || commitWaits || confirmation.onlyReject ? (
+                  confirmation.line
+                ) : (
                   <>
-                    <span className="block">{confirmGoesToLine(t, position)}</span>
-                    {confirmAlsoLines(t, position).map((line) => (
-                      <span key={line} className="block">
-                        {line}
+                    {confirmation.line ? (
+                      <span className="block">
+                        {confirmation.line}{' '}
+                        {confirmation.decideAgain ? (
+                          <SeeCurrentContent onOpen={openResultPreview} />
+                        ) : null}
                       </span>
-                    ))}
+                    ) : null}
+                    <span className="block">{confirmAppliesText(t, i18n.language, position)}</span>
                   </>
-                ) : undefined
+                )
               }
-              actions={
-                !commitWaits && canManage ? (
-                  <>
-                    {confirmation.reject}
-                    {confirmation.confirm}
-                  </>
-                ) : undefined
-              }
+              actions={!commitWaits && canManage ? confirmation.actions : undefined}
             />
           ),
-          actions: !commitWaits ? undefined : committing ? commitHoldLine : subjectButton,
-          subjectAction: commitWaits && !committing,
+          actions: retriedInNow
+            ? subjectButton
+            : commitWaits && committing
+              ? commitHoldLine
+              : undefined,
+          subjectAction: retriedInNow,
           alert: confirmation.failed ? (
             <WorkflowRefusalAlert error={confirmation.failed} specId={specId} />
           ) : confirmation.confirmRefused ? (

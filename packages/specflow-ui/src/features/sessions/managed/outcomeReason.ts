@@ -12,6 +12,7 @@ const knownReasons = [
   'checkout-write-locked-no-readonly',
   'native-resume-refused',
   'git-operation-in-progress',
+  'saved-answer',
 ] as const;
 /** Error codes the Runtime records without words of its own in the conversation. */
 const explainedCodes = ['TURN_CONFLICT', 'PROCESS_STOPPED', 'RUNTIME_STOPPED'] as const;

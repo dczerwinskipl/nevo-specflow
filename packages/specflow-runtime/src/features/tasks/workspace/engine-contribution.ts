@@ -144,6 +144,7 @@ export function workspaceAttentionOf(
     actor: item.actor,
     action: item.action,
     ...(item.secondaryAction ? { secondaryAction: item.secondaryAction } : {}),
+    ...(item.answer ? { answer: item.answer } : {}),
     ...(item.taskIds ? { taskIds: [...item.taskIds] } : {}),
     ...(item.brokenTaskIds ? { brokenTaskIds: [...item.brokenTaskIds] } : {}),
     ...(item.blocking ? { blocking: item.blocking.map((task) => ({ ...task })) } : {}),

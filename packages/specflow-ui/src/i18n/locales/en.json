@@ -2370,6 +2370,7 @@
       "claude-policy-check-failed": "SpecFlow could not check Claude's settings on this computer. Try again; if it keeps failing, restart the Runtime.",
       "project-busy": "The agent did not start: another SpecFlow operation was changing the project at that moment. Nothing was written. Try again.",
       "git-operation-in-progress": "The agent did not start: a Git operation was in progress.",
+      "saved-answer": "The agent did not start: a saved answer was not applied yet.",
       "execution-workspace-unavailable": "The agent did not start: the workspace it was started for was not available (moved, removed or no longer bound to this specification). Nothing was written. Check the workspace, then try again.",
       "checkout-write-locked-no-readonly": "Another agent is still writing to this checkout, and this provider does not support read-only mode. Wait until that work finishes, then send the message again.",
       "native-resume-refused": "The provider refused to resume this conversation: it may be gone, or only not resumable now. Switch agent, resume the agent again or take over the step.",
@@ -3264,6 +3265,7 @@
           "working": "Agent working",
           "waiting-for-owner": "Waiting for your answer",
           "awaiting-confirmation": "Ready for your confirmation",
+          "answer-saved": "Your answer is saved",
           "stopped": "Agent stopped",
           "stopping": "Stopping the agent",
           "outcome-unknown": "Agent status unknown",
@@ -3870,6 +3872,7 @@
       "tasksUndecided": "The next step only waits for tasks, and these are undecided: {{tasks}}. Approve or resume each one, or cancel it, then try again.",
       "notesOpen": "The specification cannot complete while notes are open and unaccounted for.",
       "confirmationChanged": "What Confirm would apply changed since you opened this. Read the summary again, then confirm.",
+      "answerSaved": "Your saved answer to an agent’s result is applied first.",
       "attemptCommitRequired": "The agent’s work in this specification is not committed yet, so nothing in its workflow can change. Retry its commit (shown above), then try again.",
       "agentUnavailable": "The agent cannot continue now. Refresh the page to see why.",
       "lockRecovery": "A SpecFlow process that SpecFlow cannot prove stopped still holds the project lock. Stop every SpecFlow process of this project, then run nevo-specflow specs documents recover --confirmed-stopped.",
@@ -4006,6 +4009,7 @@
       "provider-error": "The provider reported an error.",
       "failed": "The turn failed.",
       "git-operation-in-progress": "The agent did not start: a Git operation was in progress.",
+      "saved-answer": "The agent did not start: a saved answer was not applied yet.",
       "no-result": "Finished without a result.",
       "native-resume-refused": "The provider refused to resume the conversation.",
       "named": {
@@ -4045,14 +4049,6 @@
       },
       "next": {
         "agentFinished": "The agent finished",
-        "alsoApproves_one": "It also approves {{count}} task.",
-        "alsoApproves_few": "It also approves {{count}} tasks.",
-        "alsoApproves_many": "It also approves {{count}} tasks.",
-        "alsoApproves_other": "It also approves {{count}} tasks.",
-        "alsoRecords_one": "It also records a decision on {{count}} task.",
-        "alsoRecords_few": "It also records decisions on {{count}} tasks.",
-        "alsoRecords_many": "It also records decisions on {{count}} tasks.",
-        "alsoRecords_other": "It also records decisions on {{count}} tasks.",
         "saving": "Saving the result",
         "saveFailed": "The result was not saved",
         "confirmLabel": "Result to confirm:",
@@ -4067,11 +4063,13 @@
         "stale": {
           "laterAttempt": "A later attempt of {{step}} is in progress (attempt {{attempt}}).",
           "laterAttemptConfirm": "A later attempt of {{step}} (attempt {{attempt}}) waits for your confirmation.",
+          "laterAttemptAnswered": "Your answer to a later attempt of {{step}} (attempt {{attempt}}) is saved.",
           "returned": "{{step}} was returned and runs again.",
           "again": "{{step}} runs again in a new attempt.",
           "at": "The workflow moved on — now at {{step}}.",
           "next": "The workflow moved on — next: {{step}}.",
           "confirm": "The workflow moved on — {{step}} waits for your confirmation.",
+          "answered": "The workflow moved on — your answer to the result of {{step}} is saved.",
           "blocked": "The workflow moved on and cannot go on yet.",
           "completed": "The workflow moved on and is completed.",
           "abandoned": "The workflow moved on and was abandoned."
@@ -4127,9 +4125,45 @@
         "showFewerArtifacts": "Show fewer",
         "reviewFullResult": "Review full result",
         "decision": "Your decision",
-        "rejectLeads": "Rejecting returns {{step}} to ready to start with your feedback.",
-        "rejectLeadsDrafts": "Rejecting returns {{step}} to ready to start with your feedback; agent drafts stay."
+        "rejectLeads": "If you reject, {{step}} goes back to the start with your feedback.",
+        "rejectLeadsDrafts": "If you reject, {{step}} goes back to the start with your feedback. The agent’s draft tasks and documents stay."
       }
+    },
+    "answer": {
+      "saved": {
+        "confirm": "Confirmation saved",
+        "reject": "Rejection saved"
+      },
+      "waits": {
+        "agent": "It will be applied automatically when the other agent finishes.",
+        "gitOperation": "It will be applied automatically when the Git operation ends.",
+        "commit": "It will be applied automatically after the other agent’s commit.",
+        "git": "It will be applied when Git can commit. Check .git/index.lock.",
+        "next": "It will be applied automatically in a moment."
+      },
+      "gitHint": "Another Git program may hold the repository. If none is running, remove that file.",
+      "withdraw": "Withdraw",
+      "withdrawing": "Withdrawing…",
+      "tooLate": {
+        "confirm": "Too late to withdraw. The result is already confirmed.",
+        "reject": "Too late to withdraw. The result is already rejected."
+      },
+      "notWithdrawn": {
+        "gitOperation": "Not withdrawn. Finish or abort the Git operation first.",
+        "unreadable": "Not withdrawn. SpecFlow cannot read the state of this step."
+      },
+      "again": "Decide again",
+      "changed": "What you confirmed has changed.",
+      "seeCurrent": "See the current content",
+      "yourFeedback": "Your comment",
+      "failed": {
+        "confirm": "The confirmation could not be applied",
+        "reject": "The rejection could not be applied"
+      },
+      "commitBlocked": "Git cannot commit in this repository now, for example because no branch is checked out.",
+      "documentCommit": "A commit of documents has to be finished first, in Repository.",
+      "why": "Why",
+      "held": "An answer to this result is already saved. Withdraw it to send this one; your text is kept."
     },
     "confirmation": {
       "line": "Waiting for your confirmation · the agent finished {{at}}",
@@ -4147,33 +4181,36 @@
         "held-again": "was put on hold again after this result",
         "missing": "cannot be read"
       },
-      "applies": "Confirming {{what}}.",
-      "movesTo": "moves to {{step}}",
+      "applies": "You will {{what}}.",
+      "appliesGoesTo": "After confirming, you will {{what}}.",
+      "movesTo": "move on to {{step}}",
       "ends": {
-        "completed": "completes the workflow",
-        "abandoned": "ends the workflow as abandoned"
+        "completed": "complete the workflow",
+        "abandoned": "end the workflow as abandoned"
       },
-      "approvesDrafts_one": "approves the draft task {{first}}",
-      "approvesDrafts_few": "approves the {{count}} draft tasks ({{first}} to {{last}})",
-      "approvesDrafts_many": "approves the {{count}} draft tasks ({{first}} to {{last}})",
-      "approvesDrafts_other": "approves the {{count}} draft tasks ({{first}} to {{last}})",
-      "recordsDecisions_one": "records the agent’s decision on {{count}} task",
-      "recordsDecisions_few": "records the agent’s decisions on {{count}} tasks",
-      "recordsDecisions_many": "records the agent’s decisions on {{count}} tasks",
-      "recordsDecisions_other": "records the agent’s decisions on {{count}} tasks",
+      "approvesDrafts_one": "approve {{count}} task",
+      "approvesDrafts_few": "approve {{count}} tasks",
+      "approvesDrafts_many": "approve {{count}} tasks",
+      "approvesDrafts_other": "approve {{count}} tasks",
+      "recordsDecisions_one": "record the agent’s decision on {{count}} task",
+      "recordsDecisions_few": "record the agent’s decisions on {{count}} tasks",
+      "recordsDecisions_many": "record the agent’s decisions on {{count}} tasks",
+      "recordsDecisions_other": "record the agent’s decisions on {{count}} tasks",
+      "draftsToApprove": "Tasks to approve",
+      "decisionsToRecord": "The agent’s decisions on tasks",
       "confirm": "Confirm",
       "confirming": "Confirming…",
       "reject": "Reject",
+      "rejecting": "Rejecting…",
       "rejectTitle": "Reject the agent’s result",
       "notDelivered_one": "Not delivered to the agent before it finished:",
       "notDelivered_other": "Not delivered to the agent before it finished ({{count}}):",
       "notDelivered_few": "Not delivered to the agent before it finished ({{count}}):",
       "notDelivered_many": "Not delivered to the agent before it finished ({{count}}):",
       "sendBack": "Send back to the agent with Reject",
-      "rejectDescription": "{{step}} goes back to ready to start, with your feedback as its hand-off. The agent’s proposal {{result}} is not applied.",
-      "rejectDescriptionDrafts": "{{step}} goes back to ready to start, with your feedback as its hand-off. The agent’s proposal {{result}} is not applied; the draft tasks and documents it wrote stay as they are.",
+      "rejectDescription": "{{step}} goes back to the start with your feedback.",
+      "rejectDescriptionDrafts": "{{step}} goes back to the start with your feedback. The agent’s draft tasks and documents stay.",
       "feedbackLabel": "What should change (required)",
-      "feedbackHint": "The next attempt reads it first, whether you start it yourself or run it with an agent.",
       "resultHeading": "The agent's result",
       "summary": "Summary"
     },
@@ -4283,7 +4320,7 @@
         "active": "The agent is working on it",
         "handedToAgent": "Handed to the agent",
         "completed": "Completed",
-        "awaitingConfirmation": "Waiting for your confirmation",
+        "awaitingConfirmation": "Not confirmed yet",
         "rejected": "Result rejected",
         "commitFailed": "Finished, but not committed",
         "interrupted": "Interrupted by you"
@@ -4414,6 +4451,7 @@
           "youChecking": "Your turn in {{step}}: check the findings, then finish the step.",
           "youCheckingNone": "Your turn in {{step}}: finish the step. No finding holds it back.",
           "confirm": "The result of {{step}} waits for your confirmation. What it says about findings counts only after you confirm it.",
+          "answered": "Your answer to the result of {{step}} is saved. What the result says about findings counts once it is applied.",
           "ready": "The next step, {{step}}, has not started. Start it to continue.",
           "blocked": "The next step cannot start yet.",
           "tasks": "The workflow waits for its tasks.",
@@ -4465,6 +4503,10 @@
           "you": "fixed by you",
           "agent": "fixed by the agent",
           "person": "fixed by {{actor}}"
+        },
+        "pendingRaisedAnswered": {
+          "confirm": "Counts once your confirmation is applied.",
+          "reject": "Will not count: you rejected the result."
         }
       },
       "pending": {
@@ -4474,6 +4516,14 @@
         "verified": "If you confirm the result, it is closed as verified",
         "rejected": "If you confirm the result, it is closed as unfounded",
         "risk-accepted": "If you confirm the result, it is closed with the risk accepted"
+      },
+      "pendingAnswered": {
+        "addressed": "Once your confirmation is applied, it is to be verified",
+        "disputed": "Once your confirmation is applied, it is disputed",
+        "still-open": "Once your confirmation is applied, it stays open",
+        "verified": "Once your confirmation is applied, it is closed as verified",
+        "rejected": "Once your confirmation is applied, it is closed as unfounded",
+        "risk-accepted": "Once your confirmation is applied, it is closed with the risk accepted"
       },
       "closed": {
         "verified": "Verified",
@@ -5707,6 +5757,19 @@
       "commitAfterAgent": "Commit waits for the agent",
       "savePending": "SpecFlow is committing these files",
       "saveFailed": "A document commit failed. Retry it in Documents.",
+      "decisionFailed": {
+        "confirm": "The commit of your confirmation failed",
+        "reject": "The commit of your rejection failed",
+        "several": "The commit of your decisions failed",
+        "hint": "SpecFlow tries again every minute. You can also make the commit yourself.",
+        "blockedHint": "Git could not make the commit. Check .git/index.lock: if it is still there and no Git program is running, delete it. SpecFlow tries again every minute."
+      },
+      "decisionHeld": {
+        "confirm": "Your confirmation needs a commit",
+        "reject": "Your rejection needs a commit",
+        "several": "Your decisions need a commit",
+        "hint": "Some of these files also hold other uncommitted changes, so SpecFlow left them out of its commit. Commit them yourself."
+      },
       "attemptOpen": "The agent’s files are committed when the step ends",
       "otherAttemptPending": "SpecFlow is committing another agent’s work",
       "otherSpecification": "Commit required in another specification",
@@ -6493,6 +6556,7 @@
         "inPlace": "Don’t go back",
         "return": "Go back to an earlier step",
         "returnConfirmation": "First confirm or reject the result of {{step}}.",
+        "returnAnswered": "Your answer to the result of {{step}} has to be applied first.",
         "returnAgentAttempt": "First take over the agent’s work on {{step}}.",
         "returnAgentWorking": "Going back is possible once the agent finishes its work.",
         "stepLabel": "Choose a step",
@@ -6535,7 +6599,7 @@
           "notCarriedOut": "Decided · the agent did not carry it out",
           "chooseAgent": "Decided · choose an agent",
           "held": "Decided · you can run an agent when the current one finishes",
-          "awaitingConfirmation": "Decided · after you confirm the result of {{step}}",
+          "awaitingConfirmation": "Decided · after the result of {{step}} is settled",
           "personWorking": "Decided · after {{step}} is finished",
           "noStep": "Decided · no agent can carry it out",
           "givenBack": "An agent gave the decision back · {{reason}}",
@@ -7093,6 +7157,7 @@
       "agent-asks": "continues once you answer",
       "decision-request": "nothing starts until you decide",
       "awaiting-confirmation": "continues once you confirm or reject the result",
+      "answer-saved": "continues once your saved answer is applied",
       "held-suspension": "an agent asks to suspend its step",
       "attempt-commit-pending": "the finished step is being committed",
       "checkout-busy": "waits until the checkout is free",

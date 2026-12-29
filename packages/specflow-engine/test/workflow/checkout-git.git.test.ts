@@ -768,7 +768,7 @@ it('survives a crash between the intent, the commit and its record: the replay r
   expect(dirty()).toEqual([]);
 }, 600_000);
 
-it('refuses while an agent Turn works in the same checkout, and says that everything waits for it', async () => {
+it('refuses while an agent Turn works in the same checkout, which all but the owner’s answers wait for', async () => {
   await autoCommitDocuments(false);
   const spec = await newSpecification('Busy');
   // The Turn is admitted and dispatched and changes a file; it has not ended (no finalize).
@@ -782,22 +782,22 @@ it('refuses while an agent Turn works in the same checkout, and says that everyt
   expect(await stateOf(spec)).toMatchObject({ head, holder: 'agent' });
   await expect(commit(spec, ['README.md'])).rejects.toMatchObject({ code: 'SPEC_BUSY' });
   expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
-  const everythingWaits = (reason: string) => ({
+  // Confirm and Reject do not wait: an answer is saved and applied after the Turn.
+  const allButAnswersWait = (reason: string) => ({
     runWithAgent: reason,
     commit: reason,
-    confirm: reason,
     close: reason,
   });
   const working = await stateOf(spec);
   expect(kinds(working)['README.md']).toBe('outside');
-  expect(working.waits).toEqual(everythingWaits('agent-working'));
+  expect(working.waits).toEqual(allButAnswersWait('agent-working'));
 
   // Only the Session may know that its outcome is unknown: who reads the state says so.
   const { workflow, journal } = await openAgentAttempts(engine);
   const agent = () => Promise.resolve('agent-outcome-unknown' as const);
   expect(
     await readCheckoutGitState(engine, { workflow, journal, agent }, spec.specId),
-  ).toMatchObject({ holder: 'agent', waits: everythingWaits('agent-outcome-unknown') });
+  ).toMatchObject({ holder: 'agent', waits: allButAnswersWait('agent-outcome-unknown') });
 }, 600_000);
 
 it('never asks for the agent’s files between the end of its Turn and its commit', async () => {

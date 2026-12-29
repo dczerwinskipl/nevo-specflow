@@ -36,6 +36,7 @@ import {
   type TurnConfiguration,
 } from './attempt-configuration';
 import { admitAgentTurn, assertOwnerStateCommitted } from './boundary';
+import { assertAnswersApplied } from './confirmation/answer';
 import {
   agentContextInSection,
   resolveStepProfile,
@@ -232,7 +233,8 @@ const sessionOf = (record: WorkflowRun['attempts'][number]): string | undefined 
  * written, and so does a checkout whose baseline the Engine cannot attribute (`admitAgentTurn`:
  * `WORKFLOW_DIRTY_BASELINE` for a new attempt, `WORKFLOW_BASELINE_CHANGED` for Continue). A new
  * attempt is refused `WORKFLOW_ATTEMPT_COMMIT_REQUIRED` while an attempt of the Specification waits
- * for its commit; once the start's own checks passed (with nothing written, the baseline included:
+ * for its commit, and every Turn `WORKFLOW_ANSWER_SAVED` while a saved answer of the owner in the
+ * checkout has to be applied first (ADR 0049); once the start's own checks passed (with nothing written, the baseline included:
  * the owner's workflow state the start does not commit refuses `WORKFLOW_OWNER_STATE_UNCOMMITTED`) it
  * commits the owner's own workflow state of the subject (`afterOwnerChange` with the owner's
  * operations on the subject's run record, `ownerStartCommit`; #259); what that commit left (held,
@@ -323,6 +325,7 @@ async function startInOperation(
           // (`WORKFLOW_OWNER_WORK_UNCOMMITTED`), every new attempt the owner's workflow state its
           // commit does not take (`WORKFLOW_OWNER_STATE_UNCOMMITTED`).
           admit: async (step, before) => {
+            await assertAnswersApplied(dependencies, input.workspaceId);
             assertSessionAllowed(workflow.catalogue, step, before, input);
             // Secured work the owner asked to restore (ADR 0037) must restore cleanly, or the
             // start is refused before the owner's commit, with the work still secured.
@@ -382,6 +385,7 @@ async function startInOperation(
       // agent context is read, once. The brief is rendered from it and its digest is recorded, so
       // what the attempt and its Turn record is what the agent is briefed with.
       async admit(step, before) {
+        await assertAnswersApplied(dependencies, input.workspaceId);
         if (fresh) {
           assertSessionAllowed(workflow.catalogue, step, before, input);
         }

@@ -1420,6 +1420,8 @@ export const WorkflowAttentionItemSchema = Type.Object({
   waitAttempt: Type.Optional(WorkflowAttemptRefSchema),
   /** `awaiting-confirmation`: the attempt whose result waits for the owner. */
   confirmationAttempt: Type.Optional(WorkflowAttemptRefSchema),
+  /** `awaiting-confirmation`: the owner answered, and the answer could not be applied. */
+  answer: Type.Optional(Type.Literal('needs-review')),
   reason: literals(ATTENTION_ITEM_REASONS),
   actor: literals(['owner', 'agent'] as const),
   action: literals(ATTENTION_ACTIONS),
@@ -1456,6 +1458,59 @@ export const WorkflowAttentionItemSchema = Type.Object({
   suggestion: Type.Optional(LaunchSchema),
 });
 export type WorkflowAttentionItem = Static<typeof WorkflowAttentionItemSchema>;
+
+/**
+ * What a saved answer to an agent's result waits for: the Turn of the agent that works in the checkout
+ * (`agent-turn-unknown`: whether it still works is not known), the end of an unfinished Git operation,
+ * or the commit of a finished attempt of the Specification, which has not run or failed.
+ */
+export const RESULT_ANSWER_WAITS = [
+  'agent-turn',
+  'agent-turn-unknown',
+  'git-operation',
+  'attempt-commit',
+] as const;
+
+const ANSWER_FACTS = {
+  decision: literals(['confirm', 'reject'] as const),
+  /** The request that gave the answer; its withdrawal names it. */
+  requestId: Type.String({ minLength: 1, maxLength: 100 }),
+  savedAt: Type.String(),
+  /** A Reject: what the owner wrote. */
+  feedback: Type.Optional(Type.String({ maxLength: 20_000 })),
+};
+
+/** What refused an answer: its code and the Engine's sentence. */
+export const AnswerRefusalSchema = Type.Object({ code: text(100), message: text(4000) });
+
+/**
+ * It is applied by itself. Without `waitsFor` it is applied next; `reason`: what refused it when it was
+ * tried last (another SpecFlow operation, such as a commit of its Task's documents that failed).
+ */
+export const SavedAnswerSchema = Type.Object({
+  ...ANSWER_FACTS,
+  state: Type.Literal('saved'),
+  waitsFor: Type.Optional(literals(RESULT_ANSWER_WAITS)),
+  reason: Type.Optional(AnswerRefusalSchema),
+});
+export type SavedAnswer = Static<typeof SavedAnswerSchema>;
+
+/**
+ * The owner's answer to an agent's result while it is not applied (ADR 0049): given while an agent
+ * worked in the checkout and `saved`, or it could not be applied and the result waits for the owner
+ * again (`needs-review`, `reason`: the refusal). An answer that was applied is not here: the subject
+ * moved on. A client that offers the `feedback` again after a withdrawal takes it from here before it
+ * sends the withdrawal: the response may be lost, and a second withdrawal does not return it.
+ */
+export const ResultAnswerSchema = Type.Union([
+  SavedAnswerSchema,
+  Type.Object({
+    ...ANSWER_FACTS,
+    state: Type.Literal('needs-review'),
+    reason: AnswerRefusalSchema,
+  }),
+]);
+export type ResultAnswer = Static<typeof ResultAnswerSchema>;
 
 export const WORKFLOW_ATTENTION_REASONS = ['tasks-stuck', 'task-escalated'] as const;
 
@@ -1528,6 +1583,11 @@ export const WorkflowPositionSchema = Type.Union([
      * it (`confirmsDigest`), and is refused `WORKFLOW_CONFIRMATION_CHANGED` when it changed since.
      */
     confirmsDigest: Type.String({ pattern: '^[0-9a-f]{64}$' }),
+    /**
+     * The owner's answer that is not applied. While it is `saved` nothing waits for the owner: there
+     * is no attention item and `actions.withdrawAnswer` is offered in place of `confirm` and `reject`.
+     */
+    answer: Type.Optional(ResultAnswerSchema),
     /**
      * The owner's messages to the agent of the attempt that were never delivered before it finished
      * (ADR 0026, D23), in the order sent; added by the Runtime. A client lists them before the owner
@@ -1837,6 +1897,17 @@ export const WorkflowActionsSchema = Type.Object({
    * exactly as for `confirm` (Reject is refused `WORKFLOW_ATTEMPT_COMMIT_REQUIRED` meanwhile).
    */
   reject: Type.Optional(AgentResultRejectSchema),
+  /** While the owner's answer is saved, in place of `confirm` and `reject`: take it back. */
+  withdrawAnswer: Type.Optional(
+    Type.Object(
+      {
+        step: StepIdSchema,
+        attempt: Type.Integer({ minimum: 1 }),
+        requestId: Type.String({ minLength: 1, maxLength: 100 }),
+      },
+      { additionalProperties: false },
+    ),
+  ),
   /**
    * Hand to agent: the active attempt is the owner's and the step's executors include an agent.
    * `POST .../workflow/agent-execution` with `expected: { step, attempt, handOver: true }` ends the

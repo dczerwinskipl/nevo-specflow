@@ -46,6 +46,8 @@ export interface EngineWriteFact {
    * commit waits for a person.
    */
   readonly change?: 'pending' | 'failed';
+  /** How often Git refused the commit of a `pending` one; the queue keeps trying it. */
+  readonly refusals?: number;
   readonly operationIds: readonly string[];
   readonly operationCount: number;
   readonly executions: readonly { readonly operationId: string; readonly executionId: string }[];

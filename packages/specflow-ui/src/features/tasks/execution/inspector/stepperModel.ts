@@ -1,5 +1,6 @@
 import type { TransitionVerdict } from '@nevo/specflow-contracts/documents';
 import type {
+  ResultAnswer,
   WorkflowActionProjection,
   WorkflowActor,
   WorkflowHistory,
@@ -80,6 +81,8 @@ export interface CurrentStep {
   };
   /** The agent's result waiting for the owner's Confirm or Reject. */
   readonly proposal?: StepperResult;
+  /** They answered: it is saved and applied after the agent in the checkout (ADR 0049). */
+  readonly answered?: ResultAnswer['decision'];
   readonly wait?: { readonly open: number };
 }
 
@@ -287,6 +290,7 @@ function currentOf(projection: WorkflowActionProjection, order: readonly string[
 
       return {
         status: 'confirm',
+        ...(position.answer?.state === 'saved' ? { answered: position.answer.decision } : {}),
         attempt: { number: position.attempt.number, actor: position.attempt.actor },
         proposal: resultOf(
           order,

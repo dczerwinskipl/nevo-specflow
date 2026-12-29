@@ -1,11 +1,22 @@
-import { WorkflowError } from '../errors';
+import type { OwnerClearedStage } from '../../specs/documents/write/pending-task-change';
+import { TaskBusyError } from '../errors';
 import type { ExecutionChange, WorkflowStore } from './store';
 
 /**
  * Whether a change of one of the Task's documents is pending (Task-scoped Documents, D03): its
- * files, and possibly its `task.yaml`, are not settled until that change is final.
+ * files, and possibly its `task.yaml`, are not settled until that change is final. `true`: the Engine
+ * finishes it; a stage: only the owner gets it going again.
  */
-export type PendingTaskDocumentChange = (specId: string, taskId: string) => Promise<boolean>;
+export type PendingTaskDocumentChange = (
+  specId: string,
+  taskId: string,
+) => Promise<boolean | OwnerClearedStage>;
+
+const OWNER_CLEARS: Record<OwnerClearedStage, string> = {
+  'commit-failed':
+    'could not be committed (task-document-change); retry or abandon its commit, then try again.',
+  'recovery-required': 'needs recovery (task-document-change); recover it, then try again.',
+};
 
 /** The Tasks whose folder a change writes: their `task.yaml` or one of their documents. */
 export function tasksWrittenBy(change: ExecutionChange): string[] {
@@ -37,10 +48,16 @@ export function guardTaskDocumentChanges(
     readRunProfile: (specId, run, sha256) => store.readRunProfile(specId, run, sha256),
     async apply(specId, change) {
       for (const taskId of tasksWrittenBy(change)) {
-        if (await pending(specId, taskId)) {
-          throw new WorkflowError(
-            'WORKFLOW_TASK_BUSY',
-            `A change of a document of the Task "${taskId}" is not committed yet (task-document-change); retry once it is.`,
+        const change = await pending(specId, taskId);
+        if (change !== false) {
+          const what =
+            change === true
+              ? 'is not committed yet (task-document-change); retry once it is.'
+              : OWNER_CLEARS[change];
+
+          throw new TaskBusyError(
+            `A change of a document of the Task "${taskId}" ${what}`,
+            change !== true,
           );
         }
       }

@@ -10,7 +10,7 @@ import type {
 } from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../../app/useAppServices';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
-import { GitOperationLine, UnlessGitOperation } from '../../../git';
+import { COMMIT_STALLED_MS, GitOperationLine, UnlessGitOperation, useStalled } from '../../../git';
 import { useCheckoutGitState, useGitOperationHolding } from '../../../git/read-model';
 import type { WorkflowSubjectRef } from '../api';
 import { actorLabel, agentOfActor, formatWhen, humanizeId, transitionLabel } from '../presentation';
@@ -50,7 +50,12 @@ import {
   useHeldAttemptCommit,
   type AttemptCommitHold,
 } from './useAttemptCommit';
-import { ConfirmApplies, NotDeliveredMessages } from './ConfirmationParts';
+import {
+  ConfirmApplies,
+  NotDeliveredMessages,
+  SavedFeedback,
+  SeeCurrentContent,
+} from './ConfirmationParts';
 import { ResultArtifactsList } from './ResultArtifactsList';
 import { useResultConfirmation } from './useResultConfirmation';
 import { useHeldSuspension } from './useHeldSuspension';
@@ -190,6 +195,11 @@ function TakeOverDialogFor({
       }
     />
   );
+}
+
+/** The note of a commit from when it stalls, which it counts itself from when it was mounted. */
+function OnceStalled({ children }: { readonly children: ReactNode }) {
+  return <div hidden={!useStalled(COMMIT_STALLED_MS)}>{children}</div>;
 }
 
 /** Why SpecFlow did not accept the agent's result, one reason per line in plain words. */
@@ -478,17 +488,23 @@ function useAgentAttemptNowParts({
     // Confirm and Reject wait while the commit of the agent's work runs or failed; the one note below
     // says why for both.
     const { result, failed } = confirmation;
-    const text = t('workflowExecution.confirmation.line', { at: finished });
     // A made commit is one line of the result; a running or failed one keeps its own note.
     const committed = handoffCommitOf(t, confirmationCommit);
     const committedLine = committed?.line;
     const committedChanges = committed?.changes;
-    const decisions = (
-      <>
-        {confirmation.confirm}
-        {confirmation.reject}
-      </>
-    );
+    const decisions = confirmation.actions;
+    const reviewResult = links.reviewResult
+      ? () => links.reviewResult?.({ step: position.step.id, attempt: attempt.number, result })
+      : undefined;
+    // An answer that came back leads to what is decided now, beside the reason.
+    const line =
+      confirmation.decideAgain && reviewResult ? (
+        <>
+          {confirmation.line} <SeeCurrentContent onOpen={reviewResult} />
+        </>
+      ) : (
+        confirmation.line
+      );
     const inRow = Boolean(sessionId && provider);
 
     return {
@@ -499,8 +515,9 @@ function useAgentAttemptNowParts({
               ...agentOf(provider, sessionId),
               ...(attempt.actor.class === 'agent' ? agentOfActor(attempt.actor, titles) : {}),
             }}
-            state="awaiting-confirmation"
+            state={confirmation.saved ? 'answer-saved' : 'awaiting-confirmation'}
             title={confirmation.status}
+            line={line}
             at={attempt.endedAt ?? attempt.startedAt}
             sessionId={sessionId}
             // Confirm and Reject lead; the Session is the row's `⋯`.
@@ -512,12 +529,21 @@ function useAgentAttemptNowParts({
         ) : (
           // No Session to name: the quiet position line, as for a person's attempt.
           <Typography as="p" variant="body-sm" className="text-content-muted">
-            {text}
+            {line ? (
+              <>
+                {confirmation.status} · {line}
+              </>
+            ) : (
+              t('workflowExecution.confirmation.line', { at: finished })
+            )}
           </Typography>
         ),
       note: (
         <div className="grid gap-3">
-          {/* The agent's result is the hand-off waiting for the owner, in the info tone. */}
+          {confirmation.savedFeedback ? (
+            <SavedFeedback feedback={confirmation.savedFeedback} />
+          ) : null}
+          {/* The agent's result is the hand-off waiting for the owner, until they answered it. */}
           <LastHandoff
             heading={t('workflowExecution.confirmation.resultHeading')}
             outcome={result}
@@ -540,7 +566,7 @@ function useAgentAttemptNowParts({
                   },
                 }
               : {})}
-            tone="waiting"
+            tone={confirmation.saved ? 'answered' : 'waiting'}
           />
           <ResultArtifactsList
             artifacts={proposal.artifacts}
@@ -551,22 +577,12 @@ function useAgentAttemptNowParts({
                 : undefined
             }
           />
-          {links.reviewResult ? (
-            <TextAction
-              chevron="navigate"
-              className="w-fit text-body-sm"
-              onClick={() =>
-                links.reviewResult?.({
-                  step: position.step.id,
-                  attempt: attempt.number,
-                  result,
-                })
-              }
-            >
+          {reviewResult && !confirmation.decideAgain ? (
+            <TextAction chevron="navigate" className="w-fit text-body-sm" onClick={reviewResult}>
               {t('workflowExecution.sessionNotice.result.reviewFullResult')}
             </TextAction>
           ) : null}
-          {confirmation.onlyReject ? null : (
+          {confirmation.onlyReject || confirmation.saved ? null : (
             <ConfirmApplies confirmation={position} links={links} />
           )}
           {position.notDelivered?.length ? (
@@ -580,7 +596,14 @@ function useAgentAttemptNowParts({
                 : {})}
             />
           ) : null}
-          {heldElsewhere ? heldNote : null}
+          {heldElsewhere ? (
+            confirmation.saved && held.view.state === 'pending' ? (
+              // The row says that the answer waits for this commit; Retry commit once it stalls.
+              <OnceStalled key={held.hold.attemptId}>{heldNote}</OnceStalled>
+            ) : (
+              heldNote
+            )
+          ) : null}
           {confirmationCommit && !committedLine ? (
             <AttemptCommitNote
               specId={subject.specId}
@@ -925,12 +948,7 @@ function useAgentAttemptNowParts({
 
     return {
       executor: row('awaiting-confirmation', view.turn.endedAt ?? view.turn.boundAt, view, {
-        actions: (
-          <>
-            {suspension.confirm}
-            {suspension.reject}
-          </>
-        ),
+        actions: suspension.actions,
         commands: [...suspension.secure],
         sessionInMenu: true,
       }),

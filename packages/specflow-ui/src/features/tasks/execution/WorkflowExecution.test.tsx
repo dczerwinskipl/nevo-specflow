@@ -75,6 +75,7 @@ function fakeExecutionApi(overrides: Partial<WorkflowExecutionApi> = {}) {
     dropSecuredWork: vi.fn(never),
     history: vi.fn(never),
     rejectResult: vi.fn(never),
+    withdrawAnswer: vi.fn(never),
     closePreview: vi.fn(never),
     closeOccupancy: vi.fn(() => Promise.resolve({ blockers: [] })),
     close: vi.fn(never),

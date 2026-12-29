@@ -22,6 +22,7 @@ import { returnToStep } from '../operations/return';
 import { startTaskExecution } from '../operations/start';
 import { setTaskStatus } from '../operations/task-status';
 import type { AgentActor, WorkflowActor, WorkflowRun } from '../state/model';
+import type { ResultAnswer } from '../state/result-answer';
 import {
   decideAutomation,
   openAgentAttemptsOf,
@@ -706,6 +707,40 @@ describe('what holds one Task and those that depend on it', () => {
 
     expect((await decided(workflow, { edit })).needsYou).toMatchObject([
       { taskId: 'a', cause: 'owner-action' },
+    ]);
+  });
+
+  it('a result whose answer is saved, without leaving it to the owner', async () => {
+    const workflow = await started();
+    await start(workflow, 'a', implementer, id(7));
+    const answer = { decision: 'confirm' as const, requestId: id(8), savedAt: '2026-12-28' };
+    const answered =
+      (given: ResultAnswer) =>
+      (reading: AutomationReading): AutomationReading => ({
+        ...withRun('a', (run) => ({
+          ...run,
+          position: { state: 'awaiting-confirmation', step: 'implement', attempt: 1 },
+        }))(reading),
+        answers: new Map([[id(7), given]]),
+      });
+    const saved = answered({ ...answer, state: 'saved' });
+
+    // The other Tasks go on; `b` and `c` need `a`.
+    const decision = await decided(workflow, { edit: saved });
+    expect(decision).toMatchObject({ needsYou: [], queued: ['d', 'e'] });
+    expect(decision.next).toMatchObject(next('d', 'implement', 'first'));
+    expect(await decided(workflow, { edit: saved, tasks: ['a', 'b'] })).toMatchObject({
+      needsYou: [],
+      queued: [],
+      standing: { kind: 'waiting', cause: 'answer-saved', source: 'implement#1' },
+    });
+    const review = answered({
+      ...answer,
+      state: 'needs-review',
+      reason: { code: 'WORKFLOW_CONFIRMATION_CHANGED', message: 'It changed.' },
+    });
+    expect((await decided(workflow, { edit: review })).needsYou).toMatchObject([
+      { taskId: 'a', cause: 'awaiting-confirmation' },
     ]);
   });
 

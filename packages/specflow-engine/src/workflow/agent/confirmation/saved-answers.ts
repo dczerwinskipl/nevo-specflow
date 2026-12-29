@@ -2,7 +2,7 @@ import { ProjectControlLockError } from '../../../project/control-lock';
 import { DocumentError } from '../../../specs/document-rules/errors';
 import { isAnotherCommitRunning, waitWhileRefused } from '../../../specs/manual-commit/wait';
 import { isBlockedBeforeCommit } from '../../../version-control/commits/failure-class';
-import { ResultDecidedError, WorkflowError } from '../../errors';
+import { ResultDecidedError, TaskBusyError, WorkflowError } from '../../errors';
 import { assertOwner } from '../../operations/actors';
 import { isoNow } from '../../operations/loaded-execution';
 import type { PostActionResult } from '../../operations/post-actions';
@@ -62,29 +62,59 @@ export interface SavedAnswersRun {
   readonly truncated: boolean;
 }
 
-/** One run at a time in this process: a second one waits, then finds what is left. */
-let running: Promise<unknown> = Promise.resolve();
+/**
+ * How long one run waits for commits that are in its way: the start of an agent waits for the run. What
+ * is left stays saved with its reason, and the host tries it again.
+ */
+const RUN_COMMIT_WAIT_MS = 10_000;
+
+/** One run of a checkout at a time in this process: a second one waits, then finds what is left. */
+const running = new Map<string, Promise<unknown>>();
+
+function inTurn<T>(workspaceId: string, work: () => Promise<T>): Promise<T> {
+  const run = (running.get(workspaceId) ?? Promise.resolve()).then(work);
+  const settled = run
+    .catch(() => undefined)
+    .then(() => {
+      if (running.get(workspaceId) === settled) {
+        running.delete(workspaceId);
+      }
+    });
+  running.set(workspaceId, settled);
+
+  return run;
+}
 
 /**
  * Applies the owner's saved answers in their order (ADR 0049), of the checkout `workspaceId` or, at the
  * start of the host, of every checkout: each by the same Confirm or Reject as in a free checkout, with
  * its own commit, before the next one. What keeps one from being applied leaves it saved; what refuses it
- * makes it `needs-review`. Neither keeps the others from being applied. Call it without the control lock.
+ * makes it `needs-review`. Neither keeps the others from being applied, and one checkout never waits for
+ * another. Call it without the control lock.
  */
-export function applySavedAnswers(
+export async function applySavedAnswers(
   dependencies: AgentAttemptDependencies,
   workspaceId?: string,
 ): Promise<SavedAnswersRun> {
-  const run = running.then(() => applyAll(dependencies, workspaceId));
-  running = run.catch(() => undefined);
+  if (workspaceId !== undefined) {
+    return inTurn(workspaceId, () => applyIn(dependencies, workspaceId));
+  }
 
-  return run;
+  const { journals, unreadable, truncated } = await dependencies.journal.listActive();
+  const checkouts = new Set(openAnswersOf(journals).map((journal) => journal.workspaceId));
+  const answers: AnsweredAttempt[] = [];
+  for (const checkout of checkouts) {
+    answers.push(...(await applySavedAnswers(dependencies, checkout)).answers);
+  }
+
+  return { answers, unreadable, truncated };
 }
 
-async function applyAll(
+async function applyIn(
   dependencies: AgentAttemptDependencies,
-  workspaceId: string | undefined,
+  workspaceId: string,
 ): Promise<SavedAnswersRun> {
+  const until = Date.now() + RUN_COMMIT_WAIT_MS;
   const listing = await dependencies.journal.listActive();
   const answers: AnsweredAttempt[] = [];
   for (const journal of openAnswersOf(listing.journals, workspaceId)) {
@@ -93,7 +123,7 @@ async function applyAll(
       subject: journal.subject,
       workspaceId: journal.workspaceId,
       decision: journal.confirmation.answer.decision,
-      outcome: await applyOne(dependencies, journal),
+      outcome: await applyOne(dependencies, journal, until),
     });
   }
 
@@ -103,6 +133,7 @@ async function applyAll(
 async function applyOne(
   dependencies: AgentAttemptDependencies,
   journal: JournalWithAnswer,
+  until: number,
 ): Promise<AnswerOutcome> {
   const { answer } = journal.confirmation;
   try {
@@ -115,6 +146,7 @@ async function applyOne(
     const applied = await waitWhileRefused(
       () => applyAnswer(dependencies, journal, answer),
       isAnotherCommitRunning,
+      until - Date.now(),
     );
     if (applied === undefined) {
       return { kind: 'withdrawn' };
@@ -157,6 +189,10 @@ const OWNER_CLEARS: ReadonlySet<string> = new Set(['held-limit', 'recovery-requi
 
 /** The refusal is no verdict on the answer: it is tried again. */
 function passesByItself(error: unknown): boolean {
+  if (error instanceof TaskBusyError) {
+    return !error.ownerClears;
+  }
+
   if (!(error instanceof DocumentError)) {
     return error instanceof WorkflowError && PASSING.has(error.code);
   }

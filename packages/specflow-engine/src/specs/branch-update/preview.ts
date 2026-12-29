@@ -16,7 +16,10 @@ import { engineCommitRefusal } from '../../version-control/commits/branch-patter
 import { filesystemAgentAttemptJournal } from '../../workflow/agent/journal/store';
 import { listLocated } from '../../workflow/agent/work-snapshot/located';
 import { assertSharedResourcesAvailable } from '../coordination/resources';
-import { readableAttemptCommitHolds } from '../documents/attempt-commit-hold';
+import {
+  readableAttemptCommitHolds,
+  UNREADABLE_ATTEMPT_ADVICE,
+} from '../documents/attempt-commit-hold';
 import { DocumentError } from '../document-rules/errors';
 import { isPendingStage } from '../documents/changes/journal/stages';
 import { listDocumentChangeJournals } from '../documents/write/journal-store';
@@ -308,7 +311,7 @@ async function checkoutBlockers(
             'attempt-records-unreadable',
             "An agent attempt's record cannot be read.",
             'SpecFlow cannot tell which files agent work in this checkout still holds.',
-            "Repair or remove the unreadable record under the project's local state, then update.",
+            UNREADABLE_ATTEMPT_ADVICE,
           ),
         ],
       };

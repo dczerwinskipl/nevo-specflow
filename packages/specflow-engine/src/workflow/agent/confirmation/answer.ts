@@ -6,6 +6,7 @@ import {
   readExecutionClaimOn,
   specificationWriteScope,
 } from '../../../specs/coordination/resources';
+import { UNREADABLE_ATTEMPT_ADVICE } from '../../../specs/documents/attempt-commit-hold';
 import { specificationAttemptCommitWait } from '../../attempt-commit-admission';
 import { WorkflowError } from '../../errors';
 import type { AnswerWait, ResultAnswer } from '../../state/result-answer';
@@ -134,7 +135,7 @@ export function assertAnswersReadable(
       'WORKFLOW_STATE_CORRUPT',
       `${outcome}: SpecFlow cannot read ${files.join(', ')}${more > 0 ? ` and ${String(more)} more` : ''} ` +
         `in ${PROJECT_STATE_RELATIVE_PATH}/${relativeDir}, where an answer of yours may be saved. ` +
-        'Repair the file or move it out of that folder, then try again.',
+        UNREADABLE_ATTEMPT_ADVICE,
     );
   }
 

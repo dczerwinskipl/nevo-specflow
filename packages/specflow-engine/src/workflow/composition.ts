@@ -46,6 +46,7 @@ import {
 } from './attempt-commit-admission';
 import type { RememberModelDependencies } from './definitions/remember-model';
 import type { TaskReferences } from './operations/task-references';
+import { UNREADABLE_ATTEMPT_ADVICE } from '../specs/documents/attempt-commit-hold';
 import { readTaskDocuments } from '../specs/documents/task-document-reader';
 import {
   hasPendingTaskDocumentChange,
@@ -207,8 +208,10 @@ function engineReferences(engine: SpecFlowEngine, options: OpenWorkflowOptions):
 
       return path === undefined ? undefined : readCheckoutText(found.workspaceRoot, path);
     },
-    pendingDocumentChange: pendingTaskDocuments(engine),
-    pendingDocumentChanges: (specId) => pendingTaskDocumentChanges(engine.context, specId),
+    pendingDocumentChange: (specId, taskId) =>
+      hasPendingTaskDocumentChange(engine.context, specId, taskId),
+    pendingDocumentChanges: async (specId) =>
+      new Set((await pendingTaskDocumentChanges(engine.context, specId)).keys()),
     taskDocumentRevisions: async (specId, taskId) =>
       (await readTaskDocuments(engine, specId, taskId)).documents.map((document) => ({
         path: document.path,
@@ -238,7 +241,8 @@ function engineReferences(engine: SpecFlowEngine, options: OpenWorkflowOptions):
 
 /** D03: a change of the Task's documents (`specs/documents`) is not final yet. */
 function pendingTaskDocuments(engine: SpecFlowEngine): PendingTaskDocumentChange {
-  return (specId, taskId) => hasPendingTaskDocumentChange(engine.context, specId, taskId);
+  return async (specId, taskId) =>
+    (await pendingTaskDocumentChanges(engine.context, specId)).get(taskId) ?? false;
 }
 
 /** A Close that is not merged or settled yet names the Specification, itself or as an occupant. */
@@ -495,7 +499,7 @@ async function commitOwnerState(
           action,
           status: 'failed',
           code: 'WORKFLOW_STATE_CORRUPT',
-          message: `An agent attempt's record cannot be read, so SpecFlow cannot tell who wrote some of the workflow state (${listed(outcome.held.paths)}); it stays uncommitted. Repair or remove the unreadable record under the project's local state, then finish again or commit with Git.`,
+          message: `An agent attempt's record cannot be read, so SpecFlow cannot tell who wrote some of the workflow state (${listed(outcome.held.paths)}); it stays uncommitted. ${UNREADABLE_ATTEMPT_ADVICE} Then finish again, or commit with Git.`,
           ...held,
         },
       ];

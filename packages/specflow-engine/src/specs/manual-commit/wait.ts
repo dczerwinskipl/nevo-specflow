@@ -7,15 +7,16 @@ const COMMIT_WAIT_MS = 120_000;
 const COMMIT_POLL_MS = 250;
 
 /**
- * Runs `work` again while `passes` says that what refused it ends by itself, for at most
- * `COMMIT_WAIT_MS`; then the refusal is thrown. `work` changes nothing when it is refused. Never
+ * Runs `work` again while `passes` says that what refused it ends by itself, for at most `limitMs`
+ * (`COMMIT_WAIT_MS`: a caller that has somebody waiting for it gives less); then the refusal is thrown. `work` changes nothing when it is refused. Never
  * inside a lock section: what it waits for needs that lock.
  */
 export async function waitWhileRefused<T>(
   work: () => Promise<T>,
   passes: (error: unknown) => boolean | Promise<boolean>,
+  limitMs = COMMIT_WAIT_MS,
 ): Promise<T> {
-  const deadline = Date.now() + COMMIT_WAIT_MS;
+  const deadline = Date.now() + limitMs;
   for (;;) {
     try {
       return await work();

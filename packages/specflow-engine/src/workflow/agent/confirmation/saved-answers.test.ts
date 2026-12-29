@@ -20,7 +20,7 @@ import {
   work,
 } from '../../operations/operations.test-support';
 import { editTask } from '../../operations/task-resource';
-import { WorkflowError } from '../../errors';
+import { TaskBusyError, WorkflowError } from '../../errors';
 import type { AgentActor, WorkflowSubject } from '../../state/model';
 import { finalizeAgentAttempt } from '../finalize/finalize';
 import { memoryAgentDependencies } from '../memory.test-support';
@@ -166,6 +166,10 @@ describe('an answer to a result while an agent works in the checkout', () => {
     fixture.state.agentTurn = 'agent-turn-unknown';
 
     expect(await rejected(fixture)).toMatchObject({ answer: { waitsFor: 'agent-turn-unknown' } });
+    // Taking it back waits for nobody.
+    expect((await read(fixture.dependencies)).actions).toHaveProperty('withdrawAnswer');
+    await withdrawSavedAnswer(fixture.dependencies, withdrawal);
+    expect((await read(fixture.dependencies)).answer).toBeUndefined();
   });
 
   it('is saved once for the same request; another answer needs the withdrawal of the first', async () => {
@@ -274,7 +278,7 @@ describe('a refusal of the change that applies an answer', () => {
     ['an unavailable source', documentChangeError('source-unavailable', 'It cannot be read.')],
     [
       'a pending change of a document of its Task',
-      new WorkflowError('WORKFLOW_TASK_BUSY', 'A change of the Task is not committed yet.'),
+      new TaskBusyError('A change of the Task is not committed yet.', false),
     ],
   ])('keeps it saved, saying what held it: %s', async (_holds, error) => {
     const { dependencies, tried } = await refusedBy(error);
@@ -324,16 +328,44 @@ describe('a refusal of the change that applies an answer', () => {
     expect(tried).toHaveBeenCalledTimes(2);
   });
 
-  it.each(['busy-held-limit', 'busy-recovery-required'] as const)(
-    'gives it back when only the owner clears it (%s)',
-    async (cause) => {
-      const { dependencies } = await refusedBy(documentChangeError(cause, 'Recover it.'));
+  it('waits for commits a limited time only: it stays saved with the reason until the next try', async () => {
+    const running = documentChangeError('busy-commit-in-progress', 'These are being committed.');
+    const { dependencies, tried } = await refusedBy(running);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      tried.mockImplementationOnce(() => {
+        vi.setSystemTime(Date.now() + 10_000);
 
-      expect(await outcomes(dependencies)).toMatchObject([
-        { kind: 'needs-review', reason: { code: 'SPEC_BUSY' } },
-      ]);
-    },
-  );
+        return Promise.reject(running);
+      });
+
+      expect(await outcomes(dependencies)).toEqual([{ kind: 'waits', waitsFor: 'busy' }]);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(tried).toHaveBeenCalledTimes(1);
+    expect((await read(dependencies)).answer).toMatchObject({
+      state: 'saved',
+      reason: { code: 'SPEC_BUSY', message: running.message },
+    });
+
+    tried.mockRestore();
+    expect(await outcomes(dependencies)).toMatchObject([{ kind: 'applied' }]);
+  });
+
+  it.each<[string, Error]>([
+    ['SPEC_BUSY', documentChangeError('busy-held-limit', 'Recover it.')],
+    ['SPEC_BUSY', documentChangeError('busy-recovery-required', 'Recover it.')],
+    ['WORKFLOW_TASK_BUSY', new TaskBusyError('Its commit failed.', true)],
+  ])('gives it back when only the owner clears it (%s)', async (code, error) => {
+    const { dependencies } = await refusedBy(error);
+
+    expect(await outcomes(dependencies)).toMatchObject([
+      { kind: 'needs-review', reason: { code, message: error.message } },
+    ]);
+    expect((await read(dependencies)).waiting).toHaveLength(1);
+  });
 
   it('is that of a merge which began since the answer was tried: it waits for it', async () => {
     const { dependencies, state, tried } = await refusedBy(new Error('Unused.'));
@@ -634,6 +666,40 @@ describe('several results in one checkout', () => {
     expect(await positionOf(workflow, task('a'))).toEqual({ state: 'ready', step: 'review' });
     expect(await positionOf(workflow, task('b'))).toEqual({ state: 'ready', step: 'implement' });
     await start('c', 3);
+  });
+
+  it('applies the answer of one checkout while a commit holds up another one', async () => {
+    const { dependencies, state, answer, journal, workflow } = await twoResults(catalogue);
+    state.agentTurn = 'agent-turn';
+    await answer('a', 1, 'reject');
+    await answer('b', 2, 'reject');
+    state.agentTurn = undefined;
+    const other = uuid(99);
+    await journal.publish({ ...(await journal.read(uuid(2)))!, workspaceId: other });
+
+    const refused = Promise.withResolvers<void>();
+    let committing = true;
+    const apply = workflow.store.apply.bind(workflow.store);
+    vi.spyOn(workflow.store, 'apply').mockImplementation((specId, change) => {
+      if (!committing || !change.summary?.includes('task a')) {
+        return apply(specId, change);
+      }
+
+      refused.resolve();
+
+      return Promise.reject(documentChangeError('busy-commit-in-progress', 'It is committed.'));
+    });
+    const everything = applySavedAnswers(dependencies);
+    await refused.promise;
+
+    expect((await applySavedAnswers(dependencies, other)).answers).toMatchObject([
+      { subject: task('b'), outcome: { kind: 'applied' } },
+    ]);
+
+    committing = false;
+    expect((await everything).answers).toMatchObject([
+      { subject: task('a'), outcome: { kind: 'applied' } },
+    ]);
   });
 
   it('applies the others when one cannot be applied', async () => {

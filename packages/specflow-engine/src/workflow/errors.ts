@@ -199,6 +199,19 @@ export class GitOperationInProgressError extends WorkflowError {
 }
 
 /**
+ * `WORKFLOW_TASK_BUSY`: a change of the Task's documents is not final. `ownerClears`: its commit failed or
+ * needs recovery, so nothing goes on until the owner acts.
+ */
+export class TaskBusyError extends WorkflowError {
+  readonly ownerClears: boolean;
+
+  constructor(message: string, ownerClears: boolean) {
+    super('WORKFLOW_TASK_BUSY', message);
+    this.ownerClears = ownerClears;
+  }
+}
+
+/**
  * `WORKFLOW_ATTEMPT_MISMATCH` of a withdrawal that came too late: how the owner decided the result, for
  * a host that says it in its own words.
  */

@@ -3,7 +3,7 @@
 // agent's commit takes nothing of them; each is applied after its Turn with a commit of its own, also
 // after the Engine was opened again, and no agent is admitted before them.
 import { randomUUID } from 'node:crypto';
-import { rm, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -12,6 +12,7 @@ import { expect, it } from 'vitest';
 import {
   abandonSpecification,
   admitWorkspaceExecution,
+  applyTaskDocumentChange,
   applySavedAnswers,
   confirmAgentResult,
   inspectActions,
@@ -22,6 +23,7 @@ import {
   type WorkflowSubject,
 } from '../../src/testing';
 import { withProjectControlLock } from '../../src/project/control-lock';
+import { sha256Hex } from '../../src/hash';
 import {
   encodeBatchPaths,
   type DocumentBatchRecord,
@@ -32,6 +34,7 @@ import {
   writeBatchPaths,
 } from '../../src/specs/documents/queue/batch-store';
 import { runQueueOnce } from '../../src/specs/documents/queue/worker';
+import { readTaskDocuments } from '../../src/specs/documents/task-document-reader';
 import {
   ONE_STEP,
   agentAttempt,
@@ -47,6 +50,7 @@ import {
   put,
   root,
   subjectOf,
+  toBreakdownReview,
   type Spec,
   useAttemptProject,
 } from '../support/agent-attempt-project';
@@ -278,4 +282,69 @@ it('applies the second answer once a document commit in its way ended', async ()
   }
 
   expect(dirty()).toEqual([]);
+}, 600_000);
+
+it('gives an answer back when the commit of a document of its Task failed', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Failed commit');
+  await toBreakdownReview(spec);
+  const REVIEW = { subject: spec.subject, step: 'breakdown-review', attempt: 1 } as const;
+  const review = await agentAttempt(spec, {
+    step: REVIEW.step,
+    archetype: 'reviewer',
+    input: { result: 'pass', feedback: 'Ready.' },
+    work: () => Promise.resolve(),
+  });
+  expect(await review.finalize(review.agent)).toMatchObject({ kind: 'awaiting-confirmation' });
+
+  const agent = await openAgentAttempts(engine);
+  const working = await agentAttempt(await newSpecification('Busy', ONE_STEP), {
+    ...RESULT,
+    archetype: 'spec-writer',
+    work: async () => {
+      const shown = await positionOf(spec);
+      const saved = await confirmAgentResult(agent, {
+        ...REVIEW,
+        actor: owner,
+        requestId: randomUUID(),
+        confirmsDigest: shown.kind === 'awaiting-confirmation' ? shown.confirmsDigest : '',
+      });
+      expect(saved).toMatchObject({ answer: { state: 'saved' } });
+    },
+  });
+  await working.finalize(working.agent);
+
+  // The owner changes a drafted Task and takes it back, so Confirm still approves what they saw. The
+  // checkout is on no branch when Git has to commit the second change.
+  await autoCommitDocuments(true);
+  const { documents } = await readTaskDocuments(engine, spec.specId, 'api');
+  const { id: documentId, path, file } = documents[0]!;
+  const text = await readFile(join(root, spec.directory, 'tasks', 'api', path), 'utf8');
+  const save = async (content: string, expectedRevision: string) => {
+    await applyTaskDocumentChange(engine, spec.specId, 'api', randomUUID(), {
+      action: 'save',
+      documentId,
+      content,
+      expectedRevision,
+    });
+  };
+
+  const queue = () => runQueueOnce(engine, isolatedQueue(), undefined, { flush: true });
+  const changed = `${text}\nWith tests.\n`;
+  await save(changed, file!.revision);
+  await queue();
+  await save(text, sha256Hex(changed));
+  const branch = git(root, 'branch', '--show-current');
+  git(root, 'checkout', '--detach');
+  await queue();
+  git(root, 'checkout', branch);
+
+  const reason = {
+    code: 'WORKFLOW_TASK_BUSY',
+    message: expect.stringContaining('"api" could not be committed') as string,
+  };
+  expect((await applySavedAnswers(agent)).answers).toMatchObject([
+    { subject: spec.subject, outcome: { kind: 'needs-review', reason } },
+  ]);
+  expect(await positionOf(spec)).toMatchObject({ answer: { state: 'needs-review', reason } });
 }, 600_000);

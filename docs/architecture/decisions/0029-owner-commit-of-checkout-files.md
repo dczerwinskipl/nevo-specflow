@@ -65,19 +65,26 @@ CLI's `nevo-specflow commit`) is unchanged.
      attempt's paths come first; an open or taken-over attempt holds nothing.
      `waits` derives what is blocked from the kinds, by the shipped rules: Run with agent waits for a
      file that is not `saved` or for a waiting attempt commit (SpecFlow's own saves never hold it),
-     Close for any file, Confirm and Reject for a waiting attempt commit. It also names who has the
-     files (amended for issue #506), in this order: an agent at work or of unknown outcome, an
-     attempt commit that failed or is pending, a held suspension, a document commit that failed or is
-     pending, the work of an open attempt, and only then uncommitted files. The agent, the attempt
-     commits and the files are read in that order for one answer, so files never show up without the
-     one who takes them. Only a failed attempt commit and uncommitted files ask the owner to commit
-     (`OWNER_COMMIT_WAIT_REASONS`). Files that share an
-     operation are one group. `git: off` while Git is disabled. The `revision` identifies the state.
+     Close for any file, Confirm and Reject for a waiting attempt commit of the Specification itself.
+     It also names who has the files (amended for issue #506), in this order: an agent at work or of
+     unknown outcome, an attempt commit that failed or is pending, a held suspension, a document commit
+     that failed or is pending, the work of an open attempt, files another Specification commits, and
+     only then uncommitted files. The agent, the attempt commits and the files are read in that order
+     for one answer, so files never show up without the one who takes them. Only a failed attempt
+     commit and uncommitted files ask the owner to commit (`OWNER_COMMIT_WAIT_REASONS`).
+     Specifications can share the checkout. An agent at work, a held suspension and an attempt commit
+     are read for all of it: the files another Specification's attempt holds are its agent's work and
+     locked here (`other-owner`). While only they, or files another Specification saved, are in the way,
+     the reason is its pending commit, or `other-specification`, which the owner ends there. What a
+     **stopped** agent of another Specification left is not told apart: nothing holds it, it reads as
+     `outside` and may be committed from here. Files that share an operation are one group. `git: off` while Git is disabled. The `revision` identifies the state.
 2. **Owner's commit** (`POST /api/specs/:specId/git/commit`, spec.manage, the capability of the
    ledger commit). The request names checkout paths and the revision. Refusals before anything is
    reserved: another revision (`MANUAL_COMMIT_STALE`), a path that is not uncommitted or is locked
-   (another owner's saved file, oversize, a nested repository, a pending attempt commit's work, that
-   of a held suspension, a save whose commit failed), a split group (`MANUAL_COMMIT_SUBSET_INVALID`), a save still in the queue (`MANUAL_COMMIT_UNAVAILABLE`).
+   (another owner's saved file or what another Specification's attempt holds, oversize, a nested
+   repository, a pending attempt commit's work, that of a held suspension, a save whose commit failed),
+   a split group (`MANUAL_COMMIT_SUBSET_INVALID`), a save still in the queue
+   (`MANUAL_COMMIT_UNAVAILABLE`).
    Then it is the manual commit: a saved file goes as its ledger entry, every other file as a
    declared path with its content now (an edit after the read is `MANUAL_COMMIT_CONFLICT` at
    admission or at verification). A saved file edited on disk since is **adopted**: committed as it

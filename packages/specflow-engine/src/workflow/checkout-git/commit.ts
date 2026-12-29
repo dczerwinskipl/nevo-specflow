@@ -48,7 +48,7 @@ const LOCKED_REASON: Record<
   Exclude<NonNullable<CheckoutFile['locked']>, 'document-save-pending'>,
   string
 > = {
-  'other-owner': "another Specification's or the definitions' saved file",
+  'other-owner': "another Specification's or the definitions' to commit",
   oversize: 'too large for SpecFlow to verify',
   folder: 'a nested repository',
   symlink: 'a symbolic link (commit it with Git)',

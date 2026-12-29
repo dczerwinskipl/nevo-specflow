@@ -95024,6 +95024,12 @@
                                 {
                                   "type": "string",
                                   "enum": [
+                                    "other-specification"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
                                     "uncommitted-files"
                                   ]
                                 }
@@ -95083,6 +95089,12 @@
                                   "type": "string",
                                   "enum": [
                                     "attempt-open"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "other-specification"
                                   ]
                                 },
                                 {
@@ -95152,6 +95164,12 @@
                                 {
                                   "type": "string",
                                   "enum": [
+                                    "other-specification"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
                                     "uncommitted-files"
                                   ]
                                 }
@@ -95211,6 +95229,12 @@
                                   "type": "string",
                                   "enum": [
                                     "attempt-open"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "other-specification"
                                   ]
                                 },
                                 {

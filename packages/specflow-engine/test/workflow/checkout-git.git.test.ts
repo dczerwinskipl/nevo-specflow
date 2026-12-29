@@ -812,6 +812,86 @@ it('never asks for the agent’s files between the end of its Turn and its commi
   expect((await stateOf(spec)).waits).toEqual({});
 }, 600_000);
 
+it('never asks for the files another Specification’s agent changed in the checkout', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Asks', ONE_STEP);
+  const other = await newSpecification('Works', ONE_STEP);
+  const seen: On['waits'][] = [];
+  let pending: On | undefined;
+  const look = async () => {
+    const state = await stateOf(spec);
+    seen.push(state.waits);
+    if (state.waits.commit === 'attempt-commit-pending') {
+      pending ??= state;
+    }
+  };
+
+  const attempt = await agentAttempt(other, {
+    step: 'write',
+    archetype: 'spec-writer',
+    declared: ['src/app.ts'],
+    work: async () => {
+      await put('src/app.ts', 'export const app = "agent";\n');
+      await look();
+    },
+    faults: async (boundary) => {
+      await look();
+      if (boundary === 'post-actions-pending') {
+        await put('src/app.ts', 'export const app = "outside";\n');
+      }
+    },
+  });
+  await attempt.finalize(attempt.faulty);
+
+  // While it works everything waits for it, then its files wait for its own commit.
+  expect([...new Set(seen.map(({ runWithAgent }) => runWithAgent))]).toEqual([
+    'agent-working',
+    'attempt-commit-pending',
+  ]);
+  expect(seen.every((waits) => waits.commit === waits.runWithAgent)).toBe(true);
+  expect(seen.every((waits) => waits.close === waits.runWithAgent)).toBe(true);
+  expect(pending?.waits.confirm).toBeUndefined();
+  const locked = expect.objectContaining({
+    path: 'src/app.ts',
+    kind: 'attempt',
+    locked: 'other-owner',
+  }) as unknown;
+  expect(pending?.files).toContainEqual(locked);
+
+  // Its commit failed: the owner commits the work there, never from here.
+  const elsewhere = 'other-specification';
+  const failed = await stateOf(spec);
+  expect(failed.waits).toEqual({
+    runWithAgent: elsewhere,
+    commit: elsewhere,
+    close: elsewhere,
+  });
+  expect(failed.attempts).toEqual([]);
+  expect(failed.files).toContainEqual(locked);
+  await expect(commit(spec, ['src/app.ts'], failed)).rejects.toMatchObject({
+    code: 'MANUAL_COMMIT_SUBSET_INVALID',
+    details: { cause: 'locked-other-owner' },
+  });
+  expect((await stateOf(other)).waits.runWithAgent).toBe('attempt-commit-failed');
+
+  // A file changed outside SpecFlow is asked for as ever, and committed without the agent's.
+  await put('README.md', '# Edited\n');
+  expect((await stateOf(spec)).waits).toEqual({
+    runWithAgent: 'uncommitted-files',
+    close: 'uncommitted-files',
+  });
+  await commit(spec, ['README.md']);
+  expect(filesOf('HEAD')).toEqual(['README.md']);
+
+  const rest = await stateOf(other);
+  await commit(
+    other,
+    rest.files.map((file) => file.path),
+    rest,
+  );
+  expect((await stateOf(spec)).waits).toEqual({});
+}, 600_000);
+
 it('does not commit a symbolic link: it is locked, and a request naming it is refused', async () => {
   await autoCommitDocuments(false);
   const spec = await newSpecification('Link');

@@ -67,9 +67,13 @@ export function checkoutNote(t: TFunction, state: On): CheckoutNote | undefined 
     case 'attempt-commit-pending': {
       const pending = state.attempts.find((attempt) => attempt.state === 'commit-pending');
 
-      return pending
-        ? { text: t('git.repository.attemptPending', { attempt: pending.attempt }), tone: 'info' }
-        : undefined;
+      // Another Specification's attempt is not among them: its number would read as this one's.
+      return {
+        text: pending
+          ? t('git.repository.attemptPending', { attempt: pending.attempt })
+          : t('git.repository.otherAttemptPending'),
+        tone: 'info',
+      };
     }
 
     case 'document-save-pending':
@@ -80,6 +84,8 @@ export function checkoutNote(t: TFunction, state: On): CheckoutNote | undefined 
       return { text: t('workflowExecution.agent.blocker.heldSuspension.title'), tone: 'info' };
     case 'attempt-open':
       return { text: t('git.repository.attemptOpen'), tone: 'info' };
+    case 'other-specification':
+      return { text: t('git.repository.otherSpecification'), tone: 'attention' };
     case 'attempt-commit-failed':
       return { text: t('git.repository.waitsConfirm'), tone: 'attention' };
     case 'uncommitted-files':

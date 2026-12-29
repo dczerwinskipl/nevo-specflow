@@ -110,6 +110,20 @@ describe('RepositoryBlock', () => {
       'waits',
     ],
     [
+      'the attempt of another Specification is being committed',
+      { waits: { ...everything('attempt-commit-pending'), confirm: undefined } },
+      'SpecFlow is committing another agent’s work',
+      INFO,
+      'waits',
+    ],
+    [
+      'the commit failed in another Specification',
+      { waits: { ...everything('other-specification'), confirm: undefined } },
+      'Commit required in another specification',
+      ATTENTION,
+      'waits',
+    ],
+    [
       'the commit of an attempt failed',
       {
         attempts: attempt('commit-failed'),
@@ -143,7 +157,7 @@ describe('RepositoryBlock', () => {
     [
       'an open attempt left them',
       { waits: { runWithAgent: 'attempt-open', close: 'uncommitted-files' } },
-      'Committed when the step ends',
+      'The agent’s files are committed when the step ends',
       INFO,
       'offered',
     ],

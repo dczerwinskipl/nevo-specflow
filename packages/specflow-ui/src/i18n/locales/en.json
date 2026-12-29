@@ -4615,6 +4615,7 @@
       "openSession": "Open session",
       "waitsForOutcome": "Waits until {{subject}}’s outcome is known",
       "startHeldUnknown": "Start available once the agent’s status is known.",
+      "startsWaitForWork": "Other agents wait until the stopped agent’s work is committed.",
       "checkoutBlocker": "Agents wait for a clean checkout",
       "checkoutFiles_one": "{{count}} uncommitted file",
       "checkoutFiles_few": "{{count}} uncommitted files",
@@ -5359,7 +5360,9 @@
       "commitAfterAgent": "Commit waits for the agent",
       "savePending": "SpecFlow is committing these files",
       "saveFailed": "A document commit failed. Retry it in Documents.",
-      "attemptOpen": "Committed when the step ends",
+      "attemptOpen": "The agent’s files are committed when the step ends",
+      "otherAttemptPending": "SpecFlow is committing another agent’s work",
+      "otherSpecification": "Commit required in another specification",
       "attemptPending": "Attempt {{attempt}}’s work is being committed. Commit waits for it.",
       "agentUnknownHint": "The agent may still be changing files. You can commit once it is known that it has finished.",
       "aboutCommitHeld": "Why Commit waits"

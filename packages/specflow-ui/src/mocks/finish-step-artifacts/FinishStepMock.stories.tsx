@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import {
   Badge,
   Button,
+  ChoiceList,
   Combobox,
   ComboboxItem,
   Dialog,
@@ -17,8 +18,6 @@ import {
   Icon,
   IconButton,
   InlineNote,
-  RadioGroup,
-  RadioGroupOption,
   TextArea,
   Typography,
   cn,
@@ -33,7 +32,8 @@ type Theme = 'light' | 'dark';
 interface MockArtifact {
   readonly value: string;
   readonly label: string;
-  readonly badge?: 'imported' | 'draft' | 'uncommitted';
+  readonly statusNote?: string;
+  readonly badge?: 'imported' | 'saved-from-feedback';
 }
 
 interface MockScenarioProps {
@@ -48,37 +48,35 @@ interface MockScenarioProps {
   readonly mobileKeyboard?: boolean;
 }
 
+const COUNTER_THRESHOLD = 12_000;
+
 const COPY = {
   en: {
-    title: 'Finish step: Architecture review',
-    description: 'Attempt 2 · Choose the result, add feedback and attach supporting artifacts.',
+    title: 'Finish step',
+    description: 'Architecture review · Attempt 2',
     resultLabel: 'Result',
     approved: 'Approved',
-    approvedDesc: 'Goes to Implementation · feedback optional',
+    approvedDesc: 'Goes to Implementation',
     changes: 'Changes requested',
     changesDesc: 'Returns to Options analysis · feedback required',
     feedbackRequired: 'Feedback (required)',
-    feedbackOptional: 'Feedback',
-    feedbackHint: 'Summarise what changed or why the step ends this way.',
-    feedbackPlaceholder: 'Write review notes or summary…',
+    feedbackOptional: 'Feedback (optional)',
+    feedbackPlaceholder: 'Summary or notes for this result…',
     feedbackLimit: (current: number, max: number) =>
       `${current.toLocaleString('en-US')} / ${max.toLocaleString('en-US')} characters`,
     feedbackTooLong: (current: number, max: number) =>
-      `Feedback exceeds the ${max.toLocaleString('en-US')}-character limit (${current.toLocaleString('en-US')} characters). Save it as an artifact or shorten it.`,
-    saveAsArtifact: 'Save feedback as artifact',
+      `Exceeds the ${max.toLocaleString('en-US')}-character limit (${current.toLocaleString('en-US')}). Save as an artifact or shorten it.`,
+    saveAsArtifact: 'Save as artifact',
     saveAsArtifactPath: 'notes/architecture-review-feedback.md',
-    savedAsArtifactHint: 'Full feedback saved to notes/architecture-review-feedback.md.',
-    artifactsLabel: 'Artifacts',
-    artifactsHint: 'Attach existing documents or import a file from disk.',
-    findArtifact: 'Find by title or filename',
-    attachAria: 'Attach existing document',
-    importFile: 'Import file…',
+    savedAsArtifactInline: 'Full architecture review is attached as an artifact.',
+    savedArtifactNote: 'Saved from feedback · ready to finish',
+    draftArtifactNote: 'Draft · can be attached (stays Draft)',
     importedBadge: 'Imported',
-    draftBadge: 'Draft',
-    uncommittedBadge: 'Uncommitted',
-    uncommittedNote:
-      '1 attached artifact has uncommitted changes (notes/architecture-review-feedback.md).',
-    commitFirst: 'Commit first',
+    savedBadge: 'From feedback',
+    artifactsLabel: 'Artifacts',
+    findArtifact: 'Select document',
+    attachAria: 'Select existing document',
+    importFile: 'Import',
     importError:
       'Could not confirm import of review-checklist.md. Your feedback and attached artifacts were kept.',
     tryAgain: 'Try again',
@@ -87,7 +85,6 @@ const COPY = {
       'Another operation is updating this Specification (SPEC_BUSY). Your feedback and attached artifacts were kept.',
     cancel: 'Cancel',
     submit: 'Finish step',
-    blockedTooLong: 'Feedback exceeds the character limit. Save it as an artifact first.',
     showOptions: 'Show options',
     noResults: 'No matching documents',
     loading: 'Loading…',
@@ -96,44 +93,39 @@ const COPY = {
     close: 'Close',
   },
   pl: {
-    title: 'Zakończ krok: Przegląd architektury',
-    description: 'Podejście 2 · Wybierz wynik, dodaj feedback i dołącz artefakty.',
+    title: 'Zakończ krok',
+    description: 'Przegląd architektury · Podejście 2',
     resultLabel: 'Wynik',
     approved: 'Zaakceptowano',
-    approvedDesc: 'Przechodzi do Implementacji · feedback opcjonalny',
+    approvedDesc: 'Przejście do implementacji',
     changes: 'Wymagane poprawki',
-    changesDesc: 'Wraca do Analizy opcji · feedback wymagany',
-    feedbackRequired: 'Feedback (wymagany)',
-    feedbackOptional: 'Feedback',
-    feedbackHint: 'Opisz krótko wynik lub uzasadnienie zakończenia kroku.',
-    feedbackPlaceholder: 'Wpisz uwagi z przeglądu lub podsumowanie…',
+    changesDesc: 'Powrót do analizy opcji · feedback wymagany',
+    feedbackRequired: 'Informacja zwrotna (wymagana)',
+    feedbackOptional: 'Informacja zwrotna (opcjonalna)',
+    feedbackPlaceholder: 'Podsumowanie lub uwagi do wyniku…',
     feedbackLimit: (current: number, max: number) =>
       `${current.toLocaleString('pl-PL')} / ${max.toLocaleString('pl-PL')} znaków`,
     feedbackTooLong: (current: number, max: number) =>
-      `Feedback przekracza limit ${max.toLocaleString('pl-PL')} znaków (${current.toLocaleString('pl-PL')} znaków). Zapisz go jako artefakt albo skróć.`,
-    saveAsArtifact: 'Zapisz feedback jako artefakt',
+      `Przekracza limit ${max.toLocaleString('pl-PL')} znaków (${current.toLocaleString('pl-PL')}). Zapisz jako artefakt albo skróć.`,
+    saveAsArtifact: 'Zapisz jako artefakt',
     saveAsArtifactPath: 'notes/architecture-review-feedback.md',
-    savedAsArtifactHint: 'Pełny feedback zapisano w notes/architecture-review-feedback.md.',
-    artifactsLabel: 'Artefakty',
-    artifactsHint: 'Wybierz istniejące dokumenty albo zaimportuj plik z dysku.',
-    findArtifact: 'Znajdź po tytule lub nazwie pliku',
-    attachAria: 'Dołącz istniejący dokument',
-    importFile: 'Importuj plik…',
+    savedAsArtifactInline: 'Pełne uwagi zapisano w załączonym artefakcie.',
+    savedArtifactNote: 'Zapisano z feedbacku · gotowy do zakończenia',
+    draftArtifactNote: 'Roboczy · można użyć (pozostanie Roboczy)',
     importedBadge: 'Zaimportowano',
-    draftBadge: 'Roboczy',
-    uncommittedBadge: 'Niezacommitowane',
-    uncommittedNote:
-      '1 dołączony artefakt ma niezacommitowane zmiany (notes/architecture-review-feedback.md).',
-    commitFirst: 'Zacommituj najpierw',
+    savedBadge: 'Z feedbacku',
+    artifactsLabel: 'Artefakty',
+    findArtifact: 'Wybierz dokument',
+    attachAria: 'Wybierz istniejący dokument',
+    importFile: 'Importuj',
     importError:
-      'Nie udało się potwierdzić importu pliku review-checklist.md. Wpisany feedback i wybrane artefakty zostały zachowane.',
+      'Nie udało się potwierdzić importu pliku review-checklist.md. Wpisane uwagi i wybrane artefakty zostały zachowane.',
     tryAgain: 'Spróbuj ponownie',
     finishErrorTitle: 'Nie udało się zakończyć kroku',
     finishErrorBody:
-      'Inna operacja aktualizuje tę specyfikację (SPEC_BUSY). Wpisany feedback i wybrane artefakty zostały zachowane.',
+      'Inna operacja aktualizuje tę specyfikację (SPEC_BUSY). Wpisane uwagi i wybrane artefakty zostały zachowane.',
     cancel: 'Anuluj',
     submit: 'Zakończ krok',
-    blockedTooLong: 'Feedback przekracza limit znaków. Zapisz go najpierw jako artefakt.',
     showOptions: 'Pokaż opcje',
     noResults: 'Brak pasujących dokumentów',
     loading: 'Ładowanie…',
@@ -148,7 +140,7 @@ const EXISTING_OPTIONS: readonly MockArtifact[] = [
   { value: 'adr-001.md', label: 'ADR-001 · Identity Provider Boundary' },
   {
     value:
-      'evidence/verification-with-a-long-project-specific-name-and-environment-matrix-report.md',
+      'evidence/verification/enterprise-sso-matrix/verification-with-a-long-project-specific-name-report.md',
     label: 'Verification matrix for enterprise SSO login flows',
   },
   { value: 'notes/client-interview.md', label: 'Rozmowa z klientem' },
@@ -160,6 +152,26 @@ const OVER_LIMIT_TEXT =
     180,
   );
 
+/** Breaks long paths cleanly at `/` separators first, falling back to `anywhere` only for huge segments. */
+function WrappablePath({ path }: { path: string }) {
+  const parts = path.split('/');
+
+  return (
+    <span className="break-words [overflow-wrap:anywhere] text-content-muted">
+      {parts.map((part, index) => (
+        <Fragment key={`${index}-${part}`}>
+          {index > 0 ? (
+            <>
+              /<wbr />
+            </>
+          ) : null}
+          {part}
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
 function FinishStepMockScene({
   locale = 'en',
   theme = 'dark',
@@ -167,6 +179,7 @@ function FinishStepMockScene({
   mobileKeyboard = false,
 }: MockScenarioProps) {
   const copy = COPY[locale];
+  const resultLabelId = useId();
   const initialTransition =
     scenario === 'feedback-over-limit' ||
     scenario === 'feedback-saved-as-artifact' ||
@@ -180,9 +193,7 @@ function FinishStepMockScene({
     }
 
     if (scenario === 'feedback-saved-as-artifact') {
-      return locale === 'pl'
-        ? 'Pełna recenzja architektury została zapisana w załączonym artefakcie.'
-        : 'Full architecture review is attached as an artifact.';
+      return copy.savedAsArtifactInline;
     }
 
     if (scenario === 'errors-preserved') {
@@ -204,9 +215,9 @@ function FinishStepMockScene({
       return [
         {
           value:
-            'evidence/verification-with-a-long-project-specific-name-and-environment-matrix-report.md',
+            'evidence/verification/enterprise-sso-matrix/verification-with-a-long-project-specific-name-report.md',
           label: 'Verification matrix for enterprise SSO login flows',
-          badge: 'draft',
+          statusNote: copy.draftArtifactNote,
         },
         {
           value: 'notes/security-checklist-2026-12.md',
@@ -221,7 +232,8 @@ function FinishStepMockScene({
         {
           value: copy.saveAsArtifactPath,
           label: 'architecture-review-feedback.md',
-          badge: 'uncommitted',
+          statusNote: copy.savedArtifactNote,
+          badge: 'saved-from-feedback',
         },
       ];
     }
@@ -242,9 +254,23 @@ function FinishStepMockScene({
   const feedbackRequired = transitionId === 'changes';
   const feedbackLength = feedback.trim().length;
   const feedbackTooLong = feedbackLength > TASK_STATUS_REASON_MAX_LENGTH;
+  const showCounter = feedbackLength >= COUNTER_THRESHOLD && !feedbackTooLong;
   const remaining = EXISTING_OPTIONS.filter(
     (item) => !attached.some((selected) => selected.value === item.value),
   );
+
+  const handleSaveAsArtifact = () => {
+    setAttached((prev) => [
+      ...prev,
+      {
+        value: copy.saveAsArtifactPath,
+        label: 'architecture-review-feedback.md',
+        statusNote: copy.savedArtifactNote,
+        badge: 'saved-from-feedback',
+      },
+    ]);
+    setFeedback(copy.savedAsArtifactInline);
+  };
 
   return (
     <StoryLocalization locale={locale}>
@@ -274,29 +300,35 @@ function FinishStepMockScene({
               <DialogDescription>{copy.description}</DialogDescription>
             </DialogHeader>
             <DialogBody>
-              <form className="grid gap-6" onSubmit={(event) => event.preventDefault()}>
+              <form className="grid gap-5" onSubmit={(event) => event.preventDefault()}>
                 {scenario === 'errors-preserved' ? (
                   <InlineNote tone="danger" announce="alert" title={copy.finishErrorTitle}>
                     {copy.finishErrorBody}
                   </InlineNote>
                 ) : null}
 
-                <div className="grid gap-2">
-                  <Typography as="p" variant="label-sm">
+                <div className="grid gap-1.5">
+                  <Typography as="p" variant="label-sm" id={resultLabelId}>
                     {copy.resultLabel}
                   </Typography>
-                  <RadioGroup value={transitionId} onValueChange={setTransitionId}>
-                    <RadioGroupOption
-                      value="approved"
-                      label={copy.approved}
-                      description={copy.approvedDesc}
-                    />
-                    <RadioGroupOption
-                      value="changes"
-                      label={copy.changes}
-                      description={copy.changesDesc}
-                    />
-                  </RadioGroup>
+                  <ChoiceList
+                    mode="single"
+                    value={transitionId}
+                    onValueChange={setTransitionId}
+                    aria-labelledby={resultLabelId}
+                    options={[
+                      {
+                        value: 'approved',
+                        label: copy.approved,
+                        description: copy.approvedDesc,
+                      },
+                      {
+                        value: 'changes',
+                        label: copy.changes,
+                        description: copy.changesDesc,
+                      },
+                    ]}
+                  />
                 </div>
 
                 <Field invalid={feedbackTooLong}>
@@ -320,17 +352,7 @@ function FinishStepMockScene({
                           size="sm"
                           variant="secondary"
                           leadingIcon="file"
-                          onClick={() => {
-                            setAttached((prev) => [
-                              ...prev,
-                              {
-                                value: copy.saveAsArtifactPath,
-                                label: 'architecture-review-feedback.md',
-                                badge: 'uncommitted',
-                              },
-                            ]);
-                            setFeedback(copy.savedAsArtifactHint);
-                          }}
+                          onClick={handleSaveAsArtifact}
                         >
                           {copy.saveAsArtifact}
                         </Button>
@@ -339,24 +361,32 @@ function FinishStepMockScene({
                         </Typography>
                       </div>
                     </div>
-                  ) : (
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <Field.Description>{copy.feedbackHint}</Field.Description>
+                  ) : showCounter ? (
+                    <Typography
+                      as="span"
+                      variant="body-sm"
+                      className="text-right tabular-nums text-content-muted"
+                    >
+                      {copy.feedbackLimit(feedbackLength, TASK_STATUS_REASON_MAX_LENGTH)}
+                    </Typography>
+                  ) : null}
+                </Field>
+
+                <div className="grid gap-2.5">
+                  <div className="flex items-center gap-2">
+                    <Typography as="p" variant="label-sm">
+                      {copy.artifactsLabel}
+                    </Typography>
+                    {attached.length > 0 ? (
                       <Typography
                         as="span"
                         variant="body-sm"
                         className="tabular-nums text-content-muted"
                       >
-                        {copy.feedbackLimit(feedbackLength, TASK_STATUS_REASON_MAX_LENGTH)}
+                        {attached.length}
                       </Typography>
-                    </div>
-                  )}
-                </Field>
-
-                <div className="grid gap-3">
-                  <Typography as="p" variant="label-sm">
-                    {copy.artifactsLabel}
-                  </Typography>
+                    ) : null}
+                  </div>
 
                   {attached.length > 0 ? (
                     <ul className="grid gap-1.5 rounded-control border border-border-subtle bg-surface-subtle p-2">
@@ -375,18 +405,17 @@ function FinishStepMockScene({
                                 <Badge tone="info" size="compact">
                                   {copy.importedBadge}
                                 </Badge>
-                              ) : artifact.badge === 'draft' ? (
-                                <Badge tone="neutral" size="compact">
-                                  {copy.draftBadge}
-                                </Badge>
-                              ) : artifact.badge === 'uncommitted' ? (
-                                <Badge tone="attention" size="compact">
-                                  {copy.uncommittedBadge}
+                              ) : artifact.badge === 'saved-from-feedback' ? (
+                                <Badge tone="info" size="compact">
+                                  {copy.savedBadge}
                                 </Badge>
                               ) : null}
                             </span>
                             {artifact.label !== artifact.value ? (
-                              <span className="break-all text-content-muted">{artifact.value}</span>
+                              <WrappablePath path={artifact.value} />
+                            ) : null}
+                            {artifact.statusNote ? (
+                              <span className="text-content-secondary">{artifact.statusNote}</span>
                             ) : null}
                           </span>
                           <IconButton
@@ -403,17 +432,6 @@ function FinishStepMockScene({
                         </li>
                       ))}
                     </ul>
-                  ) : (
-                    <Typography as="p" variant="body-sm" className="text-content-muted">
-                      {copy.artifactsHint}
-                    </Typography>
-                  )}
-
-                  {scenario === 'feedback-saved-as-artifact' ? (
-                    <InlineNote tone="attention" icon={null}>
-                      {copy.uncommittedNote}{' '}
-                      <TextAction onClick={() => undefined}>{copy.commitFirst}</TextAction>
-                    </InlineNote>
                   ) : null}
 
                   {scenario === 'errors-preserved' ? (
@@ -423,7 +441,7 @@ function FinishStepMockScene({
                     </InlineNote>
                   ) : null}
 
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <div className="flex items-center gap-2">
                     {remaining.length > 0 ? (
                       <div className="min-w-0 flex-1">
                         <Combobox
@@ -464,7 +482,7 @@ function FinishStepMockScene({
                       variant="secondary"
                       leadingIcon="upload"
                       labelOverflow="nowrap"
-                      className="shrink-0 max-sm:w-full"
+                      className="shrink-0"
                       onClick={() => undefined}
                     >
                       {copy.importFile}
@@ -473,14 +491,26 @@ function FinishStepMockScene({
                 </div>
               </form>
             </DialogBody>
-            <DialogFooter>
+            <DialogFooter className="max-sm:flex-row max-sm:flex-wrap max-sm:justify-end">
+              <DialogDismiss className="max-sm:hidden" onClick={() => undefined}>
+                {copy.cancel}
+              </DialogDismiss>
               {feedbackTooLong ? (
-                <InlineNote icon={null} className="sm:flex-1">
-                  {copy.blockedTooLong}
-                </InlineNote>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  leadingIcon="file"
+                  className="max-sm:flex-1"
+                  onClick={handleSaveAsArtifact}
+                >
+                  {copy.saveAsArtifact}
+                </Button>
               ) : null}
-              <DialogDismiss onClick={() => undefined}>{copy.cancel}</DialogDismiss>
-              <Button type="button" disabled={feedbackTooLong}>
+              <Button
+                type="button"
+                disabled={feedbackTooLong}
+                className={feedbackTooLong ? undefined : 'max-sm:w-full'}
+              >
                 {copy.submit}
               </Button>
             </DialogFooter>

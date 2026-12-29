@@ -7,6 +7,7 @@ import {
   type DocsConfiguration,
   type DocsCorpus,
 } from '@nevo/specflow-docs';
+import { runSharedWork } from '@nevo/specflow-engine';
 import type { FastifyBaseLogger } from 'fastify';
 
 import type { RefreshSlot } from './background-refresh';
@@ -123,11 +124,17 @@ export function createWorkspaceCorpora(options: WorkspaceCorporaOptions): Worksp
     }
 
     entries.delete(workspaceId);
-    const done = entry.instance
-      .then((instance) => instance.dispose())
-      .catch((error: unknown) => {
-        log.warn({ err: error, workspaceId }, 'A documentation instance was not disposed cleanly.');
-      });
+    // Any request can start it, and the next one for the workspace waits for it.
+    const done = runSharedWork(() =>
+      entry.instance
+        .then((instance) => instance.dispose())
+        .catch((error: unknown) => {
+          log.warn(
+            { err: error, workspaceId },
+            'A documentation instance was not disposed cleanly.',
+          );
+        }),
+    );
     disposing.set(workspaceId, done);
     void done.finally(() => {
       if (disposing.get(workspaceId) === done) {

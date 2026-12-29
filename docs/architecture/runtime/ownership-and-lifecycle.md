@@ -207,9 +207,11 @@ client waits.
 
 - A GET MUST NOT change a repository or a record. Nothing would finish such a change.
 - Work whose result others get too runs in `runSharedWork`: a request several clients wait for, a
-  value kept in memory, a background job. It does not end with the client that started it, so an
-  abandoned read is never remembered as an answer or as a failure. These are the requests to the Git
-  host, the fetches of the remote and the check of what the installed Git supports.
+  value kept in memory, a background job or a timer. It does not end with the client that started it,
+  so an abandoned read is never remembered as an answer or as a failure, and a failure of the work is
+  logged. These are the requests to the Git host, the fetches of the remote, the check of what the
+  installed Git supports, the background jobs of the documentation index and the timers of the
+  account limits and of an open Session's telemetry.
 - Reading files is not interrupted. Such a read ends at its next Git process or lock.
 
 What fails in an abandoned read is not logged. The Runtime writes one `Slow request` line

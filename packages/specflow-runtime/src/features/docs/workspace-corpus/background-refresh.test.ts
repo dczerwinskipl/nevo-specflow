@@ -1,6 +1,8 @@
+import { ClientRead, runClientRead } from '@nevo/specflow-engine';
 import type { FastifyBaseLogger } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
+import { writeUnlessAbandoned } from '../../../server/logging';
 import { createBackgroundRefresh, createRefreshSlot } from './background-refresh';
 
 describe('the Runtime-wide refresh slot', () => {
@@ -30,4 +32,27 @@ describe('the Runtime-wide refresh slot', () => {
     expect(other.start(() => Promise.resolve({}))).toEqual({ status: 'started' });
     await Promise.all([failing.stop(), other.stop()]);
   });
+});
+
+it('logs a failed job whose client left meanwhile', async () => {
+  const written = vi.fn();
+  const log = {
+    warn: (...line: unknown[]) => writeUnlessAbandoned(line, written),
+  } as unknown as FastifyBaseLogger;
+  const refresh = createBackgroundRefresh(createRefreshSlot(), log);
+  const read = new ClientRead();
+  const error = new Error('cannot write the index');
+  runClientRead(read, () =>
+    refresh.start(() => {
+      read.leave();
+
+      return Promise.reject(error);
+    }),
+  );
+  await vi.waitUntil(() => refresh.current() === undefined);
+
+  expect(written).toHaveBeenCalledExactlyOnceWith(
+    { err: error },
+    'The documentation index was not refreshed.',
+  );
 });

@@ -1,5 +1,6 @@
 import type { IndexProgress as RefreshProgress } from '@nevo/specflow-docs';
 import type { DocsSearchReason } from '@nevo/specflow-contracts/docs';
+import { runSharedWork } from '@nevo/specflow-engine';
 import type { FastifyBaseLogger } from 'fastify';
 
 /**
@@ -144,7 +145,8 @@ export function createBackgroundRefresh(
       const state: { progress?: RefreshProgress } = {};
       running = {
         state,
-        promise: refresh(run, state).finally(() => {
+        // A search can start it, and it goes on when that client leaves.
+        promise: runSharedWork(() => refresh(run, state)).finally(() => {
           running = undefined;
           release();
         }),

@@ -374,11 +374,15 @@ export function createSessionFeed(
     }
 
     if (next.snapshot) {
+      if (next.respondError && next.snapshot.interaction?.interactionId !== respondFor) {
+        next = { ...next, respondError: false };
+      }
+
       const rawDraft = read(INTERACTION_DRAFT_SUFFIX);
       if (rawDraft) {
         try {
           const parsed = JSON.parse(rawDraft) as { interactionId?: unknown };
-          if (parsed.interactionId !== next.snapshot.interaction?.interactionId) {
+          if (parsed.interactionId !== next.snapshot?.interaction?.interactionId) {
             save(INTERACTION_DRAFT_SUFFIX, '');
           }
         } catch {

@@ -1310,6 +1310,21 @@ describe('Session feed and a deleted or archived Session', () => {
     expect(reopened.getSnapshot().commandError).toBe(true);
     expect(reopened.getSnapshot().respondError).toBeFalsy();
 
+    // A respondError for a previous question clears when the snapshot moves past that interaction.
+    api.respond = vi
+      .fn<ManagedSessionsApi['respond']>()
+      .mockRejectedValueOnce(new Error('Network down'));
+    const nextFeed = createSessionFeed(api, 'session', 'actor', storage);
+    await nextFeed.respond('q-old', {
+      kind: 'question',
+      answer: { optionIds: ['a'] },
+    });
+    expect(nextFeed.getSnapshot().respondError).toBe(true);
+    nextFeed.connect();
+    await vi.waitFor(() => expect(nextFeed.getSnapshot().snapshot).toBeDefined());
+    expect(nextFeed.getSnapshot().respondError).toBe(false);
+    nextFeed.disconnect();
+
     // Expired or replaced interaction clears stale draft on snapshot update; logout clears all drafts.
     reopened.setInteractionDraft('q-stale', { optionIds: ['b'], text: 'Stale' });
     reopened.connect();

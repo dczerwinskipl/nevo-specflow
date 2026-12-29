@@ -4096,10 +4096,10 @@
         "agent": "Czeka, aż inny agent skończy",
         "gitOperation": "Czeka na koniec operacji Git",
         "commit": "Czeka na commit innego agenta",
-        "git": "Git nie może teraz zapisać commita",
+        "git": "Git nie może teraz zapisać commita. Sprawdź .git/index.lock",
         "next": "Zaraz zostanie zastosowane"
       },
-      "gitHint": "Inny program Git może blokować repozytorium. Jeśli żaden nie działa, usuń .git/index.lock.",
+      "gitHint": "Inny program Git może blokować repozytorium. Jeśli żaden nie działa, usuń ten plik.",
       "withdraw": "Wycofaj",
       "withdrawing": "Wycofywanie…",
       "tooLate": {
@@ -4112,8 +4112,10 @@
         "confirm": "Nie udało się zastosować potwierdzenia",
         "reject": "Nie udało się zastosować odrzucenia"
       },
-      "commitBlocked": "Git nie może teraz zapisać commita w tym repozytorium, na przykład dlatego, że żadna gałąź nie jest wybrana. Sprawdź Repozytorium.",
-      "documentCommit": "Najpierw trzeba dokończyć commit dokumentów w Repozytorium."
+      "commitBlocked": "Git nie może teraz zapisać commita w tym repozytorium, na przykład dlatego, że żadna gałąź nie jest wybrana.",
+      "documentCommit": "Najpierw trzeba dokończyć commit dokumentów w Repozytorium.",
+      "why": "Dlaczego",
+      "held": "Odpowiedź na ten wynik jest już zapisana. Wycofaj ją, aby wysłać tę. Twój tekst zostanie."
     },
     "confirmation": {
       "line": "Czeka na Twoje potwierdzenie · agent skończył {{at}}",
@@ -4449,6 +4451,10 @@
           "you": "naprawiona przez Ciebie",
           "agent": "naprawiona przez agenta",
           "person": "naprawiona przez: {{actor}}"
+        },
+        "pendingRaisedAnswered": {
+          "confirm": "Zacznie się liczyć po zastosowaniu potwierdzenia.",
+          "reject": "Nie będzie się liczyć: wynik został przez Ciebie odrzucony."
         }
       },
       "pending": {
@@ -4458,6 +4464,14 @@
         "verified": "Jeśli potwierdzisz wynik, zostanie zamknięta jako zweryfikowana",
         "rejected": "Jeśli potwierdzisz wynik, zostanie zamknięta jako bezzasadna",
         "risk-accepted": "Jeśli potwierdzisz wynik, zostanie zamknięta z zaakceptowanym ryzykiem"
+      },
+      "pendingAnswered": {
+        "addressed": "Po zastosowaniu potwierdzenia będzie do weryfikacji",
+        "disputed": "Po zastosowaniu potwierdzenia będzie zakwestionowana",
+        "still-open": "Po zastosowaniu potwierdzenia pozostanie otwarta",
+        "verified": "Po zastosowaniu potwierdzenia zostanie zamknięta jako zweryfikowana",
+        "rejected": "Po zastosowaniu potwierdzenia zostanie zamknięta jako bezzasadna",
+        "risk-accepted": "Po zastosowaniu potwierdzenia zostanie zamknięta z zaakceptowanym ryzykiem"
       },
       "closed": {
         "verified": "Zweryfikowana",

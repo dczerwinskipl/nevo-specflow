@@ -148,6 +148,7 @@ function renderNotice(
     readonly checkAgentExecution?: WorkflowExecutionApi['checkAgentExecution'];
     readonly confirmResult?: WorkflowExecutionApi['confirmResult'];
     readonly rejectResult?: WorkflowExecutionApi['rejectResult'];
+    readonly withdrawAnswer?: WorkflowExecutionApi['withdrawAnswer'];
     /** The workspace's width: 1400 splits (the preview is a tab), 600 stacks (a screen). */
     readonly width?: number;
     readonly history?: WorkflowExecutionApi['history'];
@@ -214,6 +215,7 @@ function renderNotice(
       ...(options.checkAgentExecution ? { checkAgentExecution: options.checkAgentExecution } : {}),
       ...(options.confirmResult ? { confirmResult: options.confirmResult } : {}),
       ...(options.rejectResult ? { rejectResult: options.rejectResult } : {}),
+      ...(options.withdrawAnswer ? { withdrawAnswer: options.withdrawAnswer } : {}),
       history:
         options.history ??
         (confirming ? () => Promise.resolve(resultAttemptHistory()) : historyOf(implementDone())),
@@ -1386,7 +1388,7 @@ describe('after this Session’s attempt ended', () => {
   });
 
   it('asks to decide again with the reason, and offers both decisions', async () => {
-    const { container } = renderNotice(
+    renderNotice(
       answeredResult({
         state: 'needs-review',
         reason: { code: 'WORKFLOW_CONFIRMATION_CHANGED', message: 'Changed.' },
@@ -1396,9 +1398,67 @@ describe('after this Session’s attempt ended', () => {
     expect(
       await screen.findByText('What you confirmed has changed. Review the result again'),
     ).toBeTruthy();
-    expect(container.textContent).toContain('Decide again:');
+    expect(screen.getByText('Decide again:').className).toContain('text-status-attention');
     // It waits for the owner again, so the projection offers what it offered before.
     expect(buttons()).toEqual(['More actions', 'Done', 'Reject', 'Confirm']);
+  });
+
+  it('says why the answer came back also when the result can only be rejected', async () => {
+    const answered = answeredResult({
+      state: 'needs-review',
+      reason: { code: 'COMMIT_BLOCKED', message: 'HEAD is detached.' },
+    });
+    renderNotice({
+      ...answered,
+      actions: {
+        ...answered.actions,
+        confirm: {
+          ...answered.actions.confirm!,
+          unavailable: { reason: 'task-decisions-conflict', conflictingDecisions: [] },
+        },
+      },
+    });
+
+    expect(await screen.findByText(/^The confirmation could not be applied/)).toBeTruthy();
+    expect(buttons()).toEqual(['More actions', 'Done', 'Why', 'Open repository', 'Reject']);
+  });
+
+  it('gives the focus of Withdraw to the row, and in the preview to its heading', async () => {
+    const withdrawAnswer = vi.fn(() => Promise.resolve({} as never));
+    renderNotice(answeredResult({ waitsFor: 'agent-turn' }), { withdrawAnswer });
+
+    const inRow = await screen.findByRole('button', { name: 'Withdraw' });
+    inRow.focus();
+    fireEvent.click(inRow);
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe('Confirmation saved: Done'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    const heading = await screen.findByRole('heading', { name: 'Implementation', level: 2 });
+    const inPanel = within(heading.closest<HTMLElement>('[data-result-preview]')!).getByRole(
+      'button',
+      { name: 'Withdraw' },
+    );
+    inPanel.focus();
+    fireEvent.click(inPanel);
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+
+  it('leaves the focus where the owner went while the answer was withdrawn', async () => {
+    let done: () => void = () => undefined;
+    const withdrawAnswer = vi.fn(
+      () => new Promise<never>((resolve) => (done = () => resolve({} as never))),
+    );
+    renderNotice(answeredResult({ waitsFor: 'agent-turn' }), { withdrawAnswer });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Withdraw' }));
+    await waitFor(() => expect(withdrawAnswer).toHaveBeenCalled());
+    const elsewhere = screen.getByRole('button', { name: 'More actions' });
+    elsewhere.focus();
+    act(() => done());
+    await screen.findByRole('button', { name: 'Withdraw' });
+    expect(document.activeElement).toBe(elsewhere);
   });
 
   it('follows the saved answer in the result’s preview, with Withdraw in place of the decision', async () => {

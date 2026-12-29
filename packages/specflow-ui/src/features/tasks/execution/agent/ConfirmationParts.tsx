@@ -138,6 +138,10 @@ export interface RejectResultDialogProps {
   readonly onSubmit: (feedback: string) => void;
   /** The feedback the field starts with (the owner's messages the agent never got). */
   readonly initialFeedback?: string;
+  /** What the owner writes, for a caller that keeps it once the dialog is closed. */
+  readonly onFeedbackChange?: (feedback: string) => void;
+  /** Why it cannot be sent now, in place of a refusal: the field keeps its text, Reject waits. */
+  readonly held?: string | undefined;
   /**
    * A suspension the agent proposed with unfinished work (#328): its own wording, nothing is
    * committed, the same attempt continues with the reason; "Reject and continue" also continues it.
@@ -172,12 +176,14 @@ function RejectForm({
   specId,
   onSubmit,
   initialFeedback,
+  onFeedbackChange,
+  held,
   suspension,
 }: RejectResultDialogProps) {
   const { t } = useTranslation();
   const formId = useId();
   const [feedback, setFeedback] = useState(initialFeedback ?? '');
-  const blocked = feedback.trim() === '';
+  const blocked = feedback.trim() === '' || held !== undefined;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -208,14 +214,23 @@ function RejectForm({
       </DialogHeader>
       <DialogBody>
         <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
-          {error ? <WorkflowRefusalAlert inDialog error={error} specId={specId} /> : null}
+          {held !== undefined ? (
+            <InlineNote announce="alert" tone="attention">
+              {held}
+            </InlineNote>
+          ) : error ? (
+            <WorkflowRefusalAlert inDialog error={error} specId={specId} />
+          ) : null}
           <Field>
             <Field.Label>{t('workflowExecution.confirmation.feedbackLabel')}</Field.Label>
             <TextArea
               rows={4}
               value={feedback}
               aria-required
-              onChange={(event) => setFeedback(event.target.value)}
+              onChange={(event) => {
+                setFeedback(event.target.value);
+                onFeedbackChange?.(event.target.value);
+              }}
             />
             <Field.Description>
               {suspension

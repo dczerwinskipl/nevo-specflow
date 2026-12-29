@@ -342,7 +342,9 @@ export function HandoffCommitStateRow({
  */
 export function HandoffNextRow({
   icon,
+  id,
   prefix,
+  prefixTone,
   label,
   onLabelClick,
   secondary,
@@ -351,7 +353,11 @@ export function HandoffNextRow({
   wrapSecondary = false,
 }: {
   readonly icon: IconGlyph;
+  /** Of the row's line: it takes the focus of an action that is gone. */
+  readonly id?: string;
   readonly prefix?: string | undefined;
+  /** The prefix asks for the owner ("Decide again:"); muted otherwise. */
+  readonly prefixTone?: 'attention' | undefined;
   readonly label: string;
   /** Optional click handler on the label itself (when `actions` are inline, avoiding nested buttons). */
   readonly onLabelClick?: (() => void) | undefined;
@@ -373,11 +379,18 @@ export function HandoffNextRow({
       <Typography
         as="span"
         variant="body-md"
-        className="min-w-0 text-content-primary [overflow-wrap:anywhere]"
+        className="min-w-0 justify-self-start rounded-control-inline text-content-primary [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-focus-ring"
+        {...(id ? { id, tabIndex: -1 } : {})}
       >
         {prefix ? (
           <>
-            <span className="text-content-muted">{prefix}</span>{' '}
+            <span
+              className={
+                prefixTone === 'attention' ? 'text-status-attention' : 'text-content-muted'
+              }
+            >
+              {prefix}
+            </span>{' '}
           </>
         ) : null}
         {onLabelClick ? (

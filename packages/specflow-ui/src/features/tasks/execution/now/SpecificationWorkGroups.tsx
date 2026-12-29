@@ -413,8 +413,13 @@ export function SpecificationWorkGroups({
     if (isGitInTheWay(work.answer)) {
       return {
         notice,
-        hint: <StateHint text={t('workflowExecution.answer.gitHint')} />,
         detail: t('workflowExecution.answer.waits.git'),
+        detailHint: (
+          <StateHint
+            text={t('workflowExecution.answer.gitHint')}
+            label={t('workflowExecution.answer.why')}
+          />
+        ),
       };
     }
 

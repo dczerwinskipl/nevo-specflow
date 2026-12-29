@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   AppContent,
@@ -61,6 +61,10 @@ interface ResultPreviewData {
   readonly projection: WorkflowActionProjection;
 }
 
+/** The panel's heading; it takes the focus of Withdraw, which goes. */
+const headingClass =
+  'rounded-control-inline text-content-primary [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-focus-ring';
+
 /** One titled part of the preview, as the next step's preview has them. */
 function PreviewSection({
   title,
@@ -119,7 +123,12 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
   const navigation = useSecondaryNavigation();
   const { supportsSplit } = useWorkspaceCapabilities();
   const commands = useAgentAttemptCommands(subject);
-  const resultConfirmation = useResultConfirmation({ projection, commands });
+  const headingId = useId();
+  const resultConfirmation = useResultConfirmation({
+    projection,
+    commands,
+    focusId: headingId,
+  });
   const committed = handoffCommitOf(t, useConfirmationAttemptCommit(subject, projection));
   const commit = committed?.line;
   const changes = committed?.changes;
@@ -180,7 +189,9 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
           <Typography
             as="h2"
             variant="title-sm"
-            className="text-content-primary [overflow-wrap:anywhere]"
+            className={headingClass}
+            id={headingId}
+            tabIndex={-1}
           >
             {root.result}
           </Typography>
@@ -211,14 +222,21 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
           <Typography
             as="h2"
             variant="title-sm"
-            className="text-content-primary [overflow-wrap:anywhere]"
+            className={headingClass}
+            id={headingId}
+            tabIndex={-1}
           >
             {step.title || step.id}
           </Typography>
           <Typography as="p" variant="body-sm" className={quiet}>
             {confirmation.answer && resultConfirmation?.line ? (
               <>
-                {resultConfirmation.status} · {resultConfirmation.line}
+                {resultConfirmation.decideAgain ? (
+                  <span className="text-status-attention">{resultConfirmation.status}</span>
+                ) : (
+                  resultConfirmation.status
+                )}{' '}
+                · {resultConfirmation.line}
               </>
             ) : (
               t('workflowExecution.sessionNotice.result.proposalSubtitle')

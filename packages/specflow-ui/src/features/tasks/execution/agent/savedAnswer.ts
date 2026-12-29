@@ -15,6 +15,10 @@ type AnswerState = Pick<ResultAnswer, 'state' | 'decision'> & {
 export const isGitInTheWay = (answer: AnswerState | undefined): boolean =>
   answer?.state === 'saved' && answer.reason?.code === 'COMMIT_BLOCKED';
 
+/** What refused the answer is looked at, or finished, on the Repository screen. */
+export const isRepairedInRepository = ({ code }: AnswerRefusal): boolean =>
+  code === 'COMMIT_BLOCKED' || code === 'SPEC_BUSY' || code === 'WORKFLOW_TASK_BUSY';
+
 /** Why the answer could not be applied, behind the (i) of "could not be applied". */
 export function answerRefusalKey({ code }: AnswerRefusal) {
   switch (code) {

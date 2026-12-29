@@ -440,6 +440,7 @@ export function TaskWorkRow({
   onOpenTask,
   commands,
   detail,
+  detailHint,
   hint,
   notice,
 }: {
@@ -456,6 +457,8 @@ export function TaskWorkRow({
   readonly commands: ReactNode;
   /** One sentence under the facts (what to do about an unknown outcome). */
   readonly detail?: ReactNode;
+  /** The (i) of that sentence, right after it. */
+  readonly detailHint?: ReactNode;
   /** The state's (i), right after its words. */
   readonly hint?: ReactNode;
   readonly notice?: ReactNode;
@@ -511,7 +514,7 @@ export function TaskWorkRow({
       }
       {...(own ? { titleTone: look.tone } : {})}
       {...(!own && href && onOpenTask
-        ? { open: { href, onOpen: onOpenTask }, titleLink: hint !== undefined }
+        ? { open: { href, onOpen: onOpenTask }, titleLink: (hint ?? detailHint) !== undefined }
         : {})}
       // Its line stays whole on a phone: the commands go under it.
       {...(line ? { titleLink: true } : {})}
@@ -534,7 +537,16 @@ export function TaskWorkRow({
           />
         )
       }
-      detail={detail ?? stopDetail}
+      detail={
+        detailHint ? (
+          <>
+            {detail}
+            {detailHint}
+          </>
+        ) : (
+          (detail ?? stopDetail)
+        )
+      }
       notice={notice}
       commands={commands}
     />

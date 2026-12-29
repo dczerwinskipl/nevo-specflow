@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useMutation, useMutationState } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { WithdrawAnswerRequest } from '@nevo/specflow-contracts/workflow';
@@ -54,12 +55,15 @@ export function WithdrawAnswer({
   subject,
   request,
   onSettled,
+  focusId,
   size,
 }: {
   readonly subject: WorkflowSubjectRef;
   readonly request: WithdrawRequest;
   /** Reads the subject again; the button waits for it. */
   readonly onSettled: () => Promise<unknown>;
+  /** Takes the focus the button leaves when it goes; the Now block's `onSettled` does it itself. */
+  readonly focusId?: string | undefined;
   readonly size?: 'sm' | undefined;
 }) {
   const { t } = useTranslation();
@@ -67,6 +71,7 @@ export function WithdrawAnswer({
   const notify = useNotify();
   const stale = useNowStale();
   const staleReason = useStaleReason();
+  const button = useRef<HTMLButtonElement>(null);
   const withdraw = useMutation({
     mutationKey: withdrawKey(subject),
     // Its variables hold the feedback for the whole visit (`useWithdrawal`).
@@ -80,11 +85,20 @@ export function WithdrawAnswer({
         notify(t(`workflowExecution.answer.tooLate.${resultDecision}`));
       }
     },
-    onSettled,
+    onSettled: async () => {
+      const pressed = button.current;
+      await onSettled();
+      // Never away from where the person went meanwhile (the Composer, for example).
+      const { activeElement } = document;
+      if (focusId && (activeElement === document.body || activeElement === pressed)) {
+        document.getElementById(focusId)?.focus({ preventScroll: true });
+      }
+    },
   });
 
   return (
     <Button
+      ref={button}
       {...(size ? { size } : {})}
       variant="secondary"
       onClick={() => withdraw.mutate(request)}

@@ -1031,7 +1031,7 @@ describe('a saved answer to an agent’s result', () => {
     [{}, 'Will be applied in a moment'],
     [
       { reason: { code: 'COMMIT_BLOCKED', message: 'Git took no commit (index-locked).' } },
-      'Git cannot commit now',
+      'Git cannot commit now. Check .git/index.lock',
     ],
   ] as const)('says what it waits for, with only Withdraw (%o)', (wait, line) => {
     const saved = confirmationAnswered(wait);
@@ -1167,8 +1167,110 @@ describe('a saved answer to an agent’s result', () => {
     );
 
     expect(rowText(container)).toContain('Decide againThe confirmation could not be applied');
-    fireEvent.click(screen.getByRole('button', { name: 'About the agent’s status' }));
+    // What to do is on the Repository screen: its link is in the row, the cause behind the (i).
+    expect(screen.getByRole('button', { name: 'Open repository' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Why' }));
     expect(await screen.findByText(/^Git cannot commit in this repository now/)).toBeTruthy();
+  });
+
+  describe('that is saved while the Reject dialog is open', () => {
+    const waiting = agentAttemptProjection('confirmation');
+    const field = () =>
+      within(screen.getByRole('dialog')).getByRole<HTMLTextAreaElement>('textbox');
+    const send = () =>
+      within(screen.getByRole('dialog')).getByRole<HTMLButtonElement>('button', { name: 'Reject' });
+    const write = async (text: string) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+      await screen.findByRole('dialog');
+      fireEvent.change(field(), { target: { value: text } });
+    };
+
+    const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    it('keeps the text and says why it waits; the dialog opens again only by Reject', async () => {
+      const { showAfterRead } = renderNow('confirmation');
+      await write('Split t-05.');
+
+      showAfterRead(confirmationAnswered({ waitsFor: 'agent-turn' }));
+      expect(field().value).toBe('Split t-05.');
+      expect(screen.getByRole('alert').textContent).toContain('already saved');
+      expect(send().disabled).toBe(true);
+      fireEvent.change(field(), { target: { value: 'Split t-05 and t-06.' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await closed();
+
+      showAfterRead(waiting);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+      await screen.findByRole('dialog');
+      expect(field().value).toBe('Split t-05 and t-06.');
+      expect(send().disabled).toBe(false);
+    });
+
+    it('can send the text once the other answer is withdrawn', async () => {
+      const rejectResult = vi.fn(never);
+      const { showAfterRead } = renderNow('confirmation', { rejectResult });
+      await write('Split t-05.');
+      showAfterRead(confirmationAnswered({ waitsFor: 'agent-turn' }));
+      showAfterRead(waiting);
+
+      expect(screen.queryByRole('alert')).toBeNull();
+      fireEvent.click(send());
+      await waitFor(() => expect(rejectResult).toHaveBeenCalledTimes(1));
+    });
+
+    it('is done when the saved answer is the Reject it sent, also when its response was lost', async () => {
+      const { showAfterRead } = renderNow('confirmation', {
+        rejectResult: vi.fn(() => Promise.reject(lostAnswer())),
+      });
+      await write(' Split t-05. ');
+      fireEvent.click(send());
+      await screen.findByRole('alert');
+
+      const saved = confirmationAnswered({ decision: 'reject', feedback: 'Split t-05.' });
+      showAfterRead(saved);
+      await closed();
+      expect(screen.getByText('Rejection saved')).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
+
+      showAfterRead(waiting);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('says once that another answer was first when its own was refused', async () => {
+      const { showAfterRead } = renderNow('confirmation', {
+        rejectResult: vi.fn(() => Promise.reject(refusal('WORKFLOW_ANSWER_SAVED'))),
+      });
+      await write('Split t-05.');
+      fireEvent.click(send());
+      await screen.findByRole('alert');
+      showAfterRead(confirmationAnswered({ waitsFor: 'agent-turn' }));
+
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      expect(field().value).toBe('Split t-05.');
+    });
+  });
+
+  it('drops the refusal of a Confirm once the answer it speaks about is withdrawn', async () => {
+    let refuse: () => void = () => undefined;
+    const confirmResult = vi.fn(
+      () =>
+        new Promise<never>((_resolve, reject) => {
+          refuse = () => reject(refusal('WORKFLOW_ANSWER_SAVED'));
+        }),
+    );
+    const { showAfterRead } = renderNow('confirmation', { confirmResult });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(confirmResult).toHaveBeenCalled());
+    // The read of the refusal shows the other answer before the refusal itself settles.
+    showAfterRead(confirmationAnswered({ decision: 'reject', waitsFor: 'agent-turn' }));
+    act(() => refuse());
+    expect((await screen.findByRole('alert')).textContent).toContain('applied first');
+
+    showAfterRead(agentAttemptProjection('confirmation'));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('gives a rejection that could not be applied back, with its feedback', async () => {

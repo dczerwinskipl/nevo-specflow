@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
@@ -207,11 +207,13 @@ export function StepOutcomeNotice({
   });
   // Confirm and Reject of this Session's result: the Now block's own owner of them.
   const attemptCommands = useAgentAttemptCommands(subject);
+  const resultRowId = useId();
   const confirmation = useResultConfirmation({
     projection,
     commands: attemptCommands,
     size: 'sm',
     enabled: end === 'confirmation',
+    focusId: resultRowId,
   });
   const gitHolds = useNextStepGitHolds(specId, projection, {
     enabled: end === 'handoff',
@@ -355,6 +357,8 @@ export function StepOutcomeNotice({
           next: (
             <HandoffNextRow
               icon={productIcons.review}
+              id={resultRowId}
+              prefixTone={confirmation.decideAgain ? 'attention' : undefined}
               prefix={
                 position.answer && confirmation.status
                   ? `${confirmation.status}:`
@@ -364,9 +368,9 @@ export function StepOutcomeNotice({
               onLabelClick={openResultPreview}
               wrapSecondary
               secondary={
-                confirmation.saved ? (
+                confirmation.saved || commitWaits || confirmation.onlyReject ? (
                   confirmation.line
-                ) : !commitWaits && !confirmation.onlyReject ? (
+                ) : (
                   <>
                     {confirmation.line ? <span className="block">{confirmation.line}</span> : null}
                     <span className="block">{confirmGoesToLine(t, position)}</span>
@@ -376,7 +380,7 @@ export function StepOutcomeNotice({
                       </span>
                     ))}
                   </>
-                ) : undefined
+                )
               }
               actions={
                 !commitWaits && canManage ? (

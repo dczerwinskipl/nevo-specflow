@@ -53,7 +53,7 @@ where its started work is in place of its kind (owner, 2026-12-11), in the same 
 attempt (the workspace's `activeWorks`) "step · ‹the attempt's state›" with that state's NOW mark
 ("Implementation · Agent working" with the spinner; "Review · Ready for your confirmation" with the
 review mark in the attention tone; a result the owner answered, "Confirmation saved" or "Rejection
-saved", in the neutral tone); with none and its next step ready (`facts.position` `ready`)
+saved", in the neutral tone; one whose answer could not be applied, "Decide again"); with none and its next step ready (`facts.position` `ready`)
 "Review · Ready to continue" with the start mark of Next (the state alone when the step's title is
 not known). The group says the state, so
 the row never repeats it; under the line, at most two lines of support (pretty wrapping):
@@ -69,7 +69,8 @@ the row never repeats it; under the line, at most two lines of support (pretty w
   item that needs a person gets the overlay (`attentionPlacementOf` is `needs-you`): a ready step
   its Next row offers (`owner-action`, `human-step`) and an agent launch setting the start dialog
   resolves (`model-missing` and the other launch blockers) add none, the row's status ("Ready to
-  continue") is enough. A broken
+  continue") is enough. A result that waits for the owner (`awaiting-confirmation`) gets none in a row
+  whose state names it ("Ready for your confirmation", "Decide again"). A broken
   Task gets no overlay line: its status already says it ("Cannot start · files broken"). The
   reason is worded from the item: a held Task that keeps the step from finishing "<step> cannot
   finish while this task is on hold" (it names the finish; its dependents only when it holds up

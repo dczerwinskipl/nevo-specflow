@@ -4096,10 +4096,10 @@
         "agent": "Waiting for another agent to finish",
         "gitOperation": "Waiting for the Git operation to end",
         "commit": "Waiting for another agent’s commit",
-        "git": "Git cannot commit now",
+        "git": "Git cannot commit now. Check .git/index.lock",
         "next": "Will be applied in a moment"
       },
-      "gitHint": "Another Git program may hold the repository. If none is running, remove .git/index.lock.",
+      "gitHint": "Another Git program may hold the repository. If none is running, remove that file.",
       "withdraw": "Withdraw",
       "withdrawing": "Withdrawing…",
       "tooLate": {
@@ -4112,8 +4112,10 @@
         "confirm": "The confirmation could not be applied",
         "reject": "The rejection could not be applied"
       },
-      "commitBlocked": "Git cannot commit in this repository now, for example because no branch is checked out. Check Repository.",
-      "documentCommit": "A commit of documents has to be finished first, in Repository."
+      "commitBlocked": "Git cannot commit in this repository now, for example because no branch is checked out.",
+      "documentCommit": "A commit of documents has to be finished first, in Repository.",
+      "why": "Why",
+      "held": "An answer to this result is already saved. Withdraw it to send this one; your text is kept."
     },
     "confirmation": {
       "line": "Waiting for your confirmation · the agent finished {{at}}",
@@ -4449,6 +4451,10 @@
           "you": "fixed by you",
           "agent": "fixed by the agent",
           "person": "fixed by {{actor}}"
+        },
+        "pendingRaisedAnswered": {
+          "confirm": "Counts once your confirmation is applied.",
+          "reject": "Will not count: you rejected the result."
         }
       },
       "pending": {
@@ -4458,6 +4464,14 @@
         "verified": "If you confirm the result, it is closed as verified",
         "rejected": "If you confirm the result, it is closed as unfounded",
         "risk-accepted": "If you confirm the result, it is closed with the risk accepted"
+      },
+      "pendingAnswered": {
+        "addressed": "Once your confirmation is applied, it is to be verified",
+        "disputed": "Once your confirmation is applied, it is disputed",
+        "still-open": "Once your confirmation is applied, it stays open",
+        "verified": "Once your confirmation is applied, it is closed as verified",
+        "rejected": "Once your confirmation is applied, it is closed as unfounded",
+        "risk-accepted": "Once your confirmation is applied, it is closed with the risk accepted"
       },
       "closed": {
         "verified": "Verified",

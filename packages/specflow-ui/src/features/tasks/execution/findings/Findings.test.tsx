@@ -299,6 +299,30 @@ describe('the Review findings screen', () => {
     expect(screen.queryByText(/waits for your confirmation/)).toBeNull();
   });
 
+  it.each([
+    ['confirm', 'Once your confirmation is applied, it is to be verified'],
+    ['reject', undefined],
+  ] as const)('does not ask to confirm a result that is answered (%s)', async (decision, text) => {
+    const { position } = agentAttemptProjection('confirmation');
+    show('screen', {
+      ...reviewWithFindings(runFindings(undefined, { pending: [...suspensionChanges] })),
+      position: {
+        ...position,
+        answer: { state: 'saved', decision, requestId: 'r', savedAt: '2026-12-29' },
+      } as typeof position,
+    });
+
+    await screen.findByText(/is saved\./);
+    expect(screen.queryByText(/If you confirm the result/)).toBeNull();
+    expect(screen.queryByText(/after you confirm/)).toBeNull();
+    expect(screen.queryAllByText(/Once your confirmation is applied/).length > 0).toBe(
+      text !== undefined,
+    );
+    if (text) {
+      expect(screen.getByText(text)).toBeTruthy();
+    }
+  });
+
   it('shows the first findings of a run, all in a held suspension', async () => {
     show('screen', heldWithFindings(raisedPending));
 

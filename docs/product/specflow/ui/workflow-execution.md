@@ -1710,18 +1710,28 @@ Confirm and Reject in its notice, with a preview of the result
   button, **Withdraw** (secondary). What Confirm applies is not shown, and the result is not under "Needs you".
   - The line says what the answer waits for: "Waiting for another agent to finish", "Waiting for the Git operation
     to end" with **Open repository**, "Waiting for another agent's commit", or "Will be applied in a moment". When
-    Git took no commit at the last try, it is "Git cannot commit now" and the (i) says what to check: another Git
-    program, or a leftover `.git/index.lock`.
+    Git took no commit at the last try, it is "Git cannot commit now. Check .git/index.lock" and the (i), named
+    "Why", says that another Git program may hold the repository, or left the file.
   - The note about the commit of another attempt shows once that commit failed, or has not finished for 75 seconds,
     so **Retry commit** stays reachable while the answer waits for it.
   - **Withdraw** ("Withdrawing…" until the block has been read again) returns Confirm and Reject. What a withdrawn
     Reject said is in the Reject dialog again, wherever it is opened during the visit; a reload of the page forgets
     it. When the answer was applied a moment before, a toast says so: "Too late to withdraw. The result is already
-    confirmed." (or "rejected"). Withdraw stays while the outcome of the other agent is unknown.
+    confirmed." (or "rejected"). Withdraw stays while the outcome of the other agent is unknown. The focus of the
+    button goes to the block's heading, the Session's row or the panel's heading.
+  - When an answer is saved elsewhere (another device) while the Reject dialog is open, the dialog keeps its text,
+    says "An answer to this result is already saved. Withdraw it to send this one; your text is kept.", and Reject
+    waits. Closed, it opens again only by Reject, with that text. The dialog closes when the saved answer is the
+    Reject it sent, also when the response was lost. A refusal of an earlier Confirm or Reject is not shown once the
+    answer it speaks about is withdrawn or comes back.
   - An answer that could not be applied comes back: **Decide again** in the attention tone with the reason, Confirm
     and Reject (with the feedback of the Reject already written). When the subject changed, the reason is "What you
     confirmed has changed. Review the result again"; otherwise "The confirmation could not be applied" (or "The
-    rejection") with the cause behind the (i).
+    rejection") with the cause behind the (i) ("Why"), and **Open repository** when Git takes no commit or a commit
+    of documents has to be finished. "Decide again" has the attention tone also in the Session's row and in the
+    panel; every other state there stays muted.
+  - The findings list says what the result changes "once your confirmation is applied" while a Confirm is saved, and
+    nothing of it while a Reject is.
   - The block, the Session's notice and the result's panel read again every 4 seconds while an answer is saved.
 
 ### Suspension waiting for the owner

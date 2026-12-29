@@ -252,6 +252,11 @@ export const BranchRemoteErrorSchema = Type.Object(
     /** The end of what the hook or the remote printed. */
     detail: Type.Optional(Type.String()),
     failure: Type.Optional(RemoteFailureSchema),
+    /**
+     * Only of creating a change request: its push went through, whatever `code` says, and the commits
+     * stay on the remote. Absent: nothing was sent, or after `PUSH_FAILED` it is not known.
+     */
+    pushed: Type.Optional(Type.Literal(true)),
   },
   { $id: 'BranchRemoteError', additionalProperties: false },
 );

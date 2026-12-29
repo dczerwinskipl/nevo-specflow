@@ -260,8 +260,10 @@ repeats no step, and the same request can be sent again after every result: an o
 found first, and the host refuses a second one of a branch into the same base. One into another base does
 not count. After `branch-not-found` SpecFlow fetches, so the next form offers to push the branch again.
 
-A refusal is a 409 unless the table says otherwise, and then no pull request was asked for. Commits
-pushed before it stay on the remote:
+A refusal is a 409 unless the table says otherwise, and then no pull request was asked for. With
+`pushed: true` in the error the push went through before it, whatever the `code` is, also `PUSH_FAILED`:
+the commits stay on the remote, and the same request does not push them again. Without it nothing was sent,
+or after `PUSH_FAILED` it is not known.
 
 | `code`                       | Meaning                                                                                                                                                                                                                                         |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -269,7 +271,7 @@ pushed before it stay on the remote:
 | `CHANGE_REQUEST_UNAVAILABLE` | None makes sense now. `reason` is a state of `create`, `fork` or why there is no host. It is `pull-first` also when new commits of the host's branch are found only now; SpecFlow has fetched them. Without it a push could not send the branch |
 | `CHANGE_REQUEST_BUSY`        | Another request creates one of the branch                                                                                                                                                                                                       |
 | `PUSH_CONFIRMATION_REQUIRED` | It needs a push that `push` does not allow                                                                                                                                                                                                      |
-| `PUSH_…`                     | The push failed, as in a push of the branch. 503 `PUSH_FAILED` also when the host has another commit and the remote cannot be fetched                                                                                                           |
+| `PUSH_…`                     | The push failed, as in a push of the branch. 503 `PUSH_FAILED` also when the host has another commit and the remote cannot be fetched, then with `pushed: true` if that was after the push                                                      |
 
 ### The stage of a creation
 

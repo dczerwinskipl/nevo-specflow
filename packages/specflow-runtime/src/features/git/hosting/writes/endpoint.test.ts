@@ -232,6 +232,50 @@ describe('creating', () => {
     ]);
     expect(host.create).not.toHaveBeenCalled();
   });
+
+  it('says with each refusal after the push that commits were pushed', async () => {
+    const { host, source, create } = setUp();
+    const at = (head: string) => ({ value: { changes: [], fork: false, head }, readAt });
+    const theirs = 'f'.repeat(40);
+    const failure = { kind: 'unreachable', detail: '' } as const;
+    const refuseAfter = async (pushed: boolean) => {
+      // Somebody pushed: just after this push, or since the last fetch.
+      host.ofBranch.mockResolvedValueOnce(at(pushed ? HEAD : theirs));
+      host.ofBranch.mockResolvedValueOnce(at(theirs));
+      source.publish.mockResolvedValueOnce({ pushed });
+      const response = await create();
+      host.ofBranch.mockReset();
+      const { code, reason, ...body } = response.json<Record<string, unknown>>();
+
+      return { status: response.statusCode, code, reason, pushed: body.pushed };
+    };
+
+    const refusals = async (pushed: boolean) => {
+      const answers: unknown[] = [];
+      source.fetch.mockResolvedValueOnce(failure);
+      answers.push(await refuseAfter(pushed));
+      source.creatable.mockResolvedValueOnce('pull-first');
+      answers.push(await refuseAfter(pushed));
+      source.creatable.mockResolvedValueOnce('available');
+      answers.push(await refuseAfter(pushed));
+      source.creatable.mockRejectedValueOnce(
+        new BranchUpdateError('BRANCH_UPDATE_UNAVAILABLE', 'No checkout.'),
+      );
+      answers.push(await refuseAfter(pushed));
+
+      return answers;
+    };
+
+    const expected = (pushed?: true) => [
+      { status: 503, code: 'PUSH_FAILED', reason: undefined, pushed },
+      { status: 409, code: 'CHANGE_REQUEST_UNAVAILABLE', reason: 'pull-first', pushed },
+      { status: 409, code: 'CHANGE_REQUEST_STALE', reason: undefined, pushed },
+      { status: 422, code: 'BRANCH_UPDATE_UNAVAILABLE', reason: undefined, pushed },
+    ];
+    expect(await refusals(true)).toEqual(expected(true));
+    expect(await refusals(false)).toEqual(expected());
+    expect(host.create).not.toHaveBeenCalled();
+  });
 });
 
 it('goes on without its client, and no other request pushes or creates meanwhile', async () => {

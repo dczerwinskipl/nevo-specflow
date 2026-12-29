@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import type { HostedChangeRequest } from '../port';
 import type { HostedBranch, HostingRead } from '../reads';
 import type { ChangeRequestHost, ChangeRequestSource } from '../source';
-import { createChangeRequest } from './create';
+import { createChangeRequest, RefusedAfterPushError } from './create';
 
 const input = {
   branch: 'feature/a',
@@ -258,13 +258,15 @@ it('creates none after its push when the host has a commit that nobody was shown
   const other = at('f'.repeat(40));
   for (const before of [old, at()]) {
     const stale = setUp([before, other], { pushed: true });
-    await expect(stale.create()).rejects.toMatchObject({ code: 'CHANGE_REQUEST_STALE' });
+    const refused = stale.create();
+    await expect(refused).rejects.toThrow(RefusedAfterPushError);
+    await expect(refused).rejects.toMatchObject({ cause: { code: 'CHANGE_REQUEST_STALE' } });
     expect(stale.fetch).toHaveBeenCalledOnce();
     expect(stale.send).not.toHaveBeenCalled();
 
     const behind = setUp([before, other], { pushed: true });
     behind.creatable.mockResolvedValue('pull-first');
-    await expect(behind.create()).rejects.toMatchObject({ reason: 'pull-first' });
+    await expect(behind.create()).rejects.toMatchObject({ cause: { reason: 'pull-first' } });
     expect(behind.send).not.toHaveBeenCalled();
 
     // The host can need a moment to report what was pushed.

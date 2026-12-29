@@ -45,6 +45,13 @@ export class CreationRefusedError extends Error {
   }
 }
 
+/** The refusal in `cause` came after the push went through. */
+export class RefusedAfterPushError extends Error {
+  constructor(cause: unknown) {
+    super('Refused after the push.', { cause });
+  }
+}
+
 type Input = Omit<CreateChangeRequestRequest, 'operationId'>;
 
 const whileCreating = oneAtATime(() => new CreationRefusedError('CHANGE_REQUEST_BUSY'));
@@ -53,7 +60,7 @@ const whileCreating = oneAtATime(() => new CreationRefusedError('CHANGE_REQUEST_
  * Pushes the branch when it is needed and creates the change request. No step is repeated: whatever
  * failed, the user can send the request again, and an open one is found before anything is sent. The
  * host refuses a second open one of a branch into the same base as well. Rejects with the refusal of
- * the push. `enter` is told each stage it comes to.
+ * the push, or with a {@link RefusedAfterPushError}. `enter` is told each stage it comes to.
  */
 export async function createChangeRequest(
   source: ChangeRequestSource,
@@ -160,7 +167,9 @@ async function create(
 
     // Just after a push the host may still report the commit from before it.
     if (after.head !== undefined && after.head !== head && after.head !== before.head) {
-      return refuseOther(after);
+      return refuseOther(after).catch((error: unknown) => {
+        throw new RefusedAfterPushError(error);
+      });
     }
 
     latest = after;

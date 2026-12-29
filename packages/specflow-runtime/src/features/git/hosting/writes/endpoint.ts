@@ -39,7 +39,7 @@ import { mergedOf } from '../merged-changes';
 import type { HostedBranch, HostingRead } from '../reads';
 import type { ChangeRequestHost, ChangeRequestSource } from '../source';
 import { squashMessageBytes } from '../squash-text';
-import { createChangeRequest, CreationRefusedError } from './create';
+import { createChangeRequest, CreationRefusedError, RefusedAfterPushError } from './create';
 import { creationStages } from './creation-stages';
 import { mergeChangeRequest, MergingError } from './merge';
 import { proposedDescription, proposedTitle } from './texts';
@@ -138,7 +138,9 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
             .code(404)
             .send({ code: 'CHANGE_REQUEST_NOT_FOUND', error: 'CHANGE_REQUEST_NOT_FOUND' })
         : reply.code(200).send(found));
-    } catch (error) {
+    } catch (thrown) {
+      const isPushed = thrown instanceof RefusedAfterPushError;
+      const error: unknown = isPushed ? thrown.cause : thrown;
       const refusal =
         refusalBefore(error) ??
         // The state of the branch is for its own read, which knows what this caller may see.
@@ -148,7 +150,9 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
         throw error;
       }
 
-      await reply.code(refusal.status).send(refusal.body);
+      await reply
+        .code(refusal.status)
+        .send({ ...refusal.body, ...(isPushed ? { pushed: true as const } : {}) });
     }
   }
 
@@ -238,7 +242,7 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
         tags: ['Specifications'],
         summary: "Create a pull request of a Specification's branch",
         description:
-          'Looks for an open pull request of the branch into `base`, pushes the commit `head` when the remote does not have it and `push` allows it, and creates the pull request into `base`. `result`: `created`; `exists`, one is open already and none was created; `not-created` with a `reason`; or `unknown`, the host was asked and did not answer. `pushed` says that commits were sent: they stay on the remote whatever the result is. No step is repeated, and sending the request again is safe after every result: an open pull request is found first, and the host refuses a second one of the branch into `base`. Nothing is sent when the branch, its commit or its integration branch are not the ones of the request, or the host has another commit of the branch (409 `CHANGE_REQUEST_STALE`, after a fetch in the last case, `CHANGE_REQUEST_UNAVAILABLE` with `pull-first` when that brought commits to pull, or 503 `PUSH_FAILED` with `failure` when that fetch fails), when a new one makes no sense now (409 `CHANGE_REQUEST_UNAVAILABLE` with `reason`: `agent-working`, `update-first`, `pull-first`, `nothing-new`, `fork`, or why there is no host), or while another request creates one (409 `CHANGE_REQUEST_BUSY`). After a push the commit is compared once more: the host may then still name the one from before the push, any other is refused in the same way, and what was pushed stays on the remote. A push that `push` does not allow is 409 `PUSH_CONFIRMATION_REQUIRED`; a push that fails has the codes of the push (`PUSH_*`), and nothing was created then. It can take several minutes; `operationId` is for reading its stage meanwhile.' +
+          'Looks for an open pull request of the branch into `base`, pushes the commit `head` when the remote does not have it and `push` allows it, and creates the pull request into `base`. `result`: `created`; `exists`, one is open already and none was created; `not-created` with a `reason`; or `unknown`, the host was asked and did not answer. `pushed` says that commits were sent: they stay on the remote whatever the result is. No step is repeated, and sending the request again is safe after every result: an open pull request is found first, and the host refuses a second one of the branch into `base`. Nothing is sent when the branch, its commit or its integration branch are not the ones of the request, or the host has another commit of the branch (409 `CHANGE_REQUEST_STALE`, after a fetch in the last case, `CHANGE_REQUEST_UNAVAILABLE` with `pull-first` when that brought commits to pull, or 503 `PUSH_FAILED` with `failure` when that fetch fails), when a new one makes no sense now (409 `CHANGE_REQUEST_UNAVAILABLE` with `reason`: `agent-working`, `update-first`, `pull-first`, `nothing-new`, `fork`, or why there is no host), or while another request creates one (409 `CHANGE_REQUEST_BUSY`). After a push the commit is compared once more: the host may then still name the one from before the push, any other is refused in the same way, with `pushed: true` in the error whatever its `code` is, because what was pushed stays on the remote. A push that `push` does not allow is 409 `PUSH_CONFIRMATION_REQUIRED`; a push that fails has the codes of the push (`PUSH_*`), and nothing was created then; without `pushed: true` the push itself failed, or the fetch before it. It can take several minutes; `operationId` is for reading its stage meanwhile.' +
           PUSH_ACCESS,
         params: BranchUpdateSpecParamsSchema,
         body: CreateChangeRequestRequestSchema,

@@ -1,5 +1,6 @@
 import {
   readBranchCommits,
+  readBranchUpdateProgress,
   readBranchUpdateStatus,
   type MergedFacts,
   type SpecFlowEngine,
@@ -21,13 +22,15 @@ export type MergedChangesOf = (
   options?: { readonly fresh?: boolean },
 ) => Promise<MergedFacts>;
 
-/** What the Repository screen reads of a branch: its status and its commits. */
+/** What the Repository screen reads of a branch: its status, one update's stage and its commits. */
 export interface BranchReads {
   readonly status: Read<typeof readBranchUpdateStatus>;
+  readonly progress: Read<typeof readBranchUpdateProgress>;
   readonly commits: Read<typeof readBranchCommits>;
 }
 
 export const engineBranchReads = (engine: SpecFlowEngine): BranchReads => ({
   status: (...input) => readBranchUpdateStatus(engine, ...input),
+  progress: (...input) => readBranchUpdateProgress(engine, ...input),
   commits: (...input) => readBranchCommits(engine, ...input),
 });

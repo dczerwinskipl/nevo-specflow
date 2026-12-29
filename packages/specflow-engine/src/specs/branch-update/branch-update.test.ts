@@ -1,21 +1,29 @@
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
+import type { SpecFlowEngine } from '../../application';
 import { record, runRecord, SPEC } from '../../workflow/state/store-contract.test-support';
 import { SharedResourceError } from '../durable/claims';
 import { assertBranchUpdateClaimsAvailable, branchUpdateAdmitsTurn } from './claims';
 import { parseBranchUpdateJournal } from './codec';
 import { decideFromEvidence, type MergeEvidence } from './evidence';
-import { nextBranchUpdate } from './journal-store';
+import { nextBranchUpdate, publishReservedBranchUpdate } from './journal-store';
 import { recordOf } from './history';
 import { hasConflictMarkers, isBinaryContent } from './markers';
 import { branchUpdateMessage, parseSpecFlowTrailers } from './message';
 import {
   BRANCH_UPDATE_JOURNAL_VERSION,
+  BRANCH_UPDATE_RELATIVE_DIR,
   type BranchUpdateJournal,
   type BranchUpdatePlan,
 } from './model';
 import { runsStoppedBy } from './preview';
+import { readBranchUpdateProgress } from './stage';
 import { decideStartPoint } from './start-point';
+import { runningInProcess } from './steps';
 
 const PROJECT = { project: { projectId: 'project-1' } };
 const ID = '3f2b8c1e-5a7d-4e90-8b6a-1c2d3e4f5a6b';
@@ -509,6 +517,51 @@ describe('journal transitions', () => {
     expect(() =>
       parseBranchUpdateJournal(PROJECT, { ...conflicts, plan: { ...plan, mergeCommit: M } }, ID),
     ).toThrow(expect.objectContaining({ code: 'BRANCH_UPDATE_JOURNAL_CORRUPT' }));
+  });
+});
+
+describe('the progress of one update', () => {
+  it('is its journal: not reserved, running, stopped by a restart, waiting and ended', async () => {
+    const stateRoot = await mkdtemp(join(tmpdir(), 'branch-update-stage-'));
+    const context = { project: { projectId: 'project-1', stateRoot } };
+    // No workspace root and no Git: a read of anything but the journal would fail.
+    const engine = { context } as unknown as SpecFlowEngine;
+    const read = (specId = 'spec-a') =>
+      readBranchUpdateProgress(engine, { specId, operationId: ID });
+    const write = (journal: BranchUpdateJournal) =>
+      publishReservedBranchUpdate(context as never, journal);
+    const { conflicts: _, mergedIndexTree: __, ...started } = conflicts;
+    const merging: BranchUpdateJournal = { ...started, stage: 'merge-initiated' };
+    try {
+      expect(await read()).toEqual({ operationId: ID, running: false });
+
+      await mkdir(join(stateRoot, BRANCH_UPDATE_RELATIVE_DIR), { recursive: true });
+      runningInProcess.add(ID);
+      expect(await read()).toEqual({ operationId: ID, running: false });
+      await write(merging);
+      expect(await read()).toEqual({ operationId: ID, stage: 'merge-initiated', running: true });
+      // Another Specification's update is not named.
+      expect(await read('spec-b')).toEqual({ operationId: ID, running: false });
+      await write(conflicts);
+      expect(await read()).toEqual({ operationId: ID, stage: 'conflicts', running: false });
+
+      // A new process: nothing runs, the stage before the stop stands.
+      runningInProcess.delete(ID);
+      await write(merging);
+      expect(await read()).toEqual({ operationId: ID, stage: 'merge-initiated', running: false });
+
+      const ended = { outcome: 'not-started' as const };
+      await write(nextBranchUpdate(merging, 'aborted', ended, LATER));
+      expect(await read()).toEqual({
+        operationId: ID,
+        stage: 'aborted',
+        running: false,
+        ...ended,
+      });
+    } finally {
+      runningInProcess.delete(ID);
+      await rm(stateRoot, { recursive: true, force: true, maxRetries: 5 });
+    }
   });
 });
 

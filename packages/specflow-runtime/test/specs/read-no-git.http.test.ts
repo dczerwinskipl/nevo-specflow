@@ -32,6 +32,10 @@ describe('read endpoints never spawn Git (HTTP regression guard)', () => {
     ['overview archive', () => '/api/specs/overview?collection=archive'],
     ['workspace', (specId: string) => `/api/specs/${specId}/workspace`],
     ['create-options', () => '/api/specs/create-options'],
+    [
+      'branch update stage',
+      (specId: string) => `/api/specs/${specId}/branch-update/${randomUUID()}/stage`,
+    ],
     ['workflow findings', (specId: string) => `/api/specs/${specId}/workflow/findings`],
     ['workflow actions', (specId: string) => `/api/specs/${specId}/workflow/actions`],
   ])(

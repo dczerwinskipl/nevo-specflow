@@ -23,6 +23,12 @@ export const BranchUpdateOperationParamsSchema = Type.Object(
   closed,
 );
 
+/** As {@link BranchUpdateOperationParamsSchema}, also for the Specifications of the demo. */
+export const BranchUpdateStageParamsSchema = Type.Object(
+  { specId: SpecIdSchema, operationId: CloseUuidSchema },
+  closed,
+);
+
 export const BranchUpdateStageSchema = Type.Union([
   Type.Literal('reserved'),
   Type.Literal('merge-initiated'),
@@ -130,6 +136,37 @@ export const BranchUpdateHolderSchema = Type.Union([
 export const TakenBackChoiceSchema = Type.Union([Type.Literal('keep'), Type.Literal('remove')]);
 export type TakenBackChoice = Static<typeof TakenBackChoiceSchema>;
 
+const OutcomeSchema = Type.Union([
+  Type.Literal('merged'),
+  Type.Literal('concluded-outside'),
+  Type.Literal('aborted'),
+  Type.Literal('aborted-outside'),
+  Type.Literal('not-started'),
+  Type.Literal('released'),
+]);
+
+/** Where one update is: what its progress shows while the request that runs it is in flight. */
+export const BranchUpdateProgressSchema = Type.Object(
+  {
+    operationId: CloseUuidSchema,
+    /**
+     * Absent: the update is not reserved. The Engine still checks the branch, refused the request,
+     * found the branch up to date, or never got it; or the update ended more than 7 days ago.
+     */
+    stage: Type.Optional(BranchUpdateStageSchema),
+    /**
+     * This Runtime is changing Git for the update now. `false` with a stage that Git is changed in
+     * (`reserved`, `merge-initiated`, `merged-clean`, `staging`, `commit-initiated`,
+     * `abort-initiated`): the process that ran it stopped, or it is another one.
+     */
+    running: Type.Boolean(),
+    /** How it ended, with `completed` and `aborted`. */
+    outcome: Type.Optional(OutcomeSchema),
+  },
+  closed,
+);
+export type BranchUpdateProgress = Static<typeof BranchUpdateProgressSchema>;
+
 /** An update as the owner sees it. */
 export const BranchUpdateOperationSchema = Type.Object(
   {
@@ -155,16 +192,7 @@ export const BranchUpdateOperationSchema = Type.Object(
     ),
     conflicts: Type.Array(BranchUpdateConflictSchema),
     resolvers: Type.Array(ResolverRecordSchema),
-    outcome: Type.Optional(
-      Type.Union([
-        Type.Literal('merged'),
-        Type.Literal('concluded-outside'),
-        Type.Literal('aborted'),
-        Type.Literal('aborted-outside'),
-        Type.Literal('not-started'),
-        Type.Literal('released'),
-      ]),
-    ),
+    outcome: Type.Optional(OutcomeSchema),
     sha: Type.Optional(Sha),
     /** Open kebab-case: why recovery is required, or why a stage was left. */
     reason: Type.Optional(Type.String()),

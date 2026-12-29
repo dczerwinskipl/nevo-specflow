@@ -1382,7 +1382,7 @@ its divider; row 1 is always there.
    where the work went only when row 3 does not name it, and ⋯ ("More actions") with **Open the
    Specification** and, for a Task's attempt, **Open the Task**, each landing on that subject's Now.
    A viewer gets the same menu. The marks are the Last hand-off's (`done` circle-check success,
-   `blocking` circle-alert attention, `waiting` clock info) plus `ended` (a quiet circle-minus: the
+   `blocking` circle-alert attention, `waiting` clock info, `answered` clock neutral) plus `ended` (a quiet circle-minus: the
    attempt ended without a result) and `continues` (circle-arrow-right, info: the attempt did not
    end). A result that returns the work is `blocking`, as everywhere a result appears.
 2. **The commit**, only for a commit that is `committed` with a `sha`: the Commit icon, the short
@@ -1717,13 +1717,14 @@ Confirm and Reject in its notice, with a preview of the result
   ([ADR 0049](../../../architecture/decisions/0049-saved-answer-to-an-agents-result.md)). The row then reads
   **Confirmation saved** or **Rejection saved** with the Waiting clock in the neutral tone (the eye asks the owner
   to look, so it is not used here), with one line in place of its facts and one button, **Withdraw** (secondary).
-  What Confirm applies is not shown, and the result is not under "Needs you".
+  What Confirm applies is not shown, and the result is not under "Needs you". The agent's result keeps its clock, in
+  the neutral tone too: it does not wait for the owner now.
   - The line says what happens to the answer: "It will be applied automatically when the other agent finishes.",
     "… when the Git operation ends." with **Open repository**, "… after the other agent's commit.", or "… in a
     moment.". When Git took no commit at the last try, it is "It will be applied when Git can commit. Check
     .git/index.lock." and the (i), named
     "Why", says that another Git program may hold the repository, or left the file.
-  - **Your feedback**: what a saved Reject says, under the row (three lines, the rest behind "Show more") and whole
+  - **Your reason for rejecting**: what a saved Reject says, under the row (three lines, the rest behind "Show more") and whole
     in the result's panel, which the Session's row opens.
   - The note about the commit of another attempt shows once that commit failed, or has not finished for 75 seconds,
     so **Retry commit** stays reachable while the answer waits for it.
@@ -1744,7 +1745,9 @@ Confirm and Reject in its notice, with a preview of the result
     rejection") with the cause behind the (i) ("Why"), and **Open repository** when Git takes no commit or a commit
     of documents has to be finished. Beside the reason, **See the current content ›** opens the result's panel (in
     place of "Review full result ›" under the result). There **Your decision** then comes first, with the Tasks as
-    they are now: a draft's documents open there to read, and Back returns to the decision. "Decide again" has the attention tone also in the Session's row and in the
+    they are now: a draft's documents open there to read, and Back returns to the decision. When what Confirm approves changed, the
+    drafts' documents read before are dropped before Confirm carries the new digest, so no place shows their earlier
+    text as the current one; a document open in the editor stays open, with the unsaved text. "Decide again" has the attention tone also in the Session's row and in the
     panel; every other state there stays muted.
   - The findings list says what the result changes "once your confirmation is applied" while a Confirm is saved, and
     nothing of it while a Reject is.

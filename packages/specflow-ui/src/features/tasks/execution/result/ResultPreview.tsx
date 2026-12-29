@@ -104,7 +104,7 @@ function DraftDocuments({ specId, taskId }: { readonly specId: string; readonly 
     return (
       <TextAction
         key={id}
-        className="ml-2"
+        className="ml-2 font-normal"
         aria-label={`${name} ${task.data?.task.title ?? taskId}`}
         onClick={() =>
           void stack.navTo(documentReadingStack, {
@@ -374,7 +374,7 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
                 },
               }
             : {})}
-          tone="waiting"
+          tone={resultConfirmation?.saved ? 'answered' : 'waiting'}
         />
         {proposal.feedback?.trim() ? (
           <PreviewSection title={t('workflowExecution.confirmation.summary')}>

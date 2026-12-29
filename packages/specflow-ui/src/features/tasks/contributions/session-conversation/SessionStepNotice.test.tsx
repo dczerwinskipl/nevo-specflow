@@ -1380,6 +1380,8 @@ describe('after this Session’s attempt ended', () => {
     expect(await screen.findByText(APPLIED_AFTER_AGENT)).toBeTruthy();
     expect(container.textContent).toContain('Confirmation saved:');
     expect(container.textContent).not.toContain('Result to confirm:');
+    // Neither clock is the one that waits for the owner.
+    expect(container.querySelector('[data-step-notice] .text-status-info')).toBeNull();
     expect(screen.queryByText('After confirming, you will move on to Review.')).toBeNull();
     expect(buttons()).toEqual(['More actions', 'Done', 'Withdraw']);
     const reads = taskActions.mock.calls.length;
@@ -1499,7 +1501,7 @@ describe('after this Session’s attempt ended', () => {
     const preview = await screen.findByRole('heading', { name: 'Implementation', level: 2 });
     const panel = within(preview.closest<HTMLElement>('[data-result-preview]')!);
     expect(panel.getByText(`Rejection saved · ${APPLIED_AFTER_AGENT}`)).toBeTruthy();
-    expect(panel.getByRole('region', { name: 'Your feedback' }).textContent).toContain(
+    expect(panel.getByRole('region', { name: 'Your reason for rejecting' }).textContent).toContain(
       'Cover the expired token.\nAnd the clock skew.',
     );
     expect(panel.queryByText(/awaiting your decision/)).toBeNull();

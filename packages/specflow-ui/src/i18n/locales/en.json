@@ -4124,7 +4124,7 @@
       "again": "Decide again",
       "changed": "What you confirmed has changed.",
       "seeCurrent": "See the current content",
-      "yourFeedback": "Your feedback",
+      "yourFeedback": "Your reason for rejecting",
       "failed": {
         "confirm": "The confirmation could not be applied",
         "reject": "The rejection could not be applied"

@@ -543,7 +543,7 @@ function useAgentAttemptNowParts({
           {confirmation.savedFeedback ? (
             <SavedFeedback feedback={confirmation.savedFeedback} />
           ) : null}
-          {/* The agent's result is the hand-off waiting for the owner, in the info tone. */}
+          {/* The agent's result is the hand-off waiting for the owner, until they answered it. */}
           <LastHandoff
             heading={t('workflowExecution.confirmation.resultHeading')}
             outcome={result}
@@ -566,7 +566,7 @@ function useAgentAttemptNowParts({
                   },
                 }
               : {})}
-            tone="waiting"
+            tone={confirmation.saved ? 'answered' : 'waiting'}
           />
           <ResultArtifactsList
             artifacts={proposal.artifacts}

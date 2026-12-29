@@ -4,10 +4,11 @@ import type { IconGlyph } from '@nevo/ui';
 /**
  * How a hand-off reads: `done` (the step finished as expected), `blocking` (a review requested
  * changes, a return, an agent's error: what the next attempt must act on, in the attention tone) or
- * `waiting` (the agent's result waits for the owner, in the info tone). Now's Last hand-off uses
- * these three.
+ * `waiting` (the agent's result waits for the owner, in the info tone) or `answered` (the owner
+ * answered it and the answer waits to be applied: nobody has to act, so neutral). Now's Last hand-off
+ * uses these four.
  */
-export type HandoffTone = 'done' | 'blocking' | 'waiting';
+export type HandoffTone = 'done' | 'blocking' | 'waiting' | 'answered';
 
 /**
  * The marks of an attempt's hand-off record in the Session conversation: the tones above, plus
@@ -24,6 +25,7 @@ export const HANDOFF_MARKS: Record<
   done: { name: 'circle-check', className: 'text-status-success' },
   blocking: { name: 'circle-alert', className: 'text-status-attention' },
   waiting: { name: 'clock', className: 'text-status-info' },
+  answered: { name: 'clock', className: 'text-content-secondary' },
   // Ended without a result: a quiet minus, never an empty radio-like circle.
   ended: { name: CircleMinus, className: 'text-content-muted' },
   // Not over: the work moves on elsewhere, said in the info tone, never as ended.

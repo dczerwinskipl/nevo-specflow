@@ -324,7 +324,11 @@ export function StepOutcomeNotice({
     return (
       <>
         {notice({
-          summary: { mark: 'waiting', step: position.step.title, result: agentFinished },
+          summary: {
+            mark: confirmation.saved ? 'answered' : 'waiting',
+            step: position.step.title,
+            result: agentFinished,
+          },
           commitRow: !commitWaits
             ? committedRow
             : committing

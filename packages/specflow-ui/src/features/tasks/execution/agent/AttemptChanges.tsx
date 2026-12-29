@@ -60,14 +60,16 @@ export function PathLine({
 function TaskTitleLink({
   specId,
   task,
+  className,
 }: {
   readonly specId: string;
   readonly task: { readonly id: string; readonly title: string };
+  readonly className?: string | undefined;
 }) {
   const router = useRouter({ warn: false });
   const title = task.title || task.id;
   if (!router) {
-    return <span className="text-content-primary">{title}</span>;
+    return <span className={cn('text-content-primary', className)}>{title}</span>;
   }
 
   return (
@@ -75,7 +77,10 @@ function TaskTitleLink({
       to="/specs/$specId/tasks/$taskId"
       params={{ specId, taskId: task.id }}
       search={{ collection: 'current' }}
-      className="inline-flex min-h-6 items-center text-content-link underline-offset-2 hover:underline"
+      className={cn(
+        'inline-flex min-h-6 items-center text-content-link underline-offset-2 hover:underline',
+        className,
+      )}
     >
       {title}
     </Link>
@@ -209,7 +214,12 @@ export function TaskList({
     <ul className="grid text-body-sm" data-change-tasks="">
       {shown.map((task) => (
         <li key={task.id} className="min-w-0 [overflow-wrap:anywhere]">
-          <TaskTitleLink specId={specId} task={task} />
+          {/* The title leads what the note says of it. */}
+          <TaskTitleLink
+            specId={specId}
+            task={task}
+            className={task.note ? 'font-medium' : undefined}
+          />
           {task.note ? <span className="text-content-secondary"> {task.note}</span> : null}
         </li>
       ))}

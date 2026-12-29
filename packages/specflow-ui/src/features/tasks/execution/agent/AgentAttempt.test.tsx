@@ -1123,7 +1123,14 @@ describe('a saved answer to an agent’s result', () => {
       { projection: confirmationAnswered({ decision: 'reject', feedback }) },
     );
 
-    expect(screen.getByRole('region', { name: 'Your feedback' }).textContent).toContain(feedback);
+    expect(screen.getByRole('region', { name: 'Your reason for rejecting' }).textContent).toContain(
+      feedback,
+    );
+    // Answered, the agent's result does not wait for the owner any more.
+    expect(container.querySelector('[data-now-handoff]')?.getAttribute('data-handoff-tone')).toBe(
+      'answered',
+    );
+    expect(container.querySelector('[data-now-handoff] .text-status-info')).toBeNull();
     expect(actions(container)).toEqual(['Withdraw']);
   });
 

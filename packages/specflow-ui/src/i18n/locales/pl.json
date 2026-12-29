@@ -4112,6 +4112,7 @@
         "confirm": "Nie udało się zastosować potwierdzenia",
         "reject": "Nie udało się zastosować odrzucenia"
       },
+      "commitBlocked": "Git nie może teraz zapisać commita w tym repozytorium, na przykład dlatego, że żadna gałąź nie jest wybrana. Sprawdź Repozytorium.",
       "documentCommit": "Najpierw trzeba dokończyć commit dokumentów w Repozytorium."
     },
     "confirmation": {

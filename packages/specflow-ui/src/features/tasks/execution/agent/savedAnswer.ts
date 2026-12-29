@@ -22,6 +22,9 @@ export function answerRefusalKey({ code }: AnswerRefusal) {
     case 'WORKFLOW_TASK_BUSY':
     case 'SPEC_BUSY':
       return 'workflowExecution.answer.documentCommit' as const;
+    // It does not pass by itself, unlike a held index (`isGitInTheWay`).
+    case 'COMMIT_BLOCKED':
+      return 'workflowExecution.answer.commitBlocked' as const;
     // The refusal texts name the Tasks, which a stored reason does not list.
     case 'WORKFLOW_TASKS_OPEN':
       return 'workflowExecution.agentAttempt.refused.tasksOpen' as const;

@@ -1154,6 +1154,23 @@ describe('a saved answer to an agent’s result', () => {
     expect(actions(container)).toEqual(['Confirm', 'Reject']);
   });
 
+  it('says that Git took no commit when the answer came back for it', async () => {
+    const { container } = renderNow(
+      'confirmation',
+      {},
+      {
+        projection: confirmationAnswered({
+          state: 'needs-review',
+          reason: { code: 'COMMIT_BLOCKED', message: 'HEAD is detached.' },
+        }),
+      },
+    );
+
+    expect(rowText(container)).toContain('Decide againThe confirmation could not be applied');
+    fireEvent.click(screen.getByRole('button', { name: 'About the agent’s status' }));
+    expect(await screen.findByText(/^Git cannot commit in this repository now/)).toBeTruthy();
+  });
+
   it('gives a rejection that could not be applied back, with its feedback', async () => {
     const { container } = renderNow(
       'confirmation',

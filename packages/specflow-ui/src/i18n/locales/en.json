@@ -4112,6 +4112,7 @@
         "confirm": "The confirmation could not be applied",
         "reject": "The rejection could not be applied"
       },
+      "commitBlocked": "Git cannot commit in this repository now, for example because no branch is checked out. Check Repository.",
       "documentCommit": "A commit of documents has to be finished first, in Repository."
     },
     "confirmation": {

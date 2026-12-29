@@ -160,7 +160,7 @@ dashboard configuration). The Overview renders what the reads deliver.
   your decision (the pause mark) are in the attention tone with "asked / stopped … ago" (a result waiting for your confirmation
   says no time, so its row stays one line on a phone, owner 2026-12-11);
   a result the owner answered while another agent works ([saved answers](workflow-execution.md#saved-answers)) is
-  In progress and neutral, "Confirmation saved" or "Rejection saved", without a time, and "Decide again" in the
+  In progress and neutral (the Waiting clock), "Confirmation saved" or "Rejection saved", without a time, and "Decide again" in the
   attention tone when the answer could not be applied;
   an unknown outcome is in the attention tone too ("Agent status unknown (i) ·
   started … ago"), never "stopped" and never red (owner, 2026-12-25), with one line that says what to

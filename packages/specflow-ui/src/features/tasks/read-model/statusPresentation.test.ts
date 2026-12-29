@@ -125,6 +125,11 @@ describe('Task status presentation', () => {
     expect(text({ state: 'answer-saved', answer: { state: 'saved', decision: 'reject' } })).toBe(
       'workflowExecution.answer.saved.reject',
     );
+    // It only waits: the neutral clock, never the eye that asks the owner to look.
+    expect(activeWorkLook['answer-saved']).toEqual({
+      mark: { icon: 'clock', className: 'text-content-secondary' },
+      tone: 'neutral',
+    });
     expect(
       text({
         state: 'awaiting-confirmation',

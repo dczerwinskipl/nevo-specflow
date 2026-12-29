@@ -195,8 +195,9 @@ export const activeWorkLook: Record<
     mark: { icon: productIcons.review, className: taskToneText.attention },
     tone: 'attention',
   },
+  // It waits by itself: the Waiting clock, not the eye, which asks the owner to look.
   'answer-saved': {
-    mark: { icon: productIcons.review, className: taskToneText.neutral },
+    mark: { icon: 'clock', className: taskToneText.neutral },
     tone: 'neutral',
   },
   stopped: {

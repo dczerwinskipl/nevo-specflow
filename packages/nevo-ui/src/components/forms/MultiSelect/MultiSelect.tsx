@@ -240,7 +240,7 @@ export function MultiSelect({
               setMobileQuery(next);
               onInputChange?.(next);
             },
-            placeholder,
+            placeholder: labels.searchPlaceholder ?? 'Search…',
           }}
           footer={
             <Button

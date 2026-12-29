@@ -54,6 +54,8 @@ export interface ComboboxLabels {
   loading: string;
   /** Accessible name of the mobile sheet close button. */
   close?: string;
+  /** Placeholder shown inside the mobile search input. */
+  searchPlaceholder?: string;
 }
 
 export const defaultComboboxLabels: ComboboxLabels = {
@@ -61,6 +63,7 @@ export const defaultComboboxLabels: ComboboxLabels = {
   noResults: 'No results',
   loading: 'Loading',
   close: 'Close',
+  searchPlaceholder: 'Search…',
 };
 
 export interface MobileComboboxContextValue {
@@ -277,7 +280,7 @@ export function Combobox({
           search={{
             value: inputValue ?? mobileQuery,
             onChange: handleQueryChange,
-            placeholder,
+            placeholder: labels.searchPlaceholder ?? 'Search…',
           }}
         >
           <MobileComboboxContext.Provider

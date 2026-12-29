@@ -54,7 +54,8 @@ vi.mock('../../../git/read-model', async (original) => ({
 }));
 vi.mock('../../../git', async () => ({
   ...(await vi.importActual<object>('../../../git/commit/decisionCommit')),
-  CommitPanel: () => null,
+  CommitPanel: (panel: { open: boolean; defaultMessage: (count: number) => string }) =>
+    panel.open ? <output>{panel.defaultMessage(2)}</output> : null,
   GitOperationText: ({ operation }: { readonly operation: { readonly kind: string } }) => (
     <span>{`Operation: ${operation.kind}`}</span>
   ),
@@ -142,6 +143,7 @@ function renderGroups(
       <NowStaleProvider value={stale}>
         <SpecificationWorkGroups
           specId="spec-1"
+          specTitle="Sales report"
           activeWorks={props.activeWorks ?? []}
           attention={props.attention ?? []}
           {...(props.decisions ? { decisions: props.decisions } : {})}
@@ -499,6 +501,9 @@ describe('SpecificationWorkGroups', () => {
 
     expect(screen.getByText(/2 uncommitted files/)).toBeTruthy();
     expect(filled().map((button) => button.textContent)).toEqual(['Commit changes…']);
+
+    fireEvent.click(filled()[0]!);
+    expect(screen.getByRole('status').textContent).toMatch(/^Sales report: /);
   });
 
   it('says that the commit of the owner’s own decision failed, and leads with the commit that ends it', () => {

@@ -59,6 +59,8 @@ const NEXT_HELD_ID = 'now-next-held';
 
 export interface SpecificationWorkGroupsProps {
   readonly specId: string;
+  /** Names the Specification in the suggested commit message. */
+  readonly specTitle?: string | undefined;
   readonly activeWorks: readonly ActiveWork[];
   /** Every contributed attention entry; the groups keep the Needs you ones (§5.4a). */
   readonly attention: readonly AttentionEntry[];
@@ -116,6 +118,7 @@ const NO_DECISIONS: readonly DecisionInNow[] = [];
  */
 export function SpecificationWorkGroups({
   specId,
+  specTitle,
   activeWorks,
   attention,
   decisions = NO_DECISIONS,
@@ -690,7 +693,9 @@ export function SpecificationWorkGroups({
         specId={specId}
         open={committing}
         onOpenChange={setCommitting}
-        defaultMessage={(count) => t('git.commit.defaultMessage', { title: specId, count })}
+        defaultMessage={(count) =>
+          t('git.commit.defaultMessage', { title: specTitle ?? specId, count })
+        }
       />
     </div>
   );

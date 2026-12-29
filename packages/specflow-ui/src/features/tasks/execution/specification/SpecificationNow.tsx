@@ -336,6 +336,7 @@ function SpecificationNowBlock({
       ) : null}
       <SpecificationWorkGroups
         specId={specId}
+        specTitle={workspace.data?.title}
         activeWorks={activeWorks}
         attention={decided.attention}
         decisions={decided.rows}
@@ -390,6 +391,7 @@ function SpecificationNowBlock({
       rowElsewhere) ? (
       <SpecificationWorkGroups
         specId={specId}
+        specTitle={workspace.data?.title}
         activeWorks={activeWorks}
         attention={decided.attention}
         decisions={decided.rows}

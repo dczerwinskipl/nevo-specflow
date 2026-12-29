@@ -102,7 +102,7 @@ export function SavedFeedback({ feedback }: { readonly feedback: string }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const text = useRef<HTMLParagraphElement>(null);
-  const overflowing = useClampOverflow(text, feedback);
+  const overflowing = useClampOverflow(text, feedback, !expanded);
   const title = t('workflowExecution.answer.yourFeedback');
 
   return (

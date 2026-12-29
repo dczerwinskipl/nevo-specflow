@@ -587,7 +587,10 @@ export const RejectionSaved: Story = {
     await expect(await within(now).findByText('Rejection saved', {}, wait)).toBeVisible();
     await userEvent.click(within(now).getByRole('button', { name: 'Show more' }));
     await expect(within(now).getByText(/what you left out/)).toBeVisible();
-    await expect(within(now).getByRole('button', { name: 'Show less' })).toBeVisible();
+    // Collapsed again by keyboard: the control is the same one, so the focus stays on it.
+    await expect(within(now).getByRole('button', { name: 'Show less' })).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    await expect(within(now).getByRole('button', { name: 'Show more' })).toHaveFocus();
   },
 };
 

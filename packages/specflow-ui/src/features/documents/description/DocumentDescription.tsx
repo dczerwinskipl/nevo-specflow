@@ -49,7 +49,7 @@ export function DocumentDescription({
   const control = useRef<HTMLButtonElement>(null);
   const introRef = useRef<HTMLElement>(null);
   // The intro runs past its three lines: the rest is reachable even without a document.
-  const overflowing = useClampOverflow(introRef, intro);
+  const overflowing = useClampOverflow(introRef, intro, !expanded);
   const saved = useRef<{ owner: HTMLElement; top: number } | null>(null);
   const restore = useRef(false);
   useLayoutEffect(() => {

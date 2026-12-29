@@ -1724,7 +1724,7 @@ Confirm and Reject in its notice, with a preview of the result
     moment.". When Git took no commit at the last try, it is "It will be applied when Git can commit. Check
     .git/index.lock." and the (i), named
     "Why", says that another Git program may hold the repository, or left the file.
-  - **Your reason for rejecting**: what a saved Reject says, under the row (three lines, the rest behind "Show more") and whole
+  - **Your comment**: what a saved Reject says, under the row (three lines, the rest behind "Show more") and whole
     in the result's panel, which the Session's row opens.
   - The note about the commit of another attempt shows once that commit failed, or has not finished for 75 seconds,
     so **Retry commit** stays reachable while the answer waits for it.

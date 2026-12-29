@@ -1501,7 +1501,7 @@ describe('after this Session’s attempt ended', () => {
     const preview = await screen.findByRole('heading', { name: 'Implementation', level: 2 });
     const panel = within(preview.closest<HTMLElement>('[data-result-preview]')!);
     expect(panel.getByText(`Rejection saved · ${APPLIED_AFTER_AGENT}`)).toBeTruthy();
-    expect(panel.getByRole('region', { name: 'Your reason for rejecting' }).textContent).toContain(
+    expect(panel.getByRole('region', { name: 'Your comment' }).textContent).toContain(
       'Cover the expired token.\nAnd the clock skew.',
     );
     expect(panel.queryByText(/awaiting your decision/)).toBeNull();

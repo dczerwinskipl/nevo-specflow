@@ -20,4 +20,6 @@ export function stubLayoutApis(): void {
     dispatchEvent: () => false,
     onchange: null,
   }));
+  // CodeMirror measures its text.
+  Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 }

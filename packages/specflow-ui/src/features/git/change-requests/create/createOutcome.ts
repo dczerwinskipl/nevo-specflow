@@ -7,6 +7,7 @@ import {
 } from '@nevo/specflow-contracts/specs';
 import { isApiError } from '../../../../api';
 import { message, type Message } from '../../../../i18n/message';
+import type { KnownCreationStage } from '../../read-model';
 import { branchRemoteRefusal, pushNotice } from '../../remote/outcomes';
 import { hostRefusalText } from '../hostFailure';
 
@@ -19,6 +20,10 @@ export interface CreateNote {
   /** What Git printed. */
   readonly printed?: string | undefined;
   readonly signIn?: ReturnType<typeof hostRefusalText>['signIn'];
+  /** The step it stopped at, where the request had more than one. */
+  readonly failedAt?: KnownCreationStage | undefined;
+  /** The host has no drafts: it can be created as ready for review. */
+  readonly withoutDraft?: boolean;
   /** It is about the form, which has changed: it says nothing where there is none any more. */
   readonly ofForm?: boolean;
 }
@@ -67,7 +72,14 @@ function refusalOf(
 
 export function outcomeOfAnswer(
   answer: Exclude<CreateChangeRequestResult, { result: 'created' }>,
-  sent: { readonly branch: string; readonly base: string },
+  sent: {
+    readonly branch: string;
+    readonly base: string;
+    /** The push the request allowed. */
+    readonly push?: string | undefined;
+    /** What the Runtime last said it does. */
+    readonly stage: KnownCreationStage;
+  },
   provider: HostingProvider,
   now: number,
   locale: string,
@@ -88,6 +100,10 @@ export function outcomeOfAnswer(
           title: notCreated(provider),
           details: [...(pushed ? [PUSHED] : []), text],
           ...(signIn ? { signIn } : {}),
+          ...(answer.reason === 'drafts-not-supported' ? { withoutDraft: true } : {}),
+          ...(sent.push
+            ? { failedAt: pushed || sent.stage === 'creating' ? 'creating' : 'checking' }
+            : {}),
         },
       };
     }
@@ -107,15 +123,23 @@ export function outcomeOfError(
   provider: HostingProvider,
   remote: string,
   now: number,
+  /** The request had a push before it. */
+  pushes: boolean,
 ): CreateOutcome {
-  const note = (
-    title: Message,
-    details: CreateNote['details'],
-    printed?: string,
-  ): CreateOutcome => ({
+  const note = (title: Message, details: CreateNote['details']): CreateOutcome => ({
     kind: 'note',
     retry: true,
-    note: { title, details, ...(printed === undefined ? {} : { printed }) },
+    note: { title, details },
+  });
+  const notPushed = (details: CreateNote['details'], printed?: string): CreateOutcome => ({
+    kind: 'note',
+    retry: true,
+    note: {
+      title: pushes ? message('git.changeRequests.create.notPushed') : notCreated(provider),
+      details,
+      ...(printed === undefined ? {} : { printed }),
+      ...(pushes ? { failedAt: 'pushing' } : {}),
+    },
   });
   // The form was read again: what it shows now is what is asked for.
   const checkForm = (title: Message): CreateOutcome => ({
@@ -141,8 +165,7 @@ export function outcomeOfError(
   if (body?.code === 'PUSH_FAILED') {
     const printed = body.failure?.detail ?? body.detail;
 
-    return note(
-      notCreated(provider),
+    return notPushed(
       [
         message(`git.changeRequests.create.push.failed.${body.failure?.kind ?? 'other'}`, {
           remote,
@@ -156,8 +179,7 @@ export function outcomeOfError(
     const said = pushNotice(error, remote);
     const own = PUSH_REFUSALS[code as keyof typeof PUSH_REFUSALS];
 
-    return note(
-      notCreated(provider),
+    return notPushed(
       [said?.text ?? message(`git.changeRequests.create.push.${own}`, { remote })],
       said?.detail,
     );

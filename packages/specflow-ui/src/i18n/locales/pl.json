@@ -457,8 +457,14 @@
         "pending": "oczekuje",
         "running": "w toku",
         "done": "gotowe",
+        "failed": "nie powiodło się",
         "notDone": "nie wykonano"
-      }
+      },
+      "at": "Krok {{step}} z {{count}}: {{title}}",
+      "finished": "Gotowe",
+      "allDone": "Gotowe, {{count}} z {{count}}",
+      "show": "Pokaż",
+      "hide": "Ukryj"
     },
     "panel": {
       "title": "Operacje w tle",
@@ -1043,7 +1049,8 @@
           "done": "Agent wystartował",
           "titleNamed": "Uruchamianie agenta: {{step}}",
           "pending": "Gdy specyfikacja będzie gotowa",
-          "notStarted": "Agent nie zaczął kroku {{step}}"
+          "notStarted": "Agent nie zaczął kroku {{step}}",
+          "notStartedShort": "Agent nie wystartował"
         }
       },
       "neutral": {
@@ -2941,7 +2948,7 @@
       "progress": {
         "label": "Co robi uruchamianie",
         "checking": "Sprawdzanie agenta i kopii roboczej",
-        "recording": "Zapisywanie stanu przepływu i rejestrowanie próby",
+        "recording": "Zapisywanie próby",
         "opening-session": "Otwieranie nowej sesji",
         "preparing-session": "Przygotowywanie istniejącej sesji",
         "starting-agent": "Uruchamianie agenta"
@@ -5481,12 +5488,12 @@
       },
       "create": {
         "update-first": {
-          "pull-request": "Przed nowym pull requestem zaktualizuj gałąź.",
-          "merge-request": "Przed nowym merge requestem zaktualizuj gałąź."
+          "pull-request": "Przed nowym pull requestem zaktualizuj branch.",
+          "merge-request": "Przed nowym merge requestem zaktualizuj branch."
         },
         "pull-first": {
-          "pull-request": "Przed nowym pull requestem pobierz nowe commity tej gałęzi.",
-          "merge-request": "Przed nowym merge requestem pobierz nowe commity tej gałęzi."
+          "pull-request": "Przed nowym pull requestem zrób pull tego brancha.",
+          "merge-request": "Przed nowym merge requestem zrób pull tego brancha."
         },
         "agent-working": {
           "pull-request": "Nowy pull request po zakończeniu pracy agenta.",
@@ -5496,17 +5503,20 @@
           "pull-request": "Utwórz pull request",
           "merge-request": "Utwórz merge request"
         },
-        "into": "Do gałęzi {{base}}",
+        "into": "Do brancha {{base}}",
         "title": "Tytuł",
         "titleMissing": "Wpisz tytuł.",
         "description": "Opis",
-        "edit": "Edytuj",
+        "editDescription": "Edytuj opis",
+        "noDescription": "Brak opisu",
         "draft": "Utwórz jako draft",
+        "willBeDraft": "Powstanie jako draft",
+        "withoutDraft": "Utwórz bez draftu",
         "sends": {
-          "new-branch_one": "Push wyśle nową gałąź, {{count}} commit",
-          "new-branch_few": "Push wyśle nową gałąź, {{count}} commity",
-          "new-branch_many": "Push wyśle nową gałąź, {{count}} commitów",
-          "new-branch_other": "Push wyśle nową gałąź, {{count}} commitów",
+          "new-branch_one": "Push wyśle nowy branch, {{count}} commit",
+          "new-branch_few": "Push wyśle nowy branch, {{count}} commity",
+          "new-branch_many": "Push wyśle nowy branch, {{count}} commitów",
+          "new-branch_other": "Push wyśle nowy branch, {{count}} commitów",
           "commits_one": "Push wyśle {{count}} commit",
           "commits_few": "Push wyśle {{count}} commity",
           "commits_many": "Push wyśle {{count}} commitów",
@@ -5529,7 +5539,20 @@
         "create": "Utwórz",
         "pushAndCreate": "Push i utwórz",
         "creating": "Tworzenie…",
+        "progress": {
+          "label": {
+            "pull-request": "Postęp tworzenia pull requestu",
+            "merge-request": "Postęp tworzenia merge requestu"
+          },
+          "checking": "Sprawdzanie brancha",
+          "pushing": "Push na {{remote}}",
+          "creating": {
+            "pull-request": "Tworzenie pull requestu",
+            "merge-request": "Tworzenie merge requestu"
+          }
+        },
         "pushed": "Push się udał.",
+        "notPushed": "Push się nie udał",
         "notCreated": {
           "pull-request": "Pull request nie powstał",
           "merge-request": "Merge request nie powstał"
@@ -5559,20 +5582,20 @@
           "pull-request": "Nie można utworzyć pull requestu",
           "merge-request": "Nie można utworzyć merge requestu"
         },
-        "stale": "Gałąź się zmieniła",
+        "stale": "Branch się zmienił",
         "needsPush": "Najpierw potrzebny jest push",
         "checkForm": "Sprawdź formularz i spróbuj ponownie.",
-        "nothingNew": "Gałąź nie ma nowego kodu.",
+        "nothingNew": "Branch nie ma nowego kodu.",
         "fork": "Repozytorium {{remote}} jest forkiem.",
         "noHost": "Projekt nie jest połączony z GitHubem ani GitLabem.",
         "notSent": "SpecFlow nie wysłał żądania.",
-        "pullFirst": "Gałąź na {{remote}} ma nowe commity. Sprawdź stan gałęzi na tej stronie.",
-        "cannotSend": "Nie można teraz wysłać gałęzi. Sprawdź jej stan na tej stronie.",
+        "pullFirst": "Branch na {{remote}} ma nowe commity. Sprawdź stan brancha na tej stronie.",
+        "cannotSend": "Push nie jest teraz możliwy. Sprawdź stan brancha na tej stronie.",
         "push": {
-          "rejected": "Gałąź na {{remote}} ma nowe commity.",
-          "blocked": "Nie można teraz zrobić pusha.",
-          "busy": "Trwa już push tej gałęzi.",
-          "noRemote": "Projekt nie ma repozytorium zdalnego.",
+          "rejected": "Branch na {{remote}} ma nowe commity.",
+          "blocked": "Push nie jest teraz możliwy.",
+          "busy": "Trwa już push tego brancha.",
+          "noRemote": "Projekt nie ma remote'a.",
           "failed": {
             "unreachable": "Brak połączenia z {{remote}}.",
             "auth": "Git nie ma dostępu do {{remote}}. Zaloguj się i spróbuj ponownie.",
@@ -5582,9 +5605,9 @@
         },
         "refusal": {
           "drafts-not-supported": "To repozytorium nie obsługuje draftów.",
-          "nothing-new": "Wszystkie commity gałęzi są już w {{base}}.",
-          "base-not-found": "{{provider}} nie ma gałęzi {{base}}.",
-          "branch-not-found": "{{provider}} nie ma gałęzi {{branch}}.",
+          "nothing-new": "Wszystkie commity brancha są już w {{base}}.",
+          "base-not-found": "{{provider}} nie ma brancha {{base}}.",
+          "branch-not-found": "{{provider}} nie ma brancha {{branch}}.",
           "refused": "{{provider}} odrzucił żądanie."
         }
       },
@@ -6972,11 +6995,11 @@
       "successorBlocked": "Następny agent nie może teraz wystartować (przyczyna poniżej). Nadal możesz teraz zakończyć próbę {{attempt}}: żaden agent nie wystartuje, a krok będzie czekał gotowy do kontynuacji.",
       "progressLabel": "Zmiana agenta",
       "progress": {
-        "securing": "Kończenie próby {{attempt}} i commit jej pracy w toku",
+        "securing": "Commit pracy z próby {{attempt}}",
         "securingNone": "Kończenie próby {{attempt}}",
         "starting": "Uruchamianie: {{agent}} w nowej sesji",
-        "securingDiscard": "Kończenie próby {{attempt}} i porzucanie jej pracy",
-        "securingSetAside": "Kończenie próby {{attempt}} i stash jej pracy"
+        "securingDiscard": "Porzucanie pracy z próby {{attempt}}",
+        "securingSetAside": "Stash pracy z próby {{attempt}}"
       },
       "cancelLocked": "Anulowanie czeka, aż próba {{attempt}} się zakończy: commit jej pracy zostanie dokończony. Jeśli następny agent potem nie wystartuje, praca pozostaje zacommitowana, a krok czeka gotowy do kontynuacji.",
       "workChangedTitle": "Części plików próby {{attempt}} nie można zacommitować jako jej pracy.",

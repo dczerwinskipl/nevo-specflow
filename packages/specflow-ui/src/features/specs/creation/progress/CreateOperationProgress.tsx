@@ -2,7 +2,6 @@ import { useTranslation } from 'react-i18next';
 import { Alert } from '@nevo/ui';
 import type { CreateSpecRequest } from '@nevo/specflow-contracts/specs';
 import { OperationProgress } from '../../../../shared/operations/progress/OperationProgress';
-import type { OperationProgressView } from '../../../../shared/operations/progress/useOperationProgress';
 import { createFailureTitleKey } from '../errors/CreateFailureAlert';
 import {
   createCompletedSteps,
@@ -14,14 +13,15 @@ import type { CreateFailure } from '../errors/createFailure';
 import type { OperationStepView } from '../../../../shared/operations/progress/progressState';
 
 /**
- * The step checklist of the progress page: the named steps the Runtime reported (or ONE neutral
- * row while none is known, calmer still when the live stream is unavailable; steps are never
- * simulated) and, best effort, the failure code the stream reported. The running step carries the
- * page's only spinner. A finished Create shows every step done. Presentation only: the page owns
- * the stream (`useCreateOperationProgress`).
+ * The progress of the page: the steps the Runtime reported as a bar with the one that runs, the
+ * whole list on request (or ONE neutral row while none is known, calmer still when the live stream
+ * is unavailable; steps are never simulated) and, best effort, the failure code the stream
+ * reported. A finished Create shows every step done. Presentation only: the page owns the stream
+ * (`useCreateOperationProgress`).
  */
 export function CreateOperationProgress({
-  progress,
+  steps,
+  lost,
   reportedFailure,
   target,
   working,
@@ -30,9 +30,11 @@ export function CreateOperationProgress({
   newWorkspace,
   monitoring,
   firstStep,
-  recordedSteps,
 }: {
-  progress: OperationProgressView;
+  /** What the live stream reported, or the Runtime's record while the stream has nothing to say. */
+  steps: readonly OperationStepView[];
+  /** The live stream failed or ended early. */
+  lost: boolean;
   reportedFailure: CreateFailure | undefined;
   /** The request's target, when this page knows the request (it sizes the finished checklist). */
   target: CreateSpecRequest['target'];
@@ -49,11 +51,6 @@ export function CreateOperationProgress({
    * completed, whether the agent started.
    */
   firstStep?: { readonly title: string; readonly started?: boolean } | undefined;
-  /**
-   * The checklist the Runtime's operation list records: drawn while the live stream has nothing to
-   * say (it is gone after a Runtime restart), so every step stays listed.
-   */
-  recordedSteps?: readonly OperationStepView[] | undefined;
 }) {
   const { t } = useTranslation();
   if (completed) {
@@ -68,6 +65,7 @@ export function CreateOperationProgress({
             : undefined,
         )}
         label={createProgressLabel}
+        list
       />
     );
   }
@@ -79,13 +77,10 @@ export function CreateOperationProgress({
   return (
     <>
       <OperationProgress
-        steps={createProgressSteps(
-          progress.steps.length > 0 ? progress.steps : (recordedSteps ?? []),
-          newWorkspace,
-          firstStep?.title,
-        )}
+        steps={createProgressSteps(steps, newWorkspace, firstStep?.title)}
         label={createProgressLabel}
-        neutral={createNeutralProgress(monitoring && progress.lost)}
+        neutral={createNeutralProgress(monitoring && lost)}
+        list
       />
       {reportedFailure && (
         <Alert role="status" tone="attention" title={t('create.monitoring.reportedTitle')}>

@@ -457,8 +457,14 @@
         "pending": "waiting",
         "running": "in progress",
         "done": "done",
+        "failed": "failed",
         "notDone": "not done"
-      }
+      },
+      "at": "Step {{step}} of {{count}}: {{title}}",
+      "finished": "Done",
+      "allDone": "Done, {{count}} of {{count}}",
+      "show": "Show",
+      "hide": "Hide"
     },
     "panel": {
       "title": "Background operations",
@@ -1043,7 +1049,8 @@
           "done": "Agent started",
           "titleNamed": "Starting the agent on {{step}}",
           "pending": "After the specification is ready",
-          "notStarted": "The agent did not start {{step}}"
+          "notStarted": "The agent did not start {{step}}",
+          "notStartedShort": "The agent did not start"
         }
       },
       "neutral": {
@@ -2941,7 +2948,7 @@
       "progress": {
         "label": "What the start is doing",
         "checking": "Checking the agent and the checkout",
-        "recording": "Saving the workflow state and recording the attempt",
+        "recording": "Recording the attempt",
         "opening-session": "Opening a new session",
         "preparing-session": "Preparing the existing session",
         "starting-agent": "Starting the agent"
@@ -5500,8 +5507,11 @@
         "title": "Title",
         "titleMissing": "Enter a title.",
         "description": "Description",
-        "edit": "Edit",
+        "editDescription": "Edit the description",
+        "noDescription": "No description",
         "draft": "Create as draft",
+        "willBeDraft": "It will be a draft",
+        "withoutDraft": "Create without draft",
         "sends": {
           "new-branch_one": "The push sends a new branch, {{count}} commit",
           "new-branch_few": "The push sends a new branch, {{count}} commits",
@@ -5529,7 +5539,20 @@
         "create": "Create",
         "pushAndCreate": "Push and create",
         "creating": "Creating…",
+        "progress": {
+          "label": {
+            "pull-request": "Pull request creation progress",
+            "merge-request": "Merge request creation progress"
+          },
+          "checking": "Checking the branch",
+          "pushing": "Pushing to {{remote}}",
+          "creating": {
+            "pull-request": "Creating the pull request",
+            "merge-request": "Creating the merge request"
+          }
+        },
         "pushed": "The push succeeded.",
+        "notPushed": "The push failed",
         "notCreated": {
           "pull-request": "Pull request not created",
           "merge-request": "Merge request not created"
@@ -6972,11 +6995,11 @@
       "successorBlocked": "The next agent cannot start now (the reason is below). You can still end attempt {{attempt}} now: no agent starts, and the step waits, ready to continue.",
       "progressLabel": "Switching agent",
       "progress": {
-        "securing": "Ending attempt {{attempt}} and committing its work in progress",
+        "securing": "Committing the work of attempt {{attempt}}",
         "securingNone": "Ending attempt {{attempt}}",
         "starting": "Starting {{agent}} in a new session",
-        "securingDiscard": "Ending attempt {{attempt}} and discarding its work",
-        "securingSetAside": "Ending attempt {{attempt}} and stashing its work"
+        "securingDiscard": "Discarding the work of attempt {{attempt}}",
+        "securingSetAside": "Stashing the work of attempt {{attempt}}"
       },
       "cancelLocked": "Cancel waits while attempt {{attempt}} ends: its work is committed to the end. If the next agent then does not start, the work stays committed and the step waits, ready to continue.",
       "workChangedTitle": "Some files of attempt {{attempt}} cannot be committed as its work.",

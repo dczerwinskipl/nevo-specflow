@@ -8,6 +8,7 @@ import {
 import { useEffect, useState } from 'react';
 import type {
   ChangeRequest,
+  ChangeRequestCreationStage,
   ChangeRequestDetails,
   ChangeRequestOverview,
   HostingFailure,
@@ -222,6 +223,53 @@ export function useNewChangeRequest(specId: string, { enabled }: { readonly enab
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+}
+
+/** How often the stage is read while the request that creates one is in flight. */
+const CREATION_REFRESH_MS = 1_000;
+
+export type KnownCreationStage = Exclude<ChangeRequestCreationStage, 'unknown'>;
+const CREATION_STAGES: readonly KnownCreationStage[] = ['checking', 'pushing', 'creating'];
+
+/** The last stage the reads of the creation `operationId` told; every creation starts with a check. */
+export const creationStageRead = (
+  queryClient: QueryClient,
+  specId: string,
+  operationId: string,
+): KnownCreationStage =>
+  queryClient.getQueryData<KnownCreationStage>(changeRequestKeys.creation(specId, operationId)) ??
+  'checking';
+
+/**
+ * What the creation `operationId` does, read every second while its request is in flight (`active`)
+ * and the tab is visible. It never goes back: the Runtime does not know a creation that has not
+ * reached it yet or that has just ended, and a read can fail, so the last stage it told stands. Only
+ * the answer of the request says how it ended.
+ */
+export function useCreationStage(
+  specId: string,
+  operationId: string | undefined,
+  active: boolean,
+): KnownCreationStage {
+  const { changeRequestsApi } = useAppServices();
+  const { data } = useQuery<KnownCreationStage>({
+    queryKey: changeRequestKeys.creation(specId, operationId ?? ''),
+    queryFn: async ({ client, signal }) => {
+      const read = await changeRequestsApi
+        .creationStage(specId, operationId!, signal)
+        .catch(() => undefined);
+      const last = creationStageRead(client, specId, operationId!);
+
+      return CREATION_STAGES.findLast((stage) => stage === last || stage === read?.stage) ?? last;
+    },
+    enabled: active && operationId !== undefined,
+    retry: false,
+    refetchInterval: active ? CREATION_REFRESH_MS : false,
+    refetchOnWindowFocus: false,
+    gcTime: 0,
+  });
+
+  return data ?? 'checking';
 }
 
 /** What a squash commit says, as it was read and shown. */

@@ -20,6 +20,7 @@ import {
   InlineNote,
   Spinner,
   Typography,
+  cn,
 } from '@nevo/ui';
 import type {
   BranchUpdateConsequence,
@@ -166,6 +167,7 @@ export function LongDialog({
   onCloseAutoFocus,
   children,
   footer,
+  fixedSize = false,
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
@@ -177,12 +179,19 @@ export function LongDialog({
   readonly onCloseAutoFocus?: (event: Event) => void;
   readonly children: ReactNode;
   readonly footer: ReactNode;
+  /** One size whatever it shows; the content is a flex column that fills the body. */
+  readonly fixedSize?: boolean;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* Without a description: what describes it instead, or no dangling reference to one. */}
       <DialogContent
         onCloseAutoFocus={onCloseAutoFocus}
+        className={
+          fixedSize
+            ? 'h-[min(48rem,calc(100dvh-2rem))] w-[min(40rem,calc(100vw-2rem))] sm:h-[min(44rem,calc(100dvh-2rem))]'
+            : undefined
+        }
         {...(description === undefined ? { 'aria-describedby': describedBy } : {})}
       >
         <DialogHeader>
@@ -190,7 +199,12 @@ export function LongDialog({
           {description === undefined ? null : <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         {/* A long dialog on a low screen: a clear edge while more content is below. */}
-        <DialogBody className="grid gap-4 text-body-sm data-[more=true]:border-b-border-strong">
+        <DialogBody
+          className={cn(
+            'text-body-sm data-[more=true]:border-b-border-strong',
+            fixedSize ? 'flex flex-1 flex-col' : 'grid gap-4',
+          )}
+        >
           {children}
         </DialogBody>
         <DialogFooter>{footer}</DialogFooter>

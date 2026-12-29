@@ -427,9 +427,21 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The checklist only: the breadcrumbs are list items too. */
-const steps = (canvasElement: HTMLElement) =>
-  within(within(canvasElement).getByRole('group', { name: 'Postęp tworzenia specyfikacji' }));
+const progress = (canvasElement: HTMLElement) =>
+  within(canvasElement).getByRole('group', { name: 'Postęp tworzenia specyfikacji' });
+
+/** Every step, behind the closed "Pokaż" (the breadcrumbs are list items too). */
+const openSteps = async (canvasElement: HTMLElement) => {
+  const show = await within(canvasElement).findByRole('button', { name: 'Pokaż' });
+  if (show.getAttribute('aria-expanded') === 'false') {
+    show.click();
+  }
+
+  const group = within(progress(canvasElement));
+  await group.findAllByRole('listitem');
+
+  return group;
+};
 
 /** The page subtitle, not the screen-reader announcer that repeats it (`sr-only`). */
 const visibleText = { selector: 'p:not(.sr-only)' } as const;
@@ -478,10 +490,10 @@ export const Default: Story = {
 };
 
 /**
- * Right after Create: the progress is the primary content. A static status icon (the running step carries the only spinner),
- * ONE heading that names the specification, a subtitle that says what is happening, the steps in
- * plain language (what is done, what runs, what waits), then the compact configuration, closed
- * technical details, a quiet note about leaving and the way back to the list.
+ * Right after Create: the progress is the primary content. A static status icon (the running step
+ * carries the only spinner), ONE heading that names the specification, the bar with the step it is
+ * at (every step in plain language behind "Pokaż"), then the compact configuration, closed technical
+ * details, a quiet note about leaving and the way back to the list.
  */
 export const InProgressWithSteps: Story = {
   args: { request: newWorkspace, facts: newWorkspaceFacts },
@@ -493,13 +505,20 @@ export const InProgressWithSteps: Story = {
     await waitFor(() => expect(document.activeElement).toBe(heading));
     // No tooltip: the full name is the first row of the configuration list.
     await expect(heading).not.toHaveAttribute('title');
-    // The generic subtitle ("Przygotowujemy…") is only shown until the running step arrives; the
-    // step then names itself, so asserting the generic line would depend on timing. The stable
-    // state is asserted below (running step, its description, finished step).
     await expect(settingsList(canvas).getByText('Limity płatności')).toBeInTheDocument();
-    const running = await steps(canvasElement).findByText('Przygotowanie środowiska pracy');
-    await waitFor(() => expect(running.closest('li')).toHaveAttribute('aria-current', 'step'));
-    await expect(canvas.getByText('Tworzymy środowisko pracy')).toBeVisible();
+    // The bar names the step once: the subtitle does not repeat it.
+    await expect(
+      await canvas.findByRole('img', { name: 'Krok 2 z 4: Przygotowanie środowiska pracy' }),
+    ).toBeVisible();
+    await expect(
+      canvas.queryByText('Przygotowanie środowiska pracy', visibleText),
+    ).not.toBeInTheDocument();
+    await expect(canvas.queryByText('Tworzymy środowisko pracy')).not.toBeInTheDocument();
+    const steps = await openSteps(canvasElement);
+    await expect(await canvas.findByText('Tworzymy środowisko pracy')).toBeVisible();
+    await expect(
+      steps.getByText('Przygotowanie środowiska pracy', { selector: 'li *' }).closest('li'),
+    ).toHaveAttribute('aria-current', 'step');
     await expect(canvas.getByText('Rezerwowanie nazwy').closest('li')).toHaveTextContent(/gotowe/);
     await expect(canvas.getByText('Nazwa i gałąź zarezerwowane')).toBeVisible();
     // Pending steps are muted titles only: no repeated "waiting" line.
@@ -599,9 +618,7 @@ export const LongTitleAt320: Story = {
   },
   play: async ({ canvas, canvasElement }) => {
     await settleViewport(320, 740);
-    // The same text is also announced in the sr-only live region once an effect has run, so the
-    // query names the visible subtitle explicitly instead of relying on how early it is made.
-    await canvas.findByText('Przygotowanie środowiska pracy', visibleText);
+    const steps = await openSteps(canvasElement);
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
     const heading = canvas.getByRole('heading', { level: 1, name: /^Tworzenie: Ogr/ });
     await expect(heading.getBoundingClientRect().right).toBeLessThanOrEqual(320);
@@ -610,7 +627,7 @@ export const LongTitleAt320: Story = {
     await expect(
       within(canvas.getByLabelText('Ustawienia tworzenia')).getByText(/dostawcami rozliczeń$/),
     ).toBeInTheDocument();
-    for (const row of steps(canvasElement).getAllByRole('listitem')) {
+    for (const row of steps.getAllByRole('listitem')) {
       await expect(row.getBoundingClientRect().right).toBeLessThanOrEqual(320);
     }
   },
@@ -627,7 +644,7 @@ export const NoLiveSteps: Story = {
   },
 };
 
-/** Done: every step is checked, the page says so and the specification opens by itself (or on the button). */
+/** Done: every segment is green, the page says so and the specification opens by itself (or on the button). */
 export const Success: Story = {
   args: { request: newWorkspace, facts: newWorkspaceFacts, server: 'completed', onOpen: fn() },
   play: async ({ canvas, canvasElement, args }) => {
@@ -638,9 +655,9 @@ export const Success: Story = {
       }),
     ).toBeInTheDocument();
     await expect(canvas.getByRole('button', { name: 'Otwórz specyfikację' })).toBeInTheDocument();
-    for (const row of steps(canvasElement).getAllByRole('listitem')) {
-      await expect(row).toHaveTextContent(/gotowe/);
-    }
+    await expect(
+      within(progress(canvasElement)).getByRole('img', { name: 'Gotowe, 4 z 4' }),
+    ).toBeVisible();
 
     await waitFor(() => expect(args.onOpen).toHaveBeenCalledWith(createdSpec), { timeout: 4000 });
   },
@@ -800,12 +817,10 @@ export const InProgressWithTheCommitStep: Story = {
     stream: 'commit-steps',
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const running = (await canvas.findAllByText('Zapisywanie specyfikacji w commicie')).find(
-      (node) => node.closest('li'),
-    )!;
-    await waitFor(() => expect(running.closest('li')).toHaveAttribute('aria-current', 'step'));
-    await expect(canvas.getByText('Zapisujemy pliki specyfikacji w commicie')).toBeVisible();
-    await expect(steps(canvasElement).getAllByRole('listitem')).toHaveLength(5);
+    await canvas.findByRole('img', { name: /^Krok \d z 5: Zapisywanie specyfikacji w commicie$/ });
+    const steps = await openSteps(canvasElement);
+    await expect(await canvas.findByText('Zapisujemy pliki specyfikacji w commicie')).toBeVisible();
+    await expect(steps.getAllByRole('listitem')).toHaveLength(5);
     await expect(canvas.getByText('Pliki specyfikacji zapisane')).toBeVisible();
     // The commit is system behaviour, not a choice: it lives in the technical details.
     await expect(settingsList(canvas).queryByText('Commit')).not.toBeInTheDocument();
@@ -828,9 +843,12 @@ export const InProgressWithTheCommitStepInAnExistingWorkspace: Story = {
     stream: 'commit-steps-existing',
   },
   play: async ({ canvas, canvasElement }) => {
-    await canvas.findAllByText('Zapisywanie specyfikacji w commicie');
-    // No workspace step for an existing workspace: four rows.
-    await expect(steps(canvasElement).getAllByRole('listitem')).toHaveLength(4);
+    // No workspace step for an existing workspace: four segments.
+    await expect(
+      await within(canvasElement).findByRole('img', {
+        name: /^Krok \d z 4: Zapisywanie specyfikacji w commicie$/,
+      }),
+    ).toBeVisible();
     await expect(
       settingsList(canvas).getAllByText('feature/platform').length,
     ).toBeGreaterThanOrEqual(1);
@@ -940,14 +958,9 @@ export const CreatedButNotCommitted: Story = {
 export const AgentPathCreating: Story = {
   args: { request: newWorkspace, facts: newWorkspaceFacts, agent: true, stream: 'agent-steps' },
   play: async ({ canvas, canvasElement }) => {
-    await waitFor(() =>
-      expect(steps(canvasElement).getAllByRole('listitem').at(-1)).toHaveTextContent(
-        'Uruchamianie agenta: Zbieranie wymagań',
-      ),
-    );
-    await expect(steps(canvasElement).getAllByRole('listitem').at(-1)).toHaveTextContent(
-      'Gdy specyfikacja będzie gotowa',
-    );
+    const last = (await openSteps(canvasElement)).getAllByRole('listitem').at(-1)!;
+    await expect(last).toHaveTextContent('Uruchamianie agenta: Zbieranie wymagań');
+    await expect(last).toHaveTextContent('Gdy specyfikacja będzie gotowa');
     await expect(
       canvas.getByText(/SpecFlow dokończy tworzenie i uruchomi agenta/),
     ).toBeInTheDocument();
@@ -969,10 +982,9 @@ export const AgentPathAfterRestart: Story = {
     stream: 'restarted',
   },
   play: async ({ canvas, canvasElement }) => {
-    await waitFor(() => expect(steps(canvasElement).getAllByRole('listitem')).toHaveLength(6));
-    await expect(steps(canvasElement).getAllByRole('listitem').at(-1)).toHaveTextContent(
-      'Uruchamianie agenta: Zbieranie wymagań',
-    );
+    const rows = (await openSteps(canvasElement)).getAllByRole('listitem');
+    await expect(rows).toHaveLength(6);
+    await expect(rows.at(-1)).toHaveTextContent('Uruchamianie agenta: Zbieranie wymagań');
     const settings = settingsList(canvas);
     await expect(settings.getByText('feature/k7f2-limity-platnosci')).toBeInTheDocument();
     await expect(settings.queryByText('feature/…-limity-platnosci')).toBeNull();
@@ -984,7 +996,7 @@ export const AgentPathAfterRestart: Story = {
   },
 };
 
-/** The agent started: the checklist ends with it and the agent's Session opens. */
+/** The agent started: the bar ends with it and the agent's Session opens. */
 export const AgentPathStarted: Story = {
   args: {
     request: newWorkspace,
@@ -1001,9 +1013,7 @@ export const AgentPathStarted: Story = {
         visibleText,
       ),
     ).toBeInTheDocument();
-    await expect(steps(canvasElement).getAllByRole('listitem').at(-1)).toHaveTextContent(
-      'Agent wystartował',
-    );
+    await expect(progress(canvasElement)).toHaveTextContent('Gotowe');
     await waitFor(() => expect(args.onOpenSession).toHaveBeenCalledWith('session-1'), {
       timeout: 4000,
     });
@@ -1051,7 +1061,12 @@ export const AgentPathNotStarted: Story = {
     await expect(
       await canvas.findByText('Specyfikacja istnieje. Agent nie pracuje.', visibleText),
     ).toBeInTheDocument();
-    const last = steps(canvasElement).getAllByRole('listitem').at(-1)!;
+    await expect(
+      within(progress(canvasElement)).getByRole('img', {
+        name: /: Agent nie wystartował$/,
+      }),
+    ).toBeVisible();
+    const last = (await openSteps(canvasElement)).getAllByRole('listitem').at(-1)!;
     await expect(last).toHaveTextContent('Agent nie zaczął kroku Zbieranie wymagań');
     await expect(last).toHaveTextContent('nie wykonano');
     // An agent works in this checkout (an execution claims its checkout, not the project).

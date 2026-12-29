@@ -254,22 +254,37 @@ branch that diverged, or a merge in Git when the remote changed the records. Whe
 after the dialog opened, there is no form any more: "Cannot create a pull request", "The branch on origin
 has new commits. Check the branch status on this page."
 
-The dialog names the base branch and has the title and, closed at first, the description, both filled in
-by the Runtime for the user to change, and **Create as draft**. A line says what the push sends ("The
+The dialog names the base branch and has the title and the description, both filled in by the Runtime
+for the user to change, and **Create as draft**. The description is Markdown: a field with highlighting,
+and one button that switches to the preview (**Show preview**) and back (**Edit the description**). A line says what the push sends ("The
 push sends 5 commits" or "… a new branch, 5 commits"), with the commits on request, and the button is
 then **Push and create**. Another line says how many uncommitted files will not be in it.
 
-What the user typed stays until one is created: after a refusal, an answer that never came and a
-closed dialog. After every answer the form is read again, and its button waits for that read.
+The dialog has one size in every state, and the title and the description do not move: only the height
+of the description changes. While the request runs, while it is not known what came of it, and when there
+is no form any more, both stay in their places as text, the description rendered. The lines about the
+push and the uncommitted files are hidden then.
 
-| Answer                                          | Says                                                                                   | Action                 |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------- |
-| Created                                         | The dialog closes, and the new one is in the list at once, with the focus              |                        |
-| One is open already                             | "The pull request already exists"                                                      | **Open #82**           |
-| Not created                                     | "Pull request not created", whether the push succeeded, and the reason, above the form | **Retry**              |
-| The push failed or the remote could not be read | The same with a reason that is true for both, such as "Git has no access to `origin`." | **Retry**              |
-| The branch changed, or a push is needed         | "The branch has changed" or "A push is needed first", above the form as it is now      | The button of the form |
-| No answer, or another request creates one       | "It is not known whether the pull request was created" or "… is already being created" | **Check again**        |
+Under the texts stands what the request does. With a push it is a bar of three steps: **Checking the
+branch**, **Pushing to `origin`** and **Creating the pull request**; without one, only the last as a line with
+a spinner. The page asks for the step of this request once a second, one read at a time, only while the
+request runs and the tab is visible. A step never goes back. A read that fails or does not know the
+request leaves the last step (the first one, before any is known), and only the answer of the request
+says that none was created. The dialog cannot be closed meanwhile.
+
+What the user typed stays until one is created: after a refusal, an answer that never came and a
+closed dialog. After every answer the form is read again, and its button waits for that read. After a
+refusal the bar shows in red the step at which a request with a push stopped, with the reason under it.
+
+| Answer                                          | Says                                                                                                                                       | Action                   |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------ |
+| Created                                         | The dialog closes, and the new one is in the list at once, with the focus                                                                  |                          |
+| One is open already                             | "The pull request already exists"                                                                                                          | **Open #82**             |
+| Not created                                     | "Pull request not created", whether the push succeeded, and the reason                                                                     | **Retry**                |
+| The host has no drafts                          | The same with "This repository does not support drafts."; the choice stays checked                                                         | **Create without draft** |
+| The push failed or the remote could not be read | "The push failed" (without a push "Pull request not created") and a reason that is true for both, such as "Git has no access to `origin`." | **Retry**                |
+| The branch changed, or a push is needed         | "The branch has changed" or "A push is needed first", with the form as it is now                                                           | The button of the form   |
+| No answer, or another request creates one       | "It is not known whether the pull request was created" or "… is already being created"                                                     | **Check again**          |
 
 **Check again** reads the list and the form once the Runtime asks the host anew, and waits for
 nothing else. A pull request that is there opens on the CI/CD page; without one the form is back.
@@ -356,10 +371,9 @@ Neither shows while the preview is out of date or something holds the update. **
 [CI/CD page](specification-ci.md#whether-it-can-be-merged) opens this dialog as well; when the branch
 turns out to be up to date after the fetch, the page says so and no dialog opens.
 
-While the update runs, the dialog shows its steps as Create shows its own: **Checking the branch**
+While the update runs, the dialog shows a bar of three steps and the name of the current one: **Checking the branch**
 (the Engine compares the branch with `main` again before it reserves the update, often the longest
-part), **Merging `main`** and **Committing the merge**, each with a spinner while it runs and a
-check once done. The page asks only for the stage of this update, every half second and only while
+part), **Merging `main`** and **Committing the merge**. The dialog keeps its height from the first step to the last. The page asks only for the stage of this update, every half second and only while
 the request is in flight; the branch itself is not read meanwhile. A merge that stops in conflicts
 closes the dialog and shows them.
 

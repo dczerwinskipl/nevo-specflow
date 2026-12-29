@@ -159,7 +159,7 @@ describe('the page after its own operation, before the reads that follow it', ()
   it('says why nothing was created before the form is read again, and waits to retry', async () => {
     const page = open({ answer: 'create-refused' });
     await press('Create pull request');
-    await pressInDialog('Create');
+    await pressInDialog('Push and create');
 
     const dialog = within(screen.getByRole('dialog'));
     expect(await dialog.findByText(/GitHub refused the request/)).toBeTruthy();

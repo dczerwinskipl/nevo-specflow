@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
-import { Button, CheckboxField, DialogDismiss, Field, TextArea, TextInput } from '@nevo/ui';
+import { Button, DialogDismiss } from '@nevo/ui';
 import type {
   ChangeRequest,
   ChangeRequestReference,
@@ -10,17 +10,16 @@ import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../i18n/message';
 import { Row, StatusFact, type DialogStatus } from '../../../../shared/dialog-status';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
+import { OperationProgress } from '../../../../shared/operations/progress/OperationProgress';
 import { LongDialog } from '../../branch-update/BranchUpdateDialogs';
 import { PathList } from '../../branch-update/paths';
 import { CommitLines } from '../../branch-update/StatusParts';
 import { FormRows } from '../FormRows';
 import { SignInCommand } from '../SignInCommand';
 import { unavailableReason, type CreateNote } from './createOutcome';
+import { creationSteps, progressLabel } from './creationProgress';
+import { FieldsPlaceholder, PullRequestFields } from './PullRequestFields';
 import type { CreatePullRequest, FormValues } from './useCreatePullRequest';
-
-/** The limits of the request (the contract's `CreateChangeRequestRequest`). */
-const TITLE_MAX = 256;
-const DESCRIPTION_MAX = 65_536;
 
 /** Files of the checkout no commit has; `complete: false`: there are more than were read. */
 export interface UncommittedFiles {
@@ -29,9 +28,11 @@ export interface UncommittedFiles {
 }
 
 interface View {
-  /** Absent: the form asks for nothing else. */
-  readonly status?: DialogStatus;
-  readonly form?: boolean;
+  /** What stands under the texts: what runs, what came of it, or why there is no form. */
+  readonly status?: ReactNode;
+  /** The texts can be changed and sent. */
+  readonly editable?: boolean;
+  readonly loading?: boolean;
   readonly action?: { readonly label: string; readonly start: () => void } | undefined;
 }
 
@@ -90,8 +91,8 @@ function SentAndLeftOut({
 
 /**
  * Create pull request: the texts of the Runtime, which the user can change, what the push sends, and
- * what came of it. The form is read when the dialog opens and after every answer; what the user
- * typed stays through all of them.
+ * under the texts what the request does and what came of it. The form is read when the dialog opens
+ * and after every answer; what the user typed stays, and stays in view, through all of them.
  */
 export function CreatePullRequestDialog({
   creation,
@@ -115,13 +116,16 @@ export function CreatePullRequestDialog({
   const now = useNow();
   const [isTitleMissing, setTitleMissing] = useState(false);
   const formId = useId();
-  const { answer, edits, outcome, working } = creation;
+  const { answer, edits, outcome, working, attempt } = creation;
   const { term } = provider;
   const form = answer?.status === 'available' ? answer.form : undefined;
-  const title = edits.title ?? form?.title ?? '';
-  const description = edits.description ?? form?.description ?? '';
+  // Also while it closes on the new one.
+  const creating = working === 'creating' || creation.created !== undefined;
+  // After a request there may be no form any more: the texts that were sent stay.
+  const shown = creating ? (attempt?.form ?? form) : (form ?? attempt?.form);
+  const title = edits.title ?? shown?.title ?? '';
+  const description = edits.description ?? shown?.description ?? '';
   const draft = edits.draft ?? false;
-  const creating = working === 'creating';
   // After a refusal the form is read again: another try starts from that one.
   const waits = creating || creation.isReloading;
 
@@ -130,7 +134,7 @@ export function CreatePullRequestDialog({
     detail: details.map((line) => say(line)).join(' '),
     ...(printed !== undefined
       ? {
-          show: t('git.remote.details'),
+          show: t('git.changeRequests.show'),
           behind: (
             <p className="max-h-60 overflow-y-auto font-mono whitespace-pre-wrap [overflow-wrap:anywhere]">
               {printed}
@@ -142,12 +146,27 @@ export function CreatePullRequestDialog({
         : {}),
   });
 
+  /** Why there is none, and at which step the request stopped when it had more than one. */
+  const failure = (note: CreateNote): ReactNode =>
+    note.failedAt ? (
+      <OperationProgress
+        steps={creationSteps({ pushes: true, at: note.failedAt, failed: true }, provider, remote)}
+        label={progressLabel(provider)}
+      >
+        <StatusFact tone="danger" {...noteStatus(note)} />
+      </OperationProgress>
+    ) : (
+      <StatusFact {...noteStatus(note)} />
+    );
+
   const exists = (existing: ChangeRequestReference | undefined, pushed: boolean): View => ({
-    status: {
-      tone: 'info',
-      title: t(`git.changeRequests.create.exists.${term}`),
-      ...(pushed ? { detail: t('git.changeRequests.create.pushed') } : {}),
-    },
+    status: (
+      <StatusFact
+        tone="info"
+        title={t(`git.changeRequests.create.exists.${term}`)}
+        detail={pushed ? t('git.changeRequests.create.pushed') : undefined}
+      />
+    ),
     action: existing && {
       label: t('git.changeRequests.create.open', { reference: existing.reference }),
       start: () => creation.openPullRequest(existing.number),
@@ -160,9 +179,24 @@ export function CreatePullRequestDialog({
   });
 
   function viewOf(): View {
+    if (creating) {
+      return {
+        status: (
+          <OperationProgress
+            steps={creationSteps(
+              { pushes: attempt?.form.push !== undefined, at: creation.stage },
+              provider,
+              remote,
+            )}
+            label={progressLabel(provider)}
+          />
+        ),
+      };
+    }
+
     if (working === 'checking') {
       return {
-        status: { tone: 'busy', title: t(`git.changeRequests.create.checking.${term}`) },
+        status: <StatusFact tone="busy" title={t(`git.changeRequests.create.checking.${term}`)} />,
       };
     }
 
@@ -171,20 +205,22 @@ export function CreatePullRequestDialog({
         return exists(outcome.changeRequest ?? opened, outcome.pushed);
       case 'unknown':
         return {
-          status: {
-            title: t(`git.changeRequests.create.unknown.${term}`),
-            detail: [
-              ...(outcome.pushed ? [t('git.changeRequests.create.pushed')] : []),
-              t('git.changeRequests.refusal.silent', {
-                provider: outcome.silent === 'host' ? provider.name : 'SpecFlow',
-              }),
-            ].join(' '),
-          },
+          status: (
+            <StatusFact
+              title={t(`git.changeRequests.create.unknown.${term}`)}
+              detail={[
+                ...(outcome.pushed ? [t('git.changeRequests.create.pushed')] : []),
+                t('git.changeRequests.refusal.silent', {
+                  provider: outcome.silent === 'host' ? provider.name : 'SpecFlow',
+                }),
+              ].join(' ')}
+            />
+          ),
           action: checkAgain(outcome.at),
         };
       case 'busy':
         return {
-          status: { tone: 'busy', title: t(`git.changeRequests.create.busy.${term}`) },
+          status: <StatusFact tone="busy" title={t(`git.changeRequests.create.busy.${term}`)} />,
           action: checkAgain(outcome.at),
         };
       default:
@@ -192,19 +228,19 @@ export function CreatePullRequestDialog({
     }
 
     if (creation.isLoading) {
-      return { status: { tone: 'busy', title: t('common.loading') } };
+      return { loading: true };
     }
 
     const note = outcome?.note;
     if (creation.isUnread || !answer) {
       return {
-        status: note ? noteStatus(note) : { title: t('git.changeRequests.unread') },
+        status: note ? failure(note) : <StatusFact title={t('git.changeRequests.unread')} />,
         action: { label: t('git.changeRequests.checkAgain'), start: creation.reload },
       };
     }
 
     if (form) {
-      return { form: true, ...(note ? { status: noteStatus(note) } : {}) };
+      return { editable: true, ...(note ? { status: failure(note) } : {}) };
     }
 
     if (opened) {
@@ -214,7 +250,7 @@ export function CreatePullRequestDialog({
     const { text, signIn } = unavailableReason(answer, remote, now, i18n.language);
 
     return {
-      status: noteStatus({
+      status: failure({
         title: { key: `git.changeRequests.create.unavailable.${term}` },
         // A refusal may know more than the answer: a fork.
         details: note && !note.ofForm && !answerSays(answer) ? note.details : [text],
@@ -223,8 +259,27 @@ export function CreatePullRequestDialog({
     };
   }
 
+  const view = viewOf();
+  // The host refused the draft: the way on is said on the button, the choice stays as it was.
+  const refusedDraft = outcome?.kind === 'note' && outcome.note.withoutDraft === true;
+  const withoutDraft = refusedDraft && draft;
+
+  function submitLabel() {
+    if (withoutDraft) {
+      return 'git.changeRequests.create.withoutDraft';
+    }
+
+    if (outcome?.kind === 'note' && outcome.retry && !refusedDraft) {
+      return 'common.retry';
+    }
+
+    return form?.push
+      ? 'git.changeRequests.create.pushAndCreate'
+      : 'git.changeRequests.create.create';
+  }
+
   const submit = () => {
-    if (!form) {
+    if (!form || !view.editable || waits) {
       return;
     }
 
@@ -234,131 +289,98 @@ export function CreatePullRequestDialog({
       return;
     }
 
-    const { branch, head, base, push } = form;
     void creation.submit(
-      {
-        branch,
-        head,
-        base,
-        ...(push ? { push: push.kind } : {}),
-        title: line,
-        description,
-        draft,
-      },
+      form,
+      { title: line, description, draft: draft && !withoutDraft },
       provider,
     );
   };
 
-  const view = viewOf();
-  const isRetry = outcome?.kind === 'note' && outcome.retry;
   const close = () => (creating ? undefined : creation.close());
-  const footer: ReactNode = view.form ? (
-    <>
-      <DialogDismiss disabled={creating} onClick={close}>
-        {t('common.cancel')}
-      </DialogDismiss>
-      <Button
-        type="submit"
-        form={formId}
-        variant={waits ? 'secondary' : 'primary'}
-        disabled={waits}
-        aria-busy={creating}
-      >
-        {t(
-          creating
-            ? 'git.changeRequests.create.creating'
-            : isRetry
-              ? 'common.retry'
-              : form?.push
-                ? 'git.changeRequests.create.pushAndCreate'
-                : 'git.changeRequests.create.create',
-        )}
-      </Button>
-    </>
-  ) : (
-    <>
-      <DialogDismiss onClick={close}>{t('git.changeRequests.closeWindow')}</DialogDismiss>
-      {view.action ? (
+  const footer: ReactNode =
+    creating || view.editable ? (
+      <>
+        <DialogDismiss disabled={creating} onClick={close}>
+          {t('common.cancel')}
+        </DialogDismiss>
         <Button
-          disabled={creation.isReloading}
-          aria-busy={creation.isReloading}
-          onClick={view.action.start}
+          type="submit"
+          form={formId}
+          variant={waits ? 'secondary' : 'primary'}
+          disabled={waits}
+          aria-busy={creating}
         >
-          {view.action.label}
+          {creating ? t('git.changeRequests.create.creating') : t(submitLabel())}
         </Button>
-      ) : null}
-    </>
-  );
+      </>
+    ) : (
+      <>
+        <DialogDismiss onClick={close}>{t('git.changeRequests.closeWindow')}</DialogDismiss>
+        {view.action ? (
+          <Button
+            disabled={creation.isReloading}
+            aria-busy={creation.isReloading}
+            onClick={view.action.start}
+          >
+            {view.action.label}
+          </Button>
+        ) : null}
+      </>
+    );
 
   return (
     <LongDialog
       open={creation.isOpen}
       onOpenChange={(next) => (next ? undefined : close())}
       title={t(`git.changeRequests.create.action.${term}`)}
-      {...(form && view.form
-        ? { description: t('git.changeRequests.create.into', { base: form.base }) }
-        : {})}
+      {...(shown
+        ? { description: t('git.changeRequests.create.into', { base: shown.base }) }
+        : view.loading
+          ? { description: t('common.loading') }
+          : {})}
       onCloseAutoFocus={onCloseAutoFocus}
       footer={footer}
+      fixedSize
     >
-      {/* 24 px between the groups of the dialog, 8 px inside each. */}
-      <div className="grid min-w-0 gap-6" data-create-dialog={outcome?.kind ?? 'form'}>
-        {view.status ? <StatusFact {...view.status} /> : null}
-        {form && view.form ? (
-          <>
-            <form
-              id={formId}
-              className="grid min-w-0 gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                submit();
-              }}
-            >
-              <Field disabled={creating} invalid={isTitleMissing}>
-                <Field.Label>{t('git.changeRequests.create.title')}</Field.Label>
-                <TextInput
-                  value={title}
-                  maxLength={TITLE_MAX}
-                  onChange={(event) => {
-                    setTitleMissing(false);
-                    creation.edit({ title: event.target.value });
-                  }}
-                />
-                {isTitleMissing ? (
-                  <Field.Error role="alert">
-                    {t('git.changeRequests.create.titleMissing')}
-                  </Field.Error>
-                ) : null}
-              </Field>
-              <FormRows>
-                <Row
-                  name={t('git.changeRequests.create.description')}
-                  show={t('git.changeRequests.create.edit')}
-                >
-                  <TextArea
-                    aria-label={t('git.changeRequests.create.description')}
-                    value={description}
-                    rows={9}
-                    maxLength={DESCRIPTION_MAX}
-                    disabled={creating}
-                    onChange={(event) => creation.edit({ description: event.target.value })}
-                  />
-                </Row>
-              </FormRows>
-              <CheckboxField
-                label={t('git.changeRequests.create.draft')}
-                checked={draft}
-                disabled={creating}
-                onCheckedChange={(next) => creation.edit({ draft: next === true })}
-              />
-            </form>
-            <SentAndLeftOut
-              push={form.push}
-              commits={creation.commitsOf(form)}
-              uncommitted={uncommitted}
-              term={term}
-            />
-          </>
+      {/* One size in every state: only the description gives or takes room. 24 px between groups. */}
+      <div
+        className="flex min-w-0 flex-[1_0_auto] flex-col gap-6"
+        data-create-dialog={creating ? 'creating' : (outcome?.kind ?? 'form')}
+      >
+        {shown ? (
+          <PullRequestFields
+            formId={formId}
+            title={title}
+            isTitleMissing={isTitleMissing}
+            description={description}
+            draft={view.editable || !attempt ? draft : attempt.draft}
+            readOnly={!view.editable}
+            onTitle={(next) => {
+              setTitleMissing(false);
+              creation.edit({ title: next });
+            }}
+            onDescription={(next) => creation.edit({ description: next })}
+            onDraft={(next) => creation.edit({ draft: next })}
+            onSubmit={submit}
+          />
+        ) : view.loading ? (
+          <FieldsPlaceholder />
+        ) : null}
+        {view.status ? (
+          <div
+            className={shown ? 'min-w-0' : 'grid min-w-0 flex-1 content-center'}
+            data-create-status=""
+          >
+            {view.status}
+          </div>
+        ) : null}
+        {form && view.editable ? (
+          <SentAndLeftOut
+            push={form.push}
+            commits={creation.commitsOf(form)}
+            uncommitted={uncommitted}
+            term={term}
+          />
         ) : null}
       </div>
     </LongDialog>

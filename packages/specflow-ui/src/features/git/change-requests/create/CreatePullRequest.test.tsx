@@ -22,6 +22,11 @@ const inDialog = () => within(screen.getByRole('dialog'));
 const pressInDialog = (name: string) => fireEvent.click(inDialog().getByRole('button', { name }));
 const title = () => inDialog().getByRole<HTMLInputElement>('textbox', { name: 'Title' });
 const TYPED = 'feat: my own title';
+/** While the texts cannot be changed the title is text. */
+const isReadOnly = () =>
+  expect(screen.getByRole('dialog').querySelector('[data-create-fields="read-only"]')).toBeTruthy();
+const failedStep = () =>
+  screen.getByRole('dialog').querySelector('[data-progress-segment="danger"]');
 
 /** The Repository page with the form of a new pull request. */
 async function openForm(answer: ChangeRequestAnswer, props: Partial<ChangeRequestPageProps> = {}) {
@@ -47,6 +52,7 @@ describe('the form of a new pull request', () => {
     await waitFor(() => expect(create).toHaveBeenCalledOnce());
     expect(create.mock.calls[0]).toEqual([
       {
+        operationId: expect.stringMatching(/^[0-9a-f-]{36}$/) as string,
         branch: 'feature/nevo-3-single-sign-on',
         head: 'a1'.repeat(20),
         base: 'main',
@@ -110,7 +116,7 @@ describe('what came of creating one', () => {
   });
 
   it.each<[ChangeRequestAnswer, RegExp, string]>([
-    ['create-no-drafts', /not createdThe push succeeded.*does not support drafts/, 'Retry'],
+    ['create-no-drafts', /not createdThe push succeeded.*does not support drafts/, 'Create'],
     ['create-nothing-new', /already in main/, 'Retry'],
     ['create-no-base', /GitHub has no branch main/, 'Retry'],
     // The form was read again and offers to publish the branch.
@@ -121,9 +127,14 @@ describe('what came of creating one', () => {
     ['create-push-first', /A push is needed firstCheck the form/, 'Push and create'],
     ['create-unavailable', /cannot be pushed now\. Check its state on this page/, 'Retry'],
     // The remote could not be read, or the push failed: true for both.
-    ['create-push-failed', /Git has no access to origin\. Sign in and try again/, 'Retry'],
-    ['create-push-rejected', /The branch on origin has new commits/, 'Retry'],
-    ['create-hook', /The pre-push hook stopped the push/, 'Retry'],
+    ['create-fetch-failed', /not createdGit has no access to origin/, 'Retry'],
+    [
+      'create-push-failed',
+      /The push failedGit has no access to origin\. Sign in and try again/,
+      'Retry',
+    ],
+    ['create-push-rejected', /The push failedThe branch on origin has new commits/, 'Retry'],
+    ['create-hook', /The push failedThe pre-push hook stopped the push/, 'Retry'],
   ])('%s keeps what was typed', async (answer, text, next) => {
     await submit(answer);
     await waitFor(() => expect(screen.getByRole('dialog').textContent).toMatch(text));
@@ -140,8 +151,11 @@ describe('what came of creating one', () => {
   ])('%s does not name a form that is gone', async (answer, text) => {
     await submit(answer);
     expect(await inDialog().findByText('Cannot create a pull request')).toBeTruthy();
+    // What was typed is still there to read.
+    isReadOnly();
+    expect(inDialog().getByText(TYPED)).toBeTruthy();
     expect(inDialog().getByText(text)).toBeTruthy();
-    expect(inDialog().queryByText(/form/)).toBeNull();
+    expect(inDialog().queryByText(/Check the form/)).toBeNull();
   });
 
   it.each<[ChangeRequestAnswer, string]>([
@@ -151,6 +165,8 @@ describe('what came of creating one', () => {
   ])('%s is read again, not sent again', async (answer, text) => {
     await submit(answer);
     expect(await inDialog().findByText(text)).toBeTruthy();
+    isReadOnly();
+    expect(inDialog().getByText(TYPED)).toBeTruthy();
     expect(inDialog().getByRole('button', { name: 'Check again' })).toBeTruthy();
     expect(inDialog().queryByRole('button', { name: /create|retry/i })).toBeNull();
     pressInDialog('Check again');
@@ -166,6 +182,110 @@ describe('what came of creating one', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Create pull request' }));
     await screen.findByRole('dialog');
     await waitFor(() => expect(title().value).toBe(TYPED));
+  });
+});
+
+describe('the progress of creating one', () => {
+  const step = (name: string) =>
+    waitFor(() => expect(inDialog().getByRole('img', { name })).toBeTruthy(), { timeout: 4000 });
+
+  it('names the step, never goes back, and keeps it through reads that say nothing', async () => {
+    const stage = vi.spyOn(changeRequestAnswers['creating-push'], 'stage');
+    stage.mockReturnValue('unknown');
+    await submit('creating-push');
+    await step('Step 1 of 3: Checking the branch');
+    isReadOnly();
+    expect(inDialog().getByText(TYPED)).toBeTruthy();
+    expect(inDialog().getByRole('region', { name: 'Description' }).textContent).toContain(
+      'Reservation form',
+    );
+    expect(inDialog().getByRole<HTMLButtonElement>('button', { name: 'Cancel' }).disabled).toBe(
+      true,
+    );
+
+    stage.mockReturnValue('creating');
+    await step('Step 3 of 3: Creating the pull request');
+    for (const later of ['pushing', 'unknown'] as const) {
+      const reads = stage.mock.calls.length;
+      stage.mockReturnValue(later);
+      await waitFor(() => expect(stage.mock.calls.length).toBeGreaterThan(reads), {
+        timeout: 3000,
+      });
+      await step('Step 3 of 3: Creating the pull request');
+    }
+
+    stage.mockImplementation(() => {
+      throw new Error('Too many requests');
+    });
+    const reads = stage.mock.calls.length;
+    await waitFor(() => expect(stage.mock.calls.length).toBeGreaterThan(reads), { timeout: 3000 });
+    await step('Step 3 of 3: Creating the pull request');
+  }, 20_000);
+
+  it('has no bar and reads no stage for a branch without a push', async () => {
+    await submit('creating');
+    expect(await inDialog().findByText('Creating the pull request')).toBeTruthy();
+    expect(inDialog().queryByRole('img')).toBeNull();
+  });
+
+  it.each<[ChangeRequestAnswer, string]>([
+    ['create-no-base', 'none'],
+    ['create-refused-early', 'Step 1 of 3: Checking the branch'],
+    ['create-push-rejected', 'Step 2 of 3: Pushing to origin'],
+    ['create-no-drafts', 'Step 3 of 3: Creating the pull request'],
+  ])('%s says where it stopped', async (answer, name) => {
+    await submit(answer);
+    await inDialog().findByRole('button', { name: /^(Retry|Create)$/ });
+    if (name === 'none') {
+      expect(failedStep()).toBeNull();
+    } else {
+      expect(inDialog().getByRole('img', { name })).toBeTruthy();
+      expect(failedStep()).toBeTruthy();
+    }
+  });
+
+  it('creates it without a draft where the host has none, and keeps the choice', async () => {
+    const create = vi.spyOn(changeRequestAnswers['create-no-drafts'], 'create');
+    await openForm('create-no-drafts');
+    const draft = await inDialog().findByRole('checkbox', { name: 'Create as draft' });
+    fireEvent.click(draft);
+    pressInDialog('Push and create');
+    const again = await inDialog().findByRole<HTMLButtonElement>('button', {
+      name: 'Create without draft',
+    });
+    await waitFor(() => expect(again.disabled).toBe(false));
+    fireEvent.click(again);
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    const sent = create.mock.calls.map((call) => call[0]);
+    expect(sent.map((one) => one.draft)).toEqual([true, false]);
+    expect(sent[0]!.operationId).not.toBe(sent[1]!.operationId);
+    expect(
+      (await inDialog().findByRole('checkbox', { name: 'Create as draft' })).getAttribute(
+        'aria-checked',
+      ),
+    ).toBe('true');
+  });
+});
+
+describe('the description', () => {
+  it('is rendered on request, and what was typed stays', async () => {
+    await openForm('form-push');
+    await inDialog().findByRole('textbox', { name: 'Description' });
+    fireEvent.click(inDialog().getByRole('button', { name: 'Show preview' }));
+    const preview = inDialog().getByRole('region', { name: 'Description' });
+    expect(within(preview).getByRole('heading', { name: 'Summary' })).toBeTruthy();
+    expect(inDialog().queryByRole('textbox', { name: 'Description' })).toBeNull();
+    pressInDialog('Edit the description');
+    expect(inDialog().getByRole('textbox', { name: 'Description' }).textContent).toContain(
+      '## Summary',
+    );
+  });
+
+  it('says that there is none', async () => {
+    await openForm('form-empty');
+    await inDialog().findByRole('textbox', { name: 'Description' });
+    pressInDialog('Show preview');
+    expect(inDialog().getByText('No description')).toBeTruthy();
   });
 });
 

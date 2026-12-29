@@ -485,15 +485,19 @@ describe('BranchUpdatePanel', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Update branch' }));
 
     const steps = within(await dialog.findByRole('group', { name: 'Branch update progress' }));
-    expect(steps.getByText('Comparing the branch with main again')).toBeTruthy();
+    expect(steps.getByRole('img', { name: 'Step 1 of 3: Checking the branch' })).toBeTruthy();
     engine.stage = 'commit-initiated';
-    expect(await steps.findByText('Creating the merge commit', {}, { timeout: 3000 })).toBeTruthy();
-    expect(steps.getByText('Merged without conflicts')).toBeTruthy();
+    expect(
+      await steps.findByRole(
+        'img',
+        { name: 'Step 3 of 3: Committing the merge' },
+        { timeout: 3000 },
+      ),
+    ).toBeTruthy();
 
     // Completed, while the request still answers.
     engine.stage = 'completed';
-    expect(await steps.findByText('Merge commit created', {}, { timeout: 3000 })).toBeTruthy();
-    expect(steps.queryByText('Comparing the branch with main again')).toBeNull();
+    expect(await steps.findByRole('img', { name: 'Done, 3 of 3' }, { timeout: 3000 })).toBeTruthy();
     // The progress does not read the branch.
     expect(status).toHaveBeenCalledOnce();
 

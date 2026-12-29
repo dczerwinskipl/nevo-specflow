@@ -52,6 +52,21 @@ export const DefaultPreselected: Story = {
 
 export const DefaultPreselectedPolish: Story = { decorators: [withLocale('pl')] };
 
+/** While it starts: the bar, and the stage the Runtime is at. */
+export const Starting: Story = {
+  args: { startsAt: 'opening-session' },
+  play: async () => {
+    const dialog = await openedDialog();
+    await waitFor(() => expect(submitOf(dialog)).toBeEnabled(), wait);
+    await userEvent.click(submitOf(dialog));
+    await expect(
+      await within(dialog).findByRole('img', { name: /^(Step|Krok) 3 (of|z) 4: / }, wait),
+    ).toBeVisible();
+  },
+};
+
+export const StartingPolish: Story = { ...Starting, decorators: [withLocale('pl')] };
+
 /** The other choice: a new Session with its agent. */
 export const NewSessionChosen: Story = {
   args: { options: { ...severalSessions, preferred: { kind: 'fresh' } } },

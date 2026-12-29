@@ -5,7 +5,10 @@ import type {
   OperationProgressNeutral,
   OperationProgressStep,
 } from '../../../../shared/operations/progress/OperationProgress';
-import type { OperationStepView } from '../../../../shared/operations/progress/progressState';
+import {
+  currentStep,
+  type OperationStepView,
+} from '../../../../shared/operations/progress/progressState';
 
 /** Accessible name of the Create checklist. */
 export const createProgressLabel: Message = message('create.progress.label');
@@ -111,6 +114,7 @@ function startingAgentStep(
     return {
       id: 'starting-agent',
       label: message('create.progress.steps.starting-agent.notStarted', { step }),
+      short: message('create.progress.steps.starting-agent.notStartedShort'),
       status,
     };
   }
@@ -118,6 +122,8 @@ function startingAgentStep(
   return {
     id: 'starting-agent',
     label: message('create.progress.steps.starting-agent.titleNamed', { step }),
+    // The page names the first step in its configuration.
+    short: message('create.progress.steps.starting-agent.title'),
     description: message(
       status === 'done'
         ? 'create.progress.steps.starting-agent.done'
@@ -168,12 +174,12 @@ export function createStepTitle(stepId: string): Message {
     .title;
 }
 
-/** The title of the step that is running now, or undefined while none is (the page then says it generically). */
+/** The title of the step the Create is at, or undefined while none is known (the page then says it generically). */
 export function createRunningStepTitle(
   steps: readonly OperationStepView[],
   firstStepTitle?: string,
 ): Message | undefined {
-  const running = steps.find((step) => step.status === 'running');
+  const running = currentStep(steps);
   if (running?.id === 'starting-agent' && firstStepTitle !== undefined) {
     return message('create.progress.steps.starting-agent.titleNamed', { step: firstStepTitle });
   }

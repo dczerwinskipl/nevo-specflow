@@ -10,12 +10,15 @@ import type {
 import { useTranslation } from 'react-i18next';
 import { useAppServices } from '../../../../app/useAppServices';
 import { message } from '../../../../i18n/message';
+import { newId } from '../../../../shared/ids/newId';
 import {
   changeRequestKeys,
+  creationStageRead,
   endOfReads,
   followCreated,
   readAfterOperation,
   readCheckoutAndHostAgain,
+  useCreationStage,
   useNewChangeRequest,
 } from '../../read-model';
 import { useRemoteState } from '../../remote/queries';
@@ -29,6 +32,13 @@ export interface Edits {
   readonly title?: string;
   readonly description?: string;
   readonly draft?: boolean;
+}
+
+/** The request that was sent last in this opening, with the form it was sent from. */
+export interface Attempt {
+  readonly operationId: string;
+  readonly form: FormValues;
+  readonly draft: boolean;
 }
 
 /** The Runtime repeats what the host said for as long: an answer younger than this may be older. */
@@ -56,6 +66,8 @@ export function useCreatePullRequest(
   const [edits, setEdits] = useState<Edits>({});
   const [outcome, setOutcome] = useState<CreateOutcome>();
   const [created, setCreated] = useState<number>();
+  const [attempt, setAttempt] = useState<Attempt>();
+  const [working, setWorking] = useState<'creating' | 'checking'>();
   const isOpen = opening.open;
   const form = useNewChangeRequest(specId, { enabled: isOpen });
   // An answer from before this opening is about another state of the branch.
@@ -85,15 +97,35 @@ export function useCreatePullRequest(
       base,
       openedAt: new Date().toISOString(),
     });
-    setEdits({});
     setOutcome(undefined);
     setCreated(number);
     close();
   }
 
-  const [working, setWorking] = useState<'creating' | 'checking'>();
+  // Without a push it has one step: nothing to follow.
+  const stage = useCreationStage(
+    specId,
+    attempt?.operationId,
+    working === 'creating' && attempt?.form.push !== undefined,
+  );
 
-  const submit = async (input: CreateChangeRequestRequest, provider: HostingProvider) => {
+  const submit = async (
+    sent: FormValues,
+    texts: Pick<CreateChangeRequestRequest, 'title' | 'description' | 'draft'>,
+    provider: HostingProvider,
+  ) => {
+    const { branch, head, base, push } = sent;
+    // A new one for each attempt: the stage of the last one is not the stage of this one.
+    const operationId = newId();
+    const input = {
+      operationId,
+      branch,
+      head,
+      base,
+      ...(push ? { push: push.kind } : {}),
+      ...texts,
+    };
+    setAttempt({ operationId, form: sent, draft: texts.draft });
     setWorking('creating');
     try {
       const result = await api.create(specId, input);
@@ -103,13 +135,30 @@ export function useCreatePullRequest(
         return;
       }
 
-      setOutcome(outcomeOfAnswer(result, input, provider, Date.now(), i18n.language));
+      setOutcome(
+        outcomeOfAnswer(
+          result,
+          { ...input, stage: creationStageRead(queryClient, specId, operationId) },
+          provider,
+          Date.now(),
+          i18n.language,
+        ),
+      );
       readAfterOperation(queryClient, specId, readAgain);
     } catch (error) {
-      setOutcome(outcomeOfError(error, provider, remote?.remote.name ?? 'origin', Date.now()));
+      setOutcome(
+        outcomeOfError(
+          error,
+          provider,
+          remote?.remote.name ?? 'origin',
+          Date.now(),
+          push !== undefined,
+        ),
+      );
       readAfterOperation(queryClient, specId, readAgain);
     } finally {
       setWorking(undefined);
+      void queryClient.cancelQueries({ queryKey: changeRequestKeys.creation(specId, operationId) });
     }
   };
 
@@ -161,7 +210,13 @@ export function useCreatePullRequest(
   return {
     isOpen,
     open: () => {
+      // The dialog shows what was sent while it closes on the new one.
+      if (created !== undefined) {
+        setEdits({});
+      }
+
       setOutcome(undefined);
+      setAttempt(undefined);
       setCreated(undefined);
       setOpening({ open: true, at: Date.now() });
       // One can be open by now.
@@ -178,6 +233,9 @@ export function useCreatePullRequest(
     edits,
     edit: (change: Edits) => setEdits((before) => ({ ...before, ...change })),
     outcome,
+    attempt,
+    /** What the request in flight does, for a form with a push. */
+    stage,
     working,
     submit,
     check,

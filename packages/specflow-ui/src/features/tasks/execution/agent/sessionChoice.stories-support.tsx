@@ -1,5 +1,10 @@
 import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  AGENT_STEP_EXECUTION_STEPS,
+  type AgentStepExecutionStep,
+  type OperationProgressEvent,
+} from '@nevo/specflow-contracts/operations';
 import type { ProviderDescriptor, SessionChange } from '@nevo/specflow-contracts/sessions';
 import type {
   AgentOption,
@@ -131,6 +136,29 @@ const answering = (option: AgentOption, answer: OfferedAgent | undefined): Agent
 const offeredWith = (options: SessionOptions, held: Held | undefined): AgentOption =>
   held ? checkoutHeldBySession(optionOf(options), held.index, held.outcome) : optionOf(options);
 
+/** The stream of a start that is at `stage`, and stays there. */
+async function* startingAt(
+  stage: AgentStepExecutionStep,
+  signal?: AbortSignal,
+): AsyncGenerator<OperationProgressEvent> {
+  const at = AGENT_STEP_EXECUTION_STEPS.indexOf(stage);
+  yield {
+    operationId: '00000000-0000-4000-8000-000000000001',
+    kind: 'agent-step-execution',
+    seq: 1,
+    at: new Date().toISOString(),
+    type: 'snapshot',
+    status: 'running',
+    steps: AGENT_STEP_EXECUTION_STEPS.map((id, index) => ({
+      id,
+      status: index < at ? 'done' : index === at ? 'running' : 'pending',
+    })),
+  } as OperationProgressEvent;
+  await new Promise<void>((resolve) =>
+    signal?.addEventListener('abort', () => resolve(), { once: true }),
+  );
+}
+
 /**
  * The start dialog of "Review the breakdown" over a Runtime that offers `options`. `held`: a Session
  * holds the checkout until `TURN_ENDED`; `takenBy`: one takes it just before the start, which is
@@ -152,6 +180,7 @@ export function SessionChoiceFixture({
   onStart,
   held,
   takenBy,
+  startsAt,
 }: {
   readonly options: SessionOptions;
   readonly agent?: OfferedAgent;
@@ -175,6 +204,8 @@ export function SessionChoiceFixture({
   readonly onStart?: (request: AgentStepExecutionRequest) => void;
   readonly held?: Held;
   readonly takenBy?: Held;
+  /** The start never answers and tells that it is at this stage. */
+  readonly startsAt?: AgentStepExecutionStep;
 }) {
   const [{ client, services }] = useState(() => {
     const defaults = createSpecFlowAppServices();
@@ -184,6 +215,14 @@ export function SessionChoiceFixture({
     return {
       client: new QueryClient(),
       services: createSpecFlowAppServices({
+        ...(startsAt
+          ? {
+              operationsApi: {
+                ...defaults.operationsApi,
+                watchProgress: (_url, signal) => startingAt(startsAt, signal),
+              },
+            }
+          : {}),
         specificationApi: {
           getSpecificationWorkspace: async () => {
             const workspace = await workspaceResponse('draft-problems');
@@ -273,6 +312,7 @@ export function SessionChoiceFixture({
         },
         workflowExecutionApi: {
           ...defaults.workflowExecutionApi,
+          ...(startsAt ? { agentExecutionEventsUrl: () => '/events' } : {}),
           checkAgentExecution: () => {
             const answer = { position: { step: 'breakdown-review' }, agent: offered };
             offered = answering(offered, laterAgent);

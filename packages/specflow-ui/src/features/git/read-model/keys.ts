@@ -39,6 +39,9 @@ export const changeRequestKeys = {
     ['git', 'change-requests', specId, 'details', number] as const,
   /** Outside `all`: read when its dialog asks for it, not under the user's hands. */
   form: (specId: string) => ['git', 'new-change-request', specId] as const,
+  /** Outside `all`: the invalidation after the creation never reads it again. */
+  creation: (specId: string, operationId: string) =>
+    ['git', 'new-change-request-progress', specId, operationId] as const,
   /** Outside `all`: the text the user confirms does not change under them. */
   squashMessage: (specId: string, number: number, opening: number) =>
     ['git', 'squash-message', specId, number, opening] as const,

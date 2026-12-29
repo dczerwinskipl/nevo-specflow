@@ -1,84 +1,92 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, within } from 'storybook/test';
+import { StatusFact } from '../../dialog-status';
+import { expect, userEvent, within } from 'storybook/test';
 
 import { withLocale } from '../../../i18n/StoryLocalization';
 import { message } from '../../../i18n/message';
 import { OperationProgress, type OperationProgressStep } from './OperationProgress';
 
 const label = message('create.progress.label');
-const step = (
-  id: string,
-  status: OperationProgressStep['status'],
-  key:
-    | 'create.progress.steps.reserving.title'
-    | 'create.progress.steps.preparing-workspace.title'
-    | 'create.progress.steps.writing-specification.title'
-    | 'create.progress.steps.registering.title',
-): OperationProgressStep => ({ id, status, label: message(key) });
+
+const ids = ['reserving', 'preparing-workspace', 'writing-specification', 'registering'] as const;
+
+/** The steps of Create specification, `done` of them finished and the next one with `at`. */
+const stepsAt = (
+  done: number,
+  at: OperationProgressStep['status'] = 'running',
+): OperationProgressStep[] =>
+  ids.map((id, index) => {
+    const status = index < done ? 'done' : index === done ? at : 'pending';
+
+    return {
+      id,
+      status,
+      label: message(`create.progress.steps.${id}.title`),
+      ...(status === 'done'
+        ? { description: message(`create.progress.steps.${id}.done`) }
+        : status === 'running'
+          ? { description: message(`create.progress.steps.${id}.running`) }
+          : {}),
+    };
+  });
 
 const meta = {
   decorators: [withLocale('pl')],
   title: 'SpecFlow/Components/Operation Progress',
   component: OperationProgress,
   parameters: { layout: 'padded' },
-  args: { label },
+  args: { label, steps: stepsAt(1) },
 } satisfies Meta<typeof OperationProgress>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const runningSteps = [
-  step('reserving', 'done', 'create.progress.steps.reserving.title'),
-  step('preparing-workspace', 'running', 'create.progress.steps.preparing-workspace.title'),
-  step('writing-specification', 'pending', 'create.progress.steps.writing-specification.title'),
-  step('registering', 'pending', 'create.progress.steps.registering.title'),
-];
-const finishedSteps = [
-  step('reserving', 'done', 'create.progress.steps.reserving.title'),
-  step('writing-specification', 'done', 'create.progress.steps.writing-specification.title'),
-  step('registering', 'done', 'create.progress.steps.registering.title'),
-];
+const neutral = {
+  label: message('create.progress.neutral.title'),
+  description: message('create.progress.neutral.description'),
+};
 
-/** The representative checklist: pick the state; the waiting state reserves its rows. */
+const group = (canvasElement: HTMLElement) =>
+  within(canvasElement).getByRole('group', { name: 'Postęp tworzenia specyfikacji' });
+
+/** Pick the state: the height of the bar with its line is the same in each of them. */
 export const Default: Story = {
-  args: { steps: runningSteps },
+  args: { neutral },
   argTypes: {
     steps: {
       name: 'state',
       control: 'select',
-      options: ['running', 'finished', 'waiting'],
-      mapping: { running: runningSteps, finished: finishedSteps, waiting: [] },
+      options: ['first', 'running', 'last', 'finished', 'not done', 'one step', 'unknown'],
+      mapping: {
+        first: stepsAt(0),
+        running: stepsAt(1),
+        last: stepsAt(3),
+        finished: stepsAt(4),
+        'not done': stepsAt(3, 'not-done'),
+        'one step': stepsAt(0).slice(0, 1),
+        unknown: [],
+      },
     },
-    placeholderRows: { control: { type: 'number', min: 0, max: 6 } },
+    children: { control: false },
   },
 };
 
 export const Running: Story = {
   tags: ['contract'],
-  args: {
-    steps: [
-      step('reserving', 'done', 'create.progress.steps.reserving.title'),
-      step('preparing-workspace', 'running', 'create.progress.steps.preparing-workspace.title'),
-      step('writing-specification', 'pending', 'create.progress.steps.writing-specification.title'),
-      step('registering', 'pending', 'create.progress.steps.registering.title'),
-    ],
-  },
-  play: async ({ canvas }) => {
-    const region = canvas.getByRole('group', { name: 'Postęp tworzenia specyfikacji' });
-    await expect(region).not.toHaveAttribute('aria-live');
-    const running = within(region).getByText('Przygotowanie środowiska pracy').closest('li');
-    await expect(running).toHaveAttribute('aria-current', 'step');
-    await expect(within(region).getAllByRole('listitem')).toHaveLength(4);
+  play: async ({ canvas, canvasElement }) => {
+    await expect(group(canvasElement)).not.toHaveAttribute('aria-live');
+    await expect(
+      canvas.getByRole('img', { name: 'Krok 2 z 4: Przygotowanie środowiska pracy' }),
+    ).toBeVisible();
+    await expect(canvas.queryByRole('button')).not.toBeInTheDocument();
+    await expect(canvas.queryAllByRole('listitem')).toHaveLength(0);
   },
 };
 
 export const Finished: Story = {
   tags: ['contract'],
-  args: {
-    steps: [
-      step('reserving', 'done', 'create.progress.steps.reserving.title'),
-      step('writing-specification', 'done', 'create.progress.steps.writing-specification.title'),
-      step('registering', 'done', 'create.progress.steps.registering.title'),
-    ],
+  args: { steps: stepsAt(4) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('img', { name: 'Gotowe, 4 z 4' })).toBeVisible();
   },
 };
 
@@ -86,44 +94,103 @@ export const Finished: Story = {
 export const EndedWithStepNotDone: Story = {
   tags: ['contract'],
   args: {
+    list: true,
     steps: [
-      step('reserving', 'done', 'create.progress.steps.reserving.title'),
-      step('registering', 'done', 'create.progress.steps.registering.title'),
+      ...stepsAt(4),
       {
         id: 'starting-agent',
         status: 'not-done',
         label: message('create.progress.steps.starting-agent.notStarted', {
           step: 'Zbieranie wymagań',
         }),
+        short: message('create.progress.steps.starting-agent.notStartedShort'),
       },
     ],
   },
   play: async ({ canvas }) => {
-    const region = canvas.getByRole('group', { name: 'Postęp tworzenia specyfikacji' });
-    const notDone = within(region).getAllByRole('listitem').at(-1)!;
+    await expect(
+      canvas.getByRole('img', { name: 'Krok 5 z 5: Agent nie wystartował' }),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Pokaż' }));
+    const notDone = canvas.getAllByRole('listitem').at(-1)!;
     await expect(notDone).not.toHaveAttribute('aria-current');
     await expect(notDone).toHaveTextContent('nie wykonano');
   },
 };
 
-/** Before the first snapshot: rows are reserved so nothing moves when the checklist arrives. */
-export const WaitingForFirstSnapshot: Story = {
+/** The operation stopped at a step: its owner says why in the place of the line. */
+export const Failed: Story = {
   tags: ['contract'],
-  args: { steps: [], placeholderRows: 4 },
+  args: {
+    steps: stepsAt(2, 'failed'),
+    children: (
+      <StatusFact
+        tone="danger"
+        title="Specyfikacja nie powstała"
+        detail="Runtime nie mógł zapisać plików."
+      />
+    ),
+  },
   play: async ({ canvas }) => {
-    await expect(canvas.queryAllByRole('listitem')).toHaveLength(0);
+    await expect(
+      canvas.getByRole('img', { name: 'Krok 3 z 4: Tworzenie specyfikacji' }),
+    ).toBeVisible();
+    await expect(canvas.getByText('Specyfikacja nie powstała')).toBeVisible();
   },
 };
 
-/** 320 px: long Polish labels wrap inside the row and never overflow the page. */
+/** One step has nothing to divide: only the line. */
+export const OneStep: Story = {
+  tags: ['contract'],
+  args: { steps: stepsAt(0).slice(0, 1) },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole('img')).not.toBeInTheDocument();
+    await expect(canvas.getByText('Rezerwowanie nazwy')).toBeVisible();
+  },
+};
+
+/** No step is known (before the first snapshot, no live stream): one row and no invented steps. */
+export const UnknownStep: Story = {
+  tags: ['contract'],
+  args: { steps: [], neutral },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole('img')).not.toBeInTheDocument();
+    await expect(canvas.getByText('Tworzenie specyfikacji')).toBeVisible();
+  },
+};
+
+/** An operation of minutes offers every step with what it did, closed at first. */
+export const WithList: Story = {
+  tags: ['contract'],
+  args: { list: true },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryAllByRole('listitem')).toHaveLength(0);
+    await userEvent.click(canvas.getByRole('button', { name: 'Pokaż' }));
+    const rows = canvas.getAllByRole('listitem');
+    await expect(rows).toHaveLength(4);
+    await expect(rows[0]).toHaveTextContent(/Nazwa i .* zarezerwowane/);
+    await expect(rows[1]).toHaveAttribute('aria-current', 'step');
+    await expect(canvas.getByRole('button', { name: 'Ukryj' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+  },
+};
+
+/** 320 px: the line stays one line, a long name is cut and its whole text is the title. */
 export const Narrow320: Story = {
   tags: ['contract'],
   args: {
+    list: true,
     steps: [
-      step('reserving', 'done', 'create.progress.steps.reserving.title'),
-      step('preparing-workspace', 'done', 'create.progress.steps.preparing-workspace.title'),
-      step('writing-specification', 'running', 'create.progress.steps.writing-specification.title'),
-      step('registering', 'pending', 'create.progress.steps.registering.title'),
+      ...stepsAt(4),
+      {
+        id: 'starting-agent',
+        status: 'running',
+        label: message('create.progress.steps.starting-agent.titleNamed', {
+          step: 'Przegląd zmian w architekturze płatności',
+        }),
+      },
     ],
   },
   decorators: [
@@ -133,8 +200,11 @@ export const Narrow320: Story = {
       </div>
     ),
   ],
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     const frame = canvas.getByTestId('frame');
     await expect(frame.scrollWidth).toBeLessThanOrEqual(frame.clientWidth);
+    const line = canvasElement.querySelector('[data-operation-progress="current"]')!;
+    await expect(line).toHaveAttribute('title', line.textContent);
+    await expect(line.getBoundingClientRect().height).toBeLessThan(28);
   },
 };

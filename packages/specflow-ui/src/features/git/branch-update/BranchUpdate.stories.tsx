@@ -309,6 +309,27 @@ export const Updating: Story = {
   },
 };
 
+const UPDATE = /^(Update branch|Aktualizuj \p{L}+)$/u;
+const updatesAt = (step: 1 | 2 | 3, stage?: 'reserved' | 'commit-initiated'): Story => ({
+  tags: ['contract'],
+  args: { scenario: 'behind', runsAt: { stage } },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await userEvent.click(block.getByRole('button', { name: UPDATE }));
+    const opened = within(await dialog());
+    await userEvent.click(opened.getByRole('button', { name: UPDATE }));
+    const bar = await opened.findByRole('img', {
+      name: new RegExp(`^(Step|Krok) ${String(step)} (of|z) 3: `),
+    });
+    await expect(bar).toBeVisible();
+  },
+});
+
+/** The dialog while its request runs: the bar, and the step it is at. */
+export const UpdateChecks: Story = updatesAt(1);
+export const UpdateMerges: Story = updatesAt(2, 'reserved');
+export const UpdateCommits: Story = updatesAt(3, 'commit-initiated');
+
 export const Conflicts: Story = {
   tags: ['contract'],
   args: { scenario: 'conflicts' },

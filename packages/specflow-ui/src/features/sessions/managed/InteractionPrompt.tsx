@@ -74,8 +74,6 @@ export function InteractionPrompt({
   const [draft, setDraft] = useState<InteractionDraft>(
     () => initialDraft ?? EMPTY_INTERACTION_DRAFT,
   );
-  const promptId = useId();
-  const answerId = useId();
 
   const updateDraft = (next: InteractionDraft) => {
     setDraft(next);
@@ -112,14 +110,12 @@ export function InteractionPrompt({
     <Alert tone="danger" title={t('managedSession.sendErrorDraftKept')} />
   ) : null;
 
-  const bodyContent =
+  const renderBody = () =>
     interaction.kind === 'permission' ? (
-      <PermissionBody interaction={interaction} promptId={promptId} errorBanner={errorBanner} />
+      <PermissionBody interaction={interaction} errorBanner={errorBanner} />
     ) : (
       <QuestionBody
         interaction={interaction}
-        promptId={promptId}
-        answerId={answerId}
         draft={draft}
         busy={busy}
         onDraftChange={updateDraft}
@@ -180,7 +176,7 @@ export function InteractionPrompt({
           }
           footer={questionFooter}
         >
-          {bodyContent}
+          {renderBody()}
         </InteractionCard>
 
         <Drawer open={sheetOpen} onOpenChange={setSheetOpen}>
@@ -195,7 +191,7 @@ export function InteractionPrompt({
             <DrawerHeader>
               <DrawerTitle>{t('managedSession.agentQuestion')}</DrawerTitle>
             </DrawerHeader>
-            <DrawerBody className="grid gap-4">{bodyContent}</DrawerBody>
+            <DrawerBody className="grid gap-4">{renderBody()}</DrawerBody>
             <DrawerFooter>{footerActions}</DrawerFooter>
           </DrawerContent>
         </Drawer>
@@ -248,7 +244,7 @@ export function InteractionPrompt({
             <DrawerHeader>
               <DrawerTitle>{t('managedSession.responseRequired')}</DrawerTitle>
             </DrawerHeader>
-            <DrawerBody className="grid gap-4">{bodyContent}</DrawerBody>
+            <DrawerBody className="grid gap-4">{renderBody()}</DrawerBody>
             <DrawerFooter>{footerActions}</DrawerFooter>
           </DrawerContent>
         </Drawer>
@@ -256,19 +252,18 @@ export function InteractionPrompt({
     );
   }
 
-  return <InteractionCard footer={footerActions}>{bodyContent}</InteractionCard>;
+  return <InteractionCard footer={footerActions}>{renderBody()}</InteractionCard>;
 }
 
 function PermissionBody({
   interaction,
-  promptId,
   errorBanner,
 }: {
   interaction: Permission;
-  promptId: string;
   errorBanner: React.ReactNode;
 }) {
   const { t } = useTranslation();
+  const promptId = useId();
 
   return (
     <>
@@ -301,22 +296,20 @@ function PermissionBody({
 
 function QuestionBody({
   interaction,
-  promptId,
-  answerId,
   draft,
   busy,
   onDraftChange,
   errorBanner,
 }: {
   interaction: Question;
-  promptId: string;
-  answerId: string;
   draft: InteractionDraft;
   busy: boolean;
   onDraftChange: (next: InteractionDraft) => void;
   errorBanner: React.ReactNode;
 }) {
   const { t } = useTranslation();
+  const promptId = useId();
+  const answerId = useId();
   const options = interaction.options ?? [];
   const max = interaction.maxSelections ?? 1;
   const isMulti = max > 1;
@@ -377,6 +370,7 @@ function QuestionBody({
           <TextArea
             id={answerId}
             autoGrow
+            disabled={busy}
             minRows={options.length > 0 ? 1 : 2}
             maxRows={6}
             placeholder={

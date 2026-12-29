@@ -278,4 +278,30 @@ describe('mobile banner and bottom sheet', () => {
     expect(onRespond).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
+
+  it('keeps unique element ids when expanded sheet is open and disables text editing while busy', () => {
+    stubResizeObserver();
+    const q = question({ allowText: true });
+    const { rerender } = render(
+      <StoryLocalization locale="en">
+        <InteractionPrompt interaction={q} busy={false} presentation="mobile" onRespond={vi.fn()} />
+      </StoryLocalization>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand' }));
+    const ids = [...document.querySelectorAll('[id]')].map((el) => el.id);
+    expect(new Set(ids).size).toBe(ids.length);
+
+    rerender(
+      <StoryLocalization locale="en">
+        <InteractionPrompt interaction={q} busy presentation="mobile" onRespond={vi.fn()} />
+      </StoryLocalization>,
+    );
+
+    for (const box of screen.getAllByRole<HTMLTextAreaElement>('textbox')) {
+      expect(box.disabled).toBe(true);
+    }
+
+    vi.unstubAllGlobals();
+  });
 });

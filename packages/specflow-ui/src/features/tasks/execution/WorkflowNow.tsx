@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { useIsFetching, useQueryClient } from '@tanstack/react-query';
+import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Button, InlineNote, Typography } from '@nevo/ui';
 import { TextAction } from '../../../shared/actions';
@@ -7,6 +7,8 @@ import { productIcons } from '../../../shared/product-icons';
 import { writeOutcomeUnknown } from '../../../shared/http/apiErrorCode';
 import { taskAuthoringKeys } from '../authoring/queries';
 import { specificationActionsKey } from '../read-model';
+import { useDocumentsApi } from '../../documents';
+import { documentTreeKeys } from '../../documents/read-model';
 import { subscribeTaskAttention } from '../overview/attentionRequests';
 import { NowOperationsMenu } from './NowOperationsMenu';
 import { FINDING_TEXT_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
@@ -19,6 +21,7 @@ import {
   type FinishDraft,
   type FinishTransition,
 } from './FinishStepDialog';
+import { useFinishArtifactCreation } from './useFinishArtifactCreation';
 import { closableInFinishDialog } from './FinishTasksOpen';
 import { answerSummaryOf } from './findings/answersModel';
 import { findingAnswersOf, outcomeEntries } from './findings/findingsModel';
@@ -247,6 +250,71 @@ export function WorkflowNow({
     !commands.finish.isPending &&
     !commands.finish.isSuccess;
   const [storedDraft, setDraft] = useState<FinishDraft>();
+  const artifactCreation = useFinishArtifactCreation({
+    specId: subject.specId,
+    taskId: subject.taskId,
+    stepId: finish?.step ?? '',
+    attemptKey,
+    onImported: (paths) =>
+      setDraft((prev) => {
+        const base =
+          prev?.attemptKey === attemptKey ? prev : emptyDraft(attemptKey, finish?.transitions);
+        const merged = [...base.artifacts];
+        for (const path of paths) {
+          if (!merged.includes(path)) {
+            merged.push(path);
+          }
+        }
+
+        return { ...base, artifacts: merged };
+      }),
+    onFeedbackSaved: (path, savedContent) =>
+      setDraft((prev) => {
+        const base =
+          prev?.attemptKey === attemptKey ? prev : emptyDraft(attemptKey, finish?.transitions);
+        const merged = base.artifacts.includes(path) ? base.artifacts : [...base.artifacts, path];
+
+        return {
+          ...base,
+          artifacts: merged,
+          feedback:
+            base.feedback === savedContent
+              ? t('workflowExecution.finish.savedFeedbackInline', { path })
+              : base.feedback,
+        };
+      }),
+  });
+  const { api: documentsApi } = useDocumentsApi();
+  const specDocumentTree = useQuery({
+    queryKey: documentTreeKeys.tree(subject.specId),
+    queryFn: ({ signal }) => documentsApi.documentTree(subject.specId, signal),
+    enabled: finishOpen && !subject.taskId,
+  });
+  const enrichedArtifactOptions: readonly ArtifactOption[] = (() => {
+    const treeDocs = specDocumentTree.data?.documents;
+    if (!treeDocs || subject.taskId) {
+      return artifactOptions;
+    }
+
+    const byPath = new Map(treeDocs.map((doc) => [doc.path, doc]));
+    const merged = artifactOptions.map((option) => {
+      const authoring = byPath.get(option.value)?.authoring?.state;
+
+      return authoring && option.authoring === undefined ? { ...option, authoring } : option;
+    });
+    for (const doc of treeDocs) {
+      if (!merged.some((option) => option.value === doc.path)) {
+        const authoring = doc.authoring?.state;
+        merged.push({
+          value: doc.path,
+          label: doc.path,
+          ...(authoring ? { authoring } : {}),
+        });
+      }
+    }
+
+    return merged;
+  })();
   // A draft of another attempt (the run moved on) is not this attempt's draft.
   const draft =
     storedDraft?.attemptKey === attemptKey
@@ -345,7 +413,15 @@ export function WorkflowNow({
   const readingProjection = useIsFetching(projectionRead) > 0;
   const submitFinish = () => {
     const selected = finish?.transitions.find((transition) => transition.id === draft.transitionId);
-    if (!finish || !selected || finishFor !== attemptKey) {
+    if (
+      !finish ||
+      !selected ||
+      finishFor !== attemptKey ||
+      artifactCreation.importing ||
+      artifactCreation.savingFeedback ||
+      artifactCreation.importCanRetry ||
+      artifactCreation.saveFeedbackCanRetry
+    ) {
       return;
     }
 
@@ -1025,7 +1101,8 @@ export function WorkflowNow({
           }}
           history={findingsHistory.data}
           rechecked={kept}
-          artifactOptions={artifactOptions}
+          artifactOptions={enrichedArtifactOptions}
+          artifactCreation={artifactCreation}
           gateActionFor={gateAction ? finishGateAction : undefined}
           {...(gateDocument ? { gateDocument } : {})}
           {...(finishGateTask ? { gateTask: finishGateTask } : {})}

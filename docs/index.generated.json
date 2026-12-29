@@ -6093,6 +6093,29 @@
       ]
     },
     {
+      "id": "ideas.specflow-ui.finish-step-artifacts.mockups",
+      "type": "engineering",
+      "title": "Finish step artifacts & mobile ergonomics (#317) — Mockups",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/finish-step-artifacts/README.md",
+      "read_when": [
+        "reviewing the"
+      ],
+      "summary": "Mockups for #317 scope C and required D improvements in PL/EN and light/dark across desktop and mobile (including simulated software keyboard viewport).",
+      "related": [],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "finish-step",
+        "artifacts",
+        "mobile",
+        "mockups"
+      ]
+    },
+    {
       "id": "ideas.specflow-ui.overview-work-orchestration",
       "type": "engineering",
       "title": "Specification and Task Overview — Work orchestration and context recovery",

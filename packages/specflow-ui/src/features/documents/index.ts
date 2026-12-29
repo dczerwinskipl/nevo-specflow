@@ -13,4 +13,8 @@ export { draftsGateNeed, gateLabel, gateLine, isNotesGate } from './workflow/gat
 export type { RestOfNotesGate } from './workflow/gateLabel';
 export { useDocumentStateRow } from './workflow/useDocumentStateRow';
 export { reasonFragment, reasonRemedy } from './catalogue/documentTypePolicy';
+export { planImport } from './explorer/import/documentImport';
+export { pathCollides } from './explorer/tree/documentTreePolicy';
 export { documentMutationError } from './mutationErrors';
+export { useDocumentsApi } from './useDocumentsApi';
+export { writeRetention } from './writeRetention';

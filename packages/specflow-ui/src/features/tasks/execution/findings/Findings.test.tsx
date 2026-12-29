@@ -1060,14 +1060,14 @@ describe('finishing with a result that waits for findings', () => {
     ]);
   });
 
-  it('gives the count, Finish step and Cancel in this order while the footer is stacked', async () => {
+  it('gives the count and Finish step in this order while the footer is stacked', async () => {
     show('now', reviewWithFindings());
     const dialog = await openFinish();
     fireEvent.click(within(dialog).getByRole('radio', { name: /^Approved/ }));
 
     const footer = within(dialog).getByRole('status').closest('[data-finish-decided]')!
       .parentElement!.parentElement!;
-    expect(footer.textContent).toBe('0 of 2 decidedFinish stepCancel');
+    expect(footer.textContent).toBe('0 of 2 decidedFinish step');
   });
 
   it('sends no entry with another result, and keeps what was chosen', async () => {

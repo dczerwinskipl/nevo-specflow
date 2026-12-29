@@ -1,8 +1,10 @@
-import { useId, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { Fragment, useId, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Badge,
   Button,
   CheckboxField,
+  ChoiceList,
   Combobox,
   ComboboxItem,
   Dialog,
@@ -16,11 +18,12 @@ import {
   Field,
   IconButton,
   InlineNote,
-  RadioGroup,
-  RadioGroupOption,
   TextArea,
   Typography,
 } from '@nevo/ui';
+import { productIcons } from '../../../shared/product-icons';
+
+const DocumentIcon = productIcons.document.item;
 import {
   FINDING_TEXT_MAX_LENGTH,
   TASK_STATUS_REASON_MAX_LENGTH,
@@ -44,11 +47,14 @@ import {
 import { GateList, type GateAction, type GateTaskLink } from './GateList';
 import { transitionLabel } from './presentation';
 import { workflowRefusalOf } from './refusal';
+import type { FinishArtifactCreation } from './useFinishArtifactCreation';
 import { WorkflowRefusalAlert } from './WorkflowRefusalAlert';
 import { TextAction } from '../../../shared/actions';
 
 type Finish = NonNullable<WorkflowActionProjection['actions']['finish']>;
 export type FinishTransition = Finish['transitions'][number];
+
+const FEEDBACK_COUNTER_THRESHOLD = 12_000;
 
 /** What the owner has chosen and typed; it outlives the dialog (a gate action closes it). */
 export interface FinishDraft {
@@ -66,6 +72,8 @@ export interface FinishDraft {
 export interface ArtifactOption {
   readonly value: string;
   readonly label: string;
+  /** Authoring state when known: `draft` documents remain drafts after finishing. */
+  readonly authoring?: 'draft' | 'ready';
 }
 
 export const attemptKeyOf = (finish: Pick<Finish, 'step' | 'attempt'>) =>
@@ -106,6 +114,26 @@ export function gateAfterFinish(gate: GateStatus, droppedDrafts: readonly string
     : { ...facts, status: 'unsatisfied', reason: kept[0]!.reason, drafts: kept };
 }
 
+/** Breaks long paths cleanly at `/` separators first, falling back to `anywhere` only for huge segments. */
+function WrappablePath({ path }: { readonly path: string }) {
+  const parts = path.split('/');
+
+  return (
+    <span className="break-words [overflow-wrap:anywhere] text-content-muted">
+      {parts.map((part, index) => (
+        <Fragment key={`${index}-${part}`}>
+          {index > 0 ? (
+            <>
+              /<wbr />
+            </>
+          ) : null}
+          {part}
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
 export interface FinishStepDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
@@ -124,6 +152,8 @@ export interface FinishStepDialogProps {
   /** Reopened after a gate action: the gates were read again, the draft is as it was left. */
   readonly rechecked: boolean;
   readonly artifactOptions: readonly ArtifactOption[];
+  /** Optional import & save-feedback-as-artifact controller wired by WorkflowNow. */
+  readonly artifactCreation?: FinishArtifactCreation;
   readonly gateActionFor?: (gate: GateStatus) => GateAction | undefined;
   readonly gateDocument?: (gate: GateStatus) => string | undefined;
   /** Opens a draft Task an unmet `drafts` gate names (the draft is kept, as for a gate action). */
@@ -143,7 +173,7 @@ export interface FinishStepDialogProps {
   readonly onOpenFindings?: (ids: readonly string[]) => void;
 }
 
-/** The footer's own breakpoint (`sm`): below it the buttons are stacked. */
+/** The footer's own breakpoint (`sm`): below it the sheet fills the viewport and the footer is compact. */
 const SIDE_BY_SIDE = '(min-width: 40rem)';
 const subscribeSideBySide = (changed: () => void) => {
   const media = window.matchMedia(SIDE_BY_SIDE);
@@ -157,12 +187,8 @@ const useSideBySide = () =>
 
 /**
  * Finish the active attempt: one result of the projection's transitions, feedback (required when
- * the result demands it), optional artifacts and the exit gates of the chosen result. Finish stays
- * disabled while a gate of that result is unmet; other results stay available. A result that waits
- * for open findings asks what became of each one and says what is missing on submit; while the data of
- * one is not there, it cannot be sent. A submit in
- * progress cannot be repeated; after a lost answer the same finish may be sent again (the Engine
- * returns the recorded result).
+ * the result demands it), optional artifacts (selected or imported in-form), and exit gates of the
+ * chosen result. Oversized feedback can be saved directly as an artifact without losing any input.
  */
 export function FinishStepDialog({
   open,
@@ -177,6 +203,7 @@ export function FinishStepDialog({
   history,
   rechecked,
   artifactOptions,
+  artifactCreation,
   gateActionFor,
   gateDocument,
   gateTask,
@@ -188,11 +215,12 @@ export function FinishStepDialog({
   onCommitFirst,
   onOpenFindings,
 }: FinishStepDialogProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const sideBySide = useSideBySide();
   const formId = useId();
   const resultLabelId = useId();
   const feedbackRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [artifactQuery, setArtifactQuery] = useState('');
   const focusAttached = useRef<string | undefined>(undefined);
   const focusArtifactPicker = useRef(false);
@@ -204,15 +232,11 @@ export function FinishStepDialog({
   const feedbackLength = draft.feedback.trim().length;
   const feedbackMissing = feedbackRequired && feedbackLength === 0;
   const feedbackTooLong = feedbackLength > TASK_STATUS_REASON_MAX_LENGTH;
+  const showFeedbackCounter = feedbackLength >= FEEDBACK_COUNTER_THRESHOLD && !feedbackTooLong;
   // The gates as this finish leaves them: a `drafts` gate no longer waits for the drafts the owner
   // unticked, since the finish cancels them and the Engine does not judge them.
   const gates = (selected?.gates ?? []).map((gate) => gateAfterFinish(gate, draft.droppedDrafts));
   const gatesUnmet = gates.some((gate) => gate.status === 'unsatisfied');
-  // The Engine says whether the result can be taken now; the gates are shown, not re-evaluated. A
-  // result waiting for open Tasks that this finish closes itself (its unticked drafts) is taken
-  // once no Task stays open after them and its gates hold (open Tasks win over gates in the
-  // projection, so a gate is only checked here); a result waiting only for its gates is taken once
-  // they hold without the unticked drafts. The Engine still decides: a refusal is shown.
   const unavailable = selected?.unavailable;
   const closedHere =
     selected !== undefined &&
@@ -220,23 +244,33 @@ export function FinishStepDialog({
     stillOpenAfterFinish(selected, draft.droppedDrafts).length === 0 &&
     !gatesUnmet;
   const gatesMetHere = unavailable === 'gate-unsatisfied' && !gatesUnmet;
-  // The findings this result waits for, whatever else holds it back: the finish carries an outcome
-  // for each of them, and any other result carries none.
   const openFindings = selected?.openFindings ?? [];
-  // What the person answered to the findings of another step; a result that asks for outcomes shows
-  // the same findings with their state.
   const given = openFindings.length === 0 ? answerSummaryOf(findings, finish) : undefined;
   const answers = findingAnswersOf(openFindings, findings, draft.findings, FINDING_TEXT_MAX_LENGTH);
   const undecided = answers.filter(({ problem }) => problem !== undefined);
   const unread = undecided.some(({ problem }) => problem === 'unread');
   const missingOutcome = undecided[0]?.id;
+  const artifactBusy =
+    (artifactCreation?.importing ?? false) || (artifactCreation?.savingFeedback ?? false);
+  const artifactUnresolved =
+    (artifactCreation?.importCanRetry ?? false) ||
+    (artifactCreation?.saveFeedbackCanRetry ?? false);
   const blocked =
     !selected ||
     feedbackMissing ||
     feedbackTooLong ||
+    artifactBusy ||
+    artifactUnresolved ||
     (unavailable !== undefined && unavailable !== 'findings-open' && !closedHere && !gatesMetHere);
-  // Why Finish is disabled, next to it: the detail stays where the form shows it.
   const blockedReason = (() => {
+    if (artifactBusy) {
+      return t('workflowExecution.finish.blocked.artifactBusy');
+    }
+
+    if (artifactUnresolved) {
+      return t('workflowExecution.finish.blocked.artifactUnresolved');
+    }
+
     if (!selected) {
       return t('workflowExecution.finish.blocked.noResult');
     }
@@ -272,15 +306,16 @@ export function FinishStepDialog({
   })();
   const blockedReasonId = useId();
   const drafts = finish.drafts ?? [];
-  // The Engine names each kept draft that depends on an unticked one; shown while it still holds.
   const conflicts = workflowRefusalOf(error).draftConflicts.filter(
     (conflict) =>
       draft.droppedDrafts.includes(conflict.dependsOnCancelled) &&
       !draft.droppedDrafts.includes(conflict.kept),
   );
   const remaining = artifactOptions.filter((option) => !draft.artifacts.includes(option.value));
-  const labelOf = (value: string) =>
-    artifactOptions.find((option) => option.value === value)?.label ?? value;
+  const optionOf = (value: string) => artifactOptions.find((option) => option.value === value);
+  const labelOf = (value: string) => optionOf(value)?.label ?? value;
+  const importedSet = new Set(artifactCreation?.importedPaths ?? []);
+  const savedFeedbackSet = new Set(artifactCreation?.savedFeedbackPaths ?? []);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -297,7 +332,6 @@ export function FinishStepDialog({
     if (missingOutcome !== undefined) {
       setOutcomesAsked(true);
       const fields = formRef.current?.querySelector(`[data-finish-finding="${missingOutcome}"]`);
-      // The reason once the outcome is chosen, else the choice itself.
       (
         fields?.querySelector<HTMLElement>('textarea') ??
         fields?.querySelector<HTMLElement>('[role="combobox"]')
@@ -319,7 +353,6 @@ export function FinishStepDialog({
 
     return [
       target,
-      // The workflow lets it complete with open notes: how many stay open.
       ...(transition.openNotes?.length &&
       transition.unavailable !== 'notes-open' &&
       transition.unavailable !== 'notes-unreadable'
@@ -341,8 +374,24 @@ export function FinishStepDialog({
     onOpenChange(nextOpen);
   };
 
+  const saveAsArtifactButton =
+    feedbackTooLong && artifactCreation ? (
+      <Button
+        key="save-as-artifact"
+        type="button"
+        variant="primary"
+        className="max-sm:flex-1 max-sm:min-h-11"
+        disabled={artifactCreation.savingFeedback || pending}
+        onClick={() => void artifactCreation.saveFeedbackAsArtifact(draft.feedback)}
+      >
+        {artifactCreation.savingFeedback
+          ? t('workflowExecution.finish.savingAsArtifact')
+          : t('workflowExecution.finish.saveAsArtifact')}
+      </Button>
+    ) : null;
+
   const cancel = (
-    <DialogDismiss key="cancel" onClick={() => changeOpen(false)}>
+    <DialogDismiss key="cancel" className="max-sm:hidden" onClick={() => changeOpen(false)}>
       {t('common.cancel')}
     </DialogDismiss>
   );
@@ -351,6 +400,8 @@ export function FinishStepDialog({
       key="submit"
       type="submit"
       form={formId}
+      variant={saveAsArtifactButton ? 'secondary' : 'primary'}
+      className={saveAsArtifactButton ? 'max-sm:min-h-11' : 'max-sm:w-full max-sm:min-h-11'}
       disabled={blocked || pending}
       aria-describedby={blockedReason && !pending ? blockedReasonId : undefined}
     >
@@ -358,13 +409,18 @@ export function FinishStepDialog({
     </Button>
   );
 
+  const numberLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent
         closeLabel={t('common.close')}
+        className="sm:w-[min(36rem,calc(100vw-2rem))] max-sm:inset-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:w-screen max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0"
         onOpenAutoFocus={(event) => {
-          // Reopened with a draft: continue where the owner left off.
-          if (draft.transitionId && feedbackRef.current) {
+          // On desktop (or non-touch), reopen where the owner left off; on touch phones, avoid
+          // popping the software keyboard open immediately on dialog open.
+          const isTouchPhone = !sideBySide && window.matchMedia('(pointer: coarse)').matches;
+          if (!isTouchPhone && draft.transitionId && feedbackRef.current) {
             event.preventDefault();
             feedbackRef.current.focus();
           }
@@ -376,29 +432,26 @@ export function FinishStepDialog({
             {t('workflowExecution.finish.description', { attempt: finish.attempt })}
           </DialogDescription>
         </DialogHeader>
-        <DialogBody>
-          <form ref={formRef} id={formId} noValidate onSubmit={submit} className="grid gap-6">
+        <DialogBody className="max-sm:flex-1">
+          <form ref={formRef} id={formId} noValidate onSubmit={submit} className="grid gap-5">
             {error ? (
               <WorkflowRefusalAlert inDialog error={error} retrySafe specId={specId} />
             ) : null}
-            <div className="grid gap-2">
+            <div className="grid gap-1.5">
               <Typography as="p" variant="label-sm" id={resultLabelId}>
                 {t('workflowExecution.finish.result')}
               </Typography>
-              <RadioGroup
+              <ChoiceList
+                mode="single"
                 value={draft.transitionId ?? ''}
                 onValueChange={(transitionId) => onDraftChange({ ...draft, transitionId })}
                 aria-labelledby={resultLabelId}
-              >
-                {finish.transitions.map((transition) => (
-                  <RadioGroupOption
-                    key={transition.id}
-                    value={transition.id}
-                    label={transitionLabel(transition)}
-                    description={description(transition)}
-                  />
-                ))}
-              </RadioGroup>
+                options={finish.transitions.map((transition) => ({
+                  value: transition.id,
+                  label: transitionLabel(transition),
+                  description: description(transition),
+                }))}
+              />
             </div>
             {selected && gates.length > 0 ? (
               <div className="grid gap-2" aria-live="polite">
@@ -459,6 +512,7 @@ export function FinishStepDialog({
                 ref={feedbackRef}
                 rows={4}
                 value={draft.feedback}
+                readOnly={Boolean(artifactCreation?.savingFeedback) || pending}
                 onChange={(event) => onDraftChange({ ...draft, feedback: event.target.value })}
                 aria-required={feedbackRequired || undefined}
               />
@@ -467,62 +521,141 @@ export function FinishStepDialog({
                   {t('workflowExecution.finish.feedbackNeeded')}
                 </Field.Error>
               ) : feedbackTooLong ? (
-                <Field.Error role="alert">
-                  {t('workflowExecution.finish.feedbackTooLong', {
-                    max: TASK_STATUS_REASON_MAX_LENGTH,
-                    current: feedbackLength,
-                  })}
-                </Field.Error>
-              ) : (
-                <Field.Description>{t('workflowExecution.finish.feedbackHint')}</Field.Description>
-              )}
-            </Field>
-            <div className="grid gap-2">
-              <Typography as="p" variant="label-sm">
-                {t('workflowExecution.finish.artifacts')}
-              </Typography>
-              {draft.artifacts.length > 0 ? (
-                <ul className="grid gap-1" aria-label={t('workflowExecution.finish.attached')}>
-                  {draft.artifacts.map((artifact) => (
-                    <li key={artifact} className="flex min-w-0 items-center gap-2 text-body-sm">
-                      <span className="grid min-w-0 flex-1 gap-0.5">
-                        <span className="break-words">{labelOf(artifact)}</span>
-                        {labelOf(artifact) !== artifact ? (
-                          <span className="break-all text-content-muted">{artifact}</span>
-                        ) : null}
-                      </span>
-                      <IconButton
-                        ref={(node) => {
-                          if (node && focusAttached.current === artifact) {
-                            focusAttached.current = undefined;
-                            node.focus();
-                          }
-                        }}
-                        icon="close"
+                <div className="grid gap-2">
+                  <Field.Error role="alert">
+                    {t('workflowExecution.finish.feedbackTooLong', {
+                      max: TASK_STATUS_REASON_MAX_LENGTH,
+                      current: feedbackLength,
+                    })}
+                  </Field.Error>
+                  {artifactCreation ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
                         size="sm"
-                        variant="ghost"
-                        aria-label={t('workflowExecution.finish.removeArtifact', {
-                          name:
-                            labelOf(artifact) === artifact
-                              ? artifact
-                              : `${labelOf(artifact)} (${artifact})`,
-                        })}
-                        onClick={() => {
-                          focusArtifactPicker.current = true;
-                          onDraftChange({
-                            ...draft,
-                            artifacts: draft.artifacts.filter((value) => value !== artifact),
-                          });
-                        }}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <Typography as="p" variant="body-sm" className="text-content-muted">
-                  {t('workflowExecution.finish.artifactsHint')}
+                        variant="primary"
+                        disabled={artifactCreation.savingFeedback || pending}
+                        onClick={() => void artifactCreation.saveFeedbackAsArtifact(draft.feedback)}
+                      >
+                        {artifactCreation.savingFeedback
+                          ? t('workflowExecution.finish.savingAsArtifact')
+                          : t('workflowExecution.finish.saveAsArtifact')}
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
+              ) : showFeedbackCounter ? (
+                <Typography
+                  as="span"
+                  variant="body-sm"
+                  className="text-right tabular-nums text-content-muted"
+                >
+                  {t('workflowExecution.finish.feedbackLimit', {
+                    current: feedbackLength.toLocaleString(numberLocale),
+                    max: TASK_STATUS_REASON_MAX_LENGTH.toLocaleString(numberLocale),
+                  })}
                 </Typography>
-              )}
+              ) : null}
+              {artifactCreation?.saveFeedbackError ? (
+                <InlineNote tone="danger" announce="alert">
+                  {artifactCreation.saveFeedbackError}
+                  {artifactCreation.saveFeedbackCanRetry ? (
+                    <>
+                      {' '}
+                      <TextAction onClick={() => void artifactCreation.retrySaveFeedback()}>
+                        {t('workflowExecution.finish.tryAgain')}
+                      </TextAction>
+                    </>
+                  ) : null}
+                </InlineNote>
+              ) : null}
+            </Field>
+            <div className="grid gap-2.5">
+              <div className="flex items-center gap-2">
+                <Typography as="p" variant="label-sm">
+                  {t('workflowExecution.finish.artifacts')}
+                </Typography>
+                {draft.artifacts.length > 0 ? (
+                  <Typography
+                    as="span"
+                    variant="body-sm"
+                    className="tabular-nums text-content-muted"
+                  >
+                    {draft.artifacts.length}
+                  </Typography>
+                ) : null}
+              </div>
+              {draft.artifacts.length > 0 ? (
+                <ul
+                  className="grid gap-1.5 rounded-control border border-border-subtle bg-surface-subtle p-2"
+                  aria-label={t('workflowExecution.finish.attached')}
+                >
+                  {draft.artifacts.map((artifact) => {
+                    const option = optionOf(artifact);
+                    const label = labelOf(artifact);
+                    const isImported = importedSet.has(artifact);
+                    const isSavedFeedback = savedFeedbackSet.has(artifact);
+                    const statusNote = isSavedFeedback
+                      ? t('workflowExecution.finish.savedArtifactNote')
+                      : option?.authoring === 'draft'
+                        ? t('workflowExecution.finish.staysDraftNote')
+                        : undefined;
+
+                    return (
+                      <li
+                        key={artifact}
+                        className="flex min-h-10 min-w-0 items-center gap-2 rounded-control px-2 py-1 text-body-sm"
+                      >
+                        <DocumentIcon
+                          className="size-4 shrink-0 text-content-muted"
+                          aria-hidden="true"
+                        />
+                        <span className="grid min-w-0 flex-1 gap-0.5">
+                          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                            <span className="break-words font-medium text-content-primary">
+                              {label}
+                            </span>
+                            {isImported ? (
+                              <Badge tone="info" size="compact">
+                                {t('workflowExecution.finish.importedBadge')}
+                              </Badge>
+                            ) : isSavedFeedback ? (
+                              <Badge tone="info" size="compact">
+                                {t('workflowExecution.finish.savedBadge')}
+                              </Badge>
+                            ) : null}
+                          </span>
+                          {label !== artifact ? <WrappablePath path={artifact} /> : null}
+                          {statusNote ? (
+                            <span className="text-content-secondary">{statusNote}</span>
+                          ) : null}
+                        </span>
+                        <IconButton
+                          ref={(node) => {
+                            if (node && focusAttached.current === artifact) {
+                              focusAttached.current = undefined;
+                              node.focus();
+                            }
+                          }}
+                          icon="close"
+                          size="sm"
+                          variant="ghost"
+                          aria-label={t('workflowExecution.finish.removeArtifact', {
+                            name: label === artifact ? artifact : `${label} (${artifact})`,
+                          })}
+                          onClick={() => {
+                            focusArtifactPicker.current = true;
+                            onDraftChange({
+                              ...draft,
+                              artifacts: draft.artifacts.filter((value) => value !== artifact),
+                            });
+                          }}
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
               {uncommitted.length > 0 ? (
                 <InlineNote
                   tone="attention"
@@ -543,50 +676,108 @@ export function FinishStepDialog({
                   ) : null}
                 </InlineNote>
               ) : null}
-              {remaining.length > 0 ? (
-                <Combobox
-                  inputRef={(node) => {
-                    if (node && focusArtifactPicker.current) {
-                      focusArtifactPicker.current = false;
-                      node.focus();
-                    }
-                  }}
-                  value={null}
-                  inputValue={artifactQuery}
-                  onInputChange={setArtifactQuery}
-                  aria-label={t('workflowExecution.finish.attach')}
-                  placeholder={t('workflowExecution.finish.findArtifact')}
-                  labels={{
-                    showOptions: t('common.options.show'),
-                    noResults: t('common.options.noResults'),
-                    loading: t('common.options.loading'),
-                    searchPlaceholder: t('common.options.search'),
-                  }}
-                  onValueChange={(value) => {
-                    // Both selection and Escape commit the controlled lookup text.
-                    setArtifactQuery('');
-                    if (value === null) {
-                      return;
-                    }
+              {artifactCreation?.importSkipped ? (
+                <InlineNote tone="attention">{artifactCreation.importSkipped}</InlineNote>
+              ) : null}
+              {artifactCreation?.importError ? (
+                <InlineNote tone="danger" announce="alert">
+                  {artifactCreation.importError}
+                  {artifactCreation.importCanRetry ? (
+                    <>
+                      {' '}
+                      <TextAction onClick={() => void artifactCreation.retryImport()}>
+                        {t('workflowExecution.finish.tryAgain')}
+                      </TextAction>
+                    </>
+                  ) : null}
+                </InlineNote>
+              ) : null}
+              {remaining.length > 0 || artifactCreation ? (
+                <div className="flex items-center gap-2">
+                  {remaining.length > 0 ? (
+                    <div className="min-w-0 flex-1">
+                      <Combobox
+                        inputRef={(node) => {
+                          if (node && focusArtifactPicker.current) {
+                            focusArtifactPicker.current = false;
+                            node.focus();
+                          }
+                        }}
+                        value={null}
+                        inputValue={artifactQuery}
+                        onInputChange={setArtifactQuery}
+                        aria-label={t('workflowExecution.finish.attach')}
+                        placeholder={t('workflowExecution.finish.findArtifact')}
+                        labels={{
+                          showOptions: t('common.options.show'),
+                          noResults: t('common.options.noResults'),
+                          loading: t('common.options.loading'),
+                          searchPlaceholder: t('common.options.search'),
+                        }}
+                        onValueChange={(value) => {
+                          setArtifactQuery('');
+                          if (value === null) {
+                            return;
+                          }
 
-                    if (remaining.length === 1) {
-                      focusAttached.current = value;
-                    }
+                          if (remaining.length === 1) {
+                            focusAttached.current = value;
+                          }
 
-                    onDraftChange({ ...draft, artifacts: [...draft.artifacts, value] });
-                  }}
-                >
-                  {remaining.map((option) => (
-                    <ComboboxItem
-                      key={option.value}
-                      value={option.value}
-                      textValue={`${option.label} ${option.value}`}
-                      description={option.label !== option.value ? option.value : undefined}
-                    >
-                      {option.label}
-                    </ComboboxItem>
-                  ))}
-                </Combobox>
+                          onDraftChange({
+                            ...draft,
+                            artifacts: draft.artifacts.includes(value)
+                              ? draft.artifacts
+                              : [...draft.artifacts, value],
+                          });
+                        }}
+                      >
+                        {remaining.map((option) => (
+                          <ComboboxItem
+                            key={option.value}
+                            value={option.value}
+                            textValue={`${option.label} ${option.value}`}
+                            description={option.label !== option.value ? option.value : undefined}
+                          >
+                            {option.label}
+                          </ComboboxItem>
+                        ))}
+                      </Combobox>
+                    </div>
+                  ) : null}
+                  {artifactCreation ? (
+                    <>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        multiple
+                        className="sr-only"
+                        aria-hidden="true"
+                        tabIndex={-1}
+                        onChange={(event) => {
+                          const files = event.target.files ? Array.from(event.target.files) : [];
+                          event.target.value = '';
+                          if (files.length > 0) {
+                            void artifactCreation.importFiles(files);
+                          }
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        leadingIcon="upload"
+                        labelOverflow="nowrap"
+                        className="shrink-0 max-sm:min-h-11"
+                        disabled={artifactCreation.importing || pending}
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        {artifactCreation.importing
+                          ? t('workflowExecution.finish.importing')
+                          : t('workflowExecution.finish.importFile')}
+                      </Button>
+                    </>
+                  ) : null}
+                </div>
               ) : null}
             </div>
             {producesTasks && drafts.length > 0 ? (
@@ -636,10 +827,9 @@ export function FinishStepDialog({
             ) : null}
           </form>
         </DialogBody>
-        {/* Stacked, the count comes first and Finish before Cancel, in the DOM too. */}
-        <DialogFooter className="flex-col sm:items-center">
-          {openFindings.length > 0 || (blockedReason && !pending) ? (
-            <div className="grid min-w-0 gap-1 sm:flex-1 sm:self-center">
+        <DialogFooter className="flex-col sm:items-center max-sm:flex-row max-sm:flex-wrap max-sm:justify-end">
+          {openFindings.length > 0 || (blockedReason && !pending && !saveAsArtifactButton) ? (
+            <div className="grid min-w-0 gap-1 sm:flex-1 sm:self-center max-sm:w-full">
               {openFindings.length > 0 ? (
                 <Typography
                   as="p"
@@ -654,14 +844,16 @@ export function FinishStepDialog({
                   })}
                 </Typography>
               ) : null}
-              {blockedReason && !pending ? (
+              {blockedReason && !pending && !saveAsArtifactButton ? (
                 <InlineNote id={blockedReasonId} icon={null}>
                   {blockedReason}
                 </InlineNote>
               ) : null}
             </div>
           ) : null}
-          {sideBySide ? [cancel, submitButton] : [submitButton, cancel]}
+          {sideBySide
+            ? [cancel, saveAsArtifactButton, submitButton].filter(Boolean)
+            : [saveAsArtifactButton, submitButton].filter(Boolean)}
         </DialogFooter>
       </DialogContent>
     </Dialog>

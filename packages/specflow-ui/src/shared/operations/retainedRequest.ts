@@ -38,13 +38,17 @@ export async function sendRetained<T extends Record<K, string>, R, K extends str
   key: K = 'requestId' as K,
   releaseOnError?: (error: unknown) => boolean,
 ): Promise<R> {
+  const input = retainRequest(holder, body, undefined, key);
+  const attempt = holder.current;
   try {
-    const result = await send(retainRequest(holder, body, undefined, key));
-    holder.current = null;
+    const result = await send(input);
+    if (holder.current === attempt) {
+      holder.current = null;
+    }
 
     return result;
   } catch (error) {
-    if (releaseOnError?.(error)) {
+    if (releaseOnError?.(error) && holder.current === attempt) {
       holder.current = null;
     }
 

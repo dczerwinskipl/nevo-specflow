@@ -23,7 +23,9 @@
     "options": {
       "show": "Pokaż opcje",
       "noResults": "Brak wyników",
-      "loading": "Wczytywanie"
+      "loading": "Wczytywanie",
+      "search": "Szukaj…",
+      "unavailableGroup": "Niedostępne"
     },
     "selected": "Wybrano",
     "clearSearch": "Wyczyść wyszukiwanie",
@@ -989,8 +991,7 @@
         "not-regular-file": "Ustawienia nie są plikiem",
         "invalid-yaml": "Niepoprawny YAML",
         "runtime-missing": "Brak sekcji runtime"
-      },
-      "baseConfigUnavailable": "Niedostępna"
+      }
     },
     "project": {
       "goalLabel": "Cel (opcjonalnie)",

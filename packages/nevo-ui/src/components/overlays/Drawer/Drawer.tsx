@@ -64,8 +64,8 @@ const drawerSheetMaxHeightClassNames: Record<DrawerSize, string> = {
 /** Lets `DrawerHeader` reserve room for the built-in close action only when it is rendered. */
 const DrawerCloseContext = createContext(true);
 
-const drawerCloseClassName = 'absolute right-4 top-4';
-const drawerTopCloseClassName = 'absolute right-4 top-[calc(1rem+env(safe-area-inset-top))]';
+const drawerCloseClassName = 'absolute right-4 top-3';
+const drawerTopCloseClassName = 'absolute right-4 top-[calc(0.75rem+env(safe-area-inset-top))]';
 
 export type DrawerContentProps = ComponentPropsWithoutRef<typeof Dialog.Content> & {
   container?: HTMLElement | null;
@@ -150,7 +150,11 @@ export const DrawerHeader = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEle
     return (
       <div
         ref={ref}
-        className={cn('border-b border-divider px-5 py-4', hasCloseAction && 'pr-14', className)}
+        className={cn(
+          'flex min-h-[3.5rem] flex-col justify-center border-b border-divider px-5 py-3.5',
+          hasCloseAction && 'pr-14',
+          className,
+        )}
         {...props}
         {...designSlot('Drawer', 'header')}
       />

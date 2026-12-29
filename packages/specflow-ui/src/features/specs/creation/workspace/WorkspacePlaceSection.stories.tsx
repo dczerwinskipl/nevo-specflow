@@ -1559,10 +1559,10 @@ export const BaseConfigurationUnusable: Story = {
     );
     await rowAction(canvas, userEvent, 'Zacznij od');
     await userEvent.click(within(row(canvas, 'Zacznij od')).getByRole('combobox'));
+    await waitFor(() => expect(within(document.body).getByText('Niedostępne')).toBeVisible());
     const options = within(document.body).getAllByRole('option');
     for (const option of options) {
       await expect(option).toHaveAttribute('aria-disabled', 'true');
-      await waitFor(() => expect(within(option).getByText('Niedostępna')).toBeVisible());
       await expect(
         within(option).getByText(
           /Brak ustawień SpecFlow|Brak sekcji runtime|Niepoprawny YAML|Ustawienia nie są plikiem/,
@@ -1592,7 +1592,8 @@ export const BaseConfigurationFallback: Story = {
       name: /feature\/unconfigured/,
     });
     await expect(unavailable).toHaveAttribute('aria-disabled', 'true');
-    await waitFor(() => expect(within(unavailable).getByText('Niedostępna')).toBeVisible());
+    const list = within(document.body).getByRole('listbox');
+    await waitFor(() => expect(within(list).getByText('Niedostępne')).toBeVisible());
     await waitFor(() =>
       expect(within(unavailable).getByText('Brak ustawień SpecFlow')).toBeVisible(),
     );

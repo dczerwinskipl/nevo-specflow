@@ -183,6 +183,14 @@ export interface SessionDriver {
    * read): aborts it and resolves once its provider processes have settled. Later reads start none.
    */
   close?(): Promise<void>;
-  validate(selection: Invocation['selection'], signal?: AbortSignal): void | Promise<void>;
+  /**
+   * `productCommandsIn`: the checkout of a Turn whose agent has to run SpecFlow's own commands
+   * (`Invocation.permissions`); a driver that already knows it could not refuses here, before the start.
+   */
+  validate(
+    selection: Invocation['selection'],
+    signal?: AbortSignal,
+    options?: { readonly productCommandsIn?: string },
+  ): void | Promise<void>;
   start(invocation: Invocation, emit: EmitFact, signal: AbortSignal): ProviderOperation;
 }

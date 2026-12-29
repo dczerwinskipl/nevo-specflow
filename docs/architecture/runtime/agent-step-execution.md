@@ -910,13 +910,17 @@ for every command of the table; other providers none). `planPermissionAllowlist`
 Every supported driver judges candidate shell commands fail-closed through `judgeAgentCliCommand`
 (parsed for the provider's confirmed shell flavour — POSIX sh/Git Bash or a strict PowerShell
 subset that refuses typographic quotes, Unicode dashes, `%` anywhere for Windows `.cmd` shim
-safety, here-documents, input redirection, quote doubling and ambiguous backslash-quote sequences —
+safety, here-documents and input redirection, and reads only the words Windows PowerShell passes on as
+written: a bare word of letters, digits and `_ . / \ : = -` that starts with no single dash, a word quoted
+as a whole, or `--name=` with a quoted value; no quoted text is empty, has another quote that would end
+it for the program or ends with a backslash —
 joined by `&&`, `;`, `|` or new lines, with an optional leading absolute `cd` and literal words
 only), checks paths with `commandPathsInsideWorkspace` using the same shell flavour (so Git Bash
 `/c/...` drive mapping is never applied to PowerShell; `cd` and read files stay inside the
 worktree, outputs go only into its scratch folder, relative paths require the leading absolute
-`cd`; `command-paths.ts`), and verifies `nevo-specflow` on `PATH` via `productCliGuard` (no
-relative or empty `PATH` entry, no entry or resolved executable inside the workspace;
+`cd`, except where the provider names the folder each command starts in, as Codex does; `command-paths.ts`), and verifies `nevo-specflow` on `PATH` via `productCliGuard` (no
+relative or empty `PATH` entry, no entry or resolved executable inside the workspace, for
+PowerShell the `.ps1` or `.exe` it takes and no batch file;
 `cli-path.ts`). When a provider cannot confirm its command shell, auto-approval fails closed.
 
 Provider behavior differs for commands that are **not** allowlisted or when CLI trust fails:
@@ -930,20 +934,17 @@ Provider behavior differs for commands that are **not** allowlisted or when CLI 
   returned with `{ decision: 'auto_approve' }` after workspace revalidation and `productCliGuard`
   verification. Any other command, or any allowlisted command when CLI trust fails (with a one-time
   warning in the Turn), is escalated to the owner as a one-shot permission interaction.
-- **Codex:** in `workspace-write` mode on platforms with a confirmed shell (POSIX; Windows fails
-  closed because Codex does not confirm which shell interprets `commandExecution/requestApproval`),
-  allowlisted product CLI calls with no `additionalPermissions`, no `networkApprovalContext`, and
-  `'accept'` in `availableDecisions` (when present) are answered with `{ decision: 'accept' }` when
-  `cwd` and command paths stay inside the worktree and `productCliGuard` succeeds. Any other
-  command, or any allowlisted command when CLI trust fails (with a one-time warning in the Turn),
-  is declined (`{ decision: 'decline' }`) because Codex does not expose an owner host-shell
-  approval prompt.
+- **Codex:** in `workspace-write` mode the agent asks to run its product commands outside the sandbox,
+  as each Turn tells it to. An allowlisted call that PowerShell runs without a profile in the worktree's
+  root is answered with `{ decision: 'accept' }`
+  ([what is checked](../../reference/providers/codex-provider.md#product-commands-outside-the-sandbox)).
+  Any other command, or any allowlisted command when CLI trust fails (with a one-time warning in the
+  Turn), is declined (`{ decision: 'decline' }`) because Codex does not expose an owner host-shell
+  approval prompt. A step whose agent could not run them does not start (`provider-not-ready`).
 
 The Turn of a Session that [carries out a decision](automation.md#an-agent-for-a-decision) gets the same list, so
-Claude, Antigravity and Codex on POSIX run its product commands without a question. No other Turn without an
-attempt gets one. **On Windows, Codex in `workspace-write` declines even the listed commands**: its agent cannot
-save anything through SpecFlow and ends without carrying the decision out, which is then the owner's. Choose
-another agent there, or a Codex mode that asks for no approval.
+Claude, Antigravity and Codex run its product commands without a question. No other Turn without an
+attempt gets one.
 
 ## Redaction
 

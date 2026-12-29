@@ -759,6 +759,7 @@ export function createAntigravityDriver(
                 )?.[1],
                 platform: process.platform,
                 workspace,
+                shell: process.platform === 'win32' ? 'powershell' : 'posix',
               });
               const owner = await launch({
                 invocationId: invocation.invocationId,

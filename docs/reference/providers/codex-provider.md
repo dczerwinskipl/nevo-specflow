@@ -220,13 +220,51 @@ a malformed terminal result, and the size and capacity bounds.
 
 ## Approvals and questions
 
-- Shell escalation approvals are always denied: the native approval can lift the sandbox and does
-  not prove the effect stays workspace-bound. Approved host execution for Codex would need a
-  separate protocol contract.
+- A command outside the sandbox is approved only when it is made of the Turn's allowlisted product
+  commands ([below](#product-commands-outside-the-sandbox)). Every other one is declined, without a
+  question to the owner: the native approval lifts the sandbox and does not prove that the effect stays
+  in the workspace. Approved host execution for Codex would need a separate protocol contract.
 - Patch permission can approve one fully observed bounded patch within the project. Session grants
   and persistent policy amendments are never forwarded; unsupported requests are refused.
 - Grouped answers cross the transport once all are available. Withdrawal expires every question in
   the group, including admitted answers not yet delivered.
+
+### Product commands outside the sandbox
+
+A command in the sandbox cannot reach SpecFlow: connecting to the
+[agent broker](../../architecture/runtime/agent-step-execution.md)'s named pipe is refused with `EPERM`,
+and so is starting `git`, which the reading commands do. In a Turn with an allowlist in
+`workspace-write` the agent therefore runs `nevo-specflow` with `sandbox_permissions:
+"require_escalated"`. Codex does not do that by itself; the Turn's `additionalContext` tells the agent, in
+every such Turn, because the mode can change during a Session. SpecFlow answers `accept`, for that one
+call, when all of this holds:
+
+- The request names the shell, and it is PowerShell. Codex writes the whole argument vector into
+  `command`: `"C:\\Windows\\…\\powershell.exe" -NoProfile -Command '<script>'`. The agent can choose
+  another shell per call (`shell`), so each request is read for itself. `cmd.exe` and `bash` are declined.
+- The shell's folder is an entry of the Turn's `PATH`, which has no entry inside the workspace.
+- It runs without a profile, which could change `PATH` after the check. `allow_login_shell=false` makes
+  Codex start every shell of this mode that way, so commands of the agent get no profile either.
+- It runs in the root of the worktree: the request's `cwd`, which must be there, and the folder of a
+  leading `cd` are that root by their real paths. A folder inside the worktree is declined. An agent can make
+  a repository there whose Git configuration names a program, and the approved command would start it
+  outside the sandbox. The root's `.git` must be the one from before the Turn: Codex refuses to write into
+  it, but lets a command rename it and put another there. The check runs at the approval, so a process the
+  agent left running could still replace it before Git starts.
+- `<script>` passes the [shared judgement](../../architecture/runtime/agent-step-execution.md) for
+  PowerShell, its files lie inside the worktree, and `nevo-specflow` is the installed one, as
+  the `.ps1` that PowerShell takes (or an `.exe`; a lone `.cmd` is not trusted). A relative file path
+  needs no leading `cd` here: each command is a new shell in the request's `cwd`.
+- It is a new command (`kind`) on this computer (`environmentId`), and asks for no additional permission and
+  no network.
+
+When `nevo-specflow` or PowerShell cannot be used like this, the step does not start in this mode and
+the refusal says why; `nevo-specflow` is judged there for the checkout the Turn will run in. A PowerShell execution policy that forbids scripts is not detected: it stops
+every command npm or pnpm installed, `nevo-specflow` included.
+
+Evidence (2026-12-28, Windows 11 x64, `codex-cli 0.167.0-alpha.3.2`, Windows PowerShell 5.1, a real
+Turn): Codex took Windows PowerShell where PowerShell 7 was not installed, and `cmd` or `bash` when
+the agent named them. A path to another `powershell.exe` in `shell` was replaced by the system's.
 
 ## Settlement
 

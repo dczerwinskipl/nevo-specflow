@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { DriverFact } from '../../persistence/protocol';
@@ -19,16 +19,19 @@ function fixture(
     defaultModeId?: string;
     launch?: typeof launchOwnedProcess;
     temporaryRoot?: string;
+    /** The `PATH` of the installation's environment; none by default. */
+    path?: string;
   } = {},
 ) {
   let fingerprint = 'a'.repeat(64);
+  const values: Record<string, string> = options.path === undefined ? {} : { PATH: options.path };
   const installation = () => ({
     executable: resolve('codex.exe'),
     home: resolve('private-native-home'),
     accountScope: 'account-scope',
     authenticationFingerprint: 'synthetic-login',
     secrets: [],
-    environment: { values: {}, sources: {} },
+    environment: { values, sources: {} },
     sha256: fingerprint,
     fingerprint,
     version: '9.0.0',
@@ -299,6 +302,7 @@ it('maps unrestricted mode to danger-full-access and approval never without muta
   expect(unrestrictedArgs).toContain('sandbox_mode="danger-full-access"');
   expect(unrestrictedArgs).toContain('approval_policy="never"');
   expect(unrestrictedArgs).not.toContain('windows.sandbox="unelevated"');
+  expect(unrestrictedArgs).not.toContain('allow_login_shell=false');
 
   const writeArgs = codexArguments(workspace, false, {
     providerId: 'codex',
@@ -306,6 +310,8 @@ it('maps unrestricted mode to danger-full-access and approval never without muta
   });
   expect(writeArgs).toContain('sandbox_mode="workspace-write"');
   expect(writeArgs).toContain('approval_policy="on-request"');
+  // A command SpecFlow approves outside the sandbox starts without the user's shell profile.
+  expect(writeArgs).toContain('allow_login_shell=false');
 });
 
 it('reads automatic account limits with the checked installation, without inspecting it', async () => {
@@ -730,3 +736,46 @@ it('rejects Codex start when admission workspace does not match execution worksp
     ),
   ).toThrow(expect.objectContaining({ code: 'CAPABILITY_UNSUPPORTED' }));
 });
+
+it('refuses, before the start, an agent that could not hand over its work from the sandbox', async () => {
+  // This installation's environment has no PATH, so no product CLI and no PowerShell.
+  const f = fixture({ modes: ['default', 'unrestricted', 'plan'] });
+  const sandboxed = { providerId: 'codex', mode: 'workspace-write' } as const;
+  await expect(
+    f.driver.validate(sandboxed, signal(), { productCommandsIn: resolve('worktree') }),
+  ).rejects.toMatchObject({
+    code: 'PROVIDER_UNAVAILABLE',
+    message: expect.stringContaining('Codex cannot hand over its work in this work mode') as string,
+  });
+  // A Session without the product commands, and a mode without a sandbox, start as before.
+  await f.driver.validate(sandboxed, signal());
+  await f.driver.validate({ providerId: 'codex', mode: 'unrestricted' }, signal(), {
+    productCommandsIn: resolve('worktree'),
+  });
+});
+
+it.runIf(process.platform === 'win32')(
+  'judges the product CLI before the start for the checkout of the Turn',
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'codex-validate-'));
+    try {
+      // `pnpm exec` puts the programs of the Runtime's own checkout on PATH.
+      const main = join(directory, 'main');
+      const bin = join(main, 'node_modules', '.bin');
+      const worktree = join(directory, 'worktree');
+      await mkdir(bin, { recursive: true });
+      await mkdir(worktree);
+      await writeFile(join(bin, 'nevo-specflow.ps1'), '');
+      await writeFile(join(bin, 'powershell.exe'), '');
+      const { driver } = fixture({ path: bin });
+      const sandboxed = { providerId: 'codex', mode: 'workspace-write' } as const;
+
+      await driver.validate(sandboxed, signal(), { productCommandsIn: worktree });
+      await expect(
+        driver.validate(sandboxed, signal(), { productCommandsIn: main }),
+      ).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);

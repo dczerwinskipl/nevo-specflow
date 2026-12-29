@@ -135,6 +135,16 @@ describe('judgeAgentCliCommand', () => {
   });
 
   it.each([
+    "nevo-specflow workflow finish S --result done --feedback 'Zażółć: a & b > c; $5, it (ok) #1'",
+    `nevo-specflow workflow finish S --feedback "it's done" --result='a b'`,
+    'nevo-specflow tasks list S; nevo-specflow tasks list T\nnevo-specflow tasks list U',
+    'nevo-specflow workflow finish S --content-file .nevo/local/scratch/a_1.md 2>&1',
+    `nevo-specflow workflow finish S --content-file=C:\\work\\a.md --feedback="it's; [five]"`,
+  ])('allowlists literal words for PowerShell: %j', (command) =>
+    expect(judgeAgentCliCommand(command, rules, { shell: 'powershell' }).kind).toBe('allowlisted'),
+  );
+
+  it.each([
     'nevo-specflow workflow finish S --feedback \u201cquoted\u201d',
     'nevo-specflow workflow finish S --feedback \u2018quoted\u2019',
     'nevo-specflow workflow finish S \u2014feedback ok',
@@ -150,6 +160,33 @@ describe('judgeAgentCliCommand', () => {
     'nevo-specflow tasks list ^S',
     "nevo-specflow specs documents save S d --stdin <<'EOF'\nhi\nEOF",
     'nevo-specflow tasks list S < in.txt',
+    // What Windows PowerShell 5.1 passes on differs from the words written: each of these gives the
+    // CLI `--project-root` (or a lost argument) although no word is that option.
+    `nevo-specflow workflow finish S --feedback 'x" --project-root C:\\other "'`,
+    `nevo-specflow workflow finish S --feedback 'a b\\' 'x --project-root C:\\other y'`,
+    `nevo-specflow workflow finish S 'x'--project-root C:\\other`,
+    `nevo-specflow workflow finish S "x"--project-root C:\\other`,
+    'nevo-specflow workflow finish S x\u00a0--project-root\u00a0C:\\other',
+    'nevo-specflow workflow finish S -a:--project-root C:\\other',
+    "nevo-specflow workflow finish S --feedback '' --result done",
+    'nevo-specflow workflow finish ]--project-root=C:\\evil',
+    "nevo-specflow workflow finish .'--content-file=C:\\evil'",
+    "nevo-specflow workflow finish a'b c'\\ 'x --project-root C:\\evil '",
+    'nevo-specflow workflow finish S --feedback ]--content-file=C:\\Windows\\win.ini',
+    'nevo-specflow workflow finish S -- x',
+    // Quotes do not stop a wildcard in the path of `cd` or of a redirection.
+    "cd 'C:\\work\\[a]'; nevo-specflow tasks list S",
+    "nevo-specflow tasks list S > 'C:\\work\\.nevo\\local\\scratch\\[a].txt'",
+    // Substitution, chaining, nesting and the call operator.
+    'nevo-specflow tasks list $(calc)',
+    'nevo-specflow tasks list "$(calc)"',
+    'nevo-specflow tasks list S; calc',
+    'nevo-specflow tasks list S | iex',
+    'nevo-specflow tasks list (calc)',
+    'nevo-specflow tasks list `\ncalc',
+    "powershell -NoProfile -Command 'nevo-specflow tasks list S'",
+    "& 'nevo-specflow' tasks list S",
+    '. nevo-specflow tasks list S',
   ])('refuses ambiguous PowerShell syntax fail-closed: %j', (command) => {
     expect(judgeAgentCliCommand(command, rules, { shell: 'powershell' }).kind).toBe(
       'not-allowlisted',

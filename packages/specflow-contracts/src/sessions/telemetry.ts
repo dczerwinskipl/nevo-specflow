@@ -302,10 +302,10 @@ export const ProviderLimitsSchema = Type.Object(
           providerId: Type.String({ minLength: 1, maxLength: 128 }),
           limits: telemetryReading(TelemetryLimitsUsageSchema),
           /**
-           * Until when the owner allowed starts although the limit is reached
-           * (`POST …/limits/allow`); absent without a permission in force.
+           * The owner's permission to start although the limit is reached (`POST …/limits/allow`),
+           * for the whole account; absent without one in force. `at` names it when it is withdrawn.
            */
-          allowedUntil: Type.Optional(timestamp),
+          allowed: Type.Optional(Type.Object({ at: timestamp, until: timestamp }, closed)),
         },
         closed,
       ),
@@ -340,6 +340,9 @@ export const ProviderLimitCheckSchema = Type.Union([
   Type.Object({ state: Type.Literal('unchecked') }, closed),
 ]);
 
+/** The permission `POST /api/session-providers/:id/limits/withdraw` takes back: `allowed.at` as read. */
+export const WithdrawProviderLimitPermissionSchema = Type.Object({ allowedAt: timestamp }, closed);
+
 export type TelemetryGroup = Static<typeof TelemetryGroupSchema>;
 export type TelemetryCoverage = Static<typeof TelemetryCoverageSchema>;
 export type TelemetryTokenUsage = Static<typeof TelemetryTokenUsageSchema>;
@@ -352,6 +355,7 @@ export type RefreshTelemetry = Static<typeof RefreshTelemetrySchema>;
 export type RefreshTelemetryReceipt = Static<typeof RefreshTelemetryReceiptSchema>;
 export type ProviderLimitsQuery = Static<typeof ProviderLimitsQuerySchema>;
 export type ProviderLimits = Static<typeof ProviderLimitsSchema>;
+export type WithdrawProviderLimitPermission = Static<typeof WithdrawProviderLimitPermissionSchema>;
 export type ProviderLimitCheck = Static<typeof ProviderLimitCheckSchema>;
 export type TelemetryReading<T> =
   | (Omit<TelemetrySnapshot['context'], 'value' | 'status'> & {

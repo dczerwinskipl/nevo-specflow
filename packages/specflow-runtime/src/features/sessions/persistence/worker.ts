@@ -697,6 +697,10 @@ export async function runSessionWorker(): Promise<void> {
       );
     }
 
+    if (c.op === 'provider-limits-withdraw') {
+      return transaction(() => telemetry.withdrawLimitPermission(c.providerId, c.at));
+    }
+
     if (c.op === 'provider-limits-failed') {
       return transaction(() => telemetry.accountRefreshFailed(c.providerId, c.account));
     }
@@ -1022,7 +1026,7 @@ export async function runSessionWorker(): Promise<void> {
     }
 
     if (c.op === 'limit-stops') {
-      return recordedLimitStops({ all }, { now: c.now, accounts: c.accounts });
+      return recordedLimitStops({ all }, c);
     }
 
     if (c.op === 'brief-deliveries') {

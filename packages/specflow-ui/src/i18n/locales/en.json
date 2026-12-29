@@ -2596,6 +2596,10 @@
       "check": "Check {{agent}} limit",
       "allow": "Use anyway until {{time}}",
       "allowAgent": "Use {{agent}} anyway until {{time}}",
+      "allowed": "Used anyway until {{time}}",
+      "wholeAccount": "For the whole account, not one Session.",
+      "withdraw": "Withdraw",
+      "notWithdrawn": "Couldn't withdraw it. Try again.",
       "unchecked": "Couldn't check the limit. Try again later.",
       "extraUsage": {
         "on": "Extra usage is on and may add cost.",
@@ -7483,8 +7487,7 @@
         "unknown": "{{agent}} reports no limits now",
         "failed": "The limits could not be read",
         "denied": "Your role does not let you see the limits",
-        "bought": "After buying usage",
-        "allowed": "Used anyway until {{time}}"
+        "bought": "After buying usage"
       },
       "settings": "Settings",
       "use": "Agent",

@@ -2596,6 +2596,10 @@
       "check": "Sprawdź limit {{agent}}",
       "allow": "Używaj mimo limitu do {{time}}",
       "allowAgent": "Używaj {{agent}} mimo limitu do {{time}}",
+      "allowed": "Używany mimo limitu do {{time}}",
+      "wholeAccount": "Dla całego konta, nie jednej sesji.",
+      "withdraw": "Wycofaj",
+      "notWithdrawn": "Nie udało się wycofać. Spróbuj ponownie.",
       "unchecked": "Nie udało się sprawdzić limitu. Spróbuj później.",
       "extraUsage": {
         "on": "Dodatkowe użycie jest włączone i może kosztować.",
@@ -7483,8 +7487,7 @@
         "unknown": "{{agent}} nie podaje teraz limitów",
         "failed": "Nie udało się odczytać limitów",
         "denied": "Twoja rola nie pozwala zobaczyć limitów",
-        "bought": "Po dokupieniu użycia",
-        "allowed": "Używany mimo limitu do {{time}}"
+        "bought": "Po dokupieniu użycia"
       },
       "settings": "Ustawienia",
       "use": "Agent",

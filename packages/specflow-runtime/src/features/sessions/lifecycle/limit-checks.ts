@@ -20,7 +20,8 @@ const latest = (times: readonly (string | undefined)[]): string | undefined =>
  * The owner's check of a limit that holds a provider's agent, after they bought more usage or the
  * provider reset it. It only reads: the provider is asked for its limits, never for a Turn, and a
  * window with room ends the stop as any stored reading does. Bought usage is only told, because it
- * costs money: `allow` is the owner's explicit permission to start in spite of the limit.
+ * costs money: `allow` is the owner's explicit permission to start in spite of the limit, and
+ * `withdraw` takes it back.
  */
 export function createLimitChecks(deps: {
   readonly store: Pick<SessionStore, 'call'>;
@@ -40,8 +41,8 @@ export function createLimitChecks(deps: {
     const stops = recorded.filter((stop) => stop.providerId === providerId);
     const account = accounts.find((entry) => entry.providerId === providerId);
     const limit = providerLimitState(account?.limits, now);
-    if (stops.length === 0 && limit.state === 'used-up' && account?.allowedUntil !== undefined) {
-      return { state: 'allowed', until: account.allowedUntil };
+    if (stops.length === 0 && limit.state === 'used-up' && account?.allowed) {
+      return { state: 'allowed', until: account.allowed.until };
     }
 
     if (!reading) {
@@ -101,5 +102,12 @@ export function createLimitChecks(deps: {
 
       return allowed ? { state: 'allowed', until: found.until } : found;
     },
+    /**
+     * Takes back the permission given at `allowedAt`, whichever account it was for, so the limit holds
+     * as if it had never been given. One that is gone changes nothing, and a newer one stays. It asks
+     * no provider and stops no running Turn.
+     */
+    withdraw: (providerId: string, allowedAt: string): Promise<void> =>
+      deps.store.call({ op: 'provider-limits-withdraw', providerId, at: allowedAt }),
   };
 }

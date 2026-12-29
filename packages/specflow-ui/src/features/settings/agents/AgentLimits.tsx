@@ -7,7 +7,6 @@ import {
   LimitCheck,
   limitFillStyle,
   LimitResetTime,
-  limitUntilTime,
   limitWindowName,
   selectLimitWindows,
   type ProviderLimitsSource,
@@ -41,7 +40,8 @@ export function timeLeft(resetsAt: string, now: number, locale: string | undefin
 
 /**
  * How much of the account's limits is used, the way starting a Session shows it. While a limit is
- * used up or holds starts, the owner who bought more usage says it here.
+ * used up or holds starts, the owner who bought more usage says it here, and withdraws it as long as
+ * it is in force.
  */
 export function AgentLimits({
   providerId,
@@ -59,9 +59,12 @@ export function AgentLimits({
 }) {
   const { t, i18n } = useTranslation();
   const now = Date.now();
-  const allowedUntil = 'allowedUntil' in limits ? limits.allowedUntil?.get(providerId) : undefined;
+  // A stop after the permission holds starts again: it says nothing more then.
+  const allowed = !held && 'allowed' in limits ? limits.allowed?.get(providerId) : undefined;
   const limited =
-    held || providerLimitState(limits.readings?.get(providerId), now).state === 'used-up';
+    held ||
+    allowed !== undefined ||
+    providerLimitState(limits.readings?.get(providerId), now).state === 'used-up';
   const frame = (rows: ReactNode) => (
     <Section title={t('settings.agents.limits.title')}>
       {rows}
@@ -69,13 +72,7 @@ export function AgentLimits({
         <SettingRow
           label={t('settings.agents.limits.bought')}
           value={
-            allowedUntil && !held ? (
-              t('settings.agents.limits.allowed', {
-                time: limitUntilTime(allowedUntil, i18n.language, now),
-              })
-            ) : (
-              <LimitCheck providerId={providerId} name={name} limits={source} />
-            )
+            <LimitCheck providerId={providerId} name={name} limits={source} allowed={allowed} />
           }
         />
       ) : null}

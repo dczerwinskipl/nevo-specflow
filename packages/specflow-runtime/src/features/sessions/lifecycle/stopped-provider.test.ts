@@ -495,7 +495,7 @@ describe('the check of a limit after the owner bought more usage', () => {
       await startable(sessions);
       // Nothing is shown as available: the plan is used up as before.
       await expect(sessions.telemetry.providerLimits()).resolves.toMatchObject([
-        { limits: { value: { windows: [{ used: '100' }] } }, allowedUntil: RESETS },
+        { limits: { value: { windows: [{ used: '100' }] } }, allowed: { until: RESETS } },
       ]);
 
       const again = await restart();
@@ -523,7 +523,7 @@ describe('the check of a limit after the owner bought more usage', () => {
 
     await held(sessions);
     const [account] = await sessions.telemetry.providerLimits();
-    expect(account).not.toHaveProperty('allowedUntil');
+    expect(account).not.toHaveProperty('allowed');
   });
 
   it.each(['before', 'during'] as const)(
@@ -559,7 +559,7 @@ describe('the check of a limit after the owner bought more usage', () => {
         until: RESETS,
       });
       const [account] = await sessions.telemetry.providerLimits();
-      expect(account).not.toHaveProperty('allowedUntil');
+      expect(account).not.toHaveProperty('allowed');
       await (limitId === 'five' ? held : startable)(sessions);
     },
   );
@@ -574,7 +574,7 @@ describe('the check of a limit after the owner bought more usage', () => {
     await stop(sessionId, 'no-reset');
 
     const [account] = await sessions.telemetry.providerLimits();
-    expect(account).not.toHaveProperty('allowedUntil');
+    expect(account).not.toHaveProperty('allowed');
     await expect(sessions.limitChecks.check('controlled')).resolves.toMatchObject({
       state: 'limit',
     });
@@ -595,7 +595,7 @@ describe('the check of a limit after the owner bought more usage', () => {
       state: 'limit',
     });
     const [account] = await sessions.telemetry.providerLimits();
-    expect(account).not.toHaveProperty('allowedUntil');
+    expect(account).not.toHaveProperty('allowed');
   });
 
   it('allows a used up plan without a stop, which holds back automation only', async () => {
@@ -638,5 +638,115 @@ describe('the check of a limit after the owner bought more usage', () => {
     await expect(sessions.limitChecks.check('controlled')).resolves.toEqual({ state: 'unchecked' });
     await expect(sessions.limitChecks.allow('controlled')).resolves.toEqual({ state: 'unchecked' });
     await held(sessions);
+  });
+
+  describe('withdrawn', () => {
+    /** Allowed after a stop, with when; `used` is what the plan reads then. */
+    async function allowed(used = '100') {
+      const f = await fixture();
+      const { sessionId } = await f.create();
+      await f.stop(sessionId);
+      f.answer({ five: used }, 'on');
+      await f.sessions.limitChecks.allow('controlled');
+      await startable(f.sessions);
+
+      return { ...f, sessionId, at: await permission(f.sessions) };
+    }
+
+    const permission = async (sessions: SessionCoordinator) =>
+      (await sessions.telemetry.providerLimits())[0]!.allowed?.at ?? '';
+    const withdraw = (sessions: SessionCoordinator, at: string) =>
+      sessions.limitChecks.withdraw('controlled', at);
+
+    it('holds again as if never allowed, also after a restart, and may be allowed again', async () => {
+      const { sessions, at, restart } = await allowed();
+      await withdraw(sessions, at);
+      await withdraw(sessions, at);
+      await held(sessions);
+      expect(await permission(sessions)).toBe('');
+      await expect(sessions.limitChecks.check('controlled')).resolves.toEqual({
+        state: 'limit',
+        extraUsage: 'on',
+        until: RESETS,
+      });
+
+      const again = await restart();
+      await held(again.sessions);
+      await expect(again.sessions.limitChecks.allow('controlled')).resolves.toMatchObject({
+        state: 'allowed',
+      });
+      await startable(again.sessions);
+    });
+
+    it('leaves a newer permission', async () => {
+      const { sessions, at } = await allowed();
+      await withdraw(sessions, at);
+      await sessions.limitChecks.allow('controlled');
+      const newer = await permission(sessions);
+      expect(newer > at).toBe(true);
+
+      await withdraw(sessions, at);
+      expect(await permission(sessions)).toBe(newer);
+      await startable(sessions);
+    });
+
+    it('goes together with a new stop: whichever comes first, starts are held', async () => {
+      const { sessions, sessionId, stop, at, setHeld, start } = await allowed();
+      const hold = Promise.withResolvers<void>();
+      setHeld(hold.promise);
+      const stopped = stop(sessionId);
+      await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+      hold.resolve();
+      await Promise.all([stopped, withdraw(sessions, at)]);
+      await held(sessions);
+      expect(await permission(sessions)).toBe('');
+    });
+
+    it('stops no running Turn, whose end on bought usage does not show that the limit is over', async () => {
+      const { sessions, create, turn, ended, setHeld, start, at, restart } = await allowed();
+      const { sessionId } = await create();
+      // One Turn ends while it is allowed, the other after the withdrawal.
+      const { turnId: done } = await sessions.start('actor', sessionId, turn());
+      await ended(sessionId, done);
+      const hold = Promise.withResolvers<void>();
+      setHeld(hold.promise);
+      const { turnId } = await sessions.start('actor', sessionId, turn());
+      await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(3));
+
+      await withdraw(sessions, at);
+      await held(sessions);
+      expect((await sessions.snapshot(sessionId, 'actor')).activeTurn?.turnId).toBe(turnId);
+      hold.resolve();
+      await ended(sessionId, turnId);
+      await held(sessions);
+      // The Turns are read again when the store is opened.
+      await held((await restart()).sessions);
+    });
+
+    it.each(['before', 'after'] as const)(
+      'does not hold for a limit a reading shows over %s it',
+      async (when) => {
+        const { sessions, observe, at } = await allowed();
+        if (when === 'before') {
+          await observe('account-a', { five: '10' });
+        }
+
+        await withdraw(sessions, at);
+        if (when === 'after') {
+          await held(sessions);
+          await observe('account-a', { five: '10' });
+        }
+
+        await startable(sessions);
+      },
+    );
+
+    it('takes back the permission that was read, also when the account changed since', async () => {
+      const { sessions, setAccount, at } = await allowed();
+      setAccount('account-b');
+      await withdraw(sessions, at);
+      setAccount('account-a');
+      await held(sessions);
+    });
   });
 });

@@ -12,7 +12,8 @@ const OPEN_STOPS = `FROM turns t JOIN sessions s ON s.id=t.session
  * The stops whose reset is still ahead at `now` and whose end is not recorded, without those of a
  * provider the Runtime runs under another account now: they hold again once it is back on theirs.
  * An account that is not known excludes nothing. A stop without a reported reset time is only a
- * past event: nothing says until when it holds.
+ * past event: nothing says until when it holds. A stop the owner allowed starts in spite of holds
+ * nothing while a permission for its account is in force, and holds again as before without one.
  */
 export function recordedLimitStops(
   { all }: Pick<StoreDatabase, 'all'>,
@@ -20,14 +21,21 @@ export function recordedLimitStops(
     readonly now: number;
     /** The account each provider runs under now, as the Runtime last verified it. */
     readonly accounts: readonly { readonly providerId: string; readonly account: string }[];
+    /** Also the stops a permission suspends: evidence ends them meanwhile as any other. */
+    readonly withAllowed?: true;
   },
 ): RecordedLimitStop[] {
   const current = new Map(options.accounts.map((entry) => [entry.providerId, entry.account]));
+  const permissions = options.withAllowed
+    ? []
+    : all('SELECT provider,account,until FROM provider_limit_permissions').filter(
+        (row) => Date.parse(String(row.until)) > options.now,
+      );
 
   return all(
     `SELECT s.provider AS provider,c.scope AS account,t.data AS data ${OPEN_STOPS}`,
   ).flatMap((row): RecordedLimitStop[] => {
-    const { summary, limitId } = decode<StoredTurn>(row);
+    const { summary, limitId, limitAllowedAt } = decode<StoredTurn>(row);
     const resetsAt = summary.error?.limit?.resetsAt;
     const providerId = row.provider;
     if (
@@ -44,6 +52,16 @@ export function recordedLimitStops(
       return [];
     }
 
+    const account = typeof row.account === 'string' && row.account !== '' ? row.account : runsAs;
+    if (
+      limitAllowedAt !== undefined &&
+      permissions.some(
+        (given) => given.provider === providerId && (!account || given.account === account),
+      )
+    ) {
+      return [];
+    }
+
     return [
       {
         providerId,
@@ -57,8 +75,7 @@ export function recordedLimitStops(
 }
 
 /**
- * Records that stops are over, with the stopped Turns, in the transaction that stores the evidence
- * or the owner's permission.
+ * Records that stops are over, with the stopped Turns, in the transaction that stores the evidence.
  * An end is final: no later reading, failure or restart opens the stop again, and recording it again
  * changes nothing.
  */
@@ -116,17 +133,19 @@ export function limitStoppedSince(
 }
 
 /**
- * Ends the account's stops from before the owner allowed starts at `at`, also those whose account is
- * not known. It says nothing about the limit itself: a later stop holds again.
+ * Marks the account's stops from before the owner allowed starts at `at`, also those whose account is
+ * not known. It says nothing about the limit itself, so it ends none of them: they are suspended while
+ * a permission is in force (`recordedLimitStops`). A mark of an earlier permission stays.
  */
-export function endLimitStopsByOwner(
-  db: Pick<StoreDatabase, 'run'>,
+export function allowLimitStops(
+  { run }: Pick<StoreDatabase, 'run'>,
   allowed: { readonly providerId: string; readonly account: string; readonly at: string },
 ): void {
-  endStops(
-    db,
-    `s.provider=? AND COALESCE(c.scope,'') IN ('',?)
-     AND json_extract(t.data,'$.summary.completedAt')<?`,
+  run(
+    `UPDATE turns SET data=json_set(data,'$.limitAllowedAt',?) WHERE id IN (SELECT t.id ${OPEN_STOPS}
+     AND json_extract(t.data,'$.limitAllowedAt') IS NULL
+     AND s.provider=? AND COALESCE(c.scope,'') IN ('',?)
+     AND json_extract(t.data,'$.summary.completedAt')<?)`,
     allowed.at,
     allowed.providerId,
     allowed.account,
@@ -137,7 +156,8 @@ export function endLimitStopsByOwner(
 /**
  * Ends the provider's stops a completed Turn of the same account shows to be over: those from before
  * it started. One that already ran proves nothing: its requests may have been answered before the
- * limit was reached. The Turn also ends a stop whose account is not known.
+ * limit was reached. Nor does one started since the owner allowed starts in spite of the stop: it may
+ * have run on bought usage. The Turn also ends a stop whose account is not known.
  */
 export function endLimitStopsByTurn(
   db: Pick<StoreDatabase, 'get' | 'run'>,
@@ -152,10 +172,12 @@ export function endLimitStopsByTurn(
     endStops(
       db,
       `s.provider=? AND COALESCE(c.scope,'') IN ('',?)
-       AND json_extract(t.data,'$.summary.completedAt')<?`,
+       AND json_extract(t.data,'$.summary.completedAt')<?
+       AND COALESCE(json_extract(t.data,'$.limitAllowedAt')>?,1)`,
       turn.completedAt,
       ran.provider,
       typeof ran.account === 'string' ? ran.account : '',
+      turn.createdAt,
       turn.createdAt,
     );
   }

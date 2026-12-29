@@ -431,12 +431,25 @@ describe('Session telemetry HTTP', () => {
         code: 'PROVIDER_UNAVAILABLE',
       });
 
+      const withdrawn = (allowedAt: string) =>
+        app!.inject({
+          method: 'POST',
+          url: '/api/session-providers/mock/limits/withdraw',
+          payload: { allowedAt },
+        });
+      // No permission is in force: nothing to do, and the limit holds as before.
+      const answer = await withdrawn('2026-12-28T10:00:00.000Z');
+      expect([answer.statusCode, answer.body]).toEqual([204, '']);
+      expect((await withdrawn('yesterday')).statusCode).toBe(400);
+      expect(await held()).toEqual({ cause: 'provider-limit', until: resets });
+
       // Without session.view-provider-limits: that it is unavailable, and an ordinary error.
       await app!.close();
       await setup('developer', directory, resets);
       expect(await held()).toEqual({});
       expect((await checked('check')).statusCode).toBe(403);
       expect((await checked('allow')).statusCode).toBe(403);
+      expect((await withdrawn('2026-12-28T10:00:00.000Z')).statusCode).toBe(403);
       const read = await session();
       expect(read.body).toContain('PROVIDER_FAILED');
       // The whole date: a random id in the answer can contain "2099".

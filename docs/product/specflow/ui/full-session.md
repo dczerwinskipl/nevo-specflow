@@ -620,7 +620,8 @@ full-form alternatives A/B were rejected and are not an implementation target.
   "Extra usage is on and may add cost.", "Can't tell whether you bought more usage.", "Couldn't check
   the limit. Try again later."). With the second and the third, **Use Claude Code anyway until
   6:04 PM** (without the name where the screen is about one agent) takes the place of the check,
-  which comes back when that was refused or failed. The focus goes to the line, never to the button
+  which comes back when that was refused or failed. Under it stands "For the whole account, not one
+  Session."; it is withdrawn in Settings, on the page of the agent. The focus goes to the line, never to the button
   that may cost money. The button starts nothing: the agent can be chosen again and keeps
   **Limit 100%**.
   Every start with these cards has it, and **Check again** is not offered for such an agent.

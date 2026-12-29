@@ -116,6 +116,7 @@ export const sessionRouteErrors = {
   providerLimits: sessionErrors(...SESSION_ROUTE_REFUSALS),
   /** The provider is looked up among the enabled ones. */
   providerLimitCheck: sessionErrors(...SESSION_ROUTE_REFUSALS, 'PROVIDER_UNAVAILABLE'),
+  providerLimitWithdraw: sessionBodyErrors(...SESSION_ROUTE_REFUSALS),
   /** The list cursor, and an unfiltered list for a caller with only Specification grants. */
   list: sessionErrors(
     ...SESSION_ROUTE_REFUSALS,
@@ -267,7 +268,13 @@ export const sessionReadDocs = {
     tags: ['Session Providers'],
     summary: 'Allow starts of an agent provider although its limit is reached',
     description:
-      "The owner's explicit permission to start agents of the provider until its limit resets, for bought usage. It runs the check first and changes nothing unless a limit still holds, its reset is known and the provider does not report that no bought usage is available (extraUsage off); then it answers what the check found. Only the hold by the limit ends: login, configuration and every other start check stay. The provider's next stop by a limit takes the permission back; one during the check prevents it, and the answer is what the check found. It may cost money. Authorized as the check.",
+      "The owner's explicit permission to start agents of the provider until its limit resets, for bought usage. It runs the check first and changes nothing unless a limit still holds, its reset is known and the provider does not report that no bought usage is available (extraUsage off); then it answers what the check found. Only the hold by the limit ends: login, configuration and every other start check stay. The provider's next stop by a limit takes the permission back; one during the check prevents it, and the answer is what the check found. It covers the whole provider account, not one Session, and may cost money; the withdraw request takes it back. Authorized as the check.",
+  },
+  providerLimitWithdraw: {
+    tags: ['Session Providers'],
+    summary: 'Withdraw the permission to start an agent provider at its reached limit',
+    description:
+      'Takes back the permission given at allowedAt (allowed.at of the limits read) before its reset. The limit then holds starts as if it had never been allowed, until its reset or a reading with room; a Turn that ran on the permission does not end it. A running Turn is not stopped and the provider is not asked. A permission that is already gone changes nothing, and a newer one stays: the limits read says what is in force. Authorized as the check.',
   },
   snapshot: {
     tags: ['Sessions'],

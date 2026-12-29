@@ -71,7 +71,7 @@ describe('what the Runtime knows of a provider for the default of a start', () =
                   {
                     providerId: 'p',
                     limits: reading(used, '2026-12-24T11:58:00.000Z'),
-                    allowedUntil: RESETS,
+                    allowed: { at: STOPPED, until: RESETS },
                   },
                 ]),
             },

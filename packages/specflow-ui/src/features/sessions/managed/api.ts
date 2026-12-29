@@ -89,6 +89,15 @@ export interface ManagedSessionsApi {
     action: 'check' | 'allow',
     query: ProviderLimitsQuery,
   ): Promise<ProviderLimitCheck>;
+  /**
+   * `POST /api/session-providers/:id/limits/withdraw` (204, no body): takes back the permission given
+   * at `allowedAt`. One that is gone already changes nothing, and a newer one stays.
+   */
+  withdrawProviderLimitPermission(
+    providerId: string,
+    allowedAt: string,
+    query: ProviderLimitsQuery,
+  ): Promise<void>;
   create(input: CreateSession): Promise<CreateSessionResult>;
   snapshot(sessionId: string, signal?: AbortSignal): Promise<SessionSnapshot>;
   history(sessionId: string, before: string, signal?: AbortSignal): Promise<HistoryPage>;
@@ -235,6 +244,13 @@ export function createManagedSessionsApi(http: HttpRequestClient): ManagedSessio
           isValid: sessionValidators.providerLimitCheck,
         },
       ),
+    async withdrawProviderLimitPermission(providerId, allowedAt, query) {
+      await read.post(
+        `/api/session-providers/${encodeURIComponent(providerId)}/limits/withdraw`,
+        { allowedAt },
+        { params: query },
+      );
+    },
     create: (input) =>
       read.post('/api/sessions', input, { isValid: sessionValidators.createResult }),
     snapshot: (id, signal) => read.get(path(id), { signal, isValid: sessionValidators.snapshot }),

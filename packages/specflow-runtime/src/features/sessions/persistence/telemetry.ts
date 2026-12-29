@@ -12,7 +12,7 @@ import {
 import type { StoreDatabase } from './database';
 import type { DriverFact, StoredAccountLimits, StoredSession, StoredTurn } from './protocol';
 import { fail, stable } from './encoding';
-import { endLimitStopsByOwner, endLimitStopsByReading, limitStoppedSince } from './limit-stops';
+import { allowLimitStops, endLimitStopsByReading, limitStoppedSince } from './limit-stops';
 import { createProviderLimits } from './provider-limits';
 import {
   normalizeTokenUsage,
@@ -1080,11 +1080,11 @@ export function createSessionTelemetry(
 
   /** An account's limits without a Session, with the owner's permission in force. */
   function storedAccountLimits(provider: string, account: string): StoredAccountLimits {
-    const allowedUntil = sharedLimits.allowedUntil(provider, account);
+    const allowed = sharedLimits.allowed(provider, account);
 
     return {
       reading: accountLimits(provider, account),
-      ...(allowedUntil !== undefined ? { allowedUntil } : {}),
+      ...(allowed ? { allowed } : {}),
     };
   }
 
@@ -1106,8 +1106,8 @@ export function createSessionTelemetry(
       return false;
     }
 
-    endLimitStopsByOwner({ run }, { providerId: provider, account, at });
-    sharedLimits.allow(provider, account, until);
+    allowLimitStops({ run }, { providerId: provider, account, at });
+    sharedLimits.allow(provider, account, at, until);
 
     return true;
   }
@@ -1198,6 +1198,7 @@ export function createSessionTelemetry(
     accountLimits,
     storedAccountLimits,
     accountLimitAllowed,
+    withdrawLimitPermission: sharedLimits.withdraw,
     accountObservations,
     accountRefreshFailed,
     retireObservations,

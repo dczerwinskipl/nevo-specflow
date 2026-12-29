@@ -20,7 +20,7 @@ function show(
   const limits: ProviderLimitsState = {
     status: 'ready',
     readings: new Map(items.map((item) => [item.providerId, item.limits])),
-    allowedUntil: new Map(allowed ? [['claude', until]] : []),
+    allowed: new Map(allowed ? [['claude', { at: '2026-12-28T10:00:00.000Z', until }]] : []),
   };
   render(
     <LocalizationProvider instance={createSpecFlowI18n('en')}>
@@ -34,6 +34,7 @@ function show(
             queryKey: [{}],
             read: () => Promise.resolve({ items }),
             check: () => Promise.resolve({ state: 'clear' }),
+            withdraw: () => Promise.resolve(),
           }}
         />
       </QueryClientProvider>
@@ -57,13 +58,21 @@ describe('the check of a limit in the settings of an agent', () => {
     expect(check()).toBeNull();
   });
 
-  it('gives way to the permission, until a new stop holds starts again', () => {
-    show('claudeAtLimit', { allowed: true });
-    expect(screen.getByText(/^Used anyway until /)).toBeTruthy();
-    expect(check()).toBeNull();
-    cleanup();
+  // Also where the reading shows room: the limit that stopped the agent need not be in it.
+  it.each(['claudeAtLimit', 'typical'] as const)(
+    'gives way to the permission, which can be withdrawn (%s)',
+    (scenario) => {
+      show(scenario, { allowed: true });
+      expect(screen.getByText(/^Used anyway until /)).toBeTruthy();
+      expect(screen.getByText('For the whole account, not one Session.')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Withdraw' })).toBeTruthy();
+      expect(check()).toBeNull();
+    },
+  );
 
+  it('comes back when a new stop holds starts again', () => {
     show('claudeAtLimit', { allowed: true, held: true });
     expect(check()).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull();
   });
 });

@@ -70,10 +70,7 @@ export async function readProviderLimits(
       return {
         // The owner allowed starts although the plan is used up: whether the agent can work beyond
         // it is not known until it is tried.
-        limit:
-          limit.state === 'used-up' && account?.allowedUntil !== undefined
-            ? { state: 'unknown' }
-            : limit,
+        limit: limit.state === 'used-up' && account?.allowed ? { state: 'unknown' } : limit,
         ...(stop ? { blocked: { until: stop.until } } : {}),
       };
     },

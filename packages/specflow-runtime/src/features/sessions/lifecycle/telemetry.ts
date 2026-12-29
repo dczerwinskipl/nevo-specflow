@@ -217,7 +217,7 @@ export function createSessionTelemetryService(
     });
 
     return accounts.map(({ providerId }, index) => {
-      const allowedUntil = stored[index]?.allowedUntil;
+      const allowed = stored[index]?.allowed;
       const limits: TelemetryReading<TelemetryLimitsUsage> = stored[index]?.reading ?? {
         status: 'unavailable',
         freshness: 'unknown',
@@ -228,7 +228,7 @@ export function createSessionTelemetryService(
       return {
         providerId,
         limits: explainUnobserved(driverFor(providerId), 'limits', limits),
-        ...(allowedUntil !== undefined ? { allowedUntil } : {}),
+        ...(allowed ? { allowed } : {}),
       };
     });
   }

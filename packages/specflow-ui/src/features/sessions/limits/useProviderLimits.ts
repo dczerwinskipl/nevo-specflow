@@ -15,9 +15,14 @@ export interface ProviderLimitsSource {
   readonly read: (signal?: AbortSignal) => Promise<ProviderLimits>;
   /** The owner's check of a limit, and their permission to start in spite of it (`LimitCheck`). */
   readonly check?: (providerId: string, action: 'check' | 'allow') => Promise<ProviderLimitCheck>;
+  /** Takes back the permission given at `allowedAt`; only a screen that shows it needs this. */
+  readonly withdraw?: (providerId: string, allowedAt: string) => Promise<void>;
   /** What the owner of the source reads again after a check, beside the limits and catalogues. */
   readonly onChecked?: () => unknown;
 }
+
+/** A permission in force: when it was given, which names it, and until when it holds. */
+export type LimitPermission = NonNullable<ProviderLimits['items'][number]['allowed']>;
 
 /** The limits of a start in a Specification, or of a standalone one. */
 export function providerLimitsSource(
@@ -31,6 +36,8 @@ export function providerLimitsSource(
     queryKey: [query],
     read: (signal) => api.providerLimits(query, signal),
     check: (providerId, action) => api.checkProviderLimit(providerId, action, query),
+    withdraw: (providerId, allowedAt) =>
+      api.withdrawProviderLimitPermission(providerId, allowedAt, query),
     ...(onChecked ? { onChecked } : {}),
   };
 }
@@ -60,16 +67,14 @@ export type ProviderLimitsState =
   | {
       readonly status: 'ready' | 'refreshing' | 'refresh-error';
       readonly readings: ReadonlyMap<string, LimitsReading>;
-      /** By provider, until when the owner allowed starts in spite of its used-up limit. */
-      readonly allowedUntil?: ReadonlyMap<string, string>;
+      /** By provider, the owner's permission to start in spite of its used-up limit. */
+      readonly allowed?: ReadonlyMap<string, LimitPermission>;
     };
 
 const byProvider = ({ items }: ProviderLimits) => ({
   readings: new Map(items.map((item) => [item.providerId, item.limits] as const)),
-  allowedUntil: new Map(
-    items.flatMap(({ providerId, allowedUntil }) =>
-      allowedUntil === undefined ? [] : [[providerId, allowedUntil] as const],
-    ),
+  allowed: new Map(
+    items.flatMap(({ providerId, allowed }) => (allowed ? [[providerId, allowed] as const] : [])),
   ),
 });
 

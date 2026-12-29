@@ -902,7 +902,10 @@ describe('account limits without a Session', () => {
             ? { done: true }
             : command.op === 'provider-limits-read'
               ? [
-                  { reading, allowedUntil: '2026-12-05T17:00:00.000Z' },
+                  {
+                    reading,
+                    allowed: { at: '2026-12-05T12:00:00.000Z', until: '2026-12-05T17:00:00.000Z' },
+                  },
                   undefined,
                   { reading: { ...unavailable } },
                 ]
@@ -946,7 +949,11 @@ describe('account limits without a Session', () => {
     );
     services.push(service);
     await expect(service.providerLimits()).resolves.toEqual([
-      { providerId: 'claude', limits: reading, allowedUntil: '2026-12-05T17:00:00.000Z' },
+      {
+        providerId: 'claude',
+        limits: reading,
+        allowed: { at: '2026-12-05T12:00:00.000Z', until: '2026-12-05T17:00:00.000Z' },
+      },
       { providerId: 'codex', limits: { ...unavailable } },
       { providerId: 'antigravity', limits: { ...unavailable, reason: 'NOT_SUPPORTED' } },
     ]);

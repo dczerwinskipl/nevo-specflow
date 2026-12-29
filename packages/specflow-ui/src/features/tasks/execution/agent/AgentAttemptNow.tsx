@@ -51,6 +51,7 @@ import {
   type AttemptCommitHold,
 } from './useAttemptCommit';
 import { ConfirmApplies, NotDeliveredMessages } from './ConfirmationParts';
+import { ResultArtifactsList } from './ResultArtifactsList';
 import { useResultConfirmation } from './useResultConfirmation';
 import { useHeldSuspension } from './useHeldSuspension';
 import { LastHandoff } from '../progress/LastHandoff';
@@ -541,6 +542,30 @@ function useAgentAttemptNowParts({
               : {})}
             tone="waiting"
           />
+          <ResultArtifactsList
+            artifacts={proposal.artifacts}
+            openDocumentFor={
+              links.document
+                ? (path) =>
+                    links.canOpenDocument?.(path) ? () => links.document?.(path) : undefined
+                : undefined
+            }
+          />
+          {links.reviewResult ? (
+            <TextAction
+              chevron="navigate"
+              className="w-fit text-body-sm"
+              onClick={() =>
+                links.reviewResult?.({
+                  step: position.step.id,
+                  attempt: attempt.number,
+                  result,
+                })
+              }
+            >
+              {t('workflowExecution.sessionNotice.result.reviewFullResult')}
+            </TextAction>
+          ) : null}
           {confirmation.onlyReject ? null : (
             <ConfirmApplies confirmation={position} links={links} />
           )}

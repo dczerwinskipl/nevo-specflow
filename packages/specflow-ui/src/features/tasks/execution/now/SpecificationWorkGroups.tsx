@@ -75,8 +75,10 @@ export interface SpecificationWorkGroupsProps {
    */
   readonly ownPrimary?: boolean;
   readonly fullTaskHref: (taskId: string) => string;
-  /** Opens the Task; `now` lands on its NOW, where the step's own commands and dialogs are. */
+  /** Opens the Task; `now` lands on its NOW (the step's own commands and dialogs are). */
   readonly onOpenTask: (taskId: string, section?: 'now') => void;
+  /** Opens the standalone Review result panel for an awaiting-confirmation active work item. */
+  readonly onReviewResult?: (work: ActiveWork) => void;
   /** Next's "View all": the Tasks page (`continuations`: Next holds started Tasks too). */
   readonly onOpenReadyTasks?: (continuations: boolean) => void;
   /**
@@ -122,6 +124,7 @@ export function SpecificationWorkGroups({
   ownPrimary = false,
   fullTaskHref,
   onOpenTask,
+  onReviewResult,
   onOpenReadyTasks,
   startHeld = false,
   holdUnknown = false,
@@ -183,6 +186,7 @@ export function SpecificationWorkGroups({
 
     return taskWorkCommands(work, t, {
       openTask: () => onOpenTask(work.taskId, 'now'),
+      ...(onReviewResult ? { reviewResult: () => onReviewResult(work) } : {}),
       resumeAgent: () => rows.resume.mutate(work.taskId),
       resuming: rows.resume.isPending && rows.resume.variables === work.taskId,
       ...(work.sessionId && openSession ? { openSession: () => openSession(work.sessionId!) } : {}),

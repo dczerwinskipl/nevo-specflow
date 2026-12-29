@@ -12,7 +12,9 @@ import { useAppServices } from '../../../../app/useAppServices';
 import { message } from '../../../../i18n/message';
 import {
   changeRequestKeys,
+  endOfReads,
   followCreated,
+  readAfterOperation,
   readCheckoutAndHostAgain,
   useNewChangeRequest,
 } from '../../read-model';
@@ -69,11 +71,11 @@ export function useCreatePullRequest(
 
   const close = () => setOpening(({ at }) => ({ open: false, at }));
 
-  async function finish(
+  function finish(
     { number, reference, title, url }: ChangeRequestReference,
     { base, draft }: { readonly base: string; readonly draft: boolean },
   ) {
-    await followCreated(queryClient, specId, {
+    followCreated(queryClient, specId, {
       number,
       reference,
       title,
@@ -96,16 +98,16 @@ export function useCreatePullRequest(
     try {
       const result = await api.create(specId, input);
       if (result.result === 'created') {
-        await finish(result.changeRequest, input);
+        finish(result.changeRequest, input);
 
         return;
       }
 
-      await readAgain();
       setOutcome(outcomeOfAnswer(result, input, provider, Date.now(), i18n.language));
+      readAfterOperation(queryClient, specId, readAgain);
     } catch (error) {
-      await readAgain();
       setOutcome(outcomeOfError(error, provider, remote?.remote.name ?? 'origin', Date.now()));
+      readAfterOperation(queryClient, specId, readAgain);
     } finally {
       setWorking(undefined);
     }
@@ -120,7 +122,12 @@ export function useCreatePullRequest(
         await new Promise((resolve) => setTimeout(resolve, wait));
       }
 
-      await readAgain();
+      readAfterOperation(queryClient, specId, readAgain);
+      // Only what the dialog says next: one that is open, or the form.
+      await endOfReads(queryClient, [
+        changeRequestKeys.list(specId),
+        changeRequestKeys.form(specId),
+      ]);
       const list = queryClient.getQueryState<SpecChangeRequests>(changeRequestKeys.list(specId));
       const found = openIn(list?.data);
       if (found) {

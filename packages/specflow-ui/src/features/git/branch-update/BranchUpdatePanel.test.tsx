@@ -440,23 +440,20 @@ describe('BranchUpdatePanel', () => {
     stubLayoutApis();
     const preview = branchUpdateScenarios.behind();
     const api = fakeBranchUpdateApi(preview);
+    const status = vi.fn(() => Promise.resolve(preview));
     const engine: { stage?: BranchUpdateOperation['stage'] } = {};
     let answer: (() => void) | undefined;
     let sentId = '';
     const services = branchUpdateServices({
       ...api,
-      // The Engine reserves the update after its checks; the status names it from then on.
-      status: () =>
-        Promise.resolve(
-          engine.stage === undefined
-            ? preview
-            : {
-                kind: 'operation',
-                operation: operationOf({ operationId: sentId, stage: engine.stage }),
-                canUpdate: true,
-                canCompare: true,
-              },
-        ),
+      status,
+      // The Engine reserves the update after its checks, and names its stage from then on.
+      stage: (_specId, operationId) =>
+        Promise.resolve({
+          operationId,
+          running: engine.stage !== undefined,
+          ...(engine.stage === undefined ? {} : { stage: engine.stage }),
+        }),
       update: (_specId, input) => {
         sentId = input.operationId;
 
@@ -493,10 +490,12 @@ describe('BranchUpdatePanel', () => {
     expect(await steps.findByText('Creating the merge commit', {}, { timeout: 3000 })).toBeTruthy();
     expect(steps.getByText('Merged without conflicts')).toBeTruthy();
 
-    // Completed: the status shows the preview again while the request still answers.
-    engine.stage = undefined;
+    // Completed, while the request still answers.
+    engine.stage = 'completed';
     expect(await steps.findByText('Merge commit created', {}, { timeout: 3000 })).toBeTruthy();
     expect(steps.queryByText('Comparing the branch with main again')).toBeNull();
+    // The progress does not read the branch.
+    expect(status).toHaveBeenCalledOnce();
 
     act(() => answer?.());
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

@@ -479,6 +479,11 @@ export const changeRequestScenarios = {
   denied: { changeRequests: [], denied: true },
   /** The first one can be created. */
   'first-available': { changeRequests: [], create: 'available' },
+  /** That one, created just now with the title of the form. */
+  'created-now': {
+    changeRequests: [open(summary('running', 1, 7), { title: 'feat: calendar and reservations' })],
+    checks: [check('build', 'running', { ran: 20 })],
+  },
   'gitlab-available': { changeRequests: [], create: 'available', provider: gitlab },
   'agent-working': { ...MERGED_NOW, create: 'agent-working' },
   'first-after-agent': { changeRequests: [], create: 'agent-working' },

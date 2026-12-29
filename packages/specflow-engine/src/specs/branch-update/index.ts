@@ -93,6 +93,7 @@ export {
   type BranchUpdateReadOptions,
   type BranchUpdateStatus,
 } from './status';
+export { readBranchUpdateProgress, type BranchUpdateProgress } from './stage';
 export { updateBranch, type BranchUpdateRequest, type BranchUpdateResult } from './update';
 export {
   claimBlocker,

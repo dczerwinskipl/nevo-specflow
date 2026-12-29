@@ -18,6 +18,7 @@ import {
   readHeadCommit,
 } from '../../version-control/commits/git-adapter';
 import { withPathspecFile } from '../../version-control/commits/pathspec-file';
+import { askFixed } from '../../version-control/git/fixed-answers';
 import { refCommit } from '../../version-control/git/ref-commit';
 import { gitOperationIn } from '../../version-control/git/unfinished-operation';
 import type { MergeEvidence } from './evidence';
@@ -86,7 +87,11 @@ export async function isAncestor(
   ancestor: string,
   descendant: string,
 ): Promise<boolean> {
-  const result = await executeGit(root, ['merge-base', '--is-ancestor', ancestor, descendant]);
+  const result = await askFixed(root, {
+    args: ['merge-base', '--is-ancestor', ancestor, descendant],
+    revisions: [ancestor, descendant],
+    isAnswer: ({ exitCode }) => exitCode === 0 || exitCode === 1,
+  });
   if (result.exitCode === 0 || result.exitCode === 1) {
     return result.exitCode === 0;
   }
@@ -118,7 +123,11 @@ export async function mergeBases(
   left: string,
   right: string,
 ): Promise<readonly string[]> {
-  const result = await executeGit(root, ['merge-base', '--all', left, right]);
+  const result = await askFixed(root, {
+    args: ['merge-base', '--all', left, right],
+    revisions: [left, right],
+    isAnswer: ({ exitCode, stdout }) => exitCode === 0 || (exitCode === 1 && stdout === ''),
+  });
   const commits = result.stdout.split('\n').filter(Boolean);
   if (result.exitCode === 1 && commits.length === 0) {
     return [];
@@ -131,6 +140,25 @@ export async function mergeBases(
   return commits;
 }
 
+/**
+ * {@link gitRead} of what `revisions`, all the ones in `args`, decide alone ({@link askFixed}).
+ * `silent`: the ones `rev-list` leaves the history of out.
+ */
+export async function readFixed(
+  root: string,
+  args: readonly string[],
+  revisions: readonly string[],
+  silent: readonly string[] = [],
+): Promise<string> {
+  const isAnswer = ({ exitCode }: GitCommandResult) => exitCode === 0;
+  const result = await askFixed(root, { args, revisions, isAnswer, silent });
+  if (!isAnswer(result)) {
+    throw failed(args, result);
+  }
+
+  return result.stdout;
+}
+
 /** Commits only on HEAD's side and only on `other`'s side. */
 export async function aheadBehind(
   root: string,
@@ -138,7 +166,12 @@ export async function aheadBehind(
   other: string,
 ): Promise<{ readonly ahead: number; readonly behind: number }> {
   const [ahead, behind] = (
-    await gitRead(root, ['rev-list', '--left-right', '--count', `${head}...${other}`])
+    await readFixed(
+      root,
+      ['rev-list', '--left-right', '--count', `${head}...${other}`],
+      [head, other],
+      [head, other],
+    )
   )
     .trim()
     .split(/\s+/u)
@@ -173,7 +206,9 @@ export async function changedPathStatuses(
 
 /** The tree of a commit. */
 export async function treeOf(root: string, commit: string): Promise<string> {
-  return (await gitRead(root, ['rev-parse', '--verify', commit + '^{tree}'])).trim();
+  const args = ['rev-parse', '--verify', commit + '^{tree}'];
+
+  return (await readFixed(root, args, [commit])).trim();
 }
 
 /** Absolute locations of Git state files (correct for linked worktrees). */

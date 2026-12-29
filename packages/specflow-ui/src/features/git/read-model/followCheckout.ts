@@ -5,7 +5,8 @@ import type {
   BranchUpdateStatusView,
   SpecChangeRequests,
 } from '@nevo/specflow-contracts/specs';
-import { branchUpdateKeys, changeRequestKeys } from './keys';
+import { branchUpdateKeys, changeRequestKeys, checkoutGitKey } from './keys';
+import { awaitedRead } from './ownOperation';
 import { readBranchAgain } from './readAgain';
 
 export const operationOf = (state: CheckoutGitState | undefined): string | undefined =>
@@ -17,7 +18,10 @@ export const operationOf = (state: CheckoutGitState | undefined): string | undef
 const basisOf = (state: CheckoutGitState): string =>
   state.git === 'on' ? JSON.stringify([state.head, state.holder, operationOf(state)]) : 'off';
 
-/** What the page shows that contradicts the checkout; `undefined` when nothing does. */
+/**
+ * What the page shows that contradicts the checkout; `undefined` when nothing does. What is read again
+ * after an operation of this page is left out: it is old, and its read is under way.
+ */
 function contradictionOf(
   client: QueryClient,
   specId: string,
@@ -27,9 +31,11 @@ function contradictionOf(
     return undefined;
   }
 
-  const status = client.getQueryData<BranchUpdateStatusView>(branchUpdateKeys.status(specId));
-  const remote = client.getQueryData<BranchRemoteState>(branchUpdateKeys.remote(specId));
-  const list = client.getQueryData<SpecChangeRequests>(changeRequestKeys.list(specId));
+  const current = <T>(key: readonly unknown[]) =>
+    awaitedRead(client, specId, key) ? undefined : client.getQueryData<T>(key);
+  const status = current<BranchUpdateStatusView>(branchUpdateKeys.status(specId));
+  const remote = current<BranchRemoteState>(branchUpdateKeys.remote(specId));
+  const list = current<SpecChangeRequests>(changeRequestKeys.list(specId));
   const preview = status?.kind === 'preview' ? status.preview : undefined;
   const against = remote?.remote ? remote : undefined;
   const { head, holder, operation } = state;
@@ -92,7 +98,8 @@ const answered = new WeakMap<QueryClient, Map<string, string>>();
  * The one rule for what happened in the checkout without this page: in a terminal, in another window
  * or before a reload. No event says so. Each read of the checkout is compared with the one `before`
  * and, as those reads are not one snapshot, with what the page shows of the branch. When it differs,
- * the branch is read again.
+ * the branch is read again. The first read after an operation of this page shows what that operation
+ * did, and the operation reads the branch itself (`readAfterOperation`): it is not read for twice.
  */
 export function followCheckout(
   client: QueryClient,
@@ -113,8 +120,9 @@ export function followCheckout(
   const seen = answered.get(client) ?? new Map<string, string>();
   answered.set(client, seen);
   const contradiction = contradictionOf(client, specId, state);
+  const isOwn = awaitedRead(client, specId, checkoutGitKey(specId)) !== undefined;
   const changed = before !== undefined && basisOf(before) !== basisOf(state);
-  if (changed || (contradiction !== undefined && contradiction !== seen.get(specId))) {
+  if ((changed && !isOwn) || (contradiction !== undefined && contradiction !== seen.get(specId))) {
     void readBranchAgain(client, specId);
   }
 

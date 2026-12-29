@@ -2,7 +2,12 @@ import { dirname, join, posix } from 'node:path';
 
 import type { SpecFlowEngine } from '../application';
 import { withProjectControlLock } from '../project/control-lock';
-import { runReadRequest, runVerifiedMutation } from '../project/request-verification-memo';
+import {
+  isReadRequest,
+  memoizeVerification,
+  runReadRequest,
+  runVerifiedMutation,
+} from '../project/request-verification-memo';
 import { resolveSpecification } from '../specs/discovery';
 import { createDefaultDefinitionRegistry } from '../definitions/shipped-registry';
 import { loadDefinitions } from '../specs/definitions/loader';
@@ -362,7 +367,10 @@ export async function openWorkflow(
 
   const owned = ownedTurnOf(options.ownedExecution).ownedExecution;
   const dependencies: Omit<WorkflowDependencies, 'specificationExit'> = {
-    catalogue: await reloadCatalogue(),
+    // One read may open the workflow in several places; an operation loads them itself.
+    catalogue: await (isReadRequest()
+      ? memoizeVerification('execution-catalogue:' + definitionsRoot(engine), reloadCatalogue)
+      : reloadCatalogue()),
     reloadCatalogue,
     store: engineExecutionStore(engine, owned),
     storeBesideAgent: (operationId) =>

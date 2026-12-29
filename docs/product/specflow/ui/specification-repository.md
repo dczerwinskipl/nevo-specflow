@@ -118,6 +118,30 @@ requests, all from memory. It has no remote, and no commit or comparison opens t
 Facts always match the operation: while an update is open the Working tree says Merge in progress
 and Branch status shows the update instead of the preview.
 
+## After an operation
+
+An operation of the page ends with its answer: its dialog closes, or says why nothing happened, and
+nobody waits for what the page reads after it. Each of the checkout, the branch, its remote and the pull
+requests is read once. Until such a read is there, its part of the page still shows the state from
+before the operation, and no action starts from it:
+
+- **Update branch**, **Push**, **Pull**, **Pull and merge**, **Create pull request**, **Commit**, **Merge**
+  and **Mark as ready** are the grey waiting button. **Fetch** and the links to diffs and
+  commits stay available. A fetch, also one that failed, holds none of them back: it changes neither the
+  branch nor its files.
+- After Update branch, a finished Continue and Abort, Branch status shows how it ended
+  ([Result](#result)) and "Checking…" in place of the numbers of commits.
+  A fetch or a push before the numbers are read leaves both there.
+- After Push, Pull and Fetch, "Checking…" stands in the place of their own "Pushing…", "Pulling…" and
+  "Fetching from origin…". An open confirmation of Update branch or Pull and merge says it too, and its
+  button waits.
+
+A read that fails is not a failed operation: the result stays, and what was not read keeps waiting.
+One line with **Check again** stands in Branch status. "Couldn't read the branch status." stands in place
+of the branch; when only its remote or the pull requests were not read, "Couldn't refresh all repository
+data." stands above it. An open confirmation says the first, not that the branch changed. The actions also wait when the user leaves the
+page and comes back before the reads are there. The fetch the page makes on its own says nothing here.
+
 ## Git remote
 
 Without a remote the page looks as if this section did not exist. With one, a state that needs
@@ -236,19 +260,19 @@ push sends 5 commits" or "… a new branch, 5 commits"), with the commits on req
 then **Push and create**. Another line says how many uncommitted files will not be in it.
 
 What the user typed stays until one is created: after a refusal, an answer that never came and a
-closed dialog. After every answer the form is read again.
+closed dialog. After every answer the form is read again, and its button waits for that read.
 
 | Answer                                          | Says                                                                                   | Action                 |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------- |
-| Created                                         | The dialog closes, and the new one is in the list with the focus                       |                        |
+| Created                                         | The dialog closes, and the new one is in the list at once, with the focus              |                        |
 | One is open already                             | "The pull request already exists"                                                      | **Open #82**           |
 | Not created                                     | "Pull request not created", whether the push succeeded, and the reason, above the form | **Retry**              |
 | The push failed or the remote could not be read | The same with a reason that is true for both, such as "Git has no access to `origin`." | **Retry**              |
 | The branch changed, or a push is needed         | "The branch has changed" or "A push is needed first", above the form as it is now      | The button of the form |
 | No answer, or another request creates one       | "It is not known whether the pull request was created" or "… is already being created" | **Check again**        |
 
-**Check again** reads the list once the Runtime asks the host anew. A pull request that is there opens on
-the CI/CD page; without one the form is back.
+**Check again** reads the list and the form once the Runtime asks the host anew, and waits for
+nothing else. A pull request that is there opens on the CI/CD page; without one the form is back.
 
 ## Branch status before an update
 
@@ -335,8 +359,9 @@ turns out to be up to date after the fetch, the page says so and no dialog opens
 While the update runs, the dialog shows its steps as Create shows its own: **Checking the branch**
 (the Engine compares the branch with `main` again before it reserves the update, often the longest
 part), **Merging `main`** and **Committing the merge**, each with a spinner while it runs and a
-check once done. The steps come from the update's status, read every half second only while the
-request is in flight. A merge that stops in conflicts closes the dialog and shows them.
+check once done. The page asks only for the stage of this update, every half second and only while
+the request is in flight; the branch itself is not read meanwhile. A merge that stops in conflicts
+closes the dialog and shows them.
 
 ### Update from start point
 

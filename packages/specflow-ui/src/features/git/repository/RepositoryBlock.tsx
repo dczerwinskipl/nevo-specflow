@@ -212,7 +212,7 @@ export function RepositoryBlock({
   readonly commitEmphasis?: 'primary' | 'secondary';
 }) {
   const { t } = useTranslation();
-  const { hidden, state, error, refetch } = useCheckoutGitState(specId);
+  const { hidden, state, isAwaited, error, refetch } = useCheckoutGitState(specId);
   if (hidden) {
     return null;
   }
@@ -310,10 +310,10 @@ export function RepositoryBlock({
                 <Button
                   size="sm"
                   // Primary only while a commit is asked for: never while it waits.
-                  variant={isCommitAsked(state) ? commitEmphasis : 'secondary'}
+                  variant={isCommitAsked(state) && !isAwaited ? commitEmphasis : 'secondary'}
                   leadingIcon={productIcons.commit}
                   onClick={onCommit}
-                  disabled={commitWaits}
+                  disabled={commitWaits || isAwaited}
                 >
                   {t('git.repository.commit')}
                 </Button>

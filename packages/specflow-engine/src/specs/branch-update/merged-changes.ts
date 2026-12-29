@@ -22,6 +22,7 @@ import {
   isObjectId,
   mergeBase,
   mergeBases,
+  readFixed,
   resolveCommit,
   treeOf,
 } from './git';
@@ -360,7 +361,12 @@ async function lastKnown(
     return undefined;
   }
 
-  const commits = await gitRead(root, ['rev-list', '--topo-order', tip, `^${head}`]);
+  const commits = await readFixed(
+    root,
+    ['rev-list', '--topo-order', tip, `^${head}`],
+    [tip, head],
+    [head],
+  );
 
   return commits.split('\n').find((commit) => log.has(commit));
 }
@@ -399,7 +405,9 @@ async function mergesToLearn(
     if (part !== undefined) {
       // An ancestor always has fewer commits behind it. The merges tell the order: the branch can have
       // the same last commit of two.
-      const age = Number((await gitRead(root, ['rev-list', '--count', mergeCommit])).trim());
+      const age = Number(
+        (await readFixed(root, ['rev-list', '--count', mergeCommit], [mergeCommit])).trim(),
+      );
       const known = part === 'unsure' ? {} : { lastHere: part.commit };
       found.push({ change: { ...change, ...known }, age });
     }

@@ -9,7 +9,7 @@ import { isApiError } from '../../../../api';
 import { useAppServices } from '../../../../app/useAppServices';
 import { message, useMessage, type Message } from '../../../../i18n/message';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
-import { readChangeRequestsAgain } from '../../read-model';
+import { readAfterOperation, readChangeRequestsAgain } from '../../read-model';
 import { hostRefusalText } from '../hostFailure';
 import type { ReadyAction } from './MergeLine';
 
@@ -54,7 +54,8 @@ export function useMarkReady(
   const now = useNow();
   const { mutate, isPending, data, error } = useMutation({
     mutationFn: () => changeRequestsApi.markReady(specId, number),
-    onSettled: () => readChangeRequestsAgain(queryClient, specId),
+    onSettled: () =>
+      readAfterOperation(queryClient, specId, () => readChangeRequestsAgain(queryClient, specId)),
   });
   const failure = failureText(data, error, provider, now, i18n.language);
 

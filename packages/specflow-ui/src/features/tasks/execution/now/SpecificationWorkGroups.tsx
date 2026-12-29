@@ -600,10 +600,10 @@ export function SpecificationWorkGroups({
             </span>
             <Button
               size="sm"
-              variant={primary === 'blocker' ? 'primary' : 'secondary'}
+              variant={primary === 'blocker' && !git.isAwaited ? 'primary' : 'secondary'}
               // One line of text tall in the row, so the text stays beside its icon.
               className="-my-1.5"
-              disabled={stale}
+              disabled={stale || git.isAwaited}
               onClick={() => setCommitting(true)}
             >
               {t('workflowExecution.nowGrammar.commitChanges')}

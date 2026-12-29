@@ -20,6 +20,7 @@ import {
   BranchUpdateErrorSchema,
   BranchUpdateOperationParamsSchema,
   BranchUpdateOperationSchema,
+  BranchUpdateProgressSchema,
   BranchUpdateReadinessQuerySchema,
   BranchUpdateRecoverRequestSchema,
   BranchUpdateRequestSchema,
@@ -27,6 +28,7 @@ import {
   BranchUpdateResolverResultSchema,
   BranchUpdateResultSchema,
   BranchUpdateSpecParamsSchema,
+  BranchUpdateStageParamsSchema,
   BranchUpdateStatusQuerySchema,
   BranchUpdateStatusSchema,
   BranchUpdateStopAndAbortRequestSchema,
@@ -300,6 +302,23 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
           { flushDocumentCommits: true },
         );
       }),
+  );
+
+  typed.get(
+    `${OPERATION}/stage`,
+    {
+      preHandler: viewHandler,
+      schema: {
+        tags,
+        summary: 'Read the stage of a branch update',
+        description:
+          'For the progress of an update while its request is in flight: only the durable stage, without the preview and without a Git process, so it can be read often. No `stage`: the update is not reserved (the Engine still checks the branch, refused the request, found the branch up to date or never got the request; an update that ended is known for 7 days). An update that has just ended answers its last stage with `outcome`; one that stopped in conflicts answers `conflicts`. After a restart in the middle the stage is the one written before the Runtime stopped, with `running: false` until the Runtime decides the update from Git evidence; when it cannot, the stage stays and the owner recovers the update. The status read says the rest.' +
+          REFUSALS,
+        params: BranchUpdateStageParamsSchema,
+        response: { 200: BranchUpdateProgressSchema, ...errors },
+      },
+    },
+    (request, reply) => answerRead(reply, (current) => current.progress(request.params)),
   );
 
   typed.get(

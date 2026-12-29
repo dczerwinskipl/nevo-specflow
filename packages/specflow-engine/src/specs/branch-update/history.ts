@@ -8,7 +8,7 @@
 import type { SpecFlowEngine } from '../../application';
 import { ENGINE_EMAIL } from '../../version-control/commits/git-adapter';
 import { resolveIntegrationBranch } from '../integration-branch';
-import { gitRead, resolveCommit } from './git';
+import { gitRead, readFixed, resolveCommit } from './git';
 import { branchUpdateError, type BranchUpdatePlan } from './model';
 import { parseSpecFlowTrailers, type SpecFlowTrailers, type TrailerAgent } from './message';
 import { resolveBranchUpdateTarget } from './target';
@@ -247,8 +247,11 @@ export async function readBranchCommits(
   }
 
   const offset = cursor?.offset ?? 0;
-  const spec = input.range === 'branch' ? `${tip}..${head}` : `${head}..${tip}`;
-  const total = Number((await gitRead(root, ['rev-list', '--count', spec])).trim());
+  const [from, to] = input.range === 'branch' ? [tip, head] : [head, tip];
+  const spec = `${from}..${to}`;
+  const total = Number(
+    (await readFixed(root, ['rev-list', '--count', spec], [from, to], [from])).trim(),
+  );
   const commits = await listCommits(root, [spec], {
     limit,
     offset,

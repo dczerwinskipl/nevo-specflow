@@ -10,6 +10,7 @@ import {
   continueBranchUpdate,
   readBranchCommits,
   readBranchUpdateOccupants,
+  readBranchUpdateProgress,
   readBranchUpdateStatus,
   SpecificationError,
   updateBranch,
@@ -42,6 +43,7 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   continueBranchUpdate: vi.fn(),
   readBranchCommits: vi.fn(),
   readBranchUpdateOccupants: vi.fn(),
+  readBranchUpdateProgress: vi.fn(),
   readBranchUpdateStatus: vi.fn(),
   updateBranch: vi.fn(),
   resumeBranchUpdates: vi.fn(() => Promise.resolve([])),
@@ -170,6 +172,26 @@ describe('branch update routes', () => {
       });
       expect(change.statusCode).toBe(404);
       expect(checks.map((check) => check.capability)).toEqual(['spec.update-branch']);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('answers the stage of one update with spec.view, apart from the status', async () => {
+    const { checks, require } = authz();
+    const progress = { operationId: OPERATION, stage: 'merge-initiated', running: true } as const;
+    vi.mocked(readBranchUpdateProgress).mockResolvedValue(progress);
+    const app = appWithEngine(require);
+    try {
+      const url = `/api/specs/${SPEC}/branch-update/${OPERATION}/stage`;
+      const read = await app.inject({ method: 'GET', url });
+      expect([read.statusCode, read.json()]).toEqual([200, progress]);
+      expect(read.headers['cache-control']).toBe('no-store');
+      expect(checks.map((check) => [check.capability, check.scope])).toEqual([
+        ['spec.view', { projectId: PROJECT, specId: SPEC }],
+      ]);
+      expect(readBranchUpdateStatus).not.toHaveBeenCalled();
+      expect(mergedChanges).not.toHaveBeenCalled();
     } finally {
       await app.close();
     }

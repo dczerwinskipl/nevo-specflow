@@ -1,20 +1,23 @@
 // @vitest-environment jsdom
 import { createMemoryHistory } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubLayoutApis } from '../../../test-support/app/stubLayoutApis';
 import {
   ChangeRequestPage,
   type ChangeRequestPageProps,
 } from './change-requests/ChangeRequestPage.stories-support';
-import { createReadHold } from './readHold.stories-support';
+import type { BranchRemoteApi } from './read-model';
+import { createReadHold, type ReadHold, type ReadName } from './readHold.stories-support';
 
 beforeEach(stubLayoutApis);
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 /** The Repository page, whose reads after an operation wait for the test. */
-function open(props: Partial<ChangeRequestPageProps> = {}) {
-  const hold = createReadHold();
+function open(props: Partial<ChangeRequestPageProps> = {}, hold = createReadHold()) {
   render(
     <ChangeRequestPage
       page="repository"
@@ -28,8 +31,8 @@ function open(props: Partial<ChangeRequestPageProps> = {}) {
 
   return {
     ...hold,
-    arrive: () => act(() => Promise.resolve(hold.release())),
-    fails: () => act(() => Promise.resolve(hold.fail())),
+    arrive: (...names: readonly ReadName[]) => act(() => Promise.resolve(hold.release(...names))),
+    fails: (...names: readonly ReadName[]) => act(() => Promise.resolve(hold.fail(...names))),
   };
 }
 
@@ -47,6 +50,25 @@ async function update() {
   // The dialog opens with a fetch, and the preview is read after it.
   await waitFor(() => expect(dialog.queryByText('Fetching from origin…')).toBeNull());
 }
+
+const UNREAD = "Couldn't read the branch status.";
+
+/** The Runtime does not answer the fetch the user asks for. */
+const failingFetch = (hold: ReadHold): ReadHold => ({
+  ...hold,
+  over: (of, api) =>
+    hold.over(of, {
+      ...api,
+      ...(of === 'remote'
+        ? {
+            fetch: (input: { ifOlderThanSeconds?: number }) =>
+              input.ifOlderThanSeconds !== undefined
+                ? (api as unknown as BranchRemoteApi).fetch(input)
+                : Promise.reject(new Error('The Runtime did not answer.')),
+          }
+        : {}),
+    }),
+});
 
 /** Up to the answer of an update: its dialog is confirmed and gone, the branch is not read yet. */
 async function updated(page: ReturnType<typeof open>) {
@@ -80,7 +102,12 @@ describe('the page after its own operation, before the reads that follow it', ()
     expect(button('Push')!.disabled).toBe(false);
     expect(button('Create pull request')!.disabled).toBe(false);
     // One read of each, the branch among them.
-    expect([...page.asked()].sort()).toEqual(['list', 'state', 'state', 'status']);
+    expect([...page.asked()].sort()).toEqual([
+      'branch.status',
+      'checkout.state',
+      'pulls.list',
+      'remote.state',
+    ]);
   });
 
   it('holds the dialog of an update until the branch was read after its fetch', async () => {
@@ -175,6 +202,105 @@ describe('the page after its own operation, before the reads that follow it', ()
     await page.arrive();
     expect(await screen.findByText('In sync with origin')).toBeTruthy();
     await waitFor(() => expect(button('Update branch')!.disabled).toBe(false));
+  });
+
+  it.each<[ReadName, string]>([
+    ['branch.status', 'Update branch'],
+    ['remote.state', 'Push'],
+    ['pulls.list', 'Create pull request'],
+  ])('says once that %s failed, and reads again on request', async (name, held) => {
+    const page = open();
+    await press('Push');
+    await within(section('remote')).findByText('Checking…');
+    await page.fails(name);
+
+    expect(await screen.findByText(UNREAD)).toBeTruthy();
+    // In place of the branch when it is the branch itself.
+    expect(button(held)?.disabled ?? held === 'Update branch').toBe(true);
+
+    await press('Check again');
+    await waitFor(() => expect(screen.queryByText(UNREAD)).toBeNull());
+    await waitFor(() => expect(button('Update branch')!.disabled).toBe(false));
+    expect(button('Create pull request')!.disabled).toBe(false);
+    expect(await screen.findByText('In sync with origin')).toBeTruthy();
+  });
+
+  it.each<[string, (hold: ReadHold) => ReadHold]>([
+    ['a fetch', (hold) => hold],
+    ['a fetch that failed', failingFetch],
+  ])('holds nothing after %s', async (_what, holdOf) => {
+    const page = open({}, holdOf(createReadHold()));
+    await press('Fetch');
+
+    expect(await within(section('branch-status')).findByText('Checking…')).toBeTruthy();
+    for (const name of ['Update branch', 'Push', 'Create pull request']) {
+      expect(button(name)!.disabled).toBe(false);
+    }
+
+    await page.arrive();
+    await waitFor(() => expect(screen.queryByText('Checking…')).toBeNull());
+  });
+
+  it('keeps how an update ended through a fetch and a push before the reads', async () => {
+    const page = open();
+    await updated(page);
+    await press('Fetch');
+    await waitFor(() =>
+      expect(within(section('branch-status')).getAllByText('Checking…')).toHaveLength(2),
+    );
+    expect(screen.getByText('Updated with main.')).toBeTruthy();
+    expect(screen.queryByText('behind')).toBeNull();
+
+    await page.arrive('remote.state');
+    await waitFor(() => expect(button('Push')!.disabled).toBe(false));
+    await press('Push');
+    await within(section('remote')).findByText('Checking…');
+    expect(screen.getByText('Updated with main.')).toBeTruthy();
+    expect(screen.queryByText('behind')).toBeNull();
+
+    await page.arrive();
+    expect(await screen.findByText('behind')).toBeTruthy();
+    expect(screen.getByText('Updated with main.')).toBeTruthy();
+  });
+
+  it.each<[string, Partial<ChangeRequestPageProps>, string]>([
+    ['Update branch', {}, 'Update branch'],
+    ['Pull and merge', { remote: 'diverged' }, 'Pull and merge'],
+  ])('says in the dialog of %s that the branch was not read', async (_what, props, action) => {
+    const page = open(props);
+    await waitFor(() => expect(button(action)!.disabled).toBe(false));
+    await press(action);
+    const dialog = within(await screen.findByRole('dialog'));
+    await dialog.findByText('Checking…');
+    await page.fails('branch.status');
+
+    expect(await dialog.findByText(UNREAD)).toBeTruthy();
+    expect(dialog.queryByText('The branch changed since this preview.')).toBeNull();
+    const confirm = () => dialog.getByRole<HTMLButtonElement>('button', { name: action });
+    expect(confirm().disabled).toBe(true);
+
+    fireEvent.click(dialog.getByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(confirm().disabled).toBe(false));
+    expect(dialog.queryByText(UNREAD)).toBeNull();
+  });
+
+  it('checks for a lost pull request without waiting for the branch', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const page = open({ answer: 'create-lost' });
+    await press('Create pull request');
+    await pressInDialog('Create');
+    const dialog = within(screen.getByRole('dialog'));
+    await dialog.findByText('It is not known whether the pull request was created');
+    await page.arrive();
+    page.hold();
+    // The Runtime repeats an older answer of the host for so long.
+    vi.setSystemTime(Date.now() + 20_000);
+    fireEvent.click(await dialog.findByRole('button', { name: 'Check again' }));
+    await dialog.findByText(/^Checking whether/);
+
+    await page.arrive('pulls.list', 'pulls.form');
+    expect(await dialog.findByRole('button', { name: 'Retry' })).toBeTruthy();
+    expect(button('Update branch')).toBeNull();
   });
 
   it('keeps a draft from being marked as ready twice', async () => {

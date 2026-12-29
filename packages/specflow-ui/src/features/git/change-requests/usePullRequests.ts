@@ -33,7 +33,7 @@ export function hasPullRequestNews(answer: SpecChangeRequests | undefined): answ
 /** The pull requests the Repository page shows; `undefined`: the page says nothing about them. */
 export function usePullRequests(specId: string): PullRequests | undefined {
   const { data, isFetching, refetch } = useChangeRequests(specId, { follow: true });
-  const waiting = useAwaitedRead(specId, changeRequestKeys.list(specId)) !== undefined;
+  const waiting = useAwaitedRead(specId, changeRequestKeys.list(specId))?.holds === true;
 
   return hasPullRequestNews(data)
     ? { ...data, refresh: () => void refetch(), refreshing: isFetching, waiting }

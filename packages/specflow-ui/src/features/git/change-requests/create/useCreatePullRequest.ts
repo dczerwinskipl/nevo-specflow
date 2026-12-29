@@ -12,6 +12,7 @@ import { useAppServices } from '../../../../app/useAppServices';
 import { message } from '../../../../i18n/message';
 import {
   changeRequestKeys,
+  endOfReads,
   followCreated,
   readAfterOperation,
   readCheckoutAndHostAgain,
@@ -121,7 +122,12 @@ export function useCreatePullRequest(
         await new Promise((resolve) => setTimeout(resolve, wait));
       }
 
-      await readAgain();
+      readAfterOperation(queryClient, specId, readAgain);
+      // Only what the dialog says next: one that is open, or the form.
+      await endOfReads(queryClient, [
+        changeRequestKeys.list(specId),
+        changeRequestKeys.form(specId),
+      ]);
       const list = queryClient.getQueryState<SpecChangeRequests>(changeRequestKeys.list(specId));
       const found = openIn(list?.data);
       if (found) {

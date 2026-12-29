@@ -14,9 +14,19 @@ const OPERATIONS: ReadonlySet<string> = new Set([
   'commit',
   'create',
   'markReady',
+  'merge',
 ]);
 
 type Call = (...args: unknown[]) => Promise<unknown>;
+
+/** Of a read: the API it was asked of, and its name there. */
+export type ReadName =
+  | 'checkout.state'
+  | 'branch.status'
+  | 'remote.state'
+  | 'pulls.list'
+  | 'pulls.details'
+  | 'pulls.form';
 
 /** The fetch the page makes on its own: nothing waits for it. */
 const isOwnFetch = (input: unknown) =>
@@ -29,9 +39,8 @@ const isOwnFetch = (input: unknown) =>
 export function createReadHold() {
   const asked: string[] = [];
   let isHeld = false;
-  let waiting: { go: () => void; fail: (error: Error) => void }[] = [];
+  let waiting: { name: string; go: () => void; fail: (error: Error) => void }[] = [];
   const end = (each: (one: (typeof waiting)[number]) => void) => {
-    isHeld = false;
     const ended = waiting;
     waiting = [];
     ended.forEach(each);
@@ -40,17 +49,39 @@ export function createReadHold() {
   return {
     /** The names of the reads since the last operation answered. */
     asked: (): readonly string[] => asked,
-    release: () => end(({ go }) => go()),
-    fail: () => end(({ fail }) => fail(new Error('The Runtime did not answer.'))),
-    over: <T extends object>(api: T): T =>
+    /** Reads wait from now on, without an operation. */
+    hold: () => {
+      isHeld = true;
+    },
+    /** With names: these alone; the others go on waiting. */
+    release: (...names: readonly ReadName[]) => {
+      const isMeant = ({ name }: { readonly name: string }) =>
+        names.length === 0 || (names as readonly string[]).includes(name);
+      isHeld = names.length > 0;
+      const others = waiting.filter((one) => !isMeant(one));
+      waiting = waiting.filter(isMeant);
+      end(({ go }) => go());
+      waiting = others;
+    },
+    /** With names: these alone; the others come. */
+    fail: (...names: readonly ReadName[]) => {
+      isHeld = false;
+      end(({ name, go, fail }) =>
+        names.length === 0 || (names as readonly string[]).includes(name)
+          ? fail(new Error('The Runtime did not answer.'))
+          : go(),
+      );
+    },
+    over: <T extends object>(of: 'checkout' | 'branch' | 'remote' | 'pulls', api: T): T =>
       Object.fromEntries(
-        Object.entries(api as Record<string, Call>).map(([name, call]) => [
-          name,
+        Object.entries(api as Record<string, Call>).map(([method, call]) => [
+          method,
           async (...args: unknown[]) => {
-            if (READS.has(name)) {
+            const name = `${of}.${method}`;
+            if (READS.has(method)) {
               asked.push(name);
               if (isHeld) {
-                await new Promise<void>((go, fail) => waiting.push({ go, fail }));
+                await new Promise<void>((go, fail) => waiting.push({ name, go, fail }));
               }
 
               return call(...args);
@@ -59,7 +90,7 @@ export function createReadHold() {
             try {
               return await call(...args);
             } finally {
-              if (OPERATIONS.has(name) && !isOwnFetch(args[0])) {
+              if (OPERATIONS.has(method) && !isOwnFetch(args[0])) {
                 isHeld = true;
                 asked.length = 0;
               }

@@ -39,7 +39,7 @@ export function useCheckoutGitState(
     // However recent the last read: what happened meanwhile happened in a terminal.
     refetchOnWindowFocus: 'always',
   });
-  const isAwaited = useAwaitedRead(specId, checkoutGitKey(specId)) !== undefined;
+  const isAwaited = useAwaitedRead(specId, checkoutGitKey(specId))?.holds === true;
   // Shown only once it answered: before that, and when no Runtime answered (no code), nothing.
   const code = isApiError(query.error) ? query.error.code : undefined;
   const data: CheckoutGitState | undefined = query.data;

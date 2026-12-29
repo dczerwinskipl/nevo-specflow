@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import {
   notifyManager,
   useQueryClient,
@@ -10,22 +10,21 @@ import {
 export type OwnOperation =
   'update' | 'pull-and-merge' | 'push' | 'pull' | 'pull-integration' | 'fetch';
 
-/** What is shown was read before this page's last operation ended: no action starts from it. */
+/** What is shown was read before an operation of this page ended. */
 export interface AwaitedRead {
   /** `failed`: the read after the operation did not come; what is shown stays old. */
   readonly state: 'reading' | 'failed';
-  /** The operation, when it succeeded and says what follows it in its own place. */
-  readonly after?: OwnOperation | undefined;
+  /** The operations since then that succeeded and say what follows them in their own place. */
+  readonly after: readonly OwnOperation[];
+  /** No action starts from it. Not after a fetch alone, which changes neither the branch nor its files. */
+  readonly holds: boolean;
 }
 
-interface Answer {
-  readonly at: number;
-  readonly reading: AwaitedRead;
-  readonly failed: AwaitedRead;
-}
+/** `other`: it failed, or says nothing in a place of its own. */
+type Answered = OwnOperation | 'other';
 
-/** The answer of the last operation of this page, by Specification. */
-const answers = new WeakMap<QueryClient, Map<string, Answer>>();
+/** When the operations of this page answered last, by Specification. */
+const answers = new WeakMap<QueryClient, Map<string, Map<Answered, number>>>();
 
 /**
  * An operation of this page answered, and what it may have changed is read again (`read`). Nobody
@@ -38,38 +37,71 @@ export function readAfterOperation(
   read: () => Promise<unknown>,
   after?: OwnOperation,
 ): void {
-  const ofClient = answers.get(client) ?? new Map<string, Answer>();
+  const ofClient = answers.get(client) ?? new Map<string, Map<Answered, number>>();
   answers.set(client, ofClient);
-  ofClient.set(specId, {
-    at: Date.now(),
-    reading: { state: 'reading', after },
-    failed: { state: 'failed', after },
-  });
+  const ofSpec = ofClient.get(specId) ?? new Map<Answered, number>();
+  ofClient.set(specId, ofSpec.set(after ?? 'other', Date.now()));
+
+  const running = client.getQueryCache().findAll({ fetchStatus: 'fetching' });
   void read();
+  // TanStack starts a running read anew only where something is shown. The first read, and one that
+  // was left with its page, would go on and bring the state from before the operation as a new one.
+  for (const query of running) {
+    const isAnew = query.state.data !== undefined && query.isActive();
+    if (query.state.isInvalidated && !isAnew) {
+      const only = { queryKey: query.queryKey, exact: true };
+      void client.cancelQueries(only);
+      void client.invalidateQueries(only);
+    }
+  }
 }
 
-/**
- * Whether `queryKey` still holds what was read before the last operation answered. Not a flag that
- * somebody has to clear: a read that was left with its page, or that failed, stays awaited.
- */
-export function awaitedRead(
-  client: QueryClient,
-  specId: string,
-  queryKey: QueryKey,
-): AwaitedRead | undefined {
-  const answer = answers.get(client)?.get(specId);
+/** Done when what is shown at `keys` was read, by the read that runs. */
+export async function endOfReads(client: QueryClient, keys: readonly QueryKey[]): Promise<void> {
+  await Promise.all(
+    keys.map((queryKey) =>
+      client.refetchQueries({ queryKey, exact: true, type: 'active' }, { cancelRefetch: false }),
+    ),
+  );
+}
+
+/** {@link AwaitedRead} as one text: a component is told only of a change. */
+function snapshotOf(client: QueryClient, specId: string, queryKey: QueryKey): string | undefined {
+  const ofSpec = answers.get(client)?.get(specId);
   const query = client.getQueryState(queryKey);
-  if (
-    answer === undefined ||
-    query?.data === undefined ||
-    !query.isInvalidated ||
-    query.dataUpdatedAt > answer.at
-  ) {
+  if (ofSpec === undefined || query?.data === undefined || !query.isInvalidated) {
     return undefined;
   }
 
-  return query.status === 'error' && query.fetchStatus === 'idle' ? answer.failed : answer.reading;
+  const since = [...ofSpec].filter(([, at]) => query.dataUpdatedAt <= at).map(([one]) => one);
+  const state = query.status === 'error' && query.fetchStatus === 'idle' ? 'failed' : 'reading';
+
+  return since.length > 0 ? [state, ...since].join(' ') : undefined;
 }
+
+function parsed(snapshot: string | undefined): AwaitedRead | undefined {
+  if (snapshot === undefined) {
+    return undefined;
+  }
+
+  const [state, ...since] = snapshot.split(' ') as [AwaitedRead['state'], ...Answered[]];
+
+  return {
+    state,
+    after: since.filter((one) => one !== 'other'),
+    holds: since.some((one) => one !== 'fetch'),
+  };
+}
+
+/**
+ * Whether `queryKey` still holds what was read before the last operations answered. Not a flag that
+ * somebody has to clear: a read that was left with its page, or that failed, stays awaited.
+ */
+export const awaitedRead = (
+  client: QueryClient,
+  specId: string,
+  queryKey: QueryKey,
+): AwaitedRead | undefined => parsed(snapshotOf(client, specId, queryKey));
 
 /** {@link awaitedRead} of what a component shows; `undefined`: it is as new as the last operation. */
 export function useAwaitedRead(specId: string, queryKey: QueryKey): AwaitedRead | undefined {
@@ -78,8 +110,12 @@ export function useAwaitedRead(specId: string, queryKey: QueryKey): AwaitedRead 
     (changed: () => void) => client.getQueryCache().subscribe(notifyManager.batchCalls(changed)),
     [client],
   );
+  const read = () => snapshotOf(client, specId, queryKey);
+  const snapshot = useSyncExternalStore(subscribe, read, read);
 
-  const read = () => awaitedRead(client, specId, queryKey);
-
-  return useSyncExternalStore(subscribe, read, read);
+  return useMemo(() => parsed(snapshot), [snapshot]);
 }
+
+/** The operation that ran in this place succeeded, and the read that shows what it did is on. */
+export const isReadAfter = (awaited: AwaitedRead | undefined, ...operations: OwnOperation[]) =>
+  awaited?.state === 'reading' && operations.some((one) => awaited.after.includes(one));

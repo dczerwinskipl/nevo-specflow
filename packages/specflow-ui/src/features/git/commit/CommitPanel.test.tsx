@@ -30,7 +30,7 @@ async function openPanel(commit: CheckoutGitApi['commit'], after: CheckoutGitSta
   const hold = createReadHold();
   const sent = vi.fn(commit);
   const services = createSpecFlowAppServices({
-    checkoutGitApi: hold.over<CheckoutGitApi>({
+    checkoutGitApi: hold.over<CheckoutGitApi>('checkout', {
       state: () => Promise.resolve(sent.mock.calls.length > 0 ? after : stateOf(['src/a.ts'])),
       commit: sent,
     }),

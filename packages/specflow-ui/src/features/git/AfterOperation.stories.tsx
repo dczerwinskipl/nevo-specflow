@@ -34,6 +34,20 @@ export const Pushed: Story = {
   },
 };
 
+const unread = createReadHold();
+
+/** Only the remote was not read again: Push waits, and one line says why. */
+export const RemoteUnread: Story = {
+  args: { hold: unread },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Push' }));
+    await expect(await canvas.findByText('Checking…')).toBeVisible();
+    unread.fail('remote.state');
+    await expect(await canvas.findByText("Couldn't read the branch status.")).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Push' })).toBeDisabled();
+  },
+};
+
 const held = createReadHold();
 
 export const Updated: Story = {

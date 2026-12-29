@@ -126,15 +126,21 @@ requests is read once. Until such a read is there, its part of the page still sh
 before the operation, and no action starts from it:
 
 - **Update branch**, **Push**, **Pull**, **Pull and merge**, **Create pull request**, **Commit**, **Merge**
-  and **Mark as ready** are the grey waiting button. **Fetch** and the links to diffs and commits stay available.
+  and **Mark as ready** are the grey waiting button. **Fetch** and the links to diffs and
+  commits stay available. A fetch, also one that failed, holds none of them back: it changes neither the
+  branch nor its files.
 - After Update branch, a finished Continue and Abort, Branch status shows how it ended
   ([Result](#result)) and "Checking…" in place of the numbers of commits.
+  A fetch or a push before the numbers are read leaves both there.
 - After Push, Pull and Fetch, "Checking…" stands in the place of their own "Pushing…", "Pulling…" and
-  "Fetching from origin…".
+  "Fetching from origin…". An open confirmation of Update branch or Pull and merge says it too, and its
+  button waits.
 
-A read that fails is not a failed operation: the result stays, the page says that it could not read
-the branch, with **Check again**, and the actions keep waiting. They also wait when the user leaves the
-page and comes back before the reads are there. The fetch the page makes on its own holds nothing back.
+A read that fails is not a failed operation: the result stays, and what was not read keeps waiting.
+"Couldn't read the branch status." with **Check again** stands in Branch status, once, whether the branch,
+its remote or the pull requests were not read; in place of the branch only when it is the branch. An open
+confirmation says the same, not that the branch changed. The actions also wait when the user leaves the
+page and comes back before the reads are there. The fetch the page makes on its own says nothing here.
 
 ## Git remote
 
@@ -265,8 +271,8 @@ closed dialog. After every answer the form is read again, and its button waits f
 | The branch changed, or a push is needed         | "The branch has changed" or "A push is needed first", above the form as it is now      | The button of the form |
 | No answer, or another request creates one       | "It is not known whether the pull request was created" or "… is already being created" | **Check again**        |
 
-**Check again** reads the list once the Runtime asks the host anew. A pull request that is there opens on
-the CI/CD page; without one the form is back.
+**Check again** reads the list and the form once the Runtime asks the host anew, and waits for
+nothing else. A pull request that is there opens on the CI/CD page; without one the form is back.
 
 ## Branch status before an update
 

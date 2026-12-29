@@ -78,8 +78,8 @@ export function useFetchFromRemote(
   });
   const fetch = useMutation({
     mutationFn: () => branchRemoteApi.fetch({}),
-    onSettled: (_answer, error) =>
-      readAfterOperation(queryClient, specId, refresh, error ? undefined : 'fetch'),
+    // One that failed changed nothing either.
+    onSettled: () => readAfterOperation(queryClient, specId, refresh, 'fetch'),
   });
 
   return {

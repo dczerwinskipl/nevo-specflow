@@ -166,7 +166,8 @@ function createApplication({
     });
   }
 
-  const over = <T extends object>(api: T): T => hold?.over(api) ?? api;
+  const over = <T extends object>(of: Parameters<ReadHold['over']>[0], api: T): T =>
+    hold?.over(of, api) ?? api;
   const services = createSpecFlowAppServices({
     authStore: createAuthStore(
       {
@@ -182,11 +183,12 @@ function createApplication({
     // An operation reads the Specification again too; here it stays as it is above.
     specificationApi: { getSpecificationWorkspace: () => new Promise(() => undefined) },
     workspaceApi: { list: () => Promise.resolve({ projectFolderId: 'project', workspaces: [] }) },
-    checkoutGitApi: over({
+    checkoutGitApi: over('checkout', {
       state: () => Promise.resolve(rebasing ? REBASING : uncommitted ? DIRTY : CLEAN),
       commit: () => Promise.reject(new Error('Nothing to commit in this story')),
     }),
     branchUpdateApi: over(
+      'branch',
       fakeBranchUpdateApi(
         rebasing
           ? {
@@ -200,11 +202,13 @@ function createApplication({
       ),
     ),
     branchRemoteApi: over(
+      'remote',
       fakeBranchRemoteApi(
         rebasing ? withoutBranch(remoteScenarios[remote]()) : remoteScenarios[remote](),
       ),
     ),
     changeRequestsApi: over(
+      'pulls',
       fakeChangeRequestsApi(
         scenario,
         listedChangeRequests({

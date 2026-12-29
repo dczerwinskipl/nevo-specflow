@@ -161,7 +161,7 @@ export function PullRequestMerge({
   const now = useNow();
   const { number, reference, state, merge } = changeRequest;
   const run = useMergeRun(specId, number);
-  const waiting = useAwaitedRead(specId, changeRequestKeys.details(specId, number)) !== undefined;
+  const waiting = useAwaitedRead(specId, changeRequestKeys.details(specId, number))?.holds === true;
   const ready = useMarkReady(specId, provider, changeRequest);
   // Another `opening` starts from the default method again; closed, the dialog keeps what it says.
   const [dialog, setDialog] = useState<Dialog>({ open: false, opening: 0, shown: changeRequest });

@@ -20,6 +20,7 @@ import {
   readCheckoutAgain,
   useAwaitedRead,
   useCheckoutGitState,
+  useUnreadBranch,
 } from '../read-model';
 import { branchUpdateRefusal, branchUpdateRefusalText, type BranchUpdateAbortReport } from './api';
 import { shortSha } from '../changes/identity/identity';
@@ -212,9 +213,10 @@ export function BranchUpdatePanel({
   const status = useBranchUpdateStatus(specId);
   // What is shown is older than this page's last operation: no action starts from it.
   const awaited = useAwaitedRead(specId, branchUpdateKeys.status(specId));
-  const waiting = awaited !== undefined;
+  const waiting = awaited?.holds === true;
   // It is about the update that ended, or the branch before it.
-  const replaced = awaited?.after === 'update';
+  const replaced = awaited?.after.includes('update') === true;
+  const isUnreadAfter = useUnreadBranch(specId);
   const gitOperation = useCheckoutGitState(specId).state?.operation;
   const commands = useBranchUpdateCommands(specId);
   const [dialog, showDialog] = useState<Dialog | undefined>(undefined);
@@ -324,7 +326,7 @@ export function BranchUpdatePanel({
   };
 
   useEffect(() => {
-    if (ended === undefined || waiting) {
+    if (ended === undefined || awaited) {
       return;
     }
 
@@ -336,7 +338,7 @@ export function BranchUpdatePanel({
         setEnded(undefined);
       }
     }
-  }, [ended, waiting, operation, previewFingerprint]);
+  }, [ended, awaited, operation, previewFingerprint]);
 
   const turnEnded = readiness !== undefined && !readiness.turnRunning;
   // Stop agent: confirmed once the Turn no longer runs, reported as unconfirmed after a while.
@@ -503,7 +505,7 @@ export function BranchUpdatePanel({
   // What an open dialog asked about is gone with an update that another window started, and once
   // nothing is left to update. While this page's own runs, its dialog stays until that answers.
   const nothingToUpdate =
-    preview?.relation?.upToDate === true && !commands.update.isPending && !waiting;
+    preview?.relation?.upToDate === true && !commands.update.isPending && !awaited;
   const closeDialog = useEffectEvent((found: string | undefined) => {
     if (dialog !== undefined && found !== updateId.current) {
       setDialog(undefined);
@@ -517,7 +519,7 @@ export function BranchUpdatePanel({
 
   // What else stands in the way (a blocker, no permission, an open update) the section says itself.
   const answer =
-    !updateRequested || view.kind === 'loading' || waiting
+    !updateRequested || view.kind === 'loading' || awaited
       ? undefined
       : view.kind === 'behind' && view.held.blockers.length === 0 && data?.canUpdate !== false
         ? 'open'
@@ -585,12 +587,15 @@ export function BranchUpdatePanel({
     );
   };
 
+  /** After an operation of the page, everything that waits for a read is read. */
+  const readAgain = () =>
+    void (isUnreadAfter ? readCheckoutAgain(queryClient, specId) : status.refetch());
   const refreshPreview = () => {
     setStale(false);
     updateId.current = newId();
     // The read after the refusal is the one it asks for.
     if (awaited?.state !== 'reading') {
-      void status.refetch();
+      readAgain();
     }
   };
 
@@ -740,11 +745,13 @@ export function BranchUpdatePanel({
       ? { onViewBranchChanges: compared.onViewBranchChanges }
       : compared;
 
-  const isUnread = (data === undefined && status.isError) || awaited?.state === 'failed';
+  // Nothing to show of the branch, in place of it.
+  const isUnread =
+    (data === undefined && status.isError) || (waiting && awaited?.state === 'failed');
   // The dialog of an update asks about the branch as it is now: it waits for a read that is on.
-  const isOutdated = stale || awaited?.state === 'failed';
+  const outdated = stale ? 'changed' : awaited?.state === 'failed' ? 'unread' : undefined;
   const refreshing =
-    remote?.refreshing ?? (waiting && !isOutdated ? t('git.branchUpdate.checking') : undefined);
+    remote?.refreshing ?? (awaited && !outdated ? t('git.branchUpdate.checking') : undefined);
 
   // In a dialog, under what could not be read again: the reasons are lines of that status.
   const unread = remote?.fetchNotice !== undefined && refreshing === undefined;
@@ -755,10 +762,24 @@ export function BranchUpdatePanel({
     ended !== undefined && (replaced || data?.kind !== 'operation') ? ended : undefined;
   // What was just answered comes under the heading, before the branch as it is now.
   const answered = refusal !== undefined || endedShown !== undefined;
+  const unreadNote = (
+    <div className="grid gap-2" data-branch-status="unread" role="alert">
+      <InlineNote
+        tone="attention"
+        title={t('git.branchUpdate.statusFailed')}
+        actions={<TextAction onClick={readAgain}>{t('git.branchUpdate.checkAgain')}</TextAction>}
+      >
+        {branchUpdateRefusalText(status.error, t)}
+      </InlineNote>
+    </div>
+  );
+  // Above the branch, which was read: another part of the page was not.
+  const isPartUnread = isUnreadAfter && !isUnread;
+  const isHeadingAbove = answered || isPartUnread;
 
   return (
     <>
-      {answered ? heading : null}
+      {isHeadingAbove ? heading : null}
       {refusal ? (
         <div className="pb-3" role="alert">
           <InlineNote tone="danger" title={refusal} />
@@ -774,30 +795,15 @@ export function BranchUpdatePanel({
           />
         </div>
       ) : null}
+      {isPartUnread ? <div className="pb-3">{unreadNote}</div> : null}
       {isUnread ? (
         <>
-          {answered ? null : heading}
-          <div className="grid gap-2" data-branch-status="unread" role="alert">
-            <InlineNote
-              tone="attention"
-              title={t('git.branchUpdate.statusFailed')}
-              actions={
-                <TextAction
-                  onClick={() =>
-                    void (awaited ? readCheckoutAgain(queryClient, specId) : status.refetch())
-                  }
-                >
-                  {t('git.branchUpdate.checkAgain')}
-                </TextAction>
-              }
-            >
-              {branchUpdateRefusalText(status.error, t)}
-            </InlineNote>
-          </div>
+          {isHeadingAbove ? null : heading}
+          {unreadNote}
         </>
       ) : (
         <BranchStatus
-          heading={answered ? undefined : heading}
+          heading={isHeadingAbove ? undefined : heading}
           view={view}
           // The counts compare the branch with its integration branch, never with its own upstream.
           counts={
@@ -818,7 +824,7 @@ export function BranchUpdatePanel({
           preview={preview}
           pending={commands.update.isPending}
           progress={progress}
-          stale={isOutdated}
+          outdated={outdated}
           refreshing={refreshing}
           notice={remote?.fetchNotice}
           blockers={heldBy}
@@ -834,7 +840,7 @@ export function BranchUpdatePanel({
           startPoint={startPoint}
           pending={commands.update.isPending}
           progress={progress}
-          stale={isOutdated}
+          outdated={outdated}
           refreshing={refreshing}
           notice={remote?.fetchNotice}
           blockers={heldBy}

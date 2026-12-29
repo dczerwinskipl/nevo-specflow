@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../shared/actions';
 import type { BranchUpdateRemote } from '../branch-update/BranchUpdatePanel';
 import { useBranchUpdateStatus } from '../branch-update/queries';
-import { branchUpdateKeys, useAwaitedRead } from '../read-model';
+import { branchUpdateKeys, isReadAfter, useAwaitedRead } from '../read-model';
 import { ComparisonLine } from './ComparisonLine';
 import { DivergedPanel, type DivergedPanelActions } from './DivergedPanel';
 import { FirstPushDialog } from './FirstPushDialog';
@@ -55,7 +55,7 @@ export function useRepositoryRemote(
   const pushRegion = useRef<HTMLDivElement>(null);
   const row = state && remoteRow(state);
   // Merged here just now: the two are one, or its conflict comes with the next read.
-  const isMerged = awaited?.state === 'reading' && awaited.after === 'pull-and-merge';
+  const isMerged = isReadAfter(awaited, 'pull-and-merge');
   const diverged = state?.branch?.state === 'diverged' && !updateOpen && !isMerged;
   const publishes = row?.action === 'publish';
   // A dialog goes with the state it asks about: it neither waits for that state to come back nor
@@ -213,13 +213,7 @@ export function useRepositoryRemote(
         <ComparisonLine
           state={state}
           source={source}
-          busy={
-            fetching
-              ? 'fetching'
-              : awaited?.state === 'reading' && awaited.after === 'fetch'
-                ? 'reading'
-                : undefined
-          }
+          busy={fetching ? 'fetching' : isReadAfter(awaited, 'fetch') ? 'reading' : undefined}
           onFetch={allowed && !failure ? fetch : undefined}
         />
       ),

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import type { ChangeRequest, MergeChangeRequestRequest } from '@nevo/specflow-contracts/specs';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { changeRequestKeys } from '../../read-model';
 import {
   changeRequestAnswers,
   type ChangeRequestAnswer,
@@ -165,6 +166,32 @@ describe('a merge that was asked for', () => {
   ])('%s', async (answer, progress) => {
     await act(() => start(answer));
     expect(progressAt(Date.now())).toEqual(progress);
+  });
+
+  it('says why nothing was merged once the pull request was read, whatever else is read', async () => {
+    const client = new QueryClient();
+    const list = vi.fn(() => new Promise<never>(() => undefined));
+    let read: (() => void) | undefined;
+    const details = vi.fn(() => new Promise<string>((resolve) => (read = () => resolve('open'))));
+    client.setQueryData(changeRequestKeys.list('nevo-6'), 'before');
+    client.setQueryData(changeRequestKeys.details('nevo-6', 82), 'before');
+    for (const [queryKey, queryFn] of [
+      [changeRequestKeys.list('nevo-6'), list],
+      [changeRequestKeys.details('nevo-6', 82), details],
+    ] as const) {
+      new QueryObserver(client, { queryKey, queryFn, staleTime: Infinity }).subscribe(vi.fn());
+    }
+
+    const merge = start('merge-refused', client);
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(progressAt(NOW)).toEqual({ kind: 'sending' });
+    expect(list).toHaveBeenCalledOnce();
+    expect(details).toHaveBeenCalledOnce();
+
+    read!();
+    await act(() => merge);
+    expect(progressAt(NOW)).toMatchObject({ kind: 'refused' });
+    client.clear();
   });
 
   it('is asked for once at a time', async () => {

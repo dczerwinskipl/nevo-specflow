@@ -1,7 +1,7 @@
 import { Button, Icon, Spinner, cn } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../i18n/message';
-import type { AwaitedRead } from '../read-model';
+import { isReadAfter, type AwaitedRead } from '../read-model';
 import { GitNotice } from './GitNotice';
 import type { RemoteNotice } from './outcomes';
 import type { RemoteRow } from './remoteView';
@@ -39,8 +39,7 @@ export function RemoteSection({
   }
 
   const { action } = row;
-  const isDone =
-    awaited?.state === 'reading' && (awaited.after === 'push' || awaited.after === 'pull');
+  const isDone = isReadAfter(awaited, 'push', 'pull');
   // In the place of the button: what runs, then, after its own answer, the read that follows it.
   const busy =
     running === 'pull'
@@ -53,11 +52,12 @@ export function RemoteSection({
 
   return (
     <div className="grid min-w-0 gap-2">
-      {/* The button is taller than the line: it does not push the text away from the heading. */}
+      {/* The button is taller than the line: it does not push the text away from the heading. What
+          stands in its place is as high, so the row stays where it is. */}
       <div
         className={cn(
           'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2',
-          action && !busy && '-mt-1.5',
+          (busy ?? action) && '-mt-1.5',
         )}
       >
         <span className="min-w-0 text-content-primary [overflow-wrap:anywhere]">
@@ -65,18 +65,14 @@ export function RemoteSection({
         </span>
         {busy ? (
           <span
-            className="flex items-center gap-2 text-body-sm text-content-secondary"
+            className="flex min-h-9 items-center gap-2 text-body-sm text-content-secondary"
             role="status"
           >
             <Spinner size="sm" />
             {busy}
           </span>
         ) : action ? (
-          <Button
-            variant="secondary"
-            disabled={awaited !== undefined}
-            onClick={() => onAction(action)}
-          >
+          <Button variant="secondary" disabled={awaited?.holds} onClick={() => onAction(action)}>
             {action === 'pull' ? t('git.remote.pull') : t('git.remote.push')}
           </Button>
         ) : null}

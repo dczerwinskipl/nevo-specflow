@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { useMessage, type Message } from '../../../i18n/message';
 import { TextAction } from '../../../shared/actions';
-import type { AwaitedRead } from '../read-model';
+import { isReadAfter, type AwaitedRead } from '../read-model';
 
 /** The project's local integration branch, when it differs from the remote's. */
 export function LocalIntegrationLine({
@@ -28,10 +28,10 @@ export function LocalIntegrationLine({
       <span className="min-w-0 [overflow-wrap:anywhere]">{say(text)}</span>
       {pulling ? (
         <span role="status">{t('git.remote.pulling')}</span>
-      ) : awaited?.state === 'reading' && awaited.after === 'pull-integration' ? (
+      ) : isReadAfter(awaited, 'pull-integration') ? (
         <span role="status">{t('git.branchUpdate.checking')}</span>
       ) : onPull ? (
-        <TextAction disabled={awaited !== undefined} onClick={onPull}>
+        <TextAction disabled={awaited?.holds} onClick={onPull}>
           {t('git.remote.pull')}
         </TextAction>
       ) : null}

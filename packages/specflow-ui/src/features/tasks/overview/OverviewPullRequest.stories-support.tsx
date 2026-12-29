@@ -81,8 +81,17 @@ export function overviewPullRequestSource({
           files: [],
           incomplete: false,
           attempts: [],
-          waits: {},
-          ...(rebasing ? { operation: { kind: 'rebase', startedBy: 'git' } } : {}),
+          ...(rebasing
+            ? {
+                operation: { kind: 'rebase', startedBy: 'git' },
+                waits: {
+                  runWithAgent: 'git-operation-in-progress',
+                  commit: 'git-operation-in-progress',
+                  confirm: 'git-operation-in-progress',
+                  close: 'git-operation-in-progress',
+                },
+              }
+            : { waits: {} }),
         }),
       commit: () => Promise.reject(new Error('Nothing to commit in this story')),
     },

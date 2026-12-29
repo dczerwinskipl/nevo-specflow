@@ -31,8 +31,9 @@ export const ClosingReview: Story = { args: { pullRequest: 'review' } };
 export const ClosingToCreate: Story = { ...visual, args: { pullRequest: 'first-available' } };
 /** Merged already, and new work waits for the next one. */
 export const ClosingNextToCreate: Story = { args: { pullRequest: 'next-available' } };
-/** Something comes before a new one, on the Repository page: Close is not the main action. */
+/** Something comes before a new one: a line says what, and Close is not the main action. */
 export const ClosingUpdateFirst: Story = { ...visual, args: { pullRequest: 'update-first' } };
+export const ClosingPullFirst: Story = { args: { pullRequest: 'first-after-pull' } };
 export const ClosingAgentWorking: Story = { args: { pullRequest: 'agent-working' } };
 /** The workflow made no Tasks: its changes come before Close all the same. */
 export const ClosingWithoutTasks: Story = {

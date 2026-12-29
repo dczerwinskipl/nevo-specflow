@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import type { ChangeRequestsApi } from '../../git/read-model';
+import { controlCenterProjection } from './controlCenter.stories-support';
 import { RoutedSpecificationApp } from './ControlCenterApp.stories-support';
 import {
   overviewPullRequestSource,
@@ -106,6 +107,119 @@ describe('the pull request on the Overview', () => {
       expect(now().contains(link)).toBe(true);
       expect(actions()).toEqual(['Close specification']);
     });
+  });
+
+  /** The lines about a pull request in Now, by what they say and where they lead. */
+  const lines = () =>
+    within(now())
+      .queryAllByRole<HTMLAnchorElement>('link')
+      .filter((one) => /\/(repository|ci)\?/.test(one.getAttribute('href') ?? ''))
+      .map((one) => `${one.textContent} > ${/(repository|ci)\?/.exec(one.href)?.[1]}`);
+
+  it.each<[string, OverviewPullRequestProps['pullRequest'], boolean, string]>([
+    ['an update', 'update-first', false, 'Update the branch before a new pull request'],
+    [
+      'a pull',
+      'first-after-pull',
+      false,
+      "Get this branch's new commits before a new pull request",
+    ],
+    ['the agent', 'agent-working', false, 'New pull request after the agent finishes'],
+    ['a Git operation', 'none', true, 'Rebase in progress'],
+  ])('says that a new one waits for %s', async (_reason, pullRequest, rebasing, text) => {
+    show({ phase: 'closing', pullRequest, rebasing });
+
+    await waitFor(() => expect(lines()).toEqual([`${text} > repository`]));
+    expect(actions()).toEqual(['Close specification']);
+  });
+
+  it.each<[string, OverviewPullRequestProps['pullRequest'], boolean, string[]]>([
+    ['one is open', 'running', false, ['Pull request #82 · CI running > ci']],
+    ['one is open during a rebase', 'running', true, ['Pull request #82 · CI running > ci']],
+    ['it can be created', 'first-available', false, []],
+    ['nothing is left', 'merged', false, []],
+    ['the host never answered', 'never-reached', false, []],
+    ['the host never answered during a rebase', 'never-reached', true, []],
+    ['there is no host', 'no-host', false, []],
+    ['there is no host during a rebase', 'no-host', true, []],
+  ])('says nothing about waiting when %s', async (_state, pullRequest, rebasing, expected) => {
+    show({ phase: 'closing', pullRequest, rebasing });
+
+    await waitFor(() => expect(actions()).not.toEqual([]));
+    await waitFor(() => expect(lines()).toEqual(expected));
+  });
+
+  it.each<[OverviewPullRequestProps['pullRequest'], string[]]>([
+    ['first-available', ['Create pull request > repository']],
+    ['running', ['Pull request #82 · CI running > ci']],
+    ['update-first', []],
+  ])(
+    'leaves Now to the next step while the workflow has some: %s',
+    async (pullRequest, expected) => {
+      const source = overviewPullRequestSource({ phase: 'closing', pullRequest });
+      const api = source.changeRequests!;
+      const list = vi.fn<ChangeRequestsApi['list']>((...args) => api.list(...args));
+      render(
+        <RoutedSpecificationApp
+          source={{
+            ...source,
+            projection: () => controlCenterProjection('waiting'),
+            changeRequests: { ...api, list },
+          }}
+        />,
+      );
+
+      await waitFor(() => expect(list).toHaveBeenCalled());
+      await screen.findByRole('link', { name: /^#8\d · |Create pull request/ });
+      await waitFor(() => expect(lines()).toEqual(expected));
+    },
+  );
+
+  it('says nothing about waiting to someone who may not push', async () => {
+    const source = overviewPullRequestSource({
+      phase: 'closing',
+      pullRequest: 'none',
+      rebasing: true,
+    });
+    const api = source.changeRequests!;
+    const list: ChangeRequestsApi['list'] = async (...args) => {
+      const answer = await api.list(...args);
+
+      return answer.status === 'available'
+        ? { ...answer, can: { push: false, merge: false } }
+        : answer;
+    };
+
+    render(<RoutedSpecificationApp source={{ ...source, changeRequests: { ...api, list } }} />);
+
+    await waitFor(() => expect(actions()).toEqual(['Close specification']));
+    expect(lines()).toEqual([]);
+  });
+
+  it('shows the reason and Close together, so that Close does not move', async () => {
+    let answer: (() => void) | undefined;
+    const source = overviewPullRequestSource({
+      phase: 'closing',
+      pullRequest: 'none',
+      rebasing: true,
+    });
+    const api = source.changeRequests!;
+    const list = vi.fn<ChangeRequestsApi['list']>(async (...args) => {
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+
+      return api.list(...args);
+    });
+    render(<RoutedSpecificationApp source={{ ...source, changeRequests: { ...api, list } }} />);
+
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    await waitFor(() => expect(repository().textContent).toContain('Rebase in progress'));
+    expect(actions()).toEqual([]);
+    expect(lines()).toEqual([]);
+    act(() => answer?.());
+    await waitFor(() => expect(lines()).toEqual(['Rebase in progress > repository']));
+    expect(actions()).toEqual(['Close specification']);
   });
 
   it('does not make Close the main action during an unfinished Git operation', async () => {

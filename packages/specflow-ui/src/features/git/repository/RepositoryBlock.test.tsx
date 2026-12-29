@@ -85,6 +85,12 @@ describe('RepositoryBlock', () => {
   const attempt = (of: 'commit-pending' | 'commit-failed') => [
     { attemptId: 'attempt-1', step: 'implement', attempt: 2, state: of, paths: ['src/a.ts'] },
   ];
+  const decided = (decision: 'confirm' | 'reject') => ({
+    step: 'implement',
+    attempt: 1,
+    decision,
+    code: 'COMMIT_BLOCKED',
+  });
   const ATTENTION = 'attention';
   const INFO = 'info';
 
@@ -186,6 +192,33 @@ describe('RepositoryBlock', () => {
       ATTENTION,
       'filled',
     ],
+    [
+      'the commit of a decision failed',
+      {
+        uncommittedDecisions: [decided('reject')],
+        waits: { runWithAgent: 'uncommitted-files', close: 'uncommitted-files' },
+      },
+      'The commit of your rejection failed',
+      ATTENTION,
+      'filled',
+    ],
+    [
+      'the commits of several decisions failed',
+      {
+        uncommittedDecisions: [decided('confirm'), decided('reject')],
+        waits: { runWithAgent: 'uncommitted-files', close: 'uncommitted-files' },
+      },
+      'The commit of your decisions failed',
+      ATTENTION,
+      'filled',
+    ],
+    [
+      'an agent works meanwhile',
+      { uncommittedDecisions: [decided('confirm')], waits: everything('agent-working') },
+      'Commit waits for the agent',
+      INFO,
+      'waits',
+    ],
     ['nothing waits', { waits: {} }, undefined, undefined, 'offered'],
   ])('says what waits and offers Commit accordingly: %s', async (_, git, line, tone, action) => {
     renderBlock({
@@ -199,6 +232,21 @@ describe('RepositoryBlock', () => {
     expect(note?.getAttribute('data-repository-note') ?? undefined).toBe(tone);
     expect(commit.disabled).toBe(action === 'waits');
     expect(commit.className.split(' ').includes('bg-action-primary')).toBe(action === 'filled');
+  });
+
+  it('says why the commit of a decision failed and that it is tried again, behind the (i)', async () => {
+    renderBlock({
+      ...state([{ path: 'specs/active/sso/.execution/a.yaml', status: 'M', kind: 'saved' }]),
+      uncommittedDecisions: [decided('confirm')],
+      waits: { runWithAgent: 'uncommitted-files' },
+    } as CheckoutGitState);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Why' }));
+    expect(
+      await screen.findByText(
+        'Cause: Git cannot do this in the checkout now. SpecFlow tries again every minute. You can also make the commit yourself.',
+      ),
+    ).toBeTruthy();
   });
 
   it('does not say whose the files are while an agent works, not even when they cannot be told apart', async () => {

@@ -339,11 +339,14 @@ answer is saved instead of applied
   commits, as the queue groups them). One that
   still waits stays saved, one that is refused becomes `needs-review`, and both leave the others alone.
   It waits for commits that run in the checkout, about ten seconds in one run, and never for another
-  checkout. What passes by itself keeps the answer saved with its
+  checkout: a run for all of them takes them side by side. What passes by itself keeps the answer saved with its
   `reason`: `WORKFLOW_SPECIFICATION_BUSY`, `WORKFLOW_TASK_BUSY`, `SPEC_SOURCE_UNAVAILABLE` and `SPEC_BUSY`,
   except its causes `held-limit` and `recovery-required` and a Task document change whose commit failed or
   needs recovery (`WORKFLOW_TASK_BUSY`), which the owner has to clear, and a
   `COMMIT_BLOCKED` that the commit queue would try again too (`index-locked`, for example).
+  While the run does not read back, the answer stays saved with that error as its `reason`. An answer whose commit
+  failed stays `applied` in the journal and each run tries the commit again; from the second failure it has a `reason`,
+  which the Git state shows as `uncommittedDecisions` while files of it are uncommitted.
   The host calls it ([when](../runtime/agent-step-execution.md#saved-answers)).
 - The admission of a Turn refuses `WORKFLOW_ANSWER_SAVED` while an answer that waits for nothing is saved
   in the checkout, and `WORKFLOW_STATE_CORRUPT` while the journal of an attempt cannot be read: it may
@@ -352,7 +355,8 @@ answer is saved instead of applied
 - `withdrawSavedAnswer` removes a `saved` or `needs-review` answer by its request id and returns its
   decision and feedback, which nothing keeps. Once the result is decided it is `WORKFLOW_ATTEMPT_MISMATCH`
   with that decision (`resultDecision`); while another answer is saved, `WORKFLOW_ANSWER_SAVED`. A
-  repeated withdrawal succeeds with nothing to return.
+  repeated withdrawal succeeds with nothing to return. While the run does not read back, nothing is
+  withdrawn: `WORKFLOW_GIT_OPERATION_IN_PROGRESS` during an unfinished Git operation, else `WORKFLOW_STATE_CORRUPT`.
 - A held suspension is decided at once, never saved: no agent starts in its checkout.
 
 ### Held suspension

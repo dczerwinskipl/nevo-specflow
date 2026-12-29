@@ -668,7 +668,10 @@ export interface SavedOwnerAnswer {
   readonly confirmsDigest?: string;
   /** A Reject: what should change. */
   readonly feedback?: string;
-  /** `needs-review`: why it could not be applied; else what kept it from being applied last. */
+  /**
+   * `needs-review`: why it could not be applied; `saved`: what kept it from being applied last;
+   * `applied`: why its commit failed again.
+   */
   readonly reason?: { readonly code: string; readonly message: string };
 }
 

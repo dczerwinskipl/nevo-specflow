@@ -4132,6 +4132,10 @@
         "confirm": "Too late to withdraw. The result is already confirmed.",
         "reject": "Too late to withdraw. The result is already rejected."
       },
+      "notWithdrawn": {
+        "gitOperation": "Not withdrawn. Finish or abort the Git operation first.",
+        "unreadable": "Not withdrawn. SpecFlow cannot read the state of this step."
+      },
       "again": "Decide again",
       "changed": "What you confirmed has changed.",
       "seeCurrent": "See the current content",
@@ -5737,6 +5741,12 @@
       "commitAfterAgent": "Commit waits for the agent",
       "savePending": "SpecFlow is committing these files",
       "saveFailed": "A document commit failed. Retry it in Documents.",
+      "decisionFailed": {
+        "confirm": "The commit of your confirmation failed",
+        "reject": "The commit of your rejection failed",
+        "several": "The commit of your decisions failed",
+        "hint": "SpecFlow tries again every minute. You can also make the commit yourself."
+      },
       "attemptOpen": "The agent’s files are committed when the step ends",
       "otherAttemptPending": "SpecFlow is committing another agent’s work",
       "otherSpecification": "Commit required in another specification",

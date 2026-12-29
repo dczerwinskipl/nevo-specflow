@@ -10,15 +10,21 @@ import { createHoldTimer } from '../hold-timer';
 /** Every checkout: a wait may end in one that nobody names (Git in a terminal, another process). */
 const ALL = 'all';
 
+const failedCommitOf = ({ outcome }: AnsweredAttempt) =>
+  outcome.kind === 'applied'
+    ? outcome.postActions.find((action) => action.status === 'failed')
+    : undefined;
+
 /** What went wrong with an answer, for the log; `undefined`: it was applied and committed, or waits. */
-function problemOf({ outcome }: AnsweredAttempt): { code: string; message: string } | undefined {
+function problemOf(answer: AnsweredAttempt): { code: string; message: string } | undefined {
+  const { outcome } = answer;
   switch (outcome.kind) {
     case 'needs-review':
       return { code: outcome.reason.code, message: 'A saved answer could not be applied' };
     case 'failed':
       return { code: outcome.reason.code, message: 'A saved answer could not be finished' };
     case 'applied': {
-      const failed = outcome.postActions.find((action) => action.status === 'failed');
+      const failed = failedCommitOf(answer);
 
       return failed
         ? { code: failed.code, message: 'The commit of a saved answer failed' }
@@ -31,11 +37,16 @@ function problemOf({ outcome }: AnsweredAttempt): { code: string; message: strin
   }
 }
 
+/** Something of the answer is left to do: it was not applied, or its commit was not made. */
+const isTriedAgain = (answer: AnsweredAttempt): boolean =>
+  ['waits', 'failed'].includes(answer.outcome.kind) || failedCommitOf(answer) !== undefined;
+
 /**
  * Applies the owner's saved answers to agents' results (ADR 0049): when the Turn that held the checkout
  * settled, before the next agent, when the Runtime starts, after a successful change over HTTP (it may
- * have ended what an answer waits for), and about once a minute while one waits or failed. It never rejects: an
- * answer that is left keeps the next agent from starting, so nothing is lost.
+ * have ended what an answer waits for), and about once a minute while one waits or failed, or its commit
+ * did. It never rejects: an answer that is left keeps the next agent from starting, and the Git state says
+ * which commit is missing, so nothing is lost.
  */
 export function createSavedAnswers(
   open: () => Promise<AgentAttemptDependencies>,
@@ -45,6 +56,8 @@ export function createSavedAnswers(
   let looking: Promise<void> | undefined;
   /** The records reported last: each look of a project with a broken one would repeat them. */
   let reported = '';
+  /** The problem reported last of each answer that is tried again, for the same reason. */
+  const problems = new Map<string, string>();
 
   function reportUnread({ unreadable, truncated }: SavedAnswersRun): void {
     const unread = JSON.stringify([unreadable, truncated]);
@@ -64,14 +77,21 @@ export function createSavedAnswers(
       const { answers } = run;
       reportUnread(run);
       for (const answer of answers) {
+        const { attemptId } = answer;
         const problem = problemOf(answer);
-        if (problem) {
-          warn({ attemptId: answer.attemptId, code: problem.code }, problem.message);
+        if (problem && problems.get(attemptId) !== problem.code) {
+          warn({ attemptId, code: problem.code }, problem.message);
+        }
+
+        if (problem && isTriedAgain(answer)) {
+          problems.set(attemptId, problem.code);
+        } else {
+          problems.delete(attemptId);
         }
       }
 
       // One that failed may still be saved: the next look finds it, or nothing.
-      const again = answers.some(({ outcome }) => ['waits', 'failed'].includes(outcome.kind));
+      const again = answers.some(isTriedAgain);
       if (again || workspaceId === undefined) {
         timer.hold(ALL, again);
       }

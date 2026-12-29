@@ -14,14 +14,34 @@ interface WithdrawRequest extends WithdrawAnswerRequest {
   readonly feedback?: string | undefined;
 }
 
+/**
+ * Refused because nothing tells whether the answer was applied already: the workflow does not read. The
+ * answer stays saved, and the page cannot read what stands in the way either, so the toast says it.
+ */
+const UNTOLD = {
+  WORKFLOW_GIT_OPERATION_IN_PROGRESS: 'gitOperation',
+  WORKFLOW_STATE_CORRUPT: 'unreadable',
+} as const;
+
+const untoldOf = (code: string | undefined) =>
+  code !== undefined && Object.hasOwn(UNTOLD, code)
+    ? UNTOLD[code as keyof typeof UNTOLD]
+    : undefined;
+
+/** Whether the toast says why, so that no alert repeats it. */
+function isSaidInToast(error: unknown): boolean {
+  const { resultDecision, code } = workflowRefusalOf(error);
+
+  return resultDecision !== undefined || untoldOf(code) !== undefined;
+}
+
 const withdrawKey = ({ specId, taskId }: WorkflowSubjectRef) =>
   ['workflow', 'withdraw-answer', specId, taskId ?? null] as const;
 
 /**
  * What the withdrawals of this visit say about the result of `step#attempt`, wherever Withdraw was
  * pressed: the feedback of the last Reject taken back, because SpecFlow keeps nothing of a withdrawn
- * answer (ADR 0049), and why the answer `requestId` could not be withdrawn. One that came too late
- * is said by its toast.
+ * answer (ADR 0049), and why the answer `requestId` could not be withdrawn, unless its toast says it.
  */
 export function useWithdrawal(
   subject: WorkflowSubjectRef,
@@ -44,7 +64,7 @@ export function useWithdrawal(
 
   return {
     feedback: ofResult.findLast((request) => request.feedback !== undefined)?.feedback,
-    ...(last?.error && last.requestId === requestId && !workflowRefusalOf(last.error).resultDecision
+    ...(last?.error && last.requestId === requestId && !isSaidInToast(last.error)
       ? { failed: last.error }
       : {}),
   };
@@ -80,9 +100,12 @@ export function WithdrawAnswer({
       workflowExecutionApi.withdrawAnswer(subject, sent),
     // Too late: the answer was applied a moment before, and the page shows what followed.
     onError: (error) => {
-      const { resultDecision } = workflowRefusalOf(error);
+      const { resultDecision, code } = workflowRefusalOf(error);
+      const untold = untoldOf(code);
       if (resultDecision) {
         notify(t(`workflowExecution.answer.tooLate.${resultDecision}`));
+      } else if (untold) {
+        notify(t(`workflowExecution.answer.notWithdrawn.${untold}`));
       }
     },
     onSettled: async () => {

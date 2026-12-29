@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { isDeepStrictEqual } from 'node:util';
 
 import type { WorkspaceExecutionReceipt } from '../../execution/model';
@@ -148,6 +149,8 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
     },
   };
   const serialize = workflow.serialize;
+  /** Set within a section: only its own work is refused another one, other work waits for its turn. */
+  const section = new AsyncLocalStorage<true>();
   const lockedWorkflow = {
     ...workflow,
     holds: {
@@ -181,7 +184,7 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
       },
     },
     serialize: <T>(operation: () => Promise<T>): Promise<T> => {
-      if (state.held) {
+      if (section.getStore()) {
         return Promise.reject(new Error('The control lock is not re-entrant.'));
       }
 
@@ -190,7 +193,7 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
         state.sections += 1;
         events.push('lock');
         try {
-          return await operation();
+          return await section.run(true, operation);
         } finally {
           state.held = false;
           events.push('unlock');

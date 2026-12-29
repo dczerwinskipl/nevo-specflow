@@ -52,7 +52,8 @@ vi.mock('../../../git/read-model', async (original) => ({
   ...(await original<object>()),
   useCheckoutGitState: () => ({ state: git.state }),
 }));
-vi.mock('../../../git', () => ({
+vi.mock('../../../git', async () => ({
+  ...(await vi.importActual<object>('../../../git/commit/decisionCommit')),
   CommitPanel: () => null,
   GitOperationText: ({ operation }: { readonly operation: { readonly kind: string } }) => (
     <span>{`Operation: ${operation.kind}`}</span>
@@ -497,6 +498,25 @@ describe('SpecificationWorkGroups', () => {
     renderGroups({ activeWorks: [work('T-4', 'working')] });
 
     expect(screen.getByText(/2 uncommitted files/)).toBeTruthy();
+    expect(filled().map((button) => button.textContent)).toEqual(['Commit changes…']);
+  });
+
+  it('says that the commit of the owner’s own decision failed, and leads with the commit that ends it', () => {
+    git.state = {
+      waits: { runWithAgent: 'uncommitted-files' },
+      files: [{}, {}],
+      attempts: [],
+      uncommittedDecisions: [
+        { step: 'implement', attempt: 1, decision: 'confirm', code: 'COMMIT_BLOCKED' },
+      ],
+    };
+    renderGroups({});
+
+    expect(document.querySelector('[data-now-checkout-blocker]')?.textContent).toMatch(
+      /^The commit of your confirmation failed · 2 uncommitted files/,
+    );
+    expect(screen.queryByText(/Agents wait for a clean checkout/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Why' })).toBeTruthy();
     expect(filled().map((button) => button.textContent)).toEqual(['Commit changes…']);
   });
 

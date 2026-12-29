@@ -4,7 +4,7 @@ import { Button, Icon, InlineNote, Typography } from '@nevo/ui';
 import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import { DisclosureToggle, TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
-import { CommitPanel, GitOperationText } from '../../../git';
+import { CommitPanel, GitOperationText, failedDecisionCommit } from '../../../git';
 import { gitOperationHolding, isCommitAsked, useCheckoutGitState } from '../../../git/read-model';
 import {
   AutomationRow,
@@ -151,6 +151,8 @@ export function SpecificationWorkGroups({
     git.state?.waits.runWithAgent && isCommitAsked(git.state) && git.state.files.length > 0
       ? git.state.files.length
       : undefined;
+  const decisionCommit =
+    blockerFiles !== undefined && git.state ? failedDecisionCommit(t, git.state) : undefined;
 
   // Why Next's agent starts wait, said once above its rows (owner, 2026-12-11).
   const heldReason = unknown
@@ -582,9 +584,15 @@ export function SpecificationWorkGroups({
         >
           <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <span>
-              {t('workflowExecution.nowGrammar.checkoutBlocker')}
+              {decisionCommit?.text ?? t('workflowExecution.nowGrammar.checkoutBlocker')}
               {' · '}
-              {t('workflowExecution.nowGrammar.checkoutFiles', { count: blockerFiles })}
+              {/* The (i) never wraps to a line of its own. */}
+              <span className="whitespace-nowrap">
+                {t('workflowExecution.nowGrammar.checkoutFiles', { count: blockerFiles })}
+                {decisionCommit ? (
+                  <StateHint text={decisionCommit.hint} label={t('workflowExecution.answer.why')} />
+                ) : null}
+              </span>
             </span>
             <Button
               size="sm"

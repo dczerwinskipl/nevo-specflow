@@ -86,13 +86,18 @@ export function createEngineCheckoutGitSource(
         specId,
       );
 
-      return state.git === 'off'
-        ? state
-        : {
-            ...state,
-            files: state.files.map((file) => ({ ...file })),
-            attempts: state.attempts.map((attempt) => ({ ...attempt, paths: [...attempt.paths] })),
-          };
+      if (state.git === 'off') {
+        return state;
+      }
+
+      const { uncommittedDecisions, ...rest } = state;
+
+      return {
+        ...rest,
+        files: state.files.map((file) => ({ ...file })),
+        attempts: state.attempts.map((attempt) => ({ ...attempt, paths: [...attempt.paths] })),
+        ...(uncommittedDecisions ? { uncommittedDecisions: [...uncommittedDecisions] } : {}),
+      };
     },
     async commit(specId, input, principal) {
       const result = await commitCheckoutFiles(engine, await openAttempts(), {

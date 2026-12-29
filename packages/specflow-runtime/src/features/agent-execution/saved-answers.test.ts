@@ -16,8 +16,8 @@ afterEach(() => {
 });
 
 const found = (...outcomes: AnswerOutcome[]): SavedAnswersRun => ({
-  answers: outcomes.map((outcome) => ({
-    attemptId: 'attempt',
+  answers: outcomes.map((outcome, index) => ({
+    attemptId: index === 0 ? 'attempt' : `attempt-${index}`,
     subject: { kind: 'specification', specId: 'spec' },
     workspaceId: 'workspace',
     decision: 'confirm',
@@ -92,6 +92,29 @@ it('says in the log which records it could not read, once while they stay the sa
   ]);
 });
 
+it('tries a failed commit again until it is made, and says it in the log once', async () => {
+  const { answers, warn } = setup();
+  const commit = { action: 'commit-execution-state' } as const;
+  const failed = found({
+    kind: 'applied',
+    postActions: [{ ...commit, status: 'failed', code: 'COMMIT_BLOCKED', message: 'No.' }],
+  });
+  run.mockResolvedValueOnce(failed).mockResolvedValueOnce(failed);
+  await answers.apply('workspace');
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(run).toHaveBeenCalledTimes(2);
+
+  run.mockResolvedValueOnce(
+    found({ kind: 'applied', postActions: [{ ...commit, status: 'completed' }] }),
+  );
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(run).toHaveBeenCalledTimes(3);
+  expect(vi.getTimerCount()).toBe(0);
+  expect(warn.mock.calls.map(([fields]) => fields as unknown)).toEqual([
+    { attemptId: 'attempt', code: 'COMMIT_BLOCKED' },
+  ]);
+});
+
 it('says in the log what was not applied or not committed', async () => {
   const { answers, warn } = setup();
   const reason = { code: 'WORKFLOW_CONFIRMATION_CHANGED', message: 'It changed.' };
@@ -110,7 +133,7 @@ it('says in the log what was not applied or not committed', async () => {
 
   expect(warn.mock.calls.map(([fields]) => fields as unknown)).toEqual([
     { attemptId: 'attempt', code: reason.code },
-    { attemptId: 'attempt', code: 'GIT' },
+    { attemptId: 'attempt-1', code: 'GIT' },
   ]);
 });
 

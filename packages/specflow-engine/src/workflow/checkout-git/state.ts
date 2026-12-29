@@ -8,7 +8,7 @@ import {
   type UnfinishedGitOperation,
 } from '../../version-control/git/unfinished-operation';
 import { resolveSpecificationForRead } from '../../specs/discovery';
-import { type LedgerRecord } from '../../specs/durable/ledger/model';
+import type { LedgerEntry, LedgerRecord } from '../../specs/durable/ledger/model';
 import { listLedgerRecords } from '../../specs/durable';
 import { closureOf, scopeEntriesOf, type ScopeEntry } from '../../specs/manual-commit';
 import type { AttemptCommitPathHold } from '../../specs/uncommitted/attempts';
@@ -36,6 +36,7 @@ import {
 } from '../agent/boundary/attribution';
 import { heldSuspensionsOf, specificationWaitOf } from '../attempt-commit-admission';
 import { engineAttributionFacts } from '../agent/boundary/engine-facts';
+import { answersToCommit } from '../agent/confirmation/answer';
 import type { AgentAttemptDependencies } from '../agent/dependencies';
 import { readAttemptCommitHolds } from '../agent/finalize/attempt-commit/holds';
 import type { AgentAttemptJournal } from '../agent/journal/model';
@@ -107,6 +108,16 @@ export interface CheckoutAttempt {
   readonly paths: readonly string[];
 }
 
+/** A Confirm or Reject that was applied and whose commit failed again (ADR 0049). */
+export interface UncommittedDecision {
+  readonly step: string;
+  readonly attempt: number;
+  readonly taskId?: string;
+  readonly decision: 'confirm' | 'reject';
+  /** Why the commit failed. */
+  readonly code: string;
+}
+
 /** An agent whose Turn holds the checkout, or one SpecFlow cannot tell the outcome of. */
 export type CheckoutAgent = 'agent-working' | 'agent-outcome-unknown';
 
@@ -135,7 +146,8 @@ export type CheckoutWaitReason =
 export interface CheckoutWaits {
   /**
    * An agent that can write is not started: the Git operation, another agent, a waiting attempt
-   * commit, a held suspension, or the clean-baseline admission of an agent Turn refuses it.
+   * commit, a held suspension, or the clean-baseline admission of an agent Turn refuses it; so does
+   * what an applied decision left uncommitted (`uncommittedDecisions`).
    */
   readonly runWithAgent?: CheckoutWaitReason;
   /**
@@ -183,6 +195,8 @@ export type CheckoutGitState =
       /** A Git operation in the checkout is unfinished: Git refuses every commit here. */
       readonly operation?: Pick<UnfinishedGitOperation, 'kind' | 'startedBy'>;
       readonly attempts: readonly CheckoutAttempt[];
+      /** The owner's decisions whose files still wait for their commit; absent without one. */
+      readonly uncommittedDecisions?: readonly UncommittedDecision[];
       readonly waits: CheckoutWaits;
     };
 
@@ -417,6 +431,12 @@ export async function readCheckoutGitFacts(
     });
   }
 
+  const decisions = decisionsToCommit(
+    (await dependencies.journal.listActive()).journals,
+    specId,
+    ledgerEntries.filter((entry) => dirty.has(entry.path)),
+  );
+
   // A symbolic link is never a file the manual commit can prove (`readWorkingContent`).
   const links = new Set<string>();
   for (const fact of dirtyFacts) {
@@ -486,6 +506,7 @@ export async function readCheckoutGitFacts(
     openAttempts: new Set(
       attempts.filter((entry) => entry.state === 'open').flatMap((entry) => entry.paths),
     ),
+    decided: decisions.length > 0,
     elsewhere: committedElsewhere(files, othersHold, definitions),
     directory,
     autoCommit: effectiveAutoCommit(policy, 'documents').auto,
@@ -517,10 +538,33 @@ export async function readCheckoutGitFacts(
     incomplete,
     ...(operation ? { operation: { kind: operation.kind, startedBy: operation.startedBy } } : {}),
     attempts,
+    ...(decisions.length > 0 ? { uncommittedDecisions: decisions } : {}),
     waits,
   };
 
   return { state, workspaceId, dirty, ledger, holds };
+}
+
+/**
+ * The decisions among the `uncommitted` saves: a commit made anywhere, in a terminal too, ends one at
+ * once, and the next try of its own commit then finds nothing left to do.
+ */
+function decisionsToCommit(
+  journals: readonly AgentAttemptJournal[],
+  specId: string,
+  uncommitted: readonly LedgerEntry[],
+): readonly UncommittedDecision[] {
+  const operations = new Set(uncommitted.flatMap((entry) => entry.operationIds));
+
+  return answersToCommit(journals, specId)
+    .filter(({ confirmation }) => operations.has(confirmation.answer.operationId))
+    .map(({ step, attempt, subject, confirmation: { answer } }) => ({
+      step,
+      attempt,
+      ...(subject.kind === 'task' ? { taskId: subject.taskId } : {}),
+      decision: answer.decision,
+      code: answer.reason!.code,
+    }));
 }
 
 /** What the owner's commit leaves to SpecFlow's own commit of a saved document. */
@@ -579,7 +623,8 @@ async function isSymbolicLink(absolute: string): Promise<boolean> {
  * attempt's held path never; a save still in the queue is committed by Close before it looks);
  * Confirm and Reject by what refuses an answer, which an agent at work only delays. A rule that cannot judge (records unreadable)
  * waits. Files only the work of open attempts are named so (`attempt-open`): SpecFlow commits them
- * when the step ends, so they are no request to the owner, who still may commit them.
+ * when the step ends, so they are no request to the owner, who still may commit them. What an applied
+ * decision left uncommitted, because its commit failed, is one: the start of another agent refuses it.
  *
  * Display only: files a start cut short restored from secured work still read as waiting here, although
  * the next start accepts them. Telling them apart would need more Git calls on a page read.
@@ -590,6 +635,8 @@ function waitsOf(input: {
   readonly files: readonly CheckoutFile[];
   /** The uncommitted paths of open attempts. */
   readonly openAttempts: ReadonlySet<string>;
+  /** A commit of the owner's decision failed, and its files still wait for it. */
+  readonly decided: boolean;
   /** What belongs to the checkout's other Specifications. */
   readonly elsewhere: CommittedElsewhere;
   /** The Specification's folder, checkout-relative. */
@@ -644,6 +691,7 @@ function waitsOf(input: {
 
   const runWithAgent =
     waiting ??
+    (input.decided ? 'uncommitted-files' : undefined) ??
     (facts !== undefined && !isCleanBaseline(facts)
       ? inTheWay((paths) => isCleanBaseline(without(facts, paths)))
       : undefined);

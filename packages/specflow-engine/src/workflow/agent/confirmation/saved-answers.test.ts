@@ -4,6 +4,7 @@ import { createDefaultDefinitionRegistry } from '../../../definitions/shipped-re
 import { loadDefinitions } from '../../../specs/definitions/loader';
 import { MemoryDefinitionSource } from '../../../specs/definitions/test-support';
 import { documentChangeError } from '../../../specs/documents/changes/errors';
+import { SpecificationError } from '../../../specs/model';
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../../definitions/catalogue';
 import { inspectActions, withAttemptCommitWait } from '../../operations/actions';
 import { finishStep } from '../../operations/finish';
@@ -20,7 +21,7 @@ import {
   work,
 } from '../../operations/operations.test-support';
 import { editTask } from '../../operations/task-resource';
-import { TaskBusyError, WorkflowError } from '../../errors';
+import { GitOperationInProgressError, TaskBusyError, WorkflowError } from '../../errors';
 import type { AgentActor, WorkflowSubject } from '../../state/model';
 import { finalizeAgentAttempt } from '../finalize/finalize';
 import { memoryAgentDependencies } from '../memory.test-support';
@@ -383,6 +384,221 @@ describe('a refusal of the change that applies an answer', () => {
   });
 });
 
+describe('an answer while its workflow does not read back', () => {
+  const unreadable = new WorkflowError(
+    'WORKFLOW_STATE_CORRUPT',
+    'execution-state.yaml has conflicts.',
+  );
+
+  /**
+   * The decision is in the run, but the journal does not say so yet: the host failed to write it, and
+   * from then on, when `alsoRun`, the run does not read back. `repair` ends both.
+   */
+  async function appliedUnrecorded({ alsoRun }: { readonly alsoRun: boolean }) {
+    const fixture = await working(confirmed);
+    const { dependencies, state, workflow } = fixture;
+    state.agentTurn = undefined;
+    const written = observe(fixture);
+    const reads = vi.spyOn(workflow.store, 'read');
+    const breakRun = () => reads.mockRejectedValue(unreadable);
+    const publish = vi.spyOn(dependencies.journal, 'publish').mockImplementationOnce(() => {
+      if (alsoRun) {
+        breakRun();
+      }
+
+      return Promise.reject(new Error('The disk is full.'));
+    });
+    const first = await outcomes(dependencies);
+    publish.mockRestore();
+
+    return { ...fixture, written, first, breakRun, repair: () => reads.mockRestore() };
+  }
+
+  const answerIn = async ({ journal }: Pick<Fixture, 'journal'>) =>
+    (await journal.read(ATTEMPT_ID))?.confirmation?.answer;
+
+  const once = { changes: [`confirm ${OF_REVIEW}`], commits: ['owner-post-action'] };
+
+  it.each([
+    {
+      holds: 'nothing says why',
+      operation: undefined,
+      code: 'WORKFLOW_STATE_CORRUPT',
+      says: 'Repair it, then withdraw again.',
+    },
+    {
+      holds: 'a merge is not finished',
+      operation: { kind: 'merge', startedBy: 'git' } as const,
+      code: 'WORKFLOW_GIT_OPERATION_IN_PROGRESS',
+      says: 'a merge in this checkout is not finished. Finish or abort it, then try again.',
+    },
+  ])('is not withdrawn, and finished once it reads again: $holds', async (refusal) => {
+    const fixture = await appliedUnrecorded({ alsoRun: false });
+    const { dependencies, state, written, breakRun, repair } = fixture;
+    breakRun();
+    state.gitOperation = refusal.operation;
+
+    const refused = await withdrawSavedAnswer(dependencies, withdrawal).catch(
+      (error: unknown) => error,
+    );
+
+    expect(refused).toMatchObject({ code: refusal.code });
+    expect(refused instanceof GitOperationInProgressError).toBe(refusal.operation !== undefined);
+    const { message } = refused as Error;
+    expect(message).toMatch(/^Nothing was withdrawn: /u);
+    expect(message).toContain('your Confirm of the result of breakdown-review#1 was applied');
+    expect(message).toContain('cannot be read (execution-state.yaml has conflicts)');
+    expect(message).toContain(refusal.says);
+    expect(await answerIn(fixture)).toMatchObject({ state: 'saved', requestId: REQUEST_1 });
+
+    state.gitOperation = undefined;
+    repair();
+    // Now it tells: it was applied, so it is too late.
+    await expect(withdrawSavedAnswer(dependencies, withdrawal)).rejects.toMatchObject({
+      code: 'WORKFLOW_ATTEMPT_MISMATCH',
+      decision: 'confirm',
+    });
+    expect(await outcomes(dependencies)).toMatchObject([{ kind: 'applied' }]);
+    expect(await outcomes(dependencies)).toEqual([]);
+    expect(written()).toEqual(once);
+  });
+
+  it('is not given back to the owner: it stays saved, saying why, until the run tells', async () => {
+    const fixture = await appliedUnrecorded({ alsoRun: true });
+    const { dependencies, first, written, repair } = fixture;
+
+    expect(first).toEqual([{ kind: 'waits', waitsFor: 'busy' }]);
+    expect(await outcomes(dependencies)).toEqual([{ kind: 'waits', waitsFor: 'busy' }]);
+    expect(await answerIn(fixture)).toMatchObject({
+      state: 'saved',
+      reason: { code: 'WORKFLOW_STATE_CORRUPT', message: unreadable.message },
+    });
+    // No agent starts beside it, and the refusal says what does not read.
+    await expect(assertAnswersApplied(dependencies, WORKSPACE)).rejects.toMatchObject({
+      code: 'WORKFLOW_ANSWER_SAVED',
+      message: expect.stringContaining(unreadable.message) as string,
+    });
+
+    repair();
+    expect(await outcomes(dependencies)).toMatchObject([{ kind: 'applied' }]);
+    expect(await outcomes(dependencies)).toEqual([]);
+    expect(written()).toEqual(once);
+    expect(await positionOf(fixture.workflow, specification)).toMatchObject({
+      step: 'implementation',
+    });
+  });
+
+  it('keeps the commit it still has to make', async () => {
+    const fixture = await working(confirmed);
+    const { dependencies, state, workflow } = fixture;
+    state.agentTurn = undefined;
+    const written = observe(fixture);
+    // The host stopped before the commit.
+    const { workflow: held } = dependencies;
+    const stopped = {
+      ...dependencies,
+      workflow: {
+        ...held,
+        postActions: {
+          ...held.postActions,
+          afterStepFinished: () => Promise.reject(new Error('Stopped.')),
+        },
+      },
+    };
+    await outcomes(stopped);
+    const reads = vi.spyOn(workflow.store, 'read').mockRejectedValue(unreadable);
+    expect(await answerIn(fixture)).toMatchObject({ state: 'applied' });
+
+    expect(await outcomes(dependencies)).toEqual([{ kind: 'waits', waitsFor: 'busy' }]);
+    await expect(withdrawSavedAnswer(dependencies, withdrawal)).rejects.toMatchObject({
+      code: 'WORKFLOW_STATE_CORRUPT',
+      message: expect.stringMatching(/^Nothing was withdrawn: /u) as string,
+    });
+    expect(await answerIn(fixture)).toMatchObject({ state: 'applied' });
+
+    reads.mockRestore();
+    expect(await outcomes(dependencies)).toMatchObject([{ kind: 'applied' }]);
+    expect(written()).toEqual(once);
+  });
+
+  it('goes back when its Specification is gone: nothing is left that could be applied', async () => {
+    const { dependencies, state, workflow, ...fixture } = await working(confirmed);
+    state.agentTurn = undefined;
+    vi.spyOn(workflow.store, 'read').mockRejectedValue(
+      new SpecificationError('SPEC_NOT_FOUND', 'It is not in this project.'),
+    );
+
+    expect(await outcomes(dependencies)).toMatchObject([
+      { kind: 'needs-review', reason: { code: 'SPEC_NOT_FOUND' } },
+    ]);
+    expect(await answerIn(fixture)).toMatchObject({ state: 'needs-review' });
+  });
+});
+
+describe('the commit of an applied answer that fails', () => {
+  const failure = {
+    action: 'commit-execution-state',
+    status: 'failed',
+    code: 'COMMIT_BLOCKED',
+    message: 'Git is busy.',
+  } as const;
+
+  /** Git refuses the commit of the Confirm for the first `times` tries. */
+  async function failing(times: number) {
+    const fixture = await working(confirmed);
+    fixture.state.agentTurn = undefined;
+    const { workflow } = fixture.dependencies;
+    const commit = vi.fn(() =>
+      Promise.resolve(
+        commit.mock.calls.length <= times
+          ? [failure]
+          : [{ action: failure.action, status: 'completed' as const }],
+      ),
+    );
+    const dependencies: Dependencies = {
+      ...fixture.dependencies,
+      workflow: { ...workflow, postActions: { afterStepFinished: commit } },
+    };
+    const answer = async () => (await fixture.journal.read(ATTEMPT_ID))?.confirmation?.answer;
+
+    return { ...fixture, dependencies, commit, answer };
+  }
+
+  it('is tried again, and only then kept with its reason; the change is made once', async () => {
+    const fixture = await failing(2);
+    const { dependencies, commit, answer, workflow, journal } = fixture;
+    const changes = workflow.store.applied.length;
+    const applied = (postAction: object) => [{ kind: 'applied', postActions: [postAction] }];
+
+    // It may pass by itself (another program holds the index), so nothing is said yet.
+    expect(await outcomes(dependencies)).toMatchObject(applied(failure));
+    expect(await answer()).toMatchObject({ state: 'applied' });
+    expect(await answer()).not.toHaveProperty('reason');
+
+    expect(await outcomes(dependencies)).toMatchObject(applied(failure));
+    const { code, message } = failure;
+    expect(await answer()).toMatchObject({ state: 'applied', reason: { code, message } });
+    // The start of an agent judges the uncommitted files itself.
+    await assertAnswersApplied(dependencies, WORKSPACE);
+
+    expect(await outcomes(dependencies)).toMatchObject(applied({ status: 'completed' }));
+    expect(await outcomes(dependencies)).toEqual([]);
+    expect(journal.settled.has(ATTEMPT_ID)).toBe(true);
+    expect(commit).toHaveBeenCalledTimes(3);
+    expect(workflow.store.applied).toHaveLength(changes + 1);
+  });
+
+  it('is too late to withdraw', async () => {
+    const { dependencies } = await failing(1);
+    await outcomes(dependencies);
+
+    await expect(withdrawSavedAnswer(dependencies, withdrawal)).rejects.toMatchObject({
+      code: 'WORKFLOW_ATTEMPT_MISMATCH',
+      decision: 'confirm',
+    });
+  });
+});
+
 describe('the withdrawal of a saved answer', () => {
   it('gives the result and the answer back, also when it is asked for twice', async () => {
     const fixture = await working(rejected);
@@ -689,15 +905,45 @@ describe('several results in one checkout', () => {
 
       return Promise.reject(documentChangeError('busy-commit-in-progress', 'It is committed.'));
     });
-    const everything = applySavedAnswers(dependencies);
+    // One run over both, and nobody asks for the second one again.
+    let ended = false;
+    const everything = applySavedAnswers(dependencies).finally(() => (ended = true));
     await refused.promise;
+    await vi.waitFor(async () =>
+      expect(await positionOf(workflow, task('b'))).toEqual({ state: 'ready', step: 'implement' }),
+    );
 
-    expect((await applySavedAnswers(dependencies, other)).answers).toMatchObject([
-      { subject: task('b'), outcome: { kind: 'applied' } },
-    ]);
+    expect(ended).toBe(false);
+    expect(await positionOf(workflow, task('a'))).toMatchObject({ state: 'awaiting-confirmation' });
 
     committing = false;
     expect((await everything).answers).toMatchObject([
+      { subject: task('a'), outcome: { kind: 'applied' } },
+      { subject: task('b'), outcome: { kind: 'applied' } },
+    ]);
+  });
+
+  it('keeps what became of the others when the run of one checkout fails', async () => {
+    const { dependencies, state, answer, journal } = await twoResults(catalogue);
+    state.agentTurn = 'agent-turn';
+    await answer('a', 1, 'reject');
+    await answer('b', 2, 'reject');
+    state.agentTurn = undefined;
+    await journal.publish({ ...(await journal.read(uuid(2)))!, workspaceId: uuid(99) });
+    const listActive = dependencies.journal.listActive.bind(dependencies.journal);
+    vi.spyOn(dependencies.journal, 'listActive')
+      .mockImplementationOnce(listActive)
+      .mockRejectedValueOnce(new Error('The folder does not read.'));
+
+    expect((await applySavedAnswers(dependencies)).answers).toMatchObject([
+      {
+        subject: task('a'),
+        outcome: { kind: 'failed', reason: { message: 'The folder does not read.' } },
+      },
+      { subject: task('b'), outcome: { kind: 'applied' } },
+    ]);
+    // Nothing of it is lost: the next run applies it.
+    expect((await applySavedAnswers(dependencies)).answers).toMatchObject([
       { subject: task('a'), outcome: { kind: 'applied' } },
     ]);
   });

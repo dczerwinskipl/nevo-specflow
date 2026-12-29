@@ -800,10 +800,14 @@ the Runtime (`agent-execution/saved-answers.ts`), with automation on or off:
 - at startup, after the recovery of the Sessions and of the waiting commits;
 - after the Runtime made an attempt commit that waited for a Git operation;
 - after a successful request over HTTP that may have ended what an answer waits for, and about once a
-  minute while one waits: the end of a Git operation in a terminal announces nothing.
+  minute while one waits or its commit failed: the end of a Git operation in a terminal announces nothing.
 
 An admission waits for the answers of its own checkout, within its own time limit and until the Turn is
 stopped; applying them goes on without it. An answer that is not applied is logged with its code, and so are attempt records that cannot be read. It never stops the Runtime or another answer.
+
+A run for every checkout takes them side by side, so at startup the longest wait of one checkout, about ten seconds, is
+the longest of all. A commit of an applied answer that Git refuses is logged once and tried again; from the second refusal
+the Git state of the checkout names it (`uncommittedDecisions`) and asks the owner for the commit.
 
 ## Owner actions during and after an attempt
 

@@ -64,7 +64,9 @@ CLI's `nevo-specflow commit`) is unchanged.
      groups an attempt's changes. A record keeps its own kind (`saved` or `outside`). A held
      attempt's paths come first; an open or taken-over attempt holds nothing.
      `waits` derives what is blocked from the kinds, by the shipped rules: Run with agent waits for a
-     file that is not `saved` or for a waiting attempt commit (SpecFlow's own saves never hold it),
+     file that is not `saved` or for a waiting attempt commit (SpecFlow's own saves never hold it, except
+     those of a Confirm or Reject whose commit failed again, named in `uncommittedDecisions`,
+     [ADR 0049](0049-saved-answer-to-an-agents-result.md)),
      Close for any file, Confirm and Reject for a waiting attempt commit of the Specification itself. An
      agent at work does not hold Confirm and Reject: the answer is saved
      ([ADR 0049](0049-saved-answer-to-an-agents-result.md)).

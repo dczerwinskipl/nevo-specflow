@@ -16,6 +16,8 @@ import {
   MergeChangeRequestResultSchema,
   NewChangeRequestSchema,
   ReadyChangeRequestResultSchema,
+  SQUASH_MESSAGE_MAX_BYTES,
+  type MergeChangeRequestRequest,
 } from '@nevo/specflow-contracts/specs';
 import { NewChangeRequestError, type SpecFlowEngine } from '@nevo/specflow-engine';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
@@ -34,6 +36,7 @@ import { branchRemoteRefusal } from '../../remote/errors';
 import { mergedOf } from '../merged-changes';
 import type { HostedBranch, HostingRead } from '../reads';
 import type { ChangeRequestHost, ChangeRequestSource } from '../source';
+import { squashMessageBytes } from '../squash-text';
 import { createChangeRequest, CreationRefusedError } from './create';
 import { mergeChangeRequest, MergingError } from './merge';
 import { proposedDescription, proposedTitle } from './texts';
@@ -292,7 +295,7 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
         tags: ['Specifications'],
         summary: 'Merge a pull request of a Specification',
         description:
-          "Merges the commit the user saw, or adds it to the merge queue with `via: queue`. The pull request is read anew first, and nothing is sent when it is not as the request says: `not-merged` with `reason` `new-commits`, `changed` (base branch, methods or queue), `ci-changed` (CI has not passed, and `withoutCi` does not name the way), `blocked` (the host does not allow it), `checking` or `not-open`, each with the `changeRequest` as it is now. The host gets the commit too and refuses another one; it is never asked to bypass a rule. The merge is asked for once and then watched for up to two minutes: `merged` only when the host says so (also when it was merged before, with `headCommit` when that was another commit), `queued`, `not-merged` with `refused` when the host refused it for a reason of its own, `other-merge` when it runs one with another commit or method, `not-confirmed` when it is still open after that time, and `unknown` when the host does not answer. After `not-confirmed` or `unknown` the same request is safe to send again: a merge that still runs is found and not repeated. While SpecFlow merges it the answer is 409 `CHANGE_REQUEST_BUSY`. After `merged` the project's remote is fetched. No branch is deleted, and the Specification stays open." +
+          "Merges the commit the user saw, or adds it to the merge queue with `via: queue`. The pull request is read anew first, and nothing is sent when it is not as the request says: `not-merged` with `reason` `new-commits`, `changed` (base branch, methods or queue), `ci-changed` (CI has not passed, and `withoutCi` does not name the way), `blocked` (the host does not allow it), `checking` or `not-open`, each with the `changeRequest` as it is now. A squash commit gets exactly `commitTitle` and `commitBody` of the request, which the read `squash-message` gave, also when the description was changed since; more than 65,000 bytes together is 400 `COMMIT_MESSAGE_TOO_LONG`, because the host would cut it. The host gets the commit too and refuses another one; it is never asked to bypass a rule. The merge is asked for once and then watched for up to two minutes: `merged` only when the host says so (also when it was merged before, with `headCommit` when that was another commit), `queued`, `not-merged` with `refused` when the host refused it for a reason of its own, `other-merge` when it runs one with another commit or method, `not-confirmed` when it is still open after that time, and `unknown` when the host does not answer. After `not-confirmed` or `unknown` the same request is safe to send again: a merge that still runs is found and not repeated. While SpecFlow merges it the answer is 409 `CHANGE_REQUEST_BUSY`. After `merged` the project's remote is fetched. No branch is deleted, and the Specification stays open." +
           needs('spec.merge-change-request'),
         params: NumberParamsSchema,
         body: MergeChangeRequestRequestSchema,
@@ -304,6 +307,10 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
         request,
         reply,
         async (current, specId) => {
+          if (isTooLong(request.body)) {
+            throw new MessageTooLongError();
+          }
+
           const host = await readyHost(current);
           const { branch } = await current.branchOf(specId);
           if (branch === undefined) {
@@ -337,7 +344,21 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
   done();
 };
 
+/** The host would cut it, so the commit would not have what the user saw. */
+class MessageTooLongError extends Error {}
+
+const isTooLong = (input: MergeChangeRequestRequest) =>
+  'commitBody' in input &&
+  squashMessageBytes(input.commitTitle, input.commitBody) > SQUASH_MESSAGE_MAX_BYTES;
+
 function refusalBefore(error: unknown) {
+  if (error instanceof MessageTooLongError) {
+    return {
+      status: 400,
+      body: { error: 'COMMIT_MESSAGE_TOO_LONG', code: 'COMMIT_MESSAGE_TOO_LONG' },
+    };
+  }
+
   if (error instanceof MergingError) {
     return { status: 409, body: { error: 'CHANGE_REQUEST_BUSY', code: 'CHANGE_REQUEST_BUSY' } };
   }

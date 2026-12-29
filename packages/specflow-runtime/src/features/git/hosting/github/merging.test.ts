@@ -17,6 +17,7 @@ const squash: MergeInput = {
   via: 'merge',
   method: 'squash',
   commitTitle: 'feat: a page (#7)',
+  commitBody: '',
 };
 const queue: MergeInput = { number: 7, headCommit: HEAD, via: 'queue' };
 
@@ -65,6 +66,8 @@ describe('merging in the background', () => {
         merge_action: 'direct_merge',
         merge_method: 'squash',
         commit_title: 'feat: a page (#7)',
+        // Without it GitHub would write the list of the commits.
+        commit_message: '',
       },
     ]);
 
@@ -162,7 +165,7 @@ describe('merging on GitHub Enterprise Server', () => {
     expect(sent()).toEqual([
       'PUT',
       'https://git.example.com/api/v3/repos/team/app/pulls/7/merge',
-      { sha: HEAD, merge_method: 'squash', commit_title: 'feat: a page (#7)' },
+      { sha: HEAD, merge_method: 'squash', commit_title: 'feat: a page (#7)', commit_message: '' },
     ]);
     answers({}, 405);
     expect(await own()).toEqual(refused);

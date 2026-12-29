@@ -6,7 +6,7 @@ import type { HostedCheck } from './port';
 
 const allowed: MergeFacts = {
   headCommit: 'a'.repeat(40),
-  methods: [{ method: 'squash', commitTitle: 'feat: add a page (#82)' }],
+  methods: [{ method: 'squash' }],
   defaultMethod: 'squash',
   commits: 5,
   via: 'merge',
@@ -63,7 +63,7 @@ describe('the merge of an open change request', () => {
       blockers: [],
       headCommit: 'a'.repeat(40),
       base: 'main',
-      methods: [{ method: 'squash', commitTitle: 'feat: add a page (#82)' }],
+      methods: [{ method: 'squash' }],
       defaultMethod: 'squash',
       commits: 5,
       via: 'merge',

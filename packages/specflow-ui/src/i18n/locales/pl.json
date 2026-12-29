@@ -5589,9 +5589,11 @@
           "rebase_few": "Do {{base}} jako {{count}} commity:",
           "rebase_many": "Do {{base}} jako {{count}} commitów:",
           "rebase_other": "Do {{base}} jako {{count}} commitów:",
-          "queue": "Do {{base}} przez kolejkę:",
-          "untitled": "Do {{base}} jako jeden commit. Tytuł nada {{provider}}."
+          "queue": "Do {{base}} przez kolejkę."
         },
+        "description": "Opis commita",
+        "descriptionUnread": "Nie udało się odczytać opisu commita",
+        "authorsIncomplete": "Lista współautorów może być niepełna.",
         "method": "Metoda: {{method}}",
         "methodLabel": "Metoda merge",
         "change": "Zmień",

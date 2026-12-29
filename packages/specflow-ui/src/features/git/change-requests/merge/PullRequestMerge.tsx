@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Button } from '@nevo/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import type {
@@ -9,7 +9,7 @@ import type {
 } from '@nevo/specflow-contracts/specs';
 import { useTranslation } from 'react-i18next';
 import { useAppServices } from '../../../../app/useAppServices';
-import { message, useMessage, type Message } from '../../../../i18n/message';
+import { useMessage, type Message } from '../../../../i18n/message';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { useCheckoutGitState } from '../../read-model';
 import { ExternalLink } from '../ExternalLink';
@@ -28,16 +28,17 @@ import {
   type MergeProgress,
   type MergeRefusal,
 } from './mergeRun';
-import { nextAfter, refusalText } from './mergeTexts';
+import { nextAfter, refusalText, unreadText } from './mergeTexts';
 import { StatusLine } from './StatusLine';
 import { useMarkReady } from './useMarkReady';
 
 /** How the pull request was read, and how to read it again. */
 export interface PullRequestRead extends LastRead {
-  /** Answers with the pull request as it is now, or why the host did not say; neither: no Runtime. */
+  /** Answers with the pull request as it is now, or why the host or the Runtime did not say. */
   readonly again: () => Promise<{
     readonly changeRequest?: ChangeRequest | undefined;
     readonly failure?: HostingFailure | undefined;
+    readonly error?: Error;
   }>;
 }
 
@@ -150,7 +151,7 @@ export function PullRequestMerge({
   readonly outgoing: Outgoing | undefined;
   readonly note: string | undefined;
   readonly onUpdateBranch: (() => void) | undefined;
-  /** Gets the focus when the merge ends what the focus was on. */
+  /** Gets the focus when the dialog closes by itself: what opened it may be gone. */
   readonly resultRef: RefObject<HTMLElement | null>;
 }) {
   const { changeRequestsApi: api } = useAppServices();
@@ -163,6 +164,7 @@ export function PullRequestMerge({
   const ready = useMarkReady(specId, provider, changeRequest);
   // Another `opening` starts from the default method again; closed, the dialog keeps what it says.
   const [dialog, setDialog] = useState<Dialog>({ open: false, opening: 0, shown: changeRequest });
+  const closedItself = useRef(false);
   const [reading, setReading] = useState(false);
   /** Why the last "Check again" brought nothing. */
   const [unread, setUnread] = useState<Message>();
@@ -215,19 +217,41 @@ export function PullRequestMerge({
     }
   };
 
+  /** When it cannot be merged now, the dialog closes and the page says why. */
+  const mayGoOn = (next: ChangeRequest) => {
+    const goesOn = can.merge && isOffered(next);
+    closedItself.current = !goesOn;
+
+    return goesOn;
+  };
+
   const decideAnew = async () => {
-    const { changeRequest: next, failure } = await readAgain();
+    const { changeRequest: next, failure, error } = await readAgain();
     if (next) {
       forgetMerge(specId, number);
-      // When it cannot be merged now, the page says why.
-      show(can.merge && isOffered(next) ? next : undefined);
+      show(mayGoOn(next) ? next : undefined);
     } else {
       setUnread(
         failure
           ? hostRefusalText(failure, provider, now, i18n.language).text
-          : message('git.changeRequests.refusal.silent', { provider: 'SpecFlow' }),
+          : unreadText(error, reference),
       );
     }
+  };
+
+  /** Somebody pushed after the dialog opened: it goes on with the pull request as it is now. */
+  const renew = async (signal: AbortSignal) => {
+    const { changeRequest: next, failure, error } = await read.again();
+    // The dialog was closed, the merge was started, or another method was chosen.
+    signal.throwIfAborted();
+    if (next) {
+      const change = mayGoOn(next) ? { shown: next } : { open: false };
+      setDialog((current) => ({ ...current, ...change }));
+    } else if (!failure) {
+      throw error ?? new Error('The pull request was not read.');
+    }
+
+    return next ? undefined : failure;
   };
 
   const close = () => {
@@ -240,6 +264,7 @@ export function PullRequestMerge({
 
   const open = () => {
     forgetMerge(specId, number);
+    closedItself.current = false;
     show(changeRequest);
   };
 
@@ -329,6 +354,7 @@ export function PullRequestMerge({
       ) : null}
       <MergeDialog
         open={dialog.open}
+        specId={specId}
         opening={dialog.opening}
         provider={provider}
         shown={dialog.shown}
@@ -337,13 +363,14 @@ export function PullRequestMerge({
         rebasing={checkout?.operation?.kind === 'rebase'}
         reading={reading}
         unread={unread}
+        onRenew={renew}
         onMerge={send}
         onRetry={retry}
         onCheck={() => void readAgain()}
         onAnew={() => void decideAnew()}
         onClose={close}
         onCloseAutoFocus={(event) => {
-          if (isEnded) {
+          if (isEnded || closedItself.current) {
             event.preventDefault();
             resultRef.current?.focus();
           }

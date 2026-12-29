@@ -4,6 +4,7 @@ import {
   ChangeRequestDetailsSchema,
   ChangeRequestOverviewSchema,
   SpecChangeRequestsSchema,
+  SquashMessageSchema,
   type ChangeRequestDetails,
   type ChangeRequestOverview,
 } from '@nevo/specflow-contracts/specs';
@@ -69,6 +70,9 @@ describe('the pull requests of the demo', () => {
 
       const one = await read<ChangeRequestDetails>(`${list}/${changeRequest.number}`);
       expect(Value.Check(ChangeRequestDetailsSchema, one)).toBe(true);
+      const text = await read(`${list}/${changeRequest.number}/squash-message`);
+      expect(Value.Check(SquashMessageSchema, text)).toBe(true);
+      expect(text).toHaveProperty('message.commitTitle');
     }
 
     expect(network).not.toHaveBeenCalled();

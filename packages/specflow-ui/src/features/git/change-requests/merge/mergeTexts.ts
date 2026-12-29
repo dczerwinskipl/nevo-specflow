@@ -5,6 +5,7 @@ import type {
   MergeBlocker,
   MergeState,
 } from '@nevo/specflow-contracts/specs';
+import { isApiError } from '../../../../api';
 import { message, type Message, type MessageKey } from '../../../../i18n/message';
 import { ciResult } from '../changeRequestView';
 import { hostRefusalText } from '../hostFailure';
@@ -204,6 +205,18 @@ export function nextAfter({ reason }: MergeRefusal): Next {
       return 'retry';
     default:
       return undefined;
+  }
+}
+
+/** Why SpecFlow did not give what the dialog asked for. */
+export function unreadText(error: unknown, reference: string): Message {
+  switch (isApiError(error) ? error.kind : undefined) {
+    case 'forbidden':
+      return message('specification.resourceAccessDeniedDescription');
+    case 'not-found':
+      return message('git.changeRequests.mergeRun.notFound', { reference });
+    default:
+      return message('git.changeRequests.refusal.silent', { provider: 'SpecFlow' });
   }
 }
 

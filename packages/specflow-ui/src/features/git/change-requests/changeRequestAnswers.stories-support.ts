@@ -7,8 +7,12 @@ import type {
 import { ApiError, type ApiErrorKind } from '../../../api';
 import { HOOK_REFUSAL, remoteRefusal } from '../remote/remote.stories-support';
 import {
+  LONG_COMMIT_BODY,
+  PUSHED,
   changeRequestScenarios,
+  github,
   newPullRequest,
+  squashMessage,
   type ChangeRequestScenario,
   type ChangeRequestWrites,
 } from './changeRequests.stories-support';
@@ -86,7 +90,33 @@ const readies = (
   ...(then ? { then } : {}),
 });
 
+const says = (text: Parameters<typeof squashMessage>[1]) => ({
+  ...merges({ result: 'merged' }, 'merged-now'),
+  squashMessage: () => Promise.resolve(squashMessage(undefined, text)),
+});
+
 export const changeRequestAnswers = {
+  // The text of a squash commit, before the merge.
+  'text-loading': { squashMessage: pending },
+  'text-long': says({ commitBody: LONG_COMMIT_BODY }),
+  /** The pull request has no description, and its commits one author. */
+  'text-none': says({ commitBody: '' }),
+  'text-authors-incomplete': says({ authorsIncomplete: true }),
+  'text-none-authors-incomplete': says({ commitBody: '', authorsIncomplete: true }),
+  'text-unread': { squashMessage: rejects(refusedAs('server')) },
+  'text-forbidden': { squashMessage: rejects(refusedAs('forbidden')) },
+  'text-not-found': { squashMessage: rejects(refusedAs('not-found')) },
+  /** Somebody pushed: the pull request, read again, can still be merged, or not, or does not come. */
+  'text-pushed': { ...says({ headCommit: PUSHED }), readPushed: () => Promise.resolve() },
+  'text-pushed-blocked': { ...says({ headCommit: PUSHED }), pushed: 'review' },
+  'text-pushed-host-silent': { ...says({ headCommit: PUSHED }), pushed: 'unreachable-ready' },
+  'text-pushed-unread': { ...says({ headCommit: PUSHED }), pushed: 'runtime-failed' },
+  /** Of other commits, also after the pull request was read again. */
+  'text-of-others': says({ headCommit: 'c3'.repeat(20) }),
+  'text-host-silent': {
+    squashMessage: () =>
+      Promise.resolve({ status: 'available', provider: github, failure: { kind: 'timeout' } }),
+  },
   merging: { merge: pending },
   merged: merges({ result: 'merged' }, 'merged-now'),
   'merged-other-commit': merges(

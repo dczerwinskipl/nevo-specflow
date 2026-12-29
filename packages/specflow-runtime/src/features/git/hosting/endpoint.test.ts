@@ -228,6 +228,66 @@ describe('a new pull request', () => {
   });
 });
 
+describe('the text of a squash commit', () => {
+  const SQUASH = `${ONE}/squash-message`;
+  const answered = (headRefName = 'feature/a') => ({
+    data: {
+      repository: {
+        pullRequest: {
+          title: 'feat: add a page',
+          body: 'Why',
+          author: null,
+          isCrossRepository: false,
+          headRefName,
+          headRefOid: HEAD,
+          baseRefName: 'main',
+          commits: {
+            totalCount: 1,
+            pageInfo: { hasPreviousPage: false, startCursor: null },
+            nodes: [null],
+          },
+        },
+        merged: null,
+      },
+    },
+  });
+
+  it('is answered with the rights of a read, and never stored', async () => {
+    answers(answered());
+    const response = await appFor().inject(SQUASH);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.json()).toEqual({
+      status: 'available',
+      provider: { id: 'github', name: 'GitHub', term: 'pull-request' },
+      readAt: expect.any(String) as string,
+      message: {
+        headCommit: HEAD,
+        commitTitle: 'feat: add a page (#540)',
+        commitBody: 'Why',
+        authorsIncomplete: true,
+      },
+    });
+    for (const granted of [['spec.view'], ['repository.view']]) {
+      expect((await appFor(granted).inject(SQUASH)).statusCode).toBe(403);
+    }
+
+    expect(fetched).toHaveBeenCalledOnce();
+  });
+
+  it('says why it cannot be read, and knows only a pull request of the branch', async () => {
+    answers({}, { status: 502 });
+    expect((await appFor().inject(SQUASH)).json()).toEqual({
+      status: 'available',
+      provider: { id: 'github', name: 'GitHub', term: 'pull-request' },
+      failure: { kind: 'unreachable' },
+    });
+    answers(answered('feature/b'));
+    expect((await appFor().inject(SQUASH)).statusCode).toBe(404);
+    onHost('git.example.com');
+    expect((await appFor().inject(SQUASH)).json()).toMatchObject({ status: 'unavailable' });
+  });
+});
+
 it('the state of the branch on the remote learns what was merged', async () => {
   vi.mocked(readBranchRemoteState).mockResolvedValue({ remote: null });
   answers(

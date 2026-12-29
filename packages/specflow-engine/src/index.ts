@@ -123,6 +123,7 @@ export {
 } from './version-control/commits/branch-patterns';
 
 export { ClientRead, currentClientRead, runClientRead, runSharedWork } from './git/client-read';
+export { ENGINE_EMAIL } from './version-control/commits/git-adapter';
 export { GitCapabilityError, type GitCapabilityErrorCode } from './git/errors';
 export { runningGitProcesses } from './git/process-shared';
 export { inspectLocalBranches, type LocalBranches } from './version-control/git/branches';

@@ -308,9 +308,6 @@ export function FinishStepDialog({
   const labelOf = (value: string) => optionOf(value)?.label ?? value;
   const importedSet = new Set(artifactCreation?.importedPaths ?? []);
   const savedFeedbackSet = new Set(artifactCreation?.savedFeedbackPaths ?? []);
-  const committedSet = new Set(artifactCreation?.committedPaths ?? []);
-  // Only hide the uncommitted warning for paths whose Runtime write confirmed commit.state === 'committed'.
-  const externalUncommitted = uncommitted.filter((path) => !committedSet.has(path));
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -538,19 +535,6 @@ export function FinishStepDialog({
                       </Button>
                     </div>
                   ) : null}
-                  {artifactCreation?.saveFeedbackError ? (
-                    <InlineNote tone="danger" announce="alert">
-                      {artifactCreation.saveFeedbackError}
-                      {artifactCreation.saveFeedbackCanRetry ? (
-                        <>
-                          {' '}
-                          <TextAction onClick={() => void artifactCreation.retrySaveFeedback()}>
-                            {t('workflowExecution.finish.tryAgain')}
-                          </TextAction>
-                        </>
-                      ) : null}
-                    </InlineNote>
-                  ) : null}
                 </div>
               ) : showFeedbackCounter ? (
                 <Typography
@@ -563,6 +547,19 @@ export function FinishStepDialog({
                     max: TASK_STATUS_REASON_MAX_LENGTH.toLocaleString(numberLocale),
                   })}
                 </Typography>
+              ) : null}
+              {artifactCreation?.saveFeedbackError ? (
+                <InlineNote tone="danger" announce="alert">
+                  {artifactCreation.saveFeedbackError}
+                  {artifactCreation.saveFeedbackCanRetry ? (
+                    <>
+                      {' '}
+                      <TextAction onClick={() => void artifactCreation.retrySaveFeedback()}>
+                        {t('workflowExecution.finish.tryAgain')}
+                      </TextAction>
+                    </>
+                  ) : null}
+                </InlineNote>
               ) : null}
             </Field>
             <div className="grid gap-2.5">
@@ -651,15 +648,15 @@ export function FinishStepDialog({
                   })}
                 </ul>
               ) : null}
-              {externalUncommitted.length > 0 ? (
+              {uncommitted.length > 0 ? (
                 <InlineNote
                   tone="attention"
                   {...(error ? { icon: null } : {})}
                   data-finish-uncommitted=""
                 >
                   {t('git.finish.uncommitted', {
-                    count: externalUncommitted.length,
-                    names: externalUncommitted
+                    count: uncommitted.length,
+                    names: uncommitted
                       .map((path) => path.slice(path.lastIndexOf('/') + 1))
                       .join(', '),
                   })}

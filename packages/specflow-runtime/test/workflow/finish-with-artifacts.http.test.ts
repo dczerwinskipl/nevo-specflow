@@ -3,18 +3,18 @@
 // Specification and a Task.
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { DocumentContent, DocumentOperationResult } from '@nevo/specflow-contracts/documents';
-import type { TaskDocumentTree } from '@nevo/specflow-contracts/tasks';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import {
   bootstrapProjectHome,
   createSpecificationForTesting,
   createTask,
   openWorkflow,
+  setTaskStatus,
 } from '@nevo/specflow-engine/testing';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, expect, it } from 'vitest';
@@ -33,16 +33,28 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
 });
 
-async function setupRuntime() {
+async function setupRuntime(gitEnabled: boolean) {
   root = await realpath(await mkdtemp(join(tmpdir(), 'specflow-finish-artifacts-')));
-  execFileSync('git', ['init', '-q'], { cwd: root });
+  execFileSync('git', ['init', '-qb', 'main'], { cwd: root });
   execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: root });
   execFileSync('git', ['config', 'user.name', 'Test'], { cwd: root });
   await mkdir(join(root, '.nevo'));
   await writeFile(join(root, '.gitignore'), '.nevo/local/\n');
-  await writeFile(join(root, '.nevo/config.yaml'), 'runtime: {}\ngit:\n  enabled: false\n');
+  await writeFile(
+    join(root, '.nevo/config.yaml'),
+    `runtime: {}\ngit:\n  enabled: ${String(gitEnabled)}\n`,
+  );
   execFileSync('git', ['add', '.'], { cwd: root });
   execFileSync('git', ['commit', '-qm', 'initial'], { cwd: root });
+  if (gitEnabled) {
+    execFileSync('git', ['checkout', '-q', '-b', 'feature/work'], { cwd: root });
+    await mkdir(join(root, '.nevo', 'local'), { recursive: true });
+    await writeFile(
+      join(root, '.nevo', 'local', 'config.yaml'),
+      'git:\n  commits:\n    auto:\n      documents: true\n',
+    );
+  }
+
   const engine = await bootstrapProjectHome(root);
   const { specId } = await createSpecificationForTesting(engine, {
     operationId: randomUUID(),
@@ -57,6 +69,12 @@ async function setupRuntime() {
     taskId: 't-1',
     title: 'Implement feature',
     type: 'implementation',
+    actor: owner,
+  });
+  await setTaskStatus(workflow, {
+    specId,
+    taskId: 't-1',
+    status: 'ready',
     actor: owner,
   });
 
@@ -91,105 +109,134 @@ async function setupRuntime() {
   };
 }
 
-it('imports artifacts, retries idempotently, saves oversized feedback, and finishes steps for both Specification and Task', async () => {
-  const { get, post, put } = await setupRuntime();
+it.each([false, true])(
+  'imports artifacts, retries idempotently, saves oversized feedback, and finishes steps (git.enabled=%s)',
+  async (gitEnabled) => {
+    const { get, post } = await setupRuntime(gitEnabled);
 
-  // 1. Specification: import an artifact, verify idempotent replay with same operationId
-  const importOpId = randomUUID();
-  const firstImport = await post('documents', {
-    operationId: importOpId,
-    documents: [{ path: 'review-notes.md', content: '# Review notes\n\nAll checks passed.\n' }],
-  });
-  expect(firstImport.statusCode, firstImport.body).toBe(200);
-  const imported = firstImport.json<DocumentOperationResult>();
-  expect(imported.documents[0]?.path).toBe('review-notes.md');
+    // 1. Specification: import an artifact, verify idempotent replay with same operationId
+    const importOpId = randomUUID();
+    const firstImport = await post('documents', {
+      operationId: importOpId,
+      documents: [{ path: 'review-notes.md', content: '# Review notes\n\nAll checks passed.\n' }],
+    });
+    expect(firstImport.statusCode, firstImport.body).toBe(200);
+    const imported = firstImport.json<DocumentOperationResult>();
+    expect(imported.documents[0]?.path).toBe('review-notes.md');
+    if (gitEnabled) {
+      expect(['pending', 'committed']).toContain(imported.commit.state);
+    } else {
+      expect(imported.commit.state).toBe('not-applicable');
+    }
 
-  const replayImport = await post('documents', {
-    operationId: importOpId,
-    documents: [{ path: 'review-notes.md', content: '# Review notes\n\nAll checks passed.\n' }],
-  });
-  expect(replayImport.statusCode, replayImport.body).toBe(200);
-  expect(replayImport.json<DocumentOperationResult>().documents[0]?.id).toBe(
-    imported.documents[0]?.id,
-  );
+    const replayImport = await post('documents', {
+      operationId: importOpId,
+      documents: [{ path: 'review-notes.md', content: '# Review notes\n\nAll checks passed.\n' }],
+    });
+    expect(replayImport.statusCode, replayImport.body).toBe(200);
+    expect(replayImport.json<DocumentOperationResult>().documents[0]?.id).toBe(
+      imported.documents[0]?.id,
+    );
 
-  // 2. Specification: save oversized feedback as an artifact and finish the step
-  const longFeedback = 'Detailed review feedback line.\n'.repeat(800);
-  const fbOpId = randomUUID();
-  const saveFeedback = await post('documents', {
-    operationId: fbOpId,
-    documents: [{ path: 'step-feedback.md', content: longFeedback }],
-  });
-  expect(saveFeedback.statusCode, saveFeedback.body).toBe(200);
-  const savedFeedbackDoc = saveFeedback.json<DocumentOperationResult>().documents[0]!;
+    // 2. Specification: save oversized feedback as an artifact and finish the step
+    const longFeedback = 'Detailed review feedback line.\n'.repeat(800);
+    const fbOpId = randomUUID();
+    const saveFeedback = await post('documents', {
+      operationId: fbOpId,
+      documents: [{ path: 'step-feedback.md', content: longFeedback }],
+    });
+    expect(saveFeedback.statusCode, saveFeedback.body).toBe(200);
+    const savedFeedbackDoc = saveFeedback.json<DocumentOperationResult>().documents[0]!;
 
-  const savedFeedbackRead = await get<DocumentContent>(`documents/${savedFeedbackDoc.id}`);
-  expect(savedFeedbackRead.content).toBe(longFeedback);
+    const savedFeedbackRead = await get<DocumentContent>(`documents/${savedFeedbackDoc.id}`);
+    expect(savedFeedbackRead.content).toBe(longFeedback);
 
-  const startSpec = await post('workflow/start', {});
-  expect(startSpec.statusCode, startSpec.body).toBe(200);
+    const startSpec = await post('workflow/start', {});
+    expect(startSpec.statusCode, startSpec.body).toBe(200);
 
-  const specBefore = await get<WorkflowActionProjection>('workflow/actions');
-  const finishSpec = specBefore.actions.finish!;
-  expect(finishSpec).toBeDefined();
+    const specBefore = await get<WorkflowActionProjection>('workflow/actions');
+    const finishSpec = specBefore.actions.finish!;
+    expect(finishSpec).toBeDefined();
 
-  // Refused finish (unknown result) leaves the step active without losing anything
-  const refusedFinish = await post('workflow/finish', {
-    step: finishSpec.step,
-    attempt: finishSpec.attempt,
-    result: 'non-existent-result',
-    feedback: 'Short summary.',
-    artifacts: ['review-notes.md', 'step-feedback.md'],
-  });
-  expect(refusedFinish.statusCode).toBeGreaterThanOrEqual(400);
+    // Refused finish (unknown result) leaves the step active without losing anything
+    const refusedFinish = await post('workflow/finish', {
+      step: finishSpec.step,
+      attempt: finishSpec.attempt,
+      result: 'non-existent-result',
+      feedback: 'Short summary.',
+      artifacts: ['review-notes.md', 'step-feedback.md'],
+    });
+    expect(refusedFinish.statusCode).toBeGreaterThanOrEqual(400);
 
-  const specStillActive = await get<WorkflowActionProjection>('workflow/actions');
-  expect(specStillActive.actions.finish?.step).toBe(finishSpec.step);
+    const specStillActive = await get<WorkflowActionProjection>('workflow/actions');
+    expect(specStillActive.actions.finish?.step).toBe(finishSpec.step);
 
-  // Valid finish with imported + feedback artifacts succeeds
-  const transition = finishSpec.transitions[0]!;
-  const finishedSpec = await post('workflow/finish', {
-    step: finishSpec.step,
-    attempt: finishSpec.attempt,
-    ...(transition.result !== undefined ? { result: transition.result } : {}),
-    feedback: 'Full feedback saved in step-feedback.md.',
-    artifacts: ['review-notes.md', 'step-feedback.md'],
-  });
-  expect(finishedSpec.statusCode, finishedSpec.body).toBe(200);
+    // Valid finish with imported + feedback artifacts succeeds
+    const transition = finishSpec.transitions[0]!;
+    const finishedSpec = await post('workflow/finish', {
+      step: finishSpec.step,
+      attempt: finishSpec.attempt,
+      ...(transition.result !== undefined ? { result: transition.result } : {}),
+      feedback: 'Full feedback saved in step-feedback.md.',
+      artifacts: ['review-notes.md', 'step-feedback.md'],
+    });
+    expect(finishedSpec.statusCode, finishedSpec.body).toBe(200);
 
-  // 3. Task: write scope, approve, start step, import task artifact, and finish task step with it
-  const taskTree = await get<TaskDocumentTree>('tasks/t-1/document-tree');
-  const taskDoc = taskTree.documents.find((doc) => doc.id === 'task')!;
-  const saveScope = await put('tasks/t-1/documents/task', {
-    operationId: randomUUID(),
-    expectedRevision: taskDoc.file!.revision,
-    content: '# Implement feature\n\n## Scope\n\nImplement the feature.\n',
-  });
-  expect(saveScope.statusCode, saveScope.body).toBe(200);
+    // 3. Task: start step, import task artifact, and finish task step with it
+    const startTask = await post('tasks/t-1/workflow/start', {});
+    expect(startTask.statusCode, startTask.body).toBe(200);
 
-  const approveTask = await put('tasks/t-1/status', { status: 'ready' });
-  expect(approveTask.statusCode, approveTask.body).toBe(200);
+    const taskImportOpId = randomUUID();
+    const taskImport = await post('tasks/t-1/documents', {
+      operationId: taskImportOpId,
+      documents: [
+        { path: 'verification.md', type: 'note', content: '# Verification\n\nVerified.\n' },
+      ],
+    });
+    expect(taskImport.statusCode, taskImport.body).toBe(200);
 
-  const startTask = await post('tasks/t-1/workflow/start', {});
-  expect(startTask.statusCode, startTask.body).toBe(200);
+    const taskActive = await get<WorkflowActionProjection>('tasks/t-1/workflow/actions');
+    const taskFinish = taskActive.actions.finish!;
+    const taskTransition = taskFinish.transitions[0]!;
+    const finishedTask = await post('tasks/t-1/workflow/finish', {
+      step: taskFinish.step,
+      attempt: taskFinish.attempt,
+      ...(taskTransition.result !== undefined ? { result: taskTransition.result } : {}),
+      feedback: 'Attached verification.md.',
+      artifacts: ['verification.md'],
+    });
+    expect(finishedTask.statusCode, finishedTask.body).toBe(200);
 
-  const taskImport = await post('tasks/t-1/documents', {
-    operationId: randomUUID(),
-    documents: [
-      { path: 'verification.md', type: 'note', content: '# Verification\n\nVerified.\n' },
-    ],
-  });
-  expect(taskImport.statusCode, taskImport.body).toBe(200);
+    // Verify saved artifact contents on disk and real Git commits when git.enabled=true
+    const [specFolder] = await readdir(join(root, 'specs/active'));
+    const specDir = join(root, 'specs/active', specFolder!);
+    expect(await readFile(join(specDir, 'review-notes.md'), 'utf8')).toBe(
+      '# Review notes\n\nAll checks passed.\n',
+    );
+    expect(await readFile(join(specDir, 'step-feedback.md'), 'utf8')).toBe(longFeedback);
+    expect(await readFile(join(specDir, 'tasks/t-1/verification.md'), 'utf8')).toBe(
+      '# Verification\n\nVerified.\n',
+    );
 
-  const taskActive = await get<WorkflowActionProjection>('tasks/t-1/workflow/actions');
-  const taskFinish = taskActive.actions.finish!;
-  const taskTransition = taskFinish.transitions[0]!;
-  const finishedTask = await post('tasks/t-1/workflow/finish', {
-    step: taskFinish.step,
-    attempt: taskFinish.attempt,
-    ...(taskTransition.result !== undefined ? { result: taskTransition.result } : {}),
-    feedback: 'Attached verification.md.',
-    artifacts: ['verification.md'],
-  });
-  expect(finishedTask.statusCode, finishedTask.body).toBe(200);
-}, 60_000);
+    if (gitEnabled) {
+      const flush = await post('document-commits/flush', { waitMs: 5000 });
+      expect(flush.statusCode, flush.body).toBe(200);
+      const opStatus = await get<{ commit: { state: string } }>(
+        `document-operations/${importOpId}`,
+      );
+      expect(opStatus.commit.state).toBe('committed');
+      const commits = execFileSync('git', ['log', '--oneline'], { cwd: root, encoding: 'utf8' })
+        .trim()
+        .split('\n');
+      expect(commits.length).toBeGreaterThan(1);
+      const committedFiles = execFileSync(
+        'git',
+        ['log', '--name-only', '--pretty=format:', '-n', '10'],
+        { cwd: root, encoding: 'utf8' },
+      );
+      expect(committedFiles).toContain('review-notes.md');
+      expect(committedFiles).toContain('step-feedback.md');
+    }
+  },
+  60_000,
+);

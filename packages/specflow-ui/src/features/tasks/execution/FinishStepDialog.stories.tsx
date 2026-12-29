@@ -24,6 +24,7 @@ function Fixture({
   onCommitFirst,
   withArtifactCreation = false,
   failFirstImport = false,
+  artifactCreation: artifactCreationOverride,
 }: {
   artifactOptions?: readonly ArtifactOption[];
   locale?: 'en' | 'pl';
@@ -34,6 +35,7 @@ function Fixture({
   onCommitFirst?: () => void;
   withArtifactCreation?: boolean;
   failFirstImport?: boolean;
+  artifactCreation?: Partial<FinishArtifactCreation>;
 }) {
   const [open, setOpen] = useState(true);
   const [options, setOptions] = useState<readonly ArtifactOption[]>(artifactOptions);
@@ -135,6 +137,10 @@ function Fixture({
       }
     : undefined;
 
+  const resolvedArtifactCreation = artifactCreation
+    ? { ...artifactCreation, ...artifactCreationOverride }
+    : undefined;
+
   return (
     <StoryLocalization locale={locale}>
       <Button onClick={() => setOpen(true)}>Open Finish</Button>
@@ -147,7 +153,7 @@ function Fixture({
         onDraftChange={setDraft}
         rechecked={false}
         artifactOptions={options}
-        {...(artifactCreation ? { artifactCreation } : {})}
+        {...(resolvedArtifactCreation ? { artifactCreation: resolvedArtifactCreation } : {})}
         producesTasks={false}
         pending={false}
         error={null}
@@ -396,5 +402,39 @@ export const MobileFooterPinnedAndTouchTargets: Story = {
     } finally {
       await settleViewport(previous.width, previous.height);
     }
+  },
+};
+
+export const ShortenedFeedbackKeepsRetryAndLiveGitWarning: Story = {
+  args: {
+    withArtifactCreation: true,
+    feedback: 'Shortened after failure',
+    artifactOptions: [{ value: 'notes/imported.md', label: 'Imported note', authoring: 'draft' }],
+    artifacts: ['notes/imported.md'],
+    uncommitted: ['notes/imported.md'],
+    artifactCreation: {
+      importing: false,
+      importCanRetry: false,
+      savingFeedback: false,
+      saveFeedbackError:
+        'Could not confirm whether feedback was saved as an artifact. Retry to verify.',
+      saveFeedbackCanRetry: true,
+      importedPaths: ['notes/imported.md'],
+      savedFeedbackPaths: [],
+      committedPaths: ['notes/imported.md'],
+      importFiles: () => Promise.resolve(),
+      retryImport: () => Promise.resolve(),
+      saveFeedbackAsArtifact: () => Promise.resolve(),
+      retrySaveFeedback: () => Promise.resolve(),
+    },
+  },
+  play: async () => {
+    const page = within(document.body);
+    const dialog = await page.findByRole('dialog');
+    await expect(dialog).toHaveTextContent(
+      'Could not confirm whether feedback was saved as an artifact.',
+    );
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    await expect(dialog.querySelector('[data-finish-uncommitted]')).not.toBeNull();
   },
 };

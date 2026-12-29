@@ -386,4 +386,116 @@ describe('useFinishArtifactCreation', () => {
     );
     expect(onImported).toHaveBeenCalledWith(['verification.md']);
   });
+
+  it('replays the retained operationId when re-selecting the same file after an unconfirmed import', async () => {
+    const operationIds: string[] = [];
+    let serverCreated = false;
+    let failFirst = true;
+    const addDocuments = vi.fn((_specId: string, input: CreateDocumentsInput) => {
+      operationIds.push(input.operationId);
+      serverCreated = true;
+      if (failFirst) {
+        failFirst = false;
+
+        return Promise.reject(new HttpClientError('Response lost', { kind: 'network' }));
+      }
+
+      return Promise.resolve(
+        opResult(input.operationId, [
+          { id: 'doc-1', path: input.documents[0]!.path, revision: '1' },
+        ]),
+      );
+    });
+    const documentTree = vi.fn(() =>
+      Promise.resolve(
+        documentTreeFixture({
+          documents: serverCreated ? [{ id: 'doc-1', path: 'notes.md', revision: '1' }] : [],
+        }),
+      ),
+    );
+    const onImported = vi.fn();
+
+    const { result } = renderHook(
+      () =>
+        useFinishArtifactCreation({
+          specId: 'spec-1',
+          stepId: 'review',
+          attemptKey: 'review#1',
+          onImported,
+          onFeedbackSaved: vi.fn(),
+        }),
+      { wrapper: createWrapper({ documentTree, addDocuments }) },
+    );
+
+    const file = new File(['# Notes'], 'notes.md');
+    await act(async () => {
+      await result.current.importFiles([file]);
+    });
+    expect(result.current.importCanRetry).toBe(true);
+    expect(onImported).not.toHaveBeenCalled();
+
+    // Even though the server already persisted notes.md, re-selecting it must replay the
+    // retained operationId rather than treating it as a collision and hiding the retry state.
+    await act(async () => {
+      await result.current.importFiles([file]);
+    });
+
+    expect(operationIds).toEqual([operationIds[0], operationIds[0]]);
+    expect(onImported).toHaveBeenCalledWith(['notes.md']);
+    expect(result.current.importCanRetry).toBe(false);
+  });
+
+  it('keeps the retained operationId when feedback is edited after an unconfirmed save', async () => {
+    const operationIds: string[] = [];
+    const paths: string[] = [];
+    let failFirst = true;
+    const addDocuments = vi.fn((_specId: string, input: CreateDocumentsInput) => {
+      operationIds.push(input.operationId);
+      paths.push(input.documents[0]!.path);
+      if (failFirst) {
+        failFirst = false;
+
+        return Promise.reject(new HttpClientError('Response lost', { kind: 'network' }));
+      }
+
+      return Promise.resolve(
+        opResult(input.operationId, [
+          { id: 'fb-1', path: input.documents[0]!.path, revision: '1' },
+        ]),
+      );
+    });
+    const onFeedbackSaved = vi.fn();
+
+    const { result } = renderHook(
+      () =>
+        useFinishArtifactCreation({
+          specId: 'spec-1',
+          stepId: 'review',
+          attemptKey: 'review#1',
+          onImported: vi.fn(),
+          onFeedbackSaved,
+        }),
+      {
+        wrapper: createWrapper({
+          documentTree: vi.fn(() => Promise.resolve(documentTreeFixture({ documents: [] }))),
+          addDocuments,
+        }),
+      },
+    );
+
+    const initialContent = 'A'.repeat(17_000);
+    await act(async () => {
+      await result.current.saveFeedbackAsArtifact(initialContent);
+    });
+    expect(result.current.saveFeedbackCanRetry).toBe(true);
+
+    // Editing feedback and triggering save again must still settle the retained operationId first.
+    await act(async () => {
+      await result.current.saveFeedbackAsArtifact('Shortened feedback');
+    });
+
+    expect(operationIds).toEqual([operationIds[0], operationIds[0]]);
+    expect(paths).toEqual([paths[0], paths[0]]);
+    expect(onFeedbackSaved).toHaveBeenCalledWith(paths[0], initialContent);
+  });
 });

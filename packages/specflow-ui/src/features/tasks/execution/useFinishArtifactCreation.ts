@@ -215,6 +215,29 @@ export function useFinishArtifactCreation({
     }
 
     const requestAttemptKey = activeAttemptRef.current;
+    // If an unconfirmed import attempt is still retained, re-selecting the same files replays
+    // that retained operationId instead of re-planning against the server tree (which could treat
+    // an already-written file as a collision and hide the unresolved operation).
+    const retainedDocs = importAttempt.current?.input.documents;
+    if (retainedDocs) {
+      const sameSelection =
+        files.length === retainedDocs.length &&
+        retainedDocs.every((doc, index) => {
+          const base = doc.path.split('/').pop();
+
+          return doc.path === files[index]!.name || base === files[index]!.name;
+        });
+      if (sameSelection) {
+        await sendImport(retainedDocs, requestAttemptKey);
+
+        return;
+      }
+
+      setImportCanRetry(true);
+
+      return;
+    }
+
     setImporting(true);
     setImportError(undefined);
     setImportCanRetry(false);
@@ -323,11 +346,15 @@ export function useFinishArtifactCreation({
     }
 
     const requestAttemptKey = activeAttemptRef.current;
-    // If an unconfirmed save exists for the exact same content, replay it with its retained
-    // operationId and target path instead of allocating a new path or operationId.
-    const existing = feedbackAttempt.current?.input.documents[0];
-    if (existing && 'content' in existing && existing.content === content) {
-      await sendFeedback(feedbackAttempt.current!.input.documents, content, requestAttemptKey);
+    // If an unconfirmed save exists, keep its retained operationId and target path even if the
+    // feedback text changed after the failure, so the unresolved operation is settled first.
+    if (feedbackAttempt.current) {
+      const docs = feedbackAttempt.current.input.documents;
+      const retainedContent =
+        docs[0] && 'content' in docs[0] && typeof docs[0].content === 'string'
+          ? docs[0].content
+          : content;
+      await sendFeedback(docs, retainedContent, requestAttemptKey);
 
       return;
     }

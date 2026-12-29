@@ -14,7 +14,6 @@ import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow
 import { TextAction } from '../../../../shared/actions';
 import { translateNow } from '../../../../i18n/message';
 import type { WorkflowSubjectRef } from '../api';
-import { feedbackStack } from '../feedback/feedbackStack';
 import { LastHandoff } from '../progress/LastHandoff';
 import { handoffCommitOf } from '../progress/handoffView';
 import { changesStack } from '../../../git';
@@ -250,16 +249,6 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
             attempt.actor.class === 'agent' ? actorLabel(t, attempt.actor, {}, titles) : '',
             finished,
           ].filter(Boolean)}
-          {...(proposal.feedback?.trim()
-            ? {
-                onOpenFeedback: () =>
-                  void stack.navTo(feedbackStack, {
-                    specId,
-                    ...(taskId !== undefined ? { taskId } : {}),
-                    ref: { step: step.id, attempt: attempt.number },
-                  }),
-              }
-            : {})}
           {...(commit ? { commit } : {})}
           {...(changes
             ? {

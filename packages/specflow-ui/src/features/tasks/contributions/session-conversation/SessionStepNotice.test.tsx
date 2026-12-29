@@ -1518,7 +1518,8 @@ describe('after this Session’s attempt ended', () => {
     expect(screenOf.querySelector('[data-result-reject-leads]')?.textContent).toBe(
       'Rejecting returns Implementation to ready to start with your feedback.',
     );
-    expect(within(screenOf).getByRole('button', { name: /View feedback|feedback/i })).toBeTruthy();
+    expect(within(screenOf).getByRole('region', { name: 'Summary' })).toBeTruthy();
+    expect(within(screenOf).queryByRole('button', { name: /View feedback/i })).toBeNull();
     // The Task's registered document opens over the preview, as from the Task's Now block.
     fireEvent.click(await within(screenOf).findByRole('button', { name: /^backend\.md/ }));
     expect(await screen.findByText('The token exchange runs in the Runtime.')).toBeTruthy();

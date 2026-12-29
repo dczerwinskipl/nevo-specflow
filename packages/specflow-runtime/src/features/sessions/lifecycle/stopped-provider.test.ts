@@ -25,6 +25,11 @@ const limited = {
 };
 /** The same stop, on a limit the provider named. */
 const named = (limitId: string) => ({ ...limited, limitId });
+/** A stop whose reset the provider does not tell (Codex): it holds nothing by itself. */
+const withoutReset = {
+  ...limited,
+  error: { ...limited.error, limit: { kind: 'usage' as const } },
+};
 const completed = { kind: 'outcome' as const, outcome: 'completed' as const };
 const unavailable = {
   code: 'PROVIDER_UNAVAILABLE',
@@ -58,7 +63,8 @@ const effects: SessionEffects = {
 
 async function fixture(mode: 'read-only' | 'workspace-write' = 'read-only') {
   root = await mkdtemp(join(tmpdir(), 'session-stopped-provider-'));
-  let ends: typeof limited | ReturnType<typeof named> | typeof completed = completed;
+  let ends: typeof limited | ReturnType<typeof named> | typeof withoutReset | typeof completed =
+    completed;
   let account = 'account-a';
   let held: Promise<void> | undefined;
   let reported: Readonly<Record<string, string>> | undefined;
@@ -210,14 +216,20 @@ async function fixture(mode: 'read-only' | 'workspace-write' = 'read-only') {
       held = until;
     },
     observe,
-    /** What the provider answers when it is asked for the account's limits; nothing: no answer. */
+    /**
+     * What the provider answers when it is asked for the account's limits; nothing: no answer.
+     * `meanwhile` happens while it is asked.
+     */
     answer: (
       windows?: Readonly<Record<string, string>>,
       extraUsage?: AccountLimitsReading['extraUsage'],
+      meanwhile: () => Promise<void> = () => Promise.resolve(),
     ) => {
-      answers = () =>
-        windows
-          ? Promise.resolve({
+      answers = async () => {
+        await meanwhile();
+
+        return windows
+          ? {
               windows: Object.entries(windows).map(([windowId, used]) => ({
                 windowId,
                 scope: 'account' as const,
@@ -227,8 +239,9 @@ async function fixture(mode: 'read-only' | 'workspace-write' = 'read-only') {
                 resetsAt: RESETS,
               })),
               ...(extraUsage ? { extraUsage } : {}),
-            })
+            }
           : Promise.reject(new Error('offline'));
+      };
     },
     /** The Runtime stopped and started again on the same store. */
     restart: async () => {
@@ -240,9 +253,12 @@ async function fixture(mode: 'read-only' | 'workspace-write' = 'read-only') {
     report: (windows: Readonly<Record<string, string>>) => {
       reported = windows;
     },
-    /** A Turn the provider ends on its own limit, `five` unless said otherwise; `''` names none. */
+    /**
+     * A Turn the provider ends on its own limit, `five` unless said otherwise; `''` names none, and
+     * `no-reset` tells neither the limit nor its reset.
+     */
     stop: async (sessionId: string, limitId = 'five') => {
-      ends = limitId ? named(limitId) : limited;
+      ends = limitId === 'no-reset' ? withoutReset : limitId ? named(limitId) : limited;
       const { turnId } = await sessions.start('actor', sessionId, turn());
       await ended(sessionId, turnId);
       ends = completed;
@@ -506,6 +522,78 @@ describe('the check of a limit after the owner bought more usage', () => {
     await stop(sessionId);
 
     await held(sessions);
+    const [account] = await sessions.telemetry.providerLimits();
+    expect(account).not.toHaveProperty('allowedUntil');
+  });
+
+  it.each(['before', 'during'] as const)(
+    'offers no permission for a used up plan without bought usage, for a stop %s the check',
+    async (when) => {
+      const { sessions, create, stop, answer } = await fixture();
+      const { sessionId } = await create();
+      // The reading does not carry the limit of the first stop, and the second is newer than it.
+      const stopped = () => stop(sessionId, when === 'before' ? 'model-weekly' : 'five');
+      if (when === 'before') {
+        await stopped();
+      }
+
+      answer({ five: '100' }, 'off', when === 'during' ? stopped : undefined);
+      const found = { state: 'limit', extraUsage: 'off', until: RESETS };
+
+      await expect(sessions.limitChecks.check('controlled')).resolves.toEqual(found);
+      await expect(sessions.limitChecks.allow('controlled')).resolves.toEqual(found);
+      await held(sessions);
+    },
+  );
+
+  it.each(['five', 'no-reset'])(
+    'allows nothing when a limit stopped a Turn during the check (%s)',
+    async (limitId) => {
+      const { sessions, create, stop, answer } = await fixture();
+      const { sessionId } = await create();
+      answer({ five: '100' }, 'on', () => stop(sessionId, limitId));
+
+      await expect(sessions.limitChecks.allow('controlled')).resolves.toEqual({
+        state: 'limit',
+        extraUsage: 'on',
+        until: RESETS,
+      });
+      const [account] = await sessions.telemetry.providerLimits();
+      expect(account).not.toHaveProperty('allowedUntil');
+      await (limitId === 'five' ? held : startable)(sessions);
+    },
+  );
+
+  it('takes the permission back for a stop without a reset, so the plan is used up again', async () => {
+    const { sessions, create, stop, answer } = await fixture();
+    const { sessionId } = await create();
+    answer({ five: '100' }, 'on');
+    await expect(sessions.limitChecks.allow('controlled')).resolves.toMatchObject({
+      state: 'allowed',
+    });
+    await stop(sessionId, 'no-reset');
+
+    const [account] = await sessions.telemetry.providerLimits();
+    expect(account).not.toHaveProperty('allowedUntil');
+    await expect(sessions.limitChecks.check('controlled')).resolves.toMatchObject({
+      state: 'limit',
+    });
+  });
+
+  it('counts a permission only until it ends', async () => {
+    const { sessions, store, answer } = await fixture();
+    answer({ five: '100' }, 'on');
+    await store.call({
+      op: 'provider-limits-allow',
+      providerId: 'controlled',
+      account: 'account-a',
+      at: '2020-01-01T00:00:00.000Z',
+      until: '2020-01-02T00:00:00.000Z',
+    });
+
+    await expect(sessions.limitChecks.check('controlled')).resolves.toMatchObject({
+      state: 'limit',
+    });
     const [account] = await sessions.telemetry.providerLimits();
     expect(account).not.toHaveProperty('allowedUntil');
   });

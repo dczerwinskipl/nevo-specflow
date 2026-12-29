@@ -293,7 +293,7 @@ and is disposed. It sends no prompt, consumes no model tokens and writes no tran
 fetches the plan usage itself. Only the `five_hour` and `seven_day` rows are read (`utilization`,
 0-100, and `resets_at`, truncated to whole seconds), with the window identities of
 `rate_limit_event`. `utilization_precise` gives the finer value, except where `utilization` is 100:
-the precise one can stay just under it for an account that is already blocked.
+the Agent SDK's types (0.3.358) say that a blocked account can read just under 100 in the precise one.
 The answer's `extra_usage` says whether usage beyond the plan is on (`is_enabled`, and
 `spend_limit_reached` not true); a [check of the limit](../api/session-telemetry.md#check-of-a-limit)
 tells it to the owner and it is never stored. `is_enabled: false` was seen on an account without

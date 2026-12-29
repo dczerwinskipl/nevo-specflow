@@ -75,8 +75,9 @@ export function claudeUsageWindows(payload: unknown): TelemetryLimitWindow[] {
     }
 
     const native = raw as Record<string, unknown>;
-    // Whether the limit is reached is said by `utilization` alone: `utilization_precise` of a blocked
-    // account can read just under 100 (Agent SDK).
+    // `utilization` alone says whether the limit is reached. Agent SDK 0.3.358 (`sdk.d.ts`,
+    // `SDKControlGetUsageResponse`) on `utilization_precise`: "To tell whether the limit is reached,
+    // use utilization: a blocked account can read just under 100 here."
     const rounded = percent(native.utilization);
     const used = rounded === '100' ? rounded : (percent(native.utilization_precise) ?? rounded);
     if (used === undefined) {

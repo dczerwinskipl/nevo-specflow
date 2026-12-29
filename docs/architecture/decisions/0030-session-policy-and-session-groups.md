@@ -213,9 +213,15 @@ launch, workMode?, context?}`; `source` is `current` (the run's latest agent att
      says whether the provider reports it as on, as off, or not at all. Unless it is reported as off, the
      owner may allow starts in spite of the limit until its reset (`.../limits/allow`, which checks once
      more first). That is a permission, not evidence that the provider works: the reading stays as it is.
-     It ends the hold and lets the agent be the default again, so automation goes on by itself, and every
-     other check of a start stays. The account's next stop by a limit takes it back and holds starts
-     again, so nothing repeats a start on a permission that did not help.
+     It ends the hold and lets the agent be the default again, and every other check of a start stays.
+     Automation then goes on by itself only where the limit refused a start before an attempt existed. An
+     attempt the limit cut short waits for the owner to resume it
+     ([ADR 0042](0042-automation-of-a-specification.md), points 5 and 10). The account's next stop by a
+     limit takes the permission back and holds starts again, so nothing repeats a start on a permission
+     that did not help; a stop during the check before the permission prevents it.
+   - Extra usage counts as off while the plan is used up and the provider reports none, whichever limit
+     stopped the Turn. While the plan has room, it does so only for a limit the reading carries and was
+     asked after; otherwise the answer cannot tell.
    - A stop without a reported reset is only a past event and blocks nothing, so no provider is locked
      for good.
    - Known limitation: Codex does not report a reset with the Turn it stops, so its stop blocks nothing.

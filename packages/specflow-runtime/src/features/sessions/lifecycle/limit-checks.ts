@@ -52,19 +52,20 @@ export function createLimitChecks(deps: {
       return { state: 'clear' };
     }
 
-    // The answer denies bought usage only for a limit it carries and was asked after.
+    // With the plan used up, no bought usage leaves nothing to start with, whatever stopped a Turn.
+    // While the plan has room, that is denied only for a limit the answer carries and was asked after.
     const carried = stops.every(
       (stop) =>
         stop.limitId !== undefined &&
         stop.at < reading.observedAt &&
         driver.limitHasRoom?.(stop.limitId, reading.windows) === false,
     );
+    const denied = reading.extraUsage === 'off' && (limit.state === 'used-up' || carried);
     const until = latest([...stops.map((stop) => stop.resetsAt), limit.until]);
 
     return {
       state: 'limit',
-      extraUsage:
-        reading.extraUsage === 'on' ? 'on' : reading.extraUsage && carried ? 'off' : 'unknown',
+      extraUsage: reading.extraUsage === 'on' ? 'on' : denied ? 'off' : 'unknown',
       ...(until !== undefined ? { until } : {}),
     };
   }
@@ -75,7 +76,7 @@ export function createLimitChecks(deps: {
      * Allows starts until the limit resets, when a check now still finds the limit and nothing in it
      * says that no more usage is there; otherwise answers what the check found. Only the hold by the
      * limit ends: every other check of a start stays, and the provider's next stop by a limit takes
-     * the permission back.
+     * the permission back. One that came since this began prevents it.
      */
     async allow(providerId: string): Promise<ProviderLimitCheck> {
       const at = new Date().toISOString();
@@ -90,7 +91,7 @@ export function createLimitChecks(deps: {
         return found;
       }
 
-      await deps.store.call({
+      const allowed = await deps.store.call<boolean>({
         op: 'provider-limits-allow',
         providerId,
         account,
@@ -98,7 +99,7 @@ export function createLimitChecks(deps: {
         until: found.until,
       });
 
-      return { state: 'allowed', until: found.until };
+      return allowed ? { state: 'allowed', until: found.until } : found;
     },
   };
 }

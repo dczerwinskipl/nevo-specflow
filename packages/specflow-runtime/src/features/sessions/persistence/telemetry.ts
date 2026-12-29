@@ -12,7 +12,7 @@ import {
 import type { StoreDatabase } from './database';
 import type { DriverFact, StoredAccountLimits, StoredSession, StoredTurn } from './protocol';
 import { fail, stable } from './encoding';
-import { endLimitStopsByOwner, endLimitStopsByReading } from './limit-stops';
+import { endLimitStopsByOwner, endLimitStopsByReading, limitStoppedSince } from './limit-stops';
 import { createProviderLimits } from './provider-limits';
 import {
   normalizeTokenUsage,
@@ -1088,14 +1088,28 @@ export function createSessionTelemetry(
     };
   }
 
-  /** The owner allows starts on the account although its limit is reached. */
-  function accountLimitAllowed(provider: string, account: string, at: string, until: string) {
+  /**
+   * The owner allows starts on the account although its limit is reached. False, and nothing
+   * changes, when a limit stopped a Turn of it since `at`: that stop is newer than the permission.
+   */
+  function accountLimitAllowed(
+    provider: string,
+    account: string,
+    at: string,
+    until: string,
+  ): boolean {
     if (!account || !(Date.parse(until) > Date.parse(at))) {
       fail('SESSION_INPUT_INVALID', 'Invalid permission to start at a reached limit.');
     }
 
+    if (limitStoppedSince({ get }, { providerId: provider, account, at })) {
+      return false;
+    }
+
     endLimitStopsByOwner({ run }, { providerId: provider, account, at });
     sharedLimits.allow(provider, account, until);
+
+    return true;
   }
 
   function accountRefreshFailed(provider: string, account: string) {

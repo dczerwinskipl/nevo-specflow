@@ -392,7 +392,8 @@ export type StoreCommand =
   | { op: 'provider-limits-failed'; providerId: string; account: string }
   /**
    * The owner allows starts on the account until `until` although its limit is reached: ends its
-   * stops from before `at` and keeps the permission until then or until the next stop.
+   * stops from before `at` and keeps the permission until then or until the next stop. Answers
+   * false, and changes nothing, when a limit stopped a Turn of the account since `at`.
    */
   | {
       op: 'provider-limits-allow';

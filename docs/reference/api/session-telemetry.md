@@ -57,7 +57,8 @@ who bought more usage or whose limit was reset; within the cooldown it uses the 
 no Turn. The answer is `clear` (nothing holds the agent and no limit is used up), `limit` (still used
 up, with `extraUsage` `on`, `off` or `unknown` as the provider reports it, and `until`), `allowed`, or
 `unchecked` (the provider gave no reading; nothing changed). `POST .../limits/allow` checks again and,
-unless the limit is clear, extra usage is `off` or the reset is not known, allows starts until the reset
+unless the limit is clear, extra usage is `off`, the reset is not known or a limit stopped a Turn of the
+account meanwhile, allows starts until the reset
 ([ADR 0030](../../architecture/decisions/0030-session-policy-and-session-groups.md), decision 9). The
 limits read then carries `allowedUntil` for that provider. Both are authorized like the catalogue read of
 the same start and require `session.view-provider-limits`. The Demo Runtime serves neither.

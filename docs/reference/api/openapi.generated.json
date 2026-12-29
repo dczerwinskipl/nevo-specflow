@@ -47680,7 +47680,7 @@
         "tags": [
           "Session Providers"
         ],
-        "description": "The owner's explicit permission to start agents of the provider until its limit resets, for bought usage. It runs the check first and changes nothing unless a limit still holds, its reset is known and the provider does not report that no bought usage is available (extraUsage off); then it answers what the check found. Only the hold by the limit ends: login, configuration and every other start check stay. The provider's next stop by a limit takes the permission back. It may cost money. Authorized as the check.",
+        "description": "The owner's explicit permission to start agents of the provider until its limit resets, for bought usage. It runs the check first and changes nothing unless a limit still holds, its reset is known and the provider does not report that no bought usage is available (extraUsage off); then it answers what the check found. Only the hold by the limit ends: login, configuration and every other start check stay. The provider's next stop by a limit takes the permission back; one during the check prevents it, and the answer is what the check found. It may cost money. Authorized as the check.",
         "parameters": [
           {
             "schema": {
@@ -47896,7 +47896,7 @@
         "tags": [
           "Session Providers"
         ],
-        "description": "Ask the provider for its current account's limits now and say whether a limit still holds its agent, for example after more usage was bought. Read-only at the provider: no prompt and no Turn; within the account's 30-second cooldown the last answer is used. A limit whose window has room is over: its hold ends (state clear) and automation goes on. Otherwise state limit, with extraUsage on, off or unknown (whether the provider reports bought usage; it is never used without the allow request) and until, the reset when known. allowed: the owner's permission is in force. unchecked: the provider did not answer and nothing changed. Authorized like the provider catalogue read for the same start, and requires session.view-provider-limits at that scope.",
+        "description": "Ask the provider for its current account's limits now and say whether a limit still holds its agent, for example after more usage was bought. Read-only at the provider: no prompt and no Turn; within the account's 30-second cooldown the last answer is used. A limit whose window has room is over: its hold ends (state clear). Automation goes on by itself only where the limit refused a start before an attempt existed; an attempt the limit cut short waits for its owner to resume it. Otherwise state limit, with extraUsage on, off or unknown (whether the provider reports bought usage; it is never used without the allow request) and until, the reset when known. allowed: the owner's permission is in force. unchecked: the provider did not answer and nothing changed. Authorized like the provider catalogue read for the same start, and requires session.view-provider-limits at that scope.",
         "parameters": [
           {
             "schema": {

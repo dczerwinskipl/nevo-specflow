@@ -1731,7 +1731,9 @@ Confirm and Reject in its notice, with a preview of the result
   - **Withdraw** ("Withdrawing…" until the block has been read again) returns Confirm and Reject. What a withdrawn
     Reject said is in the Reject dialog again, wherever it is opened during the visit; a reload of the page forgets
     it. When the answer was applied a moment before, a toast says so: "Too late to withdraw. The result is already
-    confirmed." (or "rejected"). Withdraw stays while the outcome of the other agent is unknown. The focus of the
+    confirmed." (or "rejected"). While the workflow cannot be read, nothing is withdrawn and the toast says what to do:
+    "Not withdrawn. Finish or abort the Git operation first." or "Not withdrawn. SpecFlow cannot read the state of this
+    step." Withdraw stays while the outcome of the other agent is unknown. The focus of the
     button goes to the block's heading, the Session's row or the panel's heading.
   - When an answer is saved elsewhere (another device) while the Reject dialog is open, the dialog keeps its text,
     says "An answer to this result is already saved. Withdraw it to send this one; your text is kept.", and Reject

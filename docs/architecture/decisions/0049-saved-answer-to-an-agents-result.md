@@ -63,8 +63,9 @@ judged when it is saved like one that is applied at once, so what would refuse i
 attempt, then the decisions on notes, then the saved answers in their order, each by the same Confirm or Reject as
 in a free checkout and with its own commit, or, with automatic commits, as the queue groups them: it may join an
 answer with a save of a document. Also when the Runtime starts, and once what an answer waited for (a commit, a Git
-operation) is over. One checkout never waits for the answers of another, and a commit in the way is waited for about
-ten seconds: what is left stays saved and is tried again.
+operation) is over. Checkouts are independent: a run for all of them takes them side by side, each in its own order, so
+a commit in the way of one, waited for about ten seconds, holds up no other, and a checkout that fails takes nothing
+from the others. What is left stays saved and is tried again.
 
 **No agent Turn starts before they were dealt with.** The admission of a Turn refuses (`WORKFLOW_ANSWER_SAVED`) while
 an answer that could be applied is saved in the checkout, and the Runtime applies them first. It also refuses while
@@ -85,6 +86,9 @@ that Git operation. Automation does not need to be on.
   answer either: it stays saved with what refused it, and is tried again. Only what the owner has to clear (a document
   commit that needs recovery, a failed commit of a document of a Task it writes, too many that wait for a decision)
   gives it back. A leftover `index.lock` keeps it saved, with that reason where the works in progress are listed.
+- While the run cannot be read, nothing tells whether the answer was applied already: it stays saved with that reason and
+  is tried again, never given back or dropped as if it had not been applied. No agent starts meanwhile, and the refusal
+  says why. Only a Specification that is gone ends it.
 - An answer whose Specification was abandoned meanwhile becomes `needs-review` too. It holds no agent, and no screen
   asks for it, because the run ended.
 
@@ -92,11 +96,21 @@ that Git operation. Automation does not need to be on.
 so exactly one of them happens. It returns what was taken back once and keeps nothing, so a client that needs the
 feedback takes it before. A withdrawal that came too late is refused, saying how the result was decided, and so is one
 that names another answer than the saved one. A second, different answer is refused (`WORKFLOW_ANSWER_SAVED`) until
-the first is withdrawn; the same request again is a replay.
+the first is withdrawn; the same request again is a replay. A withdrawal is also refused while the run cannot be read (a
+merge with conflicts, for example): the answer may have been applied already, so nothing is removed, and the refusal says
+what could not be read and what to do.
 
 **A crash** between the change and the journal is repaired by the same request id: the run record says that the
 answer was applied, and the change is made once. The answer then stays in the journal as `applied`, with a fixed id
-for its commit, until that commit was asked for, so the commit is made once too. No agent starts before that.
+for its commit, until that commit was made, so the commit is made once too. No agent starts before it was asked for.
+
+**A commit that Git refuses is the owner's to know.** The decision stands, and its files are uncommitted. The answer is
+kept as `applied` and the commit is tried again, about once a minute. The first refusal is not reported, because it may
+pass by itself; when a later try is refused too, the answer keeps the `reason`, and the Git state of the checkout names the
+decision (`uncommittedDecisions`) and asks for the owner's commit (`waits.runWithAgent`), as for other files that keep an
+agent from starting. The state is derived from the uncommitted files each time: a commit made anywhere, in a terminal too,
+ends it at once, and it survives a restart. Such an answer refuses no start by itself; the start judges the files.
+With automatic commits the queue commits the change and reports its own failure.
 
 **Four states, from one projection.** The position stays `awaiting-confirmation` until the answer is applied, so a
 saved answer never counts as a finished step.

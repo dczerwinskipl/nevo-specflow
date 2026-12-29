@@ -101060,6 +101060,54 @@
                           },
                           "maxItems": 100
                         },
+                        "uncommittedDecisions": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "step",
+                              "attempt",
+                              "decision",
+                              "code"
+                            ],
+                            "properties": {
+                              "step": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "attempt": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "taskId": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "decision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "confirm"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "reject"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "code": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "maxItems": 100
+                        },
                         "waits": {
                           "type": "object",
                           "properties": {

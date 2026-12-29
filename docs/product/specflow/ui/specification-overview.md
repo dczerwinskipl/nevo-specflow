@@ -599,20 +599,21 @@ Runtime stops), and its documents, Sessions and history are the demo data
 The reason comes from the checkout's Git state. Commit is filled only while the owner is asked to
 commit, and here it is secondary while Now has Commit changes… for the same files.
 
-| The files                                        | The line                                                                           | Commit    |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------- | --------- |
-| An agent works in the checkout                   | "Commit waits for the agent"; whose the files are is not said until its Turn ends  | Disabled  |
-| It is not known whether an agent still works     | The same, with an (i)                                                              | Disabled  |
-| SpecFlow commits an attempt's work               | "Attempt 2’s work is being committed. Commit waits for it."                        | Disabled  |
-| The same, for another specification's attempt    | "SpecFlow is committing another agent’s work"                                      | Disabled² |
-| SpecFlow commits its own saves                   | "SpecFlow is committing these files"                                               | Disabled  |
-| The commit of a save failed                      | "A document commit failed. Retry it in Documents."                                 | Disabled  |
-| An agent's suspension waits                      | "An agent’s suspension waits for your decision"                                    | Disabled¹ |
-| An open attempt left its work (stopped, asked)   | "The agent’s files are committed when the step ends"                               | Secondary |
-| Another specification has to commit them³        | "Commit required in another specification"                                         | Disabled² |
-| They are another specification's, nothing waits⁴ | "These files belong to another specification"                                      | Disabled² |
-| The commit of an attempt failed                  | "Commit required to confirm or reject"                                             | Filled    |
-| Changed by hand, or SpecFlow's own saves         | "Commit required to run with an agent and to close", or "Commit required to close" | Filled    |
+| The files                                        | The line                                                                            | Commit    |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------- | --------- |
+| An agent works in the checkout                   | "Commit waits for the agent"; whose the files are is not said until its Turn ends   | Disabled  |
+| It is not known whether an agent still works     | The same, with an (i)                                                               | Disabled  |
+| SpecFlow commits an attempt's work               | "Attempt 2’s work is being committed. Commit waits for it."                         | Disabled  |
+| The same, for another specification's attempt    | "SpecFlow is committing another agent’s work"                                       | Disabled² |
+| SpecFlow commits its own saves                   | "SpecFlow is committing these files"                                                | Disabled  |
+| The commit of a save failed                      | "A document commit failed. Retry it in Documents."                                  | Disabled  |
+| An agent's suspension waits                      | "An agent’s suspension waits for your decision"                                     | Disabled¹ |
+| An open attempt left its work (stopped, asked)   | "The agent’s files are committed when the step ends"                                | Secondary |
+| Another specification has to commit them³        | "Commit required in another specification"                                          | Disabled² |
+| They are another specification's, nothing waits⁴ | "These files belong to another specification"                                       | Disabled² |
+| The commit of an attempt failed                  | "Commit required to confirm or reject"                                              | Filled    |
+| Changed by hand, or SpecFlow's own saves         | "Commit required to run with an agent and to close", or "Commit required to close"  | Filled    |
+| The commit of your Confirm or Reject failed⁵     | "The commit of your confirmation failed" (or "rejection", "decisions"), with an (i) | Filled    |
 
 ¹ Secondary when other files can be committed beside those of the suspension.
 
@@ -622,6 +623,9 @@ commit, and here it is secondary while Now has Commit changes… for the same fi
 not committed them, and they hold an agent's start or Close here.
 
 ⁴ Its saved files hold neither, such as the workflow state of a step it has started: neutral, nobody has to act.
+
+⁵ Also when SpecFlow tried it again; Now says the same beside Commit changes…. The (i), named "Why", gives the cause
+and says that SpecFlow tries again every minute. It ends with the commit, wherever it is made.
 
 ## One or two columns
 

@@ -435,7 +435,8 @@ run. Every command accepts `--project-root <path>` and `--json`.
   ([ADR 0049](../../architecture/decisions/0049-saved-answer-to-an-agents-result.md)): the command prints
   `Saved: ...` with what the answer waits for, the Runtime applies it after that agent and before the
   next one starts, and `workflow withdraw-answer` takes it back until then and prints a Reject's feedback
-  once more. A second, different answer is
+  once more. While the workflow cannot be read, a merge with conflicts for example, nothing is withdrawn and the
+  message says what to do. A second, different answer is
   refused with `WORKFLOW_ANSWER_SAVED`.
 - **Agent attempts.** An agent step is started, continued and stopped from the UI or HTTP
   (`.../workflow/agent-execution`), not from the CLI. The owner's CLI commands for it are

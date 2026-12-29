@@ -111,6 +111,22 @@ export function openAnswersOf(
     .sort((left, right) => left.confirmation.answer.order - right.confirmation.answer.order);
 }
 
+/**
+ * The applied answers of a Specification whose commit failed, also when it was tried again: what they
+ * wrote is the owner's to commit until a later try makes the commit.
+ */
+export const answersToCommit = (
+  journals: readonly AgentAttemptJournal[],
+  specId: string,
+): readonly JournalWithAnswer[] =>
+  openAnswersOf(journals).filter(
+    ({ subject, confirmation }) =>
+      subject.specId === specId && isCommitRefused(confirmation.answer),
+  );
+
+const isCommitRefused = ({ state, reason }: SavedOwnerAnswer): boolean =>
+  state === 'applied' && reason !== undefined;
+
 /** The place of a new answer: after every one that is still kept. */
 export const nextAnswerOrder = ({ journals }: AgentAttemptJournalListing): number =>
   Math.max(0, ...journals.map((journal) => journal.confirmation?.answer?.order ?? 0)) + 1;
@@ -150,7 +166,9 @@ export function assertAnswersReadable(
 
 /**
  * Refuses (`WORKFLOW_ANSWER_SAVED`) while the checkout has a saved answer that nothing keeps from being
- * applied: no agent starts before it. Journals that cannot be read may hold one, so they refuse too.
+ * applied: no agent starts before it. Journals that cannot be read may hold one, so they refuse too. One
+ * that was applied and whose commit Git refuses holds nobody here: the start judges the uncommitted
+ * files itself (`WORKFLOW_OWNER_STATE_UNCOMMITTED`).
  */
 export async function assertAnswersApplied(
   {
@@ -163,7 +181,10 @@ export async function assertAnswersApplied(
   assertAnswersReadable(listing, 'No agent was started');
 
   for (const answered of openAnswersOf(listing.journals, workspaceId)) {
-    if ((await answerWait(answerPlaceOf(answered))) === undefined) {
+    if (
+      !isCommitRefused(answered.confirmation.answer) &&
+      (await answerWait(answerPlaceOf(answered))) === undefined
+    ) {
       const { decision, reason } = answered.confirmation.answer;
 
       throw new WorkflowError(

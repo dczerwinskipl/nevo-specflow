@@ -19,6 +19,7 @@ import {
   openAgentAttempts,
   openSpecFlowEngine,
   openWorkflow,
+  readCheckoutGitState,
   rejectAgentResult,
   type WorkflowSubject,
 } from '../../src/testing';
@@ -347,4 +348,56 @@ it('gives an answer back when the commit of a document of its Task failed', asyn
     { subject: spec.subject, outcome: { kind: 'needs-review', reason } },
   ]);
   expect(await positionOf(spec)).toMatchObject({ answer: { state: 'needs-review', reason } });
+}, 600_000);
+
+it('leaves the commit of an applied answer to the owner once Git refused it again', async () => {
+  await autoCommitDocuments(false);
+  await confirmedByOwner(ONE_STEP, '        to: { terminal: completed }\n');
+  const spec = await finished('Refused commit');
+  const agent = await openAgentAttempts(engine);
+  const working = await agentAttempt(await newSpecification('Busy', ONE_STEP), {
+    ...RESULT,
+    archetype: 'spec-writer',
+    work: async () => {
+      const saved = await rejectAgentResult(agent, {
+        ...RESULT,
+        subject: spec.subject,
+        actor: owner,
+        requestId: randomUUID(),
+        feedback: 'Say it shorter.',
+      });
+      expect(saved).toMatchObject({ answer: { state: 'saved' } });
+    },
+  });
+  await working.finalize(working.agent);
+  const gitState = async () =>
+    readCheckoutGitState(engine, await openAgentAttempts(engine), spec.specId);
+  const refused = [{ outcome: { kind: 'applied', postActions: [{ status: 'failed' }] } }];
+
+  // Another Git program holds the repository.
+  const lock = join(root, '.git', 'index.lock');
+  await writeFile(lock, '');
+  expect((await applySavedAnswers(agent)).answers).toMatchObject(refused);
+  // It may pass by itself: nobody is asked for anything yet.
+  expect(await gitState()).toHaveProperty('waits', {});
+  expect(await gitState()).not.toHaveProperty('uncommittedDecisions');
+
+  // The Runtime was started again meanwhile.
+  const reopened = await openAgentAttempts(await openSpecFlowEngine({ cwd: root }));
+  expect((await applySavedAnswers(reopened)).answers).toMatchObject(refused);
+  expect(await gitState()).toMatchObject({
+    uncommittedDecisions: [{ ...RESULT, decision: 'reject', code: 'COMMIT_BLOCKED' }],
+    waits: { runWithAgent: 'uncommitted-files' },
+  });
+
+  // The owner commits in a terminal: it ends at once, and nothing is left to try.
+  await rm(lock);
+  git(root, 'add', '-A');
+  commitStaged(root, 'by hand');
+  const head = git(root, 'rev-parse', 'HEAD');
+  expect(await gitState()).toHaveProperty('files', []);
+  expect(await gitState()).not.toHaveProperty('uncommittedDecisions');
+  await applySavedAnswers(reopened);
+  expect((await applySavedAnswers(reopened)).answers).toEqual([]);
+  expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
 }, 600_000);

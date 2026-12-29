@@ -30,7 +30,10 @@ import { applyAnswer, decisionOf, isAnswerRecorded } from './confirmation';
 
 /** What became of one saved answer. */
 export type AnswerOutcome =
-  /** The run records it; `postActions` is what its commit reported. */
+  /**
+   * The run records it; `postActions` is what its commit reported. While that failed, the answer is kept
+   * and each run tries the commit again.
+   */
   | { readonly kind: 'applied'; readonly postActions: readonly PostActionResult[] }
   /**
    * It stays saved. `busy`: another SpecFlow operation held the project or the Specification, and the
@@ -166,9 +169,16 @@ async function applyOne(
       return { kind: 'withdrawn' };
     }
 
-    await removeApplied(dependencies, journal.operationId);
+    const { postActions } = applied;
+    const failed = postActions.find((action) => action.status === 'failed');
+    if (failed === undefined) {
+      await removeApplied(dependencies, journal.operationId);
+    } else if (answer.state === 'applied') {
+      // Tried before: what refused it does not pass at once, so the owner is told (`answersToCommit`).
+      await keepToCommit(dependencies, journal.operationId, failed);
+    }
 
-    return { kind: 'applied', postActions: applied.postActions };
+    return { kind: 'applied', postActions };
   } catch (error) {
     return leave(dependencies, journal, error).catch((failure: unknown): AnswerOutcome =>
       failure instanceof ProjectControlLockError
@@ -307,7 +317,33 @@ const isRecordedOrGone = (
     throw error;
   });
 
-/** Its commit was made, or reported why not: the decision in the run is all that is left of it. */
+/** Keeps why the commit of an applied answer failed. */
+async function keepToCommit(
+  { workflow, journal }: AgentAttemptDependencies,
+  attemptId: string,
+  failed: { readonly code: string; readonly message: string },
+): Promise<void> {
+  await workflow.serialize(async () => {
+    const current = await journal.read(attemptId);
+    const answer = current?.confirmation?.answer;
+    if (current?.confirmation === undefined || answer?.state !== 'applied') {
+      return;
+    }
+
+    const reason = {
+      code: failed.code.slice(0, 100),
+      message: (failed.message || failed.code).slice(0, ANSWER_REASON_MAX_LENGTH),
+    };
+    if (reason.code !== answer.reason?.code || reason.message !== answer.reason.message) {
+      await journal.publish({
+        ...current,
+        confirmation: { ...current.confirmation, answer: { ...answer, reason } },
+      });
+    }
+  });
+}
+
+/** Its commit was made, or cannot be made any more: the decision in the run is all that is left of it. */
 async function removeApplied(
   { workflow, journal }: AgentAttemptDependencies,
   attemptId: string,

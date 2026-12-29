@@ -535,6 +535,70 @@ describe('an answer while its workflow does not read back', () => {
   });
 });
 
+describe('the commit of an applied answer that fails', () => {
+  const failure = {
+    action: 'commit-execution-state',
+    status: 'failed',
+    code: 'COMMIT_BLOCKED',
+    message: 'Git is busy.',
+  } as const;
+
+  /** Git refuses the commit of the Confirm for the first `times` tries. */
+  async function failing(times: number) {
+    const fixture = await working(confirmed);
+    fixture.state.agentTurn = undefined;
+    const { workflow } = fixture.dependencies;
+    const commit = vi.fn(() =>
+      Promise.resolve(
+        commit.mock.calls.length <= times
+          ? [failure]
+          : [{ action: failure.action, status: 'completed' as const }],
+      ),
+    );
+    const dependencies: Dependencies = {
+      ...fixture.dependencies,
+      workflow: { ...workflow, postActions: { afterStepFinished: commit } },
+    };
+    const answer = async () => (await fixture.journal.read(ATTEMPT_ID))?.confirmation?.answer;
+
+    return { ...fixture, dependencies, commit, answer };
+  }
+
+  it('is tried again, and only then kept with its reason; the change is made once', async () => {
+    const fixture = await failing(2);
+    const { dependencies, commit, answer, workflow, journal } = fixture;
+    const changes = workflow.store.applied.length;
+    const applied = (postAction: object) => [{ kind: 'applied', postActions: [postAction] }];
+
+    // It may pass by itself (another program holds the index), so nothing is said yet.
+    expect(await outcomes(dependencies)).toMatchObject(applied(failure));
+    expect(await answer()).toMatchObject({ state: 'applied' });
+    expect(await answer()).not.toHaveProperty('reason');
+
+    expect(await outcomes(dependencies)).toMatchObject(applied(failure));
+    const { code, message } = failure;
+    expect(await answer()).toMatchObject({ state: 'applied', reason: { code, message } });
+    // The start of an agent judges the uncommitted files itself.
+    await assertAnswersApplied(dependencies, WORKSPACE);
+
+    expect(await outcomes(dependencies)).toMatchObject(applied({ status: 'completed' }));
+    expect(await outcomes(dependencies)).toEqual([]);
+    expect(journal.settled.has(ATTEMPT_ID)).toBe(true);
+    expect(commit).toHaveBeenCalledTimes(3);
+    expect(workflow.store.applied).toHaveLength(changes + 1);
+  });
+
+  it('is too late to withdraw', async () => {
+    const { dependencies } = await failing(1);
+    await outcomes(dependencies);
+
+    await expect(withdrawSavedAnswer(dependencies, withdrawal)).rejects.toMatchObject({
+      code: 'WORKFLOW_ATTEMPT_MISMATCH',
+      decision: 'confirm',
+    });
+  });
+});
+
 describe('the withdrawal of a saved answer', () => {
   it('gives the result and the answer back, also when it is asked for twice', async () => {
     const fixture = await working(rejected);

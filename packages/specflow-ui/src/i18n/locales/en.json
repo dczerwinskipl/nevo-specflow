@@ -4022,14 +4022,6 @@
       },
       "next": {
         "agentFinished": "The agent finished",
-        "alsoApproves_one": "It also approves {{count}} task.",
-        "alsoApproves_few": "It also approves {{count}} tasks.",
-        "alsoApproves_many": "It also approves {{count}} tasks.",
-        "alsoApproves_other": "It also approves {{count}} tasks.",
-        "alsoRecords_one": "It also records a decision on {{count}} task.",
-        "alsoRecords_few": "It also records decisions on {{count}} tasks.",
-        "alsoRecords_many": "It also records decisions on {{count}} tasks.",
-        "alsoRecords_other": "It also records decisions on {{count}} tasks.",
         "saving": "Saving the result",
         "saveFailed": "The result was not saved",
         "confirmLabel": "Result to confirm:",
@@ -4106,8 +4098,8 @@
         "showFewerArtifacts": "Show fewer",
         "reviewFullResult": "Review full result",
         "decision": "Your decision",
-        "rejectLeads": "Rejecting returns {{step}} to ready to start with your feedback.",
-        "rejectLeadsDrafts": "Rejecting returns {{step}} to ready to start with your feedback; agent drafts stay."
+        "rejectLeads": "If you reject, {{step}} goes back to the start with your feedback.",
+        "rejectLeadsDrafts": "If you reject, {{step}} goes back to the start with your feedback. The agent’s draft tasks and documents stay."
       }
     },
     "answer": {
@@ -4116,11 +4108,11 @@
         "reject": "Rejection saved"
       },
       "waits": {
-        "agent": "Waiting for another agent to finish",
-        "gitOperation": "Waiting for the Git operation to end",
-        "commit": "Waiting for another agent’s commit",
-        "git": "Git cannot commit now. Check .git/index.lock",
-        "next": "Will be applied in a moment"
+        "agent": "It will be applied automatically when the other agent finishes.",
+        "gitOperation": "It will be applied automatically when the Git operation ends.",
+        "commit": "It will be applied automatically after the other agent’s commit.",
+        "git": "It will be applied when Git can commit. Check .git/index.lock.",
+        "next": "It will be applied automatically in a moment."
       },
       "gitHint": "Another Git program may hold the repository. If none is running, remove that file.",
       "withdraw": "Withdraw",
@@ -4130,7 +4122,9 @@
         "reject": "Too late to withdraw. The result is already rejected."
       },
       "again": "Decide again",
-      "changed": "What you confirmed has changed. Review the result again",
+      "changed": "What you confirmed has changed.",
+      "seeCurrent": "See the current content",
+      "yourFeedback": "Your feedback",
       "failed": {
         "confirm": "The confirmation could not be applied",
         "reject": "The rejection could not be applied"
@@ -4156,20 +4150,23 @@
         "held-again": "was put on hold again after this result",
         "missing": "cannot be read"
       },
-      "applies": "Confirming {{what}}.",
-      "movesTo": "moves to {{step}}",
+      "applies": "You will {{what}}.",
+      "appliesGoesTo": "After confirming, you will {{what}}.",
+      "movesTo": "move on to {{step}}",
       "ends": {
-        "completed": "completes the workflow",
-        "abandoned": "ends the workflow as abandoned"
+        "completed": "complete the workflow",
+        "abandoned": "end the workflow as abandoned"
       },
-      "approvesDrafts_one": "approves the draft task {{first}}",
-      "approvesDrafts_few": "approves the {{count}} draft tasks ({{first}} to {{last}})",
-      "approvesDrafts_many": "approves the {{count}} draft tasks ({{first}} to {{last}})",
-      "approvesDrafts_other": "approves the {{count}} draft tasks ({{first}} to {{last}})",
-      "recordsDecisions_one": "records the agent’s decision on {{count}} task",
-      "recordsDecisions_few": "records the agent’s decisions on {{count}} tasks",
-      "recordsDecisions_many": "records the agent’s decisions on {{count}} tasks",
-      "recordsDecisions_other": "records the agent’s decisions on {{count}} tasks",
+      "approvesDrafts_one": "approve {{count}} task",
+      "approvesDrafts_few": "approve {{count}} tasks",
+      "approvesDrafts_many": "approve {{count}} tasks",
+      "approvesDrafts_other": "approve {{count}} tasks",
+      "recordsDecisions_one": "record the agent’s decision on {{count}} task",
+      "recordsDecisions_few": "record the agent’s decisions on {{count}} tasks",
+      "recordsDecisions_many": "record the agent’s decisions on {{count}} tasks",
+      "recordsDecisions_other": "record the agent’s decisions on {{count}} tasks",
+      "draftsToApprove": "Tasks to approve",
+      "decisionsToRecord": "The agent’s decisions on tasks",
       "confirm": "Confirm",
       "confirming": "Confirming…",
       "reject": "Reject",
@@ -4179,10 +4176,9 @@
       "notDelivered_few": "Not delivered to the agent before it finished ({{count}}):",
       "notDelivered_many": "Not delivered to the agent before it finished ({{count}}):",
       "sendBack": "Send back to the agent with Reject",
-      "rejectDescription": "{{step}} goes back to ready to start, with your feedback as its hand-off. The agent’s proposal {{result}} is not applied.",
-      "rejectDescriptionDrafts": "{{step}} goes back to ready to start, with your feedback as its hand-off. The agent’s proposal {{result}} is not applied; the draft tasks and documents it wrote stay as they are.",
+      "rejectDescription": "{{step}} goes back to the start with your feedback.",
+      "rejectDescriptionDrafts": "{{step}} goes back to the start with your feedback. The agent’s draft tasks and documents stay.",
       "feedbackLabel": "What should change (required)",
-      "feedbackHint": "The next attempt reads it first, whether you start it yourself or run it with an agent.",
       "resultHeading": "The agent's result",
       "summary": "Summary"
     },

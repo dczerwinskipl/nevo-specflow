@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useId, type ComponentProps, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   AppContent,
@@ -24,18 +24,14 @@ import { useConfirmationAttemptCommit } from '../agent/useAttemptCommit';
 import { useAgentAttemptCommands } from '../agent/useAgentAttemptCommands';
 import { useResultConfirmation } from '../agent/useResultConfirmation';
 import { ConfirmApplies, NotDeliveredMessages } from '../agent/ConfirmationParts';
+import { TaskList } from '../agent/AttemptChanges';
 import { ResultArtifactsList } from '../agent/ResultArtifactsList';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 import type { NowLinks } from '../StartBlockerLines';
 import { useSpecificationTask } from '../../useSpecificationTask';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
 import { documentReadingStack, taskDocumentScope } from '../../../documents';
-import {
-  openSubjectLabel,
-  useOpenTasks,
-  useShowStep,
-  useSubjectProjection,
-} from './subjectNavigation';
+import { openSubjectLabel, useShowStep, useSubjectProjection } from './subjectNavigation';
 
 /**
  * The agent's result the Session's notice, Specification Overview, or Task offers to confirm:
@@ -80,6 +76,48 @@ function PreviewSection({
       {children}
     </section>
   );
+}
+
+/** The Tasks Confirm decides on, each leading to its page; nothing without any. */
+function DecidedTasks({
+  title,
+  ...list
+}: { readonly title: string } & ComponentProps<typeof TaskList>) {
+  return list.tasks.length > 0 ? (
+    <section aria-label={title} className="grid min-w-0 gap-0.5">
+      <Typography as="h4" variant="label-sm" className="text-content-secondary">
+        {title}
+      </Typography>
+      <TaskList {...list} />
+    </section>
+  ) : null;
+}
+
+/** The documents of a draft Task as they are now, each read over the result: Back returns to it. */
+function DraftDocuments({ specId, taskId }: { readonly specId: string; readonly taskId: string }) {
+  const stack = useSecondaryStack();
+  const task = useSpecificationTask(specId, taskId);
+
+  return (task.data?.resource.documents ?? []).map(({ id, path }) => {
+    const name = path.split('/').at(-1) ?? id;
+
+    return (
+      <TextAction
+        key={id}
+        className="ml-2"
+        aria-label={`${name} ${task.data?.task.title ?? taskId}`}
+        onClick={() =>
+          void stack.navTo(documentReadingStack, {
+            scope: taskDocumentScope(specId, taskId),
+            documentId: id,
+            name,
+          })
+        }
+      >
+        {name}
+      </TextAction>
+    );
+  });
 }
 
 type Confirmation = Extract<
@@ -132,7 +170,6 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
   const commit = committed?.line;
   const changes = committed?.changes;
   const showStep = useShowStep(specId, taskId, collection);
-  const openTasks = useOpenTasks(specId, collection);
   const task = useSpecificationTask(specId, taskId ?? '', undefined, taskId !== undefined);
   const workspace = useSpecificationWorkspace(specId);
   const confirmation = waitingConfirmation(projection, root);
@@ -155,7 +192,6 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
   };
 
   const links: NowLinks = {
-    ...(taskId === undefined ? { tasks: openTasks } : {}),
     document: (path) => {
       const document = documentOf(path);
       if (document) {
@@ -208,6 +244,70 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
   const finished = formatWhen(t, attempt.endedAt ?? attempt.startedAt, i18n.language, {
     timeOnlyToday: true,
   });
+  const taskOf = (id: string) => ({
+    id,
+    title:
+      workspace.data?.taskGroups
+        .flatMap((group) => group.tasks)
+        .find((candidate) => candidate.id === id)?.title ?? '',
+  });
+  const drafts = (confirmation.confirms.approvesDrafts ?? []).map((id) => ({
+    ...taskOf(id),
+    note: <DraftDocuments specId={specId} taskId={id} />,
+  }));
+  const taskDecisions = (confirmation.confirms.taskDecisions ?? []).map(
+    ({ taskId: id, status, reason }) => ({
+      ...taskOf(id),
+      note: `· ${[t(`taskAuthoring.status.${status}`), reason].filter(Boolean).join(': ')}`,
+    }),
+  );
+  // What Confirm applies now: each Task leads to its page, a draft's documents open here to read.
+  const decision = (
+    <PreviewSection title={t('workflowExecution.sessionNotice.result.decision')}>
+      <div className="grid gap-3">
+        {resultConfirmation?.onlyReject ? null : (
+          <>
+            <ConfirmApplies confirmation={confirmation} links={links} />
+            <DecidedTasks
+              title={t('workflowExecution.confirmation.draftsToApprove')}
+              specId={specId}
+              tasks={drafts}
+            />
+            <DecidedTasks
+              title={t('workflowExecution.confirmation.decisionsToRecord')}
+              specId={specId}
+              tasks={taskDecisions}
+            />
+          </>
+        )}
+        <InlineNote tone="info" icon="undo" data-result-reject-leads="">
+          {t(
+            (confirmation.confirms.approvesDrafts ?? []).length > 0
+              ? 'workflowExecution.sessionNotice.result.rejectLeadsDrafts'
+              : 'workflowExecution.sessionNotice.result.rejectLeads',
+            { step: step.title || step.id },
+          )}
+        </InlineNote>
+        {confirmation.notDelivered?.length ? (
+          <NotDeliveredMessages
+            messages={confirmation.notDelivered}
+            {...(resultConfirmation?.rejectWith
+              ? {
+                  onSendBack: () =>
+                    resultConfirmation.rejectWith?.(confirmation.notDelivered!.join('\n\n')),
+                }
+              : {})}
+          />
+        ) : null}
+        {resultConfirmation?.confirmRefused ? (
+          <InlineNote tone="attention">{resultConfirmation.confirmRefused}</InlineNote>
+        ) : null}
+        {resultConfirmation?.failed ? (
+          <WorkflowRefusalAlert specId={specId} error={resultConfirmation.failed} />
+        ) : null}
+      </div>
+    </PreviewSection>
+  );
 
   return (
     <AppContent className="flex min-h-full w-full flex-1 flex-col" data-result-preview="">
@@ -242,6 +342,19 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
             )}
           </Typography>
         </div>
+        {resultConfirmation?.savedFeedback ? (
+          <PreviewSection title={t('workflowExecution.answer.yourFeedback')}>
+            <Typography
+              as="p"
+              variant="body-sm"
+              className="whitespace-pre-wrap text-content-primary [overflow-wrap:anywhere]"
+            >
+              {resultConfirmation.savedFeedback}
+            </Typography>
+          </PreviewSection>
+        ) : null}
+        {/* The owner came back to decide: what they decide on leads. */}
+        {resultConfirmation?.decideAgain ? decision : null}
         <LastHandoff
           heading={t('workflowExecution.confirmation.resultHeading')}
           outcome={result}
@@ -286,51 +399,17 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
           resultConfirmation.failed ? (
             <WorkflowRefusalAlert specId={specId} error={resultConfirmation.failed} />
           ) : null
-        ) : (
-          <PreviewSection title={t('workflowExecution.sessionNotice.result.decision')}>
-            <div className="grid gap-3">
-              {resultConfirmation?.onlyReject ? null : (
-                <ConfirmApplies confirmation={confirmation} links={links} />
-              )}
-              <InlineNote tone="info" icon="undo" data-result-reject-leads="">
-                {t(
-                  (confirmation.confirms.approvesDrafts ?? []).length > 0
-                    ? 'workflowExecution.sessionNotice.result.rejectLeadsDrafts'
-                    : 'workflowExecution.sessionNotice.result.rejectLeads',
-                  { step: step.title || step.id },
-                )}
-              </InlineNote>
-              {confirmation.notDelivered?.length ? (
-                <NotDeliveredMessages
-                  messages={confirmation.notDelivered}
-                  {...(resultConfirmation?.rejectWith
-                    ? {
-                        onSendBack: () =>
-                          resultConfirmation.rejectWith?.(confirmation.notDelivered!.join('\n\n')),
-                      }
-                    : {})}
-                />
-              ) : null}
-              {resultConfirmation?.confirmRefused ? (
-                <InlineNote tone="attention">{resultConfirmation.confirmRefused}</InlineNote>
-              ) : null}
-              {resultConfirmation?.failed ? (
-                <WorkflowRefusalAlert specId={specId} error={resultConfirmation.failed} />
-              ) : null}
-            </div>
-          </PreviewSection>
+        ) : resultConfirmation?.decideAgain ? null : (
+          decision
         )}
         {openSubject}
       </ScrollArea>
-      {resultConfirmation &&
-      (resultConfirmation.confirm || resultConfirmation.reject || resultConfirmation.withdraw) ? (
+      {resultConfirmation?.actions ? (
         <div
           data-result-actions=""
           className="mt-auto flex shrink-0 flex-wrap gap-2 border-t border-border-subtle bg-surface-elevated px-4 py-3"
         >
-          {resultConfirmation.confirm}
-          {resultConfirmation.reject}
-          {resultConfirmation.withdraw}
+          {resultConfirmation.actions}
         </div>
       ) : null}
     </AppContent>

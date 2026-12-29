@@ -77,6 +77,7 @@ function renderNow(
     readonly git?: CheckoutGitState;
     /** The providers' limits reading; unanswered when absent. */
     readonly limits?: ProviderLimits;
+    readonly onReviewResult?: () => void;
   } = {},
 ) {
   stubLayoutApis();
@@ -158,7 +159,7 @@ function renderNow(
               subject={subject}
               projection={shown}
               headingId="now"
-              links={{}}
+              links={options.onReviewResult ? { reviewResult: options.onReviewResult } : {}}
               artifactOptions={[]}
             />
           </NotificationProvider>
@@ -850,7 +851,7 @@ describe('a result that waits for the owner', () => {
     expect(screen.getByText('Tasks approved')).toBeTruthy();
     // The result's feedback is one View feedback away (the Feedback view), never previewed here.
     expect(screen.queryByText(/Five tasks cover the token exchange/)).toBeNull();
-    expect(screen.getByText(/Confirming approves the 5 draft tasks \(t-01 to t-05\)/)).toBeTruthy();
+    expect(screen.getByText(/^You will approve 5 tasks and move on to /)).toBeTruthy();
     expect(actions(container)).toEqual(['Confirm', 'Reject']);
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 
@@ -1062,14 +1063,23 @@ describe('a saved answer to an agent’s result', () => {
     container.querySelector('[data-now-executor]')!.textContent;
 
   it.each([
-    [{ waitsFor: 'agent-turn' }, 'Waiting for another agent to finish'],
-    [{ waitsFor: 'agent-turn-unknown' }, 'Waiting for another agent to finish'],
-    [{ waitsFor: 'git-operation' }, 'Waiting for the Git operation to endOpen repository'],
-    [{ waitsFor: 'attempt-commit' }, 'Waiting for another agent’s commit'],
-    [{}, 'Will be applied in a moment'],
+    [{ waitsFor: 'agent-turn' }, 'It will be applied automatically when the other agent finishes.'],
+    [
+      { waitsFor: 'agent-turn-unknown' },
+      'It will be applied automatically when the other agent finishes.',
+    ],
+    [
+      { waitsFor: 'git-operation' },
+      'It will be applied automatically when the Git operation ends.Open repository',
+    ],
+    [
+      { waitsFor: 'attempt-commit' },
+      'It will be applied automatically after the other agent’s commit.',
+    ],
+    [{}, 'It will be applied automatically in a moment.'],
     [
       { reason: { code: 'COMMIT_BLOCKED', message: 'Git took no commit (index-locked).' } },
-      'Git cannot commit now. Check .git/index.lock',
+      'It will be applied when Git can commit. Check .git/index.lock.',
     ],
   ] as const)('says what it waits for, with only Withdraw (%o)', (wait, line) => {
     const saved = confirmationAnswered(wait);
@@ -1077,7 +1087,7 @@ describe('a saved answer to an agent’s result', () => {
 
     expect(rowState(container)).toBe('answer-saved');
     expect(rowText(container)).toContain(`Confirmation saved${line}`);
-    expect(screen.queryByText(/Confirming approves/)).toBeNull();
+    expect(screen.queryByText(/You will approve/)).toBeNull();
     expect(container.querySelector('button.bg-action-primary')).toBeNull();
     expect(actions(container).filter((name) => name !== 'Open repository')).toEqual(['Withdraw']);
     expect(container.textContent).not.toContain('index-locked');
@@ -1102,6 +1112,18 @@ describe('a saved answer to an agent’s result', () => {
     );
 
     expect(screen.getByText('Rejection saved')).toBeTruthy();
+    expect(actions(container)).toEqual(['Withdraw']);
+  });
+
+  it('shows what a saved Reject says, with its lines', () => {
+    const feedback = 'Split t-05.\n\nKeep t-01.';
+    const { container } = renderNow(
+      'confirmation',
+      {},
+      { projection: confirmationAnswered({ decision: 'reject', feedback }) },
+    );
+
+    expect(screen.getByRole('region', { name: 'Your feedback' }).textContent).toContain(feedback);
     expect(actions(container)).toEqual(['Withdraw']);
   });
 
@@ -1174,10 +1196,12 @@ describe('a saved answer to an agent’s result', () => {
   });
 
   it('asks to decide again when what was confirmed changed', () => {
+    const onReviewResult = vi.fn();
     const { container } = renderNow(
       'confirmation',
       {},
       {
+        onReviewResult,
         projection: confirmationAnswered({
           state: 'needs-review',
           reason: { code: 'WORKFLOW_CONFIRMATION_CHANGED', message: 'Changed.' },
@@ -1186,10 +1210,12 @@ describe('a saved answer to an agent’s result', () => {
     );
 
     expect(rowState(container)).toBe('awaiting-confirmation');
-    expect(rowText(container)).toContain(
-      'Decide againWhat you confirmed has changed. Review the result again',
-    );
+    expect(rowText(container)).toContain('Decide againWhat you confirmed has changed.');
     expect(actions(container)).toEqual(['Confirm', 'Reject']);
+    // One way to the result: the one beside the reason.
+    expect(screen.queryByRole('button', { name: 'Review full result' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'See the current content' }));
+    expect(onReviewResult).toHaveBeenCalledTimes(1);
   });
 
   it('says that Git took no commit when the answer came back for it', async () => {

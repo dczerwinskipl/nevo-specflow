@@ -1295,8 +1295,8 @@ says so and links the note left in its place. A change replaced by a newer one i
   actions in place of Check again. The dialog opens over the Session.
 - **A suspension the agent proposed** waits for the owner (#328): "Implementation · Suspension
   proposed" in the `waiting` mark, the proposed result as the workflow names it under it,
-  **What Confirm and Reject do** folded under that, and **Reject** and the proposed Confirm
-  (**Confirm and suspend**, or its stash or discard form) as the actions, the Now block's own.
+  **What Confirm and Reject do** folded under that, and the proposed Confirm (**Confirm and suspend**,
+  or its stash or discard form) and **Reject** as the actions, the Now block's own.
 - **The Composer while the agent cannot resume.** A message would try to resume the same attempt,
   so the Composer sends no new message then: typing stays possible (the draft is kept), Send is
   disabled, and the empty field reads "Resume is blocked — see above." instead of its usual
@@ -1442,7 +1442,7 @@ another row:
 
 Under the rows, only the notice's own actions, at their own width at the end edge where the
 workspace splits, at equal widths in one row where it does not (a phone): the next step's starts
-(at most two), **Reject** and **Confirm**, or, where the Retry commit is (the subject's Now
+(at most two), **Confirm** and **Reject**, or, where the Retry commit is (the subject's Now
 block), **Open the Task** (**Open the Specification** for a Specification's attempt) as the one
 button, its route then left out of the ⋯. No links under the rows.
 
@@ -1457,12 +1457,9 @@ workflow took the result:
   "Next:" and in the step's preview. If saving failed: row 2 "The result was not saved" and
   **Open the Task** (Retry commit is in its Now block).
 - **The agent finished, its result waits for the owner's confirmation**: row 1 "Implementation ·
-  The agent finished", row 2 the commit, row 3 "Result to confirm: Done" with "Confirming moves to
-  Review." or "Confirming completes the workflow.", and one more line only when Confirm does more
-  than that: "It also approves 3 tasks." for the drafts it approves, "It also records a decision on
-  1 task." for the Task decisions it records, from the projection's `confirms` (what the Now block's
-  note says, without its list; the result's preview has the details). **Reject** and **Confirm**
-  (primary, last) are the Now block's own actions with the same rules, Reject dialog, stale
+  The agent finished", row 2 the commit, row 3 "Result to confirm: Done" with the
+  Now block's sentence about what Confirm applies ("After confirming, you will move on to Review."; the result's
+  preview has the details). **Confirm** (primary) and **Reject** are the Now block's own actions with the same rules, Reject dialog, stale
   protection (Confirm names the step, the attempt and the digest of what it applies as shown) and
   disabled state while the attempt commit runs or failed. While the commit runs row 2 says "Saving
   the result", row 3 has no line and no decision is offered; once it failed, row 2 "The result was
@@ -1495,7 +1492,7 @@ workflow took the result:
   agent's readiness: a down agent is the dialog's to explain, where another agent can be picked.
   Each opens the start dialog with its own choice selected; a third choice is only in the dialog.
   Two actions share one row (secondary left, primary right) and stack only when their labels do not
-  fit (320 px, long names). The same holds for Reject and Confirm. It opens the same start dialog as
+  fit (320 px, long names). Confirm and Reject keep their own order (Confirm first). It opens the same start dialog as
   the Now block whenever the step's executors include an agent: an agent that cannot start yet (none
   chosen for the role, a dirty checkout…) is explained by the dialog before anything is sent, and
   where the owner may choose one the dialog lets them. A step only the owner does gets no button:
@@ -1589,10 +1586,10 @@ which opens the [Feedback view](#feedback) of that attempt), the files the resul
 the history's changed files: a Task's registered documents open over the preview to read, a picture
 as a picture, and Back returns to the result; other files and a Specification's are names only, as in
 its Now block), **Your decision**: what Confirm applies (the
-Now block's note: drafts it approves, decisions it records, where the run goes, with **See tasks**
-for a Specification's drafts) and where Reject leads ("Rejecting returns Implementation to ready to
-start, with your feedback as its hand-off.", adding "the agent's draft tasks and documents stay"
-when Confirm would approve drafts), the owner's messages the agent never got, and **Open the
+Now block's sentence, then the Tasks it is about as they are now, each leading to its page: "Tasks to
+approve", each with its documents, which open over the preview to read, and "The agent's decisions on tasks", the latter with the status and the reason) and where
+Reject leads ("If you reject, Implementation goes back to the start with your feedback.", adding "The
+agent's draft tasks and documents stay." when Confirm would approve drafts), the owner's messages the agent never got, and **Open the
 Task**. The decision stays in the notice (and the Now block). Once the
 result no longer waits, the preview says so ("This result no longer waits for your
 confirmation.") with only Open the Task. It reads nothing of its own.
@@ -1687,13 +1684,13 @@ Confirm and Reject in its notice, with a preview of the result
 ([Continue from the agent's Session](#continue-from-the-agents-session)); this block keeps them.
 
 - The agent-work row reads "Ready for your confirmation" (yellow, "Claude Code", no time: one line on a phone)
-  with **Confirm** (main) and **Reject**, the Session in its ⋯; under the step's purpose
+  with **Confirm** (main) and **Reject**, in this order in every place that offers them (one component
+  places both), the Session in its ⋯; under the step's purpose
   the agent's result in the Last hand-off component, labelled "The agent's result" (its result,
   the agent and the time on their own lines, what its commit holds, in the info tone, with **View
-  changes ›** at the end of that line, and View feedback, which opens the [Feedback view](#feedback) of that attempt), the handed-over files list (`ResultArtifactsList`, expandable when more than three) with a **Review full result ›** link to the standalone Review result panel, then an info note with what Confirm applies ("Confirming approves the 5 draft tasks
-  (t-01 to t-05) and moves to <next>.", **See Tasks**; "records the agent's decisions on N tasks"
-  when it proposes decisions on Tasks; "completes the workflow" or "ends the workflow as abandoned"
-  when it ends the run). When the owner wrote to the agent and it finished before getting some of
+  changes ›** at the end of that line, and View feedback, which opens the [Feedback view](#feedback) of that attempt), the handed-over files list (`ResultArtifactsList`, expandable when more than three) with a **Review full result ›** link to the standalone Review result panel, then an info note with what Confirm applies, as one sentence ("You will approve 5 tasks and move on
+  to <next>.", **See Tasks**; "After confirming, you will move on to <next>." when that is all; "record the agent's decisions on N tasks" when it proposes decisions on
+  Tasks; "complete the workflow" or "end the workflow as abandoned" when it ends the run). When the owner wrote to the agent and it finished before getting some of
   it (`notDelivered`, ADR 0026 D23), an attention note lists those messages ("Not delivered to the
   agent before it finished:") with **Send back to the agent with Reject**, which opens Reject with
   them as its feedback.
@@ -1710,20 +1707,24 @@ Confirm and Reject in its notice, with a preview of the result
   commit**, the same button as after a failure. A Confirm refused because the commit is not made yet
   reads the block again instead of showing an error; any other refused Confirm shows its reason.
 - **Reject** opens "Reject the agent's result": the step goes back to ready to start with the owner's
-  feedback as its hand-off; the proposal is not applied; the drafts and documents it wrote stay (the
-  description says so when it wrote drafts). The attempt's work is already committed, so Reject
-  leaves no uncommitted agent work. A required field **What should change (required)** ("The next
-  attempt reads it first, whether you start it yourself or run it with an agent"). **Cancel** and
+  feedback as its hand-off; the proposal is not applied; the drafts and documents it wrote stay. The
+  description is one line, "<step> goes back to the start with your feedback.", and says that the drafts
+  and documents stay when it wrote drafts. The attempt's work is already committed, so Reject
+  leaves no uncommitted agent work. A required field **What should change (required)**. **Cancel** and
   **Reject** (disabled until the field has text).
 - <a id="saved-answers"></a>**While another agent works in the checkout** both are taken as usual, without a
   warning before the click, and saved; they are applied after that agent
   ([ADR 0049](../../../architecture/decisions/0049-saved-answer-to-an-agents-result.md)). The row then reads
-  **Confirmation saved** or **Rejection saved** in the neutral tone, with one line in place of its facts and one
-  button, **Withdraw** (secondary). What Confirm applies is not shown, and the result is not under "Needs you".
-  - The line says what the answer waits for: "Waiting for another agent to finish", "Waiting for the Git operation
-    to end" with **Open repository**, "Waiting for another agent's commit", or "Will be applied in a moment". When
-    Git took no commit at the last try, it is "Git cannot commit now. Check .git/index.lock" and the (i), named
+  **Confirmation saved** or **Rejection saved** with the Waiting clock in the neutral tone (the eye asks the owner
+  to look, so it is not used here), with one line in place of its facts and one button, **Withdraw** (secondary).
+  What Confirm applies is not shown, and the result is not under "Needs you".
+  - The line says what happens to the answer: "It will be applied automatically when the other agent finishes.",
+    "… when the Git operation ends." with **Open repository**, "… after the other agent's commit.", or "… in a
+    moment.". When Git took no commit at the last try, it is "It will be applied when Git can commit. Check
+    .git/index.lock." and the (i), named
     "Why", says that another Git program may hold the repository, or left the file.
+  - **Your feedback**: what a saved Reject says, under the row (three lines, the rest behind "Show more") and whole
+    in the result's panel, which the Session's row opens.
   - The note about the commit of another attempt shows once that commit failed, or has not finished for 75 seconds,
     so **Retry commit** stays reachable while the answer waits for it.
   - **Withdraw** ("Withdrawing…" until the block has been read again) returns Confirm and Reject. What a withdrawn
@@ -1737,10 +1738,13 @@ Confirm and Reject in its notice, with a preview of the result
     Reject it sent, also when the response was lost. A refusal of an earlier Confirm or Reject is not shown once the
     answer it speaks about is withdrawn or comes back.
   - An answer that could not be applied comes back: **Decide again** in the attention tone with the reason, Confirm
-    and Reject (with the feedback of the Reject already written). When the subject changed, the reason is "What you
-    confirmed has changed. Review the result again"; otherwise "The confirmation could not be applied" (or "The
+    and Reject (with the feedback of the Reject already written). When what Confirm applies changed (the drafts it
+    approves, their content, or the decisions on Tasks), the reason is "What you confirmed has changed."; SpecFlow
+    does not say what changed, because it keeps only a digest. Otherwise it is "The confirmation could not be applied" (or "The
     rejection") with the cause behind the (i) ("Why"), and **Open repository** when Git takes no commit or a commit
-    of documents has to be finished. "Decide again" has the attention tone also in the Session's row and in the
+    of documents has to be finished. Beside the reason, **See the current content ›** opens the result's panel (in
+    place of "Review full result ›" under the result). There **Your decision** then comes first, with the Tasks as
+    they are now: a draft's documents open there to read, and Back returns to the decision. "Decide again" has the attention tone also in the Session's row and in the
     panel; every other state there stays muted.
   - The findings list says what the result changes "once your confirmation is applied" while a Confirm is saved, and
     nothing of it while a Reject is.

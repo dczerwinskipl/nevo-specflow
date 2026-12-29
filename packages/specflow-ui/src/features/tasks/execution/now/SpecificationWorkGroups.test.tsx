@@ -219,7 +219,9 @@ describe('SpecificationWorkGroups', () => {
     expect(rowOf('T-1').getByText('Confirmation saved')).toBeTruthy();
     expect(rowOf('T-1').queryAllByRole('button')).toEqual([]);
     expect(rowOf('T-2').getByText('Rejection saved')).toBeTruthy();
-    const line = rowOf('T-2').getByText('Git cannot commit now. Check .git/index.lock');
+    const line = rowOf('T-2').getByText(
+      'It will be applied when Git can commit. Check .git/index.lock.',
+    );
     // The (i) stands by the line it explains.
     expect(line.contains(rowOf('T-2').getByRole('button', { name: 'Why' }))).toBe(true);
     expect(container.textContent).not.toContain('index-locked');

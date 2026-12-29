@@ -540,9 +540,7 @@ export const ConfirmationPending: Story = {
       await within(now).findByText('Ready for your confirmation', {}, wait),
     ).toBeVisible();
     await expect(within(now).getByText('Tasks approved')).toBeVisible();
-    await expect(
-      within(now).getByText(/Confirming approves the 5 draft tasks \(t-01 to t-05\)/),
-    ).toBeVisible();
+    await expect(within(now).getByText(/^You will approve 5 tasks and move on to /)).toBeVisible();
     await expect(actionsOf(now)).toEqual(['Confirm', 'Reject']);
   },
 };
@@ -564,8 +562,32 @@ export const AnswerSaved: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(await within(now).findByText('Confirmation saved', {}, wait)).toBeVisible();
-    await expect(within(now).getByText('Waiting for another agent to finish')).toBeVisible();
+    await expect(
+      within(now).getByText('It will be applied automatically when the other agent finishes.'),
+    ).toBeVisible();
     await expect(actionsOf(now)).toEqual(['Withdraw']);
+  },
+};
+
+/** What the owner wrote stays readable until it is applied: three lines, the rest on request. */
+export const RejectionSaved: Story = {
+  args: answeredWith({
+    decision: 'reject',
+    waitsFor: 'agent-turn',
+    feedback: [
+      'Split the audit log task: the record and the screen are two changes.',
+      'Name who reads the log, and for how long an entry is kept.',
+      '',
+      'Leave out the export. It needs its own decision first, and nobody asked for it in this change.',
+      'Then say in the summary what you left out.',
+    ].join('\n'),
+  }),
+  play: async ({ canvasElement }) => {
+    const now = await findNow(canvasElement);
+    await expect(await within(now).findByText('Rejection saved', {}, wait)).toBeVisible();
+    await userEvent.click(within(now).getByRole('button', { name: 'Show more' }));
+    await expect(within(now).getByText(/what you left out/)).toBeVisible();
+    await expect(within(now).getByRole('button', { name: 'Show less' })).toBeVisible();
   },
 };
 

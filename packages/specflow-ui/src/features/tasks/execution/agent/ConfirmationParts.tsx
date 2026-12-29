@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import {
@@ -14,10 +14,14 @@ import {
   Field,
   InlineNote,
   TextArea,
+  Typography,
+  cn,
 } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import { formatList } from '../../../../i18n/formatList';
 import { focusInitial } from '../focusInitial';
-import { TextAction } from '../../../../shared/actions';
+import { DisclosureToggle, TextAction } from '../../../../shared/actions';
+import { useClampOverflow } from '../../../../shared/text-measure/useClampOverflow';
 import { plainMessageText } from '../../../sessions';
 import type { NowLinks } from '../StartBlockerLines';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
@@ -63,24 +67,101 @@ export function NotDeliveredMessages({
   );
 }
 
-/** Where Confirm takes the run, in the owner's words: "moves to Review", "completes the workflow". */
-function confirmGoesTo(t: TFunction, confirmation: Confirmation): string {
-  const { target, targetTitle } = confirmation.proposal.transition;
+/**
+ * The one order of the owner's decision wherever it is offered: Confirm, then Reject. A place takes
+ * this node and never the two buttons, so no view can turn them around.
+ */
+export function DecisionActions({
+  confirm,
+  reject,
+}: {
+  readonly confirm: ReactNode;
+  readonly reject: ReactNode;
+}) {
+  return (
+    <>
+      {confirm}
+      {reject}
+    </>
+  );
+}
 
-  return target.kind === 'step'
-    ? t('workflowExecution.confirmation.movesTo', { step: targetTitle ?? target.step })
-    : t(`workflowExecution.confirmation.ends.${target.outcome}`);
+/** Beside why the owner decides again: the way to what is decided now (the result's panel). */
+export function SeeCurrentContent({ onOpen }: { readonly onOpen: () => void }) {
+  const { t } = useTranslation();
+
+  return (
+    <TextAction chevron="navigate" onClick={onOpen}>
+      {t('workflowExecution.answer.seeCurrent')}
+    </TextAction>
+  );
+}
+
+/** What the owner's saved Reject says, until it is applied: three lines of it, the rest on request. */
+export function SavedFeedback({ feedback }: { readonly feedback: string }) {
+  const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
+  const text = useRef<HTMLParagraphElement>(null);
+  const overflowing = useClampOverflow(text, feedback);
+  const title = t('workflowExecution.answer.yourFeedback');
+
+  return (
+    <section aria-label={title} className="grid min-w-0 gap-1.5 pt-2" data-saved-feedback="">
+      <Typography as="h3" variant="label-sm" className="text-content-secondary">
+        {title}
+      </Typography>
+      <Typography
+        ref={text}
+        as="p"
+        variant="body-sm"
+        className={cn(
+          'whitespace-pre-wrap text-content-primary [overflow-wrap:anywhere]',
+          !expanded && 'line-clamp-3',
+        )}
+      >
+        {feedback}
+      </Typography>
+      {overflowing || expanded ? (
+        <DisclosureToggle expanded={expanded} onClick={() => setExpanded((open) => !open)}>
+          {t(expanded ? 'taskDetails.showLess' : 'taskDetails.showMore')}
+        </DisclosureToggle>
+      ) : null}
+    </section>
+  );
 }
 
 /**
- * Where Confirm takes the run, as one short sentence ("Confirming moves to Review."), for a place
- * that keeps to one line; {@link ConfirmApplies} says all that Confirm applies.
+ * What Confirm applies, as one sentence in every place that offers it: "You will approve 2 tasks and
+ * move on to Review.", "After confirming, you will move on to Review."
  */
-export function confirmGoesToLine(t: TFunction, confirmation: Confirmation): string {
-  return t('workflowExecution.confirmation.applies', { what: confirmGoesTo(t, confirmation) });
+export function confirmAppliesText(
+  t: TFunction,
+  language: string,
+  { proposal, confirms }: Confirmation,
+): string {
+  const { target, targetTitle } = proposal.transition;
+  const drafts = confirms.approvesDrafts?.length ?? 0;
+  const decisions = confirms.taskDecisions?.length ?? 0;
+  const parts = [
+    drafts > 0 ? t('workflowExecution.confirmation.approvesDrafts', { count: drafts }) : '',
+    decisions > 0 ? t('workflowExecution.confirmation.recordsDecisions', { count: decisions }) : '',
+    target.kind === 'step'
+      ? t('workflowExecution.confirmation.movesTo', { step: targetTitle ?? target.step })
+      : t(`workflowExecution.confirmation.ends.${target.outcome}`),
+  ].filter(Boolean);
+  const what = formatList(parts, language);
+  // Where the run goes says nothing of the owner's decision by itself: the sentence names it.
+  if (parts.length === 1) {
+    return t('workflowExecution.confirmation.appliesGoesTo', { what });
+  }
+
+  const sentence = t('workflowExecution.confirmation.applies', { what });
+
+  // In a language without a pronoun the sentence begins with one of the parts.
+  return sentence.charAt(0).toLocaleUpperCase(language) + sentence.slice(1);
 }
 
-/** What Confirm applies, in the owner's words: the drafts it approves and where the run goes. */
+/** What Confirm applies, with the way to the Tasks it concerns. */
 export function ConfirmApplies({
   confirmation,
   links,
@@ -89,30 +170,12 @@ export function ConfirmApplies({
   readonly links: NowLinks;
 }) {
   const { t, i18n } = useTranslation();
-  const { confirms } = confirmation;
-  const drafts = confirms.approvesDrafts ?? [];
-  const decisions = confirms.taskDecisions ?? [];
-  const goesTo = confirmGoesTo(t, confirmation);
-  const parts = [
-    drafts.length > 0
-      ? t('workflowExecution.confirmation.approvesDrafts', {
-          count: drafts.length,
-          first: drafts[0],
-          last: drafts.at(-1),
-        })
-      : undefined,
-    decisions.length > 0
-      ? t('workflowExecution.confirmation.recordsDecisions', { count: decisions.length })
-      : undefined,
-    goesTo,
-  ].filter((part): part is string => part !== undefined);
+  const { approvesDrafts, taskDecisions } = confirmation.confirms;
 
   return (
     <InlineNote tone="info" data-now-confirm-applies="">
-      {t('workflowExecution.confirmation.applies', {
-        what: new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(parts),
-      })}
-      {links.tasks && (drafts.length > 0 || decisions.length > 0) ? (
+      {confirmAppliesText(t, i18n.language, confirmation)}
+      {links.tasks && (approvesDrafts?.length || taskDecisions?.length) ? (
         <>
           {' '}
           <TextAction className="ml-1" onClick={links.tasks}>
@@ -232,11 +295,11 @@ function RejectForm({
                 onFeedbackChange?.(event.target.value);
               }}
             />
-            <Field.Description>
-              {suspension
-                ? t('workflowExecution.suspension.feedbackHint')
-                : t('workflowExecution.confirmation.feedbackHint')}
-            </Field.Description>
+            {suspension ? (
+              <Field.Description>
+                {t('workflowExecution.suspension.feedbackHint')}
+              </Field.Description>
+            ) : null}
           </Field>
         </form>
       </DialogBody>

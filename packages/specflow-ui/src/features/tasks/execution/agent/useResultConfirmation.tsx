@@ -6,7 +6,7 @@ import { GitOperationLine } from '../../../git';
 import { OpenRepository, useGitOperationHolding } from '../../../git/read-model';
 import { conflictingDecisionsText, openTasksText, transitionLabel } from '../presentation';
 import { workflowRefusalOf } from '../refusal';
-import { RejectResultDialog } from './ConfirmationParts';
+import { DecisionActions, RejectResultDialog } from './ConfirmationParts';
 import { useNowStale, useStaleReason } from '../now/nowStale';
 import { StateHint } from '../now/StateHint';
 import { answerRefusalKey, isGitInTheWay, isRepairedInRepository } from './savedAnswer';
@@ -107,10 +107,12 @@ export interface ResultConfirmation {
   readonly status?: string;
   /**
    * The owner answered while an agent works in the checkout: the answer is saved and applied after it
-   * (ADR 0049). Nothing waits for the owner: `withdraw` stands in place of the two buttons, and
-   * `status` says which answer it is.
+   * (ADR 0049). Nothing waits for the owner: `actions` is Withdraw, and `status` says which answer
+   * it is.
    */
   readonly saved: boolean;
+  /** What the saved Reject says, for the place to show it ({@link SavedFeedback}). */
+  readonly savedFeedback?: string;
   /** The answer came back to the owner, and `status` says so ("Decide again", attention tone). */
   readonly decideAgain: boolean;
   /**
@@ -118,15 +120,15 @@ export interface ResultConfirmation {
    * waits for, or why they decide again.
    */
   readonly line?: ReactNode;
-  /** Takes the saved answer back. */
-  readonly withdraw?: ReactNode;
   /** Confirm can never succeed for this result: it is not offered, and Reject leads. */
   readonly onlyReject: boolean;
   /** A command that was refused, for the place's alert (absent while Reject is open). */
   readonly failed: unknown;
-  /** Absent when the projection does not offer it. */
-  readonly confirm?: ReactNode;
-  readonly reject?: ReactNode;
+  /**
+   * Confirm and Reject in their one order, or Withdraw of a saved answer; absent when the projection
+   * offers none of them.
+   */
+  readonly actions?: ReactNode;
   /** Reject with the given feedback already written (the owner's undelivered messages). */
   readonly rejectWith?: (feedback: string) => void;
   readonly dialog: ReactNode;
@@ -170,7 +172,7 @@ function useCurrentRefusal(saved: AnswerOf<'saved'> | undefined, errors: readonl
  * step, the attempt and the digest of what it applies as the owner was shown them (a changed
  * position or confirmation is refused, never applied to something else); Reject opens the dialog
  * that asks what should change. Both wait for the agent's commit; while an unfinished Git operation
- * refuses them, `confirm` is that operation's line. A saved answer has Withdraw in their place, and
+ * refuses them, `actions` is that operation's line. A saved answer has Withdraw in their place, and
  * what a withdrawn or refused Reject said is in the dialog again. An answer saved elsewhere while the
  * dialog is open keeps the dialog and its text, and says why it cannot be sent. `commands` are the subject's
  * attempt commands of that place.
@@ -290,6 +292,52 @@ export function useResultConfirmation({
     <RefusedAnswerLine answer={refused} specId={specId} />
   ) : undefined;
   const sizeProps = size ? { size } : {};
+  const confirm = heldByGit ? (
+    <GitOperationLine specId={specId} operation={heldByGit} size={size ?? 'md'} />
+  ) : actions.confirm && !onlyReject ? (
+    <Button
+      {...sizeProps}
+      onClick={() =>
+        commands.confirm.mutate({
+          step: position.step.id,
+          attempt: attempt.number,
+          confirmsDigest: position.confirmsDigest,
+        })
+      }
+      {...(stale || confirmRefused !== undefined ? { variant: 'secondary' as const } : {})}
+      disabled={commands.confirm.isPending || commitWaits || confirmRefused !== undefined || stale}
+      {...staleReason}
+      aria-busy={commands.confirm.isPending}
+    >
+      {commands.confirm.isPending
+        ? t('workflowExecution.confirmation.confirming')
+        : t('workflowExecution.confirmation.confirm')}
+    </Button>
+  ) : undefined;
+  const offersReject = actions.reject !== undefined && !heldByGit;
+  const reject = offersReject ? (
+    <Button
+      {...sizeProps}
+      variant={onlyReject && !stale ? 'primary' : 'secondary'}
+      onClick={() => openReject()}
+      disabled={commands.confirm.isPending || commitWaits || stale}
+      {...staleReason}
+    >
+      {t('workflowExecution.confirmation.reject')}
+    </Button>
+  ) : undefined;
+  const buttons =
+    saved && actions.withdrawAnswer ? (
+      <WithdrawAnswer
+        subject={subject}
+        request={{ ...actions.withdrawAnswer, feedback: saved.feedback }}
+        onSettled={commands.settle}
+        focusId={focusId}
+        size={size}
+      />
+    ) : confirm || reject ? (
+      <DecisionActions confirm={confirm} reject={reject} />
+    ) : undefined;
 
   return {
     result,
@@ -297,71 +345,13 @@ export function useResultConfirmation({
     ...(confirmRefused !== undefined ? { confirmRefused } : {}),
     ...(status !== undefined ? { status } : {}),
     saved: saved !== undefined,
+    ...(saved?.feedback?.trim() ? { savedFeedback: saved.feedback.trim() } : {}),
     decideAgain,
     ...(line !== undefined ? { line } : {}),
-    ...(saved && actions.withdrawAnswer
-      ? {
-          withdraw: (
-            <WithdrawAnswer
-              subject={subject}
-              request={{ ...actions.withdrawAnswer, feedback: saved.feedback }}
-              onSettled={commands.settle}
-              focusId={focusId}
-              size={size}
-            />
-          ),
-        }
-      : {}),
     onlyReject,
     failed: rejecting ? undefined : failed,
-    ...(heldByGit
-      ? {
-          confirm: <GitOperationLine specId={specId} operation={heldByGit} size={size ?? 'md'} />,
-        }
-      : actions.confirm && !onlyReject
-        ? {
-            confirm: (
-              <Button
-                {...sizeProps}
-                onClick={() =>
-                  commands.confirm.mutate({
-                    step: position.step.id,
-                    attempt: attempt.number,
-                    confirmsDigest: position.confirmsDigest,
-                  })
-                }
-                {...(stale || confirmRefused !== undefined
-                  ? { variant: 'secondary' as const }
-                  : {})}
-                disabled={
-                  commands.confirm.isPending || commitWaits || confirmRefused !== undefined || stale
-                }
-                {...staleReason}
-                aria-busy={commands.confirm.isPending}
-              >
-                {commands.confirm.isPending
-                  ? t('workflowExecution.confirmation.confirming')
-                  : t('workflowExecution.confirmation.confirm')}
-              </Button>
-            ),
-          }
-        : {}),
-    ...(actions.reject && !heldByGit
-      ? {
-          reject: (
-            <Button
-              {...sizeProps}
-              variant={onlyReject && !stale ? 'primary' : 'secondary'}
-              onClick={() => openReject()}
-              disabled={commands.confirm.isPending || commitWaits || stale}
-              {...staleReason}
-            >
-              {t('workflowExecution.confirmation.reject')}
-            </Button>
-          ),
-          rejectWith: (feedback: string) => openReject(feedback),
-        }
-      : {}),
+    ...(buttons !== undefined ? { actions: buttons } : {}),
+    ...(offersReject ? { rejectWith: (feedback: string) => openReject(feedback) } : {}),
     dialog:
       actions.reject || rejecting ? (
         <RejectResultDialog

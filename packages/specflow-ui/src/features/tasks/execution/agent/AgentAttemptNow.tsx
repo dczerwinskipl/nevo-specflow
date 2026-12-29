@@ -50,7 +50,12 @@ import {
   useHeldAttemptCommit,
   type AttemptCommitHold,
 } from './useAttemptCommit';
-import { ConfirmApplies, NotDeliveredMessages } from './ConfirmationParts';
+import {
+  ConfirmApplies,
+  NotDeliveredMessages,
+  SavedFeedback,
+  SeeCurrentContent,
+} from './ConfirmationParts';
 import { ResultArtifactsList } from './ResultArtifactsList';
 import { useResultConfirmation } from './useResultConfirmation';
 import { useHeldSuspension } from './useHeldSuspension';
@@ -487,13 +492,19 @@ function useAgentAttemptNowParts({
     const committed = handoffCommitOf(t, confirmationCommit);
     const committedLine = committed?.line;
     const committedChanges = committed?.changes;
-    const decisions = (
-      <>
-        {confirmation.confirm}
-        {confirmation.reject}
-        {confirmation.withdraw}
-      </>
-    );
+    const decisions = confirmation.actions;
+    const reviewResult = links.reviewResult
+      ? () => links.reviewResult?.({ step: position.step.id, attempt: attempt.number, result })
+      : undefined;
+    // An answer that came back leads to what is decided now, beside the reason.
+    const line =
+      confirmation.decideAgain && reviewResult ? (
+        <>
+          {confirmation.line} <SeeCurrentContent onOpen={reviewResult} />
+        </>
+      ) : (
+        confirmation.line
+      );
     const inRow = Boolean(sessionId && provider);
 
     return {
@@ -506,7 +517,7 @@ function useAgentAttemptNowParts({
             }}
             state={confirmation.saved ? 'answer-saved' : 'awaiting-confirmation'}
             title={confirmation.status}
-            line={confirmation.line}
+            line={line}
             at={attempt.endedAt ?? attempt.startedAt}
             sessionId={sessionId}
             // Confirm and Reject lead; the Session is the row's `⋯`.
@@ -518,9 +529,9 @@ function useAgentAttemptNowParts({
         ) : (
           // No Session to name: the quiet position line, as for a person's attempt.
           <Typography as="p" variant="body-sm" className="text-content-muted">
-            {confirmation.line ? (
+            {line ? (
               <>
-                {confirmation.status} · {confirmation.line}
+                {confirmation.status} · {line}
               </>
             ) : (
               t('workflowExecution.confirmation.line', { at: finished })
@@ -529,6 +540,9 @@ function useAgentAttemptNowParts({
         ),
       note: (
         <div className="grid gap-3">
+          {confirmation.savedFeedback ? (
+            <SavedFeedback feedback={confirmation.savedFeedback} />
+          ) : null}
           {/* The agent's result is the hand-off waiting for the owner, in the info tone. */}
           <LastHandoff
             heading={t('workflowExecution.confirmation.resultHeading')}
@@ -563,18 +577,8 @@ function useAgentAttemptNowParts({
                 : undefined
             }
           />
-          {links.reviewResult ? (
-            <TextAction
-              chevron="navigate"
-              className="w-fit text-body-sm"
-              onClick={() =>
-                links.reviewResult?.({
-                  step: position.step.id,
-                  attempt: attempt.number,
-                  result,
-                })
-              }
-            >
+          {reviewResult && !confirmation.decideAgain ? (
+            <TextAction chevron="navigate" className="w-fit text-body-sm" onClick={reviewResult}>
               {t('workflowExecution.sessionNotice.result.reviewFullResult')}
             </TextAction>
           ) : null}
@@ -944,12 +948,7 @@ function useAgentAttemptNowParts({
 
     return {
       executor: row('awaiting-confirmation', view.turn.endedAt ?? view.turn.boundAt, view, {
-        actions: (
-          <>
-            {suspension.confirm}
-            {suspension.reject}
-          </>
-        ),
+        actions: suspension.actions,
         commands: [...suspension.secure],
         sessionInMenu: true,
       }),

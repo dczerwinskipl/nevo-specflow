@@ -10,7 +10,7 @@ import type { WorkflowSubjectRef } from '../api';
 import { SecureWorkDialog } from '../secured-work/SecureWorkDialog';
 import type { RowCommand } from '../now/TaskWorkRow';
 import { transitionLabel } from '../presentation';
-import { RejectResultDialog } from './ConfirmationParts';
+import { DecisionActions, RejectResultDialog } from './ConfirmationParts';
 import { useNowStale, useStaleReason } from '../now/nowStale';
 import { secureUnavailableText } from './SwitchAgentParts';
 import type { SecureDisposition } from './switchAgent';
@@ -23,8 +23,8 @@ export interface HeldSuspensionDecision {
   readonly result: string;
   /** A Confirm or Reject that was refused, for the place's alert (absent while Reject is open). */
   readonly failed: unknown;
-  readonly confirm: ReactNode;
-  readonly reject: ReactNode;
+  /** Confirm and Reject in their one order ({@link DecisionActions}). */
+  readonly actions: ReactNode;
   /**
    * The row's `⋯` items: the dispositions other than the preselected one (Commit & suspend,
    * Stash & suspend…, Discard & suspend…, ADR 0037); a set-aside or discard is
@@ -156,6 +156,60 @@ export function useHeldSuspension({
           ? commands.reject.error
           : undefined;
 
+  const confirm = workHeld ? (
+    <GitOperationLine specId={subject.specId} operation={workHeld} size="sm" />
+  ) : proposed === 'commit' ? (
+    <Button
+      size="sm"
+      onClick={() =>
+        commands.confirm.mutate({
+          ...sent,
+          confirmsDigest: held.confirmsDigest,
+          // Named when the agent proposed commit, so the owner's choice is explicit.
+          ...(held.proposedWork !== undefined ? { work: 'commit' as const } : {}),
+        })
+      }
+      {...(stale ? { variant: 'secondary' as const } : {})}
+      disabled={busy || stale}
+      {...staleReason}
+      aria-busy={commands.confirm.isPending}
+    >
+      {commands.confirm.isPending
+        ? t('workflowExecution.confirmation.confirming')
+        : t('workflowExecution.suspension.confirm')}
+    </Button>
+  ) : (
+    // The proposed set-aside or discard opens its own confirmation, as from `⋯`.
+    <Button
+      size="sm"
+      {...(stale ? { variant: 'secondary' as const } : {})}
+      onClick={() => {
+        commands.confirm.reset();
+        setSecuring(proposed);
+      }}
+      disabled={busy || stale || secureOption?.kind !== 'available'}
+      {...staleReason}
+    >
+      {proposed === 'set-aside'
+        ? t('workflowExecution.work.setAsideAndSuspend')
+        : t('workflowExecution.work.discardAndSuspend')}
+    </Button>
+  );
+  const reject = rejectHeld ? null : (
+    <Button
+      size="sm"
+      variant="secondary"
+      onClick={() => {
+        commands.reject.reset();
+        setRejecting(true);
+      }}
+      disabled={busy || stale}
+      {...staleReason}
+    >
+      {t('workflowExecution.confirmation.reject')}
+    </Button>
+  );
+
   return {
     held,
     result,
@@ -166,45 +220,7 @@ export function useHeldSuspension({
         ? { count: secureOption.count, paths: secureOption.paths }
         : { count: held.count, paths: held.paths },
     ...(proposalUnavailable !== undefined ? { proposalUnavailable } : {}),
-    confirm: workHeld ? (
-      <GitOperationLine specId={subject.specId} operation={workHeld} size="sm" />
-    ) : proposed === 'commit' ? (
-      <Button
-        size="sm"
-        onClick={() =>
-          commands.confirm.mutate({
-            ...sent,
-            confirmsDigest: held.confirmsDigest,
-            // Named when the agent proposed commit, so the owner's choice is explicit.
-            ...(held.proposedWork !== undefined ? { work: 'commit' as const } : {}),
-          })
-        }
-        {...(stale ? { variant: 'secondary' as const } : {})}
-        disabled={busy || stale}
-        {...staleReason}
-        aria-busy={commands.confirm.isPending}
-      >
-        {commands.confirm.isPending
-          ? t('workflowExecution.confirmation.confirming')
-          : t('workflowExecution.suspension.confirm')}
-      </Button>
-    ) : (
-      // The proposed set-aside or discard opens its own confirmation, as from `⋯`.
-      <Button
-        size="sm"
-        {...(stale ? { variant: 'secondary' as const } : {})}
-        onClick={() => {
-          commands.confirm.reset();
-          setSecuring(proposed);
-        }}
-        disabled={busy || stale || secureOption?.kind !== 'available'}
-        {...staleReason}
-      >
-        {proposed === 'set-aside'
-          ? t('workflowExecution.work.setAsideAndSuspend')
-          : t('workflowExecution.work.discardAndSuspend')}
-      </Button>
-    ),
+    actions: <DecisionActions confirm={confirm} reject={reject} />,
     secure: workHeld
       ? []
       : [
@@ -213,20 +229,6 @@ export function useHeldSuspension({
             .filter((disposition) => disposition !== proposed)
             .map(secureCommand),
         ],
-    reject: rejectHeld ? null : (
-      <Button
-        size="sm"
-        variant="secondary"
-        onClick={() => {
-          commands.reject.reset();
-          setRejecting(true);
-        }}
-        disabled={busy || stale}
-        {...staleReason}
-      >
-        {t('workflowExecution.confirmation.reject')}
-      </Button>
-    ),
     dialog: (
       <>
         <SecureWorkDialog

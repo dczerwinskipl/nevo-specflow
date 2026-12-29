@@ -188,12 +188,17 @@ function ChangeRowDisclosure({
   );
 }
 
-function TaskList({
+/** Tasks by their titles, each one its Full Task page; `note` says more about one, after its title. */
+export function TaskList({
   specId,
   tasks,
 }: {
   readonly specId: string;
-  readonly tasks: AgentAttemptChanges['tasks'];
+  readonly tasks: readonly {
+    readonly id: string;
+    readonly title: string;
+    readonly note?: ReactNode;
+  }[];
 }) {
   const { t } = useTranslation();
   const [all, setAll] = useState(false);
@@ -205,6 +210,7 @@ function TaskList({
       {shown.map((task) => (
         <li key={task.id} className="min-w-0 [overflow-wrap:anywhere]">
           <TaskTitleLink specId={specId} task={task} />
+          {task.note ? <span className="text-content-secondary"> {task.note}</span> : null}
         </li>
       ))}
       {more > 0 ? (

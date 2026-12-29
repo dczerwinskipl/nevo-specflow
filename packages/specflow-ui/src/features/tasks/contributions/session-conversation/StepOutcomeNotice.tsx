@@ -1,5 +1,4 @@
 import { useId, type ReactNode } from 'react';
-import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -22,7 +21,7 @@ import { useAgentAttemptCommands } from '../../execution/agent/useAgentAttemptCo
 import { ExecutionSplitButton } from '../../execution/agent/ExecutionSplitButton';
 import { ExecutionTargetLine } from '../../execution/agent/ExecutionTargetLine';
 import { useResultConfirmation } from '../../execution/agent/useResultConfirmation';
-import { confirmGoesToLine } from '../../execution/agent/ConfirmationParts';
+import { SeeCurrentContent, confirmAppliesText } from '../../execution/agent/ConfirmationParts';
 import { workflowHistoryKey } from '../../execution/agent/useAttemptCommit';
 import { attemptChangesIn } from '../../execution/changes/commitChanges';
 import { attemptCommitIn, type HandoffModel } from './handoff/deriveHandoff';
@@ -45,27 +44,6 @@ import {
   useShowStep,
   type NoticePlacement,
 } from './sessionStepState';
-
-/**
- * What Confirm does besides moving the run on, from the projection's `confirms` (what the Now
- * block's note says in full): "It also approves 3 tasks." and the agent's Task decisions it records,
- * as one line; none when Confirm does nothing more.
- */
-function confirmAlsoLines(
-  t: TFunction,
-  confirmation: Extract<WorkflowActionProjection['position'], { kind: 'awaiting-confirmation' }>,
-): string[] {
-  const drafts = confirmation.confirms.approvesDrafts?.length ?? 0;
-  const decisions = confirmation.confirms.taskDecisions?.length ?? 0;
-  const parts = [
-    drafts > 0 ? t('workflowExecution.sessionNotice.next.alsoApproves', { count: drafts }) : '',
-    decisions > 0
-      ? t('workflowExecution.sessionNotice.next.alsoRecords', { count: decisions })
-      : '',
-  ].filter(Boolean);
-
-  return parts.length > 0 ? [parts.join(' ')] : [];
-}
 
 /**
  * The commit row of the attempt the notice is about (#418): its commit as the subject's workflow
@@ -185,7 +163,7 @@ export function StepOutcomeNotice({
   /** Run with agent: the Session's notice opens the start dialog for this step (and keeps it). */
   readonly onRun: (next: NextStepStart) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { sessionId, specId, collection, step: session, canManage } = context;
   const { taskId } = session;
   const navigation = useSecondaryNavigation();
@@ -356,7 +334,8 @@ export function StepOutcomeNotice({
           // and wrap together when narrow.
           next: (
             <HandoffNextRow
-              icon={productIcons.review}
+              // The eye asks the owner to look; an answer that is saved only waits.
+              icon={confirmation.saved ? 'clock' : productIcons.review}
               id={resultRowId}
               prefixTone={confirmation.decideAgain ? 'attention' : undefined}
               prefix={
@@ -372,25 +351,19 @@ export function StepOutcomeNotice({
                   confirmation.line
                 ) : (
                   <>
-                    {confirmation.line ? <span className="block">{confirmation.line}</span> : null}
-                    <span className="block">{confirmGoesToLine(t, position)}</span>
-                    {confirmAlsoLines(t, position).map((line) => (
-                      <span key={line} className="block">
-                        {line}
+                    {confirmation.line ? (
+                      <span className="block">
+                        {confirmation.line}{' '}
+                        {confirmation.decideAgain ? (
+                          <SeeCurrentContent onOpen={openResultPreview} />
+                        ) : null}
                       </span>
-                    ))}
+                    ) : null}
+                    <span className="block">{confirmAppliesText(t, i18n.language, position)}</span>
                   </>
                 )
               }
-              actions={
-                !commitWaits && canManage ? (
-                  <>
-                    {confirmation.withdraw}
-                    {confirmation.reject}
-                    {confirmation.confirm}
-                  </>
-                ) : undefined
-              }
+              actions={!commitWaits && canManage ? confirmation.actions : undefined}
             />
           ),
           actions: retriedInNow

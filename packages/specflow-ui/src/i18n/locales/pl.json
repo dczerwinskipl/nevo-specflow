@@ -4022,14 +4022,6 @@
       },
       "next": {
         "agentFinished": "Agent zakończył pracę",
-        "alsoApproves_one": "Zatwierdzi również {{count}} zadanie.",
-        "alsoApproves_few": "Zatwierdzi również {{count}} zadania.",
-        "alsoApproves_many": "Zatwierdzi również {{count}} zadań.",
-        "alsoApproves_other": "Zatwierdzi również {{count}} zadania.",
-        "alsoRecords_one": "Zapisze też decyzję o {{count}} zadaniu.",
-        "alsoRecords_few": "Zapisze też decyzje o {{count}} zadaniach.",
-        "alsoRecords_many": "Zapisze też decyzje o {{count}} zadaniach.",
-        "alsoRecords_other": "Zapisze też decyzje o {{count}} zadania.",
         "saving": "Zapisywanie wyniku",
         "saveFailed": "Nie zapisano wyniku",
         "confirmLabel": "Wynik do potwierdzenia:",
@@ -4106,8 +4098,8 @@
         "showFewerArtifacts": "Pokaż mniej",
         "reviewFullResult": "Pełny podgląd wyniku",
         "decision": "Twoja decyzja",
-        "rejectLeads": "Odrzucenie cofa {{step}} do startu z Twoim komentarzem.",
-        "rejectLeadsDrafts": "Odrzucenie cofa {{step}} do startu z Twoim komentarzem; robocze szkice agenta zostają."
+        "rejectLeads": "Po odrzuceniu krok {{step}} wróci do startu z Twoim komentarzem.",
+        "rejectLeadsDrafts": "Po odrzuceniu krok {{step}} wróci do startu z Twoim komentarzem. Zadania robocze i dokumenty agenta zostaną."
       }
     },
     "answer": {
@@ -4116,11 +4108,11 @@
         "reject": "Odrzucenie zapisane"
       },
       "waits": {
-        "agent": "Czeka, aż inny agent skończy",
-        "gitOperation": "Czeka na koniec operacji Git",
-        "commit": "Czeka na commit innego agenta",
-        "git": "Git nie może teraz zapisać commita. Sprawdź .git/index.lock",
-        "next": "Zaraz zostanie zastosowane"
+        "agent": "Zostanie zastosowane automatycznie po zakończeniu pracy innego agenta.",
+        "gitOperation": "Zostanie zastosowane automatycznie po zakończeniu operacji Git.",
+        "commit": "Zostanie zastosowane automatycznie po commicie innego agenta.",
+        "git": "Zostanie zastosowane, gdy Git będzie mógł zapisać commit. Sprawdź .git/index.lock.",
+        "next": "Za chwilę zostanie zastosowane automatycznie."
       },
       "gitHint": "Inny program Git może blokować repozytorium. Jeśli żaden nie działa, usuń ten plik.",
       "withdraw": "Wycofaj",
@@ -4130,7 +4122,9 @@
         "reject": "Za późno na wycofanie. Wynik jest już odrzucony."
       },
       "again": "Zdecyduj ponownie",
-      "changed": "Zmieniło się to, co potwierdzasz. Przejrzyj wynik ponownie",
+      "changed": "Zmieniło się to, co potwierdzasz.",
+      "seeCurrent": "Zobacz aktualną treść",
+      "yourFeedback": "Twój komentarz",
       "failed": {
         "confirm": "Nie udało się zastosować potwierdzenia",
         "reject": "Nie udało się zastosować odrzucenia"
@@ -4156,20 +4150,23 @@
         "held-again": "zostało ponownie wstrzymane po tym wyniku",
         "missing": "nie daje się odczytać"
       },
-      "applies": "Potwierdzenie {{what}}.",
-      "movesTo": "przechodzi do: {{step}}",
+      "applies": "{{what}}.",
+      "appliesGoesTo": "Po potwierdzeniu {{what}}.",
+      "movesTo": "przejdziesz do kroku {{step}}",
       "ends": {
-        "completed": "kończy przepływ pracy",
-        "abandoned": "kończy przepływ pracy jako porzucony"
+        "completed": "zakończysz przepływ pracy",
+        "abandoned": "zakończysz przepływ pracy jako porzucony"
       },
-      "approvesDrafts_one": "zatwierdza zadanie robocze {{first}}",
-      "approvesDrafts_few": "zatwierdza {{count}} zadania robocze ({{first}} do {{last}})",
-      "approvesDrafts_many": "zatwierdza {{count}} zadań roboczych ({{first}} do {{last}})",
-      "approvesDrafts_other": "zatwierdza {{count}} zadania robocze ({{first}} do {{last}})",
-      "recordsDecisions_one": "zapisuje decyzję agenta o {{count}} zadaniu",
-      "recordsDecisions_few": "zapisuje decyzje agenta o {{count}} zadaniach",
-      "recordsDecisions_many": "zapisuje decyzje agenta o {{count}} zadaniach",
-      "recordsDecisions_other": "zapisuje decyzje agenta o {{count}} zadania",
+      "approvesDrafts_one": "zatwierdzisz {{count}} zadanie",
+      "approvesDrafts_few": "zatwierdzisz {{count}} zadania",
+      "approvesDrafts_many": "zatwierdzisz {{count}} zadań",
+      "approvesDrafts_other": "zatwierdzisz {{count}} zadania",
+      "recordsDecisions_one": "zapiszesz decyzję agenta o {{count}} zadaniu",
+      "recordsDecisions_few": "zapiszesz decyzje agenta o {{count}} zadaniach",
+      "recordsDecisions_many": "zapiszesz decyzje agenta o {{count}} zadaniach",
+      "recordsDecisions_other": "zapiszesz decyzje agenta o {{count}} zadania",
+      "draftsToApprove": "Zadania do zatwierdzenia",
+      "decisionsToRecord": "Decyzje agenta o zadaniach",
       "confirm": "Potwierdź",
       "confirming": "Potwierdzanie…",
       "reject": "Odrzuć",
@@ -4179,10 +4176,9 @@
       "notDelivered_many": "Nie dostarczono agentowi, zanim skończył ({{count}}):",
       "notDelivered_other": "Nie dostarczono agentowi, zanim skończył ({{count}}):",
       "sendBack": "Odeślij agentowi przez Odrzuć",
-      "rejectDescription": "Krok {{step}} wraca do stanu gotowego do startu, a Twoja informacja zwrotna staje się jego przekazaniem. Propozycja agenta „{{result}}” nie jest stosowana.",
-      "rejectDescriptionDrafts": "Krok {{step}} wraca do stanu gotowego do startu, a Twoja informacja zwrotna staje się jego przekazaniem. Propozycja agenta „{{result}}” nie jest stosowana; zadania robocze i dokumenty, które agent napisał, zostają bez zmian.",
+      "rejectDescription": "Krok {{step}} wróci do startu z Twoim komentarzem.",
+      "rejectDescriptionDrafts": "Krok {{step}} wróci do startu z Twoim komentarzem. Zadania robocze i dokumenty agenta zostaną.",
       "feedbackLabel": "Co należy zmienić (wymagane)",
-      "feedbackHint": "Następna próba przeczyta to jako pierwsze, niezależnie od tego, czy uruchomisz ją sam, czy z agentem.",
       "resultHeading": "Wynik agenta",
       "summary": "Podsumowanie"
     },

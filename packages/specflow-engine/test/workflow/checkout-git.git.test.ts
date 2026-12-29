@@ -16,6 +16,7 @@ import {
   applyDocumentChange,
   commitCheckoutFiles,
   confirmAgentResult,
+  flushDocumentCommits,
   inspectActions,
   openAgentAttempts,
   openWorkflow,
@@ -53,6 +54,7 @@ import {
   engine,
   filesOf,
   newSpecification,
+  ONE_STEP,
   owner,
   ownerSave,
   ownerStep,
@@ -347,6 +349,37 @@ it('refuses a split group, a stale state and a save still waiting in the queue; 
   expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
 }, 600_000);
 
+it('asks for no commit of what the document queue takes, and names the one that failed', async () => {
+  await autoCommitDocuments(true);
+  const spec = await newSpecification('Queue');
+  const overview = `${spec.directory}/overview.md`;
+  await ownerSave(spec, 'overview.md', '# Queued\n');
+  // Close commits the queue itself before it looks, so nothing waits for the owner.
+  expect(await stateOf(spec)).toMatchObject({
+    files: [{ path: overview, kind: 'saved', locked: 'document-save-pending' }],
+    waits: { commit: 'document-save-pending' },
+  });
+
+  // Beside a file only the owner can commit, that one asks and the queued one stays locked.
+  await put('src/app.ts', 'export const app = "edited";\n');
+  const both = await stateOf(spec);
+  expect(both.waits).toEqual({ runWithAgent: 'uncommitted-files', close: 'uncommitted-files' });
+  expect(both.files.map((file) => file.locked)).toEqual(['document-save-pending', undefined]);
+
+  // Its commit fails on a later edit: the owner retries it first, and is not asked for another.
+  await put(overview, '# Edited outside meanwhile\n');
+  await flushDocumentCommits(engine, { workspaceId: engine.workspace.workspaceId, root });
+  const failed = await stateOf(spec);
+  expect(failed.files.find((file) => file.path === overview)?.locked).toBe(
+    'document-commit-failed',
+  );
+  expect(failed.waits).toEqual({
+    runWithAgent: 'document-commit-failed',
+    commit: 'document-commit-failed',
+    close: 'document-commit-failed',
+  });
+}, 600_000);
+
 it('reads the Git state and commits every saved file together once an entry forgot older operations (#259)', async () => {
   await autoCommitDocuments(false);
   const spec = await newSpecification('Forgotten operations');
@@ -475,6 +508,14 @@ it('commits an open attempt’s settled work, and refuses an attempt file whose 
   expect(await attempt.finalize(attempt.agent)).toEqual({ kind: 'turn-ended' });
   const open = await stateOf(spec);
   expect(kinds(open)).toMatchObject({ [overview]: 'attempt', 'src/app.ts': 'attempt' });
+  // SpecFlow commits it when the step ends: it is in the way, and no commit is asked for.
+  expect(open.waits).toEqual({ runWithAgent: 'attempt-open', close: 'attempt-open' });
+  await put('src/new.ts', 'export const added = true;\n');
+  expect((await stateOf(spec)).waits).toEqual({
+    runWithAgent: 'uncommitted-files',
+    close: 'uncommitted-files',
+  });
+  await rm(join(root, 'src/new.ts'));
 
   // Its saves settled: an open attempt blocks no deliberate commit of its work.
   await commit(spec, ['src/app.ts'], open);
@@ -524,7 +565,12 @@ it('commits a failed attempt’s work: a partial commit keeps Confirm waiting, t
   ]);
   expect(kinds(state)[overview]).toBe('attempt');
   expect(kinds(state)['src/app.ts']).toBe('attempt');
-  expect(state.waits.confirm).toBe('attempt-commit');
+  // A failed commit asks the owner, who may commit the work in its place.
+  expect(state.waits).toEqual({
+    runWithAgent: 'attempt-commit-failed',
+    confirm: 'attempt-commit-failed',
+    close: 'attempt-commit-failed',
+  });
 
   const workflow = await openWorkflow(engine);
   const confirmOf = async () => {
@@ -697,7 +743,7 @@ it('survives a crash between the intent, the commit and its record: the replay r
   expect(dirty()).toEqual([]);
 }, 600_000);
 
-it('refuses while an agent Turn works in the same checkout', async () => {
+it('refuses while an agent Turn works in the same checkout, and says that everything waits for it', async () => {
   await autoCommitDocuments(false);
   const spec = await newSpecification('Busy');
   // The Turn is admitted and dispatched and changes a file; it has not ended (no finalize).
@@ -710,6 +756,60 @@ it('refuses while an agent Turn works in the same checkout', async () => {
   const head = git(root, 'rev-parse', 'HEAD');
   await expect(commit(spec, ['README.md'])).rejects.toMatchObject({ code: 'SPEC_BUSY' });
   expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+  const everythingWaits = (reason: string) => ({
+    runWithAgent: reason,
+    commit: reason,
+    confirm: reason,
+    close: reason,
+  });
+  const working = await stateOf(spec);
+  expect(kinds(working)['README.md']).toBe('outside');
+  expect(working.waits).toEqual(everythingWaits('agent-working'));
+
+  // Only the Session may know that its outcome is unknown: who reads the state says so.
+  const { workflow, journal } = await openAgentAttempts(engine);
+  const agent = () => Promise.resolve('agent-outcome-unknown' as const);
+  expect(
+    await readCheckoutGitState(engine, { workflow, journal, agent }, spec.specId),
+  ).toMatchObject({ waits: everythingWaits('agent-outcome-unknown') });
+}, 600_000);
+
+it('never asks for the agent’s files between the end of its Turn and its commit', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Handover', ONE_STEP);
+  const seen: On['waits'][] = [];
+  const attempt = await agentAttempt(spec, {
+    step: 'write',
+    archetype: 'spec-writer',
+    declared: ['src/app.ts'],
+    work: () => put('src/app.ts', 'export const app = "agent";\n'),
+    faults: async () => {
+      seen.push((await stateOf(spec)).waits);
+    },
+  });
+
+  // The Turn ends and its commit runs after the first read of one state and before the others.
+  const { workflow, journal } = attempt.agent;
+  const during = await readCheckoutGitState(
+    engine,
+    {
+      workflow,
+      journal,
+      agent: async () => {
+        await attempt.finalize(attempt.faulty);
+
+        return 'agent-working';
+      },
+    },
+    spec.specId,
+  );
+  expect(during).toMatchObject({ files: [], waits: { commit: 'agent-working' } });
+
+  // At every boundary of the finalize the agent holds the files, then its commit does.
+  const reasons = seen.map(({ runWithAgent }) => runWithAgent);
+  expect([...new Set(reasons)]).toEqual(['agent-working', 'attempt-commit-pending']);
+  expect(seen.every((waits) => waits.commit === waits.runWithAgent)).toBe(true);
+  expect((await stateOf(spec)).waits).toEqual({});
 }, 600_000);
 
 it('does not commit a symbolic link: it is locked, and a request naming it is refused', async () => {

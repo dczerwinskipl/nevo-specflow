@@ -9,7 +9,11 @@ import { hostingEndpoint } from './hosting/endpoint';
 import { createEngineChangeRequestSource, type ChangeRequestSource } from './hosting/source';
 import { remoteEndpoint } from './remote/endpoint';
 import { checkoutGitRoutes } from './routes';
-import { createEngineCheckoutGitSource, type CheckoutGitSource } from './source';
+import {
+  createEngineCheckoutGitSource,
+  type CheckoutAgentSource,
+  type CheckoutGitSource,
+} from './source';
 
 export interface GitFeatureDependencies {
   /**
@@ -17,6 +21,8 @@ export interface GitFeatureDependencies {
    * the routes answer 503.
    */
   readonly engine?: SpecFlowEngine;
+  /** Who holds a checkout: agent execution's answer, the one the workflow's actions show too. */
+  readonly checkoutAgent?: CheckoutAgentSource;
   /** Explicit source (tests). Wins over the Engine. */
   readonly source?: CheckoutGitSource;
   /** Explicit source of the pull requests (the demo). Wins over the Engine. */
@@ -40,7 +46,11 @@ export function createGitFeature(dependencies: GitFeatureDependencies = {}): Run
       const source =
         dependencies.source ??
         (engine
-          ? createEngineCheckoutGitSource(engine, () => openAgentAttempts(engine))
+          ? createEngineCheckoutGitSource(
+              engine,
+              () => openAgentAttempts(engine),
+              dependencies.checkoutAgent,
+            )
           : undefined);
       const projectId: ProjectIdSource = () =>
         dependencies.projectId?.() ?? dependencies.engine?.context.project.projectId;

@@ -43,12 +43,18 @@ export interface CheckoutCommitResult extends ManualCommitCommandResult {
   readonly released: readonly string[];
 }
 
-const LOCKED_REASON: Record<NonNullable<CheckoutFile['locked']>, string> = {
+/** A file SpecFlow is still saving is refused as the queue's (`unavailable-queue`), not as locked. */
+const LOCKED_REASON: Record<
+  Exclude<NonNullable<CheckoutFile['locked']>, 'document-save-pending'>,
+  string
+> = {
   'other-owner': "another Specification's or the definitions' saved file",
   oversize: 'too large for SpecFlow to verify',
   folder: 'a nested repository',
   symlink: 'a symbolic link (commit it with Git)',
   'attempt-commit-pending': "an agent attempt's work whose own commit is about to run",
+  'held-suspension': "an agent attempt's work that waits for your decision on its suspension",
+  'document-commit-failed': 'its document commit failed; retry that commit in Documents',
 };
 
 /**
@@ -207,14 +213,19 @@ function planOf(
     });
   }
 
-  const locked = wanted.filter((path) => byPath.get(path)?.locked !== undefined);
+  const locked = wanted.flatMap((path) => {
+    const reason = byPath.get(path)?.locked;
+
+    return reason === undefined || reason === 'document-save-pending' ? [] : [{ path, reason }];
+  });
   if (locked.length > 0) {
-    const reason = byPath.get(locked[0]!)!.locked!;
+    const { reason } = locked[0]!;
+    const paths = locked.map((entry) => entry.path);
 
     throw manualCommitError(
       'subset-invalid',
-      `SpecFlow does not commit ${locked.join(', ')} here: ${LOCKED_REASON[reason]}.`,
-      { cause: `locked-${reason}`, paths: locked },
+      `SpecFlow does not commit ${paths.join(', ')} here: ${LOCKED_REASON[reason]}.`,
+      { cause: `locked-${reason}`, paths },
     );
   }
 

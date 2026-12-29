@@ -16,6 +16,7 @@ import {
   openAgentAttempts,
   openSpecFlowEngine,
   openWorkflow,
+  readCheckoutGitState,
   startTaskExecution,
 } from '../../src/testing';
 import {
@@ -92,6 +93,14 @@ it('holds the suspension across a restart, per checkout, and Confirm commits onl
     work: () => writeFile(join(root, 'src', 'app.ts'), 'export const app = "half done";\n'),
   });
   await attempt.finalize(attempt.agent);
+  // The Git state asks for no commit: the owner decides on the suspension, and Confirm commits it.
+  const decision = 'held-suspension';
+  expect(await readCheckoutGitState(engine, attempt.agent, spec.specId)).toMatchObject({
+    waits: { runWithAgent: decision, close: decision },
+    files: expect.arrayContaining([
+      expect.objectContaining({ path: 'src/app.ts', locked: decision }),
+    ]) as unknown[],
+  });
   // Someone else's change in the same checkout, never part of the attempt's work.
   await writeFile(join(root, 'notes.txt'), 'the owner’s own notes\n');
 

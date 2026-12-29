@@ -653,7 +653,10 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       ...(demo
         ? { source: demo.git.checkout, changeRequests: demo.git.changeRequests }
         : engine
-          ? { engine }
+          ? {
+              engine,
+              ...(agentExecution ? { checkoutAgent: agentExecution.checkoutAgent } : {}),
+            }
           : {}),
       projectId,
       environment,

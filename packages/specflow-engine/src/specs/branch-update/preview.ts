@@ -782,6 +782,14 @@ export async function previewForTarget(
         }),
       'update',
     );
+    if (claim?.kind === 'agent-turn') {
+      // What is uncommitted meanwhile may be the agent's work: nobody commits it before it ends.
+      const files = blockers.findIndex((entry) => entry.kind === 'uncommitted-changes');
+      if (files >= 0) {
+        blockers.splice(files, 1);
+      }
+    }
+
     if (claim !== undefined) {
       blockers.push(claim);
     }

@@ -9,8 +9,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { currentClientRead, runningGitProcesses } from '@nevo/specflow-engine';
 import { bootstrapProjectHome } from '@nevo/specflow-engine/testing';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { createRuntimeApp } from '../../src/server/app';
 import { passwordConfig } from '../auth/support/config';
@@ -32,13 +33,19 @@ it('starts no more Git for a GET whose client left, and answers the next one in 
     { ...config, authentication: { ...config.authentication, mode: 'none' } },
     { specs: { engine } },
   );
+  /** All Git of the Runtime, and the part that runs for a client. */
+  let all = 0;
   let started = 0;
   let onStart: () => void = () => undefined;
   const listener = () => {
-    started += 1;
-    onStart();
+    all += 1;
+    if (currentClientRead()) {
+      started += 1;
+      onStart();
+    }
   };
 
+  subscribe('nevo.specflow.engine.git-process', listener);
   try {
     await app.listen({ host: '127.0.0.1', port: 0 });
     const { port } = app.server.address() as AddressInfo;
@@ -50,8 +57,8 @@ it('starts no more Git for a GET whose client left, and answers the next one in 
       return started;
     };
 
-    await sleep(200);
-    subscribe('nevo.specflow.engine.git-process', listener);
+    // The Runtime looks once for what an interrupted branch update left behind.
+    await vi.waitUntil(() => all > 0 && runningGitProcesses() === 0, { timeout: 30_000 });
     const whole = await answered();
     expect(whole).toBeGreaterThan(5);
 
@@ -64,13 +71,17 @@ it('starts no more Git for a GET whose client left, and answers the next one in 
     await closed;
     onStart = () => undefined;
     const untilLeft = started;
+    const allUntilLeft = all;
     await sleep(300);
-    expect(started).toBe(untilLeft);
+    // Also none outside the request, which nobody would wait for.
+    expect(all).toBe(allUntilLeft);
     expect(untilLeft).toBeLessThan(whole);
 
     expect(await answered()).toBe(whole);
-    expect(existsSync(join(root, '.nevo/local/state/engine/control.lock'))).toBe(false);
-    expect(existsSync(join(root, '.git/index.lock'))).toBe(false);
+    // The start of the Runtime can still hold one; a lock that was left behind stays.
+    for (const lock of ['.nevo/local/state/engine/control.lock', '.git/index.lock']) {
+      await vi.waitUntil(() => !existsSync(join(root, lock)), { timeout: 10_000 });
+    }
   } finally {
     unsubscribe('nevo.specflow.engine.git-process', listener);
     await app.close();

@@ -149,9 +149,11 @@ export function createHostingReads({
   }
 
   /** Counts the time the current client's read takes at the host. */
-  function read<T>(...asked: Parameters<typeof shared<T>>): Promise<HostingRead<T>> {
-    return shared(...asked).finally(currentClientRead()?.host.start());
-  }
+  const counted = <T>(asked: Promise<T>): Promise<T> =>
+    asked.finally(currentClientRead()?.host.start());
+
+  const read = <T>(...asked: Parameters<typeof shared<T>>): Promise<HostingRead<T>> =>
+    counted(shared(...asked));
 
   function shared<T>(
     target: HostingTarget,
@@ -337,19 +339,27 @@ export function createHostingReads({
           : result;
       });
     },
-    squashMessage: async (target, number, branch) => {
-      const { answer } = await send(target, {}, (request) =>
-        target.provider.squashMessage(request, number, branch),
-      );
-      // Somebody pushed: who compares the two heads and reads the details gets the new one.
-      const details = entries.get(keyOf(target, ['details', number, branch]));
-      const known = details?.last as HostingRead<HostedDetails | undefined> | undefined;
-      if (details && answer.value && known?.value?.change.headCommit !== answer.value.headCommit) {
-        expireEntry(details);
-      }
+    // Nobody else gets the text, but a time to wait and a new commit are for everybody.
+    squashMessage: (target, number, branch) =>
+      counted(
+        runSharedWork(async () => {
+          const { answer } = await send(target, {}, (request) =>
+            target.provider.squashMessage(request, number, branch),
+          );
+          // Somebody pushed: who compares the two heads and reads the details gets the new one.
+          const details = entries.get(keyOf(target, ['details', number, branch]));
+          const known = details?.last as HostingRead<HostedDetails | undefined> | undefined;
+          if (
+            details &&
+            answer.value &&
+            known?.value?.change.headCommit !== answer.value.headCommit
+          ) {
+            expireEntry(details);
+          }
 
-      return answer;
-    },
+          return answer;
+        }),
+      ),
     template: (target) =>
       read(target, ['template'], OVERVIEW_MIN_AGE_MS, (request) =>
         target.provider.template(request),

@@ -5977,6 +5977,7 @@
       "skippedDropped": "bez zmian w {{integration}}: twoja zmiana przepada",
       "skippedReplaced": "zmieniony też w {{integration}}: jego wersja zastępuje twoją",
       "statusFailed": "Nie udało się odczytać stanu gałęzi.",
+      "partFailed": "Nie udało się odświeżyć wszystkich danych repozytorium.",
       "renamedFrom": "Zmieniono nazwę z {{path}}",
       "dismiss": "Zamknij",
       "agentStopped": "Agent się zatrzymał.",

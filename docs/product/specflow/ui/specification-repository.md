@@ -137,9 +137,9 @@ before the operation, and no action starts from it:
   button waits.
 
 A read that fails is not a failed operation: the result stays, and what was not read keeps waiting.
-"Couldn't read the branch status." with **Check again** stands in Branch status, once, whether the branch,
-its remote or the pull requests were not read; in place of the branch only when it is the branch. An open
-confirmation says the same, not that the branch changed. The actions also wait when the user leaves the
+One line with **Check again** stands in Branch status. "Couldn't read the branch status." stands in place
+of the branch; when only its remote or the pull requests were not read, "Couldn't refresh all repository
+data." stands above it. An open confirmation says the first, not that the branch changed. The actions also wait when the user leaves the
 page and comes back before the reads are there. The fetch the page makes on its own says nothing here.
 
 ## Git remote

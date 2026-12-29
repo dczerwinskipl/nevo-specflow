@@ -43,7 +43,7 @@ export const RemoteUnread: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Push' }));
     await expect(await canvas.findByText('Checking…')).toBeVisible();
     unread.fail('remote.state');
-    await expect(await canvas.findByText("Couldn't read the branch status.")).toBeVisible();
+    await expect(await canvas.findByText("Couldn't refresh all repository data.")).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Push' })).toBeDisabled();
   },
 };

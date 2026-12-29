@@ -762,19 +762,19 @@ export function BranchUpdatePanel({
     ended !== undefined && (replaced || data?.kind !== 'operation') ? ended : undefined;
   // What was just answered comes under the heading, before the branch as it is now.
   const answered = refusal !== undefined || endedShown !== undefined;
+  // Above the branch, which was read: another part of the page was not.
+  const isPartUnread = isUnreadAfter && !isUnread;
   const unreadNote = (
     <div className="grid gap-2" data-branch-status="unread" role="alert">
       <InlineNote
         tone="attention"
-        title={t('git.branchUpdate.statusFailed')}
+        title={t(isPartUnread ? 'git.branchUpdate.partFailed' : 'git.branchUpdate.statusFailed')}
         actions={<TextAction onClick={readAgain}>{t('git.branchUpdate.checkAgain')}</TextAction>}
       >
         {branchUpdateRefusalText(status.error, t)}
       </InlineNote>
     </div>
   );
-  // Above the branch, which was read: another part of the page was not.
-  const isPartUnread = isUnreadAfter && !isUnread;
   const isHeadingAbove = answered || isPartUnread;
 
   return (

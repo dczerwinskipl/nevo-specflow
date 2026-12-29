@@ -52,6 +52,7 @@ async function update() {
 }
 
 const UNREAD = "Couldn't read the branch status.";
+const PART_UNREAD = "Couldn't refresh all repository data.";
 
 /** The Runtime does not answer the fetch the user asks for. */
 const failingFetch = (hold: ReadHold): ReadHold => ({
@@ -204,22 +205,22 @@ describe('the page after its own operation, before the reads that follow it', ()
     await waitFor(() => expect(button('Update branch')!.disabled).toBe(false));
   });
 
-  it.each<[ReadName, string]>([
-    ['branch.status', 'Update branch'],
-    ['remote.state', 'Push'],
-    ['pulls.list', 'Create pull request'],
-  ])('says once that %s failed, and reads again on request', async (name, held) => {
+  it.each<[ReadName, string, string]>([
+    ['branch.status', 'Update branch', UNREAD],
+    ['remote.state', 'Push', PART_UNREAD],
+    ['pulls.list', 'Create pull request', PART_UNREAD],
+  ])('says once that %s failed, and reads again on request', async (name, held, says) => {
     const page = open();
     await press('Push');
     await within(section('remote')).findByText('Checking…');
     await page.fails(name);
 
-    expect(await screen.findByText(UNREAD)).toBeTruthy();
+    expect(await screen.findByText(says)).toBeTruthy();
     // In place of the branch when it is the branch itself.
     expect(button(held)?.disabled ?? held === 'Update branch').toBe(true);
 
     await press('Check again');
-    await waitFor(() => expect(screen.queryByText(UNREAD)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(says)).toBeNull());
     await waitFor(() => expect(button('Update branch')!.disabled).toBe(false));
     expect(button('Create pull request')!.disabled).toBe(false);
     expect(await screen.findByText('In sync with origin')).toBeTruthy();

@@ -5977,6 +5977,7 @@
       "skippedDropped": "unchanged in {{integration}}: your change is dropped",
       "skippedReplaced": "changed in {{integration}} too: its version replaces yours",
       "statusFailed": "Couldn't read the branch status.",
+      "partFailed": "Couldn't refresh all repository data.",
       "renamedFrom": "Renamed from {{path}}",
       "dismiss": "Dismiss",
       "agentStopped": "The agent stopped.",

@@ -2598,7 +2598,7 @@
       "unchecked": "Nie udało się sprawdzić limitu. Spróbuj później.",
       "extraUsage": {
         "on": "Dodatkowe użycie jest włączone i może kosztować.",
-        "off": "Limit nadal jest wyczerpany. Nie widać dodatkowego użycia.",
+        "off": "Limit bez zmian. Nie widać dodatkowego użycia.",
         "unknown": "Nie wiadomo, czy dokupiono użycie."
       }
     }

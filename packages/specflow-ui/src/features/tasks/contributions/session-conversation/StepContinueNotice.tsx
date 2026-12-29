@@ -342,11 +342,16 @@ export function StepContinueNotice({
   // Any limit that holds it can be checked at the provider, by whoever may see until when it holds.
   const limitCheck =
     canManage && !operation && shown?.cause === 'provider-limit' && shown.until !== undefined ? (
-      <LimitCheck
-        providerId={view.provider}
-        name={name.provider ?? view.provider}
-        limits={providerLimitsSource(managedSessionsApi, specId, checkAgain.check)}
-      />
+      // On the rows' text track, under the reason it is about.
+      <div className="grid grid-cols-[var(--spacing-icon-md)_minmax(0,1fr)] gap-x-3">
+        <div className="col-start-2 min-w-0">
+          <LimitCheck
+            providerId={view.provider}
+            name={name.provider ?? view.provider}
+            limits={providerLimitsSource(managedSessionsApi, specId, checkAgain.check)}
+          />
+        </div>
+      </div>
     ) : undefined;
   // The provider refused to resume the conversation at the last Turn (ADR 0036): Switch agent…
   // leads while it can run; Resume agent stays available in the ⋯ with why (owner, #218 PR 2

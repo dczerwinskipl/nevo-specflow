@@ -58,21 +58,25 @@ export function LimitCheck({
     found?.state === 'limit' && found.extraUsage !== 'off' ? found.until : undefined;
 
   return (
-    <div className="grid min-w-0 gap-2" data-limit-check={providerId}>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          leadingIcon="refresh"
-          disabled={request.isPending}
-          aria-busy={request.isPending || undefined}
-          onClick={() => request.mutate('check')}
-        >
-          {request.isPending
-            ? t('workflowExecution.agent.checkingAgain')
-            : t('sessionStart.limitCheck.check', { agent: name })}
-        </Button>
+    <div className="grid min-w-0 justify-items-start gap-2" data-limit-check={providerId}>
+      <Button
+        type="button"
+        size="sm"
+        variant="secondary"
+        leadingIcon="refresh"
+        disabled={request.isPending}
+        aria-busy={request.isPending || undefined}
+        onClick={() => request.mutate('check')}
+      >
+        {request.isPending
+          ? t('workflowExecution.agent.checkingAgain')
+          : t('sessionStart.limitCheck.check', { agent: name })}
+      </Button>
+      <div
+        role="status"
+        className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-body-sm text-content-secondary empty:hidden"
+      >
+        {line ? <span>{line}</span> : null}
         {allowUntil ? (
           <Button
             type="button"
@@ -84,9 +88,6 @@ export function LimitCheck({
           </Button>
         ) : null}
       </div>
-      <p role="status" className="m-0 text-body-sm text-content-secondary empty:hidden">
-        {line}
-      </p>
     </div>
   );
 }

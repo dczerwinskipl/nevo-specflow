@@ -49,7 +49,10 @@ function ConfigurationWithLimits({
           {fields.catalogue.providers
             .filter(({ held }) => held?.until !== undefined)
             .map(({ id, title }) => (
-              <LimitCheck key={id} providerId={id} name={title} limits={limits} />
+              // Its result stays with it, apart from what follows the picker.
+              <div key={id} className="pb-2">
+                <LimitCheck providerId={id} name={title} limits={limits} />
+              </div>
             ))}
         </>
       }

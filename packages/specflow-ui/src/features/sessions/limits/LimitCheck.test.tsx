@@ -52,7 +52,7 @@ describe('the check of a limit that holds an agent', () => {
   it.each([
     ['on', 'Extra usage is on and may add cost.', true],
     ['unknown', "Can't tell whether you bought more usage.", true],
-    ['off', 'The limit is still used up. No extra usage found.', false],
+    ['off', 'Limit still used up. No extra usage found.', false],
   ] as const)(
     'with extra usage %s says it and asks before it is used',
     async (extraUsage, line, asks) => {

@@ -605,6 +605,7 @@ describe('an agent that stopped', () => {
     );
 
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(container.textContent).toMatch(/reached its usage limit\./);
     expect(actions(container)).toEqual(['Switch agent…']);
     expect(rowMenu(container)[0]).toMatch(/^Resume agentUsage limit · /);
     expect(

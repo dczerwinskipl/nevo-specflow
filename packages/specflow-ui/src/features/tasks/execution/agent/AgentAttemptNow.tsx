@@ -1052,6 +1052,14 @@ function useAgentAttemptNowParts({
             agentNameParts(agentOf(view.provider, view.sessionId, view.model)).provider,
           )
         : undefined;
+    // The projection does not read the checkout: a Continue the start refused (its baseline)
+    // answers with the reason, shown here in place of a generic refusal.
+    const { shown, answered: answeredRefusal } = shownContinueRefusal(
+      view,
+      commands.continueAttempt.error,
+    );
+    // Still held by the limit it stopped at: why it stopped is then the whole reason.
+    const limitHold = missing ? undefined : ownLimitHold(view.turn.end, shown);
     const explanation = missing ? (
       <InlineNote tone="attention">
         <span className={STRONG}>{t('workflowExecution.agentAttempt.missing.title')}</span>{' '}
@@ -1068,8 +1076,8 @@ function useAgentAttemptNowParts({
       <InlineNote tone="info" icon="loader">
         {t('workflowExecution.agentAttempt.applying', { result })}
       </InlineNote>
-    ) : (!operation && continueRefusal(view)) || waits ? null : view.ownerMessageWaits &&
-      view.turn.end?.cause === 'no-result' ? (
+    ) : (!operation && !limitHold && continueRefusal(view)) ||
+      waits ? null : view.ownerMessageWaits && view.turn.end?.cause === 'no-result' ? (
       // The agent ended its Turn itself before it got what the owner wrote or answered.
       <InlineNote tone="info">{t('workflowExecution.agentAttempt.messageWaits')}</InlineNote>
     ) : (
@@ -1083,14 +1091,6 @@ function useAgentAttemptNowParts({
       </InlineNote>
     );
     const continuing = commands.continueAttempt.isPending;
-    // The projection does not read the checkout: a Continue the start refused (its baseline)
-    // answers with the reason, shown here in place of a generic refusal.
-    const { shown, answered: answeredRefusal } = shownContinueRefusal(
-      view,
-      commands.continueAttempt.error,
-    );
-    // Still held by the limit it stopped at: the note above says why and until when.
-    const limitHold = missing ? undefined : ownLimitHold(view.turn.end, shown);
     const shownRefusal = ownLimitHold(view.turn.end, shown) ? undefined : shown;
     // Any limit that holds it can be checked at the provider, by whoever may see until when it holds.
     const limitCheck =
@@ -1325,11 +1325,14 @@ function useAgentAttemptNowParts({
             />
           ) : null}
           {limitCheck ? (
-            <LimitCheck
-              providerId={view.provider}
-              name={agentName.provider ?? view.provider}
-              limits={limitsSource}
-            />
+            // Belongs to the reason above it, apart from the kept work.
+            <div className="pb-2">
+              <LimitCheck
+                providerId={view.provider}
+                name={agentName.provider ?? view.provider}
+                limits={limitsSource}
+              />
+            </div>
           ) : null}
           {kept}
           {failed && !answeredRefusal ? (

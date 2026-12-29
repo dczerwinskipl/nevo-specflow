@@ -2598,7 +2598,7 @@
       "unchecked": "Couldn't check the limit. Try again later.",
       "extraUsage": {
         "on": "Extra usage is on and may add cost.",
-        "off": "The limit is still used up. No extra usage found.",
+        "off": "Limit still used up. No extra usage found.",
         "unknown": "Can't tell whether you bought more usage."
       }
     }

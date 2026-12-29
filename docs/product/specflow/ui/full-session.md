@@ -616,7 +616,7 @@ full-form alternatives A/B were rejected and are not an implementation target.
   retune the shared Glass material or palette.
 - **Check of a limit.** Under the cards, for each agent held by a limit until a known time: **Check
   Claude Code limit**, which asks the provider for its limits again. Room in the limit makes the agent
-  available. Else one line says what was found ("The limit is still used up. No extra usage found.",
+  available. Else one line says what was found ("Limit still used up. No extra usage found.",
   "Extra usage is on and may add cost.", "Can't tell whether you bought more usage.", "Couldn't check the
   limit. Try again later."); with the second and the third there is **Allow starts until 6:04 PM**. It
   starts nothing: the agent can be chosen again and keeps **Limit 100%**. Every start with these cards has

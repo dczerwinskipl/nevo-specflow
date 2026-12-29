@@ -5736,6 +5736,12 @@
       "commitAfterAgent": "Commit czeka na agenta",
       "savePending": "SpecFlow zapisuje te pliki w commicie",
       "saveFailed": "Commit dokumentu się nie powiódł. Ponów go w Dokumentach.",
+      "decisionFailed": {
+        "confirm": "Commit Twojego potwierdzenia się nie powiódł",
+        "reject": "Commit Twojego odrzucenia się nie powiódł",
+        "several": "Commit Twoich decyzji się nie powiódł",
+        "hint": "SpecFlow ponawia go co minutę. Możesz też zrobić commit samodzielnie."
+      },
       "attemptOpen": "Pliki agenta trafią do commita po zakończeniu kroku",
       "otherAttemptPending": "SpecFlow zapisuje w commicie pracę innego agenta",
       "otherSpecification": "Potrzebny commit w innej specyfikacji",

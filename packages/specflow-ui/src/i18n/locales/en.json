@@ -5736,6 +5736,12 @@
       "commitAfterAgent": "Commit waits for the agent",
       "savePending": "SpecFlow is committing these files",
       "saveFailed": "A document commit failed. Retry it in Documents.",
+      "decisionFailed": {
+        "confirm": "The commit of your confirmation failed",
+        "reject": "The commit of your rejection failed",
+        "several": "The commit of your decisions failed",
+        "hint": "SpecFlow tries again every minute. You can also make the commit yourself."
+      },
       "attemptOpen": "The agent’s files are committed when the step ends",
       "otherAttemptPending": "SpecFlow is committing another agent’s work",
       "otherSpecification": "Commit required in another specification",

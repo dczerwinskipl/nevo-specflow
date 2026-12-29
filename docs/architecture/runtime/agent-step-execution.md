@@ -802,7 +802,8 @@ the Runtime (`agent-execution/saved-answers.ts`), with automation on or off:
 - after a successful request over HTTP that may have ended what an answer waits for, and about once a
   minute while one waits: the end of a Git operation in a terminal announces nothing.
 
-An answer that is not applied is logged with its code, and so are attempt records that cannot be read. It never stops the Runtime or another answer.
+An admission waits for the answers of its own checkout, within its own time limit and until the Turn is
+stopped; applying them goes on without it. An answer that is not applied is logged with its code, and so are attempt records that cannot be read. It never stops the Runtime or another answer.
 
 ## Owner actions during and after an attempt
 

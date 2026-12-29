@@ -335,11 +335,14 @@ answer is saved instead of applied
   last try was refused) or `needs-review` with its `reason`. A saved answer has no attention item and offers `actions.withdrawAnswer` instead of `confirm`
   and `reject`; automation waits with `answer-saved`. With `needs-review` the item is back
   (`answer: needs-review`), and Confirm and Reject work as before.
-- `applySavedAnswers` applies the answers of a checkout in their order, each with its own commit. One that
+- `applySavedAnswers` applies the answers of a checkout in their order, each with its own commit (with automatic
+  commits, as the queue groups them). One that
   still waits stays saved, one that is refused becomes `needs-review`, and both leave the others alone.
-  It waits for a commit that runs in the checkout. What passes by itself keeps the answer saved with its
+  It waits for commits that run in the checkout, about ten seconds in one run, and never for another
+  checkout. What passes by itself keeps the answer saved with its
   `reason`: `WORKFLOW_SPECIFICATION_BUSY`, `WORKFLOW_TASK_BUSY`, `SPEC_SOURCE_UNAVAILABLE` and `SPEC_BUSY`,
-  except its causes `held-limit` and `recovery-required`, which the owner has to clear, and a
+  except its causes `held-limit` and `recovery-required` and a Task document change whose commit failed or
+  needs recovery (`WORKFLOW_TASK_BUSY`), which the owner has to clear, and a
   `COMMIT_BLOCKED` that the commit queue would try again too (`index-locked`, for example).
   The host calls it ([when](../runtime/agent-step-execution.md#saved-answers)).
 - The admission of a Turn refuses `WORKFLOW_ANSWER_SAVED` while an answer that waits for nothing is saved

@@ -140,13 +140,15 @@ export function useCiPage(specId: string, number: number | undefined) {
         ? 'host'
         : undefined,
     again: async () => {
-      const { data, isError } = await details.refetch();
+      const { data, error } = await details.refetch();
 
-      return isError || data?.status !== 'available'
-        ? {}
-        : data.failure
-          ? { failure: data.failure }
-          : { changeRequest: data.changeRequest };
+      return error
+        ? { error }
+        : data?.status !== 'available'
+          ? {}
+          : data.failure
+            ? { failure: data.failure }
+            : { changeRequest: data.changeRequest };
     },
   };
 

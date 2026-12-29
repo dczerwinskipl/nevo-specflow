@@ -105,6 +105,21 @@ export async function askGitHub<T extends TSchema>(
   return failed({ kind: errors.some(({ type }) => type === 'FORBIDDEN') ? 'forbidden' : 'other' });
 }
 
+/**
+ * What an answer without the pull request means: the repository has none with the number, or GitHub
+ * says that it could not give it.
+ */
+export function withoutPullRequest(errors: AnswerErrors): HostingResult<undefined> {
+  const others = errors.filter(
+    ({ type, path }) => type !== 'NOT_FOUND' && (path?.includes('pullRequest') ?? true),
+  );
+  if (others.length === 0) {
+    return { ok: true, value: undefined };
+  }
+
+  return failed({ kind: others.some(({ type }) => type === 'FORBIDDEN') ? 'forbidden' : 'other' });
+}
+
 /** What GitHub answered over REST: its status and the parsed body. */
 export interface GitHubReply {
   readonly status: number;

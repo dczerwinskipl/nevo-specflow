@@ -67,7 +67,48 @@ export const ReadyOnPhone: Story = { ...Ready, globals: phone };
 export const CommitsStayOut: Story = asked('passed', { remote: 'to-push' });
 export const SeveralMethods: Story = asked('methods');
 export const MergeCommit: Story = asked('merge-commit');
-export const SquashWithoutTitle: Story = asked('squash-untitled');
+export const TitleOnly: Story = asked('passed', { answer: 'text-none' });
+const openText: Play = async (context) => {
+  await openMerge(context);
+  const dialog = within(context.canvasElement.ownerDocument.body).getByRole('dialog');
+  await context.userEvent.click(
+    await within(dialog).findByRole('button', { name: /^(Pokaż|Show)$/ }),
+  );
+};
+
+export const CommitText: Story = { ...asked('passed'), play: openText };
+export const CommitAuthorsIncomplete: Story = {
+  ...visual,
+  ...asked('passed', { answer: 'text-authors-incomplete' }),
+  globals: phone,
+};
+export const CommitAuthorsIncompleteOpen: Story = {
+  ...asked('passed', { answer: 'text-authors-incomplete' }),
+  play: openText,
+};
+export const TitleOnlyAuthorsIncomplete: Story = asked('passed', {
+  answer: 'text-none-authors-incomplete',
+});
+export const LongCommitText: Story = {
+  ...visual,
+  ...asked('passed', { answer: 'text-long' }),
+  play: openText,
+  globals: phone,
+};
+export const CommitTextLoading: Story = {
+  ...visual,
+  ...asked('passed', { answer: 'text-loading' }),
+  globals: phone,
+};
+export const CommitTextNotReadable: Story = {
+  ...visual,
+  ...asked('passed', { answer: 'text-host-silent' }),
+  globals: phone,
+};
+export const CommitTextNotReadableWithMethods: Story = asked('methods', { answer: 'text-unread' });
+export const CommitTextOfOtherCommits: Story = asked('passed', { answer: 'text-of-others' });
+/** The dialog closes by itself. */
+export const PushedAndBlocked: Story = asked('passed', { answer: 'text-pushed-blocked' });
 export const LongTitle: Story = { ...asked('ready-long-title'), globals: phone };
 export const Queue: Story = asked('ready-queue');
 export const AnotherBase: Story = asked('ready-other-base');

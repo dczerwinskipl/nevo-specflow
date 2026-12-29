@@ -115,15 +115,29 @@ is absent too on a merged or closed pull request, and while the data is old.
 
 **Merge** opens one confirmation. Its status says "Ready to merge", or what CI lacks: "CI has not
 finished", "CI failed" and "The CI result cannot be read" are separate, each with a button of its own
-("Merge without waiting", "Merge anyway", "Merge without a CI result"). The Runtime gets the one the
-user accepted and refuses the merge when CI is in another state by then. Under it stand the base branch,
-how the commits land there and the title of the commit. A row to change the method shows only where the
-host allows several. Another row says how many commits with code stay out because they were not pushed.
-While a rebase of the checkout is unfinished, a row says "A local rebase is in progress. The merge takes
-the commits on GitHub, not the local changes."; other Git operations do not replace commits and say
-nothing here.
-Where the base branch has a merge queue, the same dialog adds to it. SpecFlow never merges what the
-host blocks, and does not turn on auto-merge.
+("Merge without waiting", "Merge anyway", "Merge without a CI result"). The Runtime gets the one the user
+accepted and refuses the merge when CI is in another state by then. Under it stand the base branch and how
+the commits land there, then the title of the pull request; a squash commit gets it with the number. "Into
+`main` through the queue." has no title, because the queue chooses the text itself. A row to change the
+method shows only where the host allows several. Another row says how many commits with code stay out
+because they were not pushed. While a rebase of the checkout is unfinished, a row says "A local rebase is
+in progress. The merge takes the commits on GitHub, not the local changes."; other Git operations do not
+replace commits and say nothing here. Where the base branch has a merge queue, the same dialog adds to it.
+SpecFlow never merges what the host blocks, and does not turn on auto-merge.
+
+Under the title of a squash commit one row, "Commit description" with **Show**, has the rest of the
+commit: the whole body as plain text with its line breaks, at most twelve lines high with a scroll of its
+own. A commit with only a title has no such row. When a co-author can be missing in it, a muted line under
+the row, or under the title of a commit without one, says "The list of co-authors may be incomplete." It
+is announced with the status, and the merge does not wait for it. The title and the body come from one
+read (`message` in the [API](../../../reference/api/change-requests.md#the-text-of-a-squash-commit)), made
+at each opening of the dialog and not repeated while it is open, and the request sends them as they are
+shown. Until they are read the row says "Loading…" and the button waits, not in blue. When the text is of
+other commits than the dialog shows, because somebody pushed, the dialog reads the pull request and the
+text again in the same waiting state, and closes when the pull request cannot be merged now. If they still
+differ after that, it says "Pull request has new commits" with **Check again**. When they cannot be read,
+the dialog says "The commit description could not be read" with the reason and **Check again**. Another
+method, where the host allows one, needs no text and can be chosen then.
 
 A merge can take two minutes. The dialog can be closed meanwhile: the line on the page then says that
 it runs, and the browser remembers it for 15 minutes, also through a reload (`merge/mergeRun.ts`).

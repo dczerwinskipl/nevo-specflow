@@ -134,7 +134,7 @@ its top, 44 px on every pointer:
   of viewer width with Full width shown, about 440 px without it). Below that they move into ⋯ as
   its first items (Split and Wrap as checked items), and the row never wraps; the pill and the
   counts always stay.
-- **A range** reads its title ("Branch changes" / "Zmiany gałęzi", "Incoming changes" /
+- **A range** reads its title ("Branch changes" / "Zmiany brancha", "Incoming changes" /
   "Przychodzące zmiany") with the compare icon, then "base 3c1a2b4 → feature/x" ("baza …") muted,
   which truncates before the title; its tooltip names both commits in full and "base" says it is
   the merge base with the integration branch. ⋯ holds **Copy base commit id** and **Copy head

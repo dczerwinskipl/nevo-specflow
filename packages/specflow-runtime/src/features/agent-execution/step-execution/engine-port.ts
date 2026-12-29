@@ -30,7 +30,7 @@ import {
   dropSecuredWork,
   listSecuredWork,
   restoreSecuredWork,
-  type SecuredWork,
+  type SecuredWorkListing,
   type SecuredWorkInput,
   type DropSecuredWorkInput,
   type HeldSuspensionSecureCheckInput,
@@ -250,7 +250,7 @@ export interface AgentStepEngine {
   securedWork(
     subject: WorkflowSubject,
     options?: { readonly all?: boolean },
-  ): Promise<readonly SecuredWork[]>;
+  ): Promise<SecuredWorkListing>;
   /** Restore: the secured work comes back at the next start of its step. */
   restoreSecuredWork(input: SecuredWorkInput): Promise<RestoreSecuredWorkResult>;
   /** Drop: the secured work is deleted. */
@@ -798,19 +798,12 @@ export function createAgentStepEngine(
     interrupt: async (input) => interruptAgentAttempt(await dependencies.openAttempts(), input),
     secureCheck: async (input) =>
       checkHeldSuspensionSecure(await dependencies.openAttempts(), input),
-    async securedWork(subject, options) {
-      const all = await listSecuredWork(await dependencies.openAttempts(), subject.specId);
-      if (options?.all === true) {
-        return all;
-      }
-
-      return all.filter(
-        (entry) =>
-          entry.subject.kind === subject.kind &&
-          (subject.kind !== 'task' ||
-            (entry.subject.kind === 'task' && entry.subject.taskId === subject.taskId)),
-      );
-    },
+    securedWork: async (subject, options) =>
+      listSecuredWork(
+        await dependencies.openAttempts(),
+        subject.specId,
+        options?.all === true ? undefined : subject,
+      ),
     restoreSecuredWork: async (input) =>
       restoreSecuredWork(await dependencies.openAttempts(), input),
     dropSecuredWork: async (input) => dropSecuredWork(await dependencies.openAttempts(), input),

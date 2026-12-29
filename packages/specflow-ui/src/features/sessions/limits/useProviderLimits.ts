@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import type { ProviderLimits } from '@nevo/specflow-contracts/sessions';
+import type { ProviderLimitCheck, ProviderLimits } from '@nevo/specflow-contracts/sessions';
 import { isApiError } from '../../../api';
+import type { ManagedSessionsApi } from '../managed/api';
 import type { LimitsReading } from './limitWindows';
 
 /**
@@ -12,6 +13,33 @@ import type { LimitsReading } from './limitWindows';
 export interface ProviderLimitsSource {
   readonly queryKey: readonly unknown[];
   readonly read: (signal?: AbortSignal) => Promise<ProviderLimits>;
+  /** The owner's check of a limit, and their permission to start in spite of it (`LimitCheck`). */
+  readonly check?: (providerId: string, action: 'check' | 'allow') => Promise<ProviderLimitCheck>;
+  /** Takes back the permission given at `allowedAt`; only a screen that shows it needs this. */
+  readonly withdraw?: (providerId: string, allowedAt: string) => Promise<void>;
+  /** What the owner of the source reads again after a check, beside the limits and catalogues. */
+  readonly onChecked?: () => unknown;
+}
+
+/** A permission in force: when it was given, which names it, and until when it holds. */
+export type LimitPermission = NonNullable<ProviderLimits['items'][number]['allowed']>;
+
+/** The limits of a start in a Specification, or of a standalone one. */
+export function providerLimitsSource(
+  api: ManagedSessionsApi,
+  specId?: string,
+  onChecked?: () => unknown,
+): ProviderLimitsSource {
+  const query = specId === undefined ? {} : { specId };
+
+  return {
+    queryKey: [query],
+    read: (signal) => api.providerLimits(query, signal),
+    check: (providerId, action) => api.checkProviderLimit(providerId, action, query),
+    withdraw: (providerId, allowedAt) =>
+      api.withdrawProviderLimitPermission(providerId, allowedAt, query),
+    ...(onChecked ? { onChecked } : {}),
+  };
 }
 
 /**
@@ -39,7 +67,16 @@ export type ProviderLimitsState =
   | {
       readonly status: 'ready' | 'refreshing' | 'refresh-error';
       readonly readings: ReadonlyMap<string, LimitsReading>;
+      /** By provider, the owner's permission to start in spite of its used-up limit. */
+      readonly allowed?: ReadonlyMap<string, LimitPermission>;
     };
+
+const byProvider = ({ items }: ProviderLimits) => ({
+  readings: new Map(items.map((item) => [item.providerId, item.limits] as const)),
+  allowed: new Map(
+    items.flatMap(({ providerId, allowed }) => (allowed ? [[providerId, allowed] as const] : [])),
+  ),
+});
 
 /** The one query owner for both lifecycle-aware presentation and the legacy readings accessor. */
 export function useProviderLimitsState(
@@ -52,7 +89,7 @@ export function useProviderLimitsState(
     staleTime: 0,
     retry: false,
     refetchInterval: providerLimitsRefetchMs,
-    select: (data) => new Map(data.items.map((item) => [item.providerId, item.limits] as const)),
+    select: byProvider,
   });
 
   if (!source) {
@@ -69,7 +106,7 @@ export function useProviderLimitsState(
   if (query.data !== undefined) {
     return {
       status: query.isFetching ? 'refreshing' : query.isError ? 'refresh-error' : 'ready',
-      readings: query.data,
+      ...query.data,
     };
   }
 

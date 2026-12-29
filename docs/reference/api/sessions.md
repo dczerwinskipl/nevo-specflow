@@ -135,7 +135,8 @@ See [event stream rules](../../architecture/ai/session-history-and-events.md#eve
 `GET /api/session-providers` describes currently available providers, models and modes.
 Selection remains subject to admission checks when starting execution.
 `GET /api/session-providers/limits` reads each enabled provider's shared account limits for the
-same start, without a Session ([Session telemetry](session-telemetry.md)).
+same start, without a Session, and two commands check a used-up limit and allow starts in spite of it
+([Session telemetry](session-telemetry.md#check-of-a-limit)).
 For capability scopes and provider discovery, see
 [Session authorization and providers](../../architecture/ai/session-admission-and-providers.md).
 

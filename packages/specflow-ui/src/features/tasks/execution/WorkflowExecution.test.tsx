@@ -564,7 +564,7 @@ describe('manual workflow execution', () => {
     await waitFor(() => expect(abandon).toHaveBeenCalledWith(SPEC, 'Contract cancelled.'));
   });
 
-  it('names the secured agent work an abandon keeps, and what it means for the Close', async () => {
+  describe('the secured agent work an abandon keeps', () => {
     const work = (disposition: 'set-aside' | 'discard', attempt: number, count: number) => ({
       disposition,
       attemptId: `00000000-0000-4000-8000-00000000000${String(attempt)}`,
@@ -580,12 +580,20 @@ describe('manual workflow execution', () => {
       count,
       restore: { kind: 'available' as const, tier: 'A' as const },
     });
-    const listSecuredWork = vi.fn(() =>
-      Promise.resolve({ items: [work('set-aside', 2, 3), work('discard', 1, 1)] }),
-    );
-    renderWith(
+    const readable = { items: [work('set-aside', 2, 3), work('discard', 1, 1)] };
+    const unread = () =>
+      Promise.reject(
+        new ApiError({
+          kind: 'server',
+          operation: 'workflow.secured-work',
+          outcome: 'not-applied',
+          retryable: false,
+        }),
+      );
+    const UNREADABLE = 'Stashed and discarded work could not be read. If there is any, it is kept.';
+    const abandonDialog = (open = true) => (
       <AbandonSpecificationDialog
-        open
+        open={open}
         onOpenChange={vi.fn()}
         specId={SPEC}
         specTitle="Single sign-on"
@@ -594,22 +602,82 @@ describe('manual workflow execution', () => {
         unfinishedTasks={[]}
         activeTasks={[]}
         onOpenTask={vi.fn()}
-      />,
-      { execution: fakeExecutionApi({ listSecuredWork }) },
+      />
     );
 
-    const kept = await screen.findByText(/^Kept: /);
-    expect(listSecuredWork).toHaveBeenCalledWith({ specId: SPEC }, expect.anything(), {
-      all: true,
+    it('names it, and what it means for the Close', async () => {
+      const listSecuredWork = vi.fn(() => Promise.resolve(readable));
+      renderWith(abandonDialog(), { execution: fakeExecutionApi({ listSecuredWork }) });
+
+      const item = (await screen.findByText(/^Kept: /)).closest('li')!;
+      expect(listSecuredWork).toHaveBeenCalledWith({ specId: SPEC }, expect.anything(), {
+        all: true,
+      });
+      expect(item.textContent).toContain(
+        'Kept: stashed changes of t-04 (3 files), discarded work of t-04 (1 file).',
+      );
+      expect(item.textContent).toContain(
+        'Stashed changes block closing until restored or dropped; discarded work is deleted on close.',
+      );
+      expect(within(item).queryByRole('status')).toBeNull();
     });
-    const item = kept.closest('li')!;
-    expect(item.textContent).toContain(
-      'Kept: stashed changes of t-04 (3 files), discarded work of t-04 (1 file).',
-    );
-    expect(item.textContent).toContain(
-      'Stashed changes block closing until restored or dropped; discarded work is deleted on close.',
-    );
+
+    it.each([
+      ['is still read', () => never(), 'Checking for stashed and discarded work…'],
+      ['could not be read', unread, UNREADABLE],
+      [
+        'could not be read by the Engine',
+        () => Promise.resolve({ items: [], unreadable: true as const }),
+        UNREADABLE,
+      ],
+    ])('says that it %s', async (_state, listSecuredWork, line) => {
+      renderWith(abandonDialog(), {
+        execution: fakeExecutionApi({ listSecuredWork: vi.fn(listSecuredWork) }),
+      });
+
+      const status = await screen.findByText(line);
+      expect(status.getAttribute('role')).toBe('status');
+      expect(screen.getAllByRole('listitem')).toContain(status.parentElement);
+    });
+
+    it('names what can be read beside a line for what cannot', async () => {
+      renderWith(abandonDialog(), {
+        execution: fakeExecutionApi({
+          listSecuredWork: vi.fn(() => Promise.resolve({ ...readable, unreadable: true as const })),
+        }),
+      });
+
+      const item = (await screen.findByText(/^Kept: stashed changes of t-04/)).closest('li')!;
+      expect(within(item).getByRole('status').textContent).toBe(
+        'Some stashed or discarded work could not be read. It is kept.',
+      );
+    });
+
+    it('reads it again when the dialog reopens after a failure', async () => {
+      const listSecuredWork = vi
+        .fn(() =>
+          Promise.resolve<Awaited<ReturnType<WorkflowExecutionApi['listSecuredWork']>>>(readable),
+        )
+        .mockImplementationOnce(unread);
+      let show: (open: boolean) => void = () => undefined;
+      function Harness() {
+        const [open, setOpen] = useState(true);
+        show = setOpen;
+
+        return abandonDialog(open);
+      }
+
+      renderWith(<Harness />, { execution: fakeExecutionApi({ listSecuredWork }) });
+      await screen.findByText(UNREADABLE);
+      act(() => show(false));
+      await waitFor(() => expect(screen.queryByText(UNREADABLE)).toBeNull());
+      act(() => show(true));
+
+      expect(await screen.findByText(/^Kept: stashed changes of t-04/)).toBeTruthy();
+      expect(listSecuredWork).toHaveBeenCalledTimes(2);
+    });
   });
+
   it('closes the Finish dialog when a lost finish turns out recorded, instead of offering a retry', async () => {
     let finished = false;
     const finish = vi.fn(() => {

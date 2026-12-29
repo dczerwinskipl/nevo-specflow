@@ -1,17 +1,18 @@
 import { createHash } from 'node:crypto';
-import type {
-  SessionChange,
-  TelemetrySnapshot,
-  TelemetryMoneyUsage,
-  TelemetryReading,
-  TelemetryContextUsage,
-  TelemetryLimitsUsage,
-  TelemetryGroup,
+import {
+  PROVIDER_LIMIT_REASON,
+  type SessionChange,
+  type TelemetrySnapshot,
+  type TelemetryMoneyUsage,
+  type TelemetryReading,
+  type TelemetryContextUsage,
+  type TelemetryLimitsUsage,
+  type TelemetryGroup,
 } from '@nevo/specflow-contracts/sessions';
 import type { StoreDatabase } from './database';
-import type { StoredSession, StoredTurn, DriverFact } from './protocol';
+import type { DriverFact, StoredAccountLimits, StoredSession, StoredTurn } from './protocol';
 import { fail, stable } from './encoding';
-import { endLimitStopsByReading } from './limit-stops';
+import { allowLimitStops, endLimitStopsByReading, limitStoppedSince } from './limit-stops';
 import { createProviderLimits } from './provider-limits';
 import {
   normalizeTokenUsage,
@@ -896,6 +897,13 @@ export function createSessionTelemetry(
   /** Settles a Turn's telemetry once it is terminal or unknown: nothing more is awaited. */
   function terminal(s: StoredSession, t: StoredTurn) {
     const sid = s.snapshot.session.sessionId;
+    if (t.summary.state === 'terminal' && t.summary.error?.reason === PROVIDER_LIMIT_REASON) {
+      const scope = get('SELECT scope FROM provider_contexts WHERE session=?', sid)?.scope;
+      if (typeof scope === 'string') {
+        sharedLimits.disallow(s.snapshot.session.providerId, scope);
+      }
+    }
+
     for (const metric of ['usage', 'cost']) {
       const supplyingTurn = readJson<string>(
         'SELECT data FROM telemetry_baselines WHERE session=? AND metric=?',
@@ -1070,6 +1078,40 @@ export function createSessionTelemetry(
     }
   }
 
+  /** An account's limits without a Session, with the owner's permission in force. */
+  function storedAccountLimits(provider: string, account: string): StoredAccountLimits {
+    const allowed = sharedLimits.allowed(provider, account);
+
+    return {
+      reading: accountLimits(provider, account),
+      ...(allowed ? { allowed } : {}),
+    };
+  }
+
+  /**
+   * The owner allows starts on the account although its limit is reached. False, and nothing
+   * changes, when a limit stopped a Turn of it since `at`: that stop is newer than the permission.
+   */
+  function accountLimitAllowed(
+    provider: string,
+    account: string,
+    at: string,
+    until: string,
+  ): boolean {
+    if (!account || !(Date.parse(until) > Date.parse(at))) {
+      fail('SESSION_INPUT_INVALID', 'Invalid permission to start at a reached limit.');
+    }
+
+    if (limitStoppedSince({ get }, { providerId: provider, account, at })) {
+      return false;
+    }
+
+    allowLimitStops({ run }, { providerId: provider, account, at });
+    sharedLimits.allow(provider, account, at, until);
+
+    return true;
+  }
+
   function accountRefreshFailed(provider: string, account: string) {
     if (sharedLimits.fail(provider, account)) {
       invalidateLimits(provider, account);
@@ -1154,6 +1196,9 @@ export function createSessionTelemetry(
     observationBinding,
     limitsRefreshPlan,
     accountLimits,
+    storedAccountLimits,
+    accountLimitAllowed,
+    withdrawLimitPermission: sharedLimits.withdraw,
     accountObservations,
     accountRefreshFailed,
     retireObservations,

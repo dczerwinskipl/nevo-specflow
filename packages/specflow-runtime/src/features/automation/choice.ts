@@ -8,7 +8,7 @@ import {
 import type { AutomationLoopDependencies } from './dependencies';
 import type { AutomationRecord } from './record';
 import { progressOf } from './standing';
-import type { StoredAutomation } from './store';
+import { DAMAGED, type StoredAutomation } from './store';
 import { readOutsideGitOperation, type AutomationView } from './view';
 
 /** The owner's change of the state or the choice. */
@@ -17,14 +17,16 @@ export async function setAutomation(
     store,
     views,
     gitOperation,
-    update,
-  }: Pick<AutomationLoopDependencies, 'store' | 'views' | 'gitOperation'> &
-    Pick<AutomationRecord, 'update'>,
+    now,
+    set,
+  }: Pick<AutomationLoopDependencies, 'store' | 'views' | 'gitOperation' | 'now'> &
+    Pick<AutomationRecord, 'set'>,
   specId: string,
   { state, tasks, expectedRevision }: SetAutomationRequest,
   principal: string,
 ): Promise<StoredAutomation> {
-  const known = await store.read(specId);
+  const read = await store.read(specId);
+  const known = read === DAMAGED ? undefined : read;
   const added = tasks.filter((taskId) => !known?.scope.tasks.includes(taskId));
   const sameChoice = added.length === 0 && known?.scope.tasks.length === tasks.length;
   // Pause and off with the same choice never wait for a reading of the workflow. Another choice has
@@ -37,7 +39,8 @@ export async function setAutomation(
     refuseChoice(view, state, tasks, added);
   }
 
-  const changed = await update(specId, (stored) => {
+  return set(specId, (found): StoredAutomation => {
+    const stored = found === DAMAGED ? undefined : found;
     if ((stored?.revision ?? 0) !== expectedRevision) {
       throw new WorkflowError(
         'WORKFLOW_STATE_CONFLICT',
@@ -61,7 +64,9 @@ export async function setAutomation(
 
     return {
       ...rest,
-      revision: expectedRevision + 1,
+      // The numbers a damaged record used are lost. A page may still show one of them, so the count goes
+      // on from one that no page can have.
+      revision: found === DAMAGED ? (now?.() ?? new Date()).getTime() : expectedRevision + 1,
       principal: state === 'on' || !stored ? principal : stored.principal,
       state,
       ...(state === 'paused' ? { pausedBy: pausedBy ?? 'owner' } : {}),
@@ -73,8 +78,6 @@ export async function setAutomation(
       progress: view ? progressOf(view, tasks) : base.progress,
     };
   });
-
-  return changed!;
 }
 
 /** What the choice is judged by and what is stored of it: never the records of a Git operation. */

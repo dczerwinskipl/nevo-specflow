@@ -33,6 +33,7 @@ import {
 } from '@nevo/specflow-engine';
 import type { FastifyReply } from 'fastify';
 
+import { isReplacedRepository } from '../../server/replaced-repository';
 import { toWire } from './wire';
 
 export type WorkflowFailureStatus = 404 | 409 | 422 | 503;
@@ -61,6 +62,7 @@ const UNAVAILABLE = new Set<WorkflowErrorCode>([
   'CONTROL_LOCK_CORRUPT',
   'CONTROL_LOCK_OWNERSHIP_LOST',
   'CONTROL_LOCK_INVALID_HOME',
+  'PROJECT_HOME_MISMATCH',
 ]);
 
 /**
@@ -124,6 +126,10 @@ export function workflowFailure(error: unknown): WorkflowFailure | undefined {
   // The Engine's Specification lookup refuses a Specification itself; its message may name paths.
   if (error instanceof SpecificationError) {
     return specificationFailure(error);
+  }
+
+  if (isReplacedRepository(error)) {
+    return failure('PROJECT_HOME_MISMATCH', error.message);
   }
 
   // The canonical source (registry, Project Home, Git) cannot be used now.

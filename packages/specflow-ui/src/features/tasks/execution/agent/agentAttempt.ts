@@ -193,6 +193,18 @@ export function ownRefusal(
       : undefined;
 }
 
+/** Whether an agent, this subject's or another one's, has the checkout now, or may still have it. */
+export function isCheckoutInUse({
+  agentAttempt,
+  checkoutHold,
+}: Pick<WorkflowActionProjection, 'agentAttempt' | 'checkoutHold'>): boolean {
+  const turn = agentAttempt?.turn.state;
+
+  return (
+    checkoutHold !== undefined || turn === 'working' || turn === 'stopping' || turn === 'unknown'
+  );
+}
+
 /**
  * Whether the Now block must keep reading the projection by itself: the agent's Turn works, is
  * stopping or may still run, a return waits for it, its proposal is being applied, Continue waits

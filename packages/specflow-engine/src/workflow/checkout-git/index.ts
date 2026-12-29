@@ -6,9 +6,11 @@
 export {
   readCheckoutChangesDigest,
   readCheckoutGitState,
+  type CheckoutAgent,
   type CheckoutAttempt,
   type CheckoutFile,
   type CheckoutFileKind,
+  type CheckoutGitDependencies,
   type CheckoutGitState,
   type CheckoutWaitReason,
   type CheckoutWaits,

@@ -98,3 +98,8 @@ export class ApiError extends Error implements ApiErrorInit {
 export function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError;
 }
+
+/** The project's Git repository was replaced: any request can answer it, and only a restart helps. */
+export function isReplacedRepository(error: unknown): boolean {
+  return isApiError(error) && error.code === 'PROJECT_HOME_MISMATCH';
+}

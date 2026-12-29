@@ -845,7 +845,11 @@ export const INTERRUPTED_FAILED_GIT: CheckoutGitApi = {
           paths: [...INTERRUPT_PATHS],
         },
       ],
-      waits: { runWithAgent: 'uncommitted-files', close: 'uncommitted-files' },
+      waits: {
+        runWithAgent: 'attempt-commit-failed',
+        close: 'attempt-commit-failed',
+        confirm: 'attempt-commit-failed',
+      },
     }),
   commit: () => new Promise(() => undefined),
 };

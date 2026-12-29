@@ -6,7 +6,11 @@ import {
 } from '@nevo/specflow-contracts/sessions';
 import type { AgentSettings, Settings } from '@nevo/specflow-contracts/settings';
 import { message, type Message } from '../../../i18n/message';
-import { startCatalogueFromProviders, type ProviderLimitsState } from '../../sessions';
+import {
+  startCatalogueFromProviders,
+  type ProviderLimitsSource,
+  type ProviderLimitsState,
+} from '../../sessions';
 import type { ProblemLevel } from '../parts/ProblemMark';
 
 /** The names of the agents the settings know, for when the catalogue cannot be read. */
@@ -196,6 +200,8 @@ export interface AgentPrograms {
   readonly state: (providerId: string) => AgentState;
   /** The use of the agents' accounts; nothing of it without the permission to view it. */
   readonly limits: ProviderLimitsState;
+  /** Where they are read; absent while they are not. */
+  readonly limitsSource?: ProviderLimitsSource | undefined;
   readonly retry: () => void;
 }
 
@@ -203,7 +209,7 @@ export function agentPrograms({
   agents,
   now,
   ...read
-}: Pick<AgentPrograms, 'status' | 'providers' | 'limits' | 'retry'> & {
+}: Pick<AgentPrograms, 'status' | 'providers' | 'limits' | 'limitsSource' | 'retry'> & {
   agents: Settings['agents'];
   now: number;
 }): AgentPrograms {

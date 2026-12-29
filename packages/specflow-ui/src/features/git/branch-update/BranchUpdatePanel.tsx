@@ -16,7 +16,7 @@ import { useNow } from '../../../shared/operations/panel/relativeTime';
 import { outcomeCause } from '../../sessions';
 import { useAgentCatalogue } from '../../sessions';
 import { useCheckoutGitState } from '../read-model';
-import { branchUpdateRefusal, type BranchUpdateAbortReport } from './api';
+import { branchUpdateRefusal, branchUpdateRefusalText, type BranchUpdateAbortReport } from './api';
 import { shortSha } from '../changes/identity/identity';
 import { BlockerLines } from './BlockerLines';
 import { BranchStatus, type BranchComparisons } from './BranchStatus';
@@ -348,8 +348,7 @@ export function BranchUpdatePanel({
   }, [stop, turnEnded, operation?.operationId]);
 
   const fail = (error: unknown) => {
-    const body = branchUpdateRefusal(error);
-    setRefusal(body?.message ?? body?.error ?? t('git.branchUpdate.requestFailed'));
+    setRefusal(branchUpdateRefusalText(error, t) ?? t('git.branchUpdate.requestFailed'));
   };
 
   const operationId = operation?.operationId;
@@ -716,8 +715,6 @@ export function BranchUpdatePanel({
       : undefined;
 
   if (data === undefined && status.isError) {
-    const body = branchUpdateRefusal(status.error);
-
     return (
       <>
         {heading}
@@ -731,7 +728,7 @@ export function BranchUpdatePanel({
               </TextAction>
             }
           >
-            {body?.message ?? body?.error}
+            {branchUpdateRefusalText(status.error, t)}
           </InlineNote>
         </div>
       </>
@@ -830,9 +827,8 @@ export function BranchUpdatePanel({
                   setStoppedFor(undefined);
                 },
                 onError: (error) => {
-                  const body = branchUpdateRefusal(error);
                   setResolveRefusal(
-                    body?.message ?? body?.error ?? t('git.branchUpdate.requestFailed'),
+                    branchUpdateRefusalText(error, t) ?? t('git.branchUpdate.requestFailed'),
                   );
                 },
               },

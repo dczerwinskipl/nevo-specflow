@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Button, EmptyState } from '@nevo/ui';
-import { isApiError } from '../../../../api';
+import { isApiError, isReplacedRepository } from '../../../../api';
 import { productIcons } from '../../../../shared/product-icons';
 import { sourceUnavailableCause } from '../api';
 import { shortSha } from '../identity/identity';
@@ -91,8 +91,9 @@ export function CommitState({
       );
     case 'unavailable': {
       const cause = sourceUnavailableCause(error);
-      const description =
-        cause === 'git-off'
+      const description = isReplacedRepository(error)
+        ? t('unreadable.replaced.description')
+        : cause === 'git-off'
           ? t('git.changes.unavailableGitOff')
           : cause === 'checkout-unavailable'
             ? t('git.changes.unavailableCheckout')

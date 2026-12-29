@@ -9,7 +9,15 @@ import { hasFinished, needingMissing, stoppedForUnknownCause } from './automatio
  * something else.
  */
 export type AutomationLook =
-  'on' | 'waits' | 'pending' | 'stopped' | 'pausing' | 'paused' | 'finished' | 'cannot-go-on';
+  | 'on'
+  | 'waits'
+  | 'pending'
+  | 'stopped'
+  | 'pausing'
+  | 'paused'
+  | 'finished'
+  | 'cannot-go-on'
+  | 'unreadable';
 
 /** What the page around the row knows. */
 export interface AutomationSituation {
@@ -49,7 +57,8 @@ type Title =
   | 'pausedByOwner'
   | 'paused'
   | 'finished'
-  | 'cannotGoOn';
+  | 'cannotGoOn'
+  | 'settingsUnreadable';
 
 /**
  * Causes that pass without the owner say "on". The others name who or what automation waits for;
@@ -146,6 +155,19 @@ export function automationRowView(
           left > 0 ? t('automation.othersLeft', { count: left }) : undefined,
         )
       : undefined;
+  }
+
+  // Neither on nor switched off by anybody: what the owner chose is not known.
+  if (state === 'unreadable') {
+    return row(
+      'unreadable',
+      'settingsUnreadable',
+      automation.unreadable === 'read-failed'
+        ? t('automation.cause.look-failed')
+        : waiting && automation.capabilities.manage
+          ? t('automation.fact.chooseAgain')
+          : undefined,
+    );
   }
 
   if (state === 'paused') {
@@ -253,7 +275,7 @@ export interface AutomationActions {
   /** Continue; while it is on it makes automation look again (Check now). */
   readonly resume: () => void;
   readonly off: () => void;
-  /** Removes the message that it finished. */
+  /** Removes the message that it finished or that its settings could not be read. */
   readonly dismiss: () => void;
   readonly add: (taskId: string) => void;
   /** Opens the panel; with `missing` those Tasks are ticked. */
@@ -339,6 +361,19 @@ function commandsOf(
         command('dismiss', actions.dismiss, { inMenu: true }),
       ],
     };
+  }
+
+  if (state === 'unreadable') {
+    // A file that cannot be read now may be good: the Runtime lets nobody replace it.
+    return automation.unreadable === 'read-failed'
+      ? { leads: false, commands: [] }
+      : {
+          leads: waiting,
+          commands: [
+            ...(waiting ? [command('choose', () => actions.choose())] : []),
+            command('dismiss', actions.dismiss, { inMenu: true }),
+          ],
+        };
   }
 
   if (state === 'paused') {

@@ -170,14 +170,12 @@ export function createLocalGitClient(home: string): LocalGitClient {
     async addWorktree(plan) {
       // A nonzero result is not proof of zero Git effects; the Engine journal
       // must fence retries until explicit quiescence and evidence reconciliation.
-      const result = await executeGitMutation(home, [
-        'worktree',
-        'add',
-        '-b',
-        plan.branch,
-        plan.targetPath,
-        plan.baseCommit,
-      ]);
+      const result = await executeGitMutation(
+        home,
+        ['worktree', 'add', '-b', plan.branch, plan.targetPath, plan.baseCommit],
+        // A project may prepare a new worktree in its `post-checkout` hook.
+        { hooks: 'run' },
+      );
       if (result.exitCode !== 0) {
         throw new GitCapabilityError(
           'GIT_OPERATION_UNCERTAIN',

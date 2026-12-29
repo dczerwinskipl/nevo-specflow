@@ -43,9 +43,11 @@ They do not extend this implemented contract.
   subprocess probes; unknown is honest.
 - `refresh(signal)` (optional): bounded cached discovery. Positive/negative availability is cached
   for at most 30 seconds and invalidated by an authoritative start or authentication error.
-- `validate(selection, signal)`: validate requested model/mode/effort and readiness before
+- `validate(selection, signal, { productCommandsIn })`: validate requested model/mode/effort and readiness before
   admission, without execution effects. It may await refresh; the coordinator bounds discovery and
-  validation together to 30 seconds and maps a timeout to `PROVIDER_UNAVAILABLE`.
+  validation together to 30 seconds and maps a timeout to `PROVIDER_UNAVAILABLE`. `productCommandsIn` is
+  the checkout of a Turn whose agent must run SpecFlow's own commands: a driver that knows it could not
+  refuses here.
 - `start(invocation, emit, signal)`: returns a `ProviderOperation` after resource acquisition, or
   rejects with explicit startup evidence. Resource acquisition is not execution completion.
   Cancellation is the AbortSignal: the driver requests stop and reports evidence rather than
@@ -143,7 +145,9 @@ A failure the provider classified as a limit adds the provider-neutral reason `p
 adapter maps only the provider's structured classification (an HTTP status, an error kind, a
 rate-limit event of the same Turn), never error text. `resetsAt` only when the provider reported it
 for that stop, or from the window of the bucket the Turn's error names. A limit stop never writes
-the account's limits store. Codex: its limit error (`codexErrorInfo`) does not name the rate-limit
+the account's limits store. Whether a reading shows room for the limit of a stop is the driver's answer
+(`limitHasRoom`): true, false, or undefined when the reading does not carry that limit. A limits read may
+add `extraUsage: on | off` (usage beyond the plan), which only the owner's check of a limit uses. Codex: its limit error (`codexErrorInfo`) does not name the rate-limit
 bucket (`limitId`) it hit, so no window can be tied to the stop and a Codex limit stop has no
 `resetsAt`. A resume the provider refused adds the reason `native-resume-refused` (code
 PROVIDER_UNAVAILABLE, ADR 0036), classified by the phase of the resume, never by error text: Codex's

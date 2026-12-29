@@ -54,8 +54,22 @@ describe('checkoutWorkingTree', () => {
 
   it('tells changed files from a clean checkout', () => {
     expect(checkoutWorkingTree(clean)).toEqual({ state: 'clean', count: 0 });
-    expect(checkoutWorkingTree({ ...clean, files: [file] })).toEqual({ state: 'dirty', count: 1 });
+    expect(
+      checkoutWorkingTree({ ...clean, files: [file], waits: { close: 'uncommitted-files' } }),
+    ).toEqual({ state: 'dirty', count: 1 });
     expect(checkoutWorkingTree(undefined)).toBeUndefined();
+  });
+
+  it('stays calm about files nobody asks the owner to commit', () => {
+    const held = 'agent-working';
+    const working: GitOn = {
+      ...clean,
+      files: [file],
+      waits: { runWithAgent: held, commit: held, confirm: held, close: held },
+    };
+    expect(checkoutWorkingTree(working)).toEqual({ state: 'dirty', count: 1, calm: true });
+    expect(checkoutWorkingTree({ ...working, incomplete: true })).toMatchObject({ calm: true });
+    expect(checkoutWorkingTree({ ...clean, incomplete: true })).not.toHaveProperty('calm');
   });
 });
 

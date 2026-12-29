@@ -797,12 +797,12 @@ carried out (for example a file Git cannot secure exactly) waits for the owner i
   ).action(async (specId: string, options: CommonOptions) => {
     await run(options, 'read', async ({ engine }) => {
       const subject = subjectOf(specId, options);
-      const items = (await listSecuredWork(await openAgentAttempts(engine), specId)).filter(
-        (entry) =>
-          subject.kind === 'specification' ||
-          (entry.subject.kind === 'task' && entry.subject.taskId === subject.taskId),
+      const listing = await listSecuredWork(
+        await openAgentAttempts(engine),
+        specId,
+        subjectFilter(subject).subject,
       );
-      emit(options, { items }, securedWorkLines(items));
+      emit(options, listing, securedWorkLines(listing));
     });
   });
 

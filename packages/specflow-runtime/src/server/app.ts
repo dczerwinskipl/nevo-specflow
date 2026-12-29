@@ -660,7 +660,14 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
     }),
     // The owner's Git state and commit of a checkout; the demo answers what it can from memory.
     createGitFeature({
-      ...(demo ? { source: demo.git.checkout } : engine ? { engine } : {}),
+      ...(demo
+        ? { source: demo.git.checkout }
+        : engine
+          ? {
+              engine,
+              ...(agentExecution ? { checkoutAgent: agentExecution.checkoutAgent } : {}),
+            }
+          : {}),
       ...(changeRequests ? { changeRequests } : {}),
       projectId,
       environment,
@@ -709,8 +716,9 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       ...(artifacts && !demo ? { artifacts } : {}),
       identity: (sessionId) => associations.identity(sessionId),
     }),
-    // Without an Engine the agent step execution routes answer 503, like the workflow routes.
-    agentExecution ?? createUnavailableAgentStepExecutionFeature(),
+    // Without an Engine the agent step execution routes answer 503, like the workflow routes; the
+    // demo runs no agent, so its list of their secured work is empty.
+    agentExecution ?? createUnavailableAgentStepExecutionFeature({ demo: demo !== undefined }),
     decisionSessions ?? createUnavailableDecisionSessionsFeature(),
     createSessionAssociationsFeature({
       associations,

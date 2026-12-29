@@ -11,7 +11,7 @@ import {
   AuthenticationRequiredErrorResponseSchema,
   AuthorizationForbiddenErrorResponseSchema,
 } from '@nevo/specflow-contracts/authorization';
-import { SessionIdSchema } from '@nevo/specflow-contracts/sessions';
+import { SessionErrorSchema, SessionIdSchema } from '@nevo/specflow-contracts/sessions';
 import {
   WorkspaceFileContentSchema,
   WorkspaceFileErrorSchema,
@@ -141,7 +141,8 @@ const SessionParamsSchema = Type.Object(
 );
 
 const workspaceFileErrorResponses = {
-  400: WorkspaceFileErrorSchema,
+  // A request its schema refuses is answered by the Session error handling.
+  400: Type.Union([contractRef(SessionErrorSchema), WorkspaceFileErrorSchema]),
   401: contractRef(AuthenticationRequiredErrorResponseSchema),
   403: Type.Union([
     contractRef(AuthorizationForbiddenErrorResponseSchema),
@@ -271,7 +272,7 @@ export function registerSessionWorkspaceFileRoutes<RawServer extends RawServerBa
         });
       }
 
-      const asAttachment = download === true || !result.isValidatedImage;
+      const asAttachment = download === 'true' || !result.isValidatedImage;
       reply.header('X-Content-Type-Options', 'nosniff');
       reply.header('Content-Security-Policy', "default-src 'none'; sandbox");
       reply.header(

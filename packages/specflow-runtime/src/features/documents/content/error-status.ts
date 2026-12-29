@@ -8,6 +8,8 @@ import {
   WorkspaceRegistryError,
 } from '@nevo/specflow-engine';
 
+import { isReplacedRepository } from '../../../server/replaced-repository';
+
 export type DocumentHttpStatus = 400 | 404 | 409 | 413 | 415 | 422 | 503;
 
 /**
@@ -108,6 +110,10 @@ export function documentFailure(error: unknown): DocumentFailure | undefined {
     return error.code === 'SPEC_NOT_FOUND'
       ? failure('DOCUMENT_NOT_FOUND')
       : failure('SPEC_SOURCE_UNAVAILABLE');
+  }
+
+  if (isReplacedRepository(error)) {
+    return undefined;
   }
 
   // The canonical source (registry, Project Home, control lock, Git configuration) cannot be used.

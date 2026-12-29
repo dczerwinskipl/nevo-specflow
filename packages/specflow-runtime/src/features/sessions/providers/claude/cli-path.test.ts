@@ -109,6 +109,29 @@ describe('the product CLI trust of an agent step execution Turn', () => {
     },
   );
 
+  it('takes the file PowerShell runs, and trusts no batch file there', async () => {
+    const shims = (...names: string[]) =>
+      fakeFiles({
+        dirs: ['C:\\bin'],
+        files: Object.fromEntries(names.map((name) => [`C:\\bin\\${name}`, cli])),
+      }).seam;
+    const input = {
+      pathValue: 'C:\\bin',
+      platform: 'win32',
+      workspace: 'C:\\work',
+      shell: 'powershell',
+    } as const;
+    expect(
+      await productCliTrust(
+        input,
+        shims('nevo-specflow', 'nevo-specflow.CMD', 'nevo-specflow.cmd', 'nevo-specflow.ps1'),
+      ),
+    ).toMatchObject({ trusted: true, identity: { real: 'C:\\bin\\nevo-specflow.ps1' } });
+    expect(await productCliTrust(input, shims('nevo-specflow', 'nevo-specflow.cmd'))).toMatchObject(
+      { trusted: false, reason: expect.stringContaining('batch file') as string },
+    );
+  });
+
   it('is not trusted when a PATH directory is a link or junction into the workspace', async () => {
     const { seam } = fakeFiles({
       dirs: ['/usr/bin', '/work/bin'],

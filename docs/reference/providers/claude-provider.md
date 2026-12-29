@@ -126,11 +126,14 @@ run Claude's read-only commands and ask about the rest, and only what Claude its
 the host. Measured with 2.1.312 and these arguments, twelve typical commands asked 0 times in
 `auto`, 4 in `acceptEdits`, 5 in `manual` (12 in `auto` with the former `ask: [Bash]`). Of
 those requests the host approves a command made only of allowlisted
-`nevo-specflow` calls (joined by `&&`, `;`, `|` or new lines, optionally after `cd <absolute folder
-in the worktree>`, literal quoted words, output redirections only into `.nevo/local/scratch/` or
+`nevo-specflow` calls (joined by `&&`, `;`, `|` or new lines, optionally after `cd <absolute path
+of the worktree>`, literal quoted words, output redirections only into `.nevo/local/scratch/` or
 `/dev/null`, `--…-file` values and input files inside the worktree, relative paths only after that
 absolute `cd`, quoted here-documents); the command is parsed, not pattern-matched, and anything outside that subset goes to
-the owner (ADR 0026, D20). Edit and Write inside the worktree never reach the host in `acceptEdits`
+the owner (ADR 0026, D20). The request does not name the folder a command starts in. It is the root of the worktree,
+because the Turn's settings carry `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1`: measured with 2.1.355 on
+Windows (2026-12-29), a command after `cd sub && …` started in the root again, and without the setting in
+`sub`. Edit and Write inside the worktree never reach the host in `acceptEdits`
 or `auto`: Claude's own check allows them (dogfood rounds 2 and 3: 0 of 472 owner prompts were file
 edits); Claude refuses file tools outside the worktree itself. SpecFlow installs no permission
 hook (`disableAllHooks: true`) but the callback for [web pages](#the-web) in `dontAsk`. A Bash command above
@@ -292,7 +295,13 @@ experimental `get_usage` control request once with `skip_behaviors` (no scan of 
 and is disposed. It sends no prompt, consumes no model tokens and writes no transcript; the CLI
 fetches the plan usage itself. Only the `five_hour` and `seven_day` rows are read (`utilization`,
 0-100, and `resets_at`, truncated to whole seconds), with the window identities of
-`rate_limit_event`. A read updates only the windows its answer reports: a window with no value
+`rate_limit_event`. `utilization_precise` gives the finer value, except where `utilization` is 100:
+the Agent SDK's types (0.3.358) say that a blocked account can read just under 100 in the precise one.
+The answer's `extra_usage` says whether usage beyond the plan is on (`is_enabled`, and
+`spend_limit_reached` not true); a [check of the limit](../api/session-telemetry.md#check-of-a-limit)
+tells it to the owner and it is never stored. `is_enabled: false` was seen on an account without
+credits; the answer after a purchase was not observed.
+A read updates only the windows its answer reports: a window with no value
 (for example `seven_day: null`) keeps its last observation, which turns stale on its own. The read
 runs only for the checked installation and its current login. The
 request is experimental (the Agent SDK names it

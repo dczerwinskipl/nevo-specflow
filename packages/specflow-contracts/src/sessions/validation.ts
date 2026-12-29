@@ -17,6 +17,7 @@ import {
 } from './commands';
 import { SessionCommandResultSchema } from './management';
 import {
+  ProviderLimitCheckSchema,
   ProviderLimitsSchema,
   RefreshTelemetryReceiptSchema,
   validateTelemetrySnapshot,
@@ -36,6 +37,7 @@ export const sessionValidators = {
   event: (value: unknown) => Value.Check(SessionChangeSchema, value),
   providers: (value: unknown) => Value.Check(ProviderCatalogueSchema, value),
   providerLimits: (value: unknown) => Value.Check(ProviderLimitsSchema, value),
+  providerLimitCheck: (value: unknown) => Value.Check(ProviderLimitCheckSchema, value),
   sessionCommandResult: (value: unknown) => Value.Check(SessionCommandResultSchema, value),
   createResult: (value: unknown) => Value.Check(CreateSessionResultSchema, value),
   startResult: (value: unknown) => Value.Check(StartTurnResultSchema, value),

@@ -120,15 +120,14 @@ describe('internal Git worktree adapter (VC02)', () => {
     expect(git(root, 'branch', '--list')).toBe(refsBefore);
   });
 
-  it('reports missing Git repository separately from corrupt identity/configuration', async () => {
+  it('refuses a repository that disappears while SpecFlow runs, and corrupt configuration', async () => {
     const { root, worktrees } = await project();
     const gitMetadata = join(root, '.git');
     const moved = join(root, '.git-hidden-for-test');
     await rename(gitMetadata, moved);
     try {
-      expect(await worktrees.availability()).toEqual({
-        status: 'unavailable',
-        reason: 'NOT_GIT_REPOSITORY',
+      await expect(worktrees.availability()).rejects.toMatchObject({
+        code: 'PROJECT_HOME_MISMATCH',
       });
     } finally {
       await rename(moved, gitMetadata);
@@ -136,6 +135,14 @@ describe('internal Git worktree adapter (VC02)', () => {
 
     await writeFile(join(root, '.nevo/config.yaml'), 'runtime: {}\ngit:\n  enabled: maybe\n');
     await expect(worktrees.availability()).rejects.toMatchObject({ code: 'GIT_POLICY_INVALID' });
+  });
+
+  it('reports a folder that has no repository', async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'vc-no-repository-')));
+    roots.push(root);
+    await expect(createLocalGitClient(root).inspectRepository()).rejects.toMatchObject({
+      code: 'NOT_GIT_REPOSITORY',
+    });
   });
 
   it('honors project-owned naming, base commit and read-only planning', async () => {

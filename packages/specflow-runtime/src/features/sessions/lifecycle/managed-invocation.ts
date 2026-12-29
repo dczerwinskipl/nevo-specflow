@@ -246,6 +246,7 @@ export function createManagedInvocation(options: {
             ? { model: options.invocation.selection.modelId }
             : {}),
           ...(options.agentAttempt ? { attemptId: options.agentAttempt.attemptId } : {}),
+          ...(options.driver.plansOnly?.(options.invocation.selection) ? { planning: true } : {}),
         });
       }
 

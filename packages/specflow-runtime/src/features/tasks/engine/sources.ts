@@ -9,6 +9,7 @@ import {
   type SpecFlowEngine,
   type WorkflowDependencies,
 } from '@nevo/specflow-engine';
+import { isReplacedRepository } from '../../../server/replaced-repository';
 import { OVERVIEW_SUMMARY_PREFIX_BYTES } from '../../specs';
 
 import type {
@@ -184,7 +185,7 @@ export async function inspectSpecification(
       return null;
     }
 
-    throw error instanceof TaskSourceUnavailableError
+    throw error instanceof TaskSourceUnavailableError || isReplacedRepository(error)
       ? error
       : new TaskSourceUnavailableError(error);
   }

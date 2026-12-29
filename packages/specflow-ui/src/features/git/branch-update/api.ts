@@ -1,4 +1,5 @@
 import { isHttpClientError } from '@nevo/http-client';
+import type { TFunction } from 'i18next';
 import type {
   BranchCommitPage,
   BranchUpdateAbortReport,
@@ -12,7 +13,7 @@ import type {
   ContinueReadiness,
   TakenBackChoice,
 } from '@nevo/specflow-contracts/specs';
-import { isApiError, type ApiTransport } from '../../../api';
+import { isApiError, isReplacedRepository, type ApiTransport } from '../../../api';
 
 export type { BranchCommitPage, BranchUpdateAbortReport, BranchUpdateResolverResult };
 export type BranchUpdateResult = BranchUpdateResultView;
@@ -145,4 +146,18 @@ export function branchUpdateRefusal(error: unknown): BranchUpdateErrorBody | und
   return typeof data === 'object' && data !== null && 'code' in data
     ? (data as BranchUpdateErrorBody)
     : undefined;
+}
+
+/**
+ * What a refusal without a state of its own says: the Runtime's sentence, except for a cause the
+ * whole app has its own words for. Undefined when the Runtime did not say why.
+ */
+export function branchUpdateRefusalText(error: unknown, t: TFunction): string | undefined {
+  if (isReplacedRepository(error)) {
+    return t('unreadable.replaced.description');
+  }
+
+  const body = branchUpdateRefusal(error);
+
+  return body?.message ?? body?.error;
 }

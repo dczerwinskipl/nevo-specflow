@@ -53,6 +53,7 @@ export {
   restoreSecuredWork,
   type SecuredWork,
   type SecuredWorkInput,
+  type SecuredWorkListing,
   type SecuredWorkRestore,
   type DropSecuredWorkInput,
   type RestoreSecuredWorkResult,

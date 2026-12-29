@@ -1,6 +1,7 @@
 import { realpath } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 
+import { assertSameRepository } from '../../git/repository-pin';
 import { verifyCheckoutOnDisk, verifyProjectHomeOnDisk } from '../disk-verification';
 import { resolveProjectHome, type ResolvedProjectHome } from '../home/home';
 import { isReadRequest, memoizeVerification } from '../request-verification-memo';
@@ -68,6 +69,9 @@ export async function verifyWorkspaceMembership(
     if (error instanceof WorkspaceRegistryError) {
       throw error;
     }
+
+    // A replaced repository says so itself, with what to do.
+    assertSameRepository(canonical);
 
     throw new WorkspaceRegistryError(
       'REGISTRY_WORKSPACE_MISMATCH',

@@ -670,7 +670,7 @@ export type AbandonSpecificationResult = Static<typeof AbandonSpecificationResul
 
 /**
  * Stable refusal codes. They mirror the Engine's workflow error codes; the contract test of the
- * Runtime keeps the two lists equal. `WORKFLOW_UNAVAILABLE` is the Runtime's own (no Engine); the `CONTROL_LOCK_*` codes are the project lock's.
+ * Runtime keeps the two lists equal. `WORKFLOW_UNAVAILABLE` is the Runtime's own (no Engine); the `CONTROL_LOCK_*` codes are the project lock's and `PROJECT_HOME_MISMATCH` is the Project Home's.
  */
 export const WORKFLOW_ERROR_CODES = [
   'WORKFLOW_DEFINITION_CHANGED',
@@ -831,6 +831,8 @@ export const WORKFLOW_ERROR_CODES = [
   'CONTROL_LOCK_CORRUPT',
   'CONTROL_LOCK_OWNERSHIP_LOST',
   'CONTROL_LOCK_INVALID_HOME',
+  /** The Git repository of the project was replaced: SpecFlow uses it again after a restart. */
+  'PROJECT_HOME_MISMATCH',
 ] as const;
 export type WorkflowErrorCode = (typeof WORKFLOW_ERROR_CODES)[number];
 
@@ -1409,9 +1411,12 @@ export const SetAsideBlockerSchema = Type.Union([
 ]);
 export type SetAsideBlocker = Static<typeof SetAsideBlockerSchema>;
 
-/** `GET .../agent-execution/secured-work`: the subject's set-aside and discarded work, newest first. */
+/**
+ * `GET .../agent-execution/secured-work`: the subject's set-aside and discarded work, newest first.
+ * `unreadable`: `items` is not all, because some of the work cannot be read. It is kept.
+ */
 export const SecuredWorkListSchema = Type.Object(
-  { items: Type.Array(SecuredWorkSchema) },
+  { items: Type.Array(SecuredWorkSchema), unreadable: Type.Optional(Type.Literal(true)) },
   { additionalProperties: false },
 );
 export type SecuredWorkList = Static<typeof SecuredWorkListSchema>;

@@ -28,8 +28,9 @@ function readerOf<T>(
         return { kind: 'unreadable', operationId, updatedAt };
       }
 
+      const text = await readFileWindowsSafe(path);
       try {
-        const classified = classifyJournalText(await readFileWindowsSafe(path));
+        const classified = classifyJournalText(text);
         if (classified.kind === 'unsupported') {
           return { kind: 'unsupported', operationId };
         }

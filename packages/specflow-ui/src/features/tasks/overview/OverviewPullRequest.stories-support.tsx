@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import type { GitOperationKind } from '@nevo/specflow-contracts/documents';
 import type { AppLocale } from '../../../i18n';
 import {
   fakeChangeRequestsApi,
@@ -26,8 +27,8 @@ export interface OverviewPullRequestProps {
   readonly longBranch?: boolean;
   /** In place of finished Tasks: the workflow made none, or every one was cancelled. */
   readonly tasks?: 'none' | 'cancelled';
-  /** A rebase of the checkout is unfinished. */
-  readonly rebasing?: boolean;
+  /** The unfinished Git operation of the checkout; a merge is the one of SpecFlow's Update branch. */
+  readonly operation?: GitOperationKind;
   readonly locale?: AppLocale;
 }
 
@@ -61,7 +62,7 @@ export function overviewPullRequestSource({
   pullRequest,
   longBranch = false,
   tasks,
-  rebasing = false,
+  operation,
 }: OverviewPullRequestProps): ControlCenterSource {
   const scenario = phase === 'closing' ? 'completed' : 'waiting';
   const unanswered = new Promise<never>(() => undefined);
@@ -81,8 +82,20 @@ export function overviewPullRequestSource({
           files: [],
           incomplete: false,
           attempts: [],
-          waits: {},
-          ...(rebasing ? { operation: { kind: 'rebase', startedBy: 'git' } } : {}),
+          ...(operation
+            ? {
+                operation: {
+                  kind: operation,
+                  startedBy: operation === 'merge' ? 'specflow' : 'git',
+                },
+                waits: {
+                  runWithAgent: 'git-operation-in-progress',
+                  commit: 'git-operation-in-progress',
+                  confirm: 'git-operation-in-progress',
+                  close: 'git-operation-in-progress',
+                },
+              }
+            : { waits: {} }),
         }),
       commit: () => Promise.reject(new Error('Nothing to commit in this story')),
     },
@@ -103,10 +116,10 @@ export function overviewPullRequestSource({
 
 /** The Overview of a Specification whose branch has a pull request, in the routed application. */
 export function OverviewPullRequest({ locale, ...props }: OverviewPullRequestProps) {
-  const { phase, pullRequest, longBranch, tasks, rebasing } = props;
+  const { phase, pullRequest, longBranch, tasks, operation } = props;
   const source = useMemo(
-    () => overviewPullRequestSource({ phase, pullRequest, longBranch, tasks, rebasing }),
-    [phase, pullRequest, longBranch, tasks, rebasing],
+    () => overviewPullRequestSource({ phase, pullRequest, longBranch, tasks, operation }),
+    [phase, pullRequest, longBranch, tasks, operation],
   );
 
   return <RoutedSpecificationApp source={source} locale={locale} />;

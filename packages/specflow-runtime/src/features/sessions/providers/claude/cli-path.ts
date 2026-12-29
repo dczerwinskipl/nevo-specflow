@@ -1,11 +1,13 @@
 import { realpath, stat } from 'node:fs/promises';
 import { posix, win32 } from 'node:path';
 
-import { PRODUCT_CLI } from '@nevo/specflow-contracts/documents';
+import { PRODUCT_CLI, type AgentShellFlavour } from '@nevo/specflow-contracts/documents';
 
 import { createIdentityHash } from './identity-hash';
 
 const WINDOWS_EXTENSIONS = ['', '.exe', '.cmd', '.bat', '.com', '.ps1'];
+/** The order in which PowerShell takes a command from one `PATH` directory. */
+const POWERSHELL_EXTENSIONS = ['.ps1', '.com', '.exe', '.bat', '.cmd'];
 
 /**
  * `pathValue` without its empty and relative entries (`''`, `.`, `bin`, `C:tools`), which would
@@ -81,16 +83,22 @@ const nativeFiles: ProductCliFiles = { realpath, stat, hash: productCliHash };
  * executable is found or it cannot be read; or when the executable's real path lies inside the
  * workspace. A `PATH` directory that does not exist is skipped: re-verification
  * ({@link productCliGuard}) notices one created later that shadows the trusted file.
+ *
+ * `shell`: the shell that runs the command. PowerShell takes another file of a package manager's
+ * shims than Git Bash does. A batch file is not trusted there: `cmd.exe` reads the arguments a second
+ * time by its own rules and looks for programs in the workspace first.
  */
 export async function productCliTrust(
   input: {
     readonly pathValue: string | undefined;
     readonly platform: NodeJS.Platform;
     readonly workspace: string;
+    readonly shell?: AgentShellFlavour;
   },
   files: ProductCliFiles = nativeFiles,
 ): Promise<ProductCliTrust> {
   const windows = input.platform === 'win32';
+  const powershell = windows && input.shell === 'powershell';
   const flavour = windows ? win32 : posix;
   const entries = (input.pathValue ?? '').split(windows ? ';' : ':').map((entry) => entry.trim());
   if (entries.some((entry) => entry === '' || !flavour.isAbsolute(entry))) {
@@ -130,11 +138,22 @@ export async function productCliTrust(
   }
 
   for (const directory of directories) {
-    for (const extension of windows ? WINDOWS_EXTENSIONS : ['']) {
+    for (const extension of powershell
+      ? POWERSHELL_EXTENSIONS
+      : windows
+        ? WINDOWS_EXTENSIONS
+        : ['']) {
       const candidate = flavour.join(directory, PRODUCT_CLI + extension);
       const found = await files.stat(candidate).catch(() => undefined);
       if (!found?.isFile()) {
         continue;
+      }
+
+      if (powershell && (extension === '.bat' || extension === '.cmd')) {
+        return {
+          trusted: false,
+          reason: `${PRODUCT_CLI} on PATH is only a batch file. Install it with npm or pnpm, which add a PowerShell script.`,
+        };
       }
 
       try {

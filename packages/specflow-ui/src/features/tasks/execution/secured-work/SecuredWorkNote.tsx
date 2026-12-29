@@ -29,15 +29,27 @@ const SHOWN = 3;
  * owner set aside (kept until it is restored or dropped; it blocks Close) or discarded (kept until
  * it is dropped or the Specification closes). One button: Restore
  * (its files come back when the step next starts with an agent, before the agent runs); Drop… and a
- * Restore that cannot apply (with why) in the row's `⋯`. Nothing while there is none.
+ * Restore that cannot apply (with why) in the row's `⋯`. Nothing while there is none; one line when
+ * the list could not be read, whole or in part, because Restore and Drop are offered only here.
  */
 export function SecuredWorkNote({ subject }: { readonly subject: WorkflowSubjectRef }) {
   const { t } = useTranslation();
   const { list, restore, drop } = useSecuredWork(subject);
   const [dropping, setDropping] = useState<SecuredWork>();
   const items = list.data?.items ?? [];
+  // A refresh helps when the request failed, not when the Engine cannot read some of the work.
+  const unread = list.data?.unreadable
+    ? t('workflowExecution.work.someUnreadable')
+    : list.data === undefined && list.isError
+      ? t('workflowExecution.work.unreadable')
+      : undefined;
+  const unreadLine = unread ? (
+    <Typography as="p" variant="body-sm" className="text-content-secondary" role="status">
+      {unread}
+    </Typography>
+  ) : null;
   if (items.length === 0) {
-    return null;
+    return unreadLine;
   }
 
   const setAside = items.filter((item) => item.disposition === 'set-aside').length;
@@ -66,6 +78,7 @@ export function SecuredWorkNote({ subject }: { readonly subject: WorkflowSubject
           />
         ))}
       </ul>
+      {unreadLine}
       {restore.isError ? <WorkflowRefusalAlert error={restore.error} /> : null}
       <AlertDialog
         open={dropping !== undefined}

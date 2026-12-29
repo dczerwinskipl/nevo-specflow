@@ -820,6 +820,9 @@ call them (the CLI refuses them inside a Turn, and the broker has no such operat
 | Take over                   | `POST .../workflow/agent-execution/take-over`, `workflow take-over`          | Once the last Turn's claim is settled: the attempt ends `taken-over`, the owner's attempt starts. Commits nothing. While it may run: `WORKFLOW_SPECIFICATION_BUSY`.                                           |
 | Interrupt                   | `POST .../workflow/agent-execution/interrupt`, `workflow interrupt`          | Once the last Turn is settled: the attempt ends `interrupted`, the run rests ready at the step, its work is committed as work in progress; see [interrupt](../workflow/workflow-agent-attempts.md#interrupt). |
 | Interrupt check             | `GET .../workflow/agent-execution/interrupt/check?step&attempt`              | Whether the interrupt runs now (the checkout read; the paths it commits and its digest, or the refusal with its paths) and the next attempt's agent option (`successor`).                                     |
+| Stash or discard check      | `GET .../workflow/agent-execution/secure/check?step&attempt`                 | Whether the files of a held suspension can be stashed or discarded now, and which.                                                                                                                            |
+| Secured work                | `GET .../workflow/agent-execution/secured-work?all=true`                     | The stashed and discarded work of the subject; with `all=true` that of the Specification and all its Tasks. `unreadable: true` when some of it cannot be read.                                                |
+| Restore, Drop               | `POST .../workflow/agent-execution/secured-work/restore\|drop`               | Asks for one of them back at the next start of its step, or deletes it ([ADR 0037](../decisions/0037-discarded-work-snapshot.md)).                                                                            |
 | Confirm, Reject             | `POST .../workflow/confirmation/confirm\|reject`, `workflow confirm\|reject` | Decide a result that waits (`awaiting-confirmation`); with Git on, both only once the attempt commit ran; see [owner confirmation](../workflow/workflow-agent-attempts.md#owner-confirmation).                |
 | Withdraw answer             | `POST .../workflow/confirmation/withdraw`, `workflow withdraw-answer`        | Takes a [saved answer](#saved-answers) back; the result waits for the owner again.                                                                                                                            |
 | Retry commit                | `POST .../workflow/attempt-commit/retry`, `workflow retry-commit`            | Runs a failed or pending attempt commit (not while it runs); for a confirmed attempt whose commit ran, the confirmation's owner commit.                                                                       |
@@ -927,14 +930,25 @@ for every command of the table; other providers none). `planPermissionAllowlist`
 Every supported driver judges candidate shell commands fail-closed through `judgeAgentCliCommand`
 (parsed for the provider's confirmed shell flavour — POSIX sh/Git Bash or a strict PowerShell
 subset that refuses typographic quotes, Unicode dashes, `%` anywhere for Windows `.cmd` shim
-safety, here-documents, input redirection, quote doubling and ambiguous backslash-quote sequences —
+safety, here-documents and input redirection, and reads only the words Windows PowerShell passes on as
+written: a bare word of letters, digits and `_ . / \ : = -` that starts with no single dash, a word quoted
+as a whole, or `--name=` with a quoted value; no quoted text is empty, has another quote that would end
+it for the program or ends with a backslash —
 joined by `&&`, `;`, `|` or new lines, with an optional leading absolute `cd` and literal words
 only), checks paths with `commandPathsInsideWorkspace` using the same shell flavour (so Git Bash
-`/c/...` drive mapping is never applied to PowerShell; `cd` and read files stay inside the
+`/c/...` drive mapping is never applied to PowerShell; read files stay inside the
 worktree, outputs go only into its scratch folder, relative paths require the leading absolute
-`cd`; `command-paths.ts`), and verifies `nevo-specflow` on `PATH` via `productCliGuard` (no
-relative or empty `PATH` entry, no entry or resolved executable inside the workspace;
+`cd`, except where the provider names the folder each command starts in, as Codex does; `command-paths.ts`), and verifies `nevo-specflow` on `PATH` via `productCliGuard` (no
+relative or empty `PATH` entry, no entry or resolved executable inside the workspace, for
+PowerShell the `.ps1` or `.exe` it takes and no batch file;
 `cli-path.ts`). When a provider cannot confirm its command shell, auto-approval fails closed.
+
+An allowlisted command is approved **only in the worktree's root** (`isWorkspaceRoot`: real paths, for a
+leading `cd` and for the folder the provider starts the command in), because Git and the CLI take their
+configuration from the folder they run in. Codex and Antigravity name that folder in each request. Claude's
+request does not; the Turn's settings make Claude start every Bash command in the root, whatever an earlier
+command did ([evidence](../../reference/providers/claude-provider.md)). In any other folder the command goes the
+way of a command that is not allowlisted.
 
 Provider behavior differs for commands that are **not** allowlisted or when CLI trust fails:
 
@@ -946,21 +960,20 @@ Provider behavior differs for commands that are **not** allowlisted or when CLI 
 - **Antigravity:** allowlisted product CLI calls on `/hooks/pre-tool-use` (`run_command`) are
   returned with `{ decision: 'auto_approve' }` after workspace revalidation and `productCliGuard`
   verification. Any other command, or any allowlisted command when CLI trust fails (with a one-time
-  warning in the Turn), is escalated to the owner as a one-shot permission interaction.
-- **Codex:** in `workspace-write` mode on platforms with a confirmed shell (POSIX; Windows fails
-  closed because Codex does not confirm which shell interprets `commandExecution/requestApproval`),
-  allowlisted product CLI calls with no `additionalPermissions`, no `networkApprovalContext`, and
-  `'accept'` in `availableDecisions` (when present) are answered with `{ decision: 'accept' }` when
-  `cwd` and command paths stay inside the worktree and `productCliGuard` succeeds. Any other
-  command, or any allowlisted command when CLI trust fails (with a one-time warning in the Turn),
-  is declined (`{ decision: 'decline' }`) because Codex does not expose an owner host-shell
-  approval prompt.
+  warning in the Turn), is escalated to the owner as a one-shot permission interaction. In Plan only
+  the reads of the allowlist are approved this way, and the broker refuses the step's finish
+  (`SessionDriver.plansOnly`; [Antigravity: Plan](../../reference/providers/antigravity-provider.md#plan)).
+- **Codex:** in `workspace-write` mode the agent asks to run its product commands outside the sandbox,
+  as each Turn tells it to. An allowlisted call that PowerShell runs without a profile in the worktree's
+  root is answered with `{ decision: 'accept' }`
+  ([what is checked](../../reference/providers/codex-provider.md#product-commands-outside-the-sandbox)).
+  Any other command, or any allowlisted command when CLI trust fails (with a one-time warning in the
+  Turn), is declined (`{ decision: 'decline' }`) because Codex does not expose an owner host-shell
+  approval prompt. A step whose agent could not run them does not start (`provider-not-ready`).
 
 The Turn of a Session that [carries out a decision](automation.md#an-agent-for-a-decision) gets the same list, so
-Claude, Antigravity and Codex on POSIX run its product commands without a question. No other Turn without an
-attempt gets one. **On Windows, Codex in `workspace-write` declines even the listed commands**: its agent cannot
-save anything through SpecFlow and ends without carrying the decision out, which is then the owner's. Choose
-another agent there, or a Codex mode that asks for no approval.
+Claude, Antigravity and Codex run its product commands without a question. No other Turn without an
+attempt gets one.
 
 ## Redaction
 
@@ -1062,8 +1075,9 @@ cooperative, same OS user, no containment. One agent execution per checkout at a
 Specifications in different worktrees run concurrently, up to the project's
 `sessions.maxConcurrentAgents` (default 3,
 [ADR 0028](../decisions/0028-agent-executions-scoped-to-their-checkout.md)). The demo
-Runtime runs no agent (`demo`; its routes answer 503 `WORKFLOW_UNAVAILABLE`). An MCP transport over the
-broker and Activity history step events are not implemented.
+Runtime runs no agent (`demo`), and without an Engine there is no execution: the routes answer 503
+`WORKFLOW_UNAVAILABLE`, except that the demo lists its secured work as empty. An MCP transport over
+the broker and Activity history step events are not implemented.
 
 A start without a person at the screen is made by
 [automation of a Specification](automation.md). It uses this same operation, with the default of the

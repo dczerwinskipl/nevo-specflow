@@ -7,9 +7,21 @@ import { TASK_ID_PATTERN, TASKS_PER_SPECIFICATION_MAX } from '../documents';
  * chosen Tasks, one at a time, until nothing it may start is left.
  */
 
-/** `off` also before it was ever switched on, and after every chosen Task was completed. */
-export const AUTOMATION_STATES = ['on', 'paused', 'off'] as const;
+/** What automation can be set to. `off` also after every chosen Task was completed. */
+export const AUTOMATION_SETTINGS = ['on', 'paused', 'off'] as const;
+
+/** `off` also before it was ever switched on. `unreadable`: its record says nothing, so nothing starts. */
+export const AUTOMATION_STATES = [...AUTOMATION_SETTINGS, 'unreadable'] as const;
 export type AutomationState = (typeof AUTOMATION_STATES)[number];
+
+/**
+ * - `damaged`: the content of the record is no record of this version. It stays so until automation is
+ *   switched on again or off, which replaces it;
+ * - `read-failed`: the file could not be read, for example because it is locked. Its content may be good,
+ *   so nothing replaces it, and the Runtime reads it again.
+ */
+export const AUTOMATION_UNREADABLE = ['damaged', 'read-failed'] as const;
+export type AutomationUnreadable = (typeof AUTOMATION_UNREADABLE)[number];
 
 /** Who paused it: the owner, or a return of the Specification to an earlier step. */
 export const AUTOMATION_PAUSES = ['owner', 'specification-returned'] as const;
@@ -157,7 +169,9 @@ export type AutomationNeed = Static<typeof AutomationNeedSchema>;
  *   by itself once the agent works or the start failed or was taken back;
  * - `missing`: Tasks that were not chosen and that chosen ones need, also indirectly;
  * - `progress`: the completed ones of the chosen Tasks;
- * - `revision`: names the state a change is based on; 0 before it was ever switched on;
+ * - `revision`: names the state a change is based on; 0 before it was ever switched on and while
+ *   `unreadable`;
+ * - `unreadable`: why, exactly while `state` is `unreadable`. The other fields are empty then;
  * - `capabilities.manage`: whether the caller may change it. A change checks that again.
  */
 export const AutomationSchema = Type.Object(
@@ -165,6 +179,7 @@ export const AutomationSchema = Type.Object(
     specId: Type.String({ minLength: 1 }),
     revision: Type.Integer({ minimum: 0 }),
     state: literals(AUTOMATION_STATES),
+    unreadable: Type.Optional(literals(AUTOMATION_UNREADABLE)),
     pausedBy: Type.Optional(literals(AUTOMATION_PAUSES)),
     tasks: Type.Array(TaskIdSchema),
     standing: Type.Optional(AutomationStandingSchema),
@@ -215,7 +230,7 @@ export type AutomationOptions = Static<typeof AutomationOptionsSchema>;
  */
 export const SetAutomationRequestSchema = Type.Object(
   {
-    state: literals(AUTOMATION_STATES),
+    state: literals(AUTOMATION_SETTINGS),
     tasks: Type.Array(TaskIdSchema, { maxItems: TASKS_PER_SPECIFICATION_MAX, uniqueItems: true }),
     expectedRevision: Type.Integer({ minimum: 0 }),
   },

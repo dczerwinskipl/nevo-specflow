@@ -382,7 +382,8 @@ export async function runBrokeredDocumentWrite(
 
 /**
  * The background index catch-up `docs search` may start. Inside an agent Turn there is none: the
- * search reads the existing index and never writes a marker or spawns a process.
+ * search may bring a small gap of the index up to date before it answers, but never writes a marker
+ * or spawns a process.
  */
 export function catchUpLaunchFor<T>(route: AgentRoute, launch: T | undefined): T | undefined {
   return route.kind === 'none' ? launch : undefined;

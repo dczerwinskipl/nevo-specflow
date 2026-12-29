@@ -11,6 +11,12 @@ import { ReportedFailure, commanderExitCode } from './exit-code';
 import { readBoundedUtf8 } from './documents/content-input';
 import { createProgram } from './program';
 
+// Windows looks for a program without a path, such as `git`, in the current folder first. That folder
+// may be a worktree an agent writes to, so only `PATH` counts here.
+if (process.platform === 'win32') {
+  process.env.NoDefaultCurrentDirectoryInExePath = '1';
+}
+
 async function main(argv: string[]): Promise<number> {
   const shutdown = new AbortController();
   const abort = () => shutdown.abort();

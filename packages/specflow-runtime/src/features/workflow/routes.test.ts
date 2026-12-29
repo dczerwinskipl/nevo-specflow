@@ -11,6 +11,7 @@ import {
   GitOperationInProgressError,
   ResultDecidedError,
   ProjectControlLockError,
+  ProjectHomeError,
   SpecificationBusyError,
   GateUnsatisfiedError,
   SpecificationExitBlockedError,
@@ -1151,6 +1152,19 @@ describe('workflow refusals', () => {
     expect(Value.Check(WorkflowErrorSchema, body)).toBe(true);
   });
 
+  it('keeps the code and the message of a replaced repository', () => {
+    const replaced = new ProjectHomeError('PROJECT_HOME_MISMATCH', 'Restart SpecFlow.');
+
+    expect(workflowFailure(replaced)).toEqual({
+      status: 503,
+      body: {
+        error: 'PROJECT_HOME_MISMATCH',
+        code: 'PROJECT_HOME_MISMATCH',
+        message: 'Restart SpecFlow.',
+      },
+    });
+  });
+
   it('names the unfinished Git operation of a refusal', () => {
     const operation = { kind: 'rebase', startedBy: 'git' } as const;
     expect(
@@ -1201,6 +1215,7 @@ describe('workflow refusals', () => {
         'CONTROL_LOCK_CORRUPT',
         'CONTROL_LOCK_OWNERSHIP_LOST',
         'CONTROL_LOCK_INVALID_HOME',
+        'PROJECT_HOME_MISMATCH',
       ].sort(),
     );
   });

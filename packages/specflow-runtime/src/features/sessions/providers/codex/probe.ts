@@ -28,11 +28,14 @@ async function closeProbe(peer: CodexPeer) {
 }
 
 async function executionBoundary(
-  options: Awaited<ReturnType<typeof inspectCodexInstallation>> & { signal: AbortSignal },
+  options: Awaited<ReturnType<typeof inspectCodexInstallation>> & {
+    temporaryRoot: string;
+    signal: AbortSignal;
+  },
   launch: typeof launchOwnedProcess,
 ) {
   const invocationId = randomUUID();
-  const scope = await createInvocationScope(join(options.home, 'probe-temporary'), invocationId);
+  const scope = await createInvocationScope(options.temporaryRoot, invocationId);
   const workspace = join(scope.directory, 'boundary');
   await mkdir(workspace);
   const owner = await launch({
@@ -50,7 +53,7 @@ async function executionBoundary(
     return Promise.resolve();
   });
   try {
-    await initializeCodex(peer, options.signal, options.home);
+    await initializeCodex(peer, options.signal, options.home, workspace);
 
     // The positive and readonly-negative targets are inside this process's SAME
     // implicit workspace. Ignoring a readonly override would make that test fail.
@@ -86,7 +89,7 @@ export async function probeCodex(
     return Promise.resolve();
   });
   try {
-    await initializeCodex(peer, options.signal, options.home);
+    await initializeCodex(peer, options.signal, options.home, options.workspace);
     const account = rpcObject(
       await peer.request('account/read', { refreshToken: false }, options.signal),
     );

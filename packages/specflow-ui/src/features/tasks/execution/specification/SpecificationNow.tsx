@@ -10,7 +10,7 @@ import type {
 import type { NoteAction } from '../../../../app/navigation/noteAction';
 import { useSpecificationWorkspace, type TaskProgressData } from '../../../specs/read-model';
 import { TextAction } from '../../../../shared/actions';
-import { CloseAfterIntegration, PullRequestInNow } from '../../../git';
+import { CloseAfterIntegration, LeftToIntegrateLine, PullRequestInNow } from '../../../git';
 import { useCheckoutGitState } from '../../../git/read-model';
 import {
   leftToOwnerOf,
@@ -42,6 +42,7 @@ import { PhaseBar } from '../now/PhaseBar';
 import { useDecisionsInNow } from '../now/useDecisionsInNow';
 import { phaseBarOf } from '../now/phases';
 import { SpecificationWorkGroups } from '../now/SpecificationWorkGroups';
+import { isCheckoutInUse } from '../agent/agentAttempt';
 import { useCheckoutFollowsWork } from './useCheckoutFollowsWork';
 import {
   SPECIFICATION_NOW_HEADING,
@@ -213,9 +214,7 @@ function SpecificationNowBlock({
   // Another subject's agent attempt holds the checkout (working, or its outcome unknown): the start
   // command refuses every agent start (`checkout-busy`) until it is settled.
   const startHeld = projection.checkoutHold !== undefined;
-  const ownTurn = projection.agentAttempt?.turn.state;
-  const checkoutInUse =
-    startHeld || ownTurn === 'working' || ownTurn === 'stopping' || ownTurn === 'unknown';
+  const checkoutInUse = isCheckoutInUse(projection);
   useCheckoutFollowsWork(specId, activeWorks, projection.attemptCommit, checkoutInUse);
   const { position } = projection;
   const terminal = position.kind === 'terminal';
@@ -296,9 +295,12 @@ function SpecificationNowBlock({
   // block's alone. An ended workflow is finished also when it made no Tasks, or all were cancelled.
   const isWorkDone = terminal ? !abandonment : progress !== undefined && allTasksDone(progress);
   const hasChanges = isWorkDone && workspace.data?.hasCheckout === true;
-  const pullRequest = hasChanges ? (
-    <PullRequestInNow specId={specId} onlyOpen={terminal} />
-  ) : undefined;
+  const operation = git.isPending && !git.isFetched ? 'reading' : git.state?.operation;
+  const pullRequest = !hasChanges ? undefined : terminal ? (
+    <LeftToIntegrateLine specId={specId} operation={operation} />
+  ) : (
+    <PullRequestInNow specId={specId} />
+  );
   const closeButton = (variant: 'primary' | 'secondary') => (
     <Button variant={variant} onClick={() => workflow.openExit('close')}>
       {t('workflowExecution.close.action')}
@@ -357,7 +359,6 @@ function SpecificationNowBlock({
         {...(onOpenReadyTasks ? { onOpenReadyTasks } : {})}
         startHeld={startHeld}
         holdUnknown={projection.checkoutHold?.kind === 'agent-outcome-unknown'}
-        checkoutInUse={checkoutInUse}
         automation={automation.row}
         automationStarting={automation.automation?.starting === true}
         queued={automation.queued}
@@ -400,7 +401,6 @@ function SpecificationNowBlock({
             ? position.answer?.state !== 'saved'
             : heldBy === undefined || projection.agentAttempt !== undefined
         }
-        checkoutInUse={checkoutInUse}
         readAt={workspace.dataUpdatedAt}
         fullTaskHref={fullTaskHref}
         onOpenTask={onOpenTask}
@@ -511,12 +511,7 @@ function SpecificationNowBlock({
                 {t('workflowExecution.close.noRepository')}
               </Typography>
             ) : hasChanges ? (
-              <CloseAfterIntegration
-                specId={specId}
-                checkout={
-                  git.isPending ? 'reading' : git.state?.operation ? 'operation' : undefined
-                }
-              >
+              <CloseAfterIntegration specId={specId} operation={operation}>
                 {closeButton}
               </CloseAfterIntegration>
             ) : (

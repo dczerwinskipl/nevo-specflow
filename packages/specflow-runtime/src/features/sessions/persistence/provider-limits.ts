@@ -5,6 +5,7 @@ import type {
 } from '@nevo/specflow-contracts/sessions';
 import type { StoreDatabase } from './database';
 import { stable } from './encoding';
+import type { StoredAccountLimits } from './protocol';
 
 /**
  * An account observation is fresh for five minutes after it was observed (the active automatic
@@ -269,6 +270,40 @@ export function createProviderLimits(deps: StoreDatabase & { now(this: void): st
     };
   }
 
+  /** The owner allowed starts on the account at `at`, until `until`, although its limit is reached. */
+  function allow(provider: string, account: string, at: string, until: string): void {
+    run(
+      'INSERT OR REPLACE INTO provider_limit_permissions VALUES(?,?,?,?)',
+      provider,
+      account,
+      at,
+      until,
+    );
+  }
+
+  /** The owner takes back the permission given at `at`; a newer one stays. */
+  function withdraw(provider: string, at: string): void {
+    run('DELETE FROM provider_limit_permissions WHERE provider=? AND at=?', provider, at);
+  }
+
+  /** Takes the permission back: the provider stopped a Turn of the account on a limit again. */
+  function disallow(provider: string, account: string): void {
+    run('DELETE FROM provider_limit_permissions WHERE provider=? AND account=?', provider, account);
+  }
+
+  /** The owner's permission while it is in force; absent without one. */
+  function allowed(provider: string, account: string): StoredAccountLimits['allowed'] {
+    const row = get(
+      'SELECT at,until FROM provider_limit_permissions WHERE provider=? AND account=?',
+      provider,
+      account,
+    );
+
+    return row && Date.parse(String(row.until)) > Date.parse(now())
+      ? { at: String(row.at), until: String(row.until) }
+      : undefined;
+  }
+
   function nextExpiry(): number | undefined {
     const row = get('SELECT due FROM provider_limit_expiries ORDER BY due LIMIT 1');
 
@@ -298,6 +333,10 @@ export function createProviderLimits(deps: StoreDatabase & { now(this: void): st
     failedAt: failureOf,
     windows,
     read,
+    allow,
+    withdraw,
+    disallow,
+    allowed,
     nextExpiry,
     takeExpired,
   };

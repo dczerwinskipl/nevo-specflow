@@ -138,6 +138,7 @@ function statusText(state: AgentNoteState): string {
 const OWNER_CARRIES = {
   'automation-off': 'the owner: automation is off',
   'automation-paused': 'the owner: automation is paused',
+  'automation-unreadable': 'the owner: what automation saved cannot be read',
   'not-carried-out': 'the owner: the agent that started on it ended without doing it',
   'no-agent': 'the owner: no agent could be started for it',
   'awaiting-confirmation': 'nobody yet: the result of a step is not confirmed or rejected yet',

@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
+import type { CheckoutWaitReason } from '@nevo/specflow-contracts/documents';
 import { AgentBlocker } from './AgentBlocker';
 import type { UnavailableAgent } from './agentOption';
 
@@ -15,6 +16,7 @@ function renderBlocker(
   locale: 'en' | 'pl' = 'en',
   inDialog = false,
   checking = false,
+  filesWait?: CheckoutWaitReason,
 ) {
   return render(
     <LocalizationProvider instance={createSpecFlowI18n(locale)}>
@@ -24,6 +26,7 @@ function renderBlocker(
         role="Implementer agent"
         checking={checking}
         inDialog={inDialog}
+        filesWait={filesWait}
         onCheckAgain={() => undefined}
       />
     </LocalizationProvider>,
@@ -191,6 +194,34 @@ describe('AgentBlocker', () => {
       fireEvent.click(screen.getByRole('button', { name: 'View 3 files' }));
       expect(screen.getByText('a.ts').closest('[hidden]')).toBeNull();
       expect(screen.getByText(explanation).closest('[hidden]')).toBeNull();
+    },
+  );
+
+  it.each([
+    ['attempt-open', 'SpecFlow commits them when the other agent’s step ends.', true],
+    [
+      'other-specification',
+      'Commit them in the other specification, then check again.',
+      // They did not change outside SpecFlow.
+      false,
+    ],
+    ['uncommitted-files', 'Commit or undo them, then check again.', true],
+  ] as const)(
+    'says in a dialog who ends the wait for the files (%s)',
+    (filesWait, line, explained) => {
+      renderBlocker(
+        { kind: 'unavailable', reason: 'dirty-baseline', paths: ['a.ts'], count: 1 },
+        'en',
+        true,
+        false,
+        filesWait,
+      );
+
+      expect(screen.getByText(line)).toBeTruthy();
+      expect(screen.queryByText('Commit or undo them, then check again.') !== null).toBe(
+        filesWait === 'uncommitted-files',
+      );
+      expect(screen.queryByText(/^These files changed outside/) !== null).toBe(explained);
     },
   );
 

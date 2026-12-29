@@ -1876,6 +1876,10 @@
       "title": "Nie można tego teraz odczytać",
       "description": "SpecFlow jest zajęty, wznawia pracę po zatrzymaniu albo nie mógł odczytać swoich plików. Spróbuj ponownie za chwilę. Jeśli to się powtarza, uruchom SpecFlow ponownie."
     },
+    "replaced": {
+      "title": "Repozytorium Git zostało podmienione",
+      "description": "Repozytorium Git projektu zostało podmienione. Sprawdź je, a potem uruchom SpecFlow ponownie."
+    },
     "unreachable": {
       "title": "SpecFlow nie odpowiada",
       "description": "SpecFlow Runtime nie odpowiedział. Upewnij się, że działa, i spróbuj ponownie."
@@ -2592,7 +2596,22 @@
       "emptyHeading": "Brak agentów na liście",
       "emptyLine": "Nevo SpecFlow nie udostępnia żadnego agenta dla tego projektu. Opiekun projektu dopuszcza agenta ustawieniem sessions.providers.<dostawca>.allowed: true w .nevo/config.yaml; po ponownym uruchomieniu Nevo SpecFlow sprawdź ponownie."
     },
-    "sessionsDisabledHelp": "Opiekun projektu może ustawić sessions.enabled: true w .nevo/config.yaml i ponownie uruchomić Nevo SpecFlow. Rozpoczęcie sesji wymaga też dozwolonego, gotowego dostawcy."
+    "sessionsDisabledHelp": "Opiekun projektu może ustawić sessions.enabled: true w .nevo/config.yaml i ponownie uruchomić Nevo SpecFlow. Rozpoczęcie sesji wymaga też dozwolonego, gotowego dostawcy.",
+    "limitCheck": {
+      "check": "Sprawdź limit {{agent}}",
+      "allow": "Używaj mimo limitu do {{time}}",
+      "allowAgent": "Używaj {{agent}} mimo limitu do {{time}}",
+      "allowed": "Używany mimo limitu do {{time}}",
+      "wholeAccount": "Dla całego konta, nie jednej sesji.",
+      "withdraw": "Wycofaj",
+      "notWithdrawn": "Nie udało się wycofać. Spróbuj ponownie.",
+      "unchecked": "Nie udało się sprawdzić limitu. Spróbuj później.",
+      "extraUsage": {
+        "on": "Dodatkowe użycie jest włączone i może kosztować.",
+        "off": "Limit bez zmian. Nie widać dodatkowego użycia.",
+        "unknown": "Nie wiadomo, czy dokupiono użycie."
+      }
+    }
   },
   "sessionNaming": {
     "pending": "Nadawanie nazwy…",
@@ -2920,6 +2939,8 @@
       "roleFallback": "agenta",
       "blocker": {
         "uncommittedHint": "Zacommituj je lub cofnij i sprawdź ponownie.",
+        "uncommittedHintAttemptOpen": "SpecFlow zacommituje je, gdy zakończy się krok innego agenta.",
+        "uncommittedHintOtherSpecification": "Zacommituj je w innej specyfikacji i sprawdź ponownie.",
         "dirty": {
           "title": "Najpierw zacommituj lub cofnij te zmiany",
           "body": "Te pliki zmieniono poza SpecFlow i nie są zacommitowane. Agent startuje z zacommitowanego checkoutu, żeby wszystko, co zmieni się potem, było jego pracą. (Dokumenty i zadania zapisane przez SpecFlow nie blokują startu.)",
@@ -3798,7 +3819,9 @@
       "keptDiscarded_other": "porzucona praca {{task}} ({{count}} pliku)",
       "keptSetAsideBlocks": "Zmiany w stashu blokują zamknięcie, dopóki ich nie przywrócisz albo nie usuniesz.",
       "keptDiscardedDeleted": "Porzucona praca zostanie usunięta przy zamknięciu specyfikacji.",
-      "keptBoth": "Zmiany w stashu blokują zamknięcie, dopóki ich nie przywrócisz albo nie usuniesz; porzucona praca zostanie usunięta przy zamknięciu."
+      "keptBoth": "Zmiany w stashu blokują zamknięcie, dopóki ich nie przywrócisz albo nie usuniesz; porzucona praca zostanie usunięta przy zamknięciu.",
+      "keptUnreadable": "Nie udało się odczytać zmian w stashu ani porzuconej pracy. Jeśli istnieją, zostaną zachowane.",
+      "keptReading": "Sprawdzanie zmian w stashu i porzuconej pracy…"
     },
     "refusal": {
       "generic": "Przepływ się nie zmienił. Spróbuj ponownie.",
@@ -3830,7 +3853,7 @@
       "suspendedWorkChanged": "Pliki niedokończonej pracy agenta zmieniły się po jego zatrzymaniu, więc nic nie zostało zapisane. Wczytaj krok ponownie; odrzuć wstrzymanie, jeśli praca ma być kontynuowana.",
       "workUnsupported": "Git nie zachowa dokładnie plików agenta, więc nic nie trafiło do stashu ani nie zostało porzucone. Zamiast tego zacommituj pracę.",
       "workRestoreRefused": "Ta praca nie wróci bez scalania: część jej plików zmieniła się od tego czasu albo ma niezacommitowane zmiany. Nic się nie zmieniło; praca jest nadal zachowana, dopóki jej nie przywrócisz albo nie usuniesz.",
-      "workNotFound": "Tej pracy już nie ma: w międzyczasie została przywrócona albo usunięta.",
+      "workNotFound": "Nie można znaleźć ani odczytać tej pracy. Nic nie zostało zmienione.",
       "findingsOpen": "Część blokujących uwag jest nadal otwarta. Powiedz poniżej, co stało się z każdą z nich.",
       "findingChanged": "Ta uwaga zmieniła się w międzyczasie. Zamknij to okno i sprawdź jej obecny stan."
     },
@@ -4669,6 +4692,7 @@
       "openSession": "Otwórz sesję",
       "waitsForOutcome": "Czeka, aż wynik {{subject}} będzie znany",
       "startHeldUnknown": "Start będzie możliwy, gdy stan agenta będzie znany.",
+      "startsWaitForWork": "Inni agenci czekają, aż niedokończona praca trafi do commita.",
       "checkoutBlocker": "Agenci czekają na czysty checkout",
       "checkoutFiles_one": "{{count}} plik bez commitu",
       "checkoutFiles_few": "{{count}} pliki bez commitu",
@@ -4848,7 +4872,7 @@
         "restoreWaiting": "Nie można teraz przywrócić: inna praca wraca już przy następnym starcie, a może wrócić tylko jedna. Usuń tamtą (albo pozwól jej najpierw wrócić), potem przywróć tę.",
         "runUnreadable": "Nie można teraz przywrócić: SpecFlow nie może odczytać tego przebiegu, więc nie wie, kiedy praca by wróciła. Pozostaje bez zmian; napraw zapis przebiegu w Repozytorium i spróbuj ponownie."
       },
-      "discardCheckFailed": "Nie udało się sprawdzić plików: otwórz menu ponownie, aby sprawdzić jeszcze raz.",
+      "discardCheckFailed": "Nie udało się sprawdzić plików. Odśwież stronę, aby sprawdzić ponownie.",
       "setAsideAndSuspend": "Stash i wstrzymaj…",
       "setAsideUnavailable": {
         "none": "Próba {{attempt}} zmieniła tylko dokumenty SpecFlow, które są zawsze commitowane: nie ma nic do stashu.",
@@ -4880,6 +4904,10 @@
       "viewFiles_many": "Pokaż {{count}} plików",
       "viewFiles_other": "Pokaż {{count}} pliku",
       "cancelKeeps": "Zmiany w stashu zostaną zachowane i zablokują zamknięcie specyfikacji.",
+      "cancelKeepsReading": "Sprawdzanie zmian w stashu…",
+      "cancelKeepsUnreadable": "Nie udało się odczytać zmian w stashu. Jeśli istnieją, zostaną zachowane.",
+      "someUnreadable": "Nie udało się odczytać części zmian w stashu lub porzuconej pracy. Pozostają zachowane.",
+      "unreadable": "Nie udało się odczytać zmian w stashu ani porzuconej pracy. Odśwież stronę, aby spróbować ponownie.",
       "cancelDrop": {
         "label": "Trwale usuń zmiany w stashu",
         "description": "Zostaną trwale usunięte, gdy anulujesz zadanie.",
@@ -5696,7 +5724,13 @@
       "outside_few": "{{count}} zmienione poza SpecFlow",
       "outside_many": "{{count}} zmienionych poza SpecFlow",
       "outside_other": "{{count}} zmienionego poza SpecFlow",
-      "agentUnknown": "Commit czeka na agenta",
+      "commitAfterAgent": "Commit czeka na agenta",
+      "savePending": "SpecFlow zapisuje te pliki w commicie",
+      "saveFailed": "Commit dokumentu się nie powiódł. Ponów go w Dokumentach.",
+      "attemptOpen": "Pliki agenta trafią do commita po zakończeniu kroku",
+      "otherAttemptPending": "SpecFlow zapisuje w commicie pracę innego agenta",
+      "otherSpecification": "Potrzebny commit w innej specyfikacji",
+      "otherSpecificationFiles": "Te pliki należą do innej specyfikacji",
       "attemptPending": "Trwa commit pracy próby {{attempt}}. Commit czeka na niego.",
       "agentUnknownHint": "Agent może jeszcze zmieniać pliki. Commit będzie możliwy, gdy będzie wiadomo, że agent skończył.",
       "aboutCommitHeld": "Dlaczego commit czeka"
@@ -6982,9 +7016,6 @@
       "workDiscarded": "Praca porzucona; do odzyskania, dopóki Specyfikacja się nie zamknie",
       "workSetAside": "Praca w stashu; przechowywana do przywrócenia albo usunięcia"
     },
-    "repository": {
-      "pending": "Trwa commit pracy w toku próby {{attempt}}. Commit czeka na niego."
-    },
     "discardAction": "Zmień agenta, porzuć pracę…",
     "setAsideAction": "Zmień agenta, stash pracy…"
   },
@@ -7047,7 +7078,8 @@
       "pausedByOwner": "Automatyzacja jest wstrzymana",
       "paused": "Automatyzacja wstrzymana",
       "finished": "Automatyzacja zakończona",
-      "cannotGoOn": "Automatyzacja nie może ruszyć dalej"
+      "cannotGoOn": "Automatyzacja nie może ruszyć dalej",
+      "settingsUnreadable": "Automatyzacja nie działa: nie udało się odczytać ustawień"
     },
     "fact": {
       "pausing": "agent może jeszcze wystartować, kolejne kroki już nie",
@@ -7074,6 +7106,7 @@
       "othersGoOn_other": "{{count}} wybranego zadania czeka na ciebie, reszta idzie dalej",
       "unknownCause": "przyczyna nieznana; SpecFlow może sprawdzić ponownie",
       "yourStart": "czeka, aż wykonasz jeden krok",
+      "chooseAgain": "Wybierz zadania jeszcze raz i włącz automatyzację.",
       "mayWaitForDecision": "po zakończeniu pracy agenta kolejne kroki mogą czekać na twoją decyzję"
     },
     "cause": {
@@ -7122,6 +7155,7 @@
       "paused": "Automatyzacja wstrzymana…",
       "finished": "Automatyzacja zakończona…",
       "cannot-go-on": "Automatyzacja nie może ruszyć dalej…",
+      "unreadable": "Automatyzacja nie działa…",
       "pending": "Automatyzacja czeka…"
     },
     "panel": {
@@ -7512,7 +7546,8 @@
         "stale": "Odczyt może być nieaktualny",
         "unknown": "{{agent}} nie podaje teraz limitów",
         "failed": "Nie udało się odczytać limitów",
-        "denied": "Twoja rola nie pozwala zobaczyć limitów"
+        "denied": "Twoja rola nie pozwala zobaczyć limitów",
+        "bought": "Po dokupieniu użycia"
       },
       "settings": "Ustawienia",
       "use": "Agent",

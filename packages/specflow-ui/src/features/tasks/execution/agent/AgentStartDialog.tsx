@@ -47,6 +47,7 @@ import {
   restoreProviderDraft,
   startCatalogueFromProviders,
   useProviderDrafts,
+  providerLimitsSource,
   useProviderLimitsState,
   withStoppedProviders,
   type AgentMark,
@@ -55,7 +56,7 @@ import { focusInitial } from '../focusInitial';
 import type { WorkflowSubjectRef } from '../api';
 import type { AnswerSummary } from '../findings/answersModel';
 import { GitOperationText } from '../../../git';
-import { useGitOperationHolding } from '../../../git/read-model';
+import { gitOperationHolding, useCheckoutGitState } from '../../../git/read-model';
 import { workflowRefusalOf } from '../refusal';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 import { AgentBlocker } from './AgentBlocker';
@@ -367,7 +368,8 @@ export function AgentStartDialog({
   const startRefusal = start.isError ? optionOfRefusal(start.error) : undefined;
   // During a Git operation a switch is refused whatever becomes of A's work, so its whole dialog
   // waits for it, as the Git state has it now: a refusal it caused says nothing once it ended.
-  const operationNow = useGitOperationHolding(subject.specId, 'commit');
+  const git = useCheckoutGitState(subject.specId, { onlyDuringOperation: true });
+  const operationNow = gitOperationHolding(git.state, 'commit');
   const operationRead = interrupted ? undefined : gitOperationOf(successor?.agent);
   const switchHold = switching ? (operationNow ?? operationRead) : undefined;
   const interruptError =
@@ -524,10 +526,8 @@ export function AgentStartDialog({
           withStoppedProviders(providers.data.items, option && (option.stoppedProviders ?? [])),
         ),
         providers: providers.data.items,
-        limits: {
-          queryKey: [{ specId: subject.specId }],
-          read: (signal) => managedSessionsApi.providerLimits({ specId: subject.specId }, signal),
-        },
+        // A start refused by that limit gives way to the new check.
+        limits: providerLimitsSource(managedSessionsApi, subject.specId, () => start.reset()),
       }
     : providers.isError
       ? { status: 'error' }
@@ -966,6 +966,8 @@ export function AgentStartDialog({
   const checkAgain = () => {
     start.reset();
     void readCheck();
+    // It says who ends the wait for the files.
+    void git.refetch();
   };
 
   // A start refused only because the Runtime was still checking the provider passes by itself: the
@@ -1262,6 +1264,7 @@ export function AgentStartDialog({
                   checking={check.isFetching}
                   onCheckAgain={checkAgain}
                   urgent={refusedOption !== undefined}
+                  filesWait={git.state?.waits.runWithAgent}
                 />
               </div>
             ) : null}

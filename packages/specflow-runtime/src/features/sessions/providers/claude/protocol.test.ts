@@ -801,14 +801,14 @@ describe('Claude full-message protocol', () => {
     expect(claudeLimitHasRoom('five_hour', free)).toBe(true);
     expect(claudeLimitHasRoom('seven_day', free)).toBe(true);
     // A limit the account's reading does not carry: the other windows say nothing about it.
-    expect(claudeLimitHasRoom('seven_day_opus', free)).toBe(false);
-    expect(claudeLimitHasRoom('overage', free)).toBe(false);
+    expect(claudeLimitHasRoom('seven_day_opus', free)).toBeUndefined();
+    expect(claudeLimitHasRoom('overage', free)).toBeUndefined();
     expect(claudeLimitHasRoom('five_hour', [window('five_hour', '100')])).toBe(false);
     // Another window at 100 % did not stop anything.
     const weekSpent = [window('five_hour', '5'), window('seven_day', '100')];
     expect(claudeLimitHasRoom('five_hour', weekSpent)).toBe(true);
     expect(claudeLimitHasRoom('seven_day', weekSpent)).toBe(false);
-    expect(claudeLimitHasRoom('five_hour', [])).toBe(false);
+    expect(claudeLimitHasRoom('five_hour', [])).toBeUndefined();
   });
   it('reads the authentication_failed error kind as sign-in required, billing_error as a provider error', async () => {
     for (const [kind, code] of [

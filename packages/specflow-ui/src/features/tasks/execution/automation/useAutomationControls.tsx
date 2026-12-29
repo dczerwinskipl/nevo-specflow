@@ -148,7 +148,9 @@ export function useAutomationControls({
     : { commands: [], leads: false };
   // Away from the Tasks there is nothing to switch on; a choice in use can still change.
   const offers =
-    mayChange && (waiting || automation.state === 'on' || automation.pausedBy === 'owner');
+    mayChange &&
+    automation.unreadable !== 'read-failed' &&
+    (waiting || automation.state === 'on' || automation.pausedBy === 'owner');
 
   return {
     automation,
@@ -176,10 +178,12 @@ export function useAutomationControls({
             factsOf={factsOf}
             state={
               view && automation.state !== 'off'
-                ? // What it misses is ticked and marked in the list.
+                ? // What it misses is ticked and marked in the list, and here is where to choose again.
                   [
                     view.title,
-                    ...(view.look === 'cannot-go-on' ? [] : view.facts.slice(0, 1)),
+                    ...(view.look === 'cannot-go-on' || view.look === 'unreadable'
+                      ? []
+                      : view.facts.slice(0, 1)),
                   ].join(' · ')
                 : undefined
             }

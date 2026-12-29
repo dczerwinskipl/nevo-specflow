@@ -665,7 +665,8 @@ const DecisionFactSchema = Type.Object(
 );
 
 /**
- * Why a decided request needs the owner: automation is off or paused; the last Session started for it
+ * Why a decided request needs the owner: automation is off or paused, or what it saved here cannot be
+ * read, so it starts nothing; the last Session started for it
  * ended without carrying it out (`sessionId`); no agent is known, or it could not be started; the step the
  * Specification is at waits for a confirmation or a person works on it (`step`, `title`); or no step
  * will do it and nothing is known about automation (the CLI).
@@ -673,6 +674,7 @@ const DecisionFactSchema = Type.Object(
 export const DECISION_CARRIER_OWNER_REASONS = [
   'automation-off',
   'automation-paused',
+  'automation-unreadable',
   'not-carried-out',
   'no-agent',
   'awaiting-confirmation',

@@ -47,7 +47,10 @@ import type { RequestAuthorization } from '../../src/features/auth';
 import { createEventBus, type EventPublisher } from '../../src/events';
 import { handleSessionEvents } from '../../src/features/automation/handlers';
 import { createAutomationLoop, type AutomationLoop } from '../../src/features/automation/loop';
-import { createFileAutomationStore } from '../../src/features/automation/store';
+import {
+  createFileAutomationStore,
+  type StoredAutomation,
+} from '../../src/features/automation/store';
 import { engineAutomationViews } from '../../src/features/automation/view';
 import {
   createEngineSessionEffects,
@@ -926,9 +929,9 @@ it('automation takes a Task through a return from review, a return by the owner 
   // After a return the owner starts the step.
   await vi.waitFor(
     async () => {
-      expect((await store.read(specId))?.needsYou).toMatchObject([
-        { taskId: 'api', cause: 'owner-action' },
-      ]);
+      expect(await store.read(specId)).toMatchObject({
+        needsYou: [{ taskId: 'api', cause: 'owner-action' }],
+      });
     },
     { timeout: 120_000 },
   );
@@ -1067,9 +1070,9 @@ it('automation judges no records of an unfinished Git operation and goes on by i
     authorizePrincipal: () => ({ can: () => true }) as unknown as RequestAuthorization,
     onFailure: (_specId, error) => failures.push(error),
   });
-  const automation = async () => (await store.read(specId))!;
+  const automation = async () => (await store.read(specId)) as StoredAutomation;
   for (const [name, { begin, end }] of Object.entries(operations)) {
-    const before = await store.read(specId);
+    const before = (await store.read(specId)) as StoredAutomation | undefined;
     if (before?.state !== 'on') {
       const expectedRevision = before?.revision ?? 0;
       await loop.set(specId, { state: 'on', tasks: ['api'], expectedRevision }, 'owner');

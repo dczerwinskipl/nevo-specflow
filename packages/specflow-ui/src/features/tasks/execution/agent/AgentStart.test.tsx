@@ -56,6 +56,7 @@ function renderNow(
   claudeReady = true,
   scenario: 'ready-agent' | 'hand-agent' = 'ready-agent',
   providersFail = false,
+  git?: CheckoutGitApi['state'],
 ) {
   stubLayoutApis();
   const defaults = createSpecFlowAppServices();
@@ -110,6 +111,7 @@ function renderNow(
       resumeClose: vi.fn(never),
       ...api,
     },
+    ...(git ? { checkoutGitApi: { ...INTERRUPTED_FAILED_GIT, state: git } } : {}),
   });
 
   // Where a start that went through takes the owner (the agent's Session).
@@ -695,6 +697,36 @@ describe('Run with agent dialog', () => {
       expect(within(dialog).queryByText('Some files are not committed')).toBeNull(),
     );
     await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
+  });
+
+  it('says of files an unfinished step holds when they are committed, as Now does', async () => {
+    let runWithAgent: 'attempt-open' | 'uncommitted-files' = 'attempt-open';
+    const git = vi.fn<CheckoutGitApi['state']>(async (...args) => {
+      const state = await INTERRUPTED_FAILED_GIT.state(...args);
+
+      return { ...state, attempts: [], waits: { runWithAgent, close: runWithAgent } };
+    });
+    renderNow(
+      agentOptions.fresh,
+      {
+        checkAgentExecution: () => Promise.resolve(checkOf(agentOptions.dirty)),
+        startAgentExecution: never,
+      },
+      true,
+      'ready-agent',
+      false,
+      git,
+    );
+
+    const dialog = await openDialog();
+    expect(
+      await within(dialog).findByText('SpecFlow commits them when the other agent’s step ends.'),
+    ).toBeTruthy();
+
+    // Check again reads whose the files are too.
+    runWithAgent = 'uncommitted-files';
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Check again' }));
+    expect(await within(dialog).findByText('Commit or undo them, then check again.')).toBeTruthy();
   });
 
   it('says the project names no agent, never a preselected picker', async () => {

@@ -84,7 +84,8 @@ stands in place of the action it holds, here and on every other screen:
 | Another one | Git operation in progress | Trwa operacja Git |
 
 **Open repository** follows it ("Rebase in progress · Open repository"), except in a Session without a
-Specification.
+Specification, and in the [line of finished work](specification-overview.md#actions-of-finished-work) in
+Now, which is itself the link to the repository ("Rebase in progress ›").
 
 - The screens read `waits` of the checkout's Git state (`runWithAgent`, `commit`, `confirm`, `close`) and the
   operation itself. They do not decide from the kind of the operation what is held.
@@ -775,7 +776,11 @@ allows it. **It is final**: there is no reopen.
 - The dialog says it ends the Specification without delivering it and cannot be undone, and lists the
   consequences: the Specification workflow ends as abandoned at its step, every active attempt is
   listed and ends as abandoned with its work kept, every open Task is cancelled (listed by id), and
-  documents, Tasks and history stay readable. A reason is required.
+  documents, Tasks and history stay readable. It names the agents' stashed and discarded work that
+  stays, by Task and files. While that list is read, or when it cannot be read, whole or in part, one
+  line says so (beside the work that could be read): a missing answer never looks like "there is
+  none". With Git off for the project nothing is listed. Cancel task and the Now block do the same with the Task's own list, except that Now shows
+  nothing while it is read. A reason is required.
 - **Blocked** says so in an attention note under the title, then lists the blockers in the same
   grouped layout, with only **Dismiss**, when something is still running
   (pending writes, broken Tasks, another operation).
@@ -894,7 +899,10 @@ action order. Then, in order:
    - **Commit or undo these changes first** (uncommitted changes): the files changed outside
      SpecFlow and are not committed; the agent starts from a committed checkout so that everything
      that changes afterwards is its own work; documents and tasks SpecFlow saved itself do not
-     block it. The paths as the Close dialog lists them (five, then "and N more"), the checkout's
+     block it. In the dialog the one line follows who has the files (`git.waits.runWithAgent`): the
+     work of another agent's unfinished step says "SpecFlow commits them when the other agent’s step
+     ends.", files of another specification "Commit them in the other specification, then check
+     again." The paths as the Close dialog lists them (five, then "and N more"), the checkout's
      folder with **Copy path** where the workspace is registered, "Commit or undo them, then check
      again." There is no discard action.
    - **Commit the other workflow changes first** (`owner-state-uncommitted`): SpecFlow's workflow
@@ -995,7 +1003,8 @@ action order. Then, in order:
      selectable.
    - An agent that its provider stopped on a limit with a known reset cannot start until then, also not
      by hand: its card is disabled with **Start blocked by limit** and "Limit resets at 6:04 PM.". A session of
-     that provider is disabled the same way. The check is read again by itself when the reset has
+     that provider is disabled the same way. Under the cards the limit can be checked at the provider
+     ([check of a limit](full-session.md)). The check is read again by itself when the reset has
      passed. One that was already chosen stays chosen, and the start waits.
    - An agent that is not ready (not signed in, not installed) stays disabled with its own status.
    - An agent picked by hand starts with the model and effort the role names for it, when its provider
@@ -1087,7 +1096,7 @@ of the provider after a restart.
   again. While nothing proves the outcome, the line on the page and on the Specification's row becomes
   "The agent may still be working. Check again in a moment." and is announced; a refused check or an
   answer that did not arrive says so in place of the line. Repository then says "Commit waits for the
-  agent" with an (i). Distinct from Stopping: nobody asked it to stop, and it
+  agent" with an (i), as [while it works](specification-overview.md#what-the-repository-block-says). Distinct from Stopping: nobody asked it to stop, and it
   blocks its whole checkout, not one step. The ⋯ menu is gone and the inspector's Return waits
   until the outcome is known. An agent SpecFlow stopped itself
   (it refused the agent's output) is shown here only when its process tree cannot be proven ended;
@@ -1151,7 +1160,9 @@ Both become ready by themselves when the operation ends.
   agent then; the row's one button follows what can run now (owner, 2026-12-15 round 4): Resume
   agent, unless Continue's own check (shown before the action) refuses it, or the provider limit
   that stopped it still reads 100% in the agent picker's limits reading; then
-  Switch agent… leads ([Switch agent…](#switch-agent)). Then what Continue
+  Switch agent… leads ([Switch agent…](#switch-agent)). While a limit refuses it, the note has the
+  picker's check of that limit in place of Check again; once the owner allowed starts, Resume agent
+  leads. Then what Continue
   and Take over do; a quiet line "Kept so far: <documents as links> and N changed files. **See the
   attempt**", where a Task's documents are named with the Task's title ("Kept so far: Sign-in
   screen: task.md, screens.md; Audit log: task.md", since every Task has its own `task.md`; the
@@ -1280,7 +1291,8 @@ says so and links the note left in its place. A change replaced by a newer one i
   the attempt still reads 100%, Switch agent… leads and Resume agent stays in the ⋯ with the reason
   on the item's second line ("Usage limit · 14:20"), disabled only when the Runtime refuses it. While the agent cannot resume,
   Check again stays a visible button (left of it, none when the Session no longer exists), and
-  Switch agent… is the primary. The dialog opens over the Session.
+  Switch agent… is the primary. While a limit holds the agent, the check of that limit stands under the
+  actions in place of Check again. The dialog opens over the Session.
 - **A suspension the agent proposed** waits for the owner (#328): "Implementation · Suspension
   proposed" in the `waiting` mark, the proposed result as the workflow names it under it,
   **What Confirm and Reject do** folded under that, and **Reject** and the proposed Confirm
@@ -1972,14 +1984,13 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   the owner's messages had not reached the agent, and "Continued in attempt 3"; attempt 3 reads
   "Continues attempt 2". A note the interrupted attempt decided is marked in Notes, on its row and
   in its details ([Notes](specification-notes.md)). While the work-in-progress commit is pending,
-  the Repository **Commit** (Task page and Specification page) is disabled with the reason above it (O5); once it failed,
-  Commit is open again, as the recovery.
+  the Repository **Commit** is disabled with [the reason above it](specification-overview.md#what-the-repository-block-says)
+  (O5); once it failed, Commit is open again, as the recovery.
 - **Known gaps.** The dialog does not list the owner messages the stopped agent had not read (the
   history does). The Specification's NOW sees a refused resume (the row's `stop` cause), but not a
   Continue refused for another reason (files changed since the stop, a missing Session): it reads
   the run, not Continue's check, so its stopped row offers Resume agent until the Task's Now shows
-  that refusal. The Specification page's
-  Repository waits while any agent attempt's own commit runs (the checkout's Git state names it). Notes previews on the Overview and the Task page show no mark;
+  that refusal. Notes previews on the Overview and the Task page show no mark;
   the Notes page does.
 
 ### Take over and the attempt's history

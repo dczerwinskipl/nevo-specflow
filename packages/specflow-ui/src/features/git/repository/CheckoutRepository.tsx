@@ -12,8 +12,6 @@ export function CheckoutRepository({
   title,
   pullRequest,
   commitEmphasis,
-  commitHeld,
-  commitHeldHint,
   onOpenRepository,
 }: {
   readonly specId: string;
@@ -22,10 +20,6 @@ export function CheckoutRepository({
   readonly pullRequest?: ReactNode;
   /** Commit's weight (`RepositoryBlock`): `secondary` while NOW leads with the commit. */
   readonly commitEmphasis?: 'primary' | 'secondary';
-  /** Why Commit waits (`RepositoryBlock`). */
-  readonly commitHeld?: string | undefined;
-  /** More about it, behind an (i). */
-  readonly commitHeldHint?: string | undefined;
   /** The link to the Repository screen (`RepositoryBlock`). */
   readonly onOpenRepository?: () => void;
 }) {
@@ -39,7 +33,6 @@ export function CheckoutRepository({
         onCommit={() => setOpen(true)}
         pullRequest={pullRequest}
         {...(commitEmphasis ? { commitEmphasis } : {})}
-        {...(commitHeld ? { commitHeld, commitHeldHint } : {})}
         {...(onOpenRepository ? { onOpenRepository } : {})}
       />
       <CommitPanel

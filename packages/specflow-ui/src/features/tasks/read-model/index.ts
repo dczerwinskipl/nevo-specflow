@@ -6,11 +6,7 @@
  */
 export { mapFullTaskResponse } from './model';
 export { taskAuthoringKeys } from './queries';
-export {
-  specificationActionsKey,
-  unknownOutcomeHolds,
-  useSpecificationActions,
-} from './specificationActions';
+export { specificationActionsKey, useSpecificationActions } from './specificationActions';
 export {
   taskStepPositionOf,
   taskStepTitlesOf,

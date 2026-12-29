@@ -55,7 +55,9 @@ export {
 } from './limits/limitPresentation';
 // What stopped an agent at a provider limit, and when that limit resets ("Limit resets at 2:20 PM.").
 export { limitResetText, providerLimitText } from './limits/limitStop';
+export { LimitCheck } from './limits/LimitCheck';
 export {
+  providerLimitsSource,
   useProviderLimitsState,
   type ProviderLimitsSource,
   type ProviderLimitsState,

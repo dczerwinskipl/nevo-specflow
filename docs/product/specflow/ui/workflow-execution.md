@@ -893,7 +893,10 @@ action order. Then, in order:
    - **Commit or undo these changes first** (uncommitted changes): the files changed outside
      SpecFlow and are not committed; the agent starts from a committed checkout so that everything
      that changes afterwards is its own work; documents and tasks SpecFlow saved itself do not
-     block it. The paths as the Close dialog lists them (five, then "and N more"), the checkout's
+     block it. In the dialog the one line follows who has the files (`git.waits.runWithAgent`): the
+     work of another agent's unfinished step says "SpecFlow commits them when the other agent’s step
+     ends.", files of another specification "Commit them in the other specification, then check
+     again." The paths as the Close dialog lists them (five, then "and N more"), the checkout's
      folder with **Copy path** where the workspace is registered, "Commit or undo them, then check
      again." There is no discard action.
    - **Commit the other workflow changes first** (`owner-state-uncommitted`): SpecFlow's workflow

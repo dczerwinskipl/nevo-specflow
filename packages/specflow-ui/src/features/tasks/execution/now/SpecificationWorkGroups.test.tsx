@@ -465,7 +465,7 @@ describe('SpecificationWorkGroups', () => {
   });
 
   it('says once that other agents wait for the work of a stopped one, which Resume agent leads out of', () => {
-    const waiting = 'Other agents wait until the stopped agent’s work is committed.';
+    const waiting = 'Other agents wait until the unfinished work is committed.';
     git.state = { waits: { runWithAgent: 'attempt-open' }, files: [{}, {}], attempts: [] };
     const stopped = [work('T-1', 'stopped')];
     renderGroups({

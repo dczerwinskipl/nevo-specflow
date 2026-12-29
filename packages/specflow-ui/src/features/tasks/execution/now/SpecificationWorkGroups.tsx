@@ -446,8 +446,8 @@ export function SpecificationWorkGroups({
   const automationRow = automation ? (
     <AutomationRow automation={automation} primary={primary === 'automation'} stale={stale} />
   ) : null;
-  // Why the starts wait is said only where a row offers one. The work of a stopped agent holds no
-  // button: resuming that agent comes first, and the start dialog names its files.
+  // Why the starts wait is said only where a row offers one. The work of an unfinished step
+  // holds no button: that step comes first, and the start dialog names its files.
   const waitsForWork =
     !startsHeld &&
     git.state?.waits.runWithAgent === 'attempt-open' &&

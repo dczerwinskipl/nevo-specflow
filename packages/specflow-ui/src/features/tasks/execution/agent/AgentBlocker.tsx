@@ -8,6 +8,7 @@ import { CheckAgainButton } from './CheckAgainButton';
 import { CopyAction } from '../specification/CopyAction';
 import { NO_AGENT_REASONS, gitOperationOf, type UnavailableAgent } from './agentOption';
 import { providerCheckResult, providerLimitWhy } from './agentBlockerKey';
+import type { CheckoutWaitReason } from '@nevo/specflow-contracts/documents';
 import type { CheckoutHold } from '@nevo/specflow-contracts/workflow';
 import { AttemptSessionLine, SubjectLink } from './CheckoutHoldNote';
 
@@ -73,6 +74,7 @@ export function AgentBlocker({
   onCheckAgain,
   urgent = false,
   inDialog = false,
+  filesWait,
 }: {
   readonly option: UnavailableAgent;
   /** The Specification whose checkout is meant; absent before one exists (Create with an agent). */
@@ -86,6 +88,8 @@ export function AgentBlocker({
   readonly urgent?: boolean;
   /** The status of a dialog has no box of its own. */
   readonly inDialog?: boolean;
+  /** Why the uncommitted files hold a start (`git.waits.runWithAgent`): who ends it, and where. */
+  readonly filesWait?: CheckoutWaitReason | undefined;
 }) {
   const { t, i18n } = useTranslation();
   const operation = gitOperationOf(option);
@@ -264,6 +268,18 @@ export function AgentBlocker({
   const liveRole = urgent ? 'alert' : 'status';
 
   if (inDialog && uncommitted) {
+    // The work of an unfinished agent is never for the owner to undo, and another Specification's
+    // files cannot be committed here.
+    const elsewhere = key === 'dirty' && filesWait === 'other-specification';
+    const line =
+      key === 'ownerState'
+        ? remedy
+        : elsewhere
+          ? t('workflowExecution.agent.blocker.uncommittedHintOtherSpecification')
+          : key === 'dirty' && filesWait === 'attempt-open'
+            ? t('workflowExecution.agent.blocker.uncommittedHintAttemptOpen')
+            : t('workflowExecution.agent.blocker.uncommittedHint');
+
     return (
       <InlineNote
         announce={liveRole}
@@ -281,7 +297,8 @@ export function AgentBlocker({
             })}
           >
             <div className="grid gap-2">
-              {explanation}
+              {/* It would say that they changed outside SpecFlow. */}
+              {elsewhere ? null : explanation}
               {extra}
               {session}
               {more ? <p>{more}</p> : null}
@@ -289,7 +306,7 @@ export function AgentBlocker({
           </Details>
         }
       >
-        {key === 'ownerState' ? remedy : t('workflowExecution.agent.blocker.uncommittedHint')}
+        {line}
       </InlineNote>
     );
   }

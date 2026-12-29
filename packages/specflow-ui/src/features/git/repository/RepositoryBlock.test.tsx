@@ -124,6 +124,13 @@ describe('RepositoryBlock', () => {
       'waits',
     ],
     [
+      'another Specification has files and nothing waits for them',
+      { waits: { commit: 'other-specification' } },
+      'These files belong to another specification',
+      INFO,
+      'waits',
+    ],
+    [
       'the commit of an attempt failed',
       {
         attempts: attempt('commit-failed'),

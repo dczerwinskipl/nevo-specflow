@@ -85,7 +85,10 @@ export function checkoutNote(t: TFunction, state: On): CheckoutNote | undefined 
     case 'attempt-open':
       return { text: t('git.repository.attemptOpen'), tone: 'info' };
     case 'other-specification':
-      return { text: t('git.repository.otherSpecification'), tone: 'attention' };
+      // Only while something waits for them; else they just cannot be committed here.
+      return state.waits.runWithAgent || state.waits.close
+        ? { text: t('git.repository.otherSpecification'), tone: 'attention' }
+        : { text: t('git.repository.otherSpecificationFiles'), tone: 'info' };
     case 'attempt-commit-failed':
       return { text: t('git.repository.waitsConfirm'), tone: 'attention' };
     case 'uncommitted-files':

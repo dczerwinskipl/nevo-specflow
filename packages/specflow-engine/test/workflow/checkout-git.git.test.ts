@@ -892,6 +892,27 @@ it('never asks for the files another Specification’s agent changed in the chec
   expect((await stateOf(spec)).waits).toEqual({});
 }, 600_000);
 
+it('lets nothing wait for the workflow state another Specification saved', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Reads', ONE_STEP);
+  const other = await newSpecification('Asks something', ONE_STEP);
+  // Its agent ends its Turn without a result and without changing a file.
+  const attempt = await agentAttempt(other, {
+    step: 'write',
+    archetype: 'spec-writer',
+    propose: false,
+    work: () => Promise.resolve(),
+  });
+  expect(await attempt.finalize(attempt.agent)).toEqual({ kind: 'turn-ended' });
+
+  const state = await stateOf(spec);
+  expect(state.files.length).toBeGreaterThan(0);
+  expect(state.files.every((file) => file.locked === 'other-owner')).toBe(true);
+  // No file can be chosen here, but no start and no Close waits for them.
+  expect(state.waits).toEqual({ commit: 'other-specification' });
+  expect((await stateOf(other)).waits).toEqual({});
+}, 600_000);
+
 it('does not commit a symbolic link: it is locked, and a request naming it is refused', async () => {
   await autoCommitDocuments(false);
   const spec = await newSpecification('Link');

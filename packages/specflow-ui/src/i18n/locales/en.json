@@ -2919,6 +2919,8 @@
       "roleFallback": "agent",
       "blocker": {
         "uncommittedHint": "Commit or undo them, then check again.",
+        "uncommittedHintAttemptOpen": "SpecFlow commits them when the other agent’s step ends.",
+        "uncommittedHintOtherSpecification": "Commit them in the other specification, then check again.",
         "dirty": {
           "title": "Commit or undo these changes first",
           "body": "These files changed outside SpecFlow and are not committed. The agent starts from a committed checkout, so that everything that changes afterwards is its own work. (Documents and tasks SpecFlow saved itself do not block it.)",
@@ -4615,7 +4617,7 @@
       "openSession": "Open session",
       "waitsForOutcome": "Waits until {{subject}}’s outcome is known",
       "startHeldUnknown": "Start available once the agent’s status is known.",
-      "startsWaitForWork": "Other agents wait until the stopped agent’s work is committed.",
+      "startsWaitForWork": "Other agents wait until the unfinished work is committed.",
       "checkoutBlocker": "Agents wait for a clean checkout",
       "checkoutFiles_one": "{{count}} uncommitted file",
       "checkoutFiles_few": "{{count}} uncommitted files",
@@ -5363,6 +5365,7 @@
       "attemptOpen": "The agent’s files are committed when the step ends",
       "otherAttemptPending": "SpecFlow is committing another agent’s work",
       "otherSpecification": "Commit required in another specification",
+      "otherSpecificationFiles": "These files belong to another specification",
       "attemptPending": "Attempt {{attempt}}’s work is being committed. Commit waits for it.",
       "agentUnknownHint": "The agent may still be changing files. You can commit once it is known that it has finished.",
       "aboutCommitHeld": "Why Commit waits"

@@ -20,6 +20,7 @@ import { handoffCommitOf } from '../progress/handoffView';
 import { changesStack } from '../../../git';
 import { actorLabel, formatWhen, transitionLabel } from '../presentation';
 import { useAgentTitles } from '../agent/modelTitles';
+import { usePolling } from '../agent/usePolling';
 import { useConfirmationAttemptCommit } from '../agent/useAttemptCommit';
 import { useAgentAttemptCommands } from '../agent/useAgentAttemptCommands';
 import { useResultConfirmation } from '../agent/useResultConfirmation';
@@ -215,7 +216,13 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
             {step.title || step.id}
           </Typography>
           <Typography as="p" variant="body-sm" className={quiet}>
-            {t('workflowExecution.sessionNotice.result.proposalSubtitle')}
+            {confirmation.answer && resultConfirmation?.line ? (
+              <>
+                {resultConfirmation.status} · {resultConfirmation.line}
+              </>
+            ) : (
+              t('workflowExecution.sessionNotice.result.proposalSubtitle')
+            )}
           </Typography>
         </div>
         <LastHandoff
@@ -257,47 +264,55 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
               : undefined
           }
         />
-        <PreviewSection title={t('workflowExecution.sessionNotice.result.decision')}>
-          <div className="grid gap-3">
-            {resultConfirmation?.onlyReject ? null : (
-              <ConfirmApplies confirmation={confirmation} links={links} />
-            )}
-            <InlineNote tone="info" icon="undo" data-result-reject-leads="">
-              {t(
-                (confirmation.confirms.approvesDrafts ?? []).length > 0
-                  ? 'workflowExecution.sessionNotice.result.rejectLeadsDrafts'
-                  : 'workflowExecution.sessionNotice.result.rejectLeads',
-                { step: step.title || step.id },
+        {resultConfirmation?.saved ? (
+          resultConfirmation.failed ? (
+            <WorkflowRefusalAlert specId={specId} error={resultConfirmation.failed} />
+          ) : null
+        ) : (
+          <PreviewSection title={t('workflowExecution.sessionNotice.result.decision')}>
+            <div className="grid gap-3">
+              {resultConfirmation?.onlyReject ? null : (
+                <ConfirmApplies confirmation={confirmation} links={links} />
               )}
-            </InlineNote>
-            {confirmation.notDelivered?.length ? (
-              <NotDeliveredMessages
-                messages={confirmation.notDelivered}
-                {...(resultConfirmation?.rejectWith
-                  ? {
-                      onSendBack: () =>
-                        resultConfirmation.rejectWith?.(confirmation.notDelivered!.join('\n\n')),
-                    }
-                  : {})}
-              />
-            ) : null}
-            {resultConfirmation?.confirmRefused ? (
-              <InlineNote tone="attention">{resultConfirmation.confirmRefused}</InlineNote>
-            ) : null}
-            {resultConfirmation?.failed ? (
-              <WorkflowRefusalAlert specId={specId} error={resultConfirmation.failed} />
-            ) : null}
-          </div>
-        </PreviewSection>
+              <InlineNote tone="info" icon="undo" data-result-reject-leads="">
+                {t(
+                  (confirmation.confirms.approvesDrafts ?? []).length > 0
+                    ? 'workflowExecution.sessionNotice.result.rejectLeadsDrafts'
+                    : 'workflowExecution.sessionNotice.result.rejectLeads',
+                  { step: step.title || step.id },
+                )}
+              </InlineNote>
+              {confirmation.notDelivered?.length ? (
+                <NotDeliveredMessages
+                  messages={confirmation.notDelivered}
+                  {...(resultConfirmation?.rejectWith
+                    ? {
+                        onSendBack: () =>
+                          resultConfirmation.rejectWith?.(confirmation.notDelivered!.join('\n\n')),
+                      }
+                    : {})}
+                />
+              ) : null}
+              {resultConfirmation?.confirmRefused ? (
+                <InlineNote tone="attention">{resultConfirmation.confirmRefused}</InlineNote>
+              ) : null}
+              {resultConfirmation?.failed ? (
+                <WorkflowRefusalAlert specId={specId} error={resultConfirmation.failed} />
+              ) : null}
+            </div>
+          </PreviewSection>
+        )}
         {openSubject}
       </ScrollArea>
-      {resultConfirmation && (resultConfirmation.confirm || resultConfirmation.reject) ? (
+      {resultConfirmation &&
+      (resultConfirmation.confirm || resultConfirmation.reject || resultConfirmation.withdraw) ? (
         <div
           data-result-actions=""
           className="flex shrink-0 flex-wrap gap-2 border-t border-border-subtle bg-surface-elevated px-4 py-3"
         >
           {resultConfirmation.confirm}
           {resultConfirmation.reject}
+          {resultConfirmation.withdraw}
         </div>
       ) : null}
     </AppContent>
@@ -321,6 +336,8 @@ export const resultPreviewStack = defineSecondaryStack<
   tabLabel: () => translateNow('workflowExecution.sessionNotice.result.title'),
   useData: (root) => {
     const read = useSubjectProjection(root.specId, root.taskId, root.collection === 'current');
+    // A saved answer is applied by itself once the agent in the checkout ended.
+    usePolling(read.data?.actions.withdrawAnswer !== undefined, () => read.refetch());
     if (read.data) {
       return { status: 'ready', data: { root, projection: read.data } };
     }

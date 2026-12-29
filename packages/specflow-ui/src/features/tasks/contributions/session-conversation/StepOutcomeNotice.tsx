@@ -331,6 +331,11 @@ export function StepOutcomeNotice({
     // or once it failed (its retry is in the Now block).
     const committing = projection.actions.confirm?.unavailable?.reason === 'attempt-commit-pending';
 
+    // Retry commit is in the subject's Now block, also for the commit a saved answer waits for.
+    const retriedInNow = confirmation.saved
+      ? attemptCommit?.reason === 'attempt-commit-failed'
+      : commitWaits && !committing;
+
     const openResultPreview = () =>
       void (supportsSplit
         ? navigation.openTab(resultPreviewStack, root)
@@ -351,16 +356,19 @@ export function StepOutcomeNotice({
             <HandoffNextRow
               icon={productIcons.review}
               prefix={
-                confirmation.saved
-                  ? `${t('workflowExecution.now.activeWorks.state.answer-saved')}:`
+                position.answer && confirmation.status
+                  ? `${confirmation.status}:`
                   : t('workflowExecution.sessionNotice.next.confirmLabel')
               }
               label={result}
               onLabelClick={openResultPreview}
               wrapSecondary
               secondary={
-                !commitWaits && !confirmation.onlyReject && !confirmation.saved ? (
+                confirmation.saved ? (
+                  confirmation.line
+                ) : !commitWaits && !confirmation.onlyReject ? (
                   <>
+                    {confirmation.line ? <span className="block">{confirmation.line}</span> : null}
                     <span className="block">{confirmGoesToLine(t, position)}</span>
                     {confirmAlsoLines(t, position).map((line) => (
                       <span key={line} className="block">
@@ -373,6 +381,7 @@ export function StepOutcomeNotice({
               actions={
                 !commitWaits && canManage ? (
                   <>
+                    {confirmation.withdraw}
                     {confirmation.reject}
                     {confirmation.confirm}
                   </>
@@ -380,8 +389,12 @@ export function StepOutcomeNotice({
               }
             />
           ),
-          actions: !commitWaits ? undefined : committing ? commitHoldLine : subjectButton,
-          subjectAction: commitWaits && !committing,
+          actions: retriedInNow
+            ? subjectButton
+            : commitWaits && committing
+              ? commitHoldLine
+              : undefined,
+          subjectAction: retriedInNow,
           alert: confirmation.failed ? (
             <WorkflowRefusalAlert error={confirmation.failed} specId={specId} />
           ) : confirmation.confirmRefused ? (

@@ -4021,11 +4021,13 @@
         "stale": {
           "laterAttempt": "Trwa późniejsza próba kroku {{step}} (próba {{attempt}}).",
           "laterAttemptConfirm": "Późniejsza próba kroku {{step}} (próba {{attempt}}) czeka na potwierdzenie.",
+          "laterAttemptAnswered": "Twoja odpowiedź na późniejszą próbę kroku {{step}} (próba {{attempt}}) jest zapisana.",
           "returned": "Krok {{step}} został zwrócony i zostanie wykonany ponownie.",
           "again": "Krok {{step}} zostanie wykonany ponownie w nowej próbie.",
           "at": "Workflow poszedł dalej — teraz: {{step}}.",
           "next": "Workflow poszedł dalej — następny krok: {{step}}.",
           "confirm": "Workflow poszedł dalej — {{step}} czeka na potwierdzenie.",
+          "answered": "Workflow poszedł dalej — Twoja odpowiedź na wynik kroku {{step}} jest zapisana.",
           "blocked": "Workflow poszedł dalej i nie może jeszcze iść naprzód.",
           "completed": "Workflow poszedł dalej i jest ukończony.",
           "abandoned": "Workflow poszedł dalej i został porzucony."
@@ -4084,6 +4086,33 @@
         "rejectLeads": "Odrzucenie cofa {{step}} do startu z Twoim komentarzem.",
         "rejectLeadsDrafts": "Odrzucenie cofa {{step}} do startu z Twoim komentarzem; robocze szkice agenta zostają."
       }
+    },
+    "answer": {
+      "saved": {
+        "confirm": "Potwierdzenie zapisane",
+        "reject": "Odrzucenie zapisane"
+      },
+      "waits": {
+        "agent": "Czeka, aż inny agent skończy",
+        "gitOperation": "Czeka na koniec operacji Git",
+        "commit": "Czeka na commit innego agenta",
+        "git": "Git nie może teraz zapisać commita",
+        "next": "Zaraz zostanie zastosowane"
+      },
+      "gitHint": "Inny program Git może blokować repozytorium. Jeśli żaden nie działa, usuń .git/index.lock.",
+      "withdraw": "Wycofaj",
+      "withdrawing": "Wycofywanie…",
+      "tooLate": {
+        "confirm": "Za późno na wycofanie. Wynik jest już potwierdzony.",
+        "reject": "Za późno na wycofanie. Wynik jest już odrzucony."
+      },
+      "again": "Zdecyduj ponownie",
+      "changed": "Zmieniło się to, co potwierdzasz. Przejrzyj wynik ponownie",
+      "failed": {
+        "confirm": "Nie udało się zastosować potwierdzenia",
+        "reject": "Nie udało się zastosować odrzucenia"
+      },
+      "documentCommit": "Najpierw trzeba dokończyć commit dokumentów w Repozytorium."
     },
     "confirmation": {
       "line": "Czeka na Twoje potwierdzenie · agent skończył {{at}}",
@@ -4236,7 +4265,7 @@
         "active": "Agent nad tym pracuje",
         "handedToAgent": "Przekazane agentowi",
         "completed": "Ukończone",
-        "awaitingConfirmation": "Czeka na Twoje potwierdzenie",
+        "awaitingConfirmation": "Jeszcze niepotwierdzony",
         "rejected": "Wynik odrzucony",
         "commitFailed": "Ukończone, ale bez commita",
         "interrupted": "Przerwane przez Ciebie"
@@ -4367,6 +4396,7 @@
           "youChecking": "Twoja kolej w kroku {{step}}: sprawdź uwagi, a potem zakończ krok.",
           "youCheckingNone": "Twoja kolej w kroku {{step}}: zakończ krok. Żadna uwaga go nie wstrzymuje.",
           "confirm": "Wynik kroku {{step}} czeka na Twoje potwierdzenie. To, co mówi o uwagach, liczy się dopiero po potwierdzeniu.",
+          "answered": "Twoja odpowiedź na wynik kroku {{step}} jest zapisana. To, co wynik mówi o uwagach, zacznie obowiązywać po jej zastosowaniu.",
           "ready": "Następny krok, {{step}}, jeszcze się nie zaczął. Rozpocznij go, aby kontynuować.",
           "blocked": "Następny krok nie może się jeszcze zacząć.",
           "tasks": "Przepływ czeka na zadania.",
@@ -6432,6 +6462,7 @@
         "inPlace": "Bez cofania",
         "return": "Cofnij do wcześniejszego kroku",
         "returnConfirmation": "Najpierw potwierdź albo odrzuć wynik kroku {{step}}.",
+        "returnAnswered": "Najpierw musi zostać zastosowana Twoja odpowiedź na wynik kroku {{step}}.",
         "returnAgentAttempt": "Najpierw przejmij pracę agenta w kroku {{step}}.",
         "returnAgentWorking": "Cofnięcie będzie możliwe, gdy agent skończy pracę.",
         "stepLabel": "Wybierz krok",
@@ -6474,7 +6505,7 @@
           "notCarriedOut": "Zdecydowano · agent jej nie wykonał",
           "chooseAgent": "Zdecydowano · wybierz agenta",
           "held": "Zdecydowano · uruchomisz agenta, gdy obecny skończy pracę",
-          "awaitingConfirmation": "Zdecydowano · po potwierdzeniu wyniku kroku {{step}}",
+          "awaitingConfirmation": "Zdecydowano · po rozstrzygnięciu wyniku kroku {{step}}",
           "personWorking": "Zdecydowano · po zakończeniu kroku {{step}}",
           "noStep": "Zdecydowano · żaden agent nie może tego wykonać",
           "givenBack": "Agent oddał decyzję · {{reason}}",

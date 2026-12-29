@@ -213,6 +213,17 @@ export const activeWorkLook: Record<
   },
 };
 
+/** An open attempt as a Task's row reads it: its shown state, and the owner's answer to its result. */
+export type ShownWork = Pick<ActiveWork, 'state' | 'answer'>;
+
+/** The state of an open attempt in words; an answered result says which answer (ADR 0049). */
+export const activeWorkText = (t: TFunction, { state, answer }: ShownWork): string =>
+  answer
+    ? answer.state === 'saved'
+      ? t(`workflowExecution.answer.saved.${answer.decision}`)
+      : t('workflowExecution.answer.again')
+    : t(`workflowExecution.now.activeWorks.state.${state}`);
+
 export interface InProgressWorkPresentation {
   readonly mark: TaskMark;
   readonly text: string;
@@ -229,7 +240,7 @@ export function resolveInProgressWorkState(
     readonly statusId: string;
     readonly runState?: string;
     readonly changesRequested?: boolean;
-    readonly workState?: ActiveWorkState;
+    readonly work?: ShownWork | undefined;
   },
   t: TFunction,
 ): InProgressWorkPresentation | undefined {
@@ -237,12 +248,12 @@ export function resolveInProgressWorkState(
     return undefined;
   }
 
-  if (input.workState) {
-    const look = activeWorkLook[input.workState];
+  if (input.work) {
+    const look = activeWorkLook[input.work.state];
 
     return {
       mark: look.mark,
-      text: t(`workflowExecution.now.activeWorks.state.${input.workState}`),
+      text: activeWorkText(t, input.work),
       ...(look.tone === 'attention' || look.tone === 'danger'
         ? { tone: taskToneText[look.tone] }
         : {}),

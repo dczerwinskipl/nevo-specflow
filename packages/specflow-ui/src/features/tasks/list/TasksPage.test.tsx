@@ -101,7 +101,7 @@ describe('Tasks page', () => {
     // Its agent running: the open attempt's state, never the kind.
     const running = renderPage({
       stepTitleOf,
-      workStateOf: (taskId) => (taskId === 'T-02' ? 'working' : undefined),
+      workOf: (taskId) => (taskId === 'T-02' ? { state: 'working' } : undefined),
     });
     expect(identity(running.container)).toBe('T-02 · Implementation · Agent working');
     // A Task that has not started keeps its kind.
@@ -462,10 +462,10 @@ describe('Tasks page', () => {
     ['outcome-unknown', 'Agent status unknown'],
   ] as const)('renders activeWorks state %s in TaskRow', (workState, expectedLabel) => {
     const view = taskListViewOf(controlCenterTaskList('waiting'));
-    const workStateOf = (taskId: string) => (taskId === 'T-02' ? workState : undefined);
+    const workOf = (taskId: string) => (taskId === 'T-02' ? { state: workState } : undefined);
     const { container } = renderPage({
       state: { status: 'ready', view },
-      workStateOf,
+      workOf,
     });
 
     const t02 = row(container, 'T-02');

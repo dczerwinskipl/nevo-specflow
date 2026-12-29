@@ -1,14 +1,73 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@nevo/ui';
-import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type { ResultAnswer, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { GitOperationLine } from '../../../git';
-import { useGitOperationHolding } from '../../../git/read-model';
+import { OpenRepository, useGitOperationHolding } from '../../../git/read-model';
 import { conflictingDecisionsText, openTasksText, transitionLabel } from '../presentation';
 import { workflowRefusalOf } from '../refusal';
 import { RejectResultDialog } from './ConfirmationParts';
 import { useNowStale, useStaleReason } from '../now/nowStale';
+import { StateHint } from '../now/StateHint';
+import { answerRefusalKey, isGitInTheWay } from './savedAnswer';
 import type { useAgentAttemptCommands } from './useAgentAttemptCommands';
+import { WithdrawAnswer, useWithdrawal } from './WithdrawAnswer';
+
+type AnswerOf<State extends ResultAnswer['state']> = Extract<
+  ResultAnswer,
+  { readonly state: State }
+>;
+
+/** What a saved answer waits for; what the person can do about it, when they can, is beside it. */
+function SavedAnswerLine({
+  answer,
+  specId,
+}: {
+  readonly answer: AnswerOf<'saved'>;
+  readonly specId: string;
+}) {
+  const { t } = useTranslation();
+  switch (answer.waitsFor) {
+    // Whether that agent still works is checked at its own step; the notice there says so.
+    case 'agent-turn':
+    case 'agent-turn-unknown':
+      return t('workflowExecution.answer.waits.agent');
+    case 'git-operation':
+      return (
+        <>
+          {t('workflowExecution.answer.waits.gitOperation')}
+          <span className="block">
+            <OpenRepository specId={specId} />
+          </span>
+        </>
+      );
+    case 'attempt-commit':
+      return t('workflowExecution.answer.waits.commit');
+    default:
+      return isGitInTheWay(answer) ? (
+        <>
+          {t('workflowExecution.answer.waits.git')}
+          <StateHint text={t('workflowExecution.answer.gitHint')} />
+        </>
+      ) : (
+        t('workflowExecution.answer.waits.next')
+      );
+  }
+}
+
+/** Why the owner decides again: what they confirmed changed, or the answer was refused. */
+function RefusedAnswerLine({ answer }: { readonly answer: AnswerOf<'needs-review'> }) {
+  const { t } = useTranslation();
+
+  return answer.reason.code === 'WORKFLOW_CONFIRMATION_CHANGED' ? (
+    t('workflowExecution.answer.changed')
+  ) : (
+    <>
+      {t(`workflowExecution.answer.failed.${answer.decision}`)}
+      <StateHint text={t(answerRefusalKey(answer.reason))} />
+    </>
+  );
+}
 
 /** Confirm and Reject of an agent's result that waits for the owner, wherever they are offered. */
 export interface ResultConfirmation {
@@ -28,12 +87,20 @@ export interface ResultConfirmation {
   readonly status?: string;
   /**
    * The owner answered while an agent works in the checkout: the answer is saved and applied after it
-   * (ADR 0049). Neither button is offered, and `status` says it.
+   * (ADR 0049). Nothing waits for the owner: `withdraw` stands in place of the two buttons, and
+   * `status` says which answer it is.
    */
   readonly saved: boolean;
+  /**
+   * One line about the owner's answer in place of the row's facts, with its (i): what a saved one
+   * waits for, or why they decide again.
+   */
+  readonly line?: ReactNode;
+  /** Takes the saved answer back. */
+  readonly withdraw?: ReactNode;
   /** Confirm can never succeed for this result: it is not offered, and Reject leads. */
   readonly onlyReject: boolean;
-  /** A Confirm or Reject that was refused, for the place's alert (absent while Reject is open). */
+  /** A command that was refused, for the place's alert (absent while Reject is open). */
   readonly failed: unknown;
   /** Absent when the projection does not offer it. */
   readonly confirm?: ReactNode;
@@ -49,7 +116,8 @@ export interface ResultConfirmation {
  * step, the attempt and the digest of what it applies as the owner was shown them (a changed
  * position or confirmation is refused, never applied to something else); Reject opens the dialog
  * that asks what should change. Both wait for the agent's commit; while an unfinished Git operation
- * refuses them, `confirm` is that operation's line. `commands` are the subject's
+ * refuses them, `confirm` is that operation's line. A saved answer has Withdraw in their place, and
+ * what a withdrawn or refused Reject said is in the dialog again. `commands` are the subject's
  * attempt commands of that place.
  */
 export function useResultConfirmation({
@@ -73,7 +141,14 @@ export function useResultConfirmation({
   const stale = useNowStale();
   const staleReason = useStaleReason();
   const { position, actions } = projection;
-  const { specId } = projection.subject;
+  const { subject } = projection;
+  const { specId } = subject;
+  const confirming = position.kind === 'awaiting-confirmation' ? position : undefined;
+  const withdrawal = useWithdrawal(
+    subject,
+    confirming && { step: confirming.step.id, attempt: confirming.attempt.number },
+    confirming?.answer?.requestId,
+  );
   const operation = useGitOperationHolding(specId, 'confirm', {
     enabled: enabled && position.kind === 'awaiting-confirmation',
   });
@@ -81,7 +156,9 @@ export function useResultConfirmation({
     return undefined;
   }
 
-  const { attempt, proposal } = position;
+  const { attempt, proposal, answer } = position;
+  const saved = answer?.state === 'saved' ? answer : undefined;
+  const refused = answer?.state === 'needs-review' ? answer : undefined;
   const result = transitionLabel(proposal.transition);
   const refusedConfirm = actions.confirm?.unavailable;
   const confirmRefused =
@@ -97,30 +174,40 @@ export function useResultConfirmation({
   const commitWaits =
     (refusedConfirm !== undefined && confirmRefused === undefined) ||
     actions.reject?.unavailable !== undefined;
-  // An unfinished Git operation refuses both; it stands in their place. A commit that waits says it.
-  const heldByGit = commitWaits ? undefined : operation;
+  // An unfinished Git operation refuses both; it stands in their place. A commit that waits says it,
+  // and a saved answer waits for it by itself.
+  const heldByGit = commitWaits || saved ? undefined : operation;
   // A Confirm refused because the commit is not made yet is answered by the re-read, not an alert.
   const confirmError =
     commands.confirm.isError &&
     workflowRefusalOf(commands.confirm.error).code !== 'WORKFLOW_ATTEMPT_COMMIT_REQUIRED'
       ? commands.confirm.error
       : undefined;
-  const failed = confirmError ?? (commands.reject.isError ? commands.reject.error : undefined);
+  const failed =
+    confirmError ??
+    (commands.reject.isError ? commands.reject.error : undefined) ??
+    withdrawal.failed;
   const openReject = (feedback?: string) => {
     commands.reject.reset();
-    setRejectFeedback(feedback);
+    setRejectFeedback(feedback ?? answer?.feedback ?? withdrawal.feedback);
     setRejecting(true);
   };
 
   const onlyReject = refusedConfirm?.reason === 'task-decisions-conflict';
-  const saved = position.answer?.state === 'saved';
   const status = saved
-    ? t('workflowExecution.now.activeWorks.state.answer-saved')
+    ? t(`workflowExecution.answer.saved.${saved.decision}`)
     : onlyReject
       ? t('workflowExecution.confirmation.statusReject')
       : refusedConfirm?.reason === 'tasks-undecided'
         ? t('workflowExecution.confirmation.statusTasks')
-        : undefined;
+        : refused
+          ? t('workflowExecution.answer.again')
+          : undefined;
+  const line = saved ? (
+    <SavedAnswerLine answer={saved} specId={specId} />
+  ) : refused ? (
+    <RefusedAnswerLine answer={refused} />
+  ) : undefined;
   const sizeProps = size ? { size } : {};
 
   return {
@@ -128,7 +215,20 @@ export function useResultConfirmation({
     commitWaits,
     ...(confirmRefused !== undefined ? { confirmRefused } : {}),
     ...(status !== undefined ? { status } : {}),
-    saved,
+    saved: saved !== undefined,
+    ...(line !== undefined ? { line } : {}),
+    ...(saved && actions.withdrawAnswer
+      ? {
+          withdraw: (
+            <WithdrawAnswer
+              subject={subject}
+              request={{ ...actions.withdrawAnswer, feedback: saved.feedback }}
+              onSettled={commands.settle}
+              size={size}
+            />
+          ),
+        }
+      : {}),
     onlyReject,
     failed: rejecting ? undefined : failed,
     ...(heldByGit

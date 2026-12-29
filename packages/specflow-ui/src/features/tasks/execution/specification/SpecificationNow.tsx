@@ -394,10 +394,11 @@ function SpecificationNowBlock({
         decisions={decided.rows}
         next={{ rows: [], count: 0 }}
         // The step offers nothing while a Task's agent is unknown, unless an agent worked on it.
+        // Nor while the owner's answer to its result is saved.
         ownPrimary={
-          heldBy === undefined ||
-          projection.agentAttempt !== undefined ||
           position.kind === 'awaiting-confirmation'
+            ? position.answer?.state !== 'saved'
+            : heldBy === undefined || projection.agentAttempt !== undefined
         }
         checkoutInUse={checkoutInUse}
         readAt={workspace.dataUpdatedAt}

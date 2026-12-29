@@ -23,7 +23,7 @@ import {
 } from '../../../../shared/operations/panel/relativeTime';
 import { personLabel } from '../presentation';
 import { useViewer } from '../useViewer';
-import { activeWorkLook } from '../../read-model';
+import { activeWorkLook, activeWorkText } from '../../read-model';
 import { NowFacts, NowRow } from './NowRows';
 
 export { activeWorkLook };
@@ -298,7 +298,8 @@ export function taskWorkCommands(
           : onTask('review', t('workflowExecution.nowGrammar.reviewResult')),
       ];
     case 'answer-saved':
-      return [onTask('open', t('automation.action.openTask'))];
+      // It is applied by itself; the row itself opens the Task, where Withdraw is.
+      return [];
     case 'stopped': {
       const limited = handlers.resumeBlocked !== undefined && handlers.switchAgent !== undefined;
       const behind = handlers.resumeBehind !== undefined && handlers.switchAgent !== undefined;
@@ -417,7 +418,7 @@ export function useTimeText() {
 /** What an agent-work row reads: an `activeWorks` entry, or the Task's own attempt in its terms. */
 export type WorkRowSource = Pick<
   ActiveWork,
-  'state' | 'activityAt' | 'step' | 'taskTitle' | 'stop'
+  'state' | 'activityAt' | 'step' | 'taskTitle' | 'stop' | 'answer'
 > & {
   readonly actor: ActiveWork['actor'] | (AgentNameSource & { readonly provider: string });
 };
@@ -434,6 +435,7 @@ export function TaskWorkRow({
   ownTitle,
   own = false,
   asks,
+  line,
   href,
   onOpenTask,
   commands,
@@ -448,6 +450,8 @@ export function TaskWorkRow({
   readonly ownTitle?: string | undefined;
   /** On the Task's own NOW: what a waiting agent asks for, when more is known than that it asked. */
   readonly asks?: string | undefined;
+  /** On the Task's own NOW: one line in place of the facts. */
+  readonly line?: ReactNode;
   readonly onOpenTask?: () => void;
   readonly commands: ReactNode;
   /** One sentence under the facts (what to do about an unknown outcome). */
@@ -464,7 +468,7 @@ export function TaskWorkRow({
   const person = 'actorId' in work.actor ? personLabel(t, work.actor.actorId, viewer) : undefined;
   const state =
     person === undefined || person === t('workflowExecution.actor.you')
-      ? t(`workflowExecution.now.activeWorks.state.${work.state}`)
+      ? activeWorkText(t, work)
       : t('workflowExecution.now.activeWorks.personWorking', { actor: person });
   // One facts line (owner, 2026-12-11): a result waiting for confirmation, or answered, says no time, so the row
   // reads like the others and stays one line on a phone.
@@ -509,20 +513,26 @@ export function TaskWorkRow({
       {...(!own && href && onOpenTask
         ? { open: { href, onOpen: onOpenTask }, titleLink: hint !== undefined }
         : {})}
+      // Its line stays whole on a phone: the commands go under it.
+      {...(line ? { titleLink: true } : {})}
       facts={
-        <NowFacts
-          parts={
-            own
-              ? [tool, asks, time]
-              : [
-                  work.step.title,
-                  // One line (owner, 2026-12-11): a running attempt names its tool (never the
-                  // model, the Session's detail), any other state names itself.
-                  running ? tool : { text: state, tone: look.tone, hint },
-                  time,
-                ]
-          }
-        />
+        line ? (
+          <span className="text-content-secondary">{line}</span>
+        ) : (
+          <NowFacts
+            parts={
+              own
+                ? [tool, asks, time]
+                : [
+                    work.step.title,
+                    // One line (owner, 2026-12-11): a running attempt names its tool (never the
+                    // model, the Session's detail), any other state names itself.
+                    running ? tool : { text: state, tone: look.tone, hint },
+                    time,
+                  ]
+            }
+          />
+        )
       }
       detail={detail ?? stopDetail}
       notice={notice}

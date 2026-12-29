@@ -192,6 +192,41 @@ describe('SpecificationWorkGroups', () => {
     expect(group('In progress')).not.toBeNull();
   });
 
+  it('keeps answered results in progress without a command, and one to decide again for the owner', () => {
+    const { container } = renderGroups({
+      activeWorks: [
+        work('T-1', 'answer-saved', { answer: { state: 'saved', decision: 'confirm' } }),
+        work('T-2', 'answer-saved', {
+          answer: {
+            state: 'saved',
+            decision: 'reject',
+            reason: { code: 'COMMIT_BLOCKED', message: 'Git took no commit (index-locked).' },
+          },
+        }),
+        work('T-3', 'awaiting-confirmation', {
+          answer: {
+            state: 'needs-review',
+            decision: 'confirm',
+            reason: { code: 'WORKFLOW_CONFIRMATION_CHANGED', message: 'Changed.' },
+          },
+        }),
+      ],
+    });
+    const rowOf = (taskId: string) =>
+      within(screen.getByRole('link', { name: new RegExp(`Task ${taskId}`) }).closest('li')!);
+    const groupOf = (name: string) => container.querySelector(`[data-now-group="${name}"]`)!;
+
+    expect(groupOf('in-progress').querySelectorAll('li')).toHaveLength(2);
+    expect(groupOf('needs-you').querySelectorAll('li')).toHaveLength(1);
+    expect(rowOf('T-1').getByText('Confirmation saved')).toBeTruthy();
+    expect(rowOf('T-1').queryAllByRole('button')).toEqual([]);
+    expect(rowOf('T-2').getByText('Rejection saved')).toBeTruthy();
+    expect(rowOf('T-2').getByText('Git cannot commit now')).toBeTruthy();
+    expect(container.textContent).not.toContain('index-locked');
+    expect(rowOf('T-3').getByText('Decide again')).toBeTruthy();
+    expect(rowOf('T-3').getByRole('button', { name: 'Review result' })).toBeTruthy();
+  });
+
   it('puts a decision in its group and counts it, with one primary action in the block', () => {
     const decision = (
       id: string,

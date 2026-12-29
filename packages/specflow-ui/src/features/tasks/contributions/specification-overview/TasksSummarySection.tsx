@@ -9,7 +9,7 @@ import { useSpecificationWorkflow } from '../../execution/specification/Specific
 import { taskListDigestOf } from '../../execution/now/nowModel';
 import { TaskGroupList } from '../../list/TaskGroupList';
 import { taskListViewOf } from '../../list/taskListModel';
-import { activeWorkStateOf } from '../../list/activeWorkState';
+import { activeWorkOf } from '../../list/activeWorkState';
 import { taskStepTitlesOf } from '../../read-model';
 import { useOverviewTaskList } from '../../list/useOverviewTaskList';
 import { emptyTasks } from '../../overview/tasksStepLine';
@@ -47,7 +47,7 @@ export function TasksSummarySection({ specId, data, actions }: SpecificationWork
     specId,
     taskListDigestOf({ groups: data.taskGroups, activeWorks: data.activeWorks ?? [] }),
   );
-  const workStateOf = activeWorkStateOf(data.activeWorks);
+  const workOf = activeWorkOf(data.activeWorks);
   const availability = data.sectionAvailability?.tasks;
   if (
     availability === 'unavailable' &&
@@ -147,7 +147,7 @@ export function TasksSummarySection({ specId, data, actions }: SpecificationWork
         specificationTitle={data.title}
         titleOf={titleOf}
         stepTitleOf={stepTitleOf}
-        workStateOf={workStateOf}
+        workOf={workOf}
         choiceScope={data.id}
         idPrefix="tasks-summary-group"
         groupDataAttr="summary"

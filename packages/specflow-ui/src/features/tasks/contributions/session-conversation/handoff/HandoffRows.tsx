@@ -362,7 +362,14 @@ export function HandoffNextRow({
   readonly wrapSecondary?: boolean;
 }) {
   const textContent = (
-    <div className={cn(actions ? 'grid min-w-0 flex-1 basis-48 gap-0.5' : 'contents')}>
+    <div
+      className={
+        actions
+          ? // A result's line (its state and its name) stays whole: the actions go under it first.
+            cn('grid min-w-0 flex-1 gap-0.5', wrapSecondary ? 'basis-60' : 'basis-48')
+          : 'contents'
+      }
+    >
       <Typography
         as="span"
         variant="body-md"

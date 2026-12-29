@@ -51,6 +51,7 @@ import {
   type RowCommand,
 } from './TaskWorkRow';
 import { mayNotCheckOutcome } from '../agent/checkTurnOutcome';
+import { isGitInTheWay } from '../agent/savedAnswer';
 import { RowMovedOn, SessionMissing, useTaskRowCommands } from './useTaskRowCommands';
 
 /** The one line that says why Next's agent starts wait (their `aria-describedby`). */
@@ -407,8 +408,16 @@ export function SpecificationWorkGroups({
   };
 
   // One line that says what to do next; the rest is in the state's (i).
-  const unknownStatusOf = (work: ActiveWork) => {
+  const statusOf = (work: ActiveWork) => {
     const notice = failureNote(work.taskId, work.state);
+    if (isGitInTheWay(work.answer)) {
+      return {
+        notice,
+        hint: <StateHint text={t('workflowExecution.answer.gitHint')} />,
+        detail: t('workflowExecution.answer.waits.git'),
+      };
+    }
+
     if (work.state !== 'outcome-unknown') {
       return { notice };
     }
@@ -435,7 +444,7 @@ export function SpecificationWorkGroups({
         href={fullTaskHref(work.taskId)}
         onOpenTask={() => onOpenTask(work.taskId)}
         commands={commandsOf(key, commands, work.taskTitle, state === 'stopped')}
-        {...unknownStatusOf(work)}
+        {...statusOf(work)}
       />
     );
   };

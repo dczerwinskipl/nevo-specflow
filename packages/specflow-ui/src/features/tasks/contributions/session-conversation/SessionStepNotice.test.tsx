@@ -12,11 +12,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   AgentOption,
   AgentStepExecutionResult,
+  ResultAnswer,
   WorkflowActionProjection,
 } from '@nevo/specflow-contracts/workflow';
 import { createSpecFlowQueryClient } from '../../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import { createSpecFlowAppServices } from '../../../../services';
+import { NotificationProvider } from '../../../../shared/notifications/notifications';
 import { storyCommitChangesApi } from '../../../git/changes/ChangesViewer.stories-support';
 import { TestServicesRouterContext } from '../../../../../test-support/app/TestServicesRouterContext';
 import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
@@ -242,34 +244,36 @@ function renderNotice(
     <QueryClientProvider client={client}>
       <TestServicesRouterContext services={services} history={history}>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
-          <AppShell navigation={<div>Navigation</div>}>
-            <AppWorkspaceProvider>
-              <AppWorkspace split="dynamic">
-                <AppWorkspace.Primary header={<WorkspaceHeader title="Session" />}>
-                  <TabProbe />
-                  <div data-testid="notice">
-                    {/* The transcript's entries at the end of each finishing Turn, then the
+          <NotificationProvider>
+            <AppShell navigation={<div>Navigation</div>}>
+              <AppWorkspaceProvider>
+                <AppWorkspace split="dynamic">
+                  <AppWorkspace.Primary header={<WorkspaceHeader title="Session" />}>
+                    <TabProbe />
+                    <div data-testid="notice">
+                      {/* The transcript's entries at the end of each finishing Turn, then the
                         notice above the Composer, as the Session places them. */}
-                    {attempts.flatMap((item) =>
-                      item.finishedTurnId === undefined
-                        ? []
-                        : [
-                            <div key={item.attemptId} data-testid="history">
-                              <SessionStepHistoryEntry
-                                {...context(runningTurnId)}
-                                attemptId={item.attemptId}
-                              />
-                            </div>,
-                          ],
-                    )}
-                    <div data-testid="composer">
-                      <SessionStepNotice {...context(runningTurnId)} />
+                      {attempts.flatMap((item) =>
+                        item.finishedTurnId === undefined
+                          ? []
+                          : [
+                              <div key={item.attemptId} data-testid="history">
+                                <SessionStepHistoryEntry
+                                  {...context(runningTurnId)}
+                                  attemptId={item.attemptId}
+                                />
+                              </div>,
+                            ],
+                      )}
+                      <div data-testid="composer">
+                        <SessionStepNotice {...context(runningTurnId)} />
+                      </div>
                     </div>
-                  </div>
-                </AppWorkspace.Primary>
-              </AppWorkspace>
-            </AppWorkspaceProvider>
-          </AppShell>
+                  </AppWorkspace.Primary>
+                </AppWorkspace>
+              </AppWorkspaceProvider>
+            </AppShell>
+          </NotificationProvider>
         </LocalizationProvider>
       </TestServicesRouterContext>
     </QueryClientProvider>
@@ -1010,6 +1014,28 @@ function awaitingAcceptance(hold?: {
   };
 }
 
+/** The result of `awaitingAcceptance`, answered by the owner (ADR 0049). */
+function answeredResult(answer: Partial<ResultAnswer>): WorkflowActionProjection {
+  const base = awaitingAcceptance();
+
+  return {
+    ...base,
+    position: {
+      ...base.position,
+      answer: {
+        state: 'saved',
+        decision: 'confirm',
+        requestId: 'request',
+        savedAt: '2026-12-29T10:00:00.000Z',
+        ...answer,
+      },
+    } as WorkflowActionProjection['position'],
+    ...(answer.state === 'needs-review'
+      ? {}
+      : { actions: { withdrawAnswer: { step: 'implement', attempt: 2, requestId: 'request' } } }),
+  };
+}
+
 /** The finished projection whose hand-off came from `from` (its actor, step and attempt). */
 function handedOffFrom(from: {
   readonly step: string;
@@ -1341,6 +1367,52 @@ describe('after this Session’s attempt ended', () => {
         },
       ),
     );
+  });
+
+  it('says that the answer is saved and what it waits for, with only Withdraw, and reads on', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const { container, taskActions } = renderNotice(answeredResult({ waitsFor: 'agent-turn' }));
+
+    expect(await screen.findByText('Waiting for another agent to finish')).toBeTruthy();
+    expect(container.textContent).toContain('Confirmation saved:');
+    expect(container.textContent).not.toContain('Result to confirm:');
+    expect(screen.queryByText('Confirming moves to Review.')).toBeNull();
+    expect(buttons()).toEqual(['More actions', 'Done', 'Withdraw']);
+    const reads = taskActions.mock.calls.length;
+    act(() => {
+      vi.advanceTimersByTime(POLL_MS);
+    });
+    await waitFor(() => expect(taskActions.mock.calls.length).toBe(reads + 1));
+  });
+
+  it('asks to decide again with the reason, and offers both decisions', async () => {
+    const { container } = renderNotice(
+      answeredResult({
+        state: 'needs-review',
+        reason: { code: 'WORKFLOW_CONFIRMATION_CHANGED', message: 'Changed.' },
+      }),
+    );
+
+    expect(
+      await screen.findByText('What you confirmed has changed. Review the result again'),
+    ).toBeTruthy();
+    expect(container.textContent).toContain('Decide again:');
+    // It waits for the owner again, so the projection offers what it offered before.
+    expect(buttons()).toEqual(['More actions', 'Done', 'Reject', 'Confirm']);
+  });
+
+  it('follows the saved answer in the result’s preview, with Withdraw in place of the decision', async () => {
+    renderNotice(answeredResult({ decision: 'reject', waitsFor: 'agent-turn' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Done' }));
+
+    const preview = await screen.findByRole('heading', { name: 'Implementation', level: 2 });
+    const panel = within(preview.closest<HTMLElement>('[data-result-preview]')!);
+    expect(panel.getByText('Rejection saved · Waiting for another agent to finish')).toBeTruthy();
+    expect(panel.queryByText(/awaiting your decision/)).toBeNull();
+    expect(panel.queryByText('Your decision')).toBeNull();
+    expect(panel.getByRole('button', { name: 'Withdraw' })).toBeTruthy();
+    expect(panel.queryByRole('button', { name: 'Confirm' })).toBeNull();
   });
 
   it('offers no decision while the agent’s work is saved, and leads to the step once it failed', async () => {
@@ -2273,11 +2345,7 @@ describe('a record’s facts as they change', () => {
 
   it.each([
     ['rejected', 'Implementation · Result rejected', 'Proposed: Done'],
-    [
-      'still waiting for the owner',
-      'Implementation · Proposed: Done',
-      'Waiting for your confirmation',
-    ],
+    ['still waiting for the owner', 'Implementation · Proposed: Done', 'Not confirmed yet'],
   ] as const)(
     'says a result %s was not taken, and hands nothing off',
     async (decided, title, secondary) => {

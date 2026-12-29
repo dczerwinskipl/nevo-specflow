@@ -135,6 +135,7 @@ function renderDialog({
     dropSecuredWork: vi.fn(never),
     history: vi.fn(never),
     rejectResult: vi.fn(never),
+    withdrawAnswer: vi.fn(never),
     closeOccupancy,
     close,
     worktreeClosePreview,

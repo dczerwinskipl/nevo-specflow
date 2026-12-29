@@ -160,6 +160,7 @@ function services(source: ControlCenterSource) {
       dropSecuredWork: never,
       history: source.history ? () => Promise.resolve(source.history!()) : never,
       rejectResult: never,
+      withdrawAnswer: never,
       closeOccupancy: never,
       close: never,
       worktreeClosePreview: never,

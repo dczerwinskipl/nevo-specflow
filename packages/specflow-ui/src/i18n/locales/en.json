@@ -4021,11 +4021,13 @@
         "stale": {
           "laterAttempt": "A later attempt of {{step}} is in progress (attempt {{attempt}}).",
           "laterAttemptConfirm": "A later attempt of {{step}} (attempt {{attempt}}) waits for your confirmation.",
+          "laterAttemptAnswered": "Your answer to a later attempt of {{step}} (attempt {{attempt}}) is saved.",
           "returned": "{{step}} was returned and runs again.",
           "again": "{{step}} runs again in a new attempt.",
           "at": "The workflow moved on — now at {{step}}.",
           "next": "The workflow moved on — next: {{step}}.",
           "confirm": "The workflow moved on — {{step}} waits for your confirmation.",
+          "answered": "The workflow moved on — your answer to the result of {{step}} is saved.",
           "blocked": "The workflow moved on and cannot go on yet.",
           "completed": "The workflow moved on and is completed.",
           "abandoned": "The workflow moved on and was abandoned."
@@ -4084,6 +4086,33 @@
         "rejectLeads": "Rejecting returns {{step}} to ready to start with your feedback.",
         "rejectLeadsDrafts": "Rejecting returns {{step}} to ready to start with your feedback; agent drafts stay."
       }
+    },
+    "answer": {
+      "saved": {
+        "confirm": "Confirmation saved",
+        "reject": "Rejection saved"
+      },
+      "waits": {
+        "agent": "Waiting for another agent to finish",
+        "gitOperation": "Waiting for the Git operation to end",
+        "commit": "Waiting for another agent’s commit",
+        "git": "Git cannot commit now",
+        "next": "Will be applied in a moment"
+      },
+      "gitHint": "Another Git program may hold the repository. If none is running, remove .git/index.lock.",
+      "withdraw": "Withdraw",
+      "withdrawing": "Withdrawing…",
+      "tooLate": {
+        "confirm": "Too late to withdraw. The result is already confirmed.",
+        "reject": "Too late to withdraw. The result is already rejected."
+      },
+      "again": "Decide again",
+      "changed": "What you confirmed has changed. Review the result again",
+      "failed": {
+        "confirm": "The confirmation could not be applied",
+        "reject": "The rejection could not be applied"
+      },
+      "documentCommit": "A commit of documents has to be finished first, in Repository."
     },
     "confirmation": {
       "line": "Waiting for your confirmation · the agent finished {{at}}",
@@ -4236,7 +4265,7 @@
         "active": "The agent is working on it",
         "handedToAgent": "Handed to the agent",
         "completed": "Completed",
-        "awaitingConfirmation": "Waiting for your confirmation",
+        "awaitingConfirmation": "Not confirmed yet",
         "rejected": "Result rejected",
         "commitFailed": "Finished, but not committed",
         "interrupted": "Interrupted by you"
@@ -4367,6 +4396,7 @@
           "youChecking": "Your turn in {{step}}: check the findings, then finish the step.",
           "youCheckingNone": "Your turn in {{step}}: finish the step. No finding holds it back.",
           "confirm": "The result of {{step}} waits for your confirmation. What it says about findings counts only after you confirm it.",
+          "answered": "Your answer to the result of {{step}} is saved. What the result says about findings counts once it is applied.",
           "ready": "The next step, {{step}}, has not started. Start it to continue.",
           "blocked": "The next step cannot start yet.",
           "tasks": "The workflow waits for its tasks.",
@@ -6432,6 +6462,7 @@
         "inPlace": "Don’t go back",
         "return": "Go back to an earlier step",
         "returnConfirmation": "First confirm or reject the result of {{step}}.",
+        "returnAnswered": "Your answer to the result of {{step}} has to be applied first.",
         "returnAgentAttempt": "First take over the agent’s work on {{step}}.",
         "returnAgentWorking": "Going back is possible once the agent finishes its work.",
         "stepLabel": "Choose a step",
@@ -6474,7 +6505,7 @@
           "notCarriedOut": "Decided · the agent did not carry it out",
           "chooseAgent": "Decided · choose an agent",
           "held": "Decided · you can run an agent when the current one finishes",
-          "awaitingConfirmation": "Decided · after you confirm the result of {{step}}",
+          "awaitingConfirmation": "Decided · after the result of {{step}} is settled",
           "personWorking": "Decided · after {{step}} is finished",
           "noStep": "Decided · no agent can carry it out",
           "givenBack": "An agent gave the decision back · {{reason}}",

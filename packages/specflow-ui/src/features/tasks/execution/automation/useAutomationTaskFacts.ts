@@ -53,7 +53,7 @@ export function useAutomationTaskFacts(
         statusId: row.statusId,
         ...(row.runState !== undefined ? { runState: row.runState } : {}),
         ...(row.changesRequested ? { changesRequested: true } : {}),
-        ...(work ? { workState: shownWorkState(work) } : {}),
+        ...(work ? { work: { ...work, state: shownWorkState(work) } } : {}),
       },
       t,
     );

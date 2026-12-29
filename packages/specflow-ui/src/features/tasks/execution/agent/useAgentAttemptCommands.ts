@@ -172,5 +172,15 @@ export function useAgentAttemptCommands(
     onSettled: settle,
   });
 
-  return { stop, continueAttempt, checkOutcome, retryCommit, confirm, reject, takeOver, refresh };
+  return {
+    stop,
+    continueAttempt,
+    checkOutcome,
+    retryCommit,
+    confirm,
+    reject,
+    takeOver,
+    refresh,
+    settle,
+  };
 }

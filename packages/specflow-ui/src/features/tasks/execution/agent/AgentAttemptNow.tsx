@@ -10,7 +10,7 @@ import type {
 } from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../../app/useAppServices';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
-import { GitOperationLine, UnlessGitOperation } from '../../../git';
+import { COMMIT_STALLED_MS, GitOperationLine, UnlessGitOperation, useStalled } from '../../../git';
 import { useCheckoutGitState, useGitOperationHolding } from '../../../git/read-model';
 import type { WorkflowSubjectRef } from '../api';
 import { actorLabel, agentOfActor, formatWhen, humanizeId, transitionLabel } from '../presentation';
@@ -190,6 +190,11 @@ function TakeOverDialogFor({
       }
     />
   );
+}
+
+/** The note of a commit from when it stalls, which it counts itself from when it was mounted. */
+function OnceStalled({ children }: { readonly children: ReactNode }) {
+  return <div hidden={!useStalled(COMMIT_STALLED_MS)}>{children}</div>;
 }
 
 /** Why SpecFlow did not accept the agent's result, one reason per line in plain words. */
@@ -476,7 +481,6 @@ function useAgentAttemptNowParts({
     // Confirm and Reject wait while the commit of the agent's work runs or failed; the one note below
     // says why for both.
     const { result, failed } = confirmation;
-    const text = t('workflowExecution.confirmation.line', { at: finished });
     // A made commit is one line of the result; a running or failed one keeps its own note.
     const committed = handoffCommitOf(t, confirmationCommit);
     const committedLine = committed?.line;
@@ -485,6 +489,7 @@ function useAgentAttemptNowParts({
       <>
         {confirmation.confirm}
         {confirmation.reject}
+        {confirmation.withdraw}
       </>
     );
     const inRow = Boolean(sessionId && provider);
@@ -499,6 +504,7 @@ function useAgentAttemptNowParts({
             }}
             state={confirmation.saved ? 'answer-saved' : 'awaiting-confirmation'}
             title={confirmation.status}
+            line={confirmation.line}
             at={attempt.endedAt ?? attempt.startedAt}
             sessionId={sessionId}
             // Confirm and Reject lead; the Session is the row's `⋯`.
@@ -510,7 +516,13 @@ function useAgentAttemptNowParts({
         ) : (
           // No Session to name: the quiet position line, as for a person's attempt.
           <Typography as="p" variant="body-sm" className="text-content-muted">
-            {text}
+            {confirmation.line ? (
+              <>
+                {confirmation.status} · {confirmation.line}
+              </>
+            ) : (
+              t('workflowExecution.confirmation.line', { at: finished })
+            )}
           </Typography>
         ),
       note: (
@@ -578,7 +590,14 @@ function useAgentAttemptNowParts({
                 : {})}
             />
           ) : null}
-          {heldElsewhere ? heldNote : null}
+          {heldElsewhere ? (
+            confirmation.saved && held.view.state === 'pending' ? (
+              // The row says that the answer waits for this commit; Retry commit once it stalls.
+              <OnceStalled key={held.hold.attemptId}>{heldNote}</OnceStalled>
+            ) : (
+              heldNote
+            )
+          ) : null}
           {confirmationCommit && !committedLine ? (
             <AttemptCommitNote
               specId={subject.specId}

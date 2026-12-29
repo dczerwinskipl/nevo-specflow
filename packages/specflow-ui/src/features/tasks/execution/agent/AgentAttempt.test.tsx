@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSpecFlowQueryClient } from '../../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import { createSpecFlowAppServices } from '../../../../services';
+import { NotificationProvider } from '../../../../shared/notifications/notifications';
 import { TestServicesRouterContext } from '../../../../../test-support/app/TestServicesRouterContext';
 import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
 import { pushedLocations } from '../../../../../test-support/app/pushedLocations';
@@ -22,7 +23,7 @@ import type { ProviderLimits } from '@nevo/specflow-contracts/sessions';
 import { providerLimitsScenario } from '../../../sessions/limits/providerLimits.stories-support';
 import type { SecuredWork, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
-import type { WorkflowExecutionApi } from '../api';
+import type { WorkflowExecutionApi, WorkflowSubjectRef } from '../api';
 import { SPEC, TASK, taskWorkflowProjection } from '../projections.stories-support';
 import { refusal } from '../ProjectWorkflowExecution.stories-support';
 import { WorkflowNow } from '../WorkflowNow';
@@ -33,6 +34,7 @@ import { returnHeld } from '../inspector/inspectorModel';
 import {
   ATTEMPT_ID,
   agentAttemptProjection,
+  confirmationAnswered,
   confirmationAttemptHistory,
   confirmationWithCommit,
   finishedAttemptHistory,
@@ -120,6 +122,7 @@ function renderNow(
         Promise.resolve({ subject: { kind: 'specification' as const, specId: SPEC }, items: [] }),
       ),
       rejectResult: vi.fn(never),
+      withdrawAnswer: vi.fn(never),
       closePreview: vi.fn(never),
       closeOccupancy: vi.fn(never),
       close: vi.fn(never),
@@ -149,13 +152,15 @@ function renderNow(
     <QueryClientProvider client={client}>
       <TestServicesRouterContext services={services} history={history}>
         <LocalizationProvider instance={i18n}>
-          <WorkflowNow
-            subject={subject}
-            projection={shown}
-            headingId="now"
-            links={{}}
-            artifactOptions={[]}
-          />
+          <NotificationProvider>
+            <WorkflowNow
+              subject={subject}
+              projection={shown}
+              headingId="now"
+              links={{}}
+              artifactOptions={[]}
+            />
+          </NotificationProvider>
         </LocalizationProvider>
       </TestServicesRouterContext>
     </QueryClientProvider>
@@ -824,33 +829,6 @@ describe('a result that waits for the owner', () => {
     );
   });
 
-  it('says that an answer is saved, with no Confirm or Reject, and reads until it is applied', () => {
-    const projection = agentAttemptProjection('confirmation');
-    const { position } = projection;
-    if (position.kind !== 'awaiting-confirmation') {
-      throw new Error('The fixture waits for the owner');
-    }
-
-    const answer = {
-      state: 'saved',
-      decision: 'confirm',
-      requestId: 'request',
-      savedAt: position.attempt.startedAt,
-    } as const;
-    const saved: WorkflowActionProjection = {
-      ...projection,
-      position: { ...position, answer },
-      actions: { withdrawAnswer: { step: 'breakdown', attempt: 1, requestId: 'request' } },
-    };
-    const { container } = renderNow('confirmation', {}, { projection: saved });
-
-    expect(rowState(container)).toBe('answer-saved');
-    expect(screen.getByText('Your answer is saved')).toBeTruthy();
-    expect(screen.queryByText(/Confirming approves/)).toBeNull();
-    expect(actions(container)).toEqual([]);
-    expect(needsPolling(saved)).toBe(true);
-  });
-
   it('says what Confirm would apply changed, and offers it again after reading', async () => {
     const confirmResult = vi.fn(() => Promise.reject(refusal('WORKFLOW_CONFIRMATION_CHANGED')));
     renderNow('confirmation', { confirmResult });
@@ -1038,6 +1016,163 @@ describe('a result that waits for the owner', () => {
         },
       ),
     );
+  });
+});
+
+describe('a saved answer to an agent’s result', () => {
+  const rowText = (container: HTMLElement) =>
+    container.querySelector('[data-now-executor]')!.textContent;
+
+  it.each([
+    [{ waitsFor: 'agent-turn' }, 'Waiting for another agent to finish'],
+    [{ waitsFor: 'agent-turn-unknown' }, 'Waiting for another agent to finish'],
+    [{ waitsFor: 'git-operation' }, 'Waiting for the Git operation to endOpen repository'],
+    [{ waitsFor: 'attempt-commit' }, 'Waiting for another agent’s commit'],
+    [{}, 'Will be applied in a moment'],
+    [
+      { reason: { code: 'COMMIT_BLOCKED', message: 'Git took no commit (index-locked).' } },
+      'Git cannot commit now',
+    ],
+  ] as const)('says what it waits for, with only Withdraw (%o)', (wait, line) => {
+    const saved = confirmationAnswered(wait);
+    const { container } = renderNow('confirmation', {}, { projection: saved });
+
+    expect(rowState(container)).toBe('answer-saved');
+    expect(rowText(container)).toContain(`Confirmation saved${line}`);
+    expect(screen.queryByText(/Confirming approves/)).toBeNull();
+    expect(container.querySelector('button.bg-action-primary')).toBeNull();
+    expect(actions(container).filter((name) => name !== 'Open repository')).toEqual(['Withdraw']);
+    expect(container.textContent).not.toContain('index-locked');
+    expect(needsPolling(saved)).toBe(true);
+  });
+
+  it('is offered while the outcome of the agent in the checkout is unknown', () => {
+    const saved = confirmationAnswered({ decision: 'reject', feedback: 'Split t-05.' });
+    const { container } = renderNow(
+      'confirmation',
+      {},
+      {
+        projection: {
+          ...saved,
+          checkoutHold: {
+            kind: 'agent-outcome-unknown',
+            sessionId: 'other',
+            subject: { specId: SPEC, title: 'Other', taskId: 'T-9' },
+          } as unknown as WorkflowActionProjection['checkoutHold'],
+        },
+      },
+    );
+
+    expect(screen.getByText('Rejection saved')).toBeTruthy();
+    expect(actions(container)).toEqual(['Withdraw']);
+  });
+
+  it('withdraws the answer it shows, and puts the feedback of a Reject back in its dialog', async () => {
+    const withdrawAnswer = vi.fn(() => Promise.resolve({} as never));
+    const { container, showAfterRead, commandsSettled } = renderNow(
+      'confirmation',
+      { withdrawAnswer },
+      { projection: confirmationAnswered({ decision: 'reject', feedback: 'Split t-05.' }) },
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
+    expect(
+      await screen.findByRole('button', { name: 'Withdrawing…' }).then((it) => it.ariaBusy),
+    ).toBe('true');
+    await waitFor(() => expect(withdrawAnswer).toHaveBeenCalledTimes(1));
+    // The feedback stays with the client: the request names the answer only.
+    expect(withdrawAnswer).toHaveBeenCalledWith(
+      expect.objectContaining({ specId: SPEC }) as WorkflowSubjectRef,
+      { step: 'breakdown', attempt: 1, requestId: 'request' },
+    );
+    await commandsSettled();
+
+    showAfterRead(agentAttemptProjection('confirmation'));
+    expect(actions(container)).toEqual(['Confirm', 'Reject']);
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole<HTMLTextAreaElement>('textbox').value).toBe('Split t-05.');
+  });
+
+  it.each([
+    ['confirm', 'Too late to withdraw. The result is already confirmed.'],
+    ['reject', 'Too late to withdraw. The result is already rejected.'],
+  ] as const)(
+    'says in a toast that the result is already decided (%s), also once the row is gone',
+    async (resultDecision, text) => {
+      let refuse: (error: unknown) => void = () => undefined;
+      const withdrawAnswer = vi.fn(
+        () => new Promise<never>((_resolve, reject) => (refuse = reject)),
+      );
+      const { showAfterRead } = renderNow(
+        'confirmation',
+        { withdrawAnswer },
+        { projection: confirmationAnswered({ decision: resultDecision }) },
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
+      await waitFor(() => expect(withdrawAnswer).toHaveBeenCalled());
+      // The answer was applied meanwhile, and a poll read it before the refusal came.
+      showAfterRead(agentAttemptProjection('working'));
+      act(() => refuse(refusal('WORKFLOW_ATTEMPT_MISMATCH', { details: { resultDecision } })));
+
+      expect(await screen.findByText(text)).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
+    },
+  );
+
+  it('keeps Withdraw with the reason when it failed', async () => {
+    const withdrawAnswer = vi.fn(() => Promise.reject(refusal('WORKFLOW_ANSWER_SAVED')));
+    const { container } = renderNow(
+      'confirmation',
+      { withdrawAnswer },
+      { projection: confirmationAnswered({}) },
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
+
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(actions(container)).toEqual(['Withdraw']);
+  });
+
+  it('asks to decide again when what was confirmed changed', () => {
+    const { container } = renderNow(
+      'confirmation',
+      {},
+      {
+        projection: confirmationAnswered({
+          state: 'needs-review',
+          reason: { code: 'WORKFLOW_CONFIRMATION_CHANGED', message: 'Changed.' },
+        }),
+      },
+    );
+
+    expect(rowState(container)).toBe('awaiting-confirmation');
+    expect(rowText(container)).toContain(
+      'Decide againWhat you confirmed has changed. Review the result again',
+    );
+    expect(actions(container)).toEqual(['Confirm', 'Reject']);
+  });
+
+  it('gives a rejection that could not be applied back, with its feedback', async () => {
+    const { container } = renderNow(
+      'confirmation',
+      {},
+      {
+        projection: confirmationAnswered({
+          state: 'needs-review',
+          decision: 'reject',
+          feedback: 'Split t-05.',
+          reason: { code: 'WORKFLOW_TASKS_OPEN', message: 'Tasks are open: t-01.' },
+        }),
+      },
+    );
+
+    expect(rowText(container)).toContain('Decide againThe rejection could not be applied');
+    expect(container.textContent).not.toContain('Tasks are open: t-01.');
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole<HTMLTextAreaElement>('textbox').value).toBe('Split t-05.');
   });
 });
 

@@ -86,6 +86,8 @@ export interface WorkflowRefusal {
    * during a rebase). Whether an operation is unfinished only the Git state tells.
    */
   readonly commitBlocked?: true;
+  /** `WORKFLOW_ATTEMPT_MISMATCH` of a withdrawal that came too late: how the result was decided. */
+  readonly resultDecision?: 'confirm' | 'reject';
   /** The answer was lost: the request may have been applied. */
   readonly outcomeUnknown: boolean;
   /** Check outcome found no proof (`OutcomeStillUnknown`): nothing was lost, and it can be asked again. */
@@ -185,6 +187,7 @@ export function workflowRefusalOf(error: unknown): WorkflowRefusal {
     ...(details?.attribution ? { attribution: details.attribution } : {}),
     ...(gitOperation ? { gitOperation } : {}),
     ...(COMMIT_BLOCKERS.includes(details?.commit?.blockedBy) ? { commitBlocked: true } : {}),
+    ...(details?.resultDecision ? { resultDecision: details.resultDecision } : {}),
     draftConflicts: details?.draftConflicts ?? [],
     openTasks: details?.openTasks ?? [],
     undecidedTasks: details?.undecidedTasks ?? [],

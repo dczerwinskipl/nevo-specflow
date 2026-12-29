@@ -5,7 +5,12 @@ import {
   findNowBlock,
   gitDuringOperation,
 } from '../ProjectWorkflowExecution.stories-support';
-import { pinStoryClock, stoppedAttemptGit } from './agentAttempt.stories-support';
+import type { ResultAnswer } from '@nevo/specflow-contracts/workflow';
+import {
+  confirmationAnswered,
+  pinStoryClock,
+  stoppedAttemptGit,
+} from './agentAttempt.stories-support';
 import { stillUnknownAnswer } from './checkTurnOutcome.test-support';
 import type { SpecFlowServicesOptions } from '../../../../services';
 import { settleViewport } from '../../../../test-support/viewportSettle.stories-support';
@@ -542,6 +547,40 @@ export const ConfirmationPending: Story = {
   },
 };
 
+/** The owner's answer while another agent works (ADR 0049): saved, then given back to decide again. */
+const answeredWith = (answer: Partial<ResultAnswer>): Story['args'] => ({
+  scenario: 'attempt-confirmation',
+  overrideServices: (options) => ({
+    ...options,
+    taskAuthoringApi: {
+      ...options.taskAuthoringApi!,
+      specificationActions: () => Promise.resolve(confirmationAnswered(answer)),
+    },
+  }),
+});
+
+export const AnswerSaved: Story = {
+  args: answeredWith({ waitsFor: 'agent-turn' }),
+  play: async ({ canvasElement }) => {
+    const now = await findNow(canvasElement);
+    await expect(await within(now).findByText('Confirmation saved', {}, wait)).toBeVisible();
+    await expect(within(now).getByText('Waiting for another agent to finish')).toBeVisible();
+    await expect(actionsOf(now)).toEqual(['Withdraw']);
+  },
+};
+
+export const AnswerToDecideAgain: Story = {
+  args: answeredWith({
+    state: 'needs-review',
+    reason: { code: 'WORKFLOW_CONFIRMATION_CHANGED', message: 'Changed.' },
+  }),
+  play: async ({ canvasElement }) => {
+    const now = await findNow(canvasElement);
+    await expect(await within(now).findByText('Decide again', {}, wait)).toBeVisible();
+    await expect(actionsOf(now)).toEqual(['Confirm', 'Reject']);
+  },
+};
+
 /** Reject needs the owner's feedback before it can be sent. */
 export const ConfirmationReject: Story = {
   args: { scenario: 'attempt-confirmation' },
@@ -816,7 +855,7 @@ export const SpecificationActivityHistory: Story = {
     await expect(history.getByText('Today')).toBeVisible();
     await expect(history.getByText('Yesterday')).toBeVisible();
     for (const outcome of [
-      'Waiting for your confirmation',
+      'Not confirmed yet',
       'Changes requested',
       'Completed',
       /^Taken over by /,

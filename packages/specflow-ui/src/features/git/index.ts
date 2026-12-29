@@ -7,6 +7,7 @@ export { GitOperationLine, UnlessGitOperation } from './repository/UnlessGitOper
 export { GitOperationText } from './read-model';
 /** The commit of a finished agent attempt while it is not made: its texts, cause and retry. */
 export {
+  COMMIT_STALLED_MS,
   FailedAttemptCommit,
   PendingAttemptCommit,
   RetryAttemptCommit,

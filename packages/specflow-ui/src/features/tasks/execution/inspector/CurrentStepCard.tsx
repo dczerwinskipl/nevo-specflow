@@ -56,7 +56,7 @@ export function CurrentStepCard({
   const state =
     current.status === 'confirm'
       ? current.answered
-        ? t('workflowExecution.now.activeWorks.state.answer-saved')
+        ? t(`workflowExecution.answer.saved.${current.answered}`)
         : t('workflowExecution.inspector.awaitingConfirmation')
       : current.status === 'upcoming'
         ? t('workflowExecution.inspector.upcoming')

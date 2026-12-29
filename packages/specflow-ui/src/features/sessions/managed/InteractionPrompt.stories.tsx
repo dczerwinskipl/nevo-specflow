@@ -85,16 +85,20 @@ export const QuestionWithExplainedOptions: Story = {
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    const first = canvas.getByRole('button', { name: 'All batches A–E (Recommended)' });
+    const first = canvas.getByRole('radio', { name: 'All batches A–E (Recommended)' });
     await expect(first).toHaveAccessibleDescription(
       'Full convergence: every batch lands in this Specification.',
     );
     // One row per option, the explanation right under its own option.
-    const rows = canvas.getAllByRole('listitem');
-    await expect(rows).toHaveLength(3);
-    await expect(rows[1]).toHaveTextContent(/Default \+ partial-word fix.*Only the default batch/);
+    const radios = canvas.getAllByRole('radio');
+    await expect(radios).toHaveLength(3);
+    await expect(radios[1]?.parentElement).toHaveTextContent(
+      /Default \+ partial-word fix.*Only the default batch/,
+    );
     await expect(canvas.queryByText(/All batches A–E \(Recommended\): Full/)).toBeNull();
-    await userEvent.click(canvas.getByRole('button', { name: 'Default only' }));
+    await userEvent.click(canvas.getByRole('radio', { name: 'Default only' }));
+    await expect(args.onRespond).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole('button', { name: 'Respond' }));
     await expect(args.onRespond).toHaveBeenCalledWith({
       kind: 'question',
       answer: { optionIds: ['2'] },

@@ -372,7 +372,9 @@ export const ResumedWithNoteDesktop: Story = {
 /** A question above the Composer, on an opaque surface the transcript never shows through. */
 const opaqueNotice = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
   await waitFor(() => {
-    const notice = canvasElement.querySelector<HTMLElement>('[data-composer-notice]');
+    const notice = canvasElement.querySelector<HTMLElement>(
+      '[data-composer-notice], [data-interaction-prompt]',
+    );
     if (!notice) {
       throw new Error('Expected a notice above the Composer.');
     }

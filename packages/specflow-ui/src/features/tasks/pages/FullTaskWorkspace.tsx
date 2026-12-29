@@ -25,6 +25,7 @@ import { changesStack } from '../../git';
 import { ProjectTaskWorkspace } from './ProjectTaskWorkspace';
 import { TaskViewStateProvider } from '../detail/TaskViewState';
 import { feedbackStack } from '../execution/feedback/feedbackStack';
+import { resultPreviewStack } from '../execution/result/ResultPreview';
 import { findingsStack } from '../execution/findings/findingsStack';
 import { useTaskActions } from '../authoring/useTaskAuthoring';
 import { taskAuthoringKeys } from '../authoring/queries';
@@ -264,6 +265,20 @@ function FullTaskWithHistory(props: Parameters<typeof FullTaskWorkspace>[0]) {
       onOpenFeedback={(ref) =>
         recordOpen(
           navigation.open(feedbackStack, { specId: props.specId, taskId: props.task.id, ref }),
+          false,
+        )
+      }
+      onReviewResult={(ref) =>
+        recordOpen(
+          navigation.open(resultPreviewStack, {
+            specId: props.specId,
+            taskId: props.task.id,
+            collection: 'current',
+            stepId: ref.step,
+            attempt: ref.attempt,
+            result: ref.result,
+            onSubjectScreen: true,
+          }),
           false,
         )
       }

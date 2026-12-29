@@ -1,12 +1,18 @@
 import * as SelectPrimitive from '@radix-ui/react-select';
 import {
+  Children,
+  Fragment,
   createContext,
   forwardRef,
+  isValidElement,
   useContext,
   useId,
-  type ReactNode,
+  useRef,
+  useState,
   type ComponentPropsWithoutRef,
   type ComponentRef,
+  type ReactNode,
+  type RefObject,
 } from 'react';
 import { tv } from 'tailwind-variants/lite';
 import { designSlot, useDesignMetadata } from '@nevo/figma-capture/metadata';
@@ -21,12 +27,13 @@ import { Typography } from '../../foundations/Typography';
 import { usePortalScope } from '../../foundations/Environment/usePortalScope';
 import { withPortalOpenState } from '../../foundations/Environment/portalOpenState';
 import { useFieldControl } from '../Field';
+import { PickerSheet, useResolvedPickerTitle } from '../shared/PickerSheet';
+import { usePickerPresentation, type PickerPresentation } from '../shared/usePickerPresentation';
 import {
   dropdownOptionDescriptionClassName,
   optionItemClassName,
   dropdownOptionLabelClassName,
   optionMetaClassName,
-  optionSelectionAccentClassName,
 } from '../shared/optionRecipes';
 import { isAriaInvalid } from '../shared/textControlState';
 
@@ -37,25 +44,194 @@ interface SelectContextValue {
 const SelectContext = createContext<SelectContextValue>({ disabled: false, invalid: false });
 const ScopedSelectRoot = withPortalOpenState(SelectPrimitive.Root);
 
+interface MobileSelectContextValue {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  focusOptionOnOpen: boolean;
+  setFocusOptionOnOpen: (focus: boolean) => void;
+  value: string | undefined;
+  onSelect: (value: string) => void;
+  selectedLabel: ReactNode;
+  ariaLabel: string | undefined;
+  ariaLabelledBy: string | undefined;
+  placeholder: string | undefined;
+  required: boolean;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+  setTriggerInfo: (info: {
+    ariaLabel?: string | undefined;
+    ariaLabelledBy?: string | undefined;
+  }) => void;
+  setPlaceholder: (placeholder: string | undefined) => void;
+}
+const MobileSelectContext = createContext<MobileSelectContextValue | null>(null);
+
+function findSelectItemLabel(children: ReactNode, targetValue: string | undefined): ReactNode {
+  if (targetValue === undefined) {
+    return undefined;
+  }
+
+  for (const child of Children.toArray(children)) {
+    if (!isValidElement(child)) {
+      continue;
+    }
+
+    const props = child.props as { value?: string; children?: ReactNode };
+    if (child.type === SelectItem && props.value === targetValue) {
+      return props.children;
+    }
+
+    if (child.type === Fragment || props.children !== undefined) {
+      const nested = findSelectItemLabel(props.children, targetValue);
+      if (nested !== undefined) {
+        return nested;
+      }
+    }
+  }
+
+  return undefined;
+}
+
 export type SelectProps = ComponentPropsWithoutRef<typeof SelectPrimitive.Root> & {
   invalid?: boolean;
+  presentation?: PickerPresentation;
 };
 
-export function Select({ disabled = false, invalid = false, ...props }: SelectProps) {
+export function Select({
+  children,
+  defaultOpen = false,
+  defaultValue,
+  disabled = false,
+  invalid = false,
+  onOpenChange,
+  onValueChange,
+  open: controlledOpen,
+  presentation: requestedPresentation = 'auto',
+  value: controlledValue,
+  ...props
+}: SelectProps) {
+  const presentation = usePickerPresentation(requestedPresentation);
   const field = useFieldControl({
     ariaInvalid: invalid ? true : undefined,
     disabled,
   });
   const resolvedInvalid = isAriaInvalid(field.ariaInvalid);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
+  const [uncontrolledValue, setUncontrolledValue] = useState(defaultValue);
+  const [triggerInfo, setTriggerInfo] = useState<{
+    ariaLabel?: string | undefined;
+    ariaLabelledBy?: string | undefined;
+  }>({});
+  const [placeholder, setPlaceholder] = useState<string | undefined>(undefined);
+  const [focusOptionOnOpen, setFocusOptionOnOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  const open = controlledOpen ?? uncontrolledOpen;
+  const currentValue = controlledValue ?? uncontrolledValue;
+  const setOpen = (next: boolean) => {
+    if (!next) {
+      setFocusOptionOnOpen(false);
+    }
+
+    if (controlledOpen === undefined) {
+      setUncontrolledOpen(next);
+    }
+
+    onOpenChange?.(next);
+  };
+
+  const onSelect = (nextValue: string) => {
+    if (controlledValue === undefined) {
+      setUncontrolledValue(nextValue);
+    }
+
+    onValueChange?.(nextValue);
+    setOpen(false);
+  };
+
+  if (presentation === 'mobile') {
+    const selectedLabel = findSelectItemLabel(children, currentValue);
+
+    return (
+      <SelectContext.Provider value={{ disabled: field.disabled, invalid: resolvedInvalid }}>
+        <MobileSelectContext.Provider
+          value={{
+            open,
+            setOpen,
+            focusOptionOnOpen,
+            setFocusOptionOnOpen,
+            value: currentValue,
+            onSelect,
+            selectedLabel,
+            ariaLabel: triggerInfo.ariaLabel,
+            ariaLabelledBy: triggerInfo.ariaLabelledBy ?? field.ariaLabelledBy,
+            placeholder,
+            required: Boolean(props.required),
+            triggerRef,
+            setTriggerInfo,
+            setPlaceholder,
+          }}
+        >
+          {props.name || props.required ? (
+            <div className="relative w-full min-w-0">
+              {children}
+              <input
+                tabIndex={-1}
+                aria-hidden="true"
+                name={props.name}
+                required={props.required}
+                disabled={field.disabled}
+                value={currentValue ?? ''}
+                onChange={() => {
+                  /* Controlled by Select picker state. */
+                }}
+                onInvalid={() => {
+                  requestAnimationFrame(() => triggerRef.current?.focus());
+                }}
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-px w-full opacity-0"
+              />
+            </div>
+          ) : (
+            children
+          )}
+        </MobileSelectContext.Provider>
+      </SelectContext.Provider>
+    );
+  }
 
   return (
     <SelectContext.Provider value={{ disabled: field.disabled, invalid: resolvedInvalid }}>
-      <ScopedSelectRoot disabled={field.disabled} {...props} />
+      <ScopedSelectRoot
+        defaultOpen={defaultOpen}
+        disabled={field.disabled}
+        onOpenChange={onOpenChange}
+        onValueChange={(next) => {
+          if (controlledValue === undefined) {
+            setUncontrolledValue(next);
+          }
+
+          onValueChange?.(next);
+        }}
+        open={controlledOpen}
+        {...(currentValue !== undefined ? { value: currentValue } : {})}
+        {...props}
+      >
+        {children}
+      </ScopedSelectRoot>
     </SelectContext.Provider>
   );
 }
 
-export const SelectGroup = SelectPrimitive.Group;
+export const SelectGroup = forwardRef<
+  ComponentRef<typeof SelectPrimitive.Group>,
+  ComponentPropsWithoutRef<typeof SelectPrimitive.Group>
+>(function SelectGroup(props, ref) {
+  const mobile = useContext(MobileSelectContext);
+  if (mobile) {
+    return <div ref={ref} role="group" {...props} />;
+  }
+
+  return <SelectPrimitive.Group ref={ref} {...props} />;
+});
 
 export const selectTriggerDefaults = { state: 'default' } as const;
 
@@ -84,37 +260,117 @@ export const SelectTrigger = forwardRef<
   {
     'aria-describedby': ariaDescribedBy,
     'aria-invalid': ariaInvalid,
+    'aria-label': ariaLabel,
+    'aria-labelledby': ariaLabelledBy,
     autoFocus,
     children,
     className,
     disabled: disabledProp,
     id,
     invalidAppearance = 'border',
+    onClick,
+    onKeyDown,
     ...props
   },
   ref,
 ) {
   const root = useContext(SelectContext);
+  const mobile = useContext(MobileSelectContext);
   const field = useFieldControl({
     ariaDescribedBy,
     ariaInvalid: root.invalid ? true : ariaInvalid,
+    ariaLabelledBy,
     disabled: disabledProp === true || root.disabled,
     id,
   });
   const invalid = isAriaInvalid(field.ariaInvalid);
   const state = field.disabled ? 'disabled' : invalid ? 'invalid' : autoFocus ? 'focus' : 'default';
   const capture = useDesignMetadata('Select', { state });
+  const lastTriggerInfo = useRef('');
+
+  if (mobile) {
+    const infoKey = `${ariaLabel ?? ''}|${field.ariaLabelledBy ?? ''}`;
+    if (lastTriggerInfo.current !== infoKey) {
+      lastTriggerInfo.current = infoKey;
+      queueMicrotask(() =>
+        mobile.setTriggerInfo({ ariaLabel, ariaLabelledBy: field.ariaLabelledBy }),
+      );
+    }
+
+    const isPlaceholder = mobile.value === undefined || mobile.value === '';
+
+    return (
+      <button
+        ref={(node) => {
+          mobile.triggerRef.current = node;
+          if (typeof ref === 'function') {
+            ref(node);
+          } else if (ref) {
+            ref.current = node;
+          }
+        }}
+        type="button"
+        role="combobox"
+        aria-describedby={field.ariaDescribedBy}
+        aria-expanded={mobile.open}
+        aria-haspopup="listbox"
+        aria-invalid={field.ariaInvalid}
+        aria-required={mobile.required || undefined}
+        aria-label={ariaLabel}
+        aria-labelledby={field.ariaLabelledBy}
+        data-invalid-appearance={invalidAppearance}
+        data-placeholder={isPlaceholder ? '' : undefined}
+        autoFocus={autoFocus}
+        className={cn(selectTriggerVariants({ state }), className)}
+        disabled={field.disabled}
+        id={field.id}
+        onClick={(event) => {
+          onClick?.(event);
+          if (!event.defaultPrevented && !field.disabled) {
+            mobile.setFocusOptionOnOpen(event.detail === 0);
+            mobile.setOpen(true);
+          }
+        }}
+        onKeyDown={(event) => {
+          onKeyDown?.(event);
+          if (
+            !event.defaultPrevented &&
+            !field.disabled &&
+            (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === ' ')
+          ) {
+            event.preventDefault();
+            mobile.setFocusOptionOnOpen(true);
+            mobile.setOpen(true);
+          }
+        }}
+        {...(field.insideField ? designSlot('Field', 'control') : {})}
+        {...capture}
+        {...props}
+      >
+        {children}
+        <span
+          className="inline-flex shrink-0 text-content-muted"
+          {...designSlot('Select', 'trailingIcon')}
+        >
+          <Icon name="chevron-down" size="sm" />
+        </span>
+      </button>
+    );
+  }
 
   return (
     <SelectPrimitive.Trigger
       ref={ref}
       aria-describedby={field.ariaDescribedBy}
       aria-invalid={field.ariaInvalid}
+      aria-label={ariaLabel}
+      aria-labelledby={field.ariaLabelledBy}
       data-invalid-appearance={invalidAppearance}
       autoFocus={autoFocus}
       className={cn(selectTriggerVariants({ state }), className)}
       disabled={field.disabled}
       id={field.id}
+      onClick={onClick}
       {...props}
       {...(field.insideField ? designSlot('Field', 'control') : {})}
       {...capture}
@@ -135,14 +391,43 @@ export const SelectTrigger = forwardRef<
 export type SelectValueProps = ComponentPropsWithoutRef<typeof SelectPrimitive.Value>;
 
 export const SelectValue = forwardRef<ComponentRef<typeof SelectPrimitive.Value>, SelectValueProps>(
-  function SelectValue({ className, ...props }, ref) {
+  function SelectValue({ children, className, placeholder, ...props }, ref) {
+    const mobile = useContext(MobileSelectContext);
+    const lastPlaceholder = useRef<string | undefined>(undefined);
+
+    if (mobile) {
+      const placeholderText = typeof placeholder === 'string' ? placeholder : undefined;
+      if (lastPlaceholder.current !== placeholderText) {
+        lastPlaceholder.current = placeholderText;
+        queueMicrotask(() => mobile.setPlaceholder(placeholderText));
+      }
+
+      const hasValue = mobile.value !== undefined && mobile.value !== '';
+
+      return (
+        <span
+          ref={ref}
+          className={cn(
+            'min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap',
+            className,
+          )}
+          {...designSlot('Select', 'value')}
+        >
+          {hasValue ? (children ?? mobile.selectedLabel ?? mobile.value) : placeholder}
+        </span>
+      );
+    }
+
     return (
       <SelectPrimitive.Value
         ref={ref}
         className={cn('min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap', className)}
+        placeholder={placeholder}
         {...props}
         {...designSlot('Select', 'value')}
-      />
+      >
+        {children}
+      </SelectPrimitive.Value>
     );
   },
 );
@@ -167,7 +452,27 @@ export const SelectContent = forwardRef<
   },
   ref,
 ) {
+  const mobile = useContext(MobileSelectContext);
   const scope = usePortalScope(ref);
+  const title = useResolvedPickerTitle({
+    ariaLabel: mobile?.ariaLabel,
+    ariaLabelledBy: mobile?.ariaLabelledBy,
+    placeholder: mobile?.placeholder,
+  });
+
+  if (mobile) {
+    return (
+      <PickerSheet
+        open={mobile.open}
+        onOpenChange={mobile.setOpen}
+        size="compact"
+        title={title}
+        focusOptionOnOpen={mobile.focusOptionOnOpen}
+      >
+        {children}
+      </PickerSheet>
+    );
+  }
 
   return (
     <>
@@ -227,10 +532,12 @@ export const SelectItem = forwardRef<ComponentRef<typeof SelectPrimitive.Item>, 
       onKeyDown,
       onPointerUp,
       unavailable = false,
+      value,
       ...props
     },
     ref,
   ) {
+    const mobile = useContext(MobileSelectContext);
     const baseId = useId();
     const descriptionId = `${baseId}-description`;
     const metaId = `${baseId}-meta`;
@@ -248,15 +555,16 @@ export const SelectItem = forwardRef<ComponentRef<typeof SelectPrimitive.Item>, 
       undefined;
     const block = (event: { preventDefault: () => void }) => event.preventDefault();
 
-    const label = (
+    const label = mobile ? (
+      <Typography
+        className={selectItemLabelClassName}
+        {...designSlot('SelectItem', 'label')}
+        variant={hasDescription ? 'label-sm' : 'body-sm'}
+      >
+        {children}
+      </Typography>
+    ) : (
       <SelectPrimitive.ItemText asChild>
-        {/* `label-sm` (weight 600), not `body-sm` (weight 400), whenever a description sits
-            underneath — `design-system.principles.information-hierarchy`'s own canonical table:
-            "Field label -> label-sm ... not body-sm font-medium" / "Description -> body-sm,
-            content-secondary". Both previously rendered at the same weight and a similar-enough
-            `text-current`/`text-content-secondary` lightness in this theme to read as one
-            undifferentiated block. A plain option with no description keeps `body-sm` unchanged —
-            this only strengthens the pairing the hierarchy table is actually about. */}
         <Typography
           className={cn(selectItemLabelClassName, !structured && 'flex-1')}
           {...designSlot('SelectItem', 'label')}
@@ -267,6 +575,86 @@ export const SelectItem = forwardRef<ComponentRef<typeof SelectPrimitive.Item>, 
       </SelectPrimitive.ItemText>
     );
 
+    const content = structured ? (
+      <span className="flex w-full min-w-0 flex-col items-start gap-0.5">
+        <span className={cn('flex w-full min-w-0', keepsReasonReadable && 'opacity-50')}>
+          {label}
+        </span>
+        {hasMeta ? (
+          <span
+            className={cn(optionMetaClassName, keepsReasonReadable && 'opacity-50')}
+            id={metaId}
+            data-select-item-part="meta"
+          >
+            {meta}
+          </span>
+        ) : null}
+        {hasDescription ? (
+          <Typography
+            className={dropdownOptionDescriptionClassName}
+            id={descriptionId}
+            data-select-item-part="description"
+            variant="body-sm"
+          >
+            {description}
+          </Typography>
+        ) : null}
+      </span>
+    ) : (
+      label
+    );
+
+    const [isFocused, setIsFocused] = useState(false);
+
+    if (mobile) {
+      const selected = mobile.value === value;
+
+      return (
+        <button
+          ref={ref as React.Ref<HTMLButtonElement>}
+          type="button"
+          role="option"
+          tabIndex={-1}
+          aria-selected={selected}
+          aria-describedby={describedBy}
+          aria-disabled={blocked ? true : undefined}
+          data-highlighted={isFocused ? '' : undefined}
+          data-selected={selected ? '' : undefined}
+          data-state={selected ? 'checked' : 'unchecked'}
+          data-unavailable={unavailable ? '' : undefined}
+          disabled={disabled}
+          className={cn(
+            selectItemClassName({ keepsReasonReadable, unavailable }),
+            'min-h-target-touch w-full justify-center pl-3 pr-9 text-left focus:outline-solid focus:outline-1 focus:-outline-offset-1 focus:outline-focus-ring',
+            selected && 'bg-surface-selected',
+            className,
+          )}
+          onFocus={() => setIsFocused(true)}
+          onBlur={() => setIsFocused(false)}
+          onClick={() => {
+            if (!blocked) {
+              mobile.onSelect(value);
+            }
+          }}
+          {...capture}
+        >
+          {content}
+          {selected ? (
+            <span
+              aria-hidden="true"
+              className={cn(
+                'absolute right-3 flex items-center text-action-primary',
+                hasDescription ? 'top-2.5 h-[1lh]' : 'top-1/2 -translate-y-1/2',
+              )}
+              {...designSlot('SelectItem', 'indicator')}
+            >
+              <Icon name="check" size="sm" />
+            </span>
+          ) : null}
+        </button>
+      );
+    }
+
     return (
       <SelectPrimitive.Item
         ref={ref}
@@ -276,6 +664,7 @@ export const SelectItem = forwardRef<ComponentRef<typeof SelectPrimitive.Item>, 
         className={cn(selectItemClassName({ keepsReasonReadable, unavailable }), className)}
         data-unavailable={unavailable ? '' : undefined}
         disabled={disabled}
+        value={value}
         onClick={(event) => {
           onClick?.(event);
           if (unavailable) {
@@ -297,40 +686,18 @@ export const SelectItem = forwardRef<ComponentRef<typeof SelectPrimitive.Item>, 
         {...props}
         {...capture}
       >
-        {structured ? (
-          <span className="flex w-full min-w-0 flex-col items-start gap-0.5">
-            <span className={cn('flex w-full min-w-0', keepsReasonReadable && 'opacity-50')}>
-              {label}
-            </span>
-            {hasMeta ? (
-              <span
-                className={cn(optionMetaClassName, keepsReasonReadable && 'opacity-50')}
-                id={metaId}
-                data-select-item-part="meta"
-              >
-                {meta}
-              </span>
-            ) : null}
-            {hasDescription ? (
-              <Typography
-                className={dropdownOptionDescriptionClassName}
-                id={descriptionId}
-                data-select-item-part="description"
-                variant="body-sm"
-              >
-                {description}
-              </Typography>
-            ) : null}
-          </span>
-        ) : (
-          label
-        )}
+        {content}
         <SelectPrimitive.ItemIndicator asChild>
           <span
             aria-hidden="true"
-            className={optionSelectionAccentClassName}
+            className={cn(
+              'absolute right-2.5 flex items-center text-action-primary',
+              hasDescription ? 'top-1.5 h-[1lh]' : 'top-1/2 -translate-y-1/2',
+            )}
             {...designSlot('SelectItem', 'indicator')}
-          />
+          >
+            <Icon name="check" size="sm" />
+          </span>
         </SelectPrimitive.ItemIndicator>
       </SelectPrimitive.Item>
     );
@@ -341,6 +708,17 @@ export const SelectLabel = forwardRef<
   ComponentRef<typeof SelectPrimitive.Label>,
   ComponentPropsWithoutRef<typeof SelectPrimitive.Label>
 >(function SelectLabel({ children, className, ...props }, ref) {
+  const mobile = useContext(MobileSelectContext);
+  if (mobile) {
+    return (
+      <div ref={ref} className={cn(floatingLabelClassName, className)} {...props}>
+        <Typography as="span" className="text-inherit" variant="section-label">
+          {children}
+        </Typography>
+      </div>
+    );
+  }
+
   return (
     <SelectPrimitive.Label ref={ref} className={cn(floatingLabelClassName, className)} {...props}>
       <Typography as="span" className="text-inherit" variant="section-label">
@@ -354,6 +732,18 @@ export const SelectSeparator = forwardRef<
   ComponentRef<typeof SelectPrimitive.Separator>,
   ComponentPropsWithoutRef<typeof SelectPrimitive.Separator>
 >(function SelectSeparator({ className, ...props }, ref) {
+  const mobile = useContext(MobileSelectContext);
+  if (mobile) {
+    return (
+      <div
+        ref={ref}
+        className={cn(floatingSeparatorClassName, className)}
+        role="separator"
+        {...props}
+      />
+    );
+  }
+
   return (
     <SelectPrimitive.Separator
       ref={ref}

@@ -14,6 +14,7 @@ import {
   SquashMessageSchema,
   type ChangeRequestCheck,
 } from '@nevo/specflow-contracts/specs';
+import { runBranchRead } from '@nevo/specflow-engine';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
 import { Type } from 'typebox';
 
@@ -127,7 +128,7 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
     }
 
     try {
-      const found = await action(source);
+      const found = await runBranchRead(() => action(source));
       await (found === undefined
         ? reply
             .code(404)

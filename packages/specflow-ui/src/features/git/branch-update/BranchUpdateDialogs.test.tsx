@@ -40,7 +40,7 @@ function statusIcons(preview: Partial<BranchUpdatePreview>, stale = false) {
         open
         preview={value}
         pending={false}
-        stale={stale}
+        outdated={stale ? 'changed' : undefined}
         blockers={<BlockerLines held={value} integration="main" actions={actions} />}
         onCancel={() => undefined}
         onConfirm={() => undefined}
@@ -217,7 +217,7 @@ describe('the choice for work main took back', () => {
           open
           preview={previewOf(preview)}
           pending={false}
-          stale={false}
+          outdated={undefined}
           blockers={null}
           onCancel={() => undefined}
           onConfirm={onConfirm}
@@ -312,14 +312,14 @@ describe('the choice for work main took back', () => {
   it('stays through a refused update and Refresh when the same is asked', () => {
     const { show, onRefresh } = openDialog();
     fireEvent.click(radio('Remove them from the branch too'));
-    show({ merged }, { stale: true });
+    show({ merged }, { outdated: 'changed' });
     expect(confirm('Update branch').disabled).toBe(true);
     fireEvent.click(confirm('Refresh'));
     expect(onRefresh).toHaveBeenCalledOnce();
 
     show({ merged, fingerprint: NEXT });
     expect(removes()).toBe(true);
-    show({ merged, fingerprint: NEXT }, { stale: true });
+    show({ merged, fingerprint: NEXT }, { outdated: 'changed' });
     show({ merged: other, fingerprint: LAST });
     expect(removes()).toBe(false);
   });

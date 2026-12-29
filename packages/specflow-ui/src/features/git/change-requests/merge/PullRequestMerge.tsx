@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppServices } from '../../../../app/useAppServices';
 import { useMessage, type Message } from '../../../../i18n/message';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
-import { useCheckoutGitState } from '../../read-model';
+import { changeRequestKeys, useAwaitedRead, useCheckoutGitState } from '../../read-model';
 import { ExternalLink } from '../ExternalLink';
 import { hostRefusalText } from '../hostFailure';
 import { MergeDialog, type Outgoing } from './MergeDialog';
@@ -161,6 +161,7 @@ export function PullRequestMerge({
   const now = useNow();
   const { number, reference, state, merge } = changeRequest;
   const run = useMergeRun(specId, number);
+  const waiting = useAwaitedRead(specId, changeRequestKeys.details(specId, number))?.holds === true;
   const ready = useMarkReady(specId, provider, changeRequest);
   // Another `opening` starts from the default method again; closed, the dialog keeps what it says.
   const [dialog, setDialog] = useState<Dialog>({ open: false, opening: 0, shown: changeRequest });
@@ -326,6 +327,7 @@ export function PullRequestMerge({
         provider={provider}
         changeRequest={changeRequest}
         merge={merge}
+        waiting={waiting}
         note={note}
         refusal={
           refused && refusal && !SAID_BY_LINE.has(refused.reason)

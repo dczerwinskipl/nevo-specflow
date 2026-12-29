@@ -163,7 +163,7 @@ export const changeRequestAnswers = {
   'merge-not-sent': { merge: rejects(refusedAs('server')) },
 
   creating: { create: pending },
-  created: creates({ result: 'created', pushed: true, changeRequest: REFERENCE }, 'running'),
+  created: creates({ result: 'created', pushed: true, changeRequest: REFERENCE }, 'created-now'),
   'create-exists': creates({ result: 'exists', pushed: true, changeRequest: REFERENCE }, 'running'),
   'create-no-drafts': notCreated('drafts-not-supported'),
   'create-nothing-new': notCreated('nothing-new', false),

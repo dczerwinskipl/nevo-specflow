@@ -6,6 +6,7 @@ import {
   terminateGitProcessTree,
 } from './process-shared';
 
+import { answerOnce } from './ask-once';
 import { ClientLeftError, currentClientRead } from './client-read';
 import { GitCapabilityError } from './errors';
 
@@ -49,15 +50,30 @@ export interface GitReadOptions extends GitProcessInput {
  * or move a ref goes through `executeGitMutation`, whose timeout is never a proof of "nothing
  * happened". Every read runs with optional locks off, so `git status` never rewrites the index. When
  * this reader has to end a process it sends SIGTERM first and escalates to SIGKILL. It ends with the
- * client it reads for (`runClientRead`).
+ * client it reads for (`runClientRead`), and answers a question asked before in the same read
+ * (`askGitOnce`).
  */
 export async function executeGit(
   cwd: string,
   args: readonly string[],
   options: GitReadOptions = {},
 ): Promise<GitCommandResult> {
+  currentClientRead()?.throwIfLeft();
+  const { env, stdin, hooks, timeoutMs, maxOutputBytes } = options;
+
+  return env === undefined && stdin === undefined && hooks === undefined
+    ? answerOnce(JSON.stringify([cwd, args, timeoutMs, maxOutputBytes]), () =>
+        runGitRead(cwd, args, options),
+      )
+    : runGitRead(cwd, args, options);
+}
+
+function runGitRead(
+  cwd: string,
+  args: readonly string[],
+  options: GitReadOptions,
+): Promise<GitCommandResult> {
   const read = currentClientRead();
-  read?.throwIfLeft();
 
   return new Promise((resolve, reject) => {
     const child = spawnLocalGit(cwd, args, {

@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
-import type { MergedChange, MergedFacts } from '@nevo/specflow-engine';
+import { forgetGitAnswers, type MergedChange, type MergedFacts } from '@nevo/specflow-engine';
 
 import type { HostedBranch } from './reads';
 import type { ChangeRequestSource } from './source';
@@ -73,9 +73,15 @@ export function createMergedChanges(source: ChangeRequestSource, waitMs = WAIT_M
         return factsOf(known.value);
       }
 
-      const facts = factsOf(
-        (await Promise.race([reading, delay(waitMs, known, { ref: false })]))?.value,
-      );
+      const slow = async () => {
+        await delay(waitMs, undefined, { ref: false });
+        // As after an answer: the branch can have been switched meanwhile.
+        forgetGitAnswers();
+
+        return known;
+      };
+
+      const facts = factsOf((await Promise.race([reading, slow()]))?.value);
       if (use !== 'last' && facts !== 'unknown') {
         // Without them the operation itself says that the merged work is not known.
         await source.fetchHeads(specId, facts).catch(() => undefined);

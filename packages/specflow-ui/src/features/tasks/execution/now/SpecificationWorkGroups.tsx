@@ -574,8 +574,8 @@ export function SpecificationWorkGroups({
             </span>
             <Button
               size="sm"
-              variant={primary === 'blocker' ? 'primary' : 'secondary'}
-              disabled={stale}
+              variant={primary === 'blocker' && !git.isAwaited ? 'primary' : 'secondary'}
+              disabled={stale || git.isAwaited}
               onClick={() => setCommitting(true)}
             >
               {t('workflowExecution.nowGrammar.commitChanges')}

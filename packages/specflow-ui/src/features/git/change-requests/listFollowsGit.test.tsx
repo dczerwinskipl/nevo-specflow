@@ -72,11 +72,11 @@ async function besideList(
   /** How long an update takes. */
   updating: () => Promise<void> = () => Promise.resolve(),
 ) {
-  const state = remoteScenarios['to-push']();
+  const against = remoteScenarios['to-push']();
   let now: Answers = {
     checkout: CHECKOUT,
     branch: branchUpdateScenarios.behind(),
-    remote: state,
+    remote: against,
     create: 'update-first',
     ...opened,
   };
@@ -90,6 +90,7 @@ async function besideList(
     }),
   );
   const status = vi.fn(() => Promise.resolve(now.branch));
+  const state = vi.fn(() => Promise.resolve(now.checkout));
   const updates = fakeBranchUpdateApi(now.branch);
   const services = createSpecFlowAppServices({
     changeRequestsApi: { ...fakeChangeRequestsApi('none'), list },
@@ -99,11 +100,11 @@ async function besideList(
       update: (...request) => updating().then(() => updates.update(...request)),
     },
     branchRemoteApi: {
-      ...fakeBranchRemoteApi(state, remote),
+      ...fakeBranchRemoteApi(against, remote),
       state: () => Promise.resolve(now.remote),
     },
     checkoutGitApi: {
-      state: () => Promise.resolve(now.checkout),
+      state,
       commit: () => Promise.reject(new Error('No commit in this test')),
     },
   });
@@ -117,7 +118,7 @@ async function besideList(
       against: useRemoteRead(SPEC),
       push: useBranchPush(SPEC),
       pull: usePulls(SPEC),
-      remote: useFetchFromRemote(SPEC, state, { paused: true, onFetched: () => undefined }),
+      remote: useFetchFromRemote(SPEC, against, { paused: true, onFetched: () => undefined }),
     }),
     {
       wrapper: ({ children }) => (
@@ -155,6 +156,12 @@ async function besideList(
       return act(() => result.current.checkout.refetch());
     },
     list,
+    /** From now on no read answers. */
+    readsHang: () => {
+      for (const read of [list, status, state]) {
+        read.mockReturnValue(new Promise<never>(() => undefined));
+      }
+    },
     shown,
     reads: () => list.mock.calls.length,
     branchReads: () => status.mock.calls.length,
@@ -204,13 +211,51 @@ it('reads it again also after a push that was refused', async () => {
   expect(page.reads()).toBe(2);
 });
 
-it('does not hold the action until the host answered', async () => {
-  const page = await besideList();
-  page.list.mockReturnValue(new Promise(() => undefined));
-  act(() => ACTIONS['Update branch']!(page.actions()));
+/** The action of the page that runs; Fetch says only that. */
+const isRunning = ({ update, push, pull, remote }: Actions) =>
+  [...Object.values(update), push, pull.branch, pull.integration].some(
+    ({ isPending }) => isPending,
+  ) || remote.fetching;
 
-  await waitFor(() => expect(page.actions().update.update.isSuccess).toBe(true));
-  expect(page.reads()).toBe(2);
+it.each(Object.keys(ACTIONS))('ends %s with its answer, before any read', async (name) => {
+  const page = await besideList();
+  page.readsHang();
+  act(() => ACTIONS[name]!(page.actions()));
+  expect(isRunning(page.actions())).toBe(false);
+  await waitFor(() => expect(page.branchReads()).toBe(2));
+
+  expect(isRunning(page.actions())).toBe(false);
+});
+
+it.each(Object.keys(ACTIONS))('reads the branch once after %s, which moved it', async (name) => {
+  const page = await besideList();
+  const head = 'b2'.repeat(20);
+  page.becomes({
+    checkout: { ...CHECKOUT, head },
+    branch: previewWith({ head }),
+    remote: remoteOf('to-push', { branch: remoteBranchOf('to-push', { head }) }),
+  });
+  act(() => ACTIONS[name]!(page.actions()));
+
+  await waitFor(() => expect(page.actions().checkout.state?.head).toBe(head));
+  await waitFor(() => expect(page.actions().branch.data).toEqual(previewWith({ head })));
+  await waitFor(() => expect(page.actions().checkout.isFetching).toBe(false));
+  expect(page.branchReads()).toBe(2);
+  // The next read of the checkout finds nothing that the page does not show.
+  await page.readCheckout();
+  expect(page.branchReads()).toBe(2);
+});
+
+it('follows what somebody else did while the reads after its own action ran', async () => {
+  const page = await besideList();
+  act(() => ACTIONS.Push!(page.actions()));
+  await waitFor(() => expect(page.branchReads()).toBe(2));
+
+  const head = 'c3'.repeat(20);
+  page.becomes({ branch: previewWith({ head }) });
+  await page.readCheckout({ ...CHECKOUT, head });
+  await waitFor(() => expect(page.actions().branch.data).toEqual(previewWith({ head })));
+  expect(page.branchReads()).toBe(3);
 });
 
 it('follows a rebase that began and ended in a terminal, and not every file that changes', async () => {
@@ -282,11 +327,9 @@ it('ends an action with the conflict it left on the page', async () => {
   page.changeTo(undefined);
   act(() => ACTIONS['Update branch']!(page.actions()));
 
-  await waitFor(() => expect(page.actions().update.update.isSuccess).toBe(true));
-  expect(page.actions().branch.data).toEqual(conflict);
+  await waitFor(() => expect(page.actions().branch.data).toEqual(conflict));
   await waitFor(() => expect(page.shown()).toBeUndefined());
-  // Its command and the checkout, where the merge is new, each ask for it.
-  expect(page.reads()).toBe(3);
+  expect(page.reads()).toBe(2);
 });
 
 describe('what this page did not start', () => {
@@ -457,8 +500,8 @@ describe('what this page did not start', () => {
 
     page.becomes({ checkout: { ...CHECKOUT, head: MOVED }, branch: updated, create: 'available' });
     act(() => answer());
-    await waitFor(() => expect(page.actions().update.update.isSuccess).toBe(true));
-    expect(page.actions().branch.data).toEqual(updated);
+    await waitFor(() => expect(page.actions().branch.data).toEqual(updated));
+    expect(page.branchReads()).toBe(2);
     await waitFor(() => expect(page.shown()).toBe('available'));
   });
 

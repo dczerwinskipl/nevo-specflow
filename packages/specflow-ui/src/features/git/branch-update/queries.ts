@@ -11,11 +11,14 @@ import type { BranchUpdateStatusView } from '@nevo/specflow-contracts/specs';
 import { useAppServices } from '../../../app/useAppServices';
 import { specificationKeys } from '../../specs/read-model';
 import {
+  awaitedRead,
   branchUpdateKeys,
   checkoutGitKey,
-  readCheckoutAgain,
   isUpdatingBranch,
+  readAfterOperation,
+  readCheckoutAgain,
   whileUpdatingBranch,
+  type OwnOperation,
 } from '../read-model';
 import type { BranchUpdateApi, ContinueChoice } from './api';
 
@@ -23,7 +26,7 @@ import type { BranchUpdateApi, ContinueChoice } from './api';
 const ACTIVE_REFRESH_MS = 5_000;
 /** The newest commits the history shows before Show more. */
 export const COMMITS_PAGE = 50;
-/** How often the status is read while an Update branch request is in flight. */
+/** How often the stage is read while an Update branch request is in flight. */
 const PROGRESS_REFRESH_MS = 500;
 
 /**
@@ -76,7 +79,9 @@ export function useBranchUpdateStatus(specId: string) {
       const status = await api.status(specId, signal);
       // One of another window, or from before a reload, ended: what follows is the checkout's rule.
       // That rule reads this status again, so a read of the checkout that runs is left to finish.
-      if (isActive(before) && !isActive(status)) {
+      // After an operation of this page the checkout is read anyway.
+      const isOwn = awaitedRead(client, specId, branchUpdateKeys.status(specId)) !== undefined;
+      if (isActive(before) && !isActive(status) && !isOwn) {
         void client.invalidateQueries(
           { queryKey: checkoutGitKey(specId) },
           { cancelRefetch: false },
@@ -106,11 +111,9 @@ export function useUpstreamStatus(specId: string, enabled: boolean) {
 }
 
 /**
- * The stage of the update `operationId` while its request is in flight (`active`): the status read
- * again every half second, apart from the screen's status so the dialog keeps its preview. It names
- * the operation once the Engine reserved it; before that the Engine is still checking the branch.
- * Once it was seen, a status without it (the update completed, the request still answering) says
- * `completed`, never "checking" again. Not read at all while no request is in flight.
+ * The stage of the update `operationId` while its request is in flight (`active`), read every half
+ * second; the branch itself is not read for it. `undefined` until the Engine reserved the update: it
+ * is still checking the branch. The answer of the request, not the stage, says how it ended.
  */
 export function useBranchUpdateProgress(
   specId: string,
@@ -118,25 +121,15 @@ export function useBranchUpdateProgress(
   active: boolean,
 ): string | undefined {
   const api = useBranchUpdateApi();
-  const progress = useQuery({
+
+  return useQuery({
     queryKey: branchUpdateKeys.progress(specId, operationId ?? ''),
-    queryFn: ({ signal }) => api.status(specId, signal),
+    queryFn: ({ signal }) => api.stage(specId, operationId!, signal),
     enabled: active && operationId !== undefined,
     retry: false,
     refetchInterval: active ? PROGRESS_REFRESH_MS : false,
     gcTime: 0,
-  });
-  const data = progress.data;
-  const seen = useRef<{ operationId?: string; stage?: string }>({});
-  if (data?.kind === 'operation' && data.operation.operationId === operationId) {
-    seen.current = { operationId, stage: data.operation.stage };
-  }
-
-  return seen.current.operationId !== operationId || seen.current.stage === undefined
-    ? undefined
-    : data?.kind === 'operation'
-      ? seen.current.stage
-      : 'completed';
+  }).data?.stage;
 }
 
 /**
@@ -198,25 +191,45 @@ export function useIncomingCommits(specId: string, enabled: boolean) {
   });
 }
 
-/** After a change of the update: the checkout, the branch, and the Specification's files in them. */
-export async function invalidateAfterBranchUpdate(queryClient: QueryClient, specId: string) {
-  await Promise.all([
-    readCheckoutAgain(queryClient, specId),
-    queryClient.invalidateQueries({ queryKey: specificationKeys.spec(specId) }),
-  ]);
+/**
+ * After a change of the update or a pull: the checkout, the branch, and the Specification's files in
+ * them. `after`: the operation, when it succeeded.
+ */
+export function readAfterBranchUpdate(
+  queryClient: QueryClient,
+  specId: string,
+  after?: OwnOperation,
+): void {
+  readAfterOperation(
+    queryClient,
+    specId,
+    () =>
+      Promise.all([
+        readCheckoutAgain(queryClient, specId),
+        queryClient.invalidateQueries({ queryKey: specificationKeys.spec(specId) }),
+      ]),
+    after,
+  );
 }
 
-/** The update's commands, each followed by the invalidation of what it changed. */
+/** The update's commands. Each ends with its answer; what it changed is read again after it. */
 export function useBranchUpdateCommands(specId: string) {
   const api = useBranchUpdateApi();
   const queryClient = useQueryClient();
-  const onSettled = () => invalidateAfterBranchUpdate(queryClient, specId);
+  const onSettled = () => readAfterBranchUpdate(queryClient, specId);
+  const onEnded = (_result: unknown, error: Error | null) =>
+    readAfterBranchUpdate(queryClient, specId, error ? undefined : 'update');
 
   const commands = {
     update: useMutation({
       mutationFn: (input: Parameters<BranchUpdateApi['update']>[1]) =>
         whileUpdatingBranch(queryClient, specId, () => api.update(specId, input)),
-      onSettled,
+      onSettled: (_result, error, input) =>
+        readAfterBranchUpdate(
+          queryClient,
+          specId,
+          error ? undefined : input.from === 'upstream' ? 'pull-and-merge' : 'update',
+        ),
     }),
     continue: useMutation({
       mutationFn: (input: { operationId: string } & Parameters<BranchUpdateApi['continue']>[2]) =>
@@ -225,12 +238,17 @@ export function useBranchUpdateCommands(specId: string) {
           include: input.include,
           acceptedAsIs: input.acceptedAsIs,
         }),
-      onSettled,
+      onSettled: (result) =>
+        readAfterBranchUpdate(
+          queryClient,
+          specId,
+          result?.stage === 'completed' ? 'update' : undefined,
+        ),
     }),
     abort: useMutation({
       mutationFn: (input: { operationId: string; confirmDestructive: boolean }) =>
         api.abort(specId, input.operationId, { confirmDestructive: input.confirmDestructive }),
-      onSettled,
+      onSettled: onEnded,
     }),
     recover: useMutation({
       mutationFn: (input: { operationId: string }) => api.recover(specId, input.operationId),
@@ -254,7 +272,7 @@ export function useBranchUpdateCommands(specId: string) {
           requestId: input.requestId,
           confirmDestructive: input.confirmDestructive,
         }),
-      onSettled,
+      onSettled: onEnded,
     }),
   };
 

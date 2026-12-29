@@ -23,6 +23,7 @@ import {
   pullBranch,
   pullIntegrationBranch,
   readBranchRemoteState,
+  runBranchRead,
   type BranchRemoteState,
   type RepositoryRemoteState,
   type SpecFlowEngine,
@@ -185,10 +186,12 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
       answer(request, reply, async (current) =>
         present(
           request,
-          await readBranchRemoteState(current, request.params.specId, {
-            commits: can(request, 'View'),
-            merged: await mergedOf(request.params.specId),
-          }),
+          await runBranchRead(async () =>
+            readBranchRemoteState(current, request.params.specId, {
+              commits: can(request, 'View'),
+              merged: await mergedOf(request.params.specId),
+            }),
+          ),
         ),
       ),
   );

@@ -29,6 +29,7 @@ import {
   type RemoteScenario,
 } from '../remote/remote.stories-support';
 import type { RemoteState } from '../remote/remoteView';
+import type { ReadHold } from '../readHold.stories-support';
 import {
   changeRequestAnswers,
   type ChangeRequestAnswer,
@@ -104,6 +105,8 @@ export interface ChangeRequestPageProps {
   readonly rebasing?: boolean;
   /** Files of the checkout no commit has. */
   readonly uncommitted?: boolean;
+  /** Keeps what the page reads after its own operation, to show it before. */
+  readonly hold?: ReadHold;
   readonly locale?: AppLocale;
   /** In place of a new one at `page`, for a test that reads where the application went. */
   readonly history?: RouterHistory;
@@ -144,6 +147,7 @@ function createApplication({
   answer,
   uncommitted = false,
   rebasing = false,
+  hold,
   history,
 }: ChangeRequestPageProps) {
   const queryClient = createSpecFlowQueryClient();
@@ -162,6 +166,8 @@ function createApplication({
     });
   }
 
+  const over = <T extends object>(of: Parameters<ReadHold['over']>[0], api: T): T =>
+    hold?.over(of, api) ?? api;
   const services = createSpecFlowAppServices({
     authStore: createAuthStore(
       {
@@ -174,36 +180,48 @@ function createApplication({
     ),
     runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
     specsOverviewApi: { getOverview: () => Promise.resolve(LISTED) },
+    // An operation reads the Specification again too; here it stays as it is above.
+    specificationApi: { getSpecificationWorkspace: () => new Promise(() => undefined) },
     workspaceApi: { list: () => Promise.resolve({ projectFolderId: 'project', workspaces: [] }) },
-    checkoutGitApi: {
+    checkoutGitApi: over('checkout', {
       state: () => Promise.resolve(rebasing ? REBASING : uncommitted ? DIRTY : CLEAN),
       commit: () => Promise.reject(new Error('Nothing to commit in this story')),
-    },
-    branchUpdateApi: fakeBranchUpdateApi(
-      rebasing
-        ? {
-            kind: 'preview',
-            preview: previewOf({ branch: undefined, blockers: [REBASE_BLOCKS] }),
-            canUpdate: true,
-            canCompare: true,
-          }
-        : branchUpdateScenarios[update](),
+    }),
+    branchUpdateApi: over(
+      'branch',
+      fakeBranchUpdateApi(
+        rebasing
+          ? {
+              kind: 'preview',
+              preview: previewOf({ branch: undefined, blockers: [REBASE_BLOCKS] }),
+              canUpdate: true,
+              canCompare: true,
+            }
+          : branchUpdateScenarios[update](),
+        { merges: true },
+      ),
     ),
-    branchRemoteApi: fakeBranchRemoteApi(
-      rebasing ? withoutBranch(remoteScenarios[remote]()) : remoteScenarios[remote](),
+    branchRemoteApi: over(
+      'remote',
+      fakeBranchRemoteApi(
+        rebasing ? withoutBranch(remoteScenarios[remote]()) : remoteScenarios[remote](),
+      ),
     ),
-    changeRequestsApi: fakeChangeRequestsApi(
-      scenario,
-      listedChangeRequests({
-        admission: 'failed',
-        security: 'draft',
-        review: 'running',
-        packaging: 'passed',
-        providers: 'no-result',
-        calendar: 'merged',
-        reminders: 'other-base',
-      }),
-      answer && changeRequestAnswers[answer],
+    changeRequestsApi: over(
+      'pulls',
+      fakeChangeRequestsApi(
+        scenario,
+        listedChangeRequests({
+          admission: 'failed',
+          security: 'draft',
+          review: 'running',
+          packaging: 'passed',
+          providers: 'no-result',
+          calendar: 'merged',
+          reminders: 'other-base',
+        }),
+        answer && changeRequestAnswers[answer],
+      ),
     ),
   });
   const address =

@@ -59,6 +59,7 @@ export function PullRequestsSection({
     create,
     refresh,
     refreshing,
+    waiting,
   },
   onCreate,
 }: {
@@ -75,7 +76,12 @@ export function PullRequestsSection({
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <PullRequestsHeading provider={provider} />
         {create === 'available' ? (
-          <Button variant="secondary" onClick={onCreate} data-create-pull-request="">
+          <Button
+            variant="secondary"
+            disabled={waiting}
+            onClick={onCreate}
+            data-create-pull-request=""
+          >
             {t(`git.changeRequests.create.action.${provider.term}`)}
           </Button>
         ) : null}

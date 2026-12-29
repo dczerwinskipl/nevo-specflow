@@ -237,6 +237,8 @@ export {
   type ManualCommitRecoverMode,
   type ManualCommitScope,
 } from './specs/manual-commit';
+export { forgetGitAnswers } from './git/ask-once';
+export { runBranchRead } from './specs/branch-read';
 export { integrationName } from './specs/integration-branch';
 export {
   BranchUpdateError,
@@ -250,6 +252,7 @@ export {
   readUpdateCommits,
   readBranchUpdateOccupants,
   type BranchUpdateOccupant,
+  readBranchUpdateProgress,
   readBranchUpdateStatus,
   readBranchUpdateTurn,
   readContinueReadiness,
@@ -270,6 +273,7 @@ export {
   type BranchUpdateFrom,
   type BranchUpdateOperationView,
   type BranchUpdatePreview,
+  type BranchUpdateProgress,
   type BranchUpdateReadOptions,
   type BranchUpdateRequest,
   type BranchUpdateResult,

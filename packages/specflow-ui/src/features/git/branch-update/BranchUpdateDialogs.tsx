@@ -213,28 +213,52 @@ function StaleNote({ onRefresh }: { readonly onRefresh: () => void }) {
   );
 }
 
+/** The branch could not be read again after an operation: Check again reads it. */
+function UnreadNote({ onRefresh }: { readonly onRefresh: () => void }) {
+  const { t } = useTranslation();
+
+  return (
+    <InlineNote
+      tone="attention"
+      title={t('git.branchUpdate.statusFailed')}
+      actions={<TextAction onClick={onRefresh}>{t('git.branchUpdate.checkAgain')}</TextAction>}
+      data-branch-update-unread=""
+    />
+  );
+}
+
+/**
+ * Why the preview a dialog shows cannot be confirmed: the branch or the integration branch moved
+ * since it was read, or it is older than the last operation of the page and could not be read again.
+ */
+export type OutdatedPreview = 'changed' | 'unread' | undefined;
+
 /**
  * The one status of an update dialog: the preview is out of date (Refresh reads everything again),
- * the branch could not be read again (what is shown is the last state fetched), or the update is
+ * the branch could not be read or fetched again (what is shown is the last state), or the update is
  * held. Under an unread branch the reasons that hold the update are lines without an icon.
  */
 function statusOf({
-  stale,
+  outdated,
   onRefresh,
   preview,
   blockers,
   refreshing,
   notice,
 }: {
-  readonly stale: boolean;
+  readonly outdated: OutdatedPreview;
   readonly onRefresh: () => void;
   readonly preview: BranchUpdatePreview;
   readonly blockers: ReactNode;
   readonly refreshing: string | undefined;
   readonly notice: ReactNode;
 }): ReactNode {
-  if (stale) {
-    return <StaleNote onRefresh={onRefresh} />;
+  if (outdated) {
+    return outdated === 'changed' ? (
+      <StaleNote onRefresh={onRefresh} />
+    ) : (
+      <UnreadNote onRefresh={onRefresh} />
+    );
   }
 
   const unread = refreshing ? undefined : notice;
@@ -272,7 +296,7 @@ export function BranchUpdatePreviewDialog({
   preview,
   pending,
   progress,
-  stale,
+  outdated,
   refreshing,
   notice,
   blockers,
@@ -287,8 +311,7 @@ export function BranchUpdatePreviewDialog({
   readonly pending: boolean;
   /** What the update request does now, shown at the top while it is pending. */
   readonly progress?: ReactNode;
-  /** The branch or the integration branch moved since this preview was read. */
-  readonly stale: boolean;
+  readonly outdated: OutdatedPreview;
   /** What is read again before the update can be confirmed ("Fetching from origin…"). */
   readonly refreshing?: string | undefined;
   /** Why it could not be read again: what the dialog shows is the last state fetched. */
@@ -304,7 +327,7 @@ export function BranchUpdatePreviewDialog({
   const answer = useTakenBackChoice(preview, open);
   const options = useRef<HTMLDivElement>(null);
   // Asked only about an update that can run: what holds it, or a newer preview, comes first.
-  const merged = stale || preview.blockers.length > 0 ? undefined : preview.merged;
+  const merged = outdated || preview.blockers.length > 0 ? undefined : preview.merged;
   const takenBack = merged?.takenBack;
   const choice = takenBack && (takenBack.canKeep ? answer.choice : 'remove');
   const isMissing = takenBack !== undefined && choice === undefined;
@@ -339,9 +362,10 @@ export function BranchUpdatePreviewDialog({
   const upstream = preview.integration?.source === 'upstream';
   const bothSides = preview.relation?.bothSides.count ?? 0;
   const summaryId = useId();
-  const blocked = pending || stale || refreshing !== undefined || preview.blockers.length > 0;
+  const blocked =
+    pending || outdated !== undefined || refreshing !== undefined || preview.blockers.length > 0;
   const status = statusOf({
-    stale,
+    outdated,
     onRefresh,
     preview,
     blockers,
@@ -530,7 +554,7 @@ export function StartPointDialog({
   startPoint,
   pending,
   progress,
-  stale,
+  outdated,
   refreshing,
   notice,
   blockers,
@@ -544,8 +568,7 @@ export function StartPointDialog({
   readonly pending: boolean;
   /** What the update request does now, shown at the top while it is pending. */
   readonly progress?: ReactNode;
-  /** The branch or the integration branch moved since this preview was read. */
-  readonly stale: boolean;
+  readonly outdated: OutdatedPreview;
   /** What is read again before the update can be confirmed ("Fetching from origin…"). */
   readonly refreshing?: string | undefined;
   /** Why it could not be read again: what the dialog shows is the last state fetched. */
@@ -572,8 +595,12 @@ export function StartPointDialog({
     consent?.previewFingerprint === preview.fingerprint &&
     consent.startCommit === startPoint.startCommit;
   const blocked =
-    !consented || pending || stale || refreshing !== undefined || preview.blockers.length > 0;
-  const status = statusOf({ stale, onRefresh, preview, blockers, refreshing, notice });
+    !consented ||
+    pending ||
+    outdated !== undefined ||
+    refreshing !== undefined ||
+    preview.blockers.length > 0;
+  const status = statusOf({ outdated, onRefresh, preview, blockers, refreshing, notice });
   const integration = preview.integration ? sourceName(preview.integration) : '';
   const localIntegration = preview.integration?.branch ?? '';
   const commit = startPoint.startCommit.slice(0, 7);

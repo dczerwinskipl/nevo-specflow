@@ -374,8 +374,9 @@ describe.skipIf(!installed && !process.env.CI)(
       if (typeof outcome === 'number') {
         expect(outcome).toBeLessThan(most);
       } else {
-        // On Windows a browser without memory may also just stop to answer, or the program ends with it.
-        expect(outcome).toMatch(/too much memory|too heavy to draw/u);
+        // On Windows a browser without memory may also just stop to answer, have none left for the
+        // picture, or the program ends with it.
+        expect(outcome).toMatch(/too much memory|too heavy to draw|Unable to capture screenshot/u);
       }
     });
   },

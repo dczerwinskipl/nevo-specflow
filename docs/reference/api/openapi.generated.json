@@ -81380,6 +81380,276 @@
         }
       }
     },
+    "/api/specs/{specId}/branch-update/{operationId}/stage": {
+      "get": {
+        "operationId": "getSpecsBySpecIdBranchUpdateByOperationIdStage",
+        "summary": "Read the stage of a branch update",
+        "tags": [
+          "Specifications"
+        ],
+        "description": "For the progress of an update while its request is in flight: only the durable stage, without the preview and without a Git process, so it can be read often. No `stage`: the update is not reserved (the Engine still checks the branch, refused the request, found the branch up to date or never got the request; an update that ended is known for 7 days). An update that has just ended answers its last stage with `outcome`; one that stopped in conflicts answers `conflicts`. After a restart in the middle the stage is the one written before the Runtime stopped, with `running: false` until the Runtime decides the update from Git evidence; when it cannot, the stage stays and the owner recovers the update. The status read says the rest. Refusals carry a machine-readable `code` (`BRANCH_UPDATE_*`), the message (what, why and what to do) and `reason` where a refusal has several; preconditions name `blockers`.",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            },
+            "in": "path",
+            "name": "operationId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "operationId",
+                    "running"
+                  ],
+                  "properties": {
+                    "operationId": {
+                      "type": "string",
+                      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+                    },
+                    "stage": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "reserved"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "merge-initiated"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "merged-clean"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "conflicts"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "staging"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "commit-initiated"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "abort-initiated"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "recovery-required"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "completed"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "aborted"
+                          ]
+                        }
+                      ]
+                    },
+                    "running": {
+                      "type": "boolean"
+                    },
+                    "outcome": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "merged"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "concluded-outside"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "aborted"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "aborted-outside"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "not-started"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "released"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid. A request that fails its schema validation is answered in this shape too, with `error` `Bad Request` and `code` `FST_ERR_VALIDATION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchUpdateError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchUpdateError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchUpdateError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchUpdateError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchUpdateError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/specs/{specId}/branch-update/{operationId}/stop-and-abort": {
       "post": {
         "operationId": "postSpecsBySpecIdBranchUpdateByOperationIdStopAndAbort",

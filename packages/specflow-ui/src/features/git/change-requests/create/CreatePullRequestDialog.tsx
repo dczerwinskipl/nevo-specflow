@@ -122,6 +122,8 @@ export function CreatePullRequestDialog({
   const description = edits.description ?? form?.description ?? '';
   const draft = edits.draft ?? false;
   const creating = working === 'creating';
+  // After a refusal the form is read again: another try starts from that one.
+  const waits = creating || creation.isReloading;
 
   const noteStatus = ({ title: what, details, printed, signIn }: CreateNote): DialogStatus => ({
     title: say(what),
@@ -258,8 +260,8 @@ export function CreatePullRequestDialog({
       <Button
         type="submit"
         form={formId}
-        variant={creating ? 'secondary' : 'primary'}
-        disabled={creating}
+        variant={waits ? 'secondary' : 'primary'}
+        disabled={waits}
         aria-busy={creating}
       >
         {t(

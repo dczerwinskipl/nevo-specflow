@@ -232,13 +232,18 @@ export const WaitingForQuestion: Story = {
     // Item 1 regression: at 390px, the large auto-stitching answer must never end up rendered
     // behind the pending-interaction card/composer overlay.
     await verifyNoEntryOverlapsComposer(canvasElement);
-    // Item 6 regression: the structured interaction-response field is not free prose, so native
-    // spellcheck stays off (no red squiggly underlines on a structured response field).
-    await expect(canvas.getByLabelText('Twoja odpowiedź')).toHaveAttribute('spellcheck', 'false');
-    // Status-line/InteractionPrompt overlap regression (owner audit, 320-390px): the exact state
-    // and widths the audit reproduced live — two "Wymagana odpowiedź" headings rendering on top of
-    // each other. Checked at both widths the audit specifically measured.
+    // Status-line/InteractionPrompt overlap regression (owner audit, 320-390px): checked while
+    // the compact banner is rendered above the composer.
     await verifyNoHeaderOverlapsInteractionPrompt(canvasElement);
+    // Item 6 regression: the structured interaction-response field is not free prose, so native
+    // spellcheck stays off (no red squiggly underlines on a structured response field). On narrow
+    // viewports it lives inside the bottom sheet opened by the banner's Answer button.
+    await userEvent.click(canvas.getByRole('button', { name: 'Odpowiedz' }));
+    const sheet = await within(document.body).findByRole('dialog');
+    await expect(
+      within(sheet).getByLabelText('Komentarz lub własna odpowiedź (opcjonalnie)'),
+    ).toHaveAttribute('spellcheck', 'false');
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Zamknij' }));
     await settleViewport(320, 568);
     await verifyNoHeaderOverlapsInteractionPrompt(canvasElement);
   },

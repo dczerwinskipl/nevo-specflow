@@ -61,6 +61,8 @@ export interface FeedState {
    */
   answerExpected: boolean;
   commandError: boolean;
+  /** True when the last interaction `respond()` failed (isolated from general `commandError`). */
+  respondError?: boolean;
   /**
    * Why the last Send was not delivered, said in the Composer: `unconfirmed` while the exact
    * request is kept (its answer was lost or timed out; the server may still run it, a retry with
@@ -1372,7 +1374,7 @@ export function createSessionFeed(
         respondAttempt.current = null;
       }
 
-      notify({ ...state, commandBusy: true, commandError: false });
+      notify({ ...state, commandBusy: true, respondError: false });
       try {
         await sendRetained(
           respondAttempt,
@@ -1382,13 +1384,13 @@ export function createSessionFeed(
           (error) => !writeOutcomeUnknown(error),
         );
         save(INTERACTION_DRAFT_SUFFIX, '');
-        notify({ ...state, commandBusy: false });
+        notify({ ...state, commandBusy: false, respondError: false });
       } catch (error) {
         const archived = sessionErrorCode(error) === 'SESSION_ARCHIVED';
         notify({
           ...state,
           commandBusy: false,
-          commandError: !archived,
+          respondError: !archived,
           archivedRefusal: archived || state.archivedRefusal,
         });
       }

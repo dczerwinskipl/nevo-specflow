@@ -1288,15 +1288,27 @@ describe('Session feed and a deleted or archived Session', () => {
       kind: 'question',
       answer: { optionIds: ['a'], text: 'My comment' },
     });
-    expect(reopened.getSnapshot().commandError).toBe(true);
+    expect(reopened.getSnapshot().respondError).toBe(true);
+    expect(reopened.getSnapshot().commandError).toBe(false);
     expect(reopened.interactionDraft('q-1')).toEqual({ optionIds: ['a'], text: 'My comment' });
 
-    // Confirmed respond clears the draft.
+    // Confirmed respond clears the draft and respondError.
     await reopened.respond('q-1', {
       kind: 'question',
       answer: { optionIds: ['a'], text: 'My comment' },
     });
+    expect(reopened.getSnapshot().respondError).toBe(false);
     expect(reopened.interactionDraft('q-1')).toEqual({ optionIds: [], text: '' });
+
+    // A general command error (e.g. recheckProvider failure) does not set respondError.
+    api.providers = vi
+      .fn<ManagedSessionsApi['providers']>()
+      .mockRejectedValueOnce(new Error('Providers failed'));
+    reopened.connect();
+    await vi.waitFor(() => expect(reopened.getSnapshot().snapshot).toBeDefined());
+    await reopened.recheckProvider();
+    expect(reopened.getSnapshot().commandError).toBe(true);
+    expect(reopened.getSnapshot().respondError).toBeFalsy();
 
     // Expired or replaced interaction clears stale draft on snapshot update; logout clears all drafts.
     reopened.setInteractionDraft('q-stale', { optionIds: ['b'], text: 'Stale' });

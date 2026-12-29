@@ -1231,7 +1231,7 @@ function ManagedSessionConversation({
                           onDraftChange={(next) =>
                             feed.setInteractionDraft(snapshot.interaction!.interactionId, next)
                           }
-                          sendError={state.commandError}
+                          sendError={state.respondError ?? false}
                           onRespond={(response) =>
                             void feed.respond(snapshot.interaction!.interactionId, response)
                           }

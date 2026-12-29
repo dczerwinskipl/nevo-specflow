@@ -197,9 +197,9 @@ Dokument ustala polskie nazwy pojęć widocznych w interfejsie.
 
 **Środowisko pracy** to checkout projektu: główny folder albo powiązany worktree, w którym powstają i są rozwijane specyfikacje. Nie używamy słowa „workspace” w treści dla użytkownika.
 
-## Gałąź i commit
+## Branch i commit
 
-Gałąź Git nazywamy **gałęzią**. Słowo **commit** zostaje po angielsku i odmienia się: „commita”, „w commicie”.
+Słowa **branch** i **commit** zostają po angielsku i odmieniają się: „brancha”, „na branchu”, „commita”, „w commicie”.
 
 ## Dokumentacja projektu a dokumenty specyfikacji
 
@@ -230,7 +230,7 @@ export const mainDocs: MockDoc[] = [
     'docs.glossary-pl',
     'slownik-pojec.md',
     'Słownik pojęć',
-    'Polskie nazwy pojęć widocznych w interfejsie: środowisko pracy, gałąź, commit.',
+    'Polskie nazwy pojęć widocznych w interfejsie: środowisko pracy, branch, commit.',
     { body: glossaryPl, type: 'reference' },
   ),
   doc(

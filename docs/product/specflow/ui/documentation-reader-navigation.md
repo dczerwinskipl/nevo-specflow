@@ -127,7 +127,7 @@ key) and 56 px without one.
 - the same status slot as the trigger, on its own line, with the **short** status only;
 - what local changes mean is said **once**, as a muted footer under the list, shown when a listed
   workspace has local changes: "Local changes: reading and search include uncommitted changes, new
-  files too" ("Zmiany lokalne: czytanie i wyszukiwanie uwzględniają niezatwierdzone zmiany, także
+  files too" ("Zmiany lokalne: czytanie i wyszukiwanie uwzględniają niezacommitowane zmiany, także
   nowe pliki"). A tooltip does not exist on touch, and repeating the sentence on every option would
   make the list long;
 - unavailable shows the `danger` dot and its reason, and the option stays focusable but cannot be

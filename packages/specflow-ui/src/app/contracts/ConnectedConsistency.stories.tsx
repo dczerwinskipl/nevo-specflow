@@ -899,7 +899,7 @@ export const ShortCreateAndBranch: Story = {
     await expect(canvas.getByRole('radio', { name: 'Bieżący katalog' })).toBeChecked();
     await expect(
       canvas.getByRole('group', { name: 'Podsumowanie środowiska pracy' }),
-    ).toHaveTextContent('bez nowej gałęzi, worktree ani przełączania gałęzi');
+    ).toHaveTextContent('bez nowego brancha, worktree ani przełączania brancha');
     await settleViewport(390, 844, () =>
       canvas.getByRole('button', { name: 'Utwórz specyfikację' }),
     );

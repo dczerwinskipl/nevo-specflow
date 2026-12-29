@@ -191,7 +191,7 @@ export const HeldByAgentAttemptCommit: Story = {
   play: async ({ canvas, userEvent }) => {
     const note = await canvas.findByRole('alert');
     await expect(note).toHaveTextContent('Commit pracy z kroku Wymagania się nie udał.');
-    await expect(note).toHaveTextContent('Przejrzyj i zatwierdź pliki · Otwórz repozytorium');
+    await expect(note).toHaveTextContent('Przejrzyj i zacommituj pliki · Otwórz repozytorium');
     await expect(canvas.queryByRole('button', { name: 'Edytuj dokument' })).toBeNull();
     const retry = within(note).getByRole('button', { name: 'Ponów commit' });
     await userEvent.click(retry);

@@ -1,5 +1,5 @@
 import { currentChangeRequest, type HostingFailure } from '@nevo/specflow-contracts/specs';
-import type { GitHostingSettings } from '@nevo/specflow-engine';
+import { currentClientRead, runSharedWork, type GitHostingSettings } from '@nevo/specflow-engine';
 
 import type { RuntimeEnvironment } from '../../../config/local-environment';
 import { readHostingCredential } from './credentials';
@@ -119,7 +119,7 @@ interface Entry {
  * Requests to the Git host. What was read is kept in memory only: what others change there has no event here, so an
  * answer is given again for a short time and then read anew. Equal reads share one request, and the
  * last answer stays when a newer read fails. An operation that decides by an answer reads `fresh`,
- * and `expire` ends the short time early.
+ * and `expire` ends the short time early. A request goes on when the client that started it leaves.
  */
 export function createHostingReads({
   now = Date.now,
@@ -148,7 +148,14 @@ export function createHostingReads({
     return entry;
   }
 
-  function read<T>(
+  /** Counts the time the current client's read takes at the host. */
+  const counted = <T>(asked: Promise<T>): Promise<T> =>
+    asked.finally(currentClientRead()?.host.start());
+
+  const read = <T>(...asked: Parameters<typeof shared<T>>): Promise<HostingRead<T>> =>
+    counted(shared(...asked));
+
+  function shared<T>(
     target: HostingTarget,
     about: readonly unknown[],
     minAge: number,
@@ -171,7 +178,9 @@ export function createHostingReads({
       return Promise.resolve(last as HostingRead<T>);
     }
 
-    const running: Promise<HostingRead<T>> = send(target, last as HostingRead<T>, load)
+    const running: Promise<HostingRead<T>> = runSharedWork(() =>
+      send(target, last as HostingRead<T>, load),
+    )
       .then(({ answer, at }) => {
         // Not after it expired: a read that was sent later may have answered already.
         if (entry.running === running) {
@@ -330,19 +339,27 @@ export function createHostingReads({
           : result;
       });
     },
-    squashMessage: async (target, number, branch) => {
-      const { answer } = await send(target, {}, (request) =>
-        target.provider.squashMessage(request, number, branch),
-      );
-      // Somebody pushed: who compares the two heads and reads the details gets the new one.
-      const details = entries.get(keyOf(target, ['details', number, branch]));
-      const known = details?.last as HostingRead<HostedDetails | undefined> | undefined;
-      if (details && answer.value && known?.value?.change.headCommit !== answer.value.headCommit) {
-        expireEntry(details);
-      }
+    // Nobody else gets the text, but a time to wait and a new commit are for everybody.
+    squashMessage: (target, number, branch) =>
+      counted(
+        runSharedWork(async () => {
+          const { answer } = await send(target, {}, (request) =>
+            target.provider.squashMessage(request, number, branch),
+          );
+          // Somebody pushed: who compares the two heads and reads the details gets the new one.
+          const details = entries.get(keyOf(target, ['details', number, branch]));
+          const known = details?.last as HostingRead<HostedDetails | undefined> | undefined;
+          if (
+            details &&
+            answer.value &&
+            known?.value?.change.headCommit !== answer.value.headCommit
+          ) {
+            expireEntry(details);
+          }
 
-      return answer;
-    },
+          return answer;
+        }),
+      ),
     template: (target) =>
       read(target, ['template'], OVERVIEW_MIN_AGE_MS, (request) =>
         target.provider.template(request),

@@ -1,3 +1,4 @@
+import { ClientRead, currentClientRead, runClientRead } from '@nevo/specflow-engine';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { GitHostingProvider, HostedChangeRequest, HostedList } from './port';
@@ -113,6 +114,42 @@ describe('the text of a squash commit', () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 
+  it('is read to its end when the client leaves, and what it tells is kept', async () => {
+    const { reads, target, read, squashMessage } = setUp({
+      credential: async () => {
+        await new Promise((resolve) => setImmediate(resolve));
+        currentClientRead()?.throwIfLeft();
+
+        return { kind: 'program', token: 'token' };
+      },
+    });
+    const details = { ok: true as const, value: { change: change('a') } };
+    read.mockResolvedValue(details);
+    await reads.details(target, 1, 'a');
+    const left = async (answer: Awaited<ReturnType<GitHostingProvider['squashMessage']>>) => {
+      squashMessage.mockResolvedValueOnce(answer);
+      const client = new ClientRead();
+      const reading = runClientRead(client, () => reads.squashMessage(target, 1, 'a'));
+      client.leave();
+      await reading;
+      expect(client.host).toMatchObject({ count: 1, running: 0 });
+      await reads.details(target, 1, 'a');
+    };
+
+    const text = (headCommit: string) => ({ headCommit, commitTitle: 'A title', commitBody: '' });
+
+    // The details stay after a failure and after a text of the commit they have.
+    await left(failing({ kind: 'unreachable' }));
+    await left({ ok: true, value: text('a'.repeat(40)) });
+    expect(read).toHaveBeenCalledOnce();
+
+    await left({ ok: true, value: text('c'.repeat(40)) });
+    expect(read).toHaveBeenCalledTimes(2);
+
+    await left(failing({ kind: 'rate-limited', retryAt: START + 60_000 }));
+    expect(await reads.ofBranch(target, 'a')).toMatchObject({ failure: { kind: 'rate-limited' } });
+  });
+
   it('is given when the host says to wait, and then nothing is sent', async () => {
     const { reads, target, squashMessage, list, pass } = setUp();
     const value = {
@@ -133,6 +170,27 @@ describe('the text of a squash commit', () => {
 });
 
 describe('reads of the Git host', () => {
+  it('sends a request to its end for the others when the client that asked first leaves', async () => {
+    const { reads, target, list } = setUp({
+      credential: async () => {
+        await new Promise((resolve) => setImmediate(resolve));
+        currentClientRead()?.throwIfLeft();
+
+        return { kind: 'program', token: 'token' };
+      },
+    });
+    const read = new ClientRead();
+    const first = runClientRead(read, () => reads.ofBranch(target, 'feat/a'));
+    const second = reads.ofBranch(target, 'feat/a');
+    read.leave();
+
+    expect(await second).toMatchObject({ value: { changes: [{ number: 1 }] } });
+    expect(await first).toEqual(await second);
+    expect(await reads.ofBranch(target, 'feat/a')).toEqual(await second);
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(read.host).toMatchObject({ count: 1, running: 0 });
+  });
+
   it('are shared while they run and given again for 15 seconds', async () => {
     const { reads, target, list, pass } = setUp();
 

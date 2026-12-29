@@ -8,6 +8,7 @@ import type {
   TelemetryReading,
   TelemetrySnapshot,
 } from '@nevo/specflow-contracts/sessions';
+import { runSharedWork } from '@nevo/specflow-engine';
 import type { SessionStore } from '../persistence/store';
 import {
   ProviderObservationUnavailable,
@@ -200,7 +201,8 @@ export function createSessionTelemetryService(
       }
 
       if (opened) {
-        scheduler.wake(); // A newly open picker: its accounts may be due now.
+        // A newly open picker: its accounts may be due now. The timer goes on after this read.
+        runSharedWork(() => scheduler.wake());
       }
     }
 
@@ -872,7 +874,8 @@ export function createSessionTelemetryService(
         }),
       };
       watches.set(sessionId, current);
-      void scheduleExpiry(sessionId).catch(() => undefined);
+      // Every viewer of the Session shares it, also after this one left.
+      void runSharedWork(() => scheduleExpiry(sessionId)).catch(() => undefined);
     }
 
     current.consumers++;

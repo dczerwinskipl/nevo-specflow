@@ -7,7 +7,6 @@ import {
   damage,
   damagedCopy,
   files,
-  pause,
   quiet,
   record,
   standing,
@@ -65,13 +64,13 @@ describe('a damaged record', () => {
     const store = files();
     const loop = w.loop(store);
     await loop.set(SPEC, on(0), 'someone');
-    w.state.onRead = () => {
+    w.state.onRead = async () => {
       w.state.onRead = undefined;
-      void damage();
+      await damage();
     };
 
     await loop.look(SPEC);
-    await vi.waitFor(async () => expect(await store.read(SPEC)).toBe(DAMAGED));
+    expect(await store.read(SPEC)).toBe(DAMAGED);
     await loop.look(SPEC);
     expect(w.sent).toEqual([]);
   });
@@ -103,31 +102,28 @@ describe('a damaged record', () => {
     expect(await record()).toMatchObject({ state: 'on' });
   });
 
-  it('refuses a change based on the record that was lost, and the second of two', async () => {
+  it('refuses a change based on the record that was lost, and one of two made at once', async () => {
     const loop = world().loop();
     await loop.set(SPEC, on(0), 'someone');
     await damage();
     const conflict = { code: 'WORKFLOW_STATE_CONFLICT' };
     await expect(loop.set(SPEC, on(1, ['a', 'b']), 'late')).rejects.toMatchObject(conflict);
 
-    // Both read the file before one of them is applied, so either can be the first.
-    const changes = await Promise.allSettled([
-      loop.set(SPEC, on(0), 'one'),
-      loop.set(SPEC, on(0, ['b']), 'other'),
+    // Which of the two comes first is open: each reads the file before it waits for its turn to write.
+    const people = ['one', 'another'];
+    const results = await Promise.allSettled([
+      loop.set(SPEC, on(0), people[0]!),
+      loop.set(SPEC, on(0, ['b']), people[1]!),
     ]);
-    const applied = changes.flatMap((change) =>
-      change.status === 'fulfilled' ? [change.value.principal] : [],
-    );
-    expect(applied).toHaveLength(1);
-    expect(changes.filter(({ status }) => status === 'rejected')).toMatchObject([
-      { reason: conflict },
-    ]);
+    const made = results.findIndex(({ status }) => status === 'fulfilled');
+    expect(results[1 - made]).toMatchObject({ status: 'rejected', reason: conflict });
 
     // A page that still shows the lost record has a revision the new one must not come to again.
     await expect(loop.set(SPEC, on(1, ['a', 'b']), 'late')).rejects.toMatchObject(conflict);
-    const { revision, principal } = await record();
-    expect([principal]).toEqual(applied);
-    await pause(loop);
+    const { revision, principal, scope } = await record();
+    expect(principal).toBe(people[made]);
+    const change = { state: 'paused', tasks: scope.tasks, expectedRevision: revision } as const;
+    await loop.set(SPEC, change, 'someone');
     expect((await record()).revision).toBe(revision + 1);
   });
 

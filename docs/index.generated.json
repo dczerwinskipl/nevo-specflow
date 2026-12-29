@@ -1322,6 +1322,7 @@
         "adding a long-lived Runtime capability or resource",
         "introducing HTTP, realtime, MCP, provider-process, or persistence infrastructure",
         "changing startup, shutdown, cancellation, or restart recovery",
+        "adding a GET route, work that several requests share, or looking into a slow request",
         "deciding whether a concern belongs to Runtime or a transport adapter"
       ],
       "summary": "Nevo SpecFlow Runtime is the composition and lifecycle owner for long-lived local application resources. Transports are adapters, resources have one lifecycle owner, startup/shutdown are deterministic, and restart recovery reconciles durable state before accepting conflicting work.",

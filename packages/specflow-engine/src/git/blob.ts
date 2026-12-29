@@ -1,3 +1,4 @@
+import { currentClientRead } from './client-read';
 import { GitCapabilityError } from './errors';
 import { onGitProcessEnd, spawnLocalGit, terminateGitProcessTree } from './process-shared';
 import { spawnFailureReason } from './process';
@@ -7,9 +8,12 @@ const TIMEOUT_MS = 30000;
 /**
  * The bytes of one blob, exactly as Git stores it (`git cat-file blob <oid>`, no filters): the
  * read-only reader for content that must come back byte for byte (a snapshot's raw file). Fails when
- * the blob is larger than `maxBytes`, when Git does not know it, or on a timeout.
+ * the blob is larger than `maxBytes`, when Git does not know it, or on a timeout. Not started for a
+ * client that left (`runClientRead`).
  */
-export function readGitBlob(cwd: string, oid: string, maxBytes: number): Promise<Buffer> {
+export async function readGitBlob(cwd: string, oid: string, maxBytes: number): Promise<Buffer> {
+  currentClientRead()?.throwIfLeft();
+
   return new Promise((resolve, reject) => {
     const child = spawnLocalGit(cwd, ['cat-file', 'blob', oid]);
     const chunks: Buffer[] = [];

@@ -122,7 +122,7 @@ export function world(steps: string[] = ['one', 'two'], specId = SPEC) {
     /** Its checkout is in the middle of it. */
     gitOperation: undefined as UnfinishedGitOperation | undefined,
     /** Runs when the workflow is read. */
-    onRead: undefined as (() => void) | undefined,
+    onRead: undefined as (() => void | Promise<void>) | undefined,
     changes: 'some',
   };
   const count = { views: 0, checks: 0, rechecks: 0 };
@@ -369,11 +369,14 @@ export function world(steps: string[] = ['one', 'two'], specId = SPEC) {
       return untilCleanup(
         createAutomationLoop({
           store,
-          views: () => {
+          views: async () => {
             count.views += 1;
-            state.onRead?.();
+            await state.onRead?.();
+            if (state.unreadable) {
+              throw state.unreadable;
+            }
 
-            return state.unreadable ? Promise.reject(state.unreadable) : Promise.resolve(view());
+            return view();
           },
           changesDigest: () => Promise.resolve(state.changes),
           gitOperation: () => Promise.resolve(state.gitOperation),

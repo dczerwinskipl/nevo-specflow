@@ -3,11 +3,19 @@ import type { Readable, Writable } from 'node:stream';
 import { channel } from 'node:diagnostics_channel';
 import type { EventEmitter } from 'node:events';
 
+import { WorkTally } from './client-read';
 import { resolveGitExecutable } from './executable';
 import { GitOutputDecoder } from './output-decoder';
 import { assertSameRepository } from './repository-pin';
 
 const gitProcessChannel = channel('nevo.specflow.engine.git-process');
+
+const processes = new WorkTally();
+
+/** How many Git processes of the Engine run now, reads and changes. */
+export function runningGitProcesses(): number {
+  return processes.running;
+}
 
 // Keep native Git discovery fast on the ordinary path, but respect explicit
 // PATH changes (including executable-unavailable admission and recovery tests).
@@ -132,6 +140,9 @@ export function spawnLocalGit(
     detached: process.platform !== 'win32',
     stdio: [input.stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
   }) as ChildProcessByStdio<Writable | null, Readable, Readable>;
+  const ended = processes.start();
+  // A process that could not be started has an `error` and no `exit`.
+  child.once('exit', ended).once('error', ended);
   if (input.stdin !== undefined && child.stdin) {
     // A process that exits before reading all of it closes the pipe; its exit code tells.
     child.stdin.on('error', () => undefined);
@@ -213,7 +224,8 @@ export interface TerminationSeams {
  * tree is killed with `taskkill /T /F` (always forceful; there is no graceful tree signal), which finds
  * the grandchildren only while git itself still runs: git is killed directly only after it.
  *
- * Once the leader has exited the call does nothing (unless `seams.sweep`): the process group id is
+ * Once the leader has exited the call does nothing (unless `seams.sweep`, on POSIX): `taskkill` finds
+ * nothing by the PID of a process that is gone, and the process group id is
  * the leader's pid, and after the last member of the group is gone the number can be handed to an
  * unrelated process, which a late `kill(-pid)` would then hit. The remaining window is the few
  * microseconds between Node reaping the leader and the `exit` sweep, and it needs the whole group
@@ -225,7 +237,7 @@ export function terminateGitProcessTree(
   seams: TerminationSeams = {},
 ): void {
   const platform = seams.platform ?? process.platform;
-  if (leaderExited(child) && seams.sweep !== true) {
+  if (leaderExited(child) && (seams.sweep !== true || platform === 'win32')) {
     return;
   }
 

@@ -77,7 +77,7 @@ stands in place of the action it holds, here and on every other screen:
 
 | Operation   | English                   | Polish            |
 | ----------- | ------------------------- | ----------------- |
-| Merge       | Merge in progress         | Trwa scalanie     |
+| Merge       | Merge in progress         | Trwa merge        |
 | Rebase      | Rebase in progress        | Trwa rebase       |
 | Cherry-pick | Cherry-pick in progress   | Trwa cherry-pick  |
 | Revert      | Revert in progress        | Trwa revert       |

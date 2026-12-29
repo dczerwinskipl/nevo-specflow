@@ -347,7 +347,7 @@ export const ChoiceAndConfiguration: Story = {
     // The UI never proposes or generates a branch name: the section only offers the three places.
     await expect(await canvas.findByRole('radio', { name: 'Nowe środowisko pracy' })).toBeChecked();
     await expect(
-      canvas.queryByRole('textbox', { name: 'Nazwa nowej gałęzi' }),
+      canvas.queryByRole('textbox', { name: 'Nazwa nowego brancha' }),
     ).not.toBeInTheDocument();
     await expect(canvas.queryByText('Pliki do utworzenia')).not.toBeInTheDocument();
     await expect(canvas.queryByRole('button', { name: 'Wgraj pliki' })).not.toBeInTheDocument();
@@ -712,7 +712,7 @@ const submit = (canvas: Canvas) => canvas.getByRole('button', { name: 'Utwórz s
 async function changeRow(
   canvas: Canvas,
   userEvent: StoryContext['userEvent'],
-  name: 'Zacznij od' | 'Scal do' | 'Nazwa gałęzi',
+  name: 'Zacznij od' | 'Merge do' | 'Nazwa brancha',
   label: 'Zmień' | 'Przywróć domyślne' = 'Zmień',
 ) {
   // Workspace choices render before the asynchronous Git options finish loading. In one column the
@@ -780,10 +780,10 @@ export const OverridesAreSentOnlyForTheActiveTile: Story = {
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas, userEvent }) => {
     await openManualForm(canvas, userEvent);
-    await changeRow(canvas, userEvent, 'Nazwa gałęzi');
-    await userEvent.clear(canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' }));
+    await changeRow(canvas, userEvent, 'Nazwa brancha');
+    await userEvent.clear(canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' }));
     await userEvent.type(
-      canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' }),
+      canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' }),
       'feature/payments-v2',
     );
     await userEvent.click(canvas.getByRole('radio', { name: 'Bieżący katalog' }));
@@ -857,15 +857,15 @@ export const BranchNameConflictKeepsTheFormAndFocusesTheField: Story = {
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas, userEvent }) => {
     await openManualForm(canvas, userEvent);
-    await changeRow(canvas, userEvent, 'Nazwa gałęzi');
-    await userEvent.clear(canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' }));
+    await changeRow(canvas, userEvent, 'Nazwa brancha');
+    await userEvent.clear(canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' }));
     await userEvent.type(
-      canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' }),
+      canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' }),
       'feature/payments-v2',
     );
     await userEvent.click(submit(canvas));
-    await canvas.findByText('Nazwa gałęzi jest zajęta');
-    const input = canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' });
+    await canvas.findByText('Nazwa brancha jest zajęta');
+    const input = canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' });
     await waitFor(() => expect(input).toHaveFocus());
     await expect(input).toHaveAttribute('aria-invalid', 'true');
     await expect(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' })).toHaveValue(
@@ -874,7 +874,7 @@ export const BranchNameConflictKeepsTheFormAndFocusesTheField: Story = {
     await expect(canvas.queryByRole('button', { name: 'Spróbuj ponownie' })).toBeNull();
     const first = lastRequest().operationId;
     await userEvent.click(canvas.getByRole('button', { name: 'Użyj automatycznej nazwy' }));
-    await expect(canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' })).not.toHaveValue(
+    await expect(canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' })).not.toHaveValue(
       'feature/payments-v2',
     );
     await userEvent.click(submit(canvas));
@@ -892,8 +892,8 @@ export const StaleWorkspaceConflictRefreshPreservesTheForm: Story = {
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas, userEvent }) => {
     await openManualForm(canvas, userEvent);
-    await changeRow(canvas, userEvent, 'Scal do');
-    await userEvent.click(canvas.getByRole('combobox', { name: 'Scal do' }));
+    await changeRow(canvas, userEvent, 'Merge do');
+    await userEvent.click(canvas.getByRole('combobox', { name: 'Merge do' }));
     await userEvent.click(
       await within(document.body).findByRole('option', { name: /feature\/platform/ }),
     );
@@ -911,10 +911,10 @@ export const StaleWorkspaceConflictRefreshPreservesTheForm: Story = {
       'Nowa obsługa płatności',
     );
     await expect(
-      within(canvas.getByRole('group', { name: 'Scal do' })).getByRole('button'),
+      within(canvas.getByRole('group', { name: 'Merge do' })).getByRole('button'),
     ).toHaveTextContent('Przywróć domyślne');
-    await expect(canvas.getAllByText(/nie może już być celem scalenia/)[0]).toBeVisible();
-    await expect(canvas.getByRole('combobox', { name: 'Scal do' })).toHaveAttribute(
+    await expect(canvas.getAllByText(/nie może już być celem merge'a/)[0]).toBeVisible();
+    await expect(canvas.getByRole('combobox', { name: 'Merge do' })).toHaveAttribute(
       'aria-invalid',
       'true',
     );
@@ -923,7 +923,7 @@ export const StaleWorkspaceConflictRefreshPreservesTheForm: Story = {
     await expect(
       canvas.queryByText('Stan środowiska pracy zmienił się od otwarcia formularza'),
     ).toBeNull();
-    await waitFor(() => expect(canvas.getByRole('combobox', { name: 'Scal do' })).toHaveFocus());
+    await waitFor(() => expect(canvas.getByRole('combobox', { name: 'Merge do' })).toHaveFocus());
     await expect(submit(canvas)).toHaveAttribute('aria-disabled', 'true');
   },
 };
@@ -951,17 +951,17 @@ export const RecoveryRequiredLocksTheFormAndNeverCreatesAgain: Story = {
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas, userEvent }) => {
     await openManualForm(canvas, userEvent);
-    await changeRow(canvas, userEvent, 'Nazwa gałęzi');
-    await userEvent.clear(canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' }));
+    await changeRow(canvas, userEvent, 'Nazwa brancha');
+    await userEvent.clear(canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' }));
     await userEvent.type(
-      canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' }),
+      canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' }),
       'feature/payments-v2',
     );
     await userEvent.click(submit(canvas));
     await canvas.findByText('Tworzenie wymaga dokończenia');
     for (const control of [
       canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }),
-      canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' }),
+      canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' }),
       canvas.getByRole('radio', { name: 'Nowe środowisko pracy' }),
     ]) {
       await expect(control).toBeDisabled();
@@ -994,15 +994,15 @@ export const ProtectedTypedBranchIsFlaggedAtItsFieldAndNothingWasCreated: Story 
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas, userEvent }) => {
     await openManualForm(canvas, userEvent);
-    await changeRow(canvas, userEvent, 'Nazwa gałęzi');
-    await userEvent.clear(canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' }));
+    await changeRow(canvas, userEvent, 'Nazwa brancha');
+    await userEvent.clear(canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' }));
     await userEvent.type(
-      canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' }),
+      canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' }),
       'feature/payments-v2',
     );
     await userEvent.click(submit(canvas));
-    await canvas.findByText('Gałąź jest chroniona');
-    const input = canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' });
+    await canvas.findByText('Branch jest chroniony');
+    const input = canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' });
     await waitFor(() => expect(input).toHaveFocus());
     await expect(input).toHaveAttribute('aria-invalid', 'true');
     await expect(canvas.getByText(/Nie utworzono specyfikacji/)).toBeVisible();
@@ -1019,8 +1019,10 @@ export const ProtectedWorkspaceOffersARefreshAndKeepsTheForm: Story = {
     await openManualForm(canvas, userEvent);
     await userEvent.click(await canvas.findByRole('radio', { name: 'Bieżący katalog' }));
     await userEvent.click(submit(canvas));
-    await canvas.findByText('Gałąź jest chroniona');
-    await expect(canvas.getByText(/Gałąź wybranego środowiska pracy jest chroniona/)).toBeVisible();
+    await canvas.findByText('Branch jest chroniony');
+    await expect(
+      canvas.getByText(/Branch wybranego środowiska pracy jest chroniony/),
+    ).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Odśwież opcje' })).toBeVisible();
     await expect(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' })).toBeEnabled();
   },
@@ -1034,7 +1036,7 @@ export const CommitBlockedExplainsWhatToDoAndKeepsTheForm: Story = {
     await userEvent.click(submit(canvas));
     await canvas.findByText('Git nie może teraz przyjąć commita');
     await expect(canvas.getByText(/Nie utworzono specyfikacji/)).toBeVisible();
-    await expect(canvas.getByText(/trwa scalanie lub rebase/)).toBeVisible();
+    await expect(canvas.getByText(/trwa merge lub rebase/)).toBeVisible();
     await expect(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' })).toBeEnabled();
     await expect(submit(canvas)).toBeEnabled();
   },
@@ -1076,7 +1078,7 @@ export const WorkspaceSectionGeometryInTheForm: Story = {
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas, userEvent }) => {
     await openManualForm(canvas, userEvent);
-    await changeRow(canvas, userEvent, 'Nazwa gałęzi');
+    await changeRow(canvas, userEvent, 'Nazwa brancha');
     for (const width of [320, 390, 768, 1440, 2560]) {
       await expectNoOverflow(width);
     }
@@ -1173,7 +1175,7 @@ export const AutomaticBranchNameCollisionOffersACustomName: Story = {
     await userEvent.click(submit(canvas));
     // F-01: never a silent no-op. A visible alert says what happened and what to do.
     const alert = await canvas.findByRole('alert');
-    await expect(alert).toHaveTextContent('Nevo nie zdołało wybrać wolnej nazwy gałęzi');
+    await expect(alert).toHaveTextContent('Nevo nie zdołało wybrać wolnej nazwy brancha');
     await expect(alert).toHaveTextContent('Specyfikacja nie została utworzona');
     await expect(alert).toBeVisible();
     await expect(lastRequest().target).toEqual({ kind: 'new-worktree' });
@@ -1183,9 +1185,9 @@ export const AutomaticBranchNameCollisionOffersACustomName: Story = {
     await expect(canvas.queryByRole('button', { name: 'Użyj automatycznej nazwy' })).toBeNull();
     await userEvent.click(canvas.getByRole('button', { name: 'Podaj własną nazwę' }));
     await expect(
-      within(canvas.getByRole('group', { name: 'Nazwa gałęzi' })).getByRole('button'),
+      within(canvas.getByRole('group', { name: 'Nazwa brancha' })).getByRole('button'),
     ).toHaveTextContent('Przywróć domyślne');
-    const field = canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' });
+    const field = canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' });
     await waitFor(() => expect(field).toHaveFocus());
     await expect(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' })).toHaveValue(
       'Nowa obsługa płatności',
@@ -1210,9 +1212,9 @@ export const ChangingARowWithoutAnOverrideDoesNotRetireAFailureAlert: Story = {
     await canvas.findByText('Stan środowiska pracy zmienił się od otwarcia formularza');
     // Q4: "Zmień" prefills the defaults and "Przywróć domyślne" restores them; nothing that is
     // sent changed, so the alert stays throughout.
-    await changeRow(canvas, userEvent, 'Nazwa gałęzi');
+    await changeRow(canvas, userEvent, 'Nazwa brancha');
     await expect(canvas.getByRole('alert')).toHaveTextContent('Stan środowiska pracy zmienił się');
-    await changeRow(canvas, userEvent, 'Nazwa gałęzi', 'Przywróć domyślne');
+    await changeRow(canvas, userEvent, 'Nazwa brancha', 'Przywróć domyślne');
     await expect(canvas.getByRole('alert')).toHaveTextContent('Stan środowiska pracy zmienił się');
     // A real edit still retires it.
     await userEvent.type(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }), ' v2');
@@ -1458,7 +1460,7 @@ export const BaseRefUnavailableKeepsTheFormAndOffersARefresh: Story = {
     await userEvent.click(submit(canvas));
     const alert = await canvas.findByRole('alert');
     // The explanation is mapped from the error code; the server text is never shown.
-    await expect(alert).toHaveTextContent('Wybrana gałąź początkowa nie jest już dostępna.');
+    await expect(alert).toHaveTextContent('Wybrany branch początkowy nie jest już dostępny.');
     await expect(canvas.getByRole('button', { name: 'Odśwież opcje' })).toBeVisible();
     await expect(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' })).toHaveValue(
       'Nowa obsługa płatności',
@@ -1474,7 +1476,7 @@ export const BaseConfigMissingNamesTheStartFieldAndKeepsTheForm: Story = {
     await userEvent.click(submit(canvas));
     const alert = await canvas.findByRole('alert');
     await expect(alert).toHaveTextContent(
-      'Gałąź początkowa nie ma wymaganej konfiguracji SpecFlow',
+      'Branch początkowy nie ma wymaganej konfiguracji SpecFlow',
     );
     await expect(alert).toHaveTextContent('Zacznij od');
     await expect(alert).not.toHaveTextContent('Stan środowiska pracy zmienił się');
@@ -1523,20 +1525,20 @@ export const RefetchInvalidatingAChangedRowFlagsItsField: Story = {
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas, userEvent }) => {
     await openManualForm(canvas, userEvent);
-    await changeRow(canvas, userEvent, 'Scal do');
-    await userEvent.click(canvas.getByRole('combobox', { name: 'Scal do' }));
+    await changeRow(canvas, userEvent, 'Merge do');
+    await userEvent.click(canvas.getByRole('combobox', { name: 'Merge do' }));
     await userEvent.click(
       await within(document.body).findByRole('option', { name: /feature\/platform/ }),
     );
     // A background refetch removes the chosen target: its field, still in the row, is flagged.
     await userEvent.click(canvas.getByRole('button', { name: 'Odśwież opcje w tle' }));
     await waitFor(() =>
-      expect(canvas.getByRole('combobox', { name: 'Scal do' })).toHaveAttribute(
+      expect(canvas.getByRole('combobox', { name: 'Merge do' })).toHaveAttribute(
         'aria-invalid',
         'true',
       ),
     );
-    await expect(canvas.getAllByText(/nie może już być celem scalenia/)[0]).toBeVisible();
+    await expect(canvas.getAllByText(/nie może już być celem merge'a/)[0]).toBeVisible();
     await expect(submit(canvas)).toHaveAttribute('aria-disabled', 'true');
   },
 };
@@ -1640,21 +1642,21 @@ export const BlockedCreateLeadsToTheFirstFaultyFieldAndSendsNothing: Story = {
     ).toBeVisible();
     // With the name typed, Enter in it leads on to the next problem: an emptied branch name.
     await userEvent.type(name, 'Nowa obsługa płatności');
-    await changeRow(canvas, userEvent, 'Nazwa gałęzi');
-    await userEvent.clear(canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' }));
+    await changeRow(canvas, userEvent, 'Nazwa brancha');
+    await userEvent.clear(canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' }));
     name.focus();
     await userEvent.keyboard('{Enter}');
-    const branch = canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' });
+    const branch = canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' });
     await waitFor(() => expect(branch).toHaveFocus());
     await expect(
-      canvas.getByText('Wpisz nazwę gałęzi albo użyj „Przywróć domyślne”.', {
+      canvas.getByText('Wpisz nazwę brancha albo użyj „Przywróć domyślne”.', {
         selector: '.field-error',
       }),
     ).toBeVisible();
     // The footer's own action does the same.
     name.focus();
     await userEvent.click(
-      canvas.getByRole('button', { name: 'Wpisz nazwę gałęzi albo użyj „Przywróć domyślne”.' }),
+      canvas.getByRole('button', { name: 'Wpisz nazwę brancha albo użyj „Przywróć domyślne”.' }),
     );
     await waitFor(() => expect(branch).toHaveFocus());
     await expect(createRequests).toHaveLength(0);
@@ -1667,17 +1669,17 @@ export const LedFieldStaysClearOfThePinnedFooterOnMobile: Story = {
   play: async ({ canvas, userEvent }) => {
     await settleViewport(390, 640);
     await openManualForm(canvas, userEvent);
-    await changeRow(canvas, userEvent, 'Nazwa gałęzi');
-    const branch = canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' });
+    await changeRow(canvas, userEvent, 'Nazwa brancha');
+    const branch = canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' });
     await userEvent.clear(branch);
     const scroller = branch.closest<HTMLElement>('.scroll-area-viewport')!;
     const footer = canvas.getByRole('group', { name: 'Utworzenie specyfikacji' });
     scroller.scrollTop = 0;
     await userEvent.click(
-      canvas.getByRole('button', { name: 'Wpisz nazwę gałęzi albo użyj „Przywróć domyślne”.' }),
+      canvas.getByRole('button', { name: 'Wpisz nazwę brancha albo użyj „Przywróć domyślne”.' }),
     );
     await waitFor(() => expect(branch).toHaveFocus());
-    const error = canvas.getByText(/^Wpisz nazwę gałęzi/, { selector: '.field-error' });
+    const error = canvas.getByText(/^Wpisz nazwę brancha/, { selector: '.field-error' });
     // The led field and its message are brought into view above the fixed footer.
     await waitFor(async () => {
       const viewport = scroller.getBoundingClientRect();
@@ -1710,7 +1712,7 @@ export const UnusableStartingConfigurationBlocksClickAndEnter: Story = {
     await waitFor(() => expect(base).toHaveFocus());
     await expect(base).toHaveAttribute('aria-invalid', 'true');
     await expect(canvas.getByRole('group', { name: 'Zacznij od' })).toHaveTextContent(
-      'Nie można utworzyć nowego środowiska. Żadna gałąź nie ma poprawnych ustawień SpecFlow.',
+      'Nie można utworzyć nowego środowiska. Żaden branch nie ma poprawnych ustawień SpecFlow.',
     );
     await expect(canvas.getByRole('group', { name: 'Zacznij od' })).not.toHaveTextContent(
       'Wybierz inną',

@@ -373,7 +373,7 @@ export const ReadOnlyExplainsOnceInTheMenu: Story = {
     }
 
     await expect(
-      menu.getAllByText('Niedostępne: ta gałąź jest chroniona przed commitami SpecFlow.'),
+      menu.getAllByText('Niedostępne: ten branch jest chroniony przed commitami SpecFlow.'),
     ).toHaveLength(1);
     await userEvent.keyboard('{Escape}');
     // The row stays openable.

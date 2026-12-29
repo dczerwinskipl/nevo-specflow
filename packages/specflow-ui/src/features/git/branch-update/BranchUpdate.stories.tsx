@@ -73,7 +73,7 @@ export const BehindPhonePolish: Story = {
   globals: phone,
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
-    await expect(block.getByRole('button', { name: 'Aktualizuj gałąź' })).toBeVisible();
+    await expect(block.getByRole('button', { name: 'Aktualizuj branch' })).toBeVisible();
   },
 };
 
@@ -134,10 +134,10 @@ export const MergedUnknown: Story = {
   globals: phone,
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
-    await userEvent.click(block.getByRole('button', { name: 'Aktualizuj gałąź' }));
+    await userEvent.click(block.getByRole('button', { name: 'Aktualizuj branch' }));
     const confirm = within(await dialog());
     await waitFor(() => expect(confirm.getByText(/^Nie udało się sprawdzić/)).toBeVisible());
-    await expect(confirm.getByRole('button', { name: 'Aktualizuj gałąź' })).toBeEnabled();
+    await expect(confirm.getByRole('button', { name: 'Aktualizuj branch' })).toBeEnabled();
   },
 };
 
@@ -149,13 +149,13 @@ export const TakenBack: Story = {
   globals: phone,
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
-    await userEvent.click(block.getByRole('button', { name: 'Aktualizuj gałąź' }));
+    await userEvent.click(block.getByRole('button', { name: 'Aktualizuj branch' }));
     const confirm = within(await dialog());
     await waitFor(() =>
       expect(confirm.getByText('main nie ma już części zmian z #82')).toBeVisible(),
     );
-    await expect(confirm.getByRole('radio', { name: 'Zostaw je na gałęzi' })).not.toBeChecked();
-    await expect(confirm.getByRole('radio', { name: 'Usuń je też z gałęzi' })).not.toBeChecked();
+    await expect(confirm.getByRole('radio', { name: 'Zostaw je na branchu' })).not.toBeChecked();
+    await expect(confirm.getByRole('radio', { name: 'Usuń je też z brancha' })).not.toBeChecked();
   },
 };
 
@@ -167,14 +167,14 @@ export const TakenBackChooseFirst: Story = {
   globals: phone,
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
-    await userEvent.click(block.getByRole('button', { name: 'Aktualizuj gałąź' }));
+    await userEvent.click(block.getByRole('button', { name: 'Aktualizuj branch' }));
     const confirm = within(await dialog());
-    await userEvent.click(confirm.getByRole('button', { name: 'Aktualizuj gałąź' }));
+    await userEvent.click(confirm.getByRole('button', { name: 'Aktualizuj branch' }));
     await expect(confirm.getByRole('alert')).toHaveTextContent(
       'Wybierz, co zrobić z tymi zmianami.',
     );
-    await expect(confirm.getByRole('radio', { name: 'Zostaw je na gałęzi' })).toHaveFocus();
-    await expect(confirm.getByRole('radio', { name: 'Zostaw je na gałęzi' })).not.toBeChecked();
+    await expect(confirm.getByRole('radio', { name: 'Zostaw je na branchu' })).toHaveFocus();
+    await expect(confirm.getByRole('radio', { name: 'Zostaw je na branchu' })).not.toBeChecked();
   },
 };
 
@@ -185,19 +185,19 @@ export const TakenBackUnknown: Story = {
   globals: phone,
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
-    await userEvent.click(block.getByRole('button', { name: 'Aktualizuj gałąź' }));
+    await userEvent.click(block.getByRole('button', { name: 'Aktualizuj branch' }));
     const confirm = within(await dialog());
     await waitFor(() => expect(confirm.getByText(/^Nie udało się sprawdzić/)).toBeVisible());
-    await expect(confirm.getByRole('radio', { name: 'Zostaw je na gałęzi' })).toBeVisible();
+    await expect(confirm.getByRole('radio', { name: 'Zostaw je na branchu' })).toBeVisible();
   },
 };
 
 /** The dialog with "remove" chosen, after the window got the focus back and read the branch again. */
 const removeThenReturn: NonNullable<Story['play']> = async ({ canvasElement }) => {
   const block = await section(canvasElement);
-  await userEvent.click(block.getByRole('button', { name: 'Aktualizuj gałąź' }));
+  await userEvent.click(block.getByRole('button', { name: 'Aktualizuj branch' }));
   const confirm = within(await dialog());
-  await userEvent.click(confirm.getByRole('radio', { name: 'Usuń je też z gałęzi' }));
+  await userEvent.click(confirm.getByRole('radio', { name: 'Usuń je też z brancha' }));
   window.dispatchEvent(new Event('visibilitychange'));
 };
 
@@ -210,7 +210,7 @@ export const TakenBackAnswerKept: Story = {
     await removeThenReturn(context);
     const confirm = within(await dialog());
     await expect(await confirm.findByText(/main ma nowszą wersję 2 plików/)).toBeVisible();
-    await expect(confirm.getByRole('radio', { name: 'Usuń je też z gałęzi' })).toBeChecked();
+    await expect(confirm.getByRole('radio', { name: 'Usuń je też z brancha' })).toBeChecked();
     await expect(confirm.getByRole('button', { name: 'Aktualizuj i usuń' })).toBeEnabled();
   },
 };
@@ -223,8 +223,8 @@ export const TakenBackAnswerCleared: Story = {
   play: async (context) => {
     await removeThenReturn(context);
     const confirm = within(await dialog());
-    await expect(await confirm.findByRole('button', { name: 'Aktualizuj gałąź' })).toBeEnabled();
-    await expect(confirm.getByRole('radio', { name: 'Usuń je też z gałęzi' })).not.toBeChecked();
+    await expect(await confirm.findByRole('button', { name: 'Aktualizuj branch' })).toBeEnabled();
+    await expect(confirm.getByRole('radio', { name: 'Usuń je też z brancha' })).not.toBeChecked();
   },
 };
 
@@ -262,11 +262,11 @@ export const Rewritten: Story = {
   globals: phone,
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
-    await userEvent.click(block.getByRole('button', { name: 'Aktualizuj gałąź' }));
+    await userEvent.click(block.getByRole('button', { name: 'Aktualizuj branch' }));
     const confirm = within(await dialog());
     await userEvent.click(confirm.getByRole('button', { name: 'Pokaż' }));
     await waitFor(() => expect(confirm.getByText('Calendar.tsx')).toBeVisible());
-    await expect(confirm.getByRole('button', { name: 'Aktualizuj gałąź' })).toBeEnabled();
+    await expect(confirm.getByRole('button', { name: 'Aktualizuj branch' })).toBeEnabled();
   },
 };
 

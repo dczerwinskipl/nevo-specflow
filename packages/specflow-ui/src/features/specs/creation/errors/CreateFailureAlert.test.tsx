@@ -28,14 +28,14 @@ function render(failure: CreateFailure, locale: AppLocale) {
 describe('CreateFailureAlert copy', () => {
   it('maps a stale-option code to its own explanation in both languages', () => {
     const failure: CreateFailure = { kind: 'stale', code: 'BASE_REF_NOT_FOUND' };
-    expect(render(failure, 'pl')).toContain('Wybrana gałąź początkowa nie jest już dostępna.');
+    expect(render(failure, 'pl')).toContain('Wybrany branch początkowy nie jest już dostępny.');
     expect(render(failure, 'en')).toContain('The selected starting branch is no longer available.');
   });
 
   it('explains a start commit without committed configuration, not a stale option', () => {
     const failure: CreateFailure = { kind: 'base-config-missing' };
     const pl = render(failure, 'pl');
-    expect(pl).toContain('Gałąź początkowa nie ma wymaganej konfiguracji SpecFlow');
+    expect(pl).toContain('Branch początkowy nie ma wymaganej konfiguracji SpecFlow');
     expect(pl).toContain('Zacznij od');
     expect(pl).not.toContain('Stan środowiska pracy zmienił się');
     const en = render(failure, 'en');
@@ -53,17 +53,17 @@ describe('CreateFailureAlert copy', () => {
   it.each<[CreateFailure, string, string]>([
     [
       { kind: 'branch-protected', cause: 'workspace' },
-      'Gałąź jest chroniona',
+      'Branch jest chroniony',
       'The branch of the selected workspace is protected',
     ],
     [
       { kind: 'branch-protected', cause: 'typed-branch' },
-      'Gałąź jest chroniona',
+      'Branch jest chroniony',
       'The branch name you typed is protected',
     ],
     [
       { kind: 'branch-protected', cause: 'generated-branch' },
-      'Gałąź jest chroniona',
+      'Branch jest chroniony',
       'The branch Nevo would generate is protected',
     ],
     [

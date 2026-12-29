@@ -154,7 +154,7 @@ const openSettings = async (canvas: Context['canvas'], userEvent: Context['userE
 async function rowAction(
   canvas: Context['canvas'],
   userEvent: Context['userEvent'],
-  name: 'Zacznij od' | 'Scal do' | 'Nazwa gałęzi',
+  name: 'Zacznij od' | 'Merge do' | 'Nazwa brancha',
   label: 'Zmień' | 'Przywróć domyślne' = 'Zmień',
 ) {
   await userEvent.click(
@@ -224,16 +224,16 @@ export const DefaultNewWorkspace: Story = {
     await expect(canvas.getByText('3 dostępne')).toBeVisible();
     // The tile owns the "new branch + worktree" statement; the summary only labels defaults.
     await expect(summary(canvas)).toHaveTextContent('Ustawienia domyślne');
-    await expect(summary(canvas)).not.toHaveTextContent('Powstanie nowa gałąź');
+    await expect(summary(canvas)).not.toHaveTextContent('Powstanie nowy branch');
     // Three decision rows, each with its value and one quiet action, and no switch.
-    for (const name of ['Zacznij od', 'Scal do', 'Nazwa gałęzi'] as const) {
+    for (const name of ['Zacznij od', 'Merge do', 'Nazwa brancha'] as const) {
       await expect(within(row(canvas, name)).getByRole('button')).toHaveTextContent('Zmień');
     }
 
     await expect(canvas.queryByRole('switch')).toBeNull();
     await expect(rowValue(canvas, 'Zacznij od')).toHaveTextContent('develop');
-    await expect(rowValue(canvas, 'Scal do')).toHaveTextContent('acme-app develop');
-    await expect(rowValue(canvas, 'Nazwa gałęzi')).toHaveTextContent('feature/limity-platnosci');
+    await expect(rowValue(canvas, 'Merge do')).toHaveTextContent('acme-app develop');
+    await expect(rowValue(canvas, 'Nazwa brancha')).toHaveTextContent('feature/limity-platnosci');
     // The worktree folder is one quiet, truncated line with the full path as its tooltip.
     const folder = within(summary(canvas)).getByTitle('/work/acme-app-worktrees');
     await expect(getComputedStyle(folder).textOverflow).toBe('ellipsis');
@@ -264,7 +264,7 @@ export const MainWorkspace: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('radio', { name: 'Bieżący katalog' }));
     await expect(summary(canvas)).toHaveTextContent(
-      'Specyfikacja powstanie w bieżącym katalogu, bez nowej gałęzi, worktree ani przełączania gałęzi.',
+      'Specyfikacja powstanie w bieżącym katalogu, bez nowego brancha, worktree ani przełączania brancha.',
     );
     await expect(canvas.queryByRole('group', { name: 'Zacznij od' })).not.toBeInTheDocument();
     await expect(request(canvas)).toBe('null');
@@ -318,9 +318,9 @@ export const ExistingWorkspaceSelection: Story = {
     const dirty = list.getByRole('option', { name: /feature\/payments/ });
     await expect(dirty).toHaveTextContent('Ma zmiany niezapisane w commicie');
     // The Engine gives detached and unavailable workspaces no branch, so both read the same.
-    const [detached, unavailable] = list.getAllByRole('option', { name: /Środowisko bez gałęzi/ });
+    const [detached, unavailable] = list.getAllByRole('option', { name: /Środowisko bez brancha/ });
     await expect(detached).toHaveAttribute('aria-disabled', 'true');
-    await expect(detached).toHaveTextContent('Nie wybrano gałęzi (odłączony stan)');
+    await expect(detached).toHaveTextContent('Nie wybrano brancha (detached HEAD)');
     await expect(unavailable).toHaveAttribute('aria-disabled', 'true');
     await expect(unavailable).toHaveTextContent('Katalog niedostępny');
     await userEvent.click(detached!);
@@ -347,7 +347,7 @@ export const ExistingPinnedTargetIsShownAsFixedAtCreation: Story = {
   play: async ({ canvas }) => {
     // Only the workspace's own pin counts, shown as the pinned branch, with no control to change it.
     await expect(summary(canvas)).toHaveTextContent(
-      'Scala do środowiska na develop, ustalone przy tworzeniu tego środowiska.',
+      'Merguje do środowiska na develop, ustalone przy tworzeniu tego środowiska.',
     );
     await expect(summary(canvas)).not.toHaveTextContent('Cel projektu');
     await expect(within(summary(canvas)).queryByRole('switch')).toBeNull();
@@ -361,7 +361,7 @@ export const ExistingWithoutPinShowsTheProjectTargetOnly: Story = {
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas }) => {
     await expect(summary(canvas)).toHaveTextContent('Cel projektu: develop');
-    await expect(summary(canvas)).not.toHaveTextContent('Scala do');
+    await expect(summary(canvas)).not.toHaveTextContent('Merguje do');
   },
 };
 
@@ -373,7 +373,7 @@ export const ExistingWithoutAnyTargetSaysSo: Story = {
   tags: ['contract'],
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas }) => {
-    await expect(summary(canvas)).toHaveTextContent('Cel scalenia nie jest ustawiony w projekcie.');
+    await expect(summary(canvas)).toHaveTextContent("Cel merge'a nie jest ustawiony w projekcie.");
   },
 };
 
@@ -386,9 +386,9 @@ export const ExistingPinThatDriftedIsFlagged: Story = {
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas }) => {
     await expect(summary(canvas)).toHaveTextContent(
-      'Scala do środowiska na release/1.3, ustalone przy tworzeniu tego środowiska.',
+      'Merguje do środowiska na release/1.3, ustalone przy tworzeniu tego środowiska.',
     );
-    await expect(summary(canvas)).toHaveTextContent('zmieniło gałąź od czasu przypięcia');
+    await expect(summary(canvas)).toHaveTextContent('zmieniło branch od czasu przypięcia');
   },
 };
 
@@ -400,7 +400,7 @@ export const ExistingPinWithUnavailableTargetIsFlagged: Story = {
   tags: ['contract'],
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas }) => {
-    await expect(summary(canvas)).toHaveTextContent('Scala do środowiska na develop');
+    await expect(summary(canvas)).toHaveTextContent('Merguje do środowiska na develop');
     await expect(summary(canvas)).toHaveTextContent('Środowisko docelowe nie jest teraz dostępne');
   },
 };
@@ -451,11 +451,11 @@ export const RowsShowTheirValuesUntilChanged: Story = {
     await expect(within(summary(canvas)).queryByRole('combobox')).toBeNull();
     await expect(canvas.queryByRole('switch')).not.toBeInTheDocument();
     // Changing the branch name reveals its two fields at once, without further switches.
-    await rowAction(canvas, userEvent, 'Nazwa gałęzi');
+    await rowAction(canvas, userEvent, 'Nazwa brancha');
     await expect(within(summary(canvas)).getAllByRole('textbox')).toHaveLength(2);
     await expect(canvas.queryByRole('switch')).not.toBeInTheDocument();
     // Every row action is the same quiet button, never a pressed toggle.
-    const actions = (['Zacznij od', 'Scal do', 'Nazwa gałęzi'] as const).map((name) =>
+    const actions = (['Zacznij od', 'Merge do', 'Nazwa brancha'] as const).map((name) =>
       within(row(canvas, name)).getByRole('button', { name: /^(Zmień|Przywróć domyślne): / }),
     );
     await expect(new Set(actions.map((action) => action.className)).size).toBe(1);
@@ -464,7 +464,7 @@ export const RowsShowTheirValuesUntilChanged: Story = {
       await expect(action).not.toHaveAttribute('aria-expanded');
     }
 
-    await rowAction(canvas, userEvent, 'Nazwa gałęzi', 'Przywróć domyślne');
+    await rowAction(canvas, userEvent, 'Nazwa brancha', 'Przywróć domyślne');
     await expect(within(summary(canvas)).queryByRole('textbox')).toBeNull();
   },
 };
@@ -476,8 +476,8 @@ export const RowActionsStartFromTheDefaults: Story = {
     await expect(request(canvas)).toBe('{"kind":"new-worktree"}');
 
     // Change prefills the effective default: nothing is an override until it differs.
-    await rowAction(canvas, userEvent, 'Nazwa gałęzi');
-    const branch = canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' });
+    await rowAction(canvas, userEvent, 'Nazwa brancha');
+    const branch = canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' });
     await expect(branch).toHaveValue('feature/limity-platnosci');
     await expect(request(canvas)).toBe('{"kind":"new-worktree"}');
     await userEvent.clear(branch);
@@ -485,11 +485,11 @@ export const RowActionsStartFromTheDefaults: Story = {
     await expect(request(canvas)).toBe('{"kind":"new-worktree","branch":"feature/payments-v2"}');
     await expect(summary(canvas)).toHaveTextContent('Zmienione ustawienia (1): nazwa');
 
-    await rowAction(canvas, userEvent, 'Scal do');
+    await rowAction(canvas, userEvent, 'Merge do');
     // The default target workspace is preselected: no "choose" empty state.
-    await expect(canvas.getByRole('combobox', { name: 'Scal do' })).toHaveTextContent('develop');
+    await expect(canvas.getByRole('combobox', { name: 'Merge do' })).toHaveTextContent('develop');
     await expect(request(canvas)).toBe('{"kind":"new-worktree","branch":"feature/payments-v2"}');
-    await userEvent.click(canvas.getByRole('combobox', { name: 'Scal do' }));
+    await userEvent.click(canvas.getByRole('combobox', { name: 'Merge do' }));
     await userEvent.click(
       await within(document.body).findByRole('option', { name: /spec\/architecture/ }),
     );
@@ -500,17 +500,17 @@ export const RowActionsStartFromTheDefaults: Story = {
         integrationTargetWorkspaceId: workspaceIds.architecture,
       }),
     );
-    await expect(rowValue(canvas, 'Scal do')).toHaveTextContent('architecture spec/architecture');
+    await expect(rowValue(canvas, 'Merge do')).toHaveTextContent('architecture spec/architecture');
     // Restore default restores the default and removes the fields.
-    await rowAction(canvas, userEvent, 'Nazwa gałęzi', 'Przywróć domyślne');
+    await rowAction(canvas, userEvent, 'Nazwa brancha', 'Przywróć domyślne');
     await expect(request(canvas)).toBe(
       JSON.stringify({
         kind: 'new-worktree',
         integrationTargetWorkspaceId: workspaceIds.architecture,
       }),
     );
-    await rowAction(canvas, userEvent, 'Nazwa gałęzi');
-    await expect(canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' })).toHaveValue(
+    await rowAction(canvas, userEvent, 'Nazwa brancha');
+    await expect(canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' })).toHaveValue(
       'feature/limity-platnosci',
     );
   },
@@ -520,14 +520,14 @@ export const SlugFollowsTheTitleUntilEditedAndIsValidated: Story = {
   tags: ['contract'],
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas, userEvent }) => {
-    await rowAction(canvas, userEvent, 'Nazwa gałęzi');
+    await rowAction(canvas, userEvent, 'Nazwa brancha');
     const slug = canvas.getByRole('textbox', { name: 'Slug' });
     await expect(slug).toHaveValue('limity-platnosci');
     await expect(request(canvas)).toBe('{"kind":"new-worktree"}');
     await userEvent.clear(slug);
     await userEvent.type(slug, 'moj-slug');
     // The branch row of the summary follows the typed slug; the slug itself is a top-level request field.
-    await expect(rowValue(canvas, 'Nazwa gałęzi')).toHaveTextContent('feature/moj-slug');
+    await expect(rowValue(canvas, 'Nazwa brancha')).toHaveTextContent('feature/moj-slug');
     await expect(summary(canvas)).toHaveTextContent('Zmienione ustawienia (1): slug');
     await userEvent.clear(slug);
     await userEvent.type(slug, 'Zły Slug');
@@ -567,20 +567,20 @@ export const MovingBetweenTilesKeepsAndHidesSettings: Story = {
   tags: ['contract'],
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas, userEvent }) => {
-    await rowAction(canvas, userEvent, 'Nazwa gałęzi');
-    await userEvent.clear(canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' }));
+    await rowAction(canvas, userEvent, 'Nazwa brancha');
+    await userEvent.clear(canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' }));
     await userEvent.type(
-      canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' }),
+      canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' }),
       'feature/keep',
     );
     await userEvent.click(canvas.getByRole('radio', { name: 'Bieżący katalog' }));
     await expect(request(canvas)).toBe('null');
     await expect(
-      canvas.queryByRole('textbox', { name: 'Nazwa nowej gałęzi' }),
+      canvas.queryByRole('textbox', { name: 'Nazwa nowego brancha' }),
     ).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole('radio', { name: 'Nowe środowisko pracy' }));
     // Same disclosure state and value as before; no silent change of the others.
-    await expect(canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' })).toHaveValue(
+    await expect(canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' })).toHaveValue(
       'feature/keep',
     );
     await expect(request(canvas)).toBe('{"kind":"new-worktree","branch":"feature/keep"}');
@@ -600,15 +600,15 @@ export const BaseSuggestionAcceptMovesFocusAndAnnounces: Story = {
     await expect(request(canvas)).toBe(
       '{"kind":"new-worktree","baseRef":"refs/heads/feature/platform"}',
     );
-    await expect(canvas.getByText(/Chcesz później scalić zmiany z powrotem do/)).toBeVisible();
+    await expect(canvas.getByText(/Chcesz później zmergować zmiany z powrotem do/)).toBeVisible();
     // Q9: short labels, so no button needs to truncate or reach into the DS Button internals.
     await expect(
-      canvas.getByRole('button', { name: 'Ustaw cel scalenia' }).scrollWidth,
-    ).toBeLessThanOrEqual(canvas.getByRole('button', { name: 'Ustaw cel scalenia' }).clientWidth);
-    await userEvent.click(canvas.getByRole('button', { name: 'Ustaw cel scalenia' }));
-    await waitFor(() => expect(canvas.getByRole('combobox', { name: 'Scal do' })).toHaveFocus());
+      canvas.getByRole('button', { name: "Ustaw cel merge'a" }).scrollWidth,
+    ).toBeLessThanOrEqual(canvas.getByRole('button', { name: "Ustaw cel merge'a" }).clientWidth);
+    await userEvent.click(canvas.getByRole('button', { name: "Ustaw cel merge'a" }));
+    await waitFor(() => expect(canvas.getByRole('combobox', { name: 'Merge do' })).toHaveFocus());
     await expect(
-      canvas.getByText('Cel scalenia ustawiony na feature/platform.', {
+      canvas.getByText("Cel merge'a ustawiony na feature/platform.", {
         selector: '[role="status"]',
       }),
     ).toBeInTheDocument();
@@ -619,7 +619,7 @@ export const BaseSuggestionAcceptMovesFocusAndAnnounces: Story = {
         integrationTargetWorkspaceId: workspaceIds.platform,
       }),
     );
-    await expect(canvas.queryByText(/Chcesz później scalić/)).not.toBeInTheDocument();
+    await expect(canvas.queryByText(/Chcesz później zmergować/)).not.toBeInTheDocument();
   },
 };
 
@@ -635,7 +635,7 @@ export const BaseSuggestionDeclineKeepsTarget: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Zostaw bez zmian' }));
     await waitFor(() => expect(canvas.getByRole('combobox', { name: 'Zacznij od' })).toHaveFocus());
     await expect(
-      canvas.getByText('Cel scalenia pozostaje bez zmian: develop.', {
+      canvas.getByText("Cel merge'a pozostaje bez zmian: develop.", {
         selector: '[role="status"]',
       }),
     ).toBeInTheDocument();
@@ -654,7 +654,7 @@ export const BaseSuggestionForDirtyWorkspaceExplains: Story = {
     await userEvent.click(
       await within(document.body).findByRole('option', { name: /feature\/payments/ }),
     );
-    await expect(canvas.getByText(/Nie zaproponujemy scalenia z powrotem do/)).toBeVisible();
+    await expect(canvas.getByText(/Nie zaproponujemy merge'a z powrotem do/)).toBeVisible();
     await expect(canvas.queryByRole('button', { name: /Tak, scal/ })).not.toBeInTheDocument();
   },
 };
@@ -668,14 +668,14 @@ export const TargetListNeverEqualsBaseList: Story = {
     const bases = (await within(document.body).findAllByRole('option')).map((o) => o.textContent);
     await expect(bases.some((text) => text?.includes('release/1.4'))).toBe(true);
     await userEvent.keyboard('{Escape}');
-    await rowAction(canvas, userEvent, 'Scal do');
-    await userEvent.click(canvas.getByRole('combobox', { name: 'Scal do' }));
+    await rowAction(canvas, userEvent, 'Merge do');
+    await userEvent.click(canvas.getByRole('combobox', { name: 'Merge do' }));
     const targets = await within(document.body).findAllByRole('option');
     await expect(targets.some((o) => o.textContent?.includes('release/1.4'))).toBe(false);
     const dirty = targets.find((o) => o.textContent?.includes('feature/payments'))!;
     await expect(dirty).toHaveAttribute('aria-disabled', 'true');
     await expect(dirty).toHaveTextContent(
-      'Niezapisane zmiany: zapisz je w commicie lub odłóż przed scaleniem do tego środowiska',
+      "Niezapisane zmiany: zapisz je w commicie lub zrób stash przed merge'em do tego środowiska",
     );
     // Selecting a blocked target does nothing: the preselected defaults stay.
     const before = request(canvas);
@@ -689,14 +689,14 @@ export const UnavailableTargetsStayReadableUnderTheField: Story = {
   tags: ['contract'],
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas, userEvent }) => {
-    await rowAction(canvas, userEvent, 'Scal do');
+    await rowAction(canvas, userEvent, 'Merge do');
     const hint = canvas.getByText(/Niedostępne jako cel:/);
     await expect(hint).toHaveTextContent(
-      'payments feature/payments – ma niezapisane zmiany (zapisz je w commicie lub odłóż przed scaleniem do tego środowiska)',
+      "payments feature/payments – ma niezapisane zmiany (zapisz je w commicie lub zrób stash przed merge'em do tego środowiska)",
     );
-    await expect(canvas.getByText(/Nic nie zostanie scalone teraz/)).toBeVisible();
+    await expect(canvas.getByText(/Nic nie zostanie teraz zmergowane/)).toBeVisible();
     await expect(
-      canvas.getByRole('combobox', { name: 'Scal do' }).getAttribute('aria-describedby'),
+      canvas.getByRole('combobox', { name: 'Merge do' }).getAttribute('aria-describedby'),
     ).toBeTruthy();
   },
 };
@@ -707,9 +707,11 @@ export const TargetRowWithoutAnyTargetSaysWhy: Story = {
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas }) => {
     // Nothing to choose from: no action, the reason is said on the row at full strength.
-    await expect(within(row(canvas, 'Scal do')).queryByRole('button')).toBeNull();
+    await expect(within(row(canvas, 'Merge do')).queryByRole('button')).toBeNull();
     await expect(
-      within(row(canvas, 'Scal do')).getByText('Brak środowisk pracy, do których można scalić.'),
+      within(row(canvas, 'Merge do')).getByText(
+        'Brak środowisk pracy, do których można zmergować.',
+      ),
     ).toBeVisible();
     await expect(request(canvas)).toBe('{"kind":"new-worktree"}');
   },
@@ -719,8 +721,8 @@ export const CustomNameValidation: Story = {
   tags: ['contract'],
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas, userEvent }) => {
-    await rowAction(canvas, userEvent, 'Nazwa gałęzi');
-    const input = canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' });
+    await rowAction(canvas, userEvent, 'Nazwa brancha');
+    const input = canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' });
     await userEvent.clear(input);
     await userEvent.type(input, 'bad name');
     await expect(input).toHaveAttribute('aria-invalid', 'true');
@@ -728,7 +730,7 @@ export const CustomNameValidation: Story = {
     await userEvent.clear(input);
     await userEvent.type(input, 'feature/platform');
     await expect(
-      canvas.getByText('Gałąź o tej nazwie już istnieje. Wpisz inną nazwę.'),
+      canvas.getByText('Branch o tej nazwie już istnieje. Wpisz inną nazwę.'),
     ).toBeVisible();
     await userEvent.clear(input);
     await userEvent.type(input, 'feature/ok');
@@ -748,11 +750,11 @@ export const ServerNameConflictFocusesTheField: Story = {
   tags: ['contract'],
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas }) => {
-    const input = canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' });
+    const input = canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' });
     await waitFor(() => expect(input).toHaveFocus());
     await expect(input).toHaveAttribute('aria-invalid', 'true');
     await expect(
-      canvas.getByText('Gałąź o tej nazwie już istnieje. Wpisz inną nazwę.'),
+      canvas.getByText('Branch o tej nazwie już istnieje. Wpisz inną nazwę.'),
     ).toBeVisible();
   },
 };
@@ -796,10 +798,10 @@ export const StaleRememberedValueIsFlaggedOnReturn: Story = {
         selector: '[role="status"]',
       }),
     ).toBeInTheDocument();
-    await expect(canvas.getByText(/Ta gałąź nie jest już dostępna/)).toBeVisible();
+    await expect(canvas.getByText(/Ten branch nie jest już dostępny/)).toBeVisible();
     await expect(canvas.getByLabelText('Żądanie')).toHaveAttribute(
       'data-problems',
-      'Ta gałąź nie jest już dostępna. Wybierz inną albo użyj „Przywróć domyślne”.',
+      'Ten branch nie jest już dostępny. Wybierz inny albo użyj „Przywróć domyślne”.',
     );
     await userEvent.click(canvas.getByRole('radio', { name: 'Istniejące środowisko pracy' }));
     await expect(canvas.getByText('To środowisko pracy nie jest już dostępne.')).toBeVisible();
@@ -916,7 +918,7 @@ export const PrimaryDetached: Story = {
   tags: ['contract'],
   play: async ({ canvas }) => {
     await expect(
-      canvas.getByText('W bieżącym katalogu nie wybrano gałęzi (odłączony stan).'),
+      canvas.getByText('W bieżącym katalogu nie wybrano brancha (detached HEAD).'),
     ).toBeVisible();
     await expect(summary(canvas)).toHaveTextContent('Aktualny commit bieżącego katalogu');
   },
@@ -946,13 +948,13 @@ export const IntegrationTargetNotConfigured: Story = {
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas }) => {
     // A quiet note on the Merge row, not a separate warning under everything.
-    await expect(rowValue(canvas, 'Scal do')).toHaveTextContent('Nie ustawiono');
+    await expect(rowValue(canvas, 'Merge do')).toHaveTextContent('Nie ustawiono');
     await expect(summary(canvas)).toHaveTextContent(
       'Nie skonfigurowano celu projektu, więc zamknięcie pracy będzie go wymagać. Tworzenie nie jest blokowane.',
     );
     // It does not block Create and does not invent main or develop.
     await expect(canvas.getByLabelText('Żądanie')).toHaveAttribute('data-problems', '');
-    await expect(within(row(canvas, 'Scal do')).getByRole('button')).toBeEnabled();
+    await expect(within(row(canvas, 'Merge do')).getByRole('button')).toBeEnabled();
   },
 };
 
@@ -962,16 +964,16 @@ export const ProjectTargetHeldOnlyByALinkedWorkspaceIsNotAvailable: Story = {
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas, userEvent }) => {
     // A linked workspace sits on develop, but the default target is realised by the primary one.
-    await expect(rowValue(canvas, 'Scal do')).toHaveTextContent('Niedostępne');
+    await expect(rowValue(canvas, 'Merge do')).toHaveTextContent('Niedostępne');
     await expect(summary(canvas)).toHaveTextContent(
-      'Cel projektu develop nie jest wybrany w bieżącym katalogu, który jest na gałęzi release/1.4.',
+      'Cel projektu develop nie jest wybrany w bieżącym katalogu, który jest na branchu release/1.4.',
     );
     await expect(summary(canvas)).toHaveTextContent('Tworzenie nie jest blokowane.');
     await expect(canvas.getByLabelText('Żądanie')).toHaveAttribute('data-problems', '');
     await expect(request(canvas)).toBe('{"kind":"new-worktree"}');
-    await rowAction(canvas, userEvent, 'Scal do');
+    await rowAction(canvas, userEvent, 'Merge do');
     // No default target exists, so nothing is preselected (and nothing is sent) until a real pick.
-    await expect(canvas.getByRole('combobox', { name: 'Scal do' })).toHaveTextContent(
+    await expect(canvas.getByRole('combobox', { name: 'Merge do' })).toHaveTextContent(
       'Wybierz środowisko pracy',
     );
   },
@@ -981,9 +983,9 @@ export const ConfiguredTargetHasUnsavedChanges: Story = {
   args: { variant: 'target-dirty' },
   tags: ['contract'],
   play: async ({ canvas }) => {
-    await expect(rowValue(canvas, 'Scal do')).toHaveTextContent('acme-app develop');
+    await expect(rowValue(canvas, 'Merge do')).toHaveTextContent('acme-app develop');
     await expect(summary(canvas)).toHaveTextContent(
-      'To środowisko pracy ma niezapisane zmiany. Specyfikację nadal możesz utworzyć; zapisz je w commicie lub odłóż (stash) przed scaleniem do niego.',
+      "To środowisko pracy ma niezapisane zmiany. Specyfikację nadal możesz utworzyć; zapisz je w commicie lub zrób stash przed merge'em do niego.",
     );
     await expect(canvas.getByLabelText('Żądanie')).toHaveAttribute('data-problems', '');
   },
@@ -1119,7 +1121,7 @@ export const ResponsiveColumnsAndNoOverflow: Story = {
         await settle(width);
         await userEvent.click(tiles(canvas)[1]);
         await expect(summary(canvas)).toHaveTextContent(
-          'bez nowej gałęzi, worktree ani przełączania gałęzi',
+          'bez nowego brancha, worktree ani przełączania brancha',
         );
         await expectLocalDetails(width >= 1024);
         await userEvent.click(tiles(canvas)[2]);
@@ -1146,10 +1148,12 @@ export const ResponsiveColumnsAndNoOverflow: Story = {
   },
 };
 async function userEventOpen(canvas: Context['canvas']) {
-  within(row(canvas, 'Nazwa gałęzi')).getByRole('button', { name: 'Zmień: Nazwa gałęzi' }).click();
-  const input = await canvas.findByRole('textbox', { name: 'Nazwa nowej gałęzi' });
+  within(row(canvas, 'Nazwa brancha'))
+    .getByRole('button', { name: 'Zmień: Nazwa brancha' })
+    .click();
+  const input = await canvas.findByRole('textbox', { name: 'Nazwa nowego brancha' });
   const field = input.closest('.field')!;
-  const rows = row(canvas, 'Nazwa gałęzi').parentElement!;
+  const rows = row(canvas, 'Nazwa brancha').parentElement!;
   // The label, value, edit action and expanded field all stay in this section's details column.
   const details = summary(canvas).getBoundingClientRect();
   await expect(rows.getBoundingClientRect().width).toBeLessThanOrEqual(details.width + 1);
@@ -1187,26 +1191,26 @@ export const TargetChangePrefillsTheDefaultTargetAndOnlyADifferentPickIsSent: St
   tags: ['contract'],
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas, userEvent }) => {
-    await rowAction(canvas, userEvent, 'Scal do');
+    await rowAction(canvas, userEvent, 'Merge do');
     // On: the default target workspace is preselected, no empty state, nothing sent yet.
-    await expect(canvas.getByRole('combobox', { name: 'Scal do' })).toHaveTextContent('develop');
+    await expect(canvas.getByRole('combobox', { name: 'Merge do' })).toHaveTextContent('develop');
     await expect(canvas.queryByText('Wybierz środowisko pracy')).toBeNull();
     await expect(request(canvas)).toBe('{"kind":"new-worktree"}');
     await expect(canvas.getByLabelText('Żądanie')).toHaveAttribute('data-problems', '');
     // The helper says what an explicit choice means.
     await expect(canvas.getByText(/przypina cel przy tworzeniu/)).toBeVisible();
-    await userEvent.click(canvas.getByRole('combobox', { name: 'Scal do' }));
+    await userEvent.click(canvas.getByRole('combobox', { name: 'Merge do' }));
     await userEvent.click(
       await within(document.body).findByRole('option', { name: /feature\/platform/ }),
     );
     await expect(request(canvas)).toBe(
       JSON.stringify({ kind: 'new-worktree', integrationTargetWorkspaceId: workspaceIds.platform }),
     );
-    await expect(rowValue(canvas, 'Scal do')).toHaveTextContent('platform feature/platform');
+    await expect(rowValue(canvas, 'Merge do')).toHaveTextContent('platform feature/platform');
     // Restore default restores the default and sends nothing.
-    await rowAction(canvas, userEvent, 'Scal do', 'Przywróć domyślne');
+    await rowAction(canvas, userEvent, 'Merge do', 'Przywróć domyślne');
     await expect(request(canvas)).toBe('{"kind":"new-worktree"}');
-    await expect(rowValue(canvas, 'Scal do')).toHaveTextContent('acme-app develop');
+    await expect(rowValue(canvas, 'Merge do')).toHaveTextContent('acme-app develop');
   },
 };
 
@@ -1245,12 +1249,12 @@ export const EnablingBaseWithoutAnyDefaultStaysBlockedUntilChosen: Story = {
   play: async ({ canvas, userEvent }) => {
     await rowAction(canvas, userEvent, 'Zacznij od');
     await expect(canvas.getByRole('combobox', { name: 'Zacznij od' })).toHaveTextContent(
-      'Wybierz gałąź',
+      'Wybierz branch',
     );
     await expect(request(canvas)).toBe('{"kind":"new-worktree"}');
     await expect(canvas.getByLabelText('Żądanie')).toHaveAttribute(
       'data-problems',
-      'Wybierz gałąź początkową albo użyj „Przywróć domyślne”.',
+      'Wybierz branch początkowy albo użyj „Przywróć domyślne”.',
     );
   },
 };
@@ -1275,7 +1279,7 @@ export const RowsKeepWordsWholeAt320: Story = {
       await settle(width);
       // F-03: the label of the changed settings and every row action stay whole words.
       await expect(brokenWords(canvas.getByText(/Zmienione ustawienia/))).toEqual([]);
-      for (const name of ['Zacznij od', 'Scal do', 'Nazwa gałęzi'] as const) {
+      for (const name of ['Zacznij od', 'Merge do', 'Nazwa brancha'] as const) {
         const action = within(row(canvas, name)).getByRole('button', {
           name: /^(Zmień|Przywróć domyślne): /,
         });
@@ -1329,8 +1333,8 @@ export const StructuralBranchNameErrorNamesTheRule: Story = {
   tags: ['contract'],
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas, userEvent }) => {
-    await rowAction(canvas, userEvent, 'Nazwa gałęzi');
-    const input = canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' });
+    await rowAction(canvas, userEvent, 'Nazwa brancha');
+    const input = canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' });
     await userEvent.clear(input);
     await userEvent.type(input, 'feature//x');
     // F-07: all characters are legal, so the "illegal characters" message would be wrong.
@@ -1388,12 +1392,12 @@ export const CommitNoteRefersToTheBranchAbove: Story = {
   args: { variant: 'commits' },
   tags: ['contract'],
   play: async ({ canvas }) => {
-    await expect(rowValue(canvas, 'Nazwa gałęzi')).toHaveTextContent('feature/limity-platnosci');
+    await expect(rowValue(canvas, 'Nazwa brancha')).toHaveTextContent('feature/limity-platnosci');
     await expect(summary(canvas)).toHaveTextContent(
-      'Pliki specyfikacji trafią w commicie na tę gałąź.',
+      'Pliki specyfikacji trafią w commicie na ten branch.',
     );
     // The branch is not repeated inside the sentence.
-    await expect(summary(canvas)).not.toHaveTextContent('na gałęzi feature/limity-platnosci');
+    await expect(summary(canvas)).not.toHaveTextContent('na branchu feature/limity-platnosci');
   },
 };
 
@@ -1412,13 +1416,13 @@ export const CommitNoteOfTheCurrentFolderAndAnExistingWorkspace: Story = {
   tags: ['contract'],
   play: async ({ canvas, userEvent }) => {
     await expect(summary(canvas)).toHaveTextContent(
-      'Pliki specyfikacji trafią w commicie na tę gałąź.',
+      'Pliki specyfikacji trafią w commicie na ten branch.',
     );
     await userEvent.click(label(tiles(canvas)[2]));
     await userEvent.click(canvas.getByRole('combobox', { name: 'Środowisko pracy' }));
     await userEvent.click(await within(document.body).findByRole('option', { name: /platform/ }));
     await expect(summary(canvas)).toHaveTextContent(
-      'Pliki specyfikacji trafią w commicie na tę gałąź.',
+      'Pliki specyfikacji trafią w commicie na ten branch.',
     );
   },
 };
@@ -1431,7 +1435,7 @@ export const ProtectedCurrentFolderIsDisabledAndSuggestsANewWorkspace: Story = {
     await expect(main).toHaveAttribute('aria-disabled', 'true');
     await expect(
       canvas.getByText(
-        'Gałąź main jest chroniona: Nevo nie tworzy tam commitów. Utwórz specyfikację w nowym środowisku pracy.',
+        'Branch main jest chroniony: Nevo nie tworzy tam commitów. Utwórz specyfikację w nowym środowisku pracy.',
       ),
     ).toBeVisible();
     await expect(existing).toBeChecked();
@@ -1458,7 +1462,7 @@ export const BranchOutsideTheAllowedListIsDisabled: Story = {
   tags: ['contract'],
   play: async ({ canvas }) => {
     await expect(
-      canvas.getByText(/nie jest na liście gałęzi, na których Nevo może zapisywać zmiany/),
+      canvas.getByText(/nie jest na liście branchy, na których Nevo może zapisywać zmiany/),
     ).toBeVisible();
   },
 };
@@ -1470,7 +1474,7 @@ export const AllLinkedWorkspacesProtected: Story = {
     const [, , existing] = tiles(canvas);
     await expect(existing).toHaveAttribute('aria-disabled', 'true');
     await expect(
-      canvas.getByText(/Wszystkie pozostałe środowiska pracy są na chronionych gałęziach/),
+      canvas.getByText(/Wszystkie pozostałe środowiska pracy są na chronionych branchach/),
     ).toBeVisible();
   },
 };
@@ -1482,20 +1486,20 @@ export const GeneratedBranchIsProtectedSoOwnNameIsRequired: Story = {
   play: async ({ canvas, userEvent }) => {
     // The tile stays selectable; the problem is named before submit and blocks Create.
     await expect(tiles(canvas)[0]).toBeChecked();
-    await expect(rowValue(canvas, 'Nazwa gałęzi')).toHaveTextContent(
-      'Wygenerowana gałąź release/limity-platnosci jest chroniona',
+    await expect(rowValue(canvas, 'Nazwa brancha')).toHaveTextContent(
+      'Wygenerowany branch release/limity-platnosci jest chroniony',
     );
     await expect(canvas.getByLabelText('Żądanie')).toHaveAttribute(
       'data-problems',
-      expect.stringContaining('Wygenerowana gałąź release/limity-platnosci jest chroniona'),
+      expect.stringContaining('Wygenerowany branch release/limity-platnosci jest chroniony'),
     );
     // A typed name that is protected as well is flagged at the field.
-    await rowAction(canvas, userEvent, 'Nazwa gałęzi');
-    const input = canvas.getByRole('textbox', { name: 'Nazwa nowej gałęzi' });
+    await rowAction(canvas, userEvent, 'Nazwa brancha');
+    const input = canvas.getByRole('textbox', { name: 'Nazwa nowego brancha' });
     await userEvent.clear(input);
     await userEvent.type(input, 'release/hotfix');
     // The state commit after the last keystroke is asynchronous: wait on the condition, not on time.
-    await expect(await canvas.findByText(/Ta gałąź jest chroniona/)).toBeVisible();
+    await expect(await canvas.findByText(/Ten branch jest chroniony/)).toBeVisible();
     await waitFor(() => expect(input).toHaveAttribute('aria-invalid', 'true'));
     // A name outside the protected ones frees the form and is the one sent.
     await userEvent.clear(input);
@@ -1532,7 +1536,7 @@ export const BaseConfigurationUnusable: Story = {
     const base = row(canvas, 'Zacznij od');
     await expect(
       within(base).getByText(
-        'Nie można utworzyć nowego środowiska. Żadna gałąź nie ma poprawnych ustawień SpecFlow.',
+        'Nie można utworzyć nowego środowiska. Żaden branch nie ma poprawnych ustawień SpecFlow.',
       ),
     ).toBeInTheDocument();
     await expect(within(document.body).queryByRole('dialog')).not.toBeInTheDocument();
@@ -1540,7 +1544,7 @@ export const BaseConfigurationUnusable: Story = {
     const panel = await within(document.body).findByRole('dialog');
     await expect(
       within(panel).queryByText(
-        'Nie można utworzyć nowego środowiska. Żadna gałąź nie ma poprawnych ustawień SpecFlow.',
+        'Nie można utworzyć nowego środowiska. Żaden branch nie ma poprawnych ustawień SpecFlow.',
       ),
     ).not.toBeInTheDocument();
     await expect(within(panel).getByText(/brakuje sekcji runtime/)).toBeVisible();
@@ -1604,11 +1608,11 @@ export const BaseConfigurationFallback: Story = {
     await expect(request(canvas)).toBe(originalRequest);
     await closeList(userEvent);
     const details = within(row(canvas, 'Zacznij od')).getByRole('button', {
-      name: 'Niedostępne gałęzie',
+      name: 'Niedostępne branche',
     });
     await expect(details).toBeVisible();
     await userEvent.click(details);
-    const panel = await within(document.body).findByRole('dialog', { name: 'Niedostępne gałęzie' });
+    const panel = await within(document.body).findByRole('dialog', { name: 'Niedostępne branche' });
     await waitFor(() => expect(within(panel).getByText(/\.nevo\/config\.yaml/)).toBeVisible());
     await userEvent.keyboard('{Escape}');
     await waitFor(() =>

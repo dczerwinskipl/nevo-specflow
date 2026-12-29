@@ -100,7 +100,7 @@ describe('Commit summary (only when the options carry `commits`)', () => {
 
   it('is said in Polish too', () => {
     expect(text(html(<MainSummary options={createOptionsFixture('commits')} />, 'pl'))).toContain(
-      'Pliki specyfikacji trafią w commicie na tę gałąź.',
+      'Pliki specyfikacji trafią w commicie na ten branch.',
     );
   });
 

@@ -501,7 +501,7 @@ export const InProgressWithSteps: Story = {
     await waitFor(() => expect(running.closest('li')).toHaveAttribute('aria-current', 'step'));
     await expect(canvas.getByText('Tworzymy środowisko pracy')).toBeVisible();
     await expect(canvas.getByText('Rezerwowanie nazwy').closest('li')).toHaveTextContent(/gotowe/);
-    await expect(canvas.getByText('Nazwa i gałąź zarezerwowane')).toBeVisible();
+    await expect(canvas.getByText('Nazwa i branch zarezerwowane')).toBeVisible();
     // Pending steps are muted titles only: no repeated "waiting" line.
     await expect(canvas.queryByText('Czeka na poprzedni krok')).not.toBeInTheDocument();
     // The configuration is a compact secondary summary below the steps.
@@ -510,7 +510,7 @@ export const InProgressWithSteps: Story = {
     await expect(settings.getByText('W nowym środowisku pracy')).toBeInTheDocument();
     await expect(settings.getByText('feature/limity-platnosci')).toBeInTheDocument();
     await expect(settings.getByText('Zacznij od')).toBeInTheDocument();
-    await expect(settings.getByText('Scal do')).toBeInTheDocument();
+    await expect(settings.getByText('Merge do')).toBeInTheDocument();
     // Technical values are behind a closed disclosure, not in the summary.
     await expect(settings.queryByText('/work/acme-app-worktrees')).not.toBeInTheDocument();
     await expect(canvas.getByRole('button', { name: 'Szczegóły techniczne' })).toHaveAttribute(
@@ -548,7 +548,7 @@ export const InProgressExistingWorkspace: Story = {
     await expect(settings.getByText('platform')).toBeInTheDocument();
     await expect(settings.getByText('feature/platform')).toBeInTheDocument();
     await expect(settings.queryByText('Katalog worktree')).not.toBeInTheDocument();
-    await expect(settings.queryByText('Scal do')).not.toBeInTheDocument();
+    await expect(settings.queryByText('Merge do')).not.toBeInTheDocument();
     await expect(canvas.getByText('Przygotowujemy specyfikację.', visibleText)).toBeVisible();
   },
 };
@@ -853,9 +853,11 @@ export const RefusedBecauseTheBranchIsProtected: Story = {
       level: 1,
       name: 'Nie utworzono specyfikacji: Limity płatności',
     });
-    await expect(await canvas.findByRole('alert')).toHaveTextContent('Gałąź jest chroniona');
+    await expect(await canvas.findByRole('alert')).toHaveTextContent('Branch jest chroniony');
     await expect(canvas.getByText(/^Nic nie zostało utworzone./, visibleText)).toBeVisible();
-    await expect(canvas.getByText(/Gałąź wybranego środowiska pracy jest chroniona/)).toBeVisible();
+    await expect(
+      canvas.getByText(/Branch wybranego środowiska pracy jest chroniony/),
+    ).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: 'Odśwież opcje' }));
     await expect(args.onBackToForm).toHaveBeenCalledOnce();
   },
@@ -902,7 +904,7 @@ export const RefusedBecauseGitCannotCommitNow: Story = {
       'Git nie może teraz przyjąć commita',
     );
     await expect(canvas.getByText(/^Nic nie zostało utworzone./, visibleText)).toBeVisible();
-    await expect(canvas.getByText(/trwa scalanie lub rebase/)).toBeVisible();
+    await expect(canvas.getByText(/trwa merge lub rebase/)).toBeVisible();
   },
 };
 

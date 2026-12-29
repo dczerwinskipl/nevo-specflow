@@ -173,7 +173,7 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
         tags: ['Specifications'],
         summary: "Read what a new pull request of a Specification's branch starts with",
         description:
-          "The texts the form starts with, for the user to change, and what it has to send. `form` is there only with `create: available` (the states of the list). `form.push` says that commits have to be pushed first: `new-branch` when the remote does not have the branch. `title` is the Specification's, or the one of the only Task finished since the last merged pull request, with `feat: ` where most of the last 20 titles on the integration branch have a type. `description` is the repository's template with the titles of the finished Tasks. With a `failure` beside `form` the template could not be read and is missing. A `failure` of the kind `moved` is there when the repository was renamed: the host then takes no new one at the address of the remote. Nothing is sent but reads." +
+          "The texts the form starts with, for the user to change, and what it has to send. `form` is there only with `create: available` (the states of the list), so not while any pull request of the branch is open, whatever its base is. `form.push` says that commits have to be pushed first: `new-branch` when the remote does not have the branch. `title` is the Specification's, or the one of the only Task finished since the last merged pull request, with `feat: ` where most of the last 20 titles on the integration branch have a type. `description` is the repository's template with the titles of the finished Tasks. With a `failure` beside `form` the template could not be read and is missing. A `failure` of the kind `moved` is there when the repository was renamed: the host then takes no new one at the address of the remote. Nothing is sent but reads." +
           PUSH_ACCESS,
         params: BranchUpdateSpecParamsSchema,
         response: { 200: NewChangeRequestSchema, ...errors },
@@ -267,7 +267,7 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
         tags: ['Specifications'],
         summary: 'Read the stage of the creation of a pull request',
         description:
-          'For the progress of a creation while its request is in flight, by the `operationId` of that request: `checking`, `pushing` (only when commits have to be sent) or `creating`. `unknown` is no failure: the Runtime runs no creation of the Specification with this id, because the request has not come yet, the creation ended, or the Runtime was restarted. How it ended is in the answer of the request. Read from memory, without a Git process and without the Git host.' +
+          'For the progress of a creation while its request is in flight, by the `operationId` of that request: `checking`, `pushing` (only when commits have to be sent; it begins with a fetch, and nothing is sent when that shows that the remote has them by now) or `creating`. `unknown` is no failure: the Runtime runs no creation of the Specification with this id, because the request has not come yet, the creation ended, or the Runtime was restarted. How it ended is in the answer of the request. Read from memory, without a Git process and without the Git host.' +
           PUSH_ACCESS,
         params: ChangeRequestCreationParamsSchema,
         response: {

@@ -206,9 +206,10 @@ It answers for any pull request of the branch, also where a squash is not allowe
 somebody added there, nobody can tell whether there is new work, and it is `update-first` too. Opening
 Update branch fetches that commit.
 
-`create` is absent when a pull request is open, while the branch is rebased, when a push could not send it
-(a protected branch), when the repository is a fork, for a caller without `spec.push-branch`, and when
-the host could not be read. It is worked out from the last fetch.
+`create` is absent when any pull request of the branch is open, whatever its base is, so neither the list
+nor the form offers a new one then. It is absent too while the branch is rebased, when a push could not
+send it (a protected branch), when the repository is a fork, for a caller without `spec.push-branch`, and
+when the host could not be read. It is worked out from the last fetch.
 
 `behind` beside it counts the commits of the `integration` branch that the branch does not have, which
 is what Update branch brings. It comes from Git as of the last fetch, so it is there also when the host
@@ -258,7 +259,9 @@ pushed after that is in the pull request.
 `pushed` says whether commits were sent. They stay on the remote whatever the result is. SpecFlow
 repeats no step, and the same request can be sent again after every result: an open pull request is
 found first, and the host refuses a second one of a branch into the same base. One into another base does
-not count. After `branch-not-found` SpecFlow fetches, so the next form offers to push the branch again.
+not count here: none is offered beside it ([above](#when-a-new-one-makes-sense)), but one that was opened
+after the form was read does not stop the request. After `branch-not-found` SpecFlow fetches, so the next
+form offers to push the branch again.
 
 A refusal is a 409 unless the table says otherwise, and then no pull request was asked for. With
 `pushed: true` in the error the push went through before it, whatever the `code` is, also `PUSH_FAILED`:
@@ -281,12 +284,12 @@ A creation can take minutes. `GET …/new/{operationId}/stage` says what it does
 { "operationId": "7b0d…", "stage": "pushing" }
 ```
 
-| `stage`    | Meaning                                                                                                      |
-| ---------- | ------------------------------------------------------------------------------------------------------------ |
-| `checking` | Reads the branch, here and on the host                                                                       |
-| `pushing`  | Sends commits. Only when that is needed                                                                      |
-| `creating` | Looks at the host once more after a push and creates the pull request                                        |
-| `unknown`  | The Runtime runs no creation of the Specification with this id: it has not come yet, ended, or was restarted |
+| `stage`    | Meaning                                                                                                                                            |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checking` | Reads the branch, here and on the host                                                                                                             |
+| `pushing`  | Fetches the remote and sends the commits. Only when commits have to be sent; when the fetch shows that the remote has them by now, nothing is sent |
+| `creating` | Looks at the host once more after a push and creates the pull request                                                                              |
+| `unknown`  | The Runtime runs no creation of the Specification with this id: it has not come yet, ended, or was restarted                                       |
 
 `unknown` is no failure, and a stage never says how a creation ended: its own answer does. The access is
 that of creating, also on every Specification of the checkout. The stage is kept in memory while the

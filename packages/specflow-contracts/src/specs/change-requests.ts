@@ -371,9 +371,9 @@ export const SpecChangeRequestsSchema = Type.Union([
        */
       changeRequests: Type.Array(ChangeRequestSchema),
       /**
-       * Absent: it cannot be done here or is not known (an open one exists, a rebase
-       * of the branch is not finished, the repository is a fork, the caller may not push, or the host could not be
-       * read).
+       * Absent: it cannot be done here or is not known (any of them is open, whatever its base
+       * is, a rebase of the branch is not finished, the repository is a fork, the caller may not push, or
+       * the host could not be read).
        */
       create: Type.Optional(closedUnion(CREATE_CHANGE_REQUEST_STATES)),
       /** The Specification's integration branch: a merge into another `base` is named. */
@@ -469,7 +469,10 @@ export const ChangeRequestCreationParamsSchema = Type.Object(
   closed,
 );
 
-/** What a creation does now, in this order; `pushing` only when commits have to be sent. */
+/**
+ * What a creation does now, in this order. `pushing` only when commits have to be sent: it begins with
+ * the fetch of a push, which can show that the remote has them by now.
+ */
 export const CHANGE_REQUEST_CREATION_STAGES = [
   'checking',
   'pushing',

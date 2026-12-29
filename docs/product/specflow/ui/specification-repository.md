@@ -248,9 +248,11 @@ the pull requests of the page do.
 ### Creating a pull request
 
 The Runtime decides when there is something to propose (`create` in [Change
-requests](../../../reference/api/change-requests.md#when-a-new-one-makes-sense)). A branch that has to
-be pulled first has no button: The same page has the way on: **To pull**, **Pull and merge** on a
-branch that diverged, or a merge in Git when the remote changed the records. When somebody pushed after
+requests](../../../reference/api/change-requests.md#when-a-new-one-makes-sense)). While any pull request
+of the branch is open, whatever its base is, creating is not offered. One that was opened after the
+dialog read the form stops the request only when it goes into the same base. A branch that has to be
+pulled first has no button: The same page has the way on: **To pull**, **Pull and merge** on a branch
+that diverged, or a merge in Git when the remote changed the records. When somebody pushed after
 the dialog opened, there is no form any more: "Cannot create a pull request", "The branch on origin has
 new commits. Check the branch status on this page."
 
@@ -288,7 +290,7 @@ when that is known, with the reason under it.
 | Answer                                          | Says                                                                                                                                       | Action                      |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
 | Created                                         | The dialog closes, and the new one is in the list at once, with the focus                                                                  |                             |
-| One is open already                             | "The pull request already exists"                                                                                                          | **Open #82**                |
+| One into the same base is open already          | "The pull request already exists"                                                                                                          | **Open #82**                |
 | Not created                                     | "Pull request not created", whether the push succeeded, and the reason                                                                     | The button of the form      |
 | The host has no drafts                          | The same with "This repository does not support drafts."; the choice stays checked                                                         | **Create PR without draft** |
 | The push failed or the remote could not be read | "The push failed" (without a push "Pull request not created") and a reason that is true for both, such as "Git has no access to `origin`." | The button of the form      |

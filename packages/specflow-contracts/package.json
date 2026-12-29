@@ -96,7 +96,7 @@
   },
   "dependencies": {
     "@nevo/authorization": "workspace:*",
-    "typebox": "1.4.10"
+    "typebox": "1.4.12"
   },
   "devDependencies": {
     "vitest": "5.1.2"

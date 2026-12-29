@@ -31,7 +31,7 @@
     "yaml": "2.9.1"
   },
   "devDependencies": {
-    "typebox": "1.4.10",
+    "typebox": "1.4.12",
     "vitest": "5.1.2"
   },
   "engines": {

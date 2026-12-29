@@ -1980,7 +1980,11 @@
       "info": "Informacja SpecFlow."
     },
     "responseRequired": "Wymagana odpowiedź",
+    "agentQuestion": "Pytanie agenta",
     "answerAgent": "Odpowiedz",
+    "expandQuestion": "Rozwiń pytanie",
+    "addCommentPlaceholder": "Dodaj komentarz…",
+    "answerPlaceholder": "Wpisz odpowiedź…",
     "reviewPermission": "Sprawdź",
     "draftSaved": "Szkic zapisany",
     "sendErrorDraftKept": "Nie udało się wysłać odpowiedzi. Szkic został zachowany — spróbuj ponownie.",

@@ -72,31 +72,34 @@ export const MobileQuestionPreservesTextAndDraft: Story = {
     );
   },
   play: async ({ canvas, userEvent }) => {
-    const answerBtn = canvas.getByRole('button', { name: 'Answer' });
-    await userEvent.click(answerBtn);
+    const host = canvas.getByTestId('interaction-host');
+    const inlineTextarea = host.querySelector<HTMLTextAreaElement>('textarea');
+    assert(inlineTextarea, 'Inline comment textarea is rendered without opening a drawer');
 
-    const dialog = await until(
-      () => document.querySelector<HTMLElement>('[role=dialog]'),
-      'Question bottom sheet opens',
-    );
-    const textarea = dialog.querySelector<HTMLTextAreaElement>('textarea');
-    assert(textarea, 'Comment textarea is rendered');
-    assert(
-      document.activeElement !== textarea,
-      'Textarea is not auto-focused on open so keyboard stays closed.',
-    );
-
-    await userEvent.type(textarea, 'Keep existing routes');
-    const optionRow = [...dialog.querySelectorAll<HTMLLabelElement>('label')].find((l) =>
+    await userEvent.type(inlineTextarea, 'Keep existing routes');
+    const optionRow = [...host.querySelectorAll<HTMLLabelElement>('label')].find((l) =>
       l.textContent?.includes('Mobile bottom sheet'),
     );
     assert(optionRow, 'Option label is rendered');
     await userEvent.click(optionRow);
 
-    assert(textarea.value === 'Keep existing routes', 'Selecting option keeps typed text.');
+    assert(inlineTextarea.value === 'Keep existing routes', 'Selecting option keeps typed text.');
+    assert(host.getAttribute('data-submitted') === '', 'Selecting option does not auto-send.');
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Expand' }));
+    const dialog = await until(
+      () => document.querySelector<HTMLElement>('[role=dialog]'),
+      'Expanded question drawer opens',
+    );
+    const dialogTextarea = dialog.querySelector<HTMLTextAreaElement>('textarea');
+    assert(dialogTextarea, 'Expanded comment textarea is rendered');
     assert(
-      canvas.getByTestId('interaction-host').getAttribute('data-submitted') === '',
-      'Selecting option does not auto-send.',
+      document.activeElement !== dialogTextarea,
+      'Textarea is not auto-focused on open so keyboard stays closed.',
+    );
+    assert(
+      dialogTextarea.value === 'Keep existing routes',
+      'Draft text is preserved in expanded view.',
     );
 
     const closeBtn = dialog.querySelector<HTMLButtonElement>('button[aria-label="Close"]');
@@ -105,33 +108,20 @@ export const MobileQuestionPreservesTextAndDraft: Story = {
     await until(() => !document.querySelector('[role=dialog]'), 'Sheet closes');
 
     assert(
-      canvas.getByTestId('interaction-host').textContent?.includes('Draft saved'),
-      'Banner shows draft saved indicator after closing.',
+      host.querySelector<HTMLTextAreaElement>('textarea')?.value === 'Keep existing routes',
+      'Draft text is preserved when returning to inline view.',
     );
 
-    await userEvent.click(canvas.getByRole('button', { name: 'Answer' }));
-    const dialog2 = await until(
-      () => document.querySelector<HTMLElement>('[role=dialog]'),
-      'Sheet reopens',
-    );
-    assert(
-      dialog2.querySelector<HTMLTextAreaElement>('textarea')?.value === 'Keep existing routes',
-      'Draft text is preserved on reopen.',
-    );
-
-    const respondBtn = [...dialog2.querySelectorAll<HTMLButtonElement>('button')].find(
-      (b) => b.textContent?.trim() === 'Respond',
-    );
-    assert(respondBtn, 'Respond button is rendered');
-    await userEvent.click(respondBtn);
+    await userEvent.click(canvas.getByRole('button', { name: 'Respond' }));
 
     await until(
-      () => canvas.getByTestId('interaction-host').getAttribute('data-submitted') !== '',
+      () => host.getAttribute('data-submitted') !== '',
       'Explicit Respond submits both option and text',
     );
-    const parsed = JSON.parse(
-      canvas.getByTestId('interaction-host').getAttribute('data-submitted')!,
-    ) as Extract<RespondAnswer, { kind: 'question' }>;
+    const parsed = JSON.parse(host.getAttribute('data-submitted')!) as Extract<
+      RespondAnswer,
+      { kind: 'question' }
+    >;
     assert(parsed.answer.optionIds[0] === 'mobile', 'Option ID submitted.');
     assert(parsed.answer.text === 'Keep existing routes', 'Comment text submitted.');
   },

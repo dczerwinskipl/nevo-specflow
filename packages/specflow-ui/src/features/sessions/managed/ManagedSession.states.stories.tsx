@@ -233,18 +233,14 @@ export const WaitingForQuestion: Story = {
     // behind the pending-interaction card/composer overlay.
     await verifyNoEntryOverlapsComposer(canvasElement);
     // Status-line/InteractionPrompt overlap regression (owner audit, 320-390px): checked while
-    // the compact banner is rendered above the composer.
+    // the inline question replaces the composer.
     await verifyNoHeaderOverlapsInteractionPrompt(canvasElement);
     // Item 6 regression: the structured interaction-response field is not free prose, so native
-    // spellcheck stays off (no red squiggly underlines on a structured response field). On narrow
-    // viewports it lives inside the bottom sheet opened by the banner's Answer button.
-    await userEvent.click(canvas.getByRole('button', { name: 'Odpowiedz' }));
-    const sheet = await within(document.body).findByRole('dialog');
-    await expect(within(sheet).getByLabelText('Dodatkowy komentarz (opcjonalnie)')).toHaveAttribute(
+    // spellcheck stays off (no red squiggly underlines on a structured response field).
+    await expect(canvas.getByLabelText('Dodatkowy komentarz (opcjonalnie)')).toHaveAttribute(
       'spellcheck',
       'false',
     );
-    await userEvent.click(within(sheet).getByRole('button', { name: 'Zamknij' }));
     await settleViewport(320, 568);
     await verifyNoHeaderOverlapsInteractionPrompt(canvasElement);
   },

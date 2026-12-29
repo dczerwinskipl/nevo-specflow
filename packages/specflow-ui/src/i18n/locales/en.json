@@ -1980,7 +1980,11 @@
       "info": "SpecFlow note."
     },
     "responseRequired": "Response required",
+    "agentQuestion": "Agent question",
     "answerAgent": "Answer",
+    "expandQuestion": "Expand",
+    "addCommentPlaceholder": "Add a comment…",
+    "answerPlaceholder": "Type your answer…",
     "reviewPermission": "Review",
     "draftSaved": "Draft saved",
     "sendErrorDraftKept": "Could not send your response. Your draft was kept — try again.",

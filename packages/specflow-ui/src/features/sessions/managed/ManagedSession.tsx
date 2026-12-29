@@ -1221,7 +1221,7 @@ function ManagedSessionConversation({
                       isSplit ? 'max-w-content-narrow' : 'max-w-content-standard',
                     )}
                   >
-                    {snapshot.interaction && (
+                    {snapshot.interaction?.kind === 'permission' && (
                       <ComposerNotice className="rounded-control">
                         <InteractionPrompt
                           key={snapshot.interaction.interactionId}
@@ -1394,6 +1394,26 @@ function ManagedSessionConversation({
                         />
                       ) : viewOnly ? (
                         <ViewOnlySessionBar />
+                      ) : snapshot.interaction?.kind === 'question' ? (
+                        <InteractionPrompt
+                          key={snapshot.interaction.interactionId}
+                          interaction={snapshot.interaction}
+                          busy={state.commandBusy || !snapshot.session.capabilities.manage}
+                          draft={feed.interactionDraft(snapshot.interaction.interactionId)}
+                          onDraftChange={(next) =>
+                            feed.setInteractionDraft(snapshot.interaction!.interactionId, next)
+                          }
+                          sendError={state.respondError ?? false}
+                          onRespond={(response) =>
+                            void feed.respond(snapshot.interaction!.interactionId, response)
+                          }
+                          {...(canCancel
+                            ? {
+                                onCancelTurn: () => void feed.cancel(),
+                                cancelBusy: state.commandBusy,
+                              }
+                            : {})}
+                        />
                       ) : (
                         <div className="grid gap-3">
                           {/* Attachments/previews sit above the message text (session-composer-

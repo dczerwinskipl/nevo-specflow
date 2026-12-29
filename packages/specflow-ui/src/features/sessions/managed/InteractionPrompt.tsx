@@ -55,6 +55,8 @@ export function InteractionPrompt({
   onDraftChange,
   sendError = false,
   presentation: presentationOverride,
+  onCancelTurn,
+  cancelBusy = false,
 }: {
   interaction: Interaction;
   busy: boolean;
@@ -63,6 +65,8 @@ export function InteractionPrompt({
   onDraftChange?: (draft: InteractionDraft) => void;
   sendError?: boolean;
   presentation?: 'desktop' | 'mobile';
+  onCancelTurn?: () => void;
+  cancelBusy?: boolean;
 }) {
   const { t } = useTranslation();
   const presentation = useInteractionPresentation(presentationOverride);
@@ -99,7 +103,6 @@ export function InteractionPrompt({
     });
   };
 
-  const hasDraftContent = draft.optionIds.length > 0 || draft.text.trim().length > 0;
   const canSendQuestion =
     interaction.kind === 'question' &&
     !busy &&
@@ -123,6 +126,21 @@ export function InteractionPrompt({
         errorBanner={errorBanner}
       />
     );
+
+  const questionFooter = (
+    <div className="flex items-center justify-between gap-2">
+      <div>
+        {onCancelTurn ? (
+          <Button size="sm" variant="secondary" disabled={cancelBusy} onClick={onCancelTurn}>
+            {t('managedSession.cancel')}
+          </Button>
+        ) : null}
+      </div>
+      <Button disabled={!canSendQuestion} onClick={submitQuestion}>
+        {t('managedSession.respond')}
+      </Button>
+    </div>
+  );
 
   const footerActions =
     interaction.kind === 'permission' ? (
@@ -149,11 +167,44 @@ export function InteractionPrompt({
       </div>
     );
 
+  if (interaction.kind === 'question') {
+    return (
+      <>
+        <InteractionCard
+          title={t('managedSession.agentQuestion')}
+          className="rounded-surface bg-surface-raised shadow-lg"
+          headerAction={
+            <Button size="sm" variant="ghost" onClick={() => setSheetOpen(true)}>
+              {t('managedSession.expandQuestion')}
+            </Button>
+          }
+          footer={questionFooter}
+        >
+          {bodyContent}
+        </InteractionCard>
+
+        <Drawer open={sheetOpen} onOpenChange={setSheetOpen}>
+          <DrawerContent
+            side="bottom"
+            closeLabel={t('common.close')}
+            onOpenAutoFocus={(event) => {
+              // Keep the on-screen keyboard closed until the user explicitly focuses the text area.
+              event.preventDefault();
+            }}
+          >
+            <DrawerHeader>
+              <DrawerTitle>{t('managedSession.agentQuestion')}</DrawerTitle>
+            </DrawerHeader>
+            <DrawerBody className="grid gap-4">{bodyContent}</DrawerBody>
+            <DrawerFooter>{footerActions}</DrawerFooter>
+          </DrawerContent>
+        </Drawer>
+      </>
+    );
+  }
+
   if (presentation === 'mobile') {
-    const previewText =
-      interaction.kind === 'permission'
-        ? (interaction.action?.command ?? interaction.actionSummary)
-        : interaction.prompt;
+    const previewText = interaction.action?.command ?? interaction.actionSummary;
 
     return (
       <>
@@ -164,22 +215,15 @@ export function InteractionPrompt({
         >
           <div className="flex min-w-0 flex-1 items-start gap-2.5">
             <Icon
-              name={interaction.kind === 'permission' ? 'triangle-alert' : 'circle-alert'}
+              name="triangle-alert"
               size="sm"
               aria-hidden="true"
               className="mt-0.5 shrink-0 text-status-attention"
             />
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <Typography as="h2" variant="label-sm" className="text-content-primary">
-                  {t('managedSession.responseRequired')}
-                </Typography>
-                {hasDraftContent ? (
-                  <span className="text-label-xs text-content-muted">
-                    · {t('managedSession.draftSaved')}
-                  </span>
-                ) : null}
-              </div>
+              <Typography as="h2" variant="label-sm" className="text-content-primary">
+                {t('managedSession.responseRequired')}
+              </Typography>
               <p className="line-clamp-2 text-body-sm text-content-secondary">{previewText}</p>
             </div>
           </div>
@@ -189,9 +233,7 @@ export function InteractionPrompt({
             className="shrink-0"
             onClick={() => setSheetOpen(true)}
           >
-            {interaction.kind === 'permission'
-              ? t('managedSession.reviewPermission')
-              : t('managedSession.answerAgent')}
+            {t('managedSession.reviewPermission')}
           </Button>
         </section>
 
@@ -200,7 +242,6 @@ export function InteractionPrompt({
             side="bottom"
             closeLabel={t('common.close')}
             onOpenAutoFocus={(event) => {
-              // Keep the on-screen keyboard closed until the user explicitly focuses the text area.
               event.preventDefault();
             }}
           >
@@ -335,6 +376,14 @@ function QuestionBody({
           </label>
           <TextArea
             id={answerId}
+            autoGrow
+            minRows={options.length > 0 ? 1 : 2}
+            maxRows={6}
+            placeholder={
+              options.length > 0
+                ? t('managedSession.addCommentPlaceholder')
+                : t('managedSession.answerPlaceholder')
+            }
             spellCheck={false}
             value={draft.text}
             onChange={(event) => onDraftChange({ ...draft, text: event.target.value })}

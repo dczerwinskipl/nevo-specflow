@@ -86,7 +86,10 @@ function ChoiceRow({
         {description ? (
           <div
             id={descriptionId}
-            className="mt-0.5 block whitespace-pre-wrap break-words text-body-sm text-content-muted"
+            className={cn(
+              'mt-0.5 block whitespace-pre-wrap break-words text-body-sm',
+              selected ? 'text-content-secondary' : 'text-content-muted',
+            )}
           >
             {description}
           </div>

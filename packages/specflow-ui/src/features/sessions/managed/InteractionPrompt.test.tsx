@@ -191,15 +191,16 @@ describe('a card with more than it shows', () => {
       },
     );
     renderPrompt(question());
-    const area = screen.getByRole('heading', { name: 'Response required' }).parentElement!
-      .parentElement!;
+    const area = screen
+      .getByRole('heading', { name: 'Agent question' })
+      .closest('[data-interaction-prompt]')?.firstElementChild as HTMLElement;
     act(() => resized());
     expect(area.hasAttribute('tabindex')).toBe(false);
 
     Object.defineProperty(area, 'scrollHeight', { value: 500 });
     act(() => resized());
     expect(area.tabIndex).toBe(0);
-    expect(screen.getByRole('group', { name: 'Response required' })).toBe(area);
+    expect(screen.getByRole('group', { name: 'Agent question' })).toBe(area);
     vi.unstubAllGlobals();
   });
 });
@@ -215,7 +216,7 @@ describe('mobile banner and bottom sheet', () => {
     );
   };
 
-  it('renders a compact banner, opens bottom sheet without auto-focusing textarea, preserves draft on close, and shows sendError', () => {
+  it('answers inline without opening a drawer, preserves draft when expanding/closing, and shows sendError', () => {
     stubResizeObserver();
     const onRespond = vi.fn();
     const onDraftChange = vi.fn();
@@ -233,17 +234,15 @@ describe('mobile banner and bottom sheet', () => {
       </StoryLocalization>,
     );
 
-    expect(screen.getByText(/Draft saved/)).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Answer' }));
-    expect(screen.getByRole('dialog')).toBeTruthy();
-    const textarea = screen.getByLabelText<HTMLTextAreaElement>(/comment|answer/i);
-    expect(document.activeElement).not.toBe(textarea);
-    expect(textarea.value).toBe('Saved note');
+    const inlineTextarea = screen.getByLabelText<HTMLTextAreaElement>(/comment|answer/i);
+    expect(inlineTextarea.value).toBe('Saved note');
     expect(
       screen.getByText('Could not send your response. Your draft was kept — try again.'),
     ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand' }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onRespond).not.toHaveBeenCalled();

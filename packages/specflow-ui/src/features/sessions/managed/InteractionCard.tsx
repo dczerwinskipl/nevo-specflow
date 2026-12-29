@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Typography } from '@nevo/ui';
+import { Typography, cn } from '@nevo/ui';
 
 /** Whether `scroller` has more than it shows, as its size and its content's change. */
 function useOverflows(scroller: HTMLElement | null) {
@@ -31,33 +31,44 @@ function useOverflows(scroller: HTMLElement | null) {
  * notice's.
  */
 export function InteractionCard({
+  title,
+  headerAction,
   children,
   footer,
+  className,
 }: {
+  readonly title?: string;
+  readonly headerAction?: ReactNode;
   readonly children: ReactNode;
   readonly footer?: ReactNode;
+  readonly className?: string;
 }) {
   const { t } = useTranslation();
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const overflows = useOverflows(scroller);
+  const heading = title ?? t('managedSession.responseRequired');
 
   return (
     <section
-      aria-label={t('managedSession.responseRequired')}
+      aria-label={heading}
       data-interaction-prompt="true"
-      className="flex max-h-[65dvh] flex-col overflow-hidden rounded-[inherit] border border-border-subtle"
+      className={cn(
+        'flex max-h-[65dvh] flex-col overflow-hidden rounded-[inherit] border border-border-subtle',
+        className,
+      )}
     >
       <div
         ref={setScroller}
-        {...(overflows
-          ? { role: 'group', tabIndex: 0, 'aria-label': t('managedSession.responseRequired') }
-          : {})}
+        {...(overflows ? { role: 'group', tabIndex: 0, 'aria-label': heading } : {})}
         className="scrollbar-subtle min-h-0 overflow-y-auto rounded-t-[inherit] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring"
       >
         <div className="grid gap-3 p-4">
-          <Typography as="h2" variant="title-sm">
-            {t('managedSession.responseRequired')}
-          </Typography>
+          <div className="flex items-center justify-between gap-2">
+            <Typography as="h2" variant="title-sm">
+              {heading}
+            </Typography>
+            {headerAction}
+          </div>
           {children}
         </div>
       </div>

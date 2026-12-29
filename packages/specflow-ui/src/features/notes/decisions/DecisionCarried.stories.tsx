@@ -127,7 +127,7 @@ export const AwaitingConfirmation: Story = {
   args: { state: 'awaiting-confirmation' },
   play: async ({ canvasElement }) => {
     const row = await rowIn(canvasElement, 'next');
-    await expect(row.getByText(/^Decided · after you confirm/)).toBeVisible();
+    await expect(row.getByText(/^Decided · after the result of .* is settled/)).toBeVisible();
     await expect(row.queryByRole('button', { name: /^Run with agent/ })).toBeNull();
     await expect(within(canvasElement).getByRole('button', { name: /^Confirm/ })).toBeVisible();
   },

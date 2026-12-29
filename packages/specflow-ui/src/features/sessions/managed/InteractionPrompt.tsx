@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Alert,
   Button,
-  CheckboxField,
+  ChoiceList,
   Drawer,
   DrawerBody,
   DrawerContent,
@@ -13,7 +13,6 @@ import {
   Icon,
   TextArea,
   Typography,
-  cn,
 } from '@nevo/ui';
 import type { Interaction } from '@nevo/specflow-contracts/sessions';
 import { EMPTY_INTERACTION_DRAFT, type InteractionDraft, type RespondAnswer } from './feed';
@@ -284,22 +283,6 @@ function QuestionBody({
   const countId = useId();
   const full = selected.size >= max;
 
-  const toggleSingle = (id: string) => {
-    const nextIds = selected.has(id) ? [] : [id];
-    onDraftChange({ ...draft, optionIds: nextIds });
-  };
-
-  const toggleMulti = (id: string, checked: boolean) => {
-    const next = new Set(selected);
-    if (checked && next.size < max) {
-      next.add(id);
-    } else if (!checked) {
-      next.delete(id);
-    }
-
-    onDraftChange({ ...draft, optionIds: [...next] });
-  };
-
   return (
     <>
       <p id={promptId} className="whitespace-pre-wrap break-words text-body-sm">
@@ -307,67 +290,41 @@ function QuestionBody({
       </p>
       {isMulti ? (
         <>
-          <div
-            role="group"
+          <ChoiceList
+            mode="multiple"
             aria-labelledby={promptId}
             aria-describedby={countId}
-            className="grid gap-2"
-          >
-            {options.map((option) => {
+            disabled={busy}
+            value={draft.optionIds}
+            onValueChange={(nextIds) => onDraftChange({ ...draft, optionIds: nextIds })}
+            options={options.map((option) => {
               const checked = selected.has(option.id);
-              const capped = full && !checked;
 
-              return (
-                <CheckboxField
-                  key={option.id}
-                  label={option.label}
-                  {...(option.description ? { description: option.description } : {})}
-                  checked={checked}
-                  disabled={busy}
-                  aria-disabled={capped || undefined}
-                  fieldClassName={capped ? 'opacity-60' : undefined}
-                  className={capped ? 'cursor-not-allowed' : undefined}
-                  onCheckedChange={(value) => toggleMulti(option.id, value === true)}
-                />
-              );
+              return {
+                value: option.id,
+                label: option.label,
+                ...(option.description ? { description: option.description } : {}),
+                ariaDisabled: full && !checked,
+              };
             })}
-          </div>
+          />
           <p id={countId} aria-live="polite" className="text-body-sm text-content-muted">
             {t('managedSession.selectionCount', { count: selected.size, max })}
           </p>
         </>
       ) : options.length > 0 ? (
-        <ul className="grid gap-2" aria-labelledby={promptId}>
-          {options.map((option) => {
-            const isSelected = selected.has(option.id);
-
-            return (
-              <li key={option.id} className="grid justify-items-start gap-1">
-                <Button
-                  className={cn(
-                    'max-w-full whitespace-normal text-left',
-                    isSelected && 'border-action-primary bg-surface-selected text-content-primary',
-                  )}
-                  disabled={busy}
-                  variant={isSelected ? 'primary' : 'secondary'}
-                  aria-pressed={isSelected}
-                  aria-describedby={option.description ? `${promptId}-${option.id}` : undefined}
-                  onClick={() => toggleSingle(option.id)}
-                >
-                  {option.label}
-                </Button>
-                {option.description ? (
-                  <p
-                    id={`${promptId}-${option.id}`}
-                    className="whitespace-pre-wrap break-words text-body-sm text-content-secondary"
-                  >
-                    {option.description}
-                  </p>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
+        <ChoiceList
+          mode="single"
+          aria-labelledby={promptId}
+          disabled={busy}
+          value={draft.optionIds[0]}
+          onValueChange={(id) => onDraftChange({ ...draft, optionIds: [id] })}
+          options={options.map((option) => ({
+            value: option.id,
+            label: option.label,
+            ...(option.description ? { description: option.description } : {}),
+          }))}
+        />
       ) : null}
       {interaction.allowText && (
         <div className="grid gap-1.5">

@@ -87,11 +87,11 @@ export const MobileQuestionPreservesTextAndDraft: Story = {
     );
 
     await userEvent.type(textarea, 'Keep existing routes');
-    const optionBtn = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
-      b.textContent?.includes('Mobile bottom sheet'),
+    const optionRow = [...dialog.querySelectorAll<HTMLLabelElement>('label')].find((l) =>
+      l.textContent?.includes('Mobile bottom sheet'),
     );
-    assert(optionBtn, 'Option button is rendered');
-    await userEvent.click(optionBtn);
+    assert(optionRow, 'Option label is rendered');
+    await userEvent.click(optionRow);
 
     assert(textarea.value === 'Keep existing routes', 'Selecting option keeps typed text.');
     assert(

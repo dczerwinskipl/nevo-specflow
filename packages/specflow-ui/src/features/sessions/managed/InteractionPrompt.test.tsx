@@ -89,7 +89,7 @@ describe('single-select question', () => {
       const respond = screen.getByRole('button', { name: 'Respond' });
       expect(respond).toHaveProperty('disabled', true);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Beta' }));
+      fireEvent.click(screen.getByRole('radio', { name: 'Beta' }));
       expect(onRespond).not.toHaveBeenCalled();
       expect(respond).toHaveProperty('disabled', false);
 
@@ -105,7 +105,7 @@ describe('single-select question', () => {
     const onRespond = renderPrompt(question({ allowText: true }));
     const textarea = screen.getByLabelText<HTMLTextAreaElement>(/answer/i);
     fireEvent.change(textarea, { target: { value: 'Keep this comment' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Alpha' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Alpha' }));
     expect(textarea.value).toBe('Keep this comment');
     expect(onRespond).not.toHaveBeenCalled();
 

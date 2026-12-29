@@ -168,7 +168,7 @@ export async function readCodexLimits(
   }
 
   try {
-    await initializeCodex(peer, options.signal, options.home);
+    await initializeCodex(peer, options.signal, options.home, options.workspace);
     const account = rpcObject(
       await peer.request('account/read', { refreshToken: false }, options.signal),
     );

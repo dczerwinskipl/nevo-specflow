@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { disabledCodexFeatures } from './installation';
+import { projectFolder } from './project-folder.fixture';
 
 describe('Codex native account telemetry normalization', () => {
   it('performs initialization and account reads without sending any thread or turn command', async () => {
@@ -48,12 +49,17 @@ describe('Codex native account telemetry normalization', () => {
                   ...disabledCodexFeatures.map((name) => ({ name, enabled: false })),
                 ],
               },
+              'config/read': { layers: projectFolder.layers },
               'mcpServerStatus/list': { data: [] },
               'account/read': { account: { type: 'chatgpt' } },
               'account/rateLimits/read': { rateLimits: { primary: { usedPercent: 12 } } },
             };
             expect(Object.hasOwn(responses, message.method)).toBe(true);
             replies.push(JSON.stringify({ id: message.id, result: responses[message.method] }));
+            if (message.method === 'initialize') {
+              replies.push(JSON.stringify(projectFolder.notice));
+            }
+
             wake?.();
 
             return Promise.resolve();

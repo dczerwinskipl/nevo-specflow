@@ -96,6 +96,11 @@ Discovery never submits inference or edits user files.
   Codex reports another server or tool. Discovery and limit reads run with no server.
 - User config, hooks and installed skills are not copied; the native materialized `.system` skill
   cache is permitted only as a physical cache.
+- A project's own `.codex` folder has no effect on the configuration: the workspace is an untrusted
+  project. Codex reports such a folder with one `configWarning` after `initialize` (`summary`,
+  `details: null`, no `path` or `range`; `codex-cli 0.167.0-alpha.3.2`), which every process accepts.
+  Initialization then reads the configuration layers (`config/read`) and refuses the process unless
+  every project layer is disabled. A `configWarning` with details or a place in a file is refused.
 - Initialization must report the expected private home. Effective thread and Turn settings must
   preserve the selected workspace, sandbox, approval reviewer, native mode and model.
 - Separate Specification Git worktrees (`supportsSessionWorkspaces: true`) are supported: each

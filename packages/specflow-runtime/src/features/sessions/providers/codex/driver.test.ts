@@ -408,6 +408,7 @@ function worktreeCodexFixture(options: {
                 { name: 'code_mode_host', enabled: true },
               ],
             },
+            'config/read': { layers: [] },
             'mcpServerStatus/list': { data: [] },
             'account/read': { account: { type: 'chatgpt' } },
             'model/list': {

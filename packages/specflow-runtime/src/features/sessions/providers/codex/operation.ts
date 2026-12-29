@@ -511,7 +511,13 @@ export function createCodexOperation(
         await handle(message);
         reading = undefined;
       });
-      await initializeCodex(peer, operationSignal, options.home(), artifacts !== undefined);
+      await initializeCodex(
+        peer,
+        operationSignal,
+        options.home(),
+        options.workspace,
+        artifacts !== undefined,
+      );
       const account = rpcObject(
         await peer.request('account/read', { refreshToken: false }, operationSignal),
       );

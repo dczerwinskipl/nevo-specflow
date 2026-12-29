@@ -1,9 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { InformationList, cn } from '@nevo/ui';
-import type { ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
 import { collectionContainer } from '../../../shared/operational-list';
 import { useSupportSectionChoice } from '../authoring/supportSectionState';
-import type { TaskStepTitle } from '../read-model';
+import type { ShownWork, TaskStepTitle } from '../read-model';
 import { getGroupTone } from './presentation';
 import { TaskGroupHeader } from './TaskGroupHeader';
 import { TaskRow } from './TaskRow';
@@ -16,7 +15,7 @@ export interface TaskGroupListProps {
   readonly titleOf?: (taskId: string) => string | undefined;
   readonly specificationTitle?: string;
   readonly stepTitleOf?: TaskStepTitle;
-  readonly workStateOf?: (taskId: string) => ActiveWorkState | undefined;
+  readonly workOf?: (taskId: string) => ShownWork | undefined;
   /** The Tasks automation starts itself. */
   readonly queued?: ReadonlySet<string>;
   /**
@@ -65,7 +64,7 @@ export function TaskGroupList({
   titleOf,
   specificationTitle,
   stepTitleOf,
-  workStateOf,
+  workOf,
   queued,
   choiceScope,
   searching = false,
@@ -93,7 +92,7 @@ export function TaskGroupList({
                 {...(specificationTitle ? { specificationTitle } : {})}
                 {...(titleOf ? { titleOf } : {})}
                 {...(stepTitleOf ? { stepTitleOf } : {})}
-                {...(workStateOf ? { workStateOf } : {})}
+                {...(workOf ? { workOf } : {})}
                 {...(queued?.has(row.id) ? { queued: true } : {})}
                 inGroup={!showTaskKey}
               />

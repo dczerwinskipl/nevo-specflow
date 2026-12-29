@@ -1,9 +1,11 @@
 import type {
   AbandonSpecificationResult as AbandonContract,
   AnswerFindingResult as AnswerFindingContract,
+  ConfirmWorkflowResult,
   DecideFindingResult as DecideFindingContract,
   FindingList as FindingListContract,
   FinishWorkflowResult,
+  RejectWorkflowResult,
   ReturnWorkflowResult,
   TaskDecision as TaskDecisionContract,
   TaskProposal as TaskProposalContract,
@@ -20,13 +22,16 @@ import type {
   AnswerFindingResult,
   AttentionItem,
   AwaitedContextEntry,
+  ConfirmAgentResultResult,
   DecideFindingResult,
   DraftConflict,
   FindingList,
   FinishStepResult,
   GateUnsatisfiedError,
   OwnerReturnResult,
+  RejectAgentResultResult,
   RunPosition,
+  SavedAnswerResult,
   TaskFacts,
   TaskDecision,
   TaskProgress,
@@ -69,6 +74,8 @@ describe('workflow contract types', () => {
     same<AnswerFindingResult, AnswerFindingContract>(true);
     same<FindingList, FindingListContract>(true);
     same<OwnerReturnResult, ReturnWorkflowResult>(true);
+    same<ConfirmAgentResultResult | SavedAnswerResult, ConfirmWorkflowResult>(true);
+    same<RejectAgentResultResult | SavedAnswerResult, RejectWorkflowResult>(true);
     same<WorkflowHistory, WorkflowHistoryContract>(true);
     same<AbandonSpecificationResult, AbandonContract>(true);
     same<TaskProposal, TaskProposalContract>(true);

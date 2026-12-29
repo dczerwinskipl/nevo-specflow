@@ -12,6 +12,9 @@ import type {
   FinishStepInput,
   RejectAgentResultInput,
   RejectAgentResultResult,
+  SavedAnswerResult,
+  WithdrawAnswerInput,
+  WithdrawAnswerResult,
   FinishStepResult,
   OwnerActor,
   OwnerReturnResult,
@@ -58,8 +61,10 @@ export interface WorkflowPort {
   abandon(input: AbandonSpecificationInput): Promise<AbandonSpecificationResult>;
   /** The owner's Retry commit of a finished agent attempt whose commit failed or is pending (D15). */
   retryAttemptCommit(input: RetryAgentAttemptCommitInput): Promise<RetryAgentAttemptCommitResult>;
-  /** The owner's Confirm of an agent's result that waits for them (D17). */
-  confirm(input: ConfirmAgentResultInput): Promise<ConfirmAgentResultResult>;
+  /** The owner's Confirm of an agent's result that waits for them (D17); saved while an agent works. */
+  confirm(input: ConfirmAgentResultInput): Promise<ConfirmAgentResultResult | SavedAnswerResult>;
   /** The owner's Reject of that result: back to its step with the owner's feedback. */
-  reject(input: RejectAgentResultInput): Promise<RejectAgentResultResult>;
+  reject(input: RejectAgentResultInput): Promise<RejectAgentResultResult | SavedAnswerResult>;
+  /** The owner takes a saved Confirm or Reject back (ADR 0049). */
+  withdrawAnswer(input: WithdrawAnswerInput): Promise<WithdrawAnswerResult>;
 }

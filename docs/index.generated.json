@@ -3899,6 +3899,37 @@
       ]
     },
     {
+      "id": "adr.0049-saved-answer-to-an-agents-result",
+      "type": "adr",
+      "title": "The owner's answer to an agent's result is saved while an agent works",
+      "status": "current",
+      "file": "docs/architecture/decisions/0049-saved-answer-to-an-agents-result.md",
+      "read_when": [],
+      "summary": "Confirm and Reject of an agent's result are taken at any time. In a free checkout they apply at once. While an agent works there the answer is saved in the journal of the attempt it decides and applied after that Turn, before any other agent starts, with or without automation. An answer that cannot be applied goes back to the owner with its reason; it never disappears.",
+      "related": [
+        "adr.0026-agent-step-execution",
+        "adr.0034-decision-requests-are-escalated-agent-notes",
+        "adr.0035-held-suspension-of-an-agent-attempt",
+        "adr.0042-automation-of-a-specification",
+        "adr.0047-one-rule-for-an-unfinished-git-operation"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "cli",
+        "ui"
+      ],
+      "tags": [
+        "agent",
+        "confirmation",
+        "attempt-journal",
+        "automation",
+        "recovery",
+        "concurrency"
+      ]
+    },
+    {
       "id": "design-system.implementation.library-packaging",
       "type": "engineering",
       "title": "UI library packaging boundary",

@@ -138,13 +138,29 @@ export const CheckoutAttemptSchema = Type.Object(
 export type CheckoutAttempt = Static<typeof CheckoutAttemptSchema>;
 
 /**
+ * The owner's Confirm or Reject of an agent's result that is applied while files of it have no commit
+ * (`code`: why): the commit failed, also when it was tried again, or left them out (`COMMIT_HELD`).
+ */
+export const UncommittedDecisionSchema = Type.Object(
+  {
+    step: Type.String({ minLength: 1 }),
+    attempt: Type.Integer({ minimum: 1 }),
+    taskId: Type.Optional(Type.String({ minLength: 1 })),
+    decision: closedUnion(['confirm', 'reject'] as const),
+    code: Type.String({ minLength: 1 }),
+  },
+  { additionalProperties: false },
+);
+export type UncommittedDecision = Static<typeof UncommittedDecisionSchema>;
+
+/**
  * `GET /api/specs/:specId/git`: the Git state of the Specification's checkout for the owner. `off`
  * while the project has Git disabled (no Repository block). `waits` says which actions wait and why;
  * an action without a reason does not wait. An unfinished Git operation holds Run with agent, every commit
  * (Commit & switch and Commit & suspend included) and Close, and Confirm and Reject while SpecFlow
- * commits its saves itself. An agent at work in the checkout holds all of them. Otherwise Run with
- * agent waits for a file changed outside SpecFlow or an attempt's work, never for SpecFlow's own
- * saves; Close waits for every file but one SpecFlow is still saving; Confirm and Reject wait for a
+ * commits its saves itself. An agent at work in the checkout holds all of them but Confirm and Reject,
+ * whose answer is saved and applied after its Turn. Otherwise Run with agent waits for a file changed outside SpecFlow or an attempt's work, never for SpecFlow's own
+ * saves but those of `uncommittedDecisions`; Close waits for every file but one SpecFlow is still saving; Confirm and Reject wait for a
  * failed or pending commit of the Specification's own attempt. The agent, its commit and the files are
  * read in that order for one answer, so it never asks for a commit of what SpecFlow commits itself,
  * whichever Specification of the checkout the agent works for. Not told apart: what a stopped agent of
@@ -176,6 +192,11 @@ export const CheckoutGitStateSchema = Type.Union([
        */
       operation: Type.Optional(GitOperationSchema),
       attempts: Type.Array(CheckoutAttemptSchema, { maxItems: 100 }),
+      /**
+       * The owner's decisions whose files still wait for their commit. SpecFlow keeps trying a failed one;
+       * files left out wait for a commit of the owner. Absent: none.
+       */
+      uncommittedDecisions: Type.Optional(Type.Array(UncommittedDecisionSchema, { maxItems: 100 })),
       waits: Type.Object(
         { runWithAgent: WaitSchema, commit: WaitSchema, confirm: WaitSchema, close: WaitSchema },
         { additionalProperties: false },

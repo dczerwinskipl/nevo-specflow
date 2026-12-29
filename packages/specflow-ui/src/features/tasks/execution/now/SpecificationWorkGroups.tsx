@@ -4,7 +4,7 @@ import { Button, Icon, InlineNote, Typography } from '@nevo/ui';
 import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import { DisclosureToggle, TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
-import { CommitPanel, GitOperationText } from '../../../git';
+import { CommitPanel, GitOperationText, uncommittedDecision } from '../../../git';
 import { gitOperationHolding, isCommitAsked, useCheckoutGitState } from '../../../git/read-model';
 import {
   AutomationRow,
@@ -51,6 +51,7 @@ import {
   type RowCommand,
 } from './TaskWorkRow';
 import { mayNotCheckOutcome } from '../agent/checkTurnOutcome';
+import { isGitInTheWay } from '../agent/savedAnswer';
 import { RowMovedOn, SessionMissing, useTaskRowCommands } from './useTaskRowCommands';
 
 /** The one line that says why Next's agent starts wait (their `aria-describedby`). */
@@ -58,6 +59,8 @@ const NEXT_HELD_ID = 'now-next-held';
 
 export interface SpecificationWorkGroupsProps {
   readonly specId: string;
+  /** Names the Specification in the suggested commit message. */
+  readonly specTitle?: string | undefined;
   readonly activeWorks: readonly ActiveWork[];
   /** Every contributed attention entry; the groups keep the Needs you ones (§5.4a). */
   readonly attention: readonly AttentionEntry[];
@@ -115,6 +118,7 @@ const NO_DECISIONS: readonly DecisionInNow[] = [];
  */
 export function SpecificationWorkGroups({
   specId,
+  specTitle,
   activeWorks,
   attention,
   decisions = NO_DECISIONS,
@@ -150,6 +154,8 @@ export function SpecificationWorkGroups({
     git.state?.waits.runWithAgent && isCommitAsked(git.state) && git.state.files.length > 0
       ? git.state.files.length
       : undefined;
+  const decisionCommit =
+    blockerFiles !== undefined && git.state ? uncommittedDecision(t, git.state) : undefined;
 
   // Why Next's agent starts wait, said once above its rows (owner, 2026-12-11).
   const heldReason = unknown
@@ -396,8 +402,21 @@ export function SpecificationWorkGroups({
   };
 
   // One line that says what to do next; the rest is in the state's (i).
-  const unknownStatusOf = (work: ActiveWork) => {
+  const statusOf = (work: ActiveWork) => {
     const notice = failureNote(work.taskId, work.state);
+    if (isGitInTheWay(work.answer)) {
+      return {
+        notice,
+        detail: t('workflowExecution.answer.waits.git'),
+        detailHint: (
+          <StateHint
+            text={t('workflowExecution.answer.gitHint')}
+            label={t('workflowExecution.answer.why')}
+          />
+        ),
+      };
+    }
+
     if (work.state !== 'outcome-unknown') {
       return { notice };
     }
@@ -424,7 +443,7 @@ export function SpecificationWorkGroups({
         href={fullTaskHref(work.taskId)}
         onOpenTask={() => onOpenTask(work.taskId)}
         commands={commandsOf(key, commands, work.taskTitle, state === 'stopped')}
-        {...unknownStatusOf(work)}
+        {...statusOf(work)}
       />
     );
   };
@@ -564,17 +583,26 @@ export function SpecificationWorkGroups({
         <InlineNote
           tone="attention"
           icon={productIcons.uncommittedFiles}
+          className="py-1.5"
           data-now-checkout-blocker=""
         >
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-3.5">
             <span>
-              {t('workflowExecution.nowGrammar.checkoutBlocker')}
+              {decisionCommit?.text ?? t('workflowExecution.nowGrammar.checkoutBlocker')}
               {' · '}
-              {t('workflowExecution.nowGrammar.checkoutFiles', { count: blockerFiles })}
+              {/* The (i) never wraps to a line of its own. */}
+              <span className="whitespace-nowrap">
+                {t('workflowExecution.nowGrammar.checkoutFiles', { count: blockerFiles })}
+                {decisionCommit ? (
+                  <StateHint text={decisionCommit.hint} label={t('workflowExecution.answer.why')} />
+                ) : null}
+              </span>
             </span>
             <Button
               size="sm"
               variant={primary === 'blocker' && !git.isAwaited ? 'primary' : 'secondary'}
+              // One line of text tall in the row, so the text stays beside its icon.
+              className="-my-1.5"
               disabled={stale || git.isAwaited}
               onClick={() => setCommitting(true)}
             >
@@ -665,7 +693,9 @@ export function SpecificationWorkGroups({
         specId={specId}
         open={committing}
         onOpenChange={setCommitting}
-        defaultMessage={(count) => t('git.commit.defaultMessage', { title: specId, count })}
+        defaultMessage={(count) =>
+          t('git.commit.defaultMessage', { title: specTitle ?? specId, count })
+        }
       />
     </div>
   );

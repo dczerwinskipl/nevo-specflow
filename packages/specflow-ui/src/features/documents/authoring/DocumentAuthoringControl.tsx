@@ -15,7 +15,7 @@ import { productIcons } from '../../../shared/product-icons';
 import { DocumentAuthoringContext } from './useDocumentAuthoring';
 import { useDocumentsApi } from '../useDocumentsApi';
 import { documentTreeKeys } from '../read-model/queries';
-import { isTaskDocumentScope } from '../api';
+import { isTaskDocumentScope } from '../read-model/documentScope';
 import { apiErrorCode } from '../../../shared/http/apiErrorCode';
 import { reasonFragment } from '../catalogue/documentTypePolicy';
 import { useMessage } from '../../../i18n/message';

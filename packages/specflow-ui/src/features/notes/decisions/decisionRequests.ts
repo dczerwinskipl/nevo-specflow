@@ -181,7 +181,8 @@ export function checkoutBusyOf(
  * agent works on something else in the checkout.
  */
 export type ReturnBlock =
-  | { readonly kind: 'confirmation'; readonly step: string }
+  /** `answered`: they gave it, and it is applied once an agent in the checkout ends (ADR 0049). */
+  | { readonly kind: 'confirmation'; readonly step: string; readonly answered: boolean }
   | { readonly kind: 'agent-attempt'; readonly step: string }
   | { readonly kind: 'agent-working' };
 
@@ -190,7 +191,11 @@ export function returnBlockOf(
 ): ReturnBlock | undefined {
   const position = projection?.position;
   if (position?.kind === 'awaiting-confirmation') {
-    return { kind: 'confirmation', step: position.step.title };
+    return {
+      kind: 'confirmation',
+      step: position.step.title,
+      answered: position.answer?.state === 'saved',
+    };
   }
 
   return position?.kind === 'active' && projection?.agentAttempt

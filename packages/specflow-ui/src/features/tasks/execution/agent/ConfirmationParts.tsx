@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import {
@@ -14,10 +14,14 @@ import {
   Field,
   InlineNote,
   TextArea,
+  Typography,
+  cn,
 } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import { formatList } from '../../../../i18n/formatList';
 import { focusInitial } from '../focusInitial';
-import { TextAction } from '../../../../shared/actions';
+import { DisclosureToggle, TextAction } from '../../../../shared/actions';
+import { useClampOverflow } from '../../../../shared/text-measure/useClampOverflow';
 import { plainMessageText } from '../../../sessions';
 import type { NowLinks } from '../StartBlockerLines';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
@@ -63,24 +67,101 @@ export function NotDeliveredMessages({
   );
 }
 
-/** Where Confirm takes the run, in the owner's words: "moves to Review", "completes the workflow". */
-function confirmGoesTo(t: TFunction, confirmation: Confirmation): string {
-  const { target, targetTitle } = confirmation.proposal.transition;
+/**
+ * The one order of the owner's decision wherever it is offered: Confirm, then Reject. A place takes
+ * this node and never the two buttons, so no view can turn them around.
+ */
+export function DecisionActions({
+  confirm,
+  reject,
+}: {
+  readonly confirm: ReactNode;
+  readonly reject: ReactNode;
+}) {
+  return (
+    <>
+      {confirm}
+      {reject}
+    </>
+  );
+}
 
-  return target.kind === 'step'
-    ? t('workflowExecution.confirmation.movesTo', { step: targetTitle ?? target.step })
-    : t(`workflowExecution.confirmation.ends.${target.outcome}`);
+/** Beside why the owner decides again: the way to what is decided now (the result's panel). */
+export function SeeCurrentContent({ onOpen }: { readonly onOpen: () => void }) {
+  const { t } = useTranslation();
+
+  return (
+    <TextAction chevron="navigate" onClick={onOpen}>
+      {t('workflowExecution.answer.seeCurrent')}
+    </TextAction>
+  );
+}
+
+/** What the owner's saved Reject says, until it is applied: three lines of it, the rest on request. */
+export function SavedFeedback({ feedback }: { readonly feedback: string }) {
+  const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
+  const text = useRef<HTMLParagraphElement>(null);
+  const overflowing = useClampOverflow(text, feedback, !expanded);
+  const title = t('workflowExecution.answer.yourFeedback');
+
+  return (
+    <section aria-label={title} className="grid min-w-0 gap-1.5 pt-2" data-saved-feedback="">
+      <Typography as="h3" variant="label-sm" className="text-content-secondary">
+        {title}
+      </Typography>
+      <Typography
+        ref={text}
+        as="p"
+        variant="body-sm"
+        className={cn(
+          'whitespace-pre-wrap text-content-primary [overflow-wrap:anywhere]',
+          !expanded && 'line-clamp-3',
+        )}
+      >
+        {feedback}
+      </Typography>
+      {overflowing || expanded ? (
+        <DisclosureToggle expanded={expanded} onClick={() => setExpanded((open) => !open)}>
+          {t(expanded ? 'taskDetails.showLess' : 'taskDetails.showMore')}
+        </DisclosureToggle>
+      ) : null}
+    </section>
+  );
 }
 
 /**
- * Where Confirm takes the run, as one short sentence ("Confirming moves to Review."), for a place
- * that keeps to one line; {@link ConfirmApplies} says all that Confirm applies.
+ * What Confirm applies, as one sentence in every place that offers it: "You will approve 2 tasks and
+ * move on to Review.", "After confirming, you will move on to Review."
  */
-export function confirmGoesToLine(t: TFunction, confirmation: Confirmation): string {
-  return t('workflowExecution.confirmation.applies', { what: confirmGoesTo(t, confirmation) });
+export function confirmAppliesText(
+  t: TFunction,
+  language: string,
+  { proposal, confirms }: Confirmation,
+): string {
+  const { target, targetTitle } = proposal.transition;
+  const drafts = confirms.approvesDrafts?.length ?? 0;
+  const decisions = confirms.taskDecisions?.length ?? 0;
+  const parts = [
+    drafts > 0 ? t('workflowExecution.confirmation.approvesDrafts', { count: drafts }) : '',
+    decisions > 0 ? t('workflowExecution.confirmation.recordsDecisions', { count: decisions }) : '',
+    target.kind === 'step'
+      ? t('workflowExecution.confirmation.movesTo', { step: targetTitle ?? target.step })
+      : t(`workflowExecution.confirmation.ends.${target.outcome}`),
+  ].filter(Boolean);
+  const what = formatList(parts, language);
+  // Where the run goes says nothing of the owner's decision by itself: the sentence names it.
+  if (parts.length === 1) {
+    return t('workflowExecution.confirmation.appliesGoesTo', { what });
+  }
+
+  const sentence = t('workflowExecution.confirmation.applies', { what });
+
+  // In a language without a pronoun the sentence begins with one of the parts.
+  return sentence.charAt(0).toLocaleUpperCase(language) + sentence.slice(1);
 }
 
-/** What Confirm applies, in the owner's words: the drafts it approves and where the run goes. */
+/** What Confirm applies, with the way to the Tasks it concerns. */
 export function ConfirmApplies({
   confirmation,
   links,
@@ -89,30 +170,12 @@ export function ConfirmApplies({
   readonly links: NowLinks;
 }) {
   const { t, i18n } = useTranslation();
-  const { confirms } = confirmation;
-  const drafts = confirms.approvesDrafts ?? [];
-  const decisions = confirms.taskDecisions ?? [];
-  const goesTo = confirmGoesTo(t, confirmation);
-  const parts = [
-    drafts.length > 0
-      ? t('workflowExecution.confirmation.approvesDrafts', {
-          count: drafts.length,
-          first: drafts[0],
-          last: drafts.at(-1),
-        })
-      : undefined,
-    decisions.length > 0
-      ? t('workflowExecution.confirmation.recordsDecisions', { count: decisions.length })
-      : undefined,
-    goesTo,
-  ].filter((part): part is string => part !== undefined);
+  const { approvesDrafts, taskDecisions } = confirmation.confirms;
 
   return (
     <InlineNote tone="info" data-now-confirm-applies="">
-      {t('workflowExecution.confirmation.applies', {
-        what: new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(parts),
-      })}
-      {links.tasks && (drafts.length > 0 || decisions.length > 0) ? (
+      {confirmAppliesText(t, i18n.language, confirmation)}
+      {links.tasks && (approvesDrafts?.length || taskDecisions?.length) ? (
         <>
           {' '}
           <TextAction className="ml-1" onClick={links.tasks}>
@@ -138,6 +201,10 @@ export interface RejectResultDialogProps {
   readonly onSubmit: (feedback: string) => void;
   /** The feedback the field starts with (the owner's messages the agent never got). */
   readonly initialFeedback?: string;
+  /** What the owner writes, for a caller that keeps it once the dialog is closed. */
+  readonly onFeedbackChange?: (feedback: string) => void;
+  /** Why it cannot be sent now, in place of a refusal: the field keeps its text, Reject waits. */
+  readonly held?: string | undefined;
   /**
    * A suspension the agent proposed with unfinished work (#328): its own wording, nothing is
    * committed, the same attempt continues with the reason; "Reject and continue" also continues it.
@@ -147,13 +214,17 @@ export interface RejectResultDialogProps {
 
 /**
  * Reject the agent's result: the step goes back to ready to start with the owner's feedback as its
- * hand-off. The feedback is required, so the next attempt knows what to change.
+ * hand-off. The feedback is required, so the next attempt knows what to change. While it is sent the
+ * text is fixed and the dialog stays open, so a refusal always finds the text it speaks about.
  */
 export function RejectResultDialog(props: RejectResultDialogProps) {
   const { t } = useTranslation();
 
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+    <Dialog
+      open={props.open}
+      onOpenChange={(open) => (props.pending ? undefined : props.onOpenChange(open))}
+    >
       <DialogContent closeLabel={t('common.close')} onOpenAutoFocus={focusInitial}>
         {/* Mounted only while open: every opening starts with an empty field. */}
         {props.open ? <RejectForm {...props} /> : null}
@@ -172,20 +243,46 @@ function RejectForm({
   specId,
   onSubmit,
   initialFeedback,
+  onFeedbackChange,
+  held,
   suspension,
 }: RejectResultDialogProps) {
   const { t } = useTranslation();
   const formId = useId();
   const [feedback, setFeedback] = useState(initialFeedback ?? '');
-  const blocked = feedback.trim() === '';
+  const blocked = feedback.trim() === '' || held !== undefined;
+  // The button that sent it says so and keeps the focus; the other one waits.
+  const [pressed, setPressed] = useState<'reject' | 'primary'>('primary');
+  // `pending` arrives a moment after the press: a second press before it must not send again.
+  const sending = useRef(false);
+  useEffect(() => {
+    sending.current = pending;
+  }, [pending, error]);
+
+  const send = (button: 'reject' | 'primary') => {
+    if (blocked || pending || sending.current) {
+      return;
+    }
+
+    sending.current = true;
+    setPressed(button);
+    // A held suspension's form submits its primary, Reject and continue.
+    (button === 'primary' && suspension ? suspension.onSubmitAndContinue : onSubmit)(
+      feedback.trim(),
+    );
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!blocked && !pending) {
-      // A held suspension's form submits its primary, Reject and continue.
-      (suspension ? suspension.onSubmitAndContinue : onSubmit)(feedback.trim());
-    }
+    send('primary');
   };
+
+  const stateOf = (button: 'reject' | 'primary') =>
+    pending && pressed === button
+      ? { 'aria-disabled': true, 'aria-busy': true }
+      : { disabled: blocked || pending };
+  const labelOf = (button: 'reject' | 'primary', label: string) =>
+    pending && pressed === button ? t('workflowExecution.confirmation.rejecting') : label;
 
   return (
     <>
@@ -208,47 +305,49 @@ function RejectForm({
       </DialogHeader>
       <DialogBody>
         <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
-          {error ? <WorkflowRefusalAlert inDialog error={error} specId={specId} /> : null}
+          {held !== undefined ? (
+            <InlineNote announce="alert" tone="attention">
+              {held}
+            </InlineNote>
+          ) : error ? (
+            <WorkflowRefusalAlert inDialog error={error} specId={specId} />
+          ) : null}
           <Field>
             <Field.Label>{t('workflowExecution.confirmation.feedbackLabel')}</Field.Label>
             <TextArea
               rows={4}
               value={feedback}
               aria-required
-              onChange={(event) => setFeedback(event.target.value)}
+              readOnly={pending}
+              onChange={(event) => {
+                setFeedback(event.target.value);
+                onFeedbackChange?.(event.target.value);
+              }}
             />
-            <Field.Description>
-              {suspension
-                ? t('workflowExecution.suspension.feedbackHint')
-                : t('workflowExecution.confirmation.feedbackHint')}
-            </Field.Description>
+            {suspension ? (
+              <Field.Description>
+                {t('workflowExecution.suspension.feedbackHint')}
+              </Field.Description>
+            ) : null}
           </Field>
         </form>
       </DialogBody>
       <DialogFooter>
-        <DialogDismiss data-initial-focus="" onClick={() => onOpenChange(false)}>
+        <DialogDismiss data-initial-focus="" disabled={pending} onClick={() => onOpenChange(false)}>
           {t('common.cancel')}
         </DialogDismiss>
         {suspension ? (
           <>
-            <Button
-              variant="secondary"
-              disabled={blocked || pending}
-              onClick={() => {
-                if (!blocked && !pending) {
-                  onSubmit(feedback.trim());
-                }
-              }}
-            >
-              {t('workflowExecution.confirmation.reject')}
+            <Button variant="secondary" {...stateOf('reject')} onClick={() => send('reject')}>
+              {labelOf('reject', t('workflowExecution.confirmation.reject'))}
             </Button>
-            <Button type="submit" form={formId} disabled={blocked || pending} aria-busy={pending}>
-              {t('workflowExecution.suspension.rejectAndContinue')}
+            <Button type="submit" form={formId} {...stateOf('primary')}>
+              {labelOf('primary', t('workflowExecution.suspension.rejectAndContinue'))}
             </Button>
           </>
         ) : (
-          <Button type="submit" form={formId} disabled={blocked || pending} aria-busy={pending}>
-            {t('workflowExecution.confirmation.reject')}
+          <Button type="submit" form={formId} {...stateOf('primary')}>
+            {labelOf('primary', t('workflowExecution.confirmation.reject'))}
           </Button>
         )}
       </DialogFooter>

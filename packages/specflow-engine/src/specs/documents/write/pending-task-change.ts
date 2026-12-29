@@ -1,9 +1,15 @@
 import type { ResolvedProjectHome } from '../../../project/home/home';
 import { readPayload } from '../../durable';
 import { DOCUMENT_CHANGE_JOURNAL_KIND } from '../changes/journal/kind';
-import { DOCUMENT_CHANGE_STAGE_FACTS } from '../changes/journal/stages';
+import { DOCUMENT_CHANGE_STAGE_FACTS, type DocumentChangeStage } from '../changes/journal/stages';
 import { decodePlanWithEvidence } from '../changes/plan/codec';
 import { listDocumentChangeJournals } from './journal-store';
+
+/** Where a change stands that is not final and that only the owner gets going again. */
+export type OwnerClearedStage = Extract<DocumentChangeStage, 'commit-failed' | 'recovery-required'>;
+
+const isOwnerCleared = (stage: DocumentChangeStage): stage is OwnerClearedStage =>
+  DOCUMENT_CHANGE_STAGE_FACTS[stage].active && !DOCUMENT_CHANGE_STAGE_FACTS[stage].automatic;
 
 /**
  * Whether a change of the Task's documents is pending: a document-change journal of that Task that
@@ -27,23 +33,25 @@ export async function hasPendingTaskDocumentChange(
 
 /**
  * The Tasks of the Specification with a pending document change ({@link hasPendingTaskDocumentChange}),
- * read in one pass over the journals: a read of many Tasks asks this once, not once per Task.
+ * read in one pass over the journals: a read of many Tasks asks this once, not once per Task. The value
+ * is `true` while the Engine finishes the change, or the stage of one that waits for the owner.
  */
 export async function pendingTaskDocumentChanges(
   context: ResolvedProjectHome,
   specId: string,
-): Promise<ReadonlySet<string>> {
+): Promise<ReadonlyMap<string, true | OwnerClearedStage>> {
   const journals = (await listDocumentChangeJournals(context)).filter(
     (journal) => journal.specId === specId && DOCUMENT_CHANGE_STAGE_FACTS[journal.stage].active,
   );
-  const tasks = new Set<string>();
+  const tasks = new Map<string, true | OwnerClearedStage>();
   for (const journal of journals) {
     const plan = decodePlanWithEvidence(
       await readPayload(context, DOCUMENT_CHANGE_JOURNAL_KIND, journal.operationId, journal.plan),
       journal.plan,
     );
     if (plan.taskId !== undefined) {
-      tasks.add(plan.taskId);
+      const known = tasks.get(plan.taskId) ?? true;
+      tasks.set(plan.taskId, isOwnerCleared(journal.stage) ? journal.stage : known);
     }
   }
 

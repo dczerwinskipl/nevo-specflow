@@ -1854,9 +1854,9 @@ export const Confirmation: Story = {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
     await expect(notice).toHaveTextContent('Wynik do potwierdzenia: Done');
-    await expect(notice).toHaveTextContent('Potwierdzenie przechodzi do: Review.');
+    await expect(notice).toHaveTextContent('Po potwierdzeniu przejdziesz do kroku Review.');
     await expect(notice).not.toHaveTextContent('Implementation · Done');
-    await expect(await noticeButtons(canvasElement)).toEqual(['Odrzuć', 'Potwierdź']);
+    await expect(await noticeButtons(canvasElement)).toEqual(['Potwierdź', 'Odrzuć']);
   },
 };
 
@@ -1871,9 +1871,8 @@ export const ConfirmationEffects: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(notice).toHaveTextContent('Potwierdzenie przechodzi do: Review.');
     await expect(notice).toHaveTextContent(
-      'Zatwierdzi również 3 zadania. Zapisze też decyzję o 1 zadaniu.',
+      /Zatwierdzisz 3 zadania, .+ i przejdziesz do kroku Review\./,
     );
   },
 };
@@ -1885,7 +1884,7 @@ export const ConfirmationEffectsMobile: Story = {
   globals: NARROW_VIEWPORT,
 };
 
-/** The same at 375 px: Reject and Confirm in one row under the lines, at equal widths. */
+/** The same at 375 px: Confirm and Reject in one row under the lines. */
 export const ConfirmationMobile: Story = {
   ...Confirmation,
   args: { ...Confirmation.args, owner: 'workflow-step-story-next-confirm-m' },
@@ -1900,7 +1899,7 @@ export const ConfirmationMobile: Story = {
       .getByRole('button', { name: 'Potwierdź' })
       .getBoundingClientRect();
     const line = within(notice)
-      .getByText('Potwierdzenie przechodzi do: Review.')
+      .getByText('Po potwierdzeniu przejdziesz do kroku Review.')
       .getBoundingClientRect();
     await expect(reject.top).toBeGreaterThanOrEqual(line.bottom);
     await expect(Math.round(reject.top)).toBe(Math.round(confirm.top));
@@ -1930,7 +1929,39 @@ export const ConfirmationPreview: Story = {
     await expect(preview.getByText('token-exchange.ts')).toBeVisible();
     await expect(preview.queryByRole('button', { name: /^token-exchange\.ts/ })).toBeNull();
     await expect(await preview.findByText(/3f9c2a1/)).toBeVisible();
-    await expect(preview.getByText(/Odrzucenie cofa Implementation/)).toBeVisible();
+    await expect(
+      preview.getByText(/Po odrzuceniu krok Implementation wróci do startu/),
+    ).toBeVisible();
+  },
+};
+
+/** On a phone the decision stays at the bottom edge, with a short result and with a longer one. */
+export const ConfirmationPreviewMobile: Story = {
+  ...Confirmation,
+  args: { ...Confirmation.args, owner: 'workflow-step-story-next-confirm-preview-m' },
+  globals: NARROW_VIEWPORT,
+  play: async (context) => {
+    await ConfirmationPreview.play?.(context);
+    const panel = context.canvasElement.querySelector<HTMLElement>('[data-result-preview]')!;
+    const actions = () =>
+      panel.querySelector<HTMLElement>('[data-result-actions]')!.getBoundingClientRect();
+    const scroller = panel.closest<HTMLElement>('.mobile-workspace-scroll')!;
+
+    await settleViewport(375, 900);
+    await expect(scroller.scrollHeight).toBe(scroller.clientHeight);
+    await expect(Math.round(actions().bottom)).toBe(900);
+
+    await settleViewport(375, 420);
+    await waitFor(() => expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight));
+    scroller.scrollTop = 0;
+    await nextFrames();
+    await expect(Math.round(actions().bottom)).toBe(420);
+    scroller.scrollTop = scroller.scrollHeight;
+    await nextFrames();
+    await expect(Math.round(actions().bottom)).toBe(420);
+    // The end of the result is above the decision, not behind it.
+    const last = within(panel).getByRole('button', { name: 'Otwórz zadanie' });
+    await expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(actions().top);
   },
 };
 

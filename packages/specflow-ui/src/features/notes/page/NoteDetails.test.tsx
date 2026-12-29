@@ -265,7 +265,7 @@ describe('NoteDetails', () => {
     });
 
     it.each([
-      ['awaiting-confirmation', 'Decided · after you confirm the result of Design'],
+      ['awaiting-confirmation', 'Decided · after the result of Design is settled'],
       ['person-working', 'Decided · after Design is finished'],
     ] as const)('offers no start the Runtime refuses: %s', (reason, text) => {
       const shown = carried({ kind: 'owner', reason, step: 'design', title: 'Design' });

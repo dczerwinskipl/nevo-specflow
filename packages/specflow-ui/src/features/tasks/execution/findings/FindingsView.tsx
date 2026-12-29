@@ -519,6 +519,12 @@ export function FindingsView({
     open: details.isOpen(id),
     onToggle: () => details.toggle(id),
   });
+  // What the result says counts once a saved Confirm is applied, and never after a saved Reject.
+  const answered =
+    projection.position.kind === 'awaiting-confirmation' &&
+    projection.position.answer?.state === 'saved'
+      ? projection.position.answer.decision
+      : undefined;
   const openRows = (group: readonly Finding[]) => (
     <Rows>
       {group.map((finding) => {
@@ -526,9 +532,11 @@ export function FindingsView({
         const standing = (full: boolean) => (
           <>
             <FindingStanding finding={finding} ended={ended} full={full} />
-            {change ? (
+            {change && answered !== 'reject' ? (
               <FindingLine
-                lead={t(`workflowExecution.findings.pending.${change.change}`)}
+                lead={t(
+                  `workflowExecution.findings.${answered ? 'pendingAnswered' : 'pending'}.${change.change}`,
+                )}
                 source={full ? change.text : undefined}
               />
             ) : null}
@@ -718,7 +726,13 @@ export function FindingsView({
         <Rows>
           {groups.pending.map((finding) => {
             const state = (
-              <FindingLine lead={t('workflowExecution.findings.state.pendingRaised')} />
+              <FindingLine
+                lead={t(
+                  answered
+                    ? `workflowExecution.findings.state.pendingRaisedAnswered.${answered}`
+                    : 'workflowExecution.findings.state.pendingRaised',
+                )}
+              />
             );
 
             return (

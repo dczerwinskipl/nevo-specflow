@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type FormHTMLAttributes, type ReactNode } from 'react';
+import { useState, type FormHTMLAttributes, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   AppContent,
@@ -13,6 +13,7 @@ import {
 import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
 import { createFormWidth } from './createFormLayout';
 import { applicationLocationHeader } from '../../../app/navigation/ApplicationLocation';
+import { useFixedFooterHeight } from '../../../shared/fixed-footer/useFixedFooterHeight';
 
 /**
  * The Primary pane every Create state is shown in (loading, error, the form and
@@ -96,29 +97,7 @@ function CreatePane({
   const pageScrolls = useWorkspaceLayout().primaryScrollOwner === 'ambient';
   const pageScroller = useWorkspacePrimaryScroll();
   const [fixedFooter, setFixedFooter] = useState<HTMLDivElement | null>(null);
-  const [fixedFooterHeight, setFixedFooterHeight] = useState(0);
-
-  // The fixed footer of the scrolling page takes no space of its own: the spacer below reserves it,
-  // and the scroll padding keeps whatever is brought into view above it.
-  useLayoutEffect(() => {
-    if (!fixedFooter || !pageScroller) {
-      return undefined;
-    }
-
-    const measure = () => {
-      setFixedFooterHeight(fixedFooter.offsetHeight);
-      pageScroller.style.scrollPaddingBottom = `${fixedFooter.offsetHeight}px`;
-    };
-
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(fixedFooter);
-
-    return () => {
-      observer.disconnect();
-      pageScroller.style.scrollPaddingBottom = '';
-    };
-  }, [fixedFooter, pageScroller]);
+  const fixedFooterHeight = useFixedFooterHeight(fixedFooter, pageScroller);
 
   // The scroll area spans the whole pane and the form column sits INSIDE it (the column must not wrap the
   // scroller, which would leave unscrollable side bands and put the scrollbar at the column's

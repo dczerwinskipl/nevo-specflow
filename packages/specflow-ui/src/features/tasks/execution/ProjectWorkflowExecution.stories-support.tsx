@@ -1058,6 +1058,7 @@ function services(
                       ),
                     ),
     rejectResult: never,
+    withdrawAnswer: never,
     // The preview names the discarded work Close deletes and the set-aside work that blocks it
     // (ADR 0037), as the Engine lists them.
     closePreview: () =>

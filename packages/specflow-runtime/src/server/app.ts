@@ -414,6 +414,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       ? {
           invocationCapabilities: agentExecution.capabilities,
           settleAgentAttempt: agentExecution.settleAgentAttempt,
+          applySavedAnswers: agentExecution.applySavedAnswers,
           agentTurns: agentExecution.agentTurns,
           stepAttempts: agentExecution.stepAttempts,
         }

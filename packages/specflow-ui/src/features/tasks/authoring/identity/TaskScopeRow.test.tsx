@@ -19,7 +19,7 @@ vi.mock('../../../../app/useAppServices', () => ({
       specificationActions,
       operateDocument,
       // The Task's own run reads none of its documents here.
-      taskActions: () => Promise.resolve({ documentRelations: [] }),
+      taskActions: () => Promise.resolve({ position: { kind: 'none' }, documentRelations: [] }),
     },
   }),
 }));
@@ -87,7 +87,10 @@ const neededByBreakdown: DocumentRelation = {
 
 function renderRow(answer: TaskDocumentTree, relations: DocumentRelation[] = []) {
   documentTree.mockResolvedValue(answer);
-  specificationActions.mockResolvedValue({ documentRelations: relations });
+  specificationActions.mockResolvedValue({
+    position: { kind: 'none' },
+    documentRelations: relations,
+  });
   const onEdit = vi.fn();
   render(
     <QueryClientProvider client={new QueryClient()}>

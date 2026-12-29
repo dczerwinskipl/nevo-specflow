@@ -1,4 +1,4 @@
-import { Alert, InlineNote } from '@nevo/ui';
+import { Alert, Collapsible, InlineNote } from '@nevo/ui';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -89,6 +89,24 @@ function RefusalText({
     refusal.code === 'WORKFLOW_INPUT_INVALID'
       ? refusal.detail
       : undefined;
+  if (refusal.notWithdrawn && refusal.detail) {
+    return (
+      <Alert role="alert" tone="attention">
+        <div className="grid min-w-0 gap-1">
+          <p>{summary}</p>
+          <Collapsible density="inline">
+            <Collapsible.Trigger>
+              {t('workflowExecution.attemptCommit.details')}
+            </Collapsible.Trigger>
+            <Collapsible.Content>
+              <p className="text-body-sm wrap-anywhere">{refusal.detail}</p>
+            </Collapsible.Content>
+          </Collapsible>
+        </div>
+      </Alert>
+    );
+  }
+
   const reviewNotes =
     specId !== undefined && !refusal.outcomeUnknown && refusal.code === 'WORKFLOW_NOTES_OPEN' ? (
       <ReviewNotesLink specId={specId} />

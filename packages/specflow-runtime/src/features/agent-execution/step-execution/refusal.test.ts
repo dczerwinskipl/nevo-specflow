@@ -1,4 +1,8 @@
-import { AttributionRefusalError, GitOperationInProgressError } from '@nevo/specflow-engine';
+import {
+  AttributionRefusalError,
+  GitOperationInProgressError,
+  WorkflowError,
+} from '@nevo/specflow-engine';
 import { describe, expect, it } from 'vitest';
 
 import { SessionError } from '../../sessions';
@@ -86,6 +90,16 @@ describe('a message the attempt cannot take now', () => {
       code: 'TURN_CONFLICT',
       message: 'Files changed.',
       details: { reason: 'agent-attempt-refused', agent: option },
+    });
+  });
+
+  it('says that a workflow record cannot be read', () => {
+    expect(
+      attemptMessageRefusal(new WorkflowError('WORKFLOW_STATE_CORRUPT', 'Repair the record.')),
+    ).toMatchObject({
+      code: 'TURN_CONFLICT',
+      message: 'Repair the record.',
+      details: { reason: 'agent-attempt-refused' },
     });
   });
 

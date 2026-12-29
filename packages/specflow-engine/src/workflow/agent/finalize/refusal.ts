@@ -6,16 +6,20 @@ import { AttributionRefusalError } from '../boundary';
 import type { AgentRefusal } from '../journal/model';
 
 /**
- * Errors that are no verdict on the request: corrupt state, and what passes by itself (another
- * operation holds the Specification, its source is unavailable for a moment). They leave the claim
- * held and the proposal pending, so the same finalize, run again, judges it then.
+ * What passes by itself: another operation holds the Specification, or its source is unavailable for
+ * a moment.
  */
-const NOT_REFUSALS: ReadonlySet<string> = new Set([
-  'WORKFLOW_STATE_CORRUPT',
+export const PASSING_REFUSALS: ReadonlySet<string> = new Set([
   'WORKFLOW_SPECIFICATION_BUSY',
   'SPEC_BUSY',
   'SPEC_SOURCE_UNAVAILABLE',
 ]);
+
+/**
+ * Errors that are no verdict on the request: corrupt state, and what passes by itself. They leave the
+ * claim held and the proposal pending, so the same finalize, run again, judges it then.
+ */
+const NOT_REFUSALS: ReadonlySet<string> = new Set(['WORKFLOW_STATE_CORRUPT', ...PASSING_REFUSALS]);
 
 /**
  * Why a re-validation refused, when the error is a refusal of the request (the proposal or return is

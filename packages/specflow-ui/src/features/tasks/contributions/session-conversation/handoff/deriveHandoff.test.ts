@@ -114,7 +114,7 @@ describe('deriveHandoff, every state of the hand-off record', () => {
     [
       '9',
       'waiting',
-      'Implementation · Proposed: Done / Waiting for your confirmation',
+      'Implementation · Proposed: Done / Not confirmed yet',
       '37ca67b',
       undefined,
       undefined,
@@ -123,7 +123,7 @@ describe('deriveHandoff, every state of the hand-off record', () => {
     [
       '9b',
       'waiting',
-      'Implementation · Proposed: done / Waiting for your confirmation',
+      'Implementation · Proposed: done / Not confirmed yet',
       '37ca67b',
       undefined,
       undefined,
@@ -256,7 +256,7 @@ describe('deriveHandoff, every state of the hand-off record', () => {
 
     expect(model.mark).toBe('waiting');
     expect(model.result).toBe('Proposed: done');
-    expect(model.secondary).toBe('Waiting for your confirmation');
+    expect(model.secondary).toBe('Not confirmed yet');
   });
 
   it('13: the attempt did not end, it goes on in another Session', () => {

@@ -56,7 +56,7 @@ export function withSessionInput(
  *   `session-input` item, the one Requires attention lists) is `waiting-for-owner`
  *   ({@link withSessionInput}). An attempt is never waiting without that item, so the two lists
  *   agree;
- * - then ordered: those that need the owner first, then the most recent activity, then Task id.
+ * - then ordered ({@link orderActiveWorks}).
  *
  * The Tasks section stands as it is when it is unavailable. Pure.
  */
@@ -91,7 +91,10 @@ export function ownerWorkingCount(works: readonly ActiveWork[]): number {
   return works.filter((work) => work.state === 'owner-working').length;
 }
 
-/** Those that need the owner first, then the most recent activity, then Task id. Pure. */
+/**
+ * Those that need the owner first and those whose answer is saved, where nobody works, last; within
+ * each the most recent activity, then Task id. Pure.
+ */
 export function orderActiveWorks(works: readonly ActiveWork[]): ActiveWork[] {
   const time = (work: ActiveWork) => {
     const parsed = Date.parse(work.activityAt);
@@ -99,9 +102,11 @@ export function orderActiveWorks(works: readonly ActiveWork[]): ActiveWork[] {
     return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
   };
 
+  const rank = (work: ActiveWork) => (work.needsOwner ? 0 : work.state === 'answer-saved' ? 2 : 1);
+
   return [...works].sort(
     (a, b) =>
-      Number(b.needsOwner) - Number(a.needsOwner) ||
+      rank(a) - rank(b) ||
       time(b) - time(a) ||
       (a.taskId < b.taskId ? -1 : a.taskId > b.taskId ? 1 : 0),
   );

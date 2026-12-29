@@ -623,13 +623,15 @@ it('commits the owner’s Reject, so the next attempt commits on its own', async
     requestId: randomUUID(),
     feedback: 'Split the API Task.',
   });
-  expect(rejected.postActions).toMatchObject([
-    {
-      action: 'commit-execution-state',
-      status: 'completed',
-      commit: { sha: expect.any(String) as string },
-    },
-  ]);
+  expect(rejected).toMatchObject({
+    postActions: [
+      {
+        action: 'commit-execution-state',
+        status: 'completed',
+        commit: { sha: expect.any(String) as string },
+      },
+    ],
+  });
   const [rejectCommit] = commitsSince(head);
   expect(subjectOf(rejectCommit!)).toContain('reject the result');
   expect(dirty()).toEqual([]);

@@ -248,20 +248,29 @@ export async function commitExecutionState(
   };
 
   const commitPlanned = async (): Promise<ExecutionStateCommitOutcome> => {
-    let planned = await plan();
-    if (planned.held && planned.held.edited.length > 0) {
-      // An edit a person already committed with Git is no edit any more: the prune drops the
-      // entries HEAD holds (the sweep would, later), and only what is still edited is held.
+    const planWhole = async () => {
+      const planned = await plan();
+      const { ledger, admitted, entries, closure, shared } = planned;
+
+      return {
+        ...planned,
+        heldRecords: await withShared(
+          planned.held,
+          { ledger, admitted, entries, closure, index, directory, unlinked: shared },
+          (paths) => commits.pathFacts(found.workspaceRoot, paths),
+        ),
+      };
+    };
+
+    let planned = await planWhole();
+    if (planned.heldRecords) {
+      // What a person already committed with Git holds nothing any more: the prune drops the entries
+      // HEAD holds (the sweep would, later), and only what is still uncommitted is held.
       await pruneUncommitted(engine, { workspaceId: found.workspaceId });
-      planned = await plan();
+      planned = await planWhole();
     }
 
-    const { ledger, files, entries, expand, closure, shared, admitted } = planned;
-    const heldRecords = await withShared(
-      planned.held,
-      { ledger, admitted, entries, closure, index, directory, unlinked: shared },
-      (paths) => commits.pathFacts(found.workspaceRoot, paths),
-    );
+    const { files, expand, closure, shared, heldRecords } = planned;
     const held = heldRecords && {
       ...heldRecords,
       paths: expand(heldRecords.paths),

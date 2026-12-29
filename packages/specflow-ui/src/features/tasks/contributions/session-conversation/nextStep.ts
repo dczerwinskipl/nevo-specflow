@@ -111,6 +111,11 @@ export function whoLine(t: TFunction, next: StartableStep): string {
   return next.human ? t('workflowExecution.sessionNotice.next.whoAgentOrManual', { role }) : role;
 }
 
+/** The owner answered the result: the answer is saved until it is applied (ADR 0049). */
+const isAnswered = (
+  position: Extract<WorkflowActionProjection['position'], { kind: 'awaiting-confirmation' }>,
+) => position.answer?.state === 'saved';
+
 /**
  * Where the workflow is now, for a Session it moved past, in one sentence; said as this step's own
  * later attempt, or its coming again, when the workflow is back at the Session's step.
@@ -130,7 +135,10 @@ export function movedOnLine(
 
     return position.kind === 'active'
       ? t('workflowExecution.sessionNotice.next.stale.laterAttempt', later)
-      : t('workflowExecution.sessionNotice.next.stale.laterAttemptConfirm', later);
+      : t(
+          `workflowExecution.sessionNotice.next.stale.${isAnswered(position) ? 'laterAttemptAnswered' : 'laterAttemptConfirm'}`,
+          later,
+        );
   }
 
   if (
@@ -149,9 +157,10 @@ export function movedOnLine(
     case 'waiting':
       return t('workflowExecution.sessionNotice.next.stale.at', { step: position.step.title });
     case 'awaiting-confirmation':
-      return t('workflowExecution.sessionNotice.next.stale.confirm', {
-        step: position.step.title,
-      });
+      return t(
+        `workflowExecution.sessionNotice.next.stale.${isAnswered(position) ? 'answered' : 'confirm'}`,
+        { step: position.step.title },
+      );
     case 'ready':
     case 'not-started':
       return t('workflowExecution.sessionNotice.next.stale.next', {

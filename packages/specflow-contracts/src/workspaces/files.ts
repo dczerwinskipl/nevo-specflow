@@ -30,8 +30,8 @@ export const WorkspaceFileRawQuerySchema = Type.Object(
         'Workspace-relative or workspace-contained path of the file to download or preview.',
     }),
     download: Type.Optional(
-      Type.Boolean({
-        description: 'When true, responds with Content-Disposition: attachment.',
+      Type.Union([Type.Literal('true'), Type.Literal('false')], {
+        description: '`true` responds with Content-Disposition: attachment (default false).',
       }),
     ),
   },

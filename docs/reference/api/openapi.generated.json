@@ -93426,11 +93426,25 @@
         "parameters": [
           {
             "schema": {
-              "type": "boolean"
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "false"
+                  ]
+                }
+              ]
             },
             "in": "query",
             "name": "integrateToTargetBranch",
-            "required": false
+            "required": false,
+            "description": "The literal query value 'false' previews archiving without integration, 'true' asks for the integration; omitted leaves it to the project."
           },
           {
             "schema": {
@@ -130885,12 +130899,13 @@
           },
           {
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,14}$"
             },
             "in": "query",
             "name": "attempt",
-            "required": true
+            "required": true,
+            "description": "The number of the attempt: decimal digits, from 1."
           },
           {
             "schema": {
@@ -133425,12 +133440,13 @@
           },
           {
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,14}$"
             },
             "in": "query",
             "name": "attempt",
-            "required": true
+            "required": true,
+            "description": "The number of the attempt: decimal digits, from 1."
           },
           {
             "schema": {
@@ -133642,11 +133658,25 @@
         "parameters": [
           {
             "schema": {
-              "type": "boolean"
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "false"
+                  ]
+                }
+              ]
             },
             "in": "query",
             "name": "all",
-            "required": false
+            "required": false,
+            "description": "`true`: every subject's of the Specification, its Tasks' included (default false)."
           },
           {
             "schema": {
@@ -133921,6 +133951,12 @@
                         },
                         "additionalProperties": false
                       }
+                    },
+                    "unreadable": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
                     }
                   },
                   "additionalProperties": false
@@ -147265,12 +147301,13 @@
           },
           {
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,14}$"
             },
             "in": "query",
             "name": "attempt",
-            "required": true
+            "required": true,
+            "description": "The number of the attempt: decimal digits, from 1."
           },
           {
             "schema": {
@@ -149797,12 +149834,13 @@
           },
           {
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,14}$"
             },
             "in": "query",
             "name": "attempt",
-            "required": true
+            "required": true,
+            "description": "The number of the attempt: decimal digits, from 1."
           },
           {
             "schema": {
@@ -150006,11 +150044,25 @@
         "parameters": [
           {
             "schema": {
-              "type": "boolean"
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "false"
+                  ]
+                }
+              ]
             },
             "in": "query",
             "name": "all",
-            "required": false
+            "required": false,
+            "description": "`true`: every subject's of the Specification, its Tasks' included (default false)."
           },
           {
             "schema": {
@@ -150277,6 +150329,12 @@
                         },
                         "additionalProperties": false
                       }
+                    },
+                    "unreadable": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
                     }
                   },
                   "additionalProperties": false

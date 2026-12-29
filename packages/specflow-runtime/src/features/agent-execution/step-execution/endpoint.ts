@@ -57,8 +57,13 @@ import type { AgentStartProgress, AgentStepExecution } from './operation';
 import { stepExecutionRefusal } from './refusal';
 
 export interface AgentStepExecutionRoutesOptions {
-  /** Absent: every route answers 503 `WORKFLOW_UNAVAILABLE` (no Engine, the demo). */
+  /** Absent (no Engine, the demo): every route answers 503 `WORKFLOW_UNAVAILABLE`. */
   readonly agentStepExecution?: AgentStepExecution;
+  /**
+   * The demo: no agent ever runs, so the list of the agents' secured work is known to be empty and
+   * answers that instead of 503.
+   */
+  readonly demo?: boolean;
   readonly projectId?: ProjectIdSource;
   /** Live progress of a start (SSE, by its request id); absent: no stream is served. */
   readonly progress?: {
@@ -112,6 +117,34 @@ function startProgress(
 }
 
 const BODY_LIMIT_BYTES = 64 * 1024;
+
+/**
+ * Wire form of an attempt a read names. The Runtime does not coerce query types, so `attempt`
+ * arrives as digits: a whole number from 1, short enough to stay a safe integer.
+ */
+const AttemptQuerySchema = Type.Object(
+  {
+    step: Type.String({ minLength: 1 }),
+    attempt: Type.String({
+      pattern: '^[1-9][0-9]{0,14}$',
+      description: 'The number of the attempt: decimal digits, from 1.',
+    }),
+  },
+  { additionalProperties: false },
+);
+
+/** Wire form of the secured-work list's switch: the text `true` or `false`. */
+const SecuredWorkQuerySchema = Type.Object(
+  {
+    all: Type.Optional(
+      Type.Union([Type.Literal('true'), Type.Literal('false')], {
+        description:
+          "`true`: every subject's of the Specification, its Tasks' included (default false).",
+      }),
+    ),
+  },
+  { additionalProperties: false },
+);
 
 const errors = {
   401: contractRef(AuthenticationRequiredErrorResponseSchema),
@@ -402,13 +435,7 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
           tags,
           summary: `Check whether the agent attempt of a ${label}'s step can be interrupted now`,
           params,
-          querystring: Type.Object(
-            {
-              step: Type.String({ minLength: 1 }),
-              attempt: Type.Integer({ minimum: 1 }),
-            },
-            { additionalProperties: false },
-          ),
+          querystring: AttemptQuerySchema,
           response: { 200: AgentInterruptCheckSchema, ...errors },
         },
       },
@@ -419,7 +446,7 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
               {
                 subject: subjectOf(request),
                 step: request.query.step,
-                attempt: request.query.attempt,
+                attempt: Number(request.query.attempt),
               },
               request.authz,
             ),
@@ -438,13 +465,7 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
           tags,
           summary: `Check whether the Confirm of a ${label}'s held suspension can set its work aside or discard it now`,
           params,
-          querystring: Type.Object(
-            {
-              step: Type.String({ minLength: 1 }),
-              attempt: Type.Integer({ minimum: 1 }),
-            },
-            { additionalProperties: false },
-          ),
+          querystring: AttemptQuerySchema,
           response: { 200: WorkSecureOptionSchema, ...errors },
         },
       },
@@ -454,7 +475,7 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
             await execution().secureCheck({
               subject: subjectOf(request),
               step: request.query.step,
-              attempt: request.query.attempt,
+              attempt: Number(request.query.attempt),
             }),
           ),
         ),
@@ -471,20 +492,19 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
           description:
             "`all=true`: every subject's of the Specification (its Tasks' included), as a Specification's abandon confirmation names what it keeps.",
           params,
-          querystring: Type.Object(
-            { all: Type.Optional(Type.Boolean()) },
-            { additionalProperties: false },
-          ),
+          querystring: SecuredWorkQuerySchema,
           response: { 200: SecuredWorkListSchema, ...errors },
         },
       },
       refusing(async (request, reply) =>
         reply.code(200).send(
-          toWire({
-            items: await execution().securedWork(subjectOf(request), {
-              all: request.query.all === true,
-            }),
-          }),
+          toWire(
+            options.demo
+              ? { items: [] }
+              : await execution().securedWork(subjectOf(request), {
+                  all: request.query.all === 'true',
+                }),
+          ),
         ),
       ),
     );

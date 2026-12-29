@@ -11,6 +11,7 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../../../../api';
 import { createSpecFlowQueryClient } from '../../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import { createSpecFlowAppServices } from '../../../../services';
@@ -1014,6 +1015,13 @@ describe('a result that waits for the owner', () => {
   });
 });
 
+const unread = new ApiError({
+  kind: 'server',
+  operation: 'workflow',
+  outcome: 'not-applied',
+  retryable: false,
+});
+
 describe('a suspension that waits for the owner', () => {
   it('rejects the suspension it shows, then continues; a refused Continue is shown after the read', async () => {
     const rejectResult = vi.fn(() => Promise.resolve(settled as never));
@@ -1181,6 +1189,25 @@ describe('a suspension that waits for the owner', () => {
     );
   });
 
+  it('says that the files could not be checked when the proposed stash is therefore disabled', async () => {
+    const shown = agentAttemptProjection('suspension-held');
+    renderNow(
+      'suspension-held',
+      { checkHeldSuspensionSecure: vi.fn(() => Promise.reject(unread)) },
+      {
+        projection: {
+          ...shown,
+          heldSuspension: { ...shown.heldSuspension!, proposedWork: 'set-aside' as const },
+        },
+      },
+    );
+
+    expect(await screen.findByText(/Could not check the files\./)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Stash & suspend…' }).hasAttribute('disabled')).toBe(
+      true,
+    );
+  });
+
   it('keeps Discard & suspend… disabled with why when the files cannot be secured', async () => {
     renderNow('suspension-held', {
       checkHeldSuspensionSecure: vi.fn(() =>
@@ -1219,6 +1246,33 @@ describe('discarded work', () => {
     paths: ['src/auth/refresh.ts', 'src/auth/state.ts'],
     count: 2,
     restore,
+  });
+
+  it('says that the list could not be read instead of showing none', async () => {
+    renderNow('stopped', { listSecuredWork: vi.fn(() => Promise.reject(unread)) });
+
+    expect(
+      await screen.findByText(/^Stashed changes and discarded work could not be read\./),
+    ).toBeTruthy();
+  });
+
+  it('says that the Engine could not read all of it, with and without what it could', async () => {
+    const line = 'Some stashed or discarded work could not be read. It is kept.';
+    const available = item({ kind: 'available', tier: 'A' });
+    renderNow('stopped', {
+      listSecuredWork: vi.fn(() =>
+        Promise.resolve({ items: [available], unreadable: true as const }),
+      ),
+    });
+    expect((await screen.findByText(line)).getAttribute('role')).toBe('status');
+    expect(screen.getByRole('button', { name: 'Restore' })).toBeTruthy();
+    cleanup();
+
+    renderNow('stopped', {
+      listSecuredWork: vi.fn(() => Promise.resolve({ items: [], unreadable: true as const })),
+    });
+    expect(await screen.findByText(line)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
   });
 
   it('restores it at the next start of its step, and says when it comes back', async () => {

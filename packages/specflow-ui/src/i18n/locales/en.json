@@ -3798,7 +3798,9 @@
       "keptDiscarded_other": "discarded work of {{task}} ({{count}} files)",
       "keptSetAsideBlocks": "Stashed changes block closing until restored or dropped.",
       "keptDiscardedDeleted": "Discarded work is deleted when the specification closes.",
-      "keptBoth": "Stashed changes block closing until restored or dropped; discarded work is deleted on close."
+      "keptBoth": "Stashed changes block closing until restored or dropped; discarded work is deleted on close.",
+      "keptUnreadable": "Stashed and discarded work could not be read. If there is any, it is kept.",
+      "keptReading": "Checking for stashed and discarded work…"
     },
     "refusal": {
       "generic": "The workflow did not change. Try again.",
@@ -3829,7 +3831,7 @@
       "suspendedWorkChanged": "Files of the agent’s unfinished work changed after it stopped, so nothing was committed. Read the step again; reject the suspension if the work should continue.",
       "workUnsupported": "Git cannot keep the agent’s files exactly, so nothing was stashed or discarded. Commit the work instead.",
       "workRestoreRefused": "This work cannot come back without a merge: some of its files changed since, or have uncommitted changes. Nothing changed; it is still kept until you restore or drop it.",
-      "workNotFound": "This work is not there any more: it was restored or dropped meanwhile.",
+      "workNotFound": "This work cannot be found or read. Nothing was changed.",
       "findingsOpen": "Some blocking findings are still open. Say what became of each one, shown below.",
       "findingChanged": "This finding changed in the meantime. Close this window and see where it stands now."
     },
@@ -4797,7 +4799,7 @@
         "restoreWaiting": "Cannot restore now: other work here already comes back at the next start, and only one can. Drop that one (or let it come back first), then restore this.",
         "runUnreadable": "Cannot restore now: SpecFlow cannot read this run, so it cannot tell when the work would come back. It stays as it is; repair the run record from Repository, then try again."
       },
-      "discardCheckFailed": "Could not check the files: reopen the menu to check again.",
+      "discardCheckFailed": "Could not check the files. Reload the page to check again.",
       "setAsideAndSuspend": "Stash & suspend…",
       "setAsideUnavailable": {
         "none": "Attempt {{attempt}} changed only SpecFlow’s documents, which are always committed: there is nothing to stash.",
@@ -4829,6 +4831,10 @@
       "viewFiles_many": "View {{count}} files",
       "viewFiles_other": "View {{count}} files",
       "cancelKeeps": "Stashed changes will be preserved and block specification closure.",
+      "cancelKeepsReading": "Checking for stashed changes…",
+      "cancelKeepsUnreadable": "Stashed changes could not be read. If there are any, they are kept.",
+      "someUnreadable": "Some stashed or discarded work could not be read. It is kept.",
+      "unreadable": "Stashed changes and discarded work could not be read. Reload the page to try again.",
       "cancelDrop": {
         "label": "Permanently delete stashed changes",
         "description": "Deleted for good when you cancel the task.",

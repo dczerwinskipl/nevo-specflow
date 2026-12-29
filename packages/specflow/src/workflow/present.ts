@@ -3,6 +3,7 @@ import type {
   AbandonSpecificationResult,
   AgentInterruptFacts,
   SecuredWork,
+  SecuredWorkListing,
   SetAsideBlocker,
   InterruptAgentAttemptResult,
   ActionPosition,
@@ -1230,6 +1231,10 @@ export function previousLines(page: PreviousPage, command: string): string[] {
   ];
 }
 
+/** Beside what a listing can name: nothing is lost, and it is not "none". */
+const SECURED_WORK_UNREADABLE =
+  'Some set-aside or discarded work cannot be read. It is kept, and may keep the Specification from closing.';
+
 const securedWord = (item: Pick<SecuredWork, 'disposition'>): string =>
   item.disposition === 'discard' ? 'discarded' : 'set aside';
 
@@ -1237,9 +1242,15 @@ const securedWord = (item: Pick<SecuredWork, 'disposition'>): string =>
  * What a Specification's abandon keeps of the agents' secured work (ADR 0037, O1), each attempt's
  * with its subject, step, attempt and files, and what that means for the Close.
  */
-export function abandonKeepsLines(items: readonly Omit<SecuredWork, 'restore'>[]): string[] {
+export function abandonKeepsLines({
+  items,
+  unreadable,
+}: {
+  readonly items: readonly Omit<SecuredWork, 'restore'>[];
+  readonly unreadable?: true;
+}): string[] {
   if (items.length === 0) {
-    return ['Kept agent work: none.'];
+    return unreadable ? [SECURED_WORK_UNREADABLE] : ['Kept agent work: none.'];
   }
 
   return [
@@ -1256,16 +1267,17 @@ export function abandonKeepsLines(items: readonly Omit<SecuredWork, 'restore'>[]
     ...(items.some((item) => item.disposition === 'discard')
       ? ['Discarded work is deleted for good when the Specification closes.']
       : []),
+    ...(unreadable ? [SECURED_WORK_UNREADABLE] : []),
   ];
 }
 
 /** `workflow work list`: each set-aside or discarded work, its files and whether Restore can apply now. */
-export function securedWorkLines(items: readonly SecuredWork[]): string[] {
+export function securedWorkLines({ items, unreadable }: SecuredWorkListing): string[] {
   if (items.length === 0) {
-    return ['No set-aside or discarded work.'];
+    return [unreadable ? SECURED_WORK_UNREADABLE : 'No set-aside or discarded work.'];
   }
 
-  return items.flatMap((item) => [
+  const lines = items.flatMap((item) => [
     `${item.attemptId}  ${item.step}#${String(item.attempt)} (${item.ended}) ${securedWord(item)} ${item.at}: ${String(item.count)} files on ${item.sha}`,
     ...item.paths.slice(0, 10).map((path) => `  ${path}`),
     ...(item.count > 10 ? [`  and ${String(item.count - 10)} more`] : []),
@@ -1275,6 +1287,8 @@ export function securedWorkLines(items: readonly SecuredWork[]): string[] {
         ? '  Restore: comes back at the next start of its step'
         : `  Restore: unavailable: ${item.restore.message}`,
   ]);
+
+  return unreadable ? [...lines, SECURED_WORK_UNREADABLE] : lines;
 }
 
 /**

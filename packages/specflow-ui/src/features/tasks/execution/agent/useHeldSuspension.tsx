@@ -38,7 +38,7 @@ export interface HeldSuspensionDecision {
    * committed, so they can be fewer than the unfinished work); the unfinished work until then.
    */
   readonly proposalFiles: { readonly count: number; readonly paths: readonly string[] };
-  /** Why the preselected set-aside or discard cannot be done now, if it cannot. */
+  /** Why the preselected set-aside or discard cannot be done now, if it cannot (or could not be checked). */
   readonly proposalUnavailable?: string;
   readonly dialog: ReactNode;
 }
@@ -91,6 +91,7 @@ export function useHeldSuspension({
         signal,
       ),
     enabled: held !== undefined,
+    retryOnMount: true,
   });
   if (!held) {
     return undefined;
@@ -139,9 +140,13 @@ export function useHeldSuspension({
     disabled: busy || stale,
   };
   const proposalUnavailable =
-    proposed !== 'commit' && secureOption?.kind === 'unavailable'
-      ? secureUnavailableText(t, secureOption, held.attempt, proposed)
-      : undefined;
+    proposed === 'commit'
+      ? undefined
+      : secureOption?.kind === 'unavailable'
+        ? secureUnavailableText(t, secureOption, held.attempt, proposed)
+        : secureOption === undefined && secureCheck.isError
+          ? t('workflowExecution.work.discardCheckFailed')
+          : undefined;
   const failed =
     securing !== undefined
       ? undefined

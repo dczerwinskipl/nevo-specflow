@@ -736,6 +736,23 @@ describe('the commit of an applied answer that fails', () => {
       ]);
     });
 
+    it('is told when they were turned on after its first refusal: the queue does not take it', async () => {
+      const fixture = await failing(1);
+      const { dependencies, commit, answer } = fixture;
+      await outcomes(dependencies);
+      expect(await answer()).not.toHaveProperty('reason');
+      commit.mockResolvedValue([byQueue] as never);
+      await leaveUncommitted(fixture);
+
+      expect(await outcomes(dependencies)).toMatchObject([
+        { kind: 'applied', uncommitted: { code: 'COMMIT_BLOCKED' } },
+      ]);
+      expect(await answer()).toMatchObject({
+        state: 'applied',
+        reason: { code: 'COMMIT_BLOCKED' },
+      });
+    });
+
     it('is left to the queue, which says so itself, once it failed for good', async () => {
       const fixture = await queued();
       const { dependencies, answer } = fixture;
@@ -763,6 +780,63 @@ describe('the commit of an applied answer that fails', () => {
     await outcomes(dependencies);
     expect(await answer()).toBeUndefined();
     reads.mockRestore();
+  });
+
+  describe('once its change was undone in Git', () => {
+    /** The run reads as it was before the answer was applied. */
+    async function undone() {
+      const fixture = await working(confirmed);
+      const { dependencies, state, workflow } = fixture;
+      const before = await workflow.store.read(SPEC);
+      state.agentTurn = undefined;
+      const postActions = { afterStepFinished: () => Promise.resolve([failure]) };
+      const refusing = { ...dependencies, workflow: { ...dependencies.workflow, postActions } };
+      await outcomes(refusing);
+      const reads = vi.spyOn(workflow.store, 'read').mockResolvedValue(before);
+
+      return { ...fixture, dependencies: refusing, reads, written: observe(fixture) };
+    }
+
+    it('is removed and not applied again', async () => {
+      const { dependencies, journal, written } = await undone();
+
+      expect(await outcomes(dependencies)).toEqual([{ kind: 'withdrawn' }]);
+      expect(await outcomes(dependencies)).toEqual([]);
+      expect(written()).toEqual({ changes: [], commits: [] });
+      expect((await journal.read(ATTEMPT_ID))?.confirmation).not.toHaveProperty('answer');
+    });
+
+    it('is kept while the run does not read, or an agent took the checkout meanwhile', async () => {
+      const { dependencies, state, journal, reads, written } = await undone();
+      reads.mockRejectedValueOnce(new WorkflowError('WORKFLOW_STATE_CORRUPT', 'It has conflicts.'));
+      reads.mockRejectedValueOnce(new WorkflowError('WORKFLOW_STATE_CORRUPT', 'It has conflicts.'));
+      expect(await outcomes(dependencies)).toEqual([{ kind: 'waits', waitsFor: 'busy' }]);
+
+      const { answerWait } = dependencies;
+      const wait = vi.fn(answerWait).mockImplementationOnce(async (place) => {
+        const before = await answerWait(place);
+        state.agentTurn = 'agent-turn';
+
+        return before;
+      });
+      expect(await outcomes({ ...dependencies, answerWait: wait })).toEqual([
+        { kind: 'waits', waitsFor: 'agent-turn' },
+      ]);
+      expect((await journal.read(ATTEMPT_ID))?.confirmation?.answer).toMatchObject({
+        state: 'applied',
+      });
+      expect(written()).toEqual({ changes: [], commits: [] });
+    });
+
+    it('is removed by its withdrawal', async () => {
+      const { dependencies, journal } = await undone();
+
+      expect(await withdrawSavedAnswer(dependencies, withdrawal)).toMatchObject({
+        answer: { decision: 'confirm' },
+      });
+      expect((await journal.read(ATTEMPT_ID))?.confirmation).not.toHaveProperty('answer');
+      expect(await outcomes(dependencies)).toEqual([]);
+    });
   });
 
   it('is too late to withdraw', async () => {

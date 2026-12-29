@@ -60,7 +60,7 @@ export type AnswerOutcome =
    */
   | { readonly kind: 'waits'; readonly waitsFor: AnswerWait | 'busy' }
   | { readonly kind: 'needs-review'; readonly reason: AnswerReason }
-  /** Withdrawn before it was its turn. */
+  /** Nothing is left of it: withdrawn before it was its turn, or applied and then undone in Git. */
   | { readonly kind: 'withdrawn' }
   /** What refused it could not be recorded, or its commit could not be asked for. */
   | { readonly kind: 'failed'; readonly reason: AnswerReason };
@@ -179,7 +179,7 @@ async function applyOne(
       until - Date.now(),
     );
     if (applied === undefined) {
-      return { kind: 'withdrawn' };
+      return (await removeUndone(dependencies, journal)) ?? { kind: 'waits', waitsFor: 'busy' };
     }
 
     const { postActions } = applied;
@@ -248,7 +248,10 @@ async function uncommittedOf(
         message: `Its commit left out ${left.join(', ')}: they also hold other changes that are not committed.`,
       }
     : // Automatic commits were turned on after its commit failed, and the queue takes only later changes.
-      journal.confirmation.answer.reason;
+      (journal.confirmation.answer.reason ?? {
+        code: 'COMMIT_BLOCKED',
+        message: 'Its commit was refused, and automatic commits do not take its files.',
+      });
 }
 
 /**
@@ -334,21 +337,18 @@ async function leave(
   }
 
   if (answer.state === 'applied' && !passesByItself(error)) {
-    const recorded = await isAnswerRecorded(dependencies, applying, answer).catch(() => undefined);
-    if (recorded === undefined) {
-      // Its commit is still to be made, once the run reads again.
-      return { kind: 'waits', waitsFor: 'busy' };
+    const undone = await removeUndone(dependencies, applying);
+    if (undone !== undefined) {
+      return undone;
     }
 
     // Asking for the commit went wrong: it is tried again, and the owner is told, while there is something
-    // to commit. Nothing is left of an answer whose run is gone from the checkout.
+    // to commit.
     const reason = reasonOf(operationId, error);
-    const left =
-      recorded &&
-      (await uncommittedWritesOf(dependencies, applying).then(
-        (writes) => writes.length > 0,
-        () => true,
-      ));
+    const left = await uncommittedWritesOf(dependencies, applying).then(
+      (writes) => writes.length > 0,
+      () => true,
+    );
     await (left
       ? keepToCommit(dependencies, operationId, reason)
       : removeApplied(dependencies, operationId));
@@ -419,23 +419,68 @@ async function keepToCommit(
   });
 }
 
-/** Its commit was made, or cannot be made any more: the decision in the run is all that is left of it. */
+/** Its commit was made: the decision in the run is all that is left of it. */
 async function removeApplied(
   { workflow, journal }: AgentAttemptDependencies,
   attemptId: string,
 ): Promise<void> {
   await workflow.serialize(async () => {
     const current = await journal.read(attemptId);
-    if (current?.confirmation?.answer?.state !== 'applied') {
-      return;
+    if (current?.confirmation?.answer?.state === 'applied') {
+      await dropApplied(journal, current, current.confirmation);
+    }
+  });
+}
+
+/** Takes the `applied` answer out of its journal, in the caller's section. */
+async function dropApplied(
+  store: AgentAttemptDependencies['journal'],
+  journal: AgentAttemptJournal,
+  { answer: _applied, ...confirmation }: NonNullable<AgentAttemptJournal['confirmation']>,
+): Promise<void> {
+  const next: AgentAttemptJournal = { ...journal, confirmation };
+  await store.publish(next);
+  if (isAttemptJournalSettled(next)) {
+    await store.settle(journal.operationId);
+  }
+}
+
+/**
+ * Removes an `applied` answer that the run in the checkout does not record any more: its change was undone
+ * in Git, or is on another branch, so there is nothing to commit. `undefined`: the run records it. While that
+ * cannot be told, or an agent or a Git operation has the checkout, it is kept.
+ */
+async function removeUndone(
+  dependencies: AgentAttemptDependencies,
+  { operationId, confirmation: { answer } }: JournalWithAnswer,
+): Promise<AnswerOutcome | undefined> {
+  const { workflow, journal: journals } = dependencies;
+
+  return workflow.serialize(async () => {
+    const journal = await journals.read(operationId);
+    const current = journal?.confirmation?.answer;
+    if (current?.state !== 'applied' || current.requestId !== answer.requestId) {
+      return { kind: 'withdrawn' };
     }
 
-    const { answer: _applied, ...confirmation } = current.confirmation;
-    const next: AgentAttemptJournal = { ...current, confirmation };
-    await journal.publish(next);
-    if (isAttemptJournalSettled(next)) {
-      await journal.settle(attemptId);
+    const waitsFor = await dependencies.answerWait(answerPlaceOf(journal!));
+    if (waitsFor !== undefined) {
+      return { kind: 'waits', waitsFor };
     }
+
+    const recorded = await isAnswerRecorded(dependencies, journal!, current).catch(() => undefined);
+    if (recorded === undefined) {
+      // Its commit is still to be made, once the run reads again.
+      return { kind: 'waits', waitsFor: 'busy' };
+    }
+
+    if (recorded) {
+      return undefined;
+    }
+
+    await dropApplied(journals, journal!, journal!.confirmation!);
+
+    return { kind: 'withdrawn' };
   });
 }
 
@@ -496,12 +541,8 @@ export async function withdrawSavedAnswer(
       );
       if (!recorded) {
         await journals.publish({ ...journal, confirmation: { state: 'pending' } });
-        const { decision, feedback } = answer;
 
-        return {
-          ...withdrawn,
-          answer: { decision, ...(feedback !== undefined ? { feedback } : {}) },
-        };
+        return { ...withdrawn, answer: takenBack(answer) };
       }
     }
 
@@ -524,11 +565,16 @@ export async function withdrawSavedAnswer(
       },
     );
     if (decided === undefined) {
-      if (!journal) {
+      if (!journal || !answer) {
         assertAnswersReadable(listing, 'Nothing was withdrawn');
+
+        return withdrawn;
       }
 
-      return withdrawn;
+      // It was applied and then undone in Git: the result waits again.
+      await dropApplied(journals, journal, journal.confirmation);
+
+      return { ...withdrawn, answer: takenBack(answer) };
     }
 
     throw new ResultDecidedError(
@@ -537,6 +583,11 @@ export async function withdrawSavedAnswer(
     );
   });
 }
+
+const takenBack = ({ decision, feedback }: SavedOwnerAnswer) => ({
+  decision,
+  ...(feedback !== undefined ? { feedback } : {}),
+});
 
 /** Refuses a withdrawal while the run does not read back, saying what to do first. */
 async function refuseUntold(

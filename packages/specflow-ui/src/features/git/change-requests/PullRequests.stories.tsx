@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect } from 'storybook/test';
+import { branchUpdateScenarios } from '../branch-update/BranchUpdate.stories-support';
+import { remoteScenarios } from '../remote/remote.stories-support';
 import { changeRequestScenarios } from './changeRequests.stories-support';
 import { ChangeRequestPage } from './ChangeRequestPage.stories-support';
 
@@ -8,11 +10,12 @@ const meta = {
   title: 'SpecFlow/Git/Pull requests',
   component: ChangeRequestPage,
   parameters: { layout: 'fullscreen' },
-  args: { page: 'repository', scenario: 'running', unpushed: true, locale: 'pl' },
+  args: { page: 'repository', scenario: 'running', remote: 'to-push', locale: 'pl' },
   argTypes: {
     page: { control: false },
     scenario: { control: 'select', options: Object.keys(changeRequestScenarios) },
-    unpushed: { control: 'boolean' },
+    remote: { control: 'select', options: Object.keys(remoteScenarios) },
+    update: { control: 'select', options: Object.keys(branchUpdateScenarios) },
     locale: { control: 'inline-radio', options: ['pl', 'en'] },
   },
   // The scenario is chosen when the application starts.
@@ -36,6 +39,33 @@ export const NotStarted: Story = { args: { scenario: 'not-started' } };
 export const Draft: Story = { args: { scenario: 'draft' } };
 export const Closed: Story = { args: { scenario: 'closed' } };
 export const MergedIntoAnotherBranch: Story = { args: { scenario: 'other-base' } };
+/** The one thing most worth saying: here not the result of CI. */
+export const WaitingForReview: Story = {
+  ...visual,
+  args: { scenario: 'review', remote: 'in-sync' },
+  globals: phone,
+};
+export const Conflict: Story = {
+  args: { scenario: 'conflict', remote: 'in-sync', update: 'behind' },
+};
+/** Merged a moment ago: nothing to push, and `main` is ahead of the branch. */
+export const MergedNow: Story = {
+  ...visual,
+  args: { scenario: 'merged-now', remote: 'deleted-after-merge', update: 'behind-merged' },
+  globals: phone,
+};
+/** New work after the merge: the branch comes first. */
+export const NextAfterUpdate: Story = {
+  args: { scenario: 'update-first', remote: 'one-to-push', update: 'behind-merged' },
+  globals: phone,
+};
+/** The pull requests stay, and none is created before the rebase ends. */
+export const DuringRebase: Story = { args: { scenario: 'passed', rebasing: true } };
+/** Somebody pushed to the branch. */
+export const NextAfterPull: Story = { args: { scenario: 'first-after-pull', remote: 'to-pull' } };
+export const NextAfterAgent: Story = {
+  args: { scenario: 'first-after-agent', remote: 'agent-working', locale: 'en' },
+};
 /** The host gives no result, so the row names none. */
 export const ResultNotReadable: Story = { args: { scenario: 'no-checks' } };
 export const GitLab: Story = { args: { scenario: 'gitlab' } };

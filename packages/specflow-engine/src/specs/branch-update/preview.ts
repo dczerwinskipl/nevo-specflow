@@ -34,8 +34,17 @@ import {
 } from '../uncommitted/attempts';
 import { sha256Hex } from '../../hash';
 import {
+  isWithoutHead,
+  readMergedChanges,
+  readUpstream,
+  type MergedChanges,
+  type MergedFacts,
+  type UpstreamChanges,
+} from './merged-changes';
+import {
   aheadBehind,
   attachedBranch,
+  currentBranch,
   changedPathStatuses,
   changedPaths,
   findCreateCommit,
@@ -183,6 +192,32 @@ export interface SkippedFile {
   readonly integrationUnchanged: boolean;
 }
 
+/** The merged change requests an update takes into account (ADR 0048). */
+export interface MergedPreview {
+  /** As the host names them, oldest first. */
+  readonly references: readonly string[];
+  /**
+   * Files in which the integration branch wrote something else in place of their work. Its version
+   * comes in unless the branch changed the same place since.
+   */
+  readonly rewritten?: { readonly count: number; readonly paths: readonly string[] };
+  /**
+   * The integration branch no longer has all of their work: the update asks whether the branch
+   * keeps it. The rest of the preview is then the one of `keep`, or of `remove` when it cannot.
+   */
+  readonly takenBack?: {
+    readonly references: readonly string[];
+    readonly count: number;
+    readonly paths: readonly string[];
+    /** `false`: the integration branch changed the same places since, so it cannot be put back. */
+    readonly canKeep: boolean;
+    readonly remove: {
+      readonly bothSides: BothSides;
+      readonly consequences: readonly BranchUpdateConsequence[];
+    };
+  };
+}
+
 export type BranchUpdateStartPoint =
   | Exclude<StartPointVerdict, { readonly status: 'available' }>
   | {
@@ -229,7 +264,20 @@ export interface BranchUpdatePreview {
     readonly mergeBase?: string;
     readonly bothSides: BothSides;
   };
+  /** Absent with `merged`. */
   readonly startPoint?: BranchUpdateStartPoint;
+  readonly merged?: MergedPreview;
+  /**
+   * The host never said whether the branch was merged, or the branch may have merged work in commits
+   * that were rewritten since: the update works from Git alone, so it can lose work that was reverted
+   * after a merge, or merge squashed work again. With `merged`: only for the ones it does not name.
+   */
+  readonly mergedUnknown?: true;
+  /**
+   * With `from: 'upstream'`: this branch was at the remote's commit before, and a rebase, an amended
+   * commit or a reset took it off. The merge can bring back work that was left out then.
+   */
+  readonly replacedHere?: true;
   readonly blockers: readonly BranchUpdateBlocker[];
   /** Of the standard update. */
   readonly consequences: readonly BranchUpdateConsequence[];
@@ -391,15 +439,69 @@ export async function claimBlocker(
   }
 }
 
-/** The occupants' own records the incoming side changes (ADR 0038 D2): SpecFlow never merges them. */
-function specRecordsChanged(target: BranchUpdateTarget, incoming: readonly string[]): string[] {
-  const directories = target.occupants.flatMap(({ directory, formerDirectory }) =>
+/** Whether a path is one of the occupants' own records (ADR 0038 D2): SpecFlow never merges them. */
+function isRecordOf({ occupants }: BranchUpdateTarget): (path: string) => boolean {
+  const directories = occupants.flatMap(({ directory, formerDirectory }) =>
     formerDirectory === undefined ? [directory] : [directory, formerDirectory],
   );
 
-  return incoming
-    .filter((path) => directories.some((directory) => path.startsWith(directory + '/')))
-    .sort();
+  return (path) => directories.some((directory) => path.startsWith(directory + '/'));
+}
+
+const specRecordsChanged = (target: BranchUpdateTarget, incoming: readonly string[]): string[] =>
+  incoming.filter(isRecordOf(target)).sort();
+
+/** What the update from the integration branch makes of the merged change requests of the branch. */
+export const mergedOf = (
+  target: BranchUpdateTarget,
+  head: string,
+  { branch, commit }: { readonly branch: string; readonly commit: string },
+  merged: MergedFacts,
+): Promise<MergedChanges | undefined> =>
+  readMergedChanges(target.root, {
+    head,
+    integration: { branch, commit },
+    merged: merged === 'unknown' ? [] : merged,
+    isRecord: isRecordOf(target),
+  });
+
+/** What the update from the branch's counterpart on the remote makes of its commit there. */
+export const upstreamOf = (
+  target: BranchUpdateTarget,
+  head: string,
+  commit: string,
+): Promise<UpstreamChanges | undefined> =>
+  readUpstream(target.root, { head, commit, isRecord: isRecordOf(target) });
+
+async function mergedPreviewOf(
+  engine: SpecFlowEngine,
+  target: BranchUpdateTarget,
+  head: string,
+  { changes, takenBack, rewritten, update }: MergedChanges,
+): Promise<MergedPreview> {
+  return {
+    references: changes.map(({ reference }) => reference),
+    ...(rewritten.length > 0
+      ? { rewritten: { count: rewritten.length, paths: named(rewritten) } }
+      : {}),
+    ...(takenBack !== undefined
+      ? {
+          takenBack: {
+            references: takenBack.references,
+            count: takenBack.paths.length,
+            paths: named(takenBack.paths),
+            canKeep: takenBack.keep !== undefined,
+            remove: {
+              bothSides: bothSidesOf(
+                await changedPaths(target.root, update.base, head),
+                update.incoming,
+              ),
+              consequences: await consequencesOf(engine, target, update.incoming),
+            },
+          },
+        }
+      : {}),
+  };
 }
 
 /** The consequences of merging `incoming` (paths the integration side changed since the base). */
@@ -714,6 +816,7 @@ export async function previewForTarget(
   engine: SpecFlowEngine,
   target: BranchUpdateTarget,
   from: BranchUpdateFrom,
+  mergedChanges: MergedFacts,
 ): Promise<BranchUpdatePreview> {
   const { root } = target;
   const blockers: BranchUpdateBlocker[] = [];
@@ -792,23 +895,45 @@ export async function previewForTarget(
 
   let relation: BranchUpdatePreview['relation'];
   let startPoint: BranchUpdateStartPoint | undefined;
+  let mergedPreview: MergedPreview | undefined;
+  let mergedUnknown = false;
+  let replacedHere = false;
   let consequences: BranchUpdateConsequence[] = [];
-  if (head !== undefined && integration?.commit !== undefined) {
+  // While a rebase of the branch stops, HEAD is on the commits the branch is moved to.
+  const worked = branch === undefined ? await currentBranch(root) : undefined;
+  const tip = worked === undefined ? head : await resolveCommit(root, `refs/heads/${worked}`);
+  if (tip !== undefined && integration?.commit !== undefined) {
     const commit = integration.commit;
-    const counts = await aheadBehind(root, head, commit);
-    const base = await mergeBase(root, head, commit);
-    const incoming = base !== undefined ? await changedPaths(root, base, commit) : [];
+    const counts = await aheadBehind(root, tip, commit);
+    const mergeBaseOfHead = await mergeBase(root, tip, commit);
+    const merged =
+      from === 'integration' && counts.behind > 0
+        ? await mergedOf(target, tip, { ...integration, commit }, mergedChanges)
+        : undefined;
+    const upstream =
+      from === 'upstream' && counts.behind > 0 ? await upstreamOf(target, tip, commit) : undefined;
+    replacedHere = upstream?.replacedHere === true;
+    mergedUnknown =
+      from === 'integration' &&
+      counts.behind > 0 &&
+      (mergedChanges === 'unknown' ||
+        merged?.unsure === true ||
+        (await isWithoutHead(root, tip, { ...integration, commit }, mergedChanges)));
+    const mode = merged?.takenBack?.keep ?? (merged ?? upstream)?.update;
+    const base = mode?.base ?? mergeBaseOfHead;
+    const incoming =
+      mode?.incoming ?? (base !== undefined ? await changedPaths(root, base, commit) : []);
     relation = {
       ...counts,
       upToDate: counts.behind === 0,
-      ...(base !== undefined ? { mergeBase: base } : {}),
+      ...(mergeBaseOfHead !== undefined ? { mergeBase: mergeBaseOfHead } : {}),
       bothSides:
         base !== undefined
-          ? bothSidesOf(await changedPaths(root, base, head), incoming)
+          ? bothSidesOf(await changedPaths(root, base, tip), incoming)
           : { count: 0, paths: [] },
     };
     if (!relation.upToDate) {
-      const records = specRecordsChanged(target, incoming);
+      const records = (merged ?? upstream)?.foreignRecords ?? specRecordsChanged(target, incoming);
       if (records.length > 0) {
         blockers.push(
           blocker(
@@ -824,14 +949,16 @@ export async function previewForTarget(
       }
 
       consequences = await consequencesOf(engine, target, incoming);
-      if (from === 'integration') {
+      if (merged !== undefined && merged.changes.length > 0) {
+        mergedPreview = await mergedPreviewOf(engine, target, tip, merged);
+      } else if (from === 'integration') {
         startPoint = await startPointOf(
           engine,
           target,
           branch,
-          head,
+          tip,
           { ...integration, commit },
-          base,
+          mergeBaseOfHead,
         );
       }
     }
@@ -858,6 +985,9 @@ export async function previewForTarget(
     ...(integration !== undefined ? { integration } : {}),
     ...(relation !== undefined ? { relation } : {}),
     ...(startPoint !== undefined ? { startPoint } : {}),
+    ...(mergedPreview !== undefined ? { merged: mergedPreview } : {}),
+    ...(mergedUnknown ? { mergedUnknown } : {}),
+    ...(replacedHere ? { replacedHere } : {}),
     blockers,
     consequences,
   };
@@ -955,6 +1085,7 @@ export async function previewBranchUpdate(
   engine: SpecFlowEngine,
   specId: string,
   from: BranchUpdateFrom = 'integration',
+  merged: MergedFacts = [],
 ): Promise<BranchUpdatePreview> {
-  return previewForTarget(engine, await resolveBranchUpdateTarget(engine, specId), from);
+  return previewForTarget(engine, await resolveBranchUpdateTarget(engine, specId), from, merged);
 }

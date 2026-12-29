@@ -175,6 +175,31 @@ it('reads the Git state: clean, each kind of file with what waits, and off', asy
   expect(await boundary.unfinishedGitOperation(engine.workspace.workspaceId)).toBeUndefined();
 }, 600_000);
 
+it('names the commit of HEAD and what holds the checkout, and neither makes a commit stale', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Moved');
+  await put('src/app.ts', 'export const app = "edited";\n');
+  const seen = await stateOf(spec);
+  expect(seen.head).toBe(git(root, 'rev-parse', 'HEAD'));
+  expect(seen).not.toHaveProperty('holder');
+
+  await put('terminal.txt', 'from a terminal\n');
+  git(root, 'add', 'terminal.txt');
+  expect(commitStaged(root, 'from a terminal')).toBe(true);
+  // An update whose journal cannot be read holds the checkout as well: nothing is admitted then.
+  const updates = join(engine.context.project.stateRoot, BRANCH_UPDATE_RELATIVE_DIR);
+  await mkdir(updates, { recursive: true });
+  const journal = join(updates, `${randomUUID()}.json`);
+  await writeFile(journal, '{"version":1}');
+  const later = await stateOf(spec);
+  expect(later).toEqual({ ...seen, head: git(root, 'rev-parse', 'HEAD'), holder: 'operation' });
+  expect(later.head).not.toBe(seen.head);
+
+  await rm(journal);
+  await commit(spec, ['src/app.ts'], seen);
+  expect(await stateOf(spec)).toMatchObject({ files: [], head: git(root, 'rev-parse', 'HEAD') });
+}, 600_000);
+
 it('tells the Git operations apart that a checkout and a linked worktree can be in the middle of', async () => {
   const spec = await newSpecification('Git operations');
   const worktree = `${root}-operations`;
@@ -708,6 +733,7 @@ it('refuses while an agent Turn works in the same checkout', async () => {
     work: () => put('README.md', '# Edited\n'),
   });
   const head = git(root, 'rev-parse', 'HEAD');
+  expect(await stateOf(spec)).toMatchObject({ head, holder: 'agent' });
   await expect(commit(spec, ['README.md'])).rejects.toMatchObject({ code: 'SPEC_BUSY' });
   expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
 }, 600_000);

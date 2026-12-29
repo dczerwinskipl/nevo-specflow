@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, DialogDismiss } from '@nevo/ui';
 import type { RepositoryBlocker } from '@nevo/specflow-contracts/specs';
 import type { IntegrationPull } from '../../../../git';
-import type { RowAction } from './Row';
+import type { RowAction } from '../../../../../shared/dialog-status';
 
 /** Only an update of the branch, on Repository, clears it. */
 const isClearedByUpdate = ({ kind }: RepositoryBlocker) =>

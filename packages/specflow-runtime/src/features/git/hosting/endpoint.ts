@@ -11,7 +11,6 @@ import {
   ChangeRequestErrorSchema,
   ChangeRequestOverviewSchema,
   SpecChangeRequestsSchema,
-  type ChangeRequest,
   type ChangeRequestCheck,
 } from '@nevo/specflow-contracts/specs';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
@@ -25,8 +24,10 @@ import {
   specScope,
   type ProjectIdSource,
 } from '../../specs';
-import type { HostedChangeRequest, HostedCheck } from './port';
-import type { HostingRead } from './reads';
+import { mergedOf } from './merged-changes';
+import type { HostedCheck } from './port';
+import type { HostedBranch, HostingRead } from './reads';
+import { shownChange } from './shown-change';
 import { findSkipHint } from './skip-hint';
 import type { ChangeRequestHost, ChangeRequestSource } from './source';
 
@@ -53,16 +54,6 @@ const DetailsParamsSchema = Type.Object({
   /** Parameters are not converted to numbers. */
   number: Type.String({ pattern: '^[1-9][0-9]{0,8}$' }),
 });
-
-/** What the caller gets of a change request, without what only SpecFlow uses. */
-function shownChange({
-  branch: _branch,
-  headCommit: _head,
-  baseCommit: _base,
-  ...change
-}: HostedChangeRequest): ChangeRequest {
-  return change;
-}
 
 function shownCheck({ definition: _definition, ...check }: HostedCheck): ChangeRequestCheck {
   return check;
@@ -159,7 +150,7 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
         tags: ['Specifications'],
         summary: "Read the pull requests of a Specification's branch",
         description:
-          "The pull requests from the branch of the Specification's checkout, newest first (at most 20, none from forks), read from the Git host of the project's remote. `status: unavailable` with a `reason` when there is no supported host; nothing is sent then. `ci` is the result of the checks that count: the required ones, or all of them in a repository that requires none. A host that cannot be read is 200 with `failure` and what was read before, as of `readAt`. An answer is repeated for 15 seconds. Needs `spec.view`, and `repository.view` at the project scope `{projectId}`. A Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
+          "The pull requests from the branch of the Specification's checkout, newest first (at most 20, none from forks), read from the Git host of the project's remote. `status: unavailable` with a `reason` when there is no supported host; nothing is sent then. `ci` is the result of the checks that count: the required ones, or all of them in a repository that requires none. A host that cannot be read is 200 with `failure` and what was read before, as of `readAt`. An answer is repeated for 15 seconds. `create` says whether a new pull request makes sense: `available`, `agent-working` (it needs a push first, which waits for the agent), `update-first` (the branch does not have the merge of an earlier pull request yet, and it has new work or that is not known), `pull-first` (the remote has commits of the branch that are not here) or `nothing-new` (no code to propose, or none after the merged one); it is absent when one is open, while the branch is rebased, when a push could not send it, in a fork, for a caller without `spec.push-branch`, and with `failure`. `behind` counts the commits of `integration` that the branch does not have, as of the last fetch. `can` says what the caller may do with them. Needs `spec.view`, and `repository.view` at the project scope `{projectId}`. A Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
         params: BranchUpdateSpecParamsSchema,
         response: { 200: SpecChangeRequestsSchema, ...specErrors },
       },
@@ -173,11 +164,21 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
 
         const { branch, integration } = await current.branchOf(request.params.specId);
         const read = branch === undefined ? {} : await host.ofBranch(branch);
+        const [create, behind] = await Promise.all([
+          creatable(request, current, read),
+          current.behind(request.params.specId),
+        ]);
 
         return {
           ...available(host, read),
-          changeRequests: (read.value ?? []).map(shownChange),
+          changeRequests: (read.value?.changes ?? []).map((change) => shownChange(change, read)),
+          ...(create !== undefined ? { create } : {}),
           ...(integration !== undefined ? { integration } : {}),
+          ...(behind !== undefined ? { behind } : {}),
+          can: {
+            push: can(request, 'PushBranch', request.params.specId),
+            merge: can(request, 'MergeChangeRequest', request.params.specId),
+          },
         };
       }),
   );
@@ -211,13 +212,13 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
           return undefined;
         }
 
-        const read = await host.details(Number(number));
+        const read = await host.details(Number(number), branch);
         const { value, readAt } = read;
         if (readAt === undefined) {
           return available(host, read);
         }
 
-        if (value?.change.branch !== branch) {
+        if (value === undefined) {
           return undefined;
         }
 
@@ -226,7 +227,7 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
 
         return {
           ...available(host, read),
-          changeRequest: shownChange(value.change),
+          changeRequest: shownChange(value.change, read),
           ...(value.checks !== undefined ? { checks: value.checks.map(shownCheck) } : {}),
           ...(skipHint !== undefined ? { skipHint } : {}),
         };
@@ -252,7 +253,7 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
           return none;
         }
 
-        const branches = await current.branches((specId) => canView(request, specId));
+        const branches = await current.branches((specId) => can(request, 'View', specId));
         const read =
           branches.size === 0
             ? {}
@@ -268,7 +269,7 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
               : [
                   {
                     specId,
-                    changeRequest: shownChange(change),
+                    changeRequest: shownChange(change, read),
                     ...(integration !== undefined ? { integration } : {}),
                   },
                 ];
@@ -277,12 +278,33 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
       }),
   );
 
-  const canView = (request: FastifyRequest, specId: string): boolean =>
+  const can = (
+    request: FastifyRequest,
+    capability: 'View' | 'PushBranch' | 'MergeChangeRequest',
+    specId: string,
+  ): boolean =>
     request.authz.can({
       resource: SpecCapabilities,
-      capability: SpecCapabilities.capabilities.View,
+      capability: SpecCapabilities.capabilities[capability],
       scope: specScope(projectId(), specId),
     });
+
+  /** Nothing without a read that succeeded: one may have been opened meanwhile. */
+  const creatable = async (
+    request: FastifyRequest,
+    current: ChangeRequestSource,
+    { value, failure }: HostingRead<HostedBranch>,
+  ) => {
+    const { specId } = request.params as { readonly specId: string };
+
+    return value === undefined ||
+      failure !== undefined ||
+      value.fork ||
+      value.changes.some(({ state }) => state === 'open') ||
+      !can(request, 'PushBranch', specId)
+      ? undefined
+      : current.creatable(specId, mergedOf(value));
+  };
 
   done();
 };

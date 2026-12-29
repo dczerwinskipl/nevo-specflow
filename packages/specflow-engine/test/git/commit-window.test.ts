@@ -20,6 +20,7 @@ vi.mock('../../src/version-control/commits/git-adapter', async (original) =>
   (await import('../support/commit-seams')).withCommitSeams(original),
 );
 
+import { executeGitMutation } from '../../src/git/mutation';
 import { runQueueOnce } from '../../src/specs/documents/queue/worker';
 import { QueueInterrupted } from '../../src/specs/documents/queue/types';
 import { DocumentError } from '../../src/specs/document-rules/errors';
@@ -272,6 +273,47 @@ describe('the document queue', () => {
       operationIds: [id],
     });
     expect(await onDisk(project.root, specPath(1))).toBe(TYPED);
+  });
+
+  it('is complete when the Git that refreshed the index was killed and left its index.lock', async () => {
+    const project = await queueProject();
+    const id = await queueSave(project, 1, 'checked\n');
+    const before = headCount(project);
+    const lock = join(project.root, '.git/index.lock');
+    commitSeams.mutate = async (cwd, args, options) => {
+      if (!args.includes('--refresh')) {
+        return executeGitMutation(cwd, args, options);
+      }
+
+      await writeFile(lock, '');
+
+      return { exitCode: -1, stdout: '', stderr: '' };
+    };
+
+    const stop = new QueueInterrupted();
+    await expect(
+      runQueueOnce(
+        project.engine,
+        isolatedQueue({ hooks: { afterCommit: () => Promise.reject(stop) } }),
+        undefined,
+        FLUSH,
+      ),
+    ).rejects.toBe(stop);
+    const landed = git(project.root, 'rev-parse', 'HEAD');
+    await editNotesByHand(project, 1, TYPED);
+
+    expect(await runQueueOnce(project.engine, isolatedQueue(), undefined, FLUSH)).toMatchObject({
+      status: 'committed',
+      sha: landed,
+      operationIds: [id],
+    });
+
+    expect(headCount(project)).toBe(before + 1);
+    expect(inHead(project.root, specPath(1))).toBe('checked');
+    expect(staged(project.root)).toBe('');
+    expect(await onDisk(project.root, specPath(1))).toBe(TYPED);
+    await rm(lock);
+    expect(status(project.root)).toBe(`M ${specPath(1)}`);
   });
 });
 

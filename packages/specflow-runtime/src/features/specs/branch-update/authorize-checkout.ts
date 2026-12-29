@@ -12,7 +12,7 @@ export async function authorizeCheckout(
   request: FastifyRequest,
   engine: SpecFlowEngine,
   specId: string,
-  capability: 'UpdateBranch' | 'PushBranch',
+  capability: 'UpdateBranch' | 'PushBranch' | 'MergeChangeRequest',
 ): Promise<void> {
   for (const occupant of await readBranchUpdateOccupants(engine, specId)) {
     if (occupant.specId !== specId) {

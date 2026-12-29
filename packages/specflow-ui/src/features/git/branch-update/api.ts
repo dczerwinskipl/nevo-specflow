@@ -10,6 +10,7 @@ import type {
   BranchUpdateResultView,
   BranchUpdateStatusView,
   ContinueReadiness,
+  TakenBackChoice,
 } from '@nevo/specflow-contracts/specs';
 import { isApiError, type ApiTransport } from '../../../api';
 
@@ -43,6 +44,7 @@ export interface BranchUpdateApi {
       readonly previewFingerprint: string;
       readonly confirmConsequences?: boolean;
       readonly confirmStartPointIntegrated?: string;
+      readonly takenBack?: TakenBackChoice;
     },
   ): Promise<BranchUpdateResult>;
   readiness(

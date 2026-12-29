@@ -54,6 +54,13 @@ export function resolverTrailerLines(resolvers: readonly ResolverRecord[]): read
   ]);
 }
 
+const assumedIntegrated = ({ base, bridge, merged }: BranchUpdatePlan): readonly string[] =>
+  merged !== undefined
+    ? merged.changes.map(({ headCommit }) => headCommit)
+    : base === 'start-point' && bridge !== undefined
+      ? [bridge.startCommit]
+      : [];
+
 /** The merge commit's subject, body and trailers. */
 export function branchUpdateMessage(input: BranchUpdateMessageInput): BranchUpdateMessage {
   const { plan } = input;
@@ -65,7 +72,19 @@ export function branchUpdateMessage(input: BranchUpdateMessageInput): BranchUpda
   );
   const lines = [
     `Brings ${plan.branch} up to date with ${integrationName(integration)} at ${short(integration.commit)}.`,
-    ...(plan.bridge !== undefined
+    ...(plan.merged !== undefined
+      ? [
+          `${integrationName(integration)} already has the work of this branch up to ${short(plan.merged.changes.at(-1)!.headCommit)}.`,
+          ...(plan.merged.takenBack === undefined
+            ? []
+            : [
+                plan.merged.takenBack === 'keep'
+                  ? 'The owner kept here what was taken back there since.'
+                  : 'The owner removed here too what was taken back there since.',
+              ]),
+        ]
+      : []),
+    ...(plan.base === 'start-point' && plan.bridge !== undefined
       ? [
           `Merged from the start point ${short(plan.bridge.startCommit)}: the owner confirmed ` +
             `${integrationName(integration)} already contains its work.`,
@@ -105,8 +124,11 @@ export function branchUpdateMessage(input: BranchUpdateMessageInput): BranchUpda
       ...plan.occupants.map((specId) => `Nevo-Spec: ${specId}`),
       `Nevo-Integration: ${integrationName(integration)}`,
       `Nevo-Integration-Commit: ${integration.commit}`,
-      `Nevo-Base: ${plan.base}`,
-      ...(plan.bridge !== undefined ? [`Nevo-Assumes-Integrated: ${plan.bridge.startCommit}`] : []),
+      `Nevo-Base: ${plan.merged !== undefined ? 'merged' : plan.base}`,
+      ...assumedIntegrated(plan).map((commit) => `Nevo-Assumes-Integrated: ${commit}`),
+      ...(plan.merged?.takenBack !== undefined
+        ? [`Nevo-Taken-Back: ${plan.merged.takenBack}`]
+        : []),
       ...(input.conflicts > 0 ? [`Nevo-Conflicts: ${String(input.conflicts)}`] : []),
       ...(input.included > 0 ? [`Nevo-Included: ${String(input.included)}`] : []),
       ...(accepted.length > 0 ? [`Nevo-Accepted-As-Is: ${String(accepted.length)}`] : []),
@@ -115,11 +137,21 @@ export function branchUpdateMessage(input: BranchUpdateMessageInput): BranchUpda
   };
 }
 
-/** The bridge commit's subject and trailers (ADR 0038 D11). */
+/**
+ * The bridge commit's subject and trailers (ADR 0038 D11). `startCommit`: what the integration branch
+ * is taken to contain; absent when the bridge only changes files of it (ADR 0048).
+ */
 export function bridgeMessage(
   plan: Pick<BranchUpdatePlan, 'integration'>,
-  startCommit: string,
+  startCommit: string | undefined,
 ): { readonly subject: string; readonly trailers: Readonly<Record<string, string>> } {
+  if (startCommit === undefined) {
+    return {
+      subject: `spec(update): ${integrationName(plan.integration)} with what the branch keeps`,
+      trailers: {},
+    };
+  }
+
   return {
     subject: `spec(update): treat ${integrationName(plan.integration)} as containing ${short(startCommit)} (squash-merged)`,
     trailers: { 'Nevo-Assumes-Integrated': startCommit },

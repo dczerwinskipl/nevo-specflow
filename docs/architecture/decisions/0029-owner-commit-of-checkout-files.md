@@ -66,7 +66,10 @@ CLI's `nevo-specflow commit`) is unchanged.
      `waits` derives what is blocked from the kinds, by the shipped rules: Run with agent waits for a
      file that is not `saved` or for a waiting attempt commit (SpecFlow's own saves never hold it),
      Close for any file, Confirm and Reject for a waiting attempt commit. Files that share an
-     operation are one group. `git: off` while Git is disabled. The `revision` identifies the state.
+     operation are one group. `git: off` while Git is disabled. The `revision` identifies the state
+     of the files. `head` (the commit of HEAD) and `holder` (an operation of SpecFlow or an agent that
+     works in the checkout, by the rule that refuses a push) tell a screen that something changed.
+     Neither is in the `revision`, so neither makes a commit stale.
 2. **Owner's commit** (`POST /api/specs/:specId/git/commit`, spec.manage, the capability of the
    ledger commit). The request names checkout paths and the revision. Refusals before anything is
    reserved: another revision (`MANUAL_COMMIT_STALE`), a path that is not uncommitted or is locked

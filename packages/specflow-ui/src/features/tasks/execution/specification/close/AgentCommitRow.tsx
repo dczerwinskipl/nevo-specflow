@@ -8,7 +8,7 @@ import { useAgentAttemptCommands } from '../../agent/useAgentAttemptCommands';
 import { openTasksText } from '../../presentation';
 import { refusedTasks, workflowRefusalKey, workflowRefusalOf } from '../../refusal';
 import { PathList } from './PathList';
-import { Row } from './Row';
+import { Row } from '../../../../../shared/dialog-status';
 
 /**
  * Agent work whose commit failed (D15, D16), with Retry commit, the way forward; which step of which

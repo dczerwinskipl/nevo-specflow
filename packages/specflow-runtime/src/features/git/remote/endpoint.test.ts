@@ -101,13 +101,19 @@ describe('the project remote', () => {
       fetch: { failure: { kind: 'unreachable' } },
       can: nothing,
     });
-    expect(vi.mocked(readBranchRemoteState).mock.lastCall?.[2]).toEqual({ commits: false });
+    expect(vi.mocked(readBranchRemoteState).mock.lastCall?.[2]).toEqual({
+      commits: false,
+      merged: [],
+    });
 
     const developer = await appFor(['spec.view', 'repository.view', 'repository.fetch']).inject(
       REMOTE_URL,
     );
     expect(developer.json()).toEqual({ ...state, can: { ...nothing, fetch: true } });
-    expect(vi.mocked(readBranchRemoteState).mock.lastCall?.[2]).toEqual({ commits: true });
+    expect(vi.mocked(readBranchRemoteState).mock.lastCall?.[2]).toEqual({
+      commits: true,
+      merged: [],
+    });
   });
 
   it('offers no pull of an integration branch the Specification is pinned to', async () => {
@@ -207,7 +213,12 @@ describe('push and pull', () => {
       commit: head,
       state: { ...shown, can: { ...nothing, push: true } },
     });
-    expect(pushBranch).toHaveBeenCalledWith(engine, { specId: SPEC, ...seen, publish: true });
+    expect(pushBranch).toHaveBeenCalledWith(engine, {
+      specId: SPEC,
+      ...seen,
+      publish: true,
+      merged: [],
+    });
     expect((await appFor(['spec.update-branch']).inject(pull)).json()).toEqual({
       result: { moved: false, reason: 'dirty' },
       state: { ...shown, can: { ...nothing, pull: true } },

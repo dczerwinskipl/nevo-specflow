@@ -5,12 +5,14 @@ import {
   aheadBehind,
   attachedBranch,
   gitRead,
+  isObjectId,
   listCommits,
   resolveBranchUpdateTarget,
   resolveCommit,
   type BranchCommit,
   type BranchUpdateBlocker,
   type BranchUpdateTarget,
+  type MergedChange,
 } from '../branch-update';
 import { SPECIFICATION_ROOT } from '../repository';
 import { isPushing } from './activity';
@@ -30,7 +32,10 @@ export interface PublishedBranch {
   readonly state: BranchRemoteRelation;
   /** Commits its counterpart does not have, also when another branch of the remote does. */
   readonly ahead?: number;
-  /** Commits of the branch that no branch of the remote has: what a push sends. */
+  /**
+   * Commits of the branch that neither a branch of the remote nor a merged change request has: what
+   * a push brings that is new.
+   */
   readonly outgoing: {
     /** Commits that change files outside the Specification folder, and merges. */
     readonly code: number;
@@ -73,6 +78,11 @@ export type BranchRemoteState =
 export interface BranchRemoteReadOptions {
   /** List the commits of both sides too, not only their counts. */
   readonly commits: boolean;
+  /**
+   * The merged change requests of the branch, as the host process read them (ADR 0048): the host may
+   * have deleted the branch, and their commits are still not to be sent again.
+   */
+  readonly merged?: readonly MergedChange[] | undefined;
 }
 
 /**
@@ -110,6 +120,7 @@ export async function readTargetRemoteState(
       ...('branch' in target.integration ? { integration: target.integration.branch } : {}),
       occupants: target.occupants.map((entry) => entry.specId),
       commits: options.commits,
+      merged: options.merged ?? [],
     }),
     attachedBranch(target.root).then((branch) => pushBlockers(engine, target, remote, branch)),
   ]);
@@ -169,7 +180,7 @@ async function integrationAgainstRemote(
 async function publishedBranch(
   root: string,
   remote: string,
-  input: { readonly occupants: readonly string[]; readonly commits: boolean },
+  input: BranchRemoteReadOptions & { readonly occupants: readonly string[] },
 ): Promise<PublishedBranch | undefined> {
   const [name, head] = await Promise.all([attachedBranch(root), resolveCommit(root, 'HEAD')]);
   if (name === undefined || head === undefined) {
@@ -181,7 +192,12 @@ async function publishedBranch(
   const behind = sides?.behind ?? 0;
   // The remote's branch then holds every commit of this one.
   const nothingOutgoing = sides?.ahead === 0;
-  const outgoing = [head, '--not', `--remotes=${remote}`];
+  const outgoing = [
+    head,
+    '--not',
+    `--remotes=${remote}`,
+    ...(nothingOutgoing ? [] : await mergedHeads(root, input.merged ?? [])),
+  ];
   const list = (revisions: readonly string[]) =>
     listCommits(root, revisions, { limit: REMOTE_COMMITS_MAX, occupants: input.occupants });
   const [counts, outgoingCommits, incomingCommits] = await Promise.all([
@@ -198,6 +214,22 @@ async function publishedBranch(
     outgoing: { ...counts, ...(outgoingCommits ? { commits: outgoingCommits } : {}) },
     incoming: { total: behind, ...(incomingCommits ? { commits: incomingCommits } : {}) },
   };
+}
+
+/** The last commits of the merged change requests, of the ones this repository has. */
+async function mergedHeads(
+  root: string,
+  merged: readonly MergedChange[],
+): Promise<readonly string[]> {
+  const known = await Promise.all(
+    merged.map(async ({ headCommit }) =>
+      isObjectId(headCommit) && (await resolveCommit(root, headCommit)) !== undefined
+        ? [headCommit]
+        : [],
+    ),
+  );
+
+  return known.flat();
 }
 
 function relationOf(

@@ -5,11 +5,12 @@ import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../i18n/message';
 import { useNow } from '../../../shared/operations/panel/relativeTime';
 import { useListedChangeRequests } from '../read-model';
-import { ciResult, endedText, openText } from './changeRequestView';
-import { ChangeRequestIcon, CiStateIcon } from './stateIcons';
+import { openText, stateText } from './changeRequestView';
+import { ChangeRequestIcon, HeadlineIcon } from './stateIcons';
 import { withoutOldResult } from './useCurrentPullRequest';
 
-type Listed = Extract<ChangeRequestOverview, { status: 'available' }>['specifications'][number];
+type Available = Extract<ChangeRequestOverview, { status: 'available' }>;
+type Listed = Available['specifications'][number] & Pick<Available, 'provider'>;
 
 /**
  * The pull request of each Specification in the list, read once for all. One that is merged or closed
@@ -25,12 +26,22 @@ export function useListedPullRequests({
   const { data, isError, refetch } = useListedChangeRequests({ enabled });
   // A list without a host, or that could not read it, says nothing about pull requests.
   const read = enabled && data?.status === 'available' ? data : undefined;
-  const old = isError || read?.failure !== undefined;
 
   return {
-    pullRequests: (read?.specifications ?? [])
-      .filter(({ specId, changeRequest }) => changeRequest.state === 'open' || areTasksDone(specId))
-      .map((entry) => ({ ...entry, changeRequest: withoutOldResult(entry.changeRequest, old) })),
+    pullRequests: read
+      ? read.specifications
+          .filter(
+            ({ specId, changeRequest }) => changeRequest.state === 'open' || areTasksDone(specId),
+          )
+          .map((entry) => ({
+            ...entry,
+            provider: read.provider,
+            changeRequest: withoutOldResult(
+              entry.changeRequest,
+              isError || read.failure !== undefined,
+            ),
+          }))
+      : [],
     refresh: () => void (enabled && refetch()),
   };
 }
@@ -38,9 +49,8 @@ export function useListedPullRequests({
 /** The pull request of a Specification in a list: its number, which leads to its checks, and its state. */
 export function ListedPullRequest({
   specId,
-  changeRequest,
-  integration,
   className,
+  ...pullRequest
 }: Listed & {
   /** Of the link: a row that is a link itself lifts it above its own target. */
   readonly className?: string;
@@ -48,8 +58,8 @@ export function ListedPullRequest({
   const { t, i18n } = useTranslation();
   const say = useMessage();
   const now = useNow();
-  const { number, reference, state, draft, ci } = changeRequest;
-  const result = state === 'open' && !draft ? ci?.result : undefined;
+  const { changeRequest } = pullRequest;
+  const { number, reference, state, draft, headline } = changeRequest;
 
   return (
     <span className="inline-flex min-w-0 items-start gap-x-1.5">
@@ -69,13 +79,12 @@ export function ListedPullRequest({
         {reference}
       </Link>
       <span className="inline-flex min-w-0 items-center gap-1">
-        {result ? <CiStateIcon state={result} /> : null}
+        {state === 'open' && !draft && headline ? <HeadlineIcon headline={headline} /> : null}
+        {/* A draft says no more: whether it can be merged is not a question yet. */}
         {say(
-          result
-            ? ciResult(result)
-            : state === 'open'
-              ? openText(changeRequest)
-              : endedText(changeRequest, integration, now, i18n.language),
+          state === 'open' && draft
+            ? openText(changeRequest)
+            : stateText(pullRequest, now, i18n.language),
         )}
       </span>
     </span>

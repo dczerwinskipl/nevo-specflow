@@ -57,6 +57,17 @@ it('looks again while an answer waits, also after a run that failed, and then st
   expect(vi.getTimerCount()).toBe(0);
 });
 
+it('looks again after an answer that failed, also when nothing waits', async () => {
+  const { answers } = setup();
+  const failed = found({ kind: 'failed', reason: { code: 'EIO', message: 'No.' } });
+  run.mockResolvedValueOnce(failed);
+  await answers.apply('workspace');
+  run.mockResolvedValue(found());
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(run).toHaveBeenCalledTimes(2);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
 it('keeps looking when only the checkout it was asked for has no answer left', async () => {
   const { answers } = setup();
   run.mockResolvedValueOnce(waits);

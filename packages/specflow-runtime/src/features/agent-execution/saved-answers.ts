@@ -34,7 +34,7 @@ function problemOf({ outcome }: AnsweredAttempt): { code: string; message: strin
 /**
  * Applies the owner's saved answers to agents' results (ADR 0049): when the Turn that held the checkout
  * settled, before the next agent, when the Runtime starts, after a successful change over HTTP (it may
- * have ended what an answer waits for), and about once a minute while one waits. It never rejects: an
+ * have ended what an answer waits for), and about once a minute while one waits or failed. It never rejects: an
  * answer that is left keeps the next agent from starting, so nothing is lost.
  */
 export function createSavedAnswers(
@@ -70,9 +70,10 @@ export function createSavedAnswers(
         }
       }
 
-      const waits = answers.some(({ outcome }) => outcome.kind === 'waits');
-      if (waits || workspaceId === undefined) {
-        timer.hold(ALL, waits);
+      // One that failed may still be saved: the next look finds it, or nothing.
+      const again = answers.some(({ outcome }) => ['waits', 'failed'].includes(outcome.kind));
+      if (again || workspaceId === undefined) {
+        timer.hold(ALL, again);
       }
     } catch (error) {
       timer.hold(ALL, true);

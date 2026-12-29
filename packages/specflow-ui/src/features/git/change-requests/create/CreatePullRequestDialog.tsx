@@ -17,7 +17,7 @@ import { CommitLines } from '../../branch-update/StatusParts';
 import { FormRows } from '../FormRows';
 import { SignInCommand } from '../SignInCommand';
 import { unavailableReason, type CreateNote } from './createOutcome';
-import { creationSteps, progressLabel } from './creationProgress';
+import { creationSteps, progressLabel, unknownStep } from './creationProgress';
 import { FieldsPlaceholder, PullRequestFields } from './PullRequestFields';
 import type { CreatePullRequest, FormValues } from './useCreatePullRequest';
 
@@ -75,6 +75,7 @@ function SentAndLeftOut({
       ) : null}
       {files.length > 0 ? (
         <Row
+          attention
           name={
             uncommitted?.complete
               ? t(`git.changeRequests.create.uncommitted.${term}`, { count: files.length })
@@ -180,14 +181,15 @@ export function CreatePullRequestDialog({
 
   function viewOf(): View {
     if (creating) {
+      const pushes = attempt?.form.push !== undefined;
+      // Without a push it has one step, whatever the Runtime tells.
+      const at = pushes ? creation.stage : 'creating';
+
       return {
         status: (
           <OperationProgress
-            steps={creationSteps(
-              { pushes: attempt?.form.push !== undefined, at: creation.stage },
-              provider,
-              remote,
-            )}
+            steps={at ? creationSteps({ pushes, at }, provider, remote) : []}
+            neutral={unknownStep(provider)}
             label={progressLabel(provider)}
           />
         ),
@@ -264,18 +266,22 @@ export function CreatePullRequestDialog({
   const refusedDraft = outcome?.kind === 'note' && outcome.note.withoutDraft === true;
   const withoutDraft = refusedDraft && draft;
 
+  // The form from before a push that is done still has it, until it is read again.
+  const push =
+    outcome?.kind === 'note' && outcome.pushed && creation.isReloading ? undefined : form?.push;
+
   function submitLabel() {
+    if (creating) {
+      return t(
+        `git.changeRequests.create.${attempt?.form.push ? 'pushingAndCreating' : 'creating'}.${term}`,
+      );
+    }
+
     if (withoutDraft) {
-      return 'git.changeRequests.create.withoutDraft';
+      return t(`git.changeRequests.create.withoutDraft.${term}`);
     }
 
-    if (outcome?.kind === 'note' && outcome.retry && !refusedDraft) {
-      return 'common.retry';
-    }
-
-    return form?.push
-      ? 'git.changeRequests.create.pushAndCreate'
-      : 'git.changeRequests.create.create';
+    return t(`git.changeRequests.create.${push ? 'pushAndCreate' : 'create'}.${term}`);
   }
 
   const submit = () => {
@@ -310,7 +316,7 @@ export function CreatePullRequestDialog({
           disabled={waits}
           aria-busy={creating}
         >
-          {creating ? t('git.changeRequests.create.creating') : t(submitLabel())}
+          {submitLabel()}
         </Button>
       </>
     ) : (
@@ -334,17 +340,23 @@ export function CreatePullRequestDialog({
       onOpenChange={(next) => (next ? undefined : close())}
       title={t(`git.changeRequests.create.action.${term}`)}
       {...(shown
-        ? { description: t('git.changeRequests.create.into', { base: shown.base }) }
+        ? {
+            description: t('git.changeRequests.create.fromInto', {
+              branch: shown.branch,
+              base: shown.base,
+            }),
+          }
         : view.loading
           ? { description: t('common.loading') }
           : {})}
       onCloseAutoFocus={onCloseAutoFocus}
       footer={footer}
+      showClose={!creating}
       fixedSize
     >
       {/* One size in every state: only the description gives or takes room. 24 px between groups. */}
       <div
-        className="flex min-w-0 flex-[1_0_auto] flex-col gap-6"
+        className="relative flex min-w-0 flex-[1_0_auto] flex-col gap-6"
         data-create-dialog={creating ? 'creating' : (outcome?.kind ?? 'form')}
       >
         {shown ? (
@@ -367,16 +379,13 @@ export function CreatePullRequestDialog({
           <FieldsPlaceholder />
         ) : null}
         {view.status ? (
-          <div
-            className={shown ? 'min-w-0' : 'grid min-w-0 flex-1 content-center'}
-            data-create-status=""
-          >
+          <div className="min-w-0" data-create-status="">
             {view.status}
           </div>
         ) : null}
         {form && view.editable ? (
           <SentAndLeftOut
-            push={form.push}
+            push={push}
             commits={creation.commitsOf(form)}
             uncommitted={uncommitted}
             term={term}

@@ -5503,7 +5503,7 @@
           "pull-request": "Utwórz pull request",
           "merge-request": "Utwórz merge request"
         },
-        "into": "Do brancha {{base}}",
+        "fromInto": "{{branch}} → {{base}}",
         "title": "Tytuł",
         "titleMissing": "Wpisz tytuł.",
         "description": "Opis",
@@ -5511,7 +5511,10 @@
         "noDescription": "Brak opisu",
         "draft": "Utwórz jako draft",
         "willBeDraft": "Powstanie jako draft",
-        "withoutDraft": "Utwórz bez draftu",
+        "withoutDraft": {
+          "pull-request": "Utwórz PR bez draftu",
+          "merge-request": "Utwórz MR bez draftu"
+        },
         "sends": {
           "new-branch_one": "Push wyśle nowy branch, {{count}} commit",
           "new-branch_few": "Push wyśle nowy branch, {{count}} commity",
@@ -5523,22 +5526,35 @@
           "commits_other": "Push wyśle {{count}} commitów"
         },
         "uncommitted": {
-          "pull-request_one": "{{count}} plik bez commita nie wejdzie do pull requestu",
-          "pull-request_few": "{{count}} pliki bez commita nie wejdą do pull requestu",
-          "pull-request_many": "{{count}} plików bez commita nie wejdzie do pull requestu",
-          "pull-request_other": "{{count}} plików bez commita nie wejdzie do pull requestu",
-          "merge-request_one": "{{count}} plik bez commita nie wejdzie do merge requestu",
-          "merge-request_few": "{{count}} pliki bez commita nie wejdą do merge requestu",
-          "merge-request_many": "{{count}} plików bez commita nie wejdzie do merge requestu",
-          "merge-request_other": "{{count}} plików bez commita nie wejdzie do merge requestu"
+          "pull-request_one": "Poza PR: {{count}} plik bez commita",
+          "pull-request_few": "Poza PR: {{count}} pliki bez commita",
+          "pull-request_many": "Poza PR: {{count}} plików bez commita",
+          "pull-request_other": "Poza PR: {{count}} plików bez commita",
+          "merge-request_one": "Poza MR: {{count}} plik bez commita",
+          "merge-request_few": "Poza MR: {{count}} pliki bez commita",
+          "merge-request_many": "Poza MR: {{count}} plików bez commita",
+          "merge-request_other": "Poza MR: {{count}} plików bez commita"
         },
         "uncommittedMany": {
-          "pull-request": "Pliki bez commita nie wejdą do pull requestu",
-          "merge-request": "Pliki bez commita nie wejdą do merge requestu"
+          "pull-request": "Poza PR: pliki bez commita",
+          "merge-request": "Poza MR: pliki bez commita"
         },
-        "create": "Utwórz",
-        "pushAndCreate": "Push i utwórz",
-        "creating": "Tworzenie…",
+        "create": {
+          "pull-request": "Utwórz PR",
+          "merge-request": "Utwórz MR"
+        },
+        "pushAndCreate": {
+          "pull-request": "Push i utwórz PR",
+          "merge-request": "Push i utwórz MR"
+        },
+        "creating": {
+          "pull-request": "Tworzenie PR…",
+          "merge-request": "Tworzenie MR…"
+        },
+        "pushingAndCreating": {
+          "pull-request": "Push i tworzenie PR…",
+          "merge-request": "Push i tworzenie MR…"
+        },
         "progress": {
           "label": {
             "pull-request": "Postęp tworzenia pull requestu",

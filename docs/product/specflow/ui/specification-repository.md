@@ -247,47 +247,56 @@ the pull requests of the page do.
 
 ### Creating a pull request
 
-The Runtime decides when there is something to propose (`create` in
-[Change requests](../../../reference/api/change-requests.md#when-a-new-one-makes-sense)). A branch that
-has to be pulled first has no button: The same page has the way on: **To pull**, **Pull and merge** on a
-branch that diverged, or a merge in Git when the remote changed the records. When somebody pushed
-after the dialog opened, there is no form any more: "Cannot create a pull request", "The branch on origin
-has new commits. Check the branch status on this page."
+The Runtime decides when there is something to propose (`create` in [Change
+requests](../../../reference/api/change-requests.md#when-a-new-one-makes-sense)). A branch that has to
+be pulled first has no button: The same page has the way on: **To pull**, **Pull and merge** on a
+branch that diverged, or a merge in Git when the remote changed the records. When somebody pushed after
+the dialog opened, there is no form any more: "Cannot create a pull request", "The branch on origin has
+new commits. Check the branch status on this page."
 
-The dialog names the base branch and has the title and the description, both filled in by the Runtime
-for the user to change, and **Create as draft**. The description is Markdown: a field with highlighting,
-and one button that switches to the preview (**Show preview**) and back (**Edit the description**). A line says what the push sends ("The
-push sends 5 commits" or "… a new branch, 5 commits"), with the commits on request, and the button is
-then **Push and create**. Another line says how many uncommitted files will not be in it.
+Under its heading the dialog names both branches (`feature/calendar → main`), whole also on a phone. It
+has the title and the description, both filled in by the Runtime for the user to change, and **Create
+as draft**. The description is Markdown: a field with highlighting, and one button that switches to the
+preview (**Show preview**) and back (**Edit the description**). The title grows with its lines: Enter
+sends the form, and pasted line breaks become spaces. A line says what the push sends ("The push sends
+5 commits" or "… a new branch, 5 commits"), with the commits on request. Files without a commit are a
+warning in one line, "Not in the PR: 2 uncommitted files", with the files on request. The button says
+what it does: **Push and create PR**, or **Create PR** when nothing is left to push, also after a
+refusal.
 
-The dialog has one size in every state, and the title and the description do not move: only the height
-of the description changes. While the request runs, while it is not known what came of it, and when there
-is no form any more, both stay in their places as text, the description rendered. The lines about the
-push and the uncommitted files are hidden then.
+The focus goes to the title when the form is read for the first time. The dialog has one size in every
+state, and the title and the description do not move: only the height of the description changes. While
+the request runs, while it is not known what came of it, and when there is no form any more, both stay
+in their places as text, the description rendered. The lines about the push and the uncommitted files
+are hidden then.
 
 Under the texts stands what the request does. With a push it is a bar of three steps: **Checking the
-branch**, **Pushing to `origin`** and **Creating the pull request**; without one, only the last as a line with
-a spinner. The page asks for the step of this request once a second, one read at a time, only while the
-request runs and the tab is visible. A step never goes back. A read that fails or does not know the
-request leaves the last step (the first one, before any is known), and only the answer of the request
-says that none was created. The dialog cannot be closed meanwhile.
+branch**, **Pushing to `origin`** and **Creating the pull request**; without one, only the last as a
+line with a spinner. The page asks for the step of this request once a second, one read at a time, only
+while the request runs and the tab is visible. A step never goes back. A read that fails or does not
+know the request leaves the last step. It starts at the first one; when no read has told a step for
+three seconds, one row says "Creating the pull request" without a bar until one does. Only the answer
+of the request says that none was created. Meanwhile the dialog cannot be closed and has no X, and the
+form cannot be sent again.
 
-What the user typed stays until one is created: after a refusal, an answer that never came and a
-closed dialog. After every answer the form is read again, and its button waits for that read. After a
-refusal the bar shows in red the step at which a request with a push stopped, with the reason under it.
+What the user typed stays until one is created: after a refusal, an answer that never came and a closed
+dialog. After every answer the form is read again, and its button waits for that read, so another
+request sends only what is left: after a push that succeeded it has none, and the Runtime looks for an
+open one first. After a refusal the bar shows in red the step at which a request with a push stopped,
+when that is known, with the reason under it.
 
-| Answer                                          | Says                                                                                                                                       | Action                   |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------ |
-| Created                                         | The dialog closes, and the new one is in the list at once, with the focus                                                                  |                          |
-| One is open already                             | "The pull request already exists"                                                                                                          | **Open #82**             |
-| Not created                                     | "Pull request not created", whether the push succeeded, and the reason                                                                     | **Retry**                |
-| The host has no drafts                          | The same with "This repository does not support drafts."; the choice stays checked                                                         | **Create without draft** |
-| The push failed or the remote could not be read | "The push failed" (without a push "Pull request not created") and a reason that is true for both, such as "Git has no access to `origin`." | **Retry**                |
-| The branch changed, or a push is needed         | "The branch has changed" or "A push is needed first", with the form as it is now                                                           | The button of the form   |
-| No answer, or another request creates one       | "It is not known whether the pull request was created" or "… is already being created"                                                     | **Check again**          |
+| Answer                                          | Says                                                                                                                                       | Action                      |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
+| Created                                         | The dialog closes, and the new one is in the list at once, with the focus                                                                  |                             |
+| One is open already                             | "The pull request already exists"                                                                                                          | **Open #82**                |
+| Not created                                     | "Pull request not created", whether the push succeeded, and the reason                                                                     | The button of the form      |
+| The host has no drafts                          | The same with "This repository does not support drafts."; the choice stays checked                                                         | **Create PR without draft** |
+| The push failed or the remote could not be read | "The push failed" (without a push "Pull request not created") and a reason that is true for both, such as "Git has no access to `origin`." | The button of the form      |
+| The branch changed, or a push is needed         | "The branch has changed" or "A push is needed first", with the form as it is now                                                           | The button of the form      |
+| No answer, or another request creates one       | "It is not known whether the pull request was created" or "… is already being created"                                                     | **Check again**             |
 
-**Check again** reads the list and the form once the Runtime asks the host anew, and waits for
-nothing else. A pull request that is there opens on the CI/CD page; without one the form is back.
+**Check again** reads the list and the form once the Runtime asks the host anew, and waits for nothing
+else. One that is there, into the same base, opens on the CI/CD page; without one the form is back.
 
 ## Branch status before an update
 

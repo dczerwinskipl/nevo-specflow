@@ -1,6 +1,9 @@
 import type { HostingProvider } from '@nevo/specflow-contracts/specs';
 import { message } from '../../../../i18n/message';
-import type { OperationProgressStep } from '../../../../shared/operations/progress/OperationProgress';
+import type {
+  OperationProgressNeutral,
+  OperationProgressStep,
+} from '../../../../shared/operations/progress/OperationProgress';
 import type { KnownCreationStage } from '../../read-model';
 
 const WITH_PUSH: readonly KnownCreationStage[] = ['checking', 'pushing', 'creating'];
@@ -26,6 +29,11 @@ export function creationSteps(
     status: index < current ? 'done' : index > current ? 'pending' : failed ? 'failed' : 'running',
   }));
 }
+
+/** While the Runtime has not told a step: what the request is for, without a bar. */
+export const unknownStep = ({ term }: HostingProvider): OperationProgressNeutral => ({
+  label: message(`git.changeRequests.create.progress.creating.${term}`),
+});
 
 export const progressLabel = ({ term }: HostingProvider) =>
   message(`git.changeRequests.create.progress.label.${term}`);

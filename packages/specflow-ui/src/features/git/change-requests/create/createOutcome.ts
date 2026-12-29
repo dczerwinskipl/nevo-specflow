@@ -30,7 +30,8 @@ export interface CreateNote {
 
 /** What came of a request to create one. `created` is not here: the new one stands in the list. */
 export type CreateOutcome =
-  | { readonly kind: 'note'; readonly note: CreateNote; readonly retry: boolean }
+  /** `pushed`: the push is done, only the rest is left. */
+  | { readonly kind: 'note'; readonly note: CreateNote; readonly pushed?: boolean }
   | {
       readonly kind: 'exists';
       readonly pushed: boolean;
@@ -78,7 +79,7 @@ export function outcomeOfAnswer(
     /** The push the request allowed. */
     readonly push?: string | undefined;
     /** What the Runtime last said it does. */
-    readonly stage: KnownCreationStage;
+    readonly stage: KnownCreationStage | undefined;
   },
   provider: HostingProvider,
   now: number,
@@ -95,15 +96,14 @@ export function outcomeOfAnswer(
 
       return {
         kind: 'note',
-        retry: true,
+        pushed,
         note: {
           title: notCreated(provider),
           details: [...(pushed ? [PUSHED] : []), text],
           ...(signIn ? { signIn } : {}),
           ...(answer.reason === 'drafts-not-supported' ? { withoutDraft: true } : {}),
-          ...(sent.push
-            ? { failedAt: pushed || sent.stage === 'creating' ? 'creating' : 'checking' }
-            : {}),
+          // Where it stopped is said only when the answer or the Runtime told it.
+          ...(sent.push ? { failedAt: pushed ? 'creating' : sent.stage } : {}),
         },
       };
     }
@@ -128,12 +128,10 @@ export function outcomeOfError(
 ): CreateOutcome {
   const note = (title: Message, details: CreateNote['details']): CreateOutcome => ({
     kind: 'note',
-    retry: true,
     note: { title, details },
   });
   const notPushed = (details: CreateNote['details'], printed?: string): CreateOutcome => ({
     kind: 'note',
-    retry: true,
     note: {
       title: pushes ? message('git.changeRequests.create.notPushed') : notCreated(provider),
       details,
@@ -144,7 +142,6 @@ export function outcomeOfError(
   // The form was read again: what it shows now is what is asked for.
   const checkForm = (title: Message): CreateOutcome => ({
     kind: 'note',
-    retry: false,
     note: { title, details: [message('git.changeRequests.create.checkForm')], ofForm: true },
   });
 

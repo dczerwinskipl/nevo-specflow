@@ -24,6 +24,14 @@ import {
  * scenario its reads tell after it.
  */
 
+/** 250 characters. */
+export const LONG_TITLE =
+  `${'feat(booking): reservation form with an availability check, a waiting list, reminders in the time zone of the guest, a summary for the reception desk and one calendar for all the rooms of the building, '.padEnd(200)}also with the rooms that are closed for a renovation now`.slice(
+    0,
+    250,
+  );
+const LONG_BRANCH = 'feature/nevo-128-reservation-form-with-an-availability-check-and-reminders';
+
 const pending = () => new Promise<never>(() => undefined);
 const rejects = (error: unknown) => () => Promise.reject(error as Error);
 
@@ -74,7 +82,7 @@ const REFERENCE = {
 const creates = (
   answer: CreateChangeRequestResult,
   then?: ChangeRequestScenario,
-): ChangeRequestWrites => ({
+): ChangeRequestWrites & Required<Pick<ChangeRequestWrites, 'create'>> => ({
   create: () => Promise.resolve(answer),
   ...(then ? { then } : {}),
 });
@@ -191,6 +199,8 @@ export const changeRequestAnswers = {
   'creating-check': createsAt('checking'),
   'creating-push': createsAt('pushing'),
   'creating-create': createsAt('creating'),
+  /** The Runtime tells no step. */
+  'creating-unknown': createsAt('unknown'),
   'creating-long': createsAt('pushing', LONG_DESCRIPTION),
   'creating-empty': createsAt('pushing', ''),
   created: creates({ result: 'created', pushed: true, changeRequest: REFERENCE }, 'created-now'),
@@ -207,8 +217,27 @@ export const changeRequestAnswers = {
     form: () => Promise.resolve(newPullRequest({ kind: 'new-branch', commits: 5 })),
   },
   'create-refused': { ...notCreated('refused'), form: withPush, formAfter: withoutPush },
+  /** Somebody committed after the push: the form, read again, has that commit. */
+  'create-refused-moved-on': {
+    ...notCreated('refused'),
+    form: withPush,
+    formAfter: () => {
+      const answer = newPullRequest();
+
+      return Promise.resolve({ ...answer, form: { ...answer.form!, head: 'b2'.repeat(20) } });
+    },
+  },
   /** Refused before the push the form had. */
-  'create-refused-early': { ...notCreated('base-not-found', false), form: withPush },
+  'create-refused-early': {
+    create: async () => {
+      // The page has read the stage by then.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      return { result: 'not-created', pushed: false, reason: 'base-not-found' };
+    },
+    form: withPush,
+    stage: () => 'checking',
+  },
   'create-moved': creates({
     result: 'not-created',
     pushed: false,
@@ -217,6 +246,25 @@ export const changeRequestAnswers = {
   }),
   'create-unknown': { ...creates({ result: 'unknown', pushed: true }), form: withPush },
   'create-lost': { create: rejects(lostAnswer()) },
+  /** It was created, or only the push was done. */
+  'create-lost-created': { create: rejects(lostAnswer()), form: withPush, then: 'created-now' },
+  'create-lost-pushed': {
+    create: rejects(lostAnswer()),
+    form: withPush,
+    formAfter: withoutPush,
+  },
+  'form-long-title': {
+    form: () => {
+      const answer = newPullRequest({ kind: 'commits', commits: 5 });
+
+      return Promise.resolve({
+        ...answer,
+        form: { ...answer.form!, title: LONG_TITLE, branch: LONG_BRANCH },
+      });
+    },
+    create: pending,
+    stage: () => 'pushing',
+  },
   'create-busy': { create: rejects(refusal('CHANGE_REQUEST_BUSY')) },
   'create-stale': {
     create: rejects(refusal('CHANGE_REQUEST_STALE')),

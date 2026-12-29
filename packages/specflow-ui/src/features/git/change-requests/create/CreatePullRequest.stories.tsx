@@ -50,7 +50,7 @@ const submit: Play = async (context) => {
   const dialog = within(context.canvasElement.ownerDocument.body).getByRole('dialog');
   await context.userEvent.click(
     await within(dialog).findByRole('button', {
-      name: /^(Utwórz|Create|Push i utwórz|Push and create)$/,
+      name: /^(Utwórz|Create|Push i utwórz|Push and create) (PR|MR)$/,
     }),
   );
 };
@@ -70,7 +70,7 @@ const submitDraft: Play = async (context) => {
     await inDialog(context).findByRole('checkbox', { name: /^(Utwórz jako|Create as) draft$/ }),
   );
   await context.userEvent.click(
-    inDialog(context).getByRole('button', { name: /^(Push i utwórz|Push and create)$/ }),
+    inDialog(context).getByRole('button', { name: /^(Push i utwórz|Push and create) PR$/ }),
   );
 };
 
@@ -100,6 +100,16 @@ export const CreatingChecks: Story = answered('creating-check');
 export const CreatingPushes: Story = { ...visual, ...answered('creating-push') };
 export const CreatingPushesInLight: Story = { ...CreatingPushes, globals: { theme: 'light' } };
 export const CreatingAsksTheHost: Story = answered('creating-create');
+/** For three seconds it is the first step; then only what the request is for, without a bar. */
+export const CreatingWithoutAStep: Story = {
+  args: { answer: 'creating-unknown' },
+  play: async (context) => {
+    await submit(context);
+    const dialog = inDialog(context);
+    await waitFor(() => expect(dialog.queryByRole('img')).toBeNull(), { timeout: 6000 });
+    await expect(dialog.getByText('Tworzenie pull requestu')).toBeVisible();
+  },
+};
 export const CreatingDraft: Story = { args: { answer: 'creating-push' }, play: submitDraft };
 export const CreatingLong: Story = answered('creating-long');
 export const CreatingWithoutDescription: Story = answered('creating-empty');
@@ -151,6 +161,10 @@ export const Created: Story = {
 };
 
 export const Preview: Story = { args: { answer: 'form-push' }, play: preview };
+/** 250 characters: the title shows whole, the description gives the height. */
+export const LongTitle: Story = form('form-long-title', { uncommitted: true });
+export const LongTitleOnPhone: Story = { ...visual, ...LongTitle, globals: phone };
+export const CreatingLongTitle: Story = answered('form-long-title');
 export const LongDescription: Story = form('form-long');
 export const LongPreview: Story = { args: { answer: 'form-long' }, play: preview };
 export const WithoutDescription: Story = form('form-empty');
@@ -194,7 +208,7 @@ export const KeepsItsSize: Story = {
 
         return [Math.round(top), Math.round(height)];
       });
-    const send = await dialog.findByRole('button', { name: 'Push and create' });
+    const send = await dialog.findByRole('button', { name: 'Push and create PR' });
     // The dialog has ended its entry.
     await Promise.all(
       context.canvasElement.ownerDocument.getAnimations().map((one) => one.finished.catch(() => 0)),

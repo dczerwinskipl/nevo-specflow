@@ -5503,7 +5503,7 @@
           "pull-request": "Create pull request",
           "merge-request": "Create merge request"
         },
-        "into": "Into {{base}}",
+        "fromInto": "{{branch}} → {{base}}",
         "title": "Title",
         "titleMissing": "Enter a title.",
         "description": "Description",
@@ -5511,7 +5511,10 @@
         "noDescription": "No description",
         "draft": "Create as draft",
         "willBeDraft": "It will be a draft",
-        "withoutDraft": "Create without draft",
+        "withoutDraft": {
+          "pull-request": "Create PR without draft",
+          "merge-request": "Create MR without draft"
+        },
         "sends": {
           "new-branch_one": "The push sends a new branch, {{count}} commit",
           "new-branch_few": "The push sends a new branch, {{count}} commits",
@@ -5523,22 +5526,35 @@
           "commits_other": "The push sends {{count}} commits"
         },
         "uncommitted": {
-          "pull-request_one": "{{count}} uncommitted file will not be in the pull request",
-          "pull-request_few": "{{count}} uncommitted files will not be in the pull request",
-          "pull-request_many": "{{count}} uncommitted files will not be in the pull request",
-          "pull-request_other": "{{count}} uncommitted files will not be in the pull request",
-          "merge-request_one": "{{count}} uncommitted file will not be in the merge request",
-          "merge-request_few": "{{count}} uncommitted files will not be in the merge request",
-          "merge-request_many": "{{count}} uncommitted files will not be in the merge request",
-          "merge-request_other": "{{count}} uncommitted files will not be in the merge request"
+          "pull-request_one": "Not in the PR: {{count}} uncommitted file",
+          "pull-request_few": "Not in the PR: {{count}} uncommitted files",
+          "pull-request_many": "Not in the PR: {{count}} uncommitted files",
+          "pull-request_other": "Not in the PR: {{count}} uncommitted files",
+          "merge-request_one": "Not in the MR: {{count}} uncommitted file",
+          "merge-request_few": "Not in the MR: {{count}} uncommitted files",
+          "merge-request_many": "Not in the MR: {{count}} uncommitted files",
+          "merge-request_other": "Not in the MR: {{count}} uncommitted files"
         },
         "uncommittedMany": {
-          "pull-request": "Uncommitted files will not be in the pull request",
-          "merge-request": "Uncommitted files will not be in the merge request"
+          "pull-request": "Not in the PR: uncommitted files",
+          "merge-request": "Not in the MR: uncommitted files"
         },
-        "create": "Create",
-        "pushAndCreate": "Push and create",
-        "creating": "Creating…",
+        "create": {
+          "pull-request": "Create PR",
+          "merge-request": "Create MR"
+        },
+        "pushAndCreate": {
+          "pull-request": "Push and create PR",
+          "merge-request": "Push and create MR"
+        },
+        "creating": {
+          "pull-request": "Creating PR…",
+          "merge-request": "Creating MR…"
+        },
+        "pushingAndCreating": {
+          "pull-request": "Pushing and creating PR…",
+          "merge-request": "Pushing and creating MR…"
+        },
         "progress": {
           "label": {
             "pull-request": "Pull request creation progress",

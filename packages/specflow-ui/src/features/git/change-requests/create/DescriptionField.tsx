@@ -25,6 +25,21 @@ const writing = () => ({
       autocapitalize: 'sentences',
     }),
   ],
+  // The on-screen keyboard makes it lower: the line that is being written stays in view.
+  attach: (view: EditorView) => {
+    if (typeof ResizeObserver === 'undefined') {
+      return () => undefined;
+    }
+
+    const observer = new ResizeObserver(() => {
+      if (view.hasFocus) {
+        view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main) });
+      }
+    });
+    observer.observe(view.dom);
+
+    return () => observer.disconnect();
+  },
 });
 
 /** The description as the host renders it: one element in the preview and while it cannot change. */

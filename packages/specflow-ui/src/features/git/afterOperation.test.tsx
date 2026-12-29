@@ -145,7 +145,7 @@ describe('the page after its own operation, before the reads that follow it', ()
   it('shows a created pull request at once', async () => {
     const page = open({ answer: 'created' });
     await press('Create pull request');
-    await pressInDialog('Create');
+    await pressInDialog('Create PR');
 
     const row = await screen.findByRole('link', { name: /^#82/ });
     await closed();
@@ -159,11 +159,11 @@ describe('the page after its own operation, before the reads that follow it', ()
   it('says why nothing was created before the form is read again, and waits to retry', async () => {
     const page = open({ answer: 'create-refused' });
     await press('Create pull request');
-    await pressInDialog('Push and create');
+    await pressInDialog('Push and create PR');
 
     const dialog = within(screen.getByRole('dialog'));
     expect(await dialog.findByText(/GitHub refused the request/)).toBeTruthy();
-    const retry = () => dialog.getByRole<HTMLButtonElement>('button', { name: 'Retry' });
+    const retry = () => dialog.getByRole<HTMLButtonElement>('button', { name: 'Create PR' });
     expect(retry().disabled).toBe(true);
 
     await page.arrive();
@@ -289,7 +289,7 @@ describe('the page after its own operation, before the reads that follow it', ()
     vi.useFakeTimers({ toFake: ['Date'] });
     const page = open({ answer: 'create-lost' });
     await press('Create pull request');
-    await pressInDialog('Create');
+    await pressInDialog('Create PR');
     const dialog = within(screen.getByRole('dialog'));
     await dialog.findByText('It is not known whether the pull request was created');
     await page.arrive();
@@ -300,7 +300,7 @@ describe('the page after its own operation, before the reads that follow it', ()
     await dialog.findByText(/^Checking whether/);
 
     await page.arrive('pulls.list', 'pulls.form');
-    expect(await dialog.findByRole('button', { name: 'Retry' })).toBeTruthy();
+    expect(await dialog.findByRole('button', { name: 'Create PR' })).toBeTruthy();
     expect(button('Update branch')).toBeNull();
   });
 

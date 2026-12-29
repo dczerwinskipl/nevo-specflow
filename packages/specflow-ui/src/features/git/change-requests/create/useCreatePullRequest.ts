@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type {
   ChangeRequestReference,
@@ -44,9 +44,10 @@ export interface Attempt {
 /** The Runtime repeats what the host said for as long: an answer younger than this may be older. */
 const REPEATED_MS = 15_000;
 
-const openIn = (answer: SpecChangeRequests | undefined) =>
+/** One into another base is not what was asked for. */
+const openInto = (base: string | undefined, answer: SpecChangeRequests | undefined) =>
   answer?.status === 'available'
-    ? answer.changeRequests.find(({ state }) => state === 'open')
+    ? answer.changeRequests.find((one) => one.state === 'open' && one.base === base)
     : undefined;
 
 /**
@@ -68,6 +69,8 @@ export function useCreatePullRequest(
   const [created, setCreated] = useState<number>();
   const [attempt, setAttempt] = useState<Attempt>();
   const [working, setWorking] = useState<'creating' | 'checking'>();
+  // Before the state has reached the screen: a second submit of the same moment.
+  const inFlight = useRef(false);
   const isOpen = opening.open;
   const form = useNewChangeRequest(specId, { enabled: isOpen });
   // An answer from before this opening is about another state of the branch.
@@ -114,6 +117,11 @@ export function useCreatePullRequest(
     texts: Pick<CreateChangeRequestRequest, 'title' | 'description' | 'draft'>,
     provider: HostingProvider,
   ) => {
+    if (inFlight.current) {
+      return;
+    }
+
+    inFlight.current = true;
     const { branch, head, base, push } = sent;
     // A new one for each attempt: the stage of the last one is not the stage of this one.
     const operationId = newId();
@@ -157,6 +165,7 @@ export function useCreatePullRequest(
       );
       readAfterOperation(queryClient, specId, readAgain);
     } finally {
+      inFlight.current = false;
       setWorking(undefined);
       void queryClient.cancelQueries({ queryKey: changeRequestKeys.creation(specId, operationId) });
     }
@@ -178,7 +187,7 @@ export function useCreatePullRequest(
         changeRequestKeys.form(specId),
       ]);
       const list = queryClient.getQueryState<SpecChangeRequests>(changeRequestKeys.list(specId));
-      const found = openIn(list?.data);
+      const found = openInto(attempt?.form.base, list?.data);
       if (found) {
         setEdits({});
         setOutcome(undefined);
@@ -194,7 +203,6 @@ export function useCreatePullRequest(
         isKnown
           ? {
               kind: 'note',
-              retry: true,
               note: {
                 title: message(`git.changeRequests.create.notFound.${provider.term}`),
                 details: [],

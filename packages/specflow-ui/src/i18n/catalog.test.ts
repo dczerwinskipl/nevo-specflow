@@ -108,6 +108,8 @@ describe('message catalogues', () => {
       'documents.state.withContent',
       // "{{action}} · {{task}}": a list row's attention action on a Task.
       'specifications.summary.attentionOnTask',
+      // "{{branch}} → {{base}}": the branches of a new pull request.
+      'git.changeRequests.create.fromInto',
       // "{{question}} → {{answer}}": a question and its answer in the work inspector.
       'managedSession.workInspector.question.answer',
       // "{{verb}} · {{subject}}": a running tool's live line, its operation then what it acts on.

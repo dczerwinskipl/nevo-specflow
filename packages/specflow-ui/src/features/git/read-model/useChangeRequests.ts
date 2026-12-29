@@ -231,28 +231,43 @@ const CREATION_REFRESH_MS = 1_000;
 export type KnownCreationStage = Exclude<ChangeRequestCreationStage, 'unknown'>;
 const CREATION_STAGES: readonly KnownCreationStage[] = ['checking', 'pushing', 'creating'];
 
-/** The last stage the reads of the creation `operationId` told; every creation starts with a check. */
+/** How long the first step may stand before the Runtime told any. */
+const CREATION_SILENT_MS = 3_000;
+
+/** The last stage the reads of the creation `operationId` told; `undefined`: none did. */
 export const creationStageRead = (
   queryClient: QueryClient,
   specId: string,
   operationId: string,
-): KnownCreationStage =>
-  queryClient.getQueryData<KnownCreationStage>(changeRequestKeys.creation(specId, operationId)) ??
-  'checking';
+): KnownCreationStage | undefined =>
+  queryClient.getQueryData<KnownCreationStage | null>(
+    changeRequestKeys.creation(specId, operationId),
+  ) ?? undefined;
 
 /**
  * What the creation `operationId` does, read every second while its request is in flight (`active`)
  * and the tab is visible. It never goes back: the Runtime does not know a creation that has not
- * reached it yet or that has just ended, and a read can fail, so the last stage it told stands. Only
- * the answer of the request says how it ended.
+ * reached it yet or that has just ended, and a read can fail, so the last stage it told stands. Every
+ * creation starts with a check, so that is the stage at first; when no read has told one for three
+ * seconds it is `undefined`, until one does. Only the answer of the request says how it ended.
  */
 export function useCreationStage(
   specId: string,
   operationId: string | undefined,
   active: boolean,
-): KnownCreationStage {
+): KnownCreationStage | undefined {
   const { changeRequestsApi } = useAppServices();
-  const { data } = useQuery<KnownCreationStage>({
+  const [silent, setSilent] = useState<string>();
+  useEffect(() => {
+    if (!active) {
+      return undefined;
+    }
+
+    const timer = setTimeout(() => setSilent(operationId), CREATION_SILENT_MS);
+
+    return () => clearTimeout(timer);
+  }, [active, operationId]);
+  const { data } = useQuery<KnownCreationStage | null>({
     queryKey: changeRequestKeys.creation(specId, operationId ?? ''),
     queryFn: async ({ client, signal }) => {
       const read = await changeRequestsApi
@@ -260,7 +275,7 @@ export function useCreationStage(
         .catch(() => undefined);
       const last = creationStageRead(client, specId, operationId!);
 
-      return CREATION_STAGES.findLast((stage) => stage === last || stage === read?.stage) ?? last;
+      return CREATION_STAGES.findLast((stage) => stage === last || stage === read?.stage) ?? null;
     },
     enabled: active && operationId !== undefined,
     retry: false,
@@ -269,7 +284,7 @@ export function useCreationStage(
     gcTime: 0,
   });
 
-  return data ?? 'checking';
+  return data ?? (silent !== undefined && silent === operationId ? undefined : 'checking');
 }
 
 /** What a squash commit says, as it was read and shown. */

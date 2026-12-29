@@ -1480,7 +1480,8 @@ const ANSWER_FACTS = {
   feedback: Type.Optional(Type.String({ maxLength: 20_000 })),
 };
 
-const ANSWER_REFUSAL = Type.Object({ code: text(100), message: text(4000) });
+/** What refused an answer: its code and the Engine's sentence. */
+export const AnswerRefusalSchema = Type.Object({ code: text(100), message: text(4000) });
 
 /**
  * It is applied by itself. Without `waitsFor` it is applied next; `reason`: what refused it when it was
@@ -1490,7 +1491,7 @@ export const SavedAnswerSchema = Type.Object({
   ...ANSWER_FACTS,
   state: Type.Literal('saved'),
   waitsFor: Type.Optional(literals(RESULT_ANSWER_WAITS)),
-  reason: Type.Optional(ANSWER_REFUSAL),
+  reason: Type.Optional(AnswerRefusalSchema),
 });
 export type SavedAnswer = Static<typeof SavedAnswerSchema>;
 
@@ -1498,14 +1499,15 @@ export type SavedAnswer = Static<typeof SavedAnswerSchema>;
  * The owner's answer to an agent's result while it is not applied (ADR 0049): given while an agent
  * worked in the checkout and `saved`, or it could not be applied and the result waits for the owner
  * again (`needs-review`, `reason`: the refusal). An answer that was applied is not here: the subject
- * moved on.
+ * moved on. A client that offers the `feedback` again after a withdrawal takes it from here before it
+ * sends the withdrawal: the response may be lost, and a second withdrawal does not return it.
  */
 export const ResultAnswerSchema = Type.Union([
   SavedAnswerSchema,
   Type.Object({
     ...ANSWER_FACTS,
     state: Type.Literal('needs-review'),
-    reason: ANSWER_REFUSAL,
+    reason: AnswerRefusalSchema,
   }),
 ]);
 export type ResultAnswer = Static<typeof ResultAnswerSchema>;

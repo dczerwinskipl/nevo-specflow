@@ -53,6 +53,7 @@ const confirmation = (taskId: string): AttentionItem => ({
 });
 
 const savedAt = '2026-12-01T12:00:00.000Z';
+const reason = { code: 'COMMIT_BLOCKED', message: 'No commit right now. (index-locked)' };
 /** The owner's saved answer to the result of the attempt `answered`. */
 const answers = new Map([
   ['answered', { state: 'saved', decision: 'confirm', requestId: 'request', savedAt }],
@@ -290,7 +291,7 @@ describe('activeWorksOf', () => {
       attempts: [
         attempt('a', {
           position: 'awaiting-confirmation',
-          answer: { state: 'saved', decision: 'reject', savedAt },
+          answer: { state: 'saved', decision: 'reject', savedAt, reason },
         }),
       ],
       attention: [],
@@ -302,7 +303,7 @@ describe('activeWorksOf', () => {
         state: 'answer-saved',
         needsOwner: false,
         activityAt: savedAt,
-        answer: { state: 'saved', decision: 'reject' },
+        answer: { state: 'saved', decision: 'reject', reason },
       },
     ]);
     // Real Session ids are UUIDs.
@@ -312,7 +313,7 @@ describe('activeWorksOf', () => {
   });
 
   it('marks a result whose answer could not be applied, which waits for the owner again', () => {
-    const answer = { state: 'needs-review', decision: 'confirm' } as const;
+    const answer = { state: 'needs-review', decision: 'confirm', reason } as const;
     const { works } = activeWorksOf({
       attempts: [
         attempt('a', { position: 'awaiting-confirmation', answer: { ...answer, savedAt } }),

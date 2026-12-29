@@ -115,7 +115,14 @@ export function openAgentAttemptsOf(
       startedAt: record.startedAt,
       ...(record.endedAt !== undefined ? { endedAt: record.endedAt } : {}),
       ...(answer
-        ? { answer: { state: answer.state, decision: answer.decision, savedAt: answer.savedAt } }
+        ? {
+            answer: {
+              state: answer.state,
+              decision: answer.decision,
+              savedAt: answer.savedAt,
+              ...(answer.reason ? { reason: answer.reason } : {}),
+            },
+          }
         : {}),
     });
   }
@@ -452,7 +459,15 @@ export function activeWorksOf(input: {
         state === 'outcome-unknown',
       actor: { ...attempt.actor },
       activityAt: at,
-      ...(answer ? { answer: { state: answer.state, decision: answer.decision } } : {}),
+      ...(answer
+        ? {
+            answer: {
+              state: answer.state,
+              decision: answer.decision,
+              ...(answer.reason ? { reason: answer.reason } : {}),
+            },
+          }
+        : {}),
       ...(attempt.sessionId ? { sessionId: attempt.sessionId } : {}),
       ...(stop ? { stop } : {}),
       ...(unrecorded ? { unrecorded } : {}),

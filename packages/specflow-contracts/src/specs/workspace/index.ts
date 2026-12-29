@@ -1,6 +1,7 @@
 import { Type, type Static } from 'typebox';
 import { TaskGroupSummarySchema, TaskOverviewSchema, WorkspaceTaskSchema } from '../../tasks';
 import {
+  AnswerRefusalSchema,
   ATTENTION_ACTIONS,
   BlockingTaskSchema,
   HeldTaskBlocksSchema,
@@ -351,13 +352,15 @@ export const ActiveWorkSchema = Type.Object(
     activityAt: Type.String({ minLength: 1, maxLength: 40 }),
     /**
      * The owner's answer to its result while it is not applied (ADR 0049): `saved` with `answer-saved`,
-     * `needs-review` with `awaiting-confirmation`, when it could not be applied.
+     * `needs-review` with `awaiting-confirmation`, when it could not be applied. `reason`: what refused
+     * it last, as in the subject's `position.answer`.
      */
     answer: Type.Optional(
       Type.Object(
         {
           state: Type.Union([Type.Literal('saved'), Type.Literal('needs-review')]),
           decision: Type.Union([Type.Literal('confirm'), Type.Literal('reject')]),
+          reason: Type.Optional(AnswerRefusalSchema),
         },
         { additionalProperties: false },
       ),

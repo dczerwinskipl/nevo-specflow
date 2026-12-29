@@ -133,8 +133,9 @@ const LOCK_PAUSE_MS = 250;
 
 /**
  * Asks for the claim again while something that passes by itself refuses it: the control lock is held,
- * commits wait, which `commit` makes once, or saved answers do, which `applyAnswers` applies once. One limit for all of it. Nothing of the provider runs yet, so
- * the stopped Turn (`signal`) just ends with the last refusal.
+ * commits wait, which `commit` makes once, or saved answers do, which `applyAnswers` applies once. One
+ * limit for all of it. Nothing of the provider runs yet, so the stopped Turn (`signal`) just ends with
+ * the last refusal.
  */
 async function admittedInTime<T>(
   claim: () => Promise<T>,
@@ -169,7 +170,14 @@ async function admittedInTime<T>(
           await commit({ waitCapMs: left(), sleep: pause });
         } else if (answers) {
           answered = true;
-          await applyAnswers();
+          // It never rejects, and goes on by itself when the Turn was stopped or ran out of its time.
+          const waited = new AbortController();
+          await Promise.race([
+            applyAnswers(),
+            delay(left(), undefined, {
+              signal: signal ? AbortSignal.any([signal, waited.signal]) : waited.signal,
+            }),
+          ]).finally(() => waited.abort());
         } else {
           await pause(Math.min(LOCK_PAUSE_MS, left()));
         }

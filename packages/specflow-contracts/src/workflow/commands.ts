@@ -489,8 +489,8 @@ export const WithdrawAnswerResultSchema = Type.Object({
   subject: WorkflowSubjectSchema,
   withdrawnAt: Type.String(),
   /**
-   * What was taken back, so that a client can offer it for the next answer. SpecFlow does not keep it:
-   * a repeated withdrawal has none.
+   * What was taken back, to show it once more. SpecFlow does not keep it, and a repeated withdrawal has
+   * none: a client that needs the feedback takes it from `position.answer` before it withdraws.
    */
   answer: Type.Optional(
     Type.Object({

@@ -401,6 +401,29 @@ describe('a checkout with an answer the owner saved', () => {
     expect(applySavedAnswers).toHaveBeenCalledExactlyOnceWith('workspace');
   });
 
+  it.each(['its time is over', 'it is stopped'])(
+    'ends the Turn when %s, without waiting for the answers',
+    async (ends) => {
+      const engine = engineIn(join(tmpdir(), 'checkout'));
+      const stop = new AbortController();
+      const applySavedAnswers = vi.fn(() => {
+        if (ends === 'it is stopped') {
+          setTimeout(() => stop.abort(), 1);
+        }
+
+        return new Promise<void>(() => undefined);
+      });
+      admit.mockRejectedValue(saved());
+
+      await expect(
+        createEngineSessionEffects(engine, {
+          applySavedAnswers,
+          ...(ends === 'it is stopped' ? {} : { admissionWaitMs: 20 }),
+        }).admit(identityIn(engine), { signal: stop.signal }),
+      ).rejects.toMatchObject({ code: 'TURN_CONFLICT', details: { reason: 'saved-answer' } });
+    },
+  );
+
   it('starts no agent while it is still not applied', async () => {
     const engine = engineIn(join(tmpdir(), 'checkout'));
     const applySavedAnswers = vi.fn(() => Promise.resolve());

@@ -178,10 +178,10 @@
     "changesWorktreeContext": "Repozytorium crm · worktree tej specyfikacji",
     "changesSourceLabel": "Źródło zmian",
     "changesSourceBase": "Względem main",
-    "changesSourceUncommitted": "Niezapisane w commicie",
+    "changesSourceUncommitted": "Niezacommitowane",
     "changesSourcePr": "PR #128",
     "changesBaseDescription": "Porównanie feature/session-refresh do main",
-    "changesUncommittedDescription": "Zmiany w worktree, które nie zostały zapisane w commicie",
+    "changesUncommittedDescription": "Niezacommitowane zmiany w worktree",
     "changesPrDescription": "Powiązany pull request: Odświeżanie sesji",
     "diffAction": "Diff",
     "repoNotChecked": "Nie sprawdzono",
@@ -678,7 +678,7 @@
       },
       "baseConfigMissing": {
         "title": "Branch początkowy nie ma wymaganej konfiguracji SpecFlow",
-        "body": "Specyfikacja nie została utworzona. Commit wybrany w polu „Zacznij od” nie ma zapisanej w repozytorium, poprawnej konfiguracji SpecFlow (.nevo/config.yaml z sekcją runtime). Nowe środowisko pracy startuje z tego commita, więc niezapisane zmiany się nie liczą. Wybierz inny branch początkowy albo najpierw zapisz konfigurację w commicie na tym branchu. Nazwa i wybory zostały zachowane."
+        "body": "Specyfikacja nie została utworzona. Commit wybrany w polu „Zacznij od” nie ma zapisanej w repozytorium, poprawnej konfiguracji SpecFlow (.nevo/config.yaml z sekcją runtime). Nowe środowisko pracy startuje z tego commita, więc niezacommitowane zmiany się nie liczą. Wybierz inny branch początkowy albo najpierw zacommituj konfigurację na tym branchu. Nazwa i wybory zostały zachowane."
       },
       "conflict": {
         "title": "Ta operacja została już użyta z innym żądaniem",
@@ -729,8 +729,8 @@
         "body": "Nie utworzono specyfikacji. Git jest zajęty w tym folderze — na przykład trwa merge lub rebase, nie wybrano brancha albo Git ma zablokowany indeks. Zakończ lub przerwij tę operację i spróbuj ponownie. Formularz zostaje."
       },
       "commitFailed": {
-        "title": "Pliki specyfikacji powstały, ale nie udało się zapisać ich w commicie",
-        "body": "Nevo zapisało pliki specyfikacji, ale nie zdołało zapisać ich w commicie, więc specyfikacja nie jest jeszcze zarejestrowana. Nie twórz jej ponownie. Poproś operatora projektu o wznowienie tej operacji lub o zapisanie nowych plików w commicie, a potem sprawdź operację ponownie."
+        "title": "Pliki specyfikacji powstały, ale nie udało się ich zacommitować",
+        "body": "Nevo zapisało pliki specyfikacji, ale nie zdołało ich zacommitować, więc specyfikacja nie jest jeszcze zarejestrowana. Nie twórz jej ponownie. Poproś operatora projektu o wznowienie tej operacji lub o commit nowych plików, a potem sprawdź operację ponownie."
       },
       "catalogueStale": {
         "title": "Typy specyfikacji zmieniły się w trakcie wypełniania formularza",
@@ -744,7 +744,7 @@
     },
     "workspace": {
       "heading": "Miejsce pracy",
-      "enableGit": "Nowe środowisko pracy wymaga Gita. Opiekun projektu może ustawić git.enabled: true w pliku .nevo/config.yaml katalogu głównego projektu (Project Home), zapisać konfigurację w commicie i odświeżyć opcje.",
+      "enableGit": "Nowe środowisko pracy wymaga Gita. Opiekun projektu może ustawić git.enabled: true w pliku .nevo/config.yaml katalogu głównego projektu (Project Home), zacommitować konfigurację i odświeżyć opcje.",
       "refreshOptions": "Odśwież opcje środowiska pracy",
       "refreshOptionsAction": "Odśwież opcje",
       "refreshing": "Odświeżamy opcje…",
@@ -752,7 +752,7 @@
       "recommended": "Zalecane",
       "currentCheckout": "bieżący checkout",
       "dirtyBadge": "zmiany",
-      "dirtyNote": "Katalog ma zmiany niezapisane w commicie. Nowe pliki specyfikacji pojawią się obok nich.",
+      "dirtyNote": "Katalog ma niezacommitowane zmiany. Nowe pliki specyfikacji pojawią się obok nich.",
       "noBranch": "Środowisko bez brancha",
       "staleAnnouncement": "Wybrana wcześniej wartość nie jest już dostępna.",
       "tile": {
@@ -773,12 +773,12 @@
         "existingNone": "Brak innych środowisk pracy w projekcie.",
         "existingUnavailable": "Żadne środowisko pracy nie jest teraz dostępne.",
         "mainProtected": "Branch {{branch}} jest chroniony: Nevo nie tworzy tam commitów. Utwórz specyfikację w nowym środowisku pracy.",
-        "mainNotAllowed": "Branch {{branch}} nie jest na liście branchy, na których Nevo może zapisywać zmiany. Utwórz specyfikację w nowym środowisku pracy.",
+        "mainNotAllowed": "Branch {{branch}} nie jest na liście branchy, na których Nevo może commitować. Utwórz specyfikację w nowym środowisku pracy.",
         "existingProtected": "Wszystkie pozostałe środowiska pracy są na chronionych branchach. Utwórz specyfikację w nowym środowisku pracy.",
         "newPolicyInvalid": "Konfiguracja Git projektu jest nieprawidłowa. Sprawdź .nevo/config.yaml."
       },
       "reason": {
-        "dirty": "Ma zmiany niezapisane w commicie",
+        "dirty": "Ma niezacommitowane zmiany",
         "detached": "Nie wybrano brancha (detached HEAD)",
         "checkout-unavailable": "Katalog niedostępny",
         "git-membership-mismatch": "Katalog nie należy do tego repozytorium",
@@ -791,7 +791,7 @@
         "agent-working": "W tym checkoucie pracuje agent: poczekaj, aż się zatrzyma"
       },
       "reasonInline": {
-        "dirty": "ma zmiany niezapisane w commicie",
+        "dirty": "ma niezacommitowane zmiany",
         "detached": "nie wybrano brancha (detached HEAD)",
         "checkout-unavailable": "katalog niedostępny",
         "git-membership-mismatch": "katalog nie należy do tego repozytorium",
@@ -848,7 +848,7 @@
         "noBranch": "Specyfikacja powstanie w bieżącym katalogu, bez nowego brancha, worktree ani przełączania brancha."
       },
       "inherited": {
-        "pinned": "Merguje do środowiska na <branch/>, ustalone przy tworzeniu tego środowiska.",
+        "pinned": "Merge do środowiska na <branch/>, ustalony przy tworzeniu tego środowiska.",
         "branchChanged": "Środowisko docelowe zmieniło branch od czasu przypięcia. Zamknięcie pracy może wymagać zmiany.",
         "unavailable": "Środowisko docelowe nie jest teraz dostępne. Zamknięcie pracy może wymagać zmiany.",
         "project": "Cel projektu: <branch/>",
@@ -878,7 +878,7 @@
         "slugTaken": "Specyfikacja z takim slugiem już istnieje. Wpisz inny.",
         "branchRejected": "Ta nazwa brancha nie jest akceptowana. Wpisz inną nazwę.",
         "branchProtected": "Ten branch jest chroniony: Nevo nie tworzy tam commitów. Wpisz inną nazwę.",
-        "branchNotAllowed": "Nevo nie może zapisywać zmian na tym branchu (nie ma go na liście dozwolonych w projekcie). Wpisz inną nazwę.",
+        "branchNotAllowed": "Nevo nie może commitować na tym branchu (nie ma go na liście dozwolonych w projekcie). Wpisz inną nazwę.",
         "generatedBranchProtected": "Wygenerowany branch {{branch}} jest chroniony: Nevo nie tworzy tam commitów. Wpisz własną nazwę brancha.",
         "generatedBranchNotAllowed": "Wygenerowanego brancha {{branch}} nie ma na liście dozwolonych w projekcie. Wpisz własną nazwę brancha."
       },
@@ -886,7 +886,7 @@
         "tile": "Ten wariant nie jest już dostępny. Wybierz inną opcję.",
         "existing": "To środowisko pracy nie jest już dostępne.",
         "base": "Ten branch nie jest już dostępny. Wybierz inny albo użyj „Przywróć domyślne”.",
-        "target": "To środowisko pracy nie może już być celem merge'a. Wybierz inny albo użyj „Przywróć domyślne”."
+        "target": "To środowisko pracy nie może już być celem merge'a. Wybierz inne albo użyj „Przywróć domyślne”."
       },
       "settings": {
         "default": "Ustawienia domyślne",
@@ -939,15 +939,15 @@
         "announceSet": "Cel merge'a ustawiony na {{branch}}.",
         "announceKept": "Cel merge'a pozostaje bez zmian: {{branch}}.",
         "announceKeptNoTarget": "Cel merge'a pozostaje bez zmian.",
-        "dirty": "Nie zaproponujemy merge'a z powrotem do <branch/>: to środowisko pracy ma niezapisane zmiany, więc nie może być celem merge'a, dopóki ich nie zacommitujesz lub nie zrobisz stashu. Cel merge'a zostaje bez zmian."
+        "dirty": "Nie zaproponujemy merge'a z powrotem do <branch/>: to środowisko pracy ma niezacommitowane zmiany. Zrób commit lub stash, żeby mogło być celem merge'a. Cel merge'a zostaje bez zmian."
       },
       "merge": {
         "notAvailable": "Niedostępne",
         "notConfigured": "Nie ustawiono",
-        "noteDirty": "To środowisko pracy ma niezapisane zmiany. Specyfikację nadal możesz utworzyć; zapisz je w commicie lub zrób stash przed merge'em do niego.",
+        "noteDirty": "To środowisko pracy ma niezacommitowane zmiany. Specyfikację nadal możesz utworzyć; zrób commit lub stash przed merge'em do niego.",
         "noteUnavailable": "To środowisko pracy nie może teraz być celem merge'a: {{reason}}. Specyfikację nadal możesz utworzyć.",
-        "reasonDirty": "Niezapisane zmiany: zapisz je w commicie lub zrób stash przed merge'em do tego środowiska",
-        "reasonDirtyInline": "ma niezapisane zmiany (zapisz je w commicie lub zrób stash przed merge'em do tego środowiska)",
+        "reasonDirty": "Niezacommitowane zmiany: zrób commit lub stash przed merge'em do tego środowiska",
+        "reasonDirtyInline": "ma niezacommitowane zmiany (zrób commit lub stash przed merge'em do tego środowiska)",
         "noteOtherBranch": "Cel projektu <target/> nie jest wybrany w bieżącym katalogu, który jest na branchu <current/>. Zamknięcie pracy może wymagać zmiany. Tworzenie nie jest blokowane.",
         "noteOtherBranchNone": "Cel projektu <target/> nie jest wybrany w bieżącym katalogu, który nie ma brancha. Zamknięcie pracy może wymagać zmiany. Tworzenie nie jest blokowane.",
         "noteNoTarget": "Nie skonfigurowano celu projektu, więc zamknięcie pracy będzie go wymagać. Tworzenie nie jest blokowane."
@@ -960,7 +960,7 @@
       "baseConfigNone": "Nie można utworzyć nowego środowiska. Żaden branch nie ma poprawnych ustawień SpecFlow.",
       "baseConfig": {
         "missing": "{{base}} nie ma .nevo/config.yaml. Wybierz inny branch.",
-        "missingOnRemote": "{{base}} nie ma .nevo/config.yaml. Zrób push tego pliku albo zacznij od lokalnego brancha.",
+        "missingOnRemote": "{{base}} nie ma .nevo/config.yaml. Zrób push commita z tym plikiem albo zacznij od lokalnego brancha.",
         "not-regular-file": "Nie można zacząć od tego brancha. Wybierz inny.",
         "invalid-yaml": "Nie można zacząć od tego brancha. Wybierz inny.",
         "runtime-missing": "Nie można zacząć od tego brancha. Wybierz inny.",
@@ -1023,9 +1023,9 @@
           "done": "Pliki specyfikacji zapisane"
         },
         "committing-specification": {
-          "title": "Zapisywanie specyfikacji w commicie",
-          "running": "Zapisujemy pliki specyfikacji w commicie",
-          "done": "Pliki specyfikacji zapisane w commicie"
+          "title": "Commit specyfikacji",
+          "running": "Commitujemy pliki specyfikacji",
+          "done": "Pliki specyfikacji zacommitowane"
         },
         "registering": {
           "title": "Kończenie konfiguracji",
@@ -1116,7 +1116,7 @@
       "backToSpecifications": "Wróć do specyfikacji",
       "notCreated": "Nic nie zostało utworzone. Wpisane dane są zachowane, więc możesz to poprawić i spróbować ponownie.",
       "location": "Tworzenie specyfikacji",
-      "createdNotCommitted": "Pliki specyfikacji powstały, ale nie udało się zapisać ich w commicie.",
+      "createdNotCommitted": "Pliki specyfikacji powstały, ale nie udało się ich zacommitować.",
       "uncommitted": {
         "title": "Pliki specyfikacji nie mają commita",
         "body": "Git jest w tym projekcie wyłączony (git.enabled w .nevo/config.yaml), więc Nevo zapisało pliki bez commita. Zrób commit w Git samodzielnie: zamknięcie odmówi, dopóki pliki są bez commita."
@@ -3561,11 +3561,11 @@
         },
         "uncommitted": {
           "specification": {
-            "title": "Są niezapisane zmiany",
+            "title": "Są niezacommitowane zmiany",
             "line": "Zrób commit albo je cofnij."
           },
           "integrationTarget": {
-            "title": "W folderze, do którego trafi branch, są niezapisane zmiany",
+            "title": "W folderze, do którego trafi branch, są niezacommitowane zmiany",
             "line": "Zrób commit albo je cofnij."
           }
         },
@@ -3877,7 +3877,7 @@
       "agentUnavailable": "Agent nie może teraz kontynuować. Odśwież stronę, aby zobaczyć dlaczego.",
       "lockRecovery": "Proces SpecFlow, którego zatrzymania SpecFlow nie może potwierdzić, nadal trzyma blokadę projektu. Zatrzymaj wszystkie procesy SpecFlow tego projektu, a potem uruchom nevo-specflow specs documents recover --confirmed-stopped.",
       "suspensionHeld": "Agent zaproponował wstrzymanie swojego kroku w tym checkoucie i czeka na Twoją decyzję, więc nic innego tu nie wystartuje. Potwierdź albo odrzuć wstrzymanie w tamtym kroku i spróbuj ponownie.",
-      "suspendedWorkChanged": "Pliki niedokończonej pracy agenta zmieniły się po jego zatrzymaniu, więc nic nie zostało zapisane. Wczytaj krok ponownie; odrzuć wstrzymanie, jeśli praca ma być kontynuowana.",
+      "suspendedWorkChanged": "Pliki niedokończonej pracy agenta zmieniły się po jego zatrzymaniu, więc nic nie zostało zacommitowane. Wczytaj krok ponownie; odrzuć wstrzymanie, jeśli praca ma być kontynuowana.",
       "workUnsupported": "Git nie zachowa dokładnie plików agenta, więc nic nie trafiło do stashu ani nie zostało porzucone. Zamiast tego zacommituj pracę.",
       "workRestoreRefused": "Ta praca nie wróci bez merge'a: część jej plików zmieniła się od tego czasu albo ma niezacommitowane zmiany. Nic się nie zmieniło; praca jest nadal zachowana, dopóki jej nie przywrócisz albo nie usuniesz.",
       "workNotFound": "Nie można znaleźć ani odczytać tej pracy. Nic nie zostało zmienione.",
@@ -4374,13 +4374,13 @@
       "openSession": "Otwórz sesję",
       "confirmedBy": "Potwierdzone przez {{who}} · {{at}}",
       "rejectedBy": "Odrzucone przez {{who}} · {{at}}",
-      "committedByOwner": "Zapisane w commicie przez Ciebie",
+      "committedByOwner": "Zacommitowane przez Ciebie",
       "committedSuspended": "Zapisane jako praca w toku (niedokończona, niezweryfikowana)",
       "ownerUncommitted_one": "{{count}} zmieniony plik nie jest jeszcze zacommitowany: zacommituj go w Repozytorium.",
       "ownerUncommitted_few": "{{count}} zmienione pliki nie są jeszcze zacommitowane: zacommituj je w Repozytorium.",
       "ownerUncommitted_many": "{{count}} zmienionych plików nie jest jeszcze zacommitowanych: zacommituj je w Repozytorium.",
       "ownerUncommitted_other": "{{count}} zmienionego pliku nie jest jeszcze zacommitowane: zacommituj je w Repozytorium.",
-      "ownerNothingUncommitted": "Nic nie zostało niezacommitowane."
+      "ownerNothingUncommitted": "Wszystko jest zacommitowane."
     },
     "feedback": {
       "view": "Pokaż informację zwrotną",
@@ -4830,7 +4830,7 @@
       "more_other": "i {{count}} więcej",
       "confirm": "Potwierdź i wstrzymaj",
       "rejectTitle": "Odrzuć wstrzymanie",
-      "rejectDescription": "Agent zaproponował wstrzymanie kroku {{step}} ({{result}}). Nic nie zostanie zapisane: agent kontynuuje tę próbę z Twoim powodem.",
+      "rejectDescription": "Agent zaproponował wstrzymanie kroku {{step}} ({{result}}). Nic nie zostanie zacommitowane: agent kontynuuje tę próbę z Twoim powodem.",
       "feedbackHint": "Co agent ma zrobić zamiast tego. Przeczyta to najpierw, gdy będzie kontynuował.",
       "rejectAndContinue": "Odrzuć i kontynuuj",
       "details": "Co robią Potwierdź i Odrzuć",
@@ -5567,10 +5567,10 @@
         "noHost": "Projekt nie jest połączony z GitHubem ani GitLabem.",
         "notSent": "SpecFlow nie wysłał żądania.",
         "pullFirst": "Branch na {{remote}} ma nowe commity. Sprawdź stan brancha na tej stronie.",
-        "cannotSend": "Nie można teraz zrobić pushu brancha. Sprawdź jego stan na tej stronie.",
+        "cannotSend": "Push nie jest teraz możliwy. Sprawdź stan brancha na tej stronie.",
         "push": {
           "rejected": "Branch na {{remote}} ma nowe commity.",
-          "blocked": "Nie można teraz zrobić pushu.",
+          "blocked": "Push nie jest teraz możliwy.",
           "busy": "Trwa już push tego brancha.",
           "noRemote": "Projekt nie ma remote'a.",
           "failed": {
@@ -5727,17 +5727,17 @@
     },
     "repository": {
       "heading": "Repozytorium",
-      "upToDate": "Wszystko zapisane w commitach",
+      "upToDate": "Wszystko zacommitowane",
       "branch": "Branch",
       "base": "Baza",
-      "uncommitted_one": "{{count}} plik niezapisany w commicie",
-      "uncommitted_few": "{{count}} pliki niezapisane w commicie",
-      "uncommitted_many": "{{count}} plików niezapisanych w commicie",
-      "uncommitted_other": "{{count}} pliku niezapisanego w commicie",
+      "uncommitted_one": "{{count}} niezacommitowany plik",
+      "uncommitted_few": "{{count}} niezacommitowane pliki",
+      "uncommitted_many": "{{count}} niezacommitowanych plików",
+      "uncommitted_other": "{{count}} niezacommitowanego pliku",
       "waitsConfirm": "Zatwierdzenie lub odrzucenie wymaga commita",
       "waitsRunAndClose": "Uruchomienie agenta i zamknięcie wymagają commita",
       "waitsClose": "Zamknięcie wymaga commita",
-      "incomplete": "SpecFlow nie potrafi rozróżnić tych plików. Zapisz je w commicie w Gicie.",
+      "incomplete": "SpecFlow nie potrafi rozróżnić tych plików. Zacommituj je w Gicie.",
       "commit": "Commit",
       "failed": "Nie udało się odczytać repozytorium.",
       "viewChanges": "Zobacz zmiany",
@@ -5755,7 +5755,7 @@
       "outside_many": "{{count}} zmienionych poza SpecFlow",
       "outside_other": "{{count}} zmienionego poza SpecFlow",
       "commitAfterAgent": "Commit czeka na agenta",
-      "savePending": "SpecFlow zapisuje te pliki w commicie",
+      "savePending": "SpecFlow commituje te pliki",
       "saveFailed": "Commit dokumentu się nie powiódł. Ponów go w Dokumentach.",
       "decisionFailed": {
         "confirm": "Commit Twojego potwierdzenia się nie powiódł",
@@ -5771,7 +5771,7 @@
         "hint": "Niektóre z tych plików zawierają też inne zmiany bez commita, dlatego SpecFlow ich nie zapisał. Zrób commit samodzielnie."
       },
       "attemptOpen": "Pliki agenta trafią do commita po zakończeniu kroku",
-      "otherAttemptPending": "SpecFlow zapisuje w commicie pracę innego agenta",
+      "otherAttemptPending": "SpecFlow commituje pracę innego agenta",
       "otherSpecification": "Potrzebny commit w innej specyfikacji",
       "otherSpecificationFiles": "Te pliki należą do innej specyfikacji",
       "attemptPending": "Trwa commit pracy próby {{attempt}}. Commit czeka na niego.",
@@ -5779,7 +5779,7 @@
       "aboutCommitHeld": "Dlaczego commit czeka"
     },
     "commit": {
-      "title": "Zapisz zmiany w commicie",
+      "title": "Zacommituj zmiany",
       "find": "Znajdź pliki",
       "selectAll": "Zaznacz wszystkie",
       "count": "{{selected}} z {{total}}",
@@ -5789,27 +5789,27 @@
       "defaultMessage_many": "{{title}}: aktualizacja {{count}} plików",
       "defaultMessage_other": "{{title}}: aktualizacja {{count}} pliku",
       "cancel": "Anuluj",
-      "submit_one": "Zapisz {{count}} plik w commicie",
-      "submit_few": "Zapisz {{count}} pliki w commicie",
-      "submit_many": "Zapisz {{count}} plików w commicie",
-      "submit_other": "Zapisz {{count}} pliku w commicie",
-      "committing": "Zapisywanie w commicie…",
+      "submit_one": "Zacommituj {{count}} plik",
+      "submit_few": "Zacommituj {{count}} pliki",
+      "submit_many": "Zacommituj {{count}} plików",
+      "submit_other": "Zacommituj {{count}} pliku",
+      "committing": "Commitowanie…",
       "noMatch": "Żaden plik nie pasuje.",
       "files": "Pliki",
-      "failedTitle": "Nic nie zostało zapisane w commicie",
+      "failedTitle": "Nic nie zostało zacommitowane",
       "kept": "Twoje pliki i opis zostały zachowane.",
       "tryAgain": "Spróbuj ponownie",
-      "locked": "Nie można tutaj zapisać w commicie",
+      "locked": "Nie można tu zrobić commita",
       "folder": "Zaznacz wszystkie pliki w {{name}}",
       "file": "Zaznacz {{path}}",
       "close": "Zamknij",
       "errorStale": "Pliki zmieniły się od otwarcia tego panelu. Sprawdź listę i spróbuj ponownie.",
       "errorTogether": "Pliki zapisane razem są commitowane razem. Zaznacz wszystkie.",
       "errorBusy": "W tym checkoucie trwa inna praca. Spróbuj za chwilę.",
-      "errorConflict": "Plik zmienił się podczas zapisywania w commicie. Sprawdź listę i spróbuj ponownie.",
+      "errorConflict": "Plik zmienił się podczas commita. Sprawdź listę i spróbuj ponownie.",
       "errorBlocked": "Sprawdzenie w tym repozytorium odrzuciło commit.",
       "errorProtected": "SpecFlow nie tworzy commitów na tym branchu.",
-      "errorGeneric": "Zapisanie w commicie nie powiodło się.",
+      "errorGeneric": "Commit się nie udał.",
       "back": "Wstecz",
       "fileCount_one": "{{count}} plik",
       "fileCount_few": "{{count}} pliki",
@@ -5821,11 +5821,11 @@
       "followedOff": "Odznaczono też {{names}}: pliki zapisane razem trafiają do jednego commita."
     },
     "finish": {
-      "uncommitted_one": "{{names}} to plik niezapisany w commicie; zakończenie kroku go nie zapisuje.",
-      "uncommitted_few": "{{names}} to pliki niezapisane w commicie; zakończenie kroku ich nie zapisuje.",
-      "uncommitted_many": "{{names}} to pliki niezapisane w commicie; zakończenie kroku ich nie zapisuje.",
-      "uncommitted_other": "{{names}} to pliki niezapisane w commicie; zakończenie kroku ich nie zapisuje.",
-      "commitFirst": "Najpierw zapisz w commicie"
+      "uncommitted_one": "{{names}} to niezacommitowany plik; zakończenie kroku go nie commituje.",
+      "uncommitted_few": "{{names}} to niezacommitowane pliki; zakończenie kroku ich nie commituje.",
+      "uncommitted_many": "{{names}} to niezacommitowane pliki; zakończenie kroku ich nie commituje.",
+      "uncommitted_other": "{{names}} to niezacommitowane pliki; zakończenie kroku ich nie commituje.",
+      "commitFirst": "Najpierw zrób commit"
     },
     "branchUpdate": {
       "upToDate": "Aktualny względem {{integration}}",
@@ -5852,7 +5852,7 @@
           "done": "Zmergowano bez konfliktów"
         },
         "committing": {
-          "title": "Zapisywanie merge'a w commicie",
+          "title": "Tworzenie merge commita",
           "running": "Tworzymy merge commit",
           "done": "Merge commit utworzony"
         }
@@ -5882,7 +5882,7 @@
       "startPointAction": "Aktualizuj od punktu startu…",
       "previewTitle": "Zaktualizować branch?",
       "previewDescription": "Zmerguj {{integration}} do {{branch}}.",
-      "previewCommit": "Tworzy merge commit na tym branchu. Nie robi pushu.",
+      "previewCommit": "Tworzy merge commit na tym branchu. Nie robi pusha.",
       "previewConflicts": "Przy konfliktach merge czeka, aż je rozwiążesz lub go przerwiesz.",
       "stashWarningBody": "{{integration}} zmienia ich pliki.",
       "viewStashes": "Pokaż stashe",
@@ -6007,7 +6007,7 @@
       "stoppingReason": "Zatrzymywanie agenta. Akcje wrócą, gdy się zatrzyma.",
       "agentStoppedByYou": "Agent zatrzymany przez ciebie.",
       "recoveryTitle": "Aktualizacja została przerwana.",
-      "recoveryBody": "SpecFlow uruchomił się ponownie w trakcie merge'a i nie wie, jak daleko doszedł. Sprawdź ponownie, zanim kontynuujesz lub przerwiesz.",
+      "recoveryBody": "SpecFlow uruchomił się ponownie w trakcie merge'a i nie wie, na jakim etapie się zatrzymał. Sprawdź ponownie, zanim kontynuujesz lub przerwiesz.",
       "checkAgain": "Sprawdź ponownie",
       "aborted": "Aktualizacja przerwana.",
       "abortTitle": "Przerwać aktualizację?",
@@ -6042,7 +6042,7 @@
       "otherSpecsCount_many": "Aktualizuje też {{count}} innych specyfikacji: ten sam checkout.",
       "otherSpecsCount_other": "Aktualizuje też {{count}} innej specyfikacji: ten sam checkout.",
       "abortedRestored": "Merge został odrzucony. Branch wrócił do {{sha}}.",
-      "abortedNotVerified": "Git nie potwierdził, że branch wrócił do {{sha}}. Sprawdź worktree w Git.",
+      "abortedNotVerified": "Git nie potwierdził, że branch wrócił do {{sha}}. Sprawdź checkout w Git.",
       "abortedUntracked_one": "{{count}} nowy plik pozostał na miejscu:",
       "abortedUntracked_few": "{{count}} nowe pliki pozostały na miejscu:",
       "abortedUntracked_many": "{{count}} nowych plików pozostało na miejscu:",
@@ -6075,7 +6075,7 @@
       "checkChoose_few": "{{count}} pliki nie mają znaczników, które pokazałyby rozwiązanie",
       "checkChoose_many": "{{count}} plików nie ma znaczników, które pokazałyby rozwiązanie",
       "checkChoose_other": "{{count}} pliku nie ma znaczników, które pokazałyby rozwiązanie",
-      "checkChooseHint": "Zostaw wersję, którą Git zostawił w worktree, albo dodaj do indeksu tę, którą chcesz.",
+      "checkChooseHint": "Zostaw wersję, którą Git zostawił w checkoucie, albo dodaj do indeksu tę, którą chcesz.",
       "keepVersion": "Zostaw tę wersję",
       "keepDeletion": "Zostaw usunięcie",
       "keepAria": "Zostaw {{path}} tak, jak zostawił go Git",
@@ -6085,10 +6085,10 @@
       "continueNeedsChoice_other": "Wybierz wersję {{count}} pozostałego pliku, aby kontynuować.",
       "checkOnContinue": "Przy Kontynuuj",
       "concludedOutsideTitle": "Merge został zacommitowany poza SpecFlow.",
-      "concludedOutsideBody": "Ktoś zakończył tę aktualizację Gitem. Sprawdź ponownie, aby to zapisać; w worktree nic się nie zmieni.",
+      "concludedOutsideBody": "Ktoś zakończył tę aktualizację Gitem. Sprawdź ponownie, aby to zapisać; w checkoucie nic się nie zmieni.",
       "abortedOutsideTitle": "Merge został przerwany poza SpecFlow.",
-      "abortedOutsideBody": "Ktoś przerwał tę aktualizację Gitem i branch wrócił tam, gdzie był. Sprawdź ponownie, aby to zapisać; w worktree nic się nie zmieni.",
-      "recoveryStill": "Sprawdzono ponownie: Git nadal nie pokazuje merge'a tej aktualizacji. Dokończ albo przerwij inną operację Gita w worktree, potem sprawdź ponownie.",
+      "abortedOutsideBody": "Ktoś przerwał tę aktualizację Gitem i branch wrócił tam, gdzie był. Sprawdź ponownie, aby to zapisać; w checkoucie nic się nie zmieni.",
+      "recoveryStill": "Sprawdzono ponownie: Git nadal nie pokazuje merge'a tej aktualizacji. Dokończ albo przerwij inną operację Gita w checkoucie, potem sprawdź ponownie.",
       "noPermission": "Widzisz stan tego brancha, ale jego aktualizacja wymaga uprawnienia do aktualizacji brancha tej Specyfikacji. Poproś o nie właściciela projektu.",
       "continueChoiceStale": "Część Twoich wyborów już nie obowiązuje. Sprawdź pliki ponownie.",
       "diffLocally": "Aby zobaczyć różnice w pliku lokalnie, uruchom to polecenie z jego ścieżką:",
@@ -6261,14 +6261,14 @@
       "localBehind_other": "Lokalny {{branch}}: {{count}} commita w tyle",
       "localOwnCommits": "Lokalny {{branch}} ma commity, których nie ma na {{remote}}.",
       "inSync": "Zgodny z {{remote}}",
-      "toPush": "Do pushu",
+      "toPush": "Niewypchnięte commity",
       "toPushBoth": "{{code}} z kodem, {{records}} z zapisami",
       "toPushCode": "{{count}} z kodem",
       "toPushRecords": "{{count}} z zapisami",
       "remoteOlder": "Branch na {{remote}} jest w tyle.",
       "push": "Push",
       "pushing": "Trwa push…",
-      "toPull": "Do pulla",
+      "toPull": "Nowe commity na remote",
       "toPullCount_one": "{{count}} nowy commit na {{remote}}",
       "toPullCount_few": "{{count}} nowe commity na {{remote}}",
       "toPullCount_many": "{{count}} nowych commitów na {{remote}}",
@@ -6280,16 +6280,16 @@
       "pushAfterOperation": "Push po zakończeniu trwającej operacji.",
       "pullAfterOperation": "Pull po zakończeniu trwającej operacji.",
       "protected": "Branch {{branch}} jest chroniony. Zrób push w Gicie.",
-      "pushTargetDiffers": "{{remote}} ma inny adres do pushu. Zrób push w Gicie.",
+      "pushTargetDiffers": "{{remote}} ma inny adres do pusha. Zrób push w Gicie.",
       "pushNeedsIntegration": "Żeby zrobić push, ustaw git.integrationTargetBranch.",
       "publishTitle": "Opublikuj branch",
       "publish": "Opublikuj branch",
       "publishBranch": "Branch",
       "publishRemote": "Remote",
-      "publishCommits_one": "{{count}} commit do pushu",
-      "publishCommits_few": "{{count}} commity do pushu",
-      "publishCommits_many": "{{count}} commitów do pushu",
-      "publishCommits_other": "{{count}} commita do pushu",
+      "publishCommits_one": "{{count}} commit do pusha",
+      "publishCommits_few": "{{count}} commity do pusha",
+      "publishCommits_many": "{{count}} commitów do pusha",
+      "publishCommits_other": "{{count}} commita do pusha",
       "showCommits": "Pokaż commity",
       "moreCommits_one": "i jeszcze {{count}}",
       "moreCommits_few": "i jeszcze {{count}}",
@@ -6307,10 +6307,10 @@
       },
       "pushUnknown": "SpecFlow nie odpowiedział. Zrób fetch, żeby sprawdzić, czy push się udał.",
       "pullUnknown": "SpecFlow nie odpowiedział. Zrób fetch, żeby zobaczyć aktualny stan.",
-      "pushForbidden": "Nie masz uprawnień do pushu tego brancha.",
+      "pushForbidden": "Nie masz uprawnień do pusha tego brancha.",
       "pullForbidden": "Nie masz uprawnień do pulla tego brancha.",
-      "pullDirty": "Są niezapisane zmiany. Zrób commit albo je cofnij.",
-      "pullLocalDirty": "Lokalny {{branch}} ma niezapisane zmiany. Zrób commit albo je cofnij.",
+      "pullDirty": "Są niezacommitowane zmiany. Zrób commit albo je cofnij.",
+      "pullLocalDirty": "Lokalny {{branch}} ma niezacommitowane zmiany. Zrób commit albo je cofnij.",
       "pullBusy": "Na branchu trwa praca. Zrób pull, gdy się skończy.",
       "divergedTitle": "Branch rozszedł się z {{remote}}",
       "divergedCounts": "{{incoming}}, {{outgoing}} tylko tutaj",

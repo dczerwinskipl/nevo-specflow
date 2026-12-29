@@ -775,7 +775,7 @@ describe('integration target request semantics (explicit pin vs follow the proje
   it('an unavailable remembered pick blocks instead of silently falling back', () => {
     const stale = newTile({ target: { on: true, workspaceId: ids.payments } });
     expect(problems(stale, options())).toEqual([
-      "To środowisko pracy nie może już być celem merge'a. Wybierz inny albo użyj „Przywróć domyślne”.",
+      "To środowisko pracy nie może już być celem merge'a. Wybierz inne albo użyj „Przywróć domyślne”.",
     ]);
   });
 });

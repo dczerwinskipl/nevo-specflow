@@ -564,7 +564,7 @@ export const MergeTargetWarningStaysInTheForm: Story = {
   },
   play: async ({ canvas, userEvent }) => {
     await canvas.findByLabelText('Ustawienia tworzenia');
-    await expect(canvas.queryByText(/niezapisane zmiany/)).not.toBeInTheDocument();
+    await expect(canvas.queryByText(/niezacommitowane zmiany/)).not.toBeInTheDocument();
     const settings = settingsList(canvas);
     await expect(
       settings.getByText('Ograniczyć limity płatności cyklicznych.'),
@@ -790,7 +790,7 @@ export const DirectLinkInProgress: Story = {
 };
 
 /**
- * Git enabled: the checklist has its own step "Zapisywanie specyfikacji w commicie" between writing the
+ * Git enabled: the checklist has its own step "Commit specyfikacji" between writing the
  * files and registering, and the configuration says on which branch the files are committed.
  */
 export const InProgressWithTheCommitStep: Story = {
@@ -800,11 +800,11 @@ export const InProgressWithTheCommitStep: Story = {
     stream: 'commit-steps',
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const running = (await canvas.findAllByText('Zapisywanie specyfikacji w commicie')).find(
-      (node) => node.closest('li'),
+    const running = (await canvas.findAllByText('Commit specyfikacji')).find((node) =>
+      node.closest('li'),
     )!;
     await waitFor(() => expect(running.closest('li')).toHaveAttribute('aria-current', 'step'));
-    await expect(canvas.getByText('Zapisujemy pliki specyfikacji w commicie')).toBeVisible();
+    await expect(canvas.getByText('Commitujemy pliki specyfikacji')).toBeVisible();
     await expect(steps(canvasElement).getAllByRole('listitem')).toHaveLength(5);
     await expect(canvas.getByText('Pliki specyfikacji zapisane')).toBeVisible();
     // The commit is system behaviour, not a choice: it lives in the technical details.
@@ -828,7 +828,7 @@ export const InProgressWithTheCommitStepInAnExistingWorkspace: Story = {
     stream: 'commit-steps-existing',
   },
   play: async ({ canvas, canvasElement }) => {
-    await canvas.findAllByText('Zapisywanie specyfikacji w commicie');
+    await canvas.findAllByText('Commit specyfikacji');
     // No workspace step for an existing workspace: four rows.
     await expect(steps(canvasElement).getAllByRole('listitem')).toHaveLength(4);
     await expect(
@@ -924,11 +924,11 @@ export const CreatedButNotCommitted: Story = {
       name: 'Wynik jeszcze niepotwierdzony: Limity płatności',
     });
     await expect(await canvas.findByRole('alert')).toHaveTextContent(
-      'Pliki specyfikacji powstały, ale nie udało się zapisać ich w commicie',
+      'Pliki specyfikacji powstały, ale nie udało się ich zacommitować',
     );
     await expect(
       canvas.getByText(
-        'Pliki specyfikacji powstały, ale nie udało się zapisać ich w commicie.',
+        'Pliki specyfikacji powstały, ale nie udało się ich zacommitować.',
         visibleText,
       ),
     ).toBeVisible();

@@ -73,7 +73,7 @@ describe('CreateFailureAlert copy', () => {
     ],
     [
       { kind: 'recovery-required', committed: true },
-      'Pliki specyfikacji powstały, ale nie udało się zapisać ich w commicie',
+      'Pliki specyfikacji powstały, ale nie udało się ich zacommitować',
       'Do not create it again',
     ],
   ])('says in plain words what happened to %j', (failure, polish, english) => {

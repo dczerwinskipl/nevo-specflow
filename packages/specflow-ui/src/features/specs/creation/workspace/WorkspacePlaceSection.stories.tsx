@@ -275,7 +275,7 @@ export const MainWorkspaceDirty: Story = {
   args: { variant: 'primary-dirty', initial: { tile: 'main' } },
   tags: ['contract'],
   play: async ({ canvas }) => {
-    await expect(summary(canvas)).toHaveTextContent('Katalog ma zmiany niezapisane w commicie.');
+    await expect(summary(canvas)).toHaveTextContent('Katalog ma niezacommitowane zmiany.');
     await expect(canvas.getAllByText('zmiany')[0]).toBeVisible();
   },
 };
@@ -316,7 +316,7 @@ export const ExistingWorkspaceSelection: Story = {
     const platform = await list.findByRole('option', { name: /feature\/platform/ });
     await expect(platform).toHaveTextContent('2 specyfikacje');
     const dirty = list.getByRole('option', { name: /feature\/payments/ });
-    await expect(dirty).toHaveTextContent('Ma zmiany niezapisane w commicie');
+    await expect(dirty).toHaveTextContent('Ma niezacommitowane zmiany');
     // The Engine gives detached and unavailable workspaces no branch, so both read the same.
     const [detached, unavailable] = list.getAllByRole('option', { name: /Środowisko bez brancha/ });
     await expect(detached).toHaveAttribute('aria-disabled', 'true');
@@ -347,7 +347,7 @@ export const ExistingPinnedTargetIsShownAsFixedAtCreation: Story = {
   play: async ({ canvas }) => {
     // Only the workspace's own pin counts, shown as the pinned branch, with no control to change it.
     await expect(summary(canvas)).toHaveTextContent(
-      'Merguje do środowiska na develop, ustalone przy tworzeniu tego środowiska.',
+      'Merge do środowiska na develop, ustalony przy tworzeniu tego środowiska.',
     );
     await expect(summary(canvas)).not.toHaveTextContent('Cel projektu');
     await expect(within(summary(canvas)).queryByRole('switch')).toBeNull();
@@ -361,7 +361,7 @@ export const ExistingWithoutPinShowsTheProjectTargetOnly: Story = {
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas }) => {
     await expect(summary(canvas)).toHaveTextContent('Cel projektu: develop');
-    await expect(summary(canvas)).not.toHaveTextContent('Merguje do');
+    await expect(summary(canvas)).not.toHaveTextContent('Merge do środowiska');
   },
 };
 
@@ -386,7 +386,7 @@ export const ExistingPinThatDriftedIsFlagged: Story = {
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas }) => {
     await expect(summary(canvas)).toHaveTextContent(
-      'Merguje do środowiska na release/1.3, ustalone przy tworzeniu tego środowiska.',
+      'Merge do środowiska na release/1.3, ustalony przy tworzeniu tego środowiska.',
     );
     await expect(summary(canvas)).toHaveTextContent('zmieniło branch od czasu przypięcia');
   },
@@ -400,7 +400,7 @@ export const ExistingPinWithUnavailableTargetIsFlagged: Story = {
   tags: ['contract'],
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas }) => {
-    await expect(summary(canvas)).toHaveTextContent('Merguje do środowiska na develop');
+    await expect(summary(canvas)).toHaveTextContent('Merge do środowiska na develop');
     await expect(summary(canvas)).toHaveTextContent('Środowisko docelowe nie jest teraz dostępne');
   },
 };
@@ -675,7 +675,7 @@ export const TargetListNeverEqualsBaseList: Story = {
     const dirty = targets.find((o) => o.textContent?.includes('feature/payments'))!;
     await expect(dirty).toHaveAttribute('aria-disabled', 'true');
     await expect(dirty).toHaveTextContent(
-      "Niezapisane zmiany: zapisz je w commicie lub zrób stash przed merge'em do tego środowiska",
+      "Niezacommitowane zmiany: zrób commit lub stash przed merge'em do tego środowiska",
     );
     // Selecting a blocked target does nothing: the preselected defaults stay.
     const before = request(canvas);
@@ -692,7 +692,7 @@ export const UnavailableTargetsStayReadableUnderTheField: Story = {
     await rowAction(canvas, userEvent, 'Merge do');
     const hint = canvas.getByText(/Niedostępne jako cel:/);
     await expect(hint).toHaveTextContent(
-      "payments feature/payments – ma niezapisane zmiany (zapisz je w commicie lub zrób stash przed merge'em do tego środowiska)",
+      "payments feature/payments – ma niezacommitowane zmiany (zrób commit lub stash przed merge'em do tego środowiska)",
     );
     await expect(canvas.getByText(/Nic nie zostanie teraz zmergowane/)).toBeVisible();
     await expect(
@@ -985,7 +985,7 @@ export const ConfiguredTargetHasUnsavedChanges: Story = {
   play: async ({ canvas }) => {
     await expect(rowValue(canvas, 'Merge do')).toHaveTextContent('acme-app develop');
     await expect(summary(canvas)).toHaveTextContent(
-      "To środowisko pracy ma niezapisane zmiany. Specyfikację nadal możesz utworzyć; zapisz je w commicie lub zrób stash przed merge'em do niego.",
+      "To środowisko pracy ma niezacommitowane zmiany. Specyfikację nadal możesz utworzyć; zrób commit lub stash przed merge'em do niego.",
     );
     await expect(canvas.getByLabelText('Żądanie')).toHaveAttribute('data-problems', '');
   },
@@ -1462,7 +1462,7 @@ export const BranchOutsideTheAllowedListIsDisabled: Story = {
   tags: ['contract'],
   play: async ({ canvas }) => {
     await expect(
-      canvas.getByText(/nie jest na liście branchy, na których Nevo może zapisywać zmiany/),
+      canvas.getByText(/nie jest na liście branchy, na których Nevo może commitować/),
     ).toBeVisible();
   },
 };

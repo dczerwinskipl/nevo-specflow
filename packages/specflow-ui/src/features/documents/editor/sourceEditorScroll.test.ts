@@ -118,7 +118,7 @@ describe('attachSourceScroll', () => {
     detach();
   });
 
-  it('does not overwrite the anchor during a viewport resize quiet window', () => {
+  it('does not overwrite the anchor during a viewport resize quiet window even after a pre-resize wheel', () => {
     const { editor, advanceMeasure } = createStubEditor([20, 12, 12]);
     const anchors: ScrollAnchor[] = [];
 
@@ -126,6 +126,7 @@ describe('attachSourceScroll', () => {
       onAnchorChange: (anchor) => anchors.push(anchor),
     }));
 
+    editor.scrollDOM.dispatchEvent(new Event('wheel'));
     editor.scrollDOM.scrollTop = 500;
     editor.scrollDOM.dispatchEvent(new Event('scroll'));
     expect(anchors.at(-1)?.line).toBe(20);

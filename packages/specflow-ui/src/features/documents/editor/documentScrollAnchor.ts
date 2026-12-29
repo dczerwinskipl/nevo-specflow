@@ -110,11 +110,19 @@ export interface ScrollQuietGuard {
  * during the quiet window after a window or visual viewport resize.
  */
 export function createScrollQuietGuard(scroller: HTMLElement): ScrollQuietGuard {
+  let lastResize = Number.NEGATIVE_INFINITY;
   let quietUntil = 0;
   let lastGesture = Number.NEGATIVE_INFINITY;
   const isQuiet = () =>
-    performance.now() < quietUntil && performance.now() - lastGesture > GESTURE_WINDOW_MS;
-  const onResize = () => (quietUntil = performance.now() + RESIZE_QUIET_MS);
+    performance.now() < quietUntil &&
+    !(lastGesture >= lastResize && performance.now() - lastGesture <= GESTURE_WINDOW_MS);
+  const onResize = () => {
+    const now = performance.now();
+    lastResize = now;
+
+    quietUntil = now + RESIZE_QUIET_MS;
+  };
+
   const onGesture = () => (lastGesture = performance.now());
 
   scroller.addEventListener('wheel', onGesture, { passive: true });

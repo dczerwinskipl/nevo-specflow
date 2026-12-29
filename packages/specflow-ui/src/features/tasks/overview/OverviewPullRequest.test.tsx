@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import type { ChangeRequestsApi } from '../../git/read-model';
 import { controlCenterProjection } from './controlCenter.stories-support';
-import { RoutedSpecificationApp } from './ControlCenterApp.stories-support';
+import {
+  RoutedSpecificationApp,
+  type ControlCenterSource,
+} from './ControlCenterApp.stories-support';
 import {
   overviewPullRequestSource,
   type OverviewPullRequestProps,
@@ -206,6 +209,79 @@ describe('the pull request on the Overview', () => {
     expect(actions()).toEqual([]);
     act(() => answer?.());
     await waitFor(() => expect(actions()).toEqual(['Close specification']));
+  });
+
+  /** A page whose checkout and pull requests can change in a terminal; the user returns to it after. */
+  function showChanging(before: OverviewPullRequestProps, head: string) {
+    let world = { source: overviewPullRequestSource(before), head };
+    const { git, changeRequests, ...source } = world.source;
+    const state: NonNullable<ControlCenterSource['git']>['state'] = async (...args) => {
+      const { source: shown, head: at } = world;
+      const answer = await shown.git!.state(...args);
+
+      return answer.git === 'on' ? { ...answer, head: at } : answer;
+    };
+
+    const list = vi.fn<ChangeRequestsApi['list']>((...args) =>
+      world.source.changeRequests!.list(...args),
+    );
+    render(
+      <RoutedSpecificationApp
+        source={{
+          ...source,
+          git: { ...git!, state },
+          changeRequests: { ...changeRequests!, list },
+        }}
+      />,
+    );
+
+    return {
+      list,
+      change: (after: OverviewPullRequestProps, next: string) => {
+        world = { source: overviewPullRequestSource(after), head: next };
+        fireEvent.blur(window);
+        fireEvent.focus(window);
+      },
+    };
+  }
+
+  it('offers a new one by itself once the branch was updated in a terminal', async () => {
+    const { change } = showChanging({ phase: 'closing', pullRequest: 'update-first' }, 'a1');
+    await waitFor(() =>
+      expect(lines()).toEqual(['Update the branch before a new pull request > repository']),
+    );
+
+    change({ phase: 'closing', pullRequest: 'next-available' }, 'b2');
+    await waitFor(() => expect(actions()).toEqual(['*Create pull request', 'Close specification']));
+    expect(lines()).toEqual([]);
+  });
+
+  it('does not make Close the main action between the end of a rebase and the new list', async () => {
+    const { list, change } = showChanging(
+      { phase: 'closing', pullRequest: 'none', operation: 'rebase' },
+      'a1',
+    );
+    await waitFor(() => expect(lines()).toEqual(['Rebase in progress > repository']));
+    const seen = new Set<string>();
+    const observer = new MutationObserver(() => now() && seen.add(actions().join(', ')));
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true });
+    onTestFinished(() => observer.disconnect());
+    let answer: (() => void) | undefined;
+    const read = list.getMockImplementation()!;
+    list.mockImplementation(async (...args) => {
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+
+      return read(...args);
+    });
+
+    change({ phase: 'closing', pullRequest: 'first-available' }, 'b2');
+    await waitFor(() => expect(lines()).toEqual([]));
+    expect(actions()).toEqual(['Close specification']);
+    act(() => answer?.());
+    await waitFor(() => expect(actions()).toEqual(['*Create pull request', 'Close specification']));
+    expect([...seen]).toEqual(['Close specification', '*Create pull request, Close specification']);
   });
 
   it('holds the place of the actions until the first answer, and goes straight to the right ones', async () => {

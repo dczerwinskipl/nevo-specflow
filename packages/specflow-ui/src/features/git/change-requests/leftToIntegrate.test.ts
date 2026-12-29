@@ -6,7 +6,11 @@ import {
   github,
   type ChangeRequestScenario,
 } from './changeRequests.stories-support';
-import { leftToIntegrate, type CheckoutOperation } from './useLeftToIntegrate';
+import {
+  leftToIntegrate,
+  type CheckoutOperation,
+  type LeftToIntegrate,
+} from './useLeftToIntegrate';
 
 /** What the list of pull requests says, by its scenario. */
 type Told = ChangeRequestScenario | 'no-host' | 'no-push-right' | 'failed' | 'reading';
@@ -26,6 +30,8 @@ async function listOf(told: Told): Promise<SpecChangeRequests | undefined> {
 
 const merge = { kind: 'merge' } as const;
 const rebase = { kind: 'rebase' } as const;
+const said = (left: LeftToIntegrate) =>
+  left.kind === 'waits' && left.reason ? `waits: ${left.reason.key}` : left.kind;
 const create = (key: string) => `waits: git.changeRequests.create.${key}`;
 
 describe('what finished work still has to integrate', () => {
@@ -74,10 +80,35 @@ describe('what finished work still has to integrate', () => {
       operation,
     });
 
-    expect(left.kind === 'waits' && left.reason ? `waits: ${left.reason.key}` : left.kind).toBe(
-      expected,
-    );
+    expect(said(left)).toBe(expected);
   });
+
+  it.each<[Told, CheckoutOperation, string]>([
+    ['none', undefined, 'waits'],
+    ['merged', undefined, 'waits'],
+    ['first-available', undefined, 'available'],
+    ['update-first', undefined, create('update-first.pull-request')],
+    ['none', rebase, 'waits: git.operation.rebase'],
+    // No new read brings one.
+    ['no-host', undefined, 'nothing'],
+  ])(
+    'while it is read again after a change, %s, operation %o: %s',
+    async (told, operation, expected) => {
+      const list = await listOf(told);
+
+      expect(
+        said(
+          leftToIntegrate({
+            isReading: false,
+            isOutdated: true,
+            list,
+            current: undefined,
+            operation,
+          }),
+        ),
+      ).toBe(expected);
+    },
+  );
 
   it.each<[string, Parameters<typeof changeRequest>[2], boolean, CheckoutOperation, string]>([
     ['an open one', {}, false, undefined, 'open'],

@@ -4132,6 +4132,10 @@
         "confirm": "Too late to withdraw. The result is already confirmed.",
         "reject": "Too late to withdraw. The result is already rejected."
       },
+      "notWithdrawn": {
+        "gitOperation": "Not withdrawn. Finish or abort the Git operation first.",
+        "unreadable": "Not withdrawn. SpecFlow cannot read the state of this step."
+      },
       "again": "Decide again",
       "changed": "What you confirmed has changed.",
       "seeCurrent": "See the current content",

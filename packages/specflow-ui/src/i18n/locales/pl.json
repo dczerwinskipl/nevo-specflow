@@ -4132,6 +4132,10 @@
         "confirm": "Za późno na wycofanie. Wynik jest już potwierdzony.",
         "reject": "Za późno na wycofanie. Wynik jest już odrzucony."
       },
+      "notWithdrawn": {
+        "gitOperation": "Nie wycofano. Najpierw dokończ albo przerwij operację Git.",
+        "unreadable": "Nie wycofano. SpecFlow nie może odczytać stanu tego kroku."
+      },
       "again": "Zdecyduj ponownie",
       "changed": "Zmieniło się to, co potwierdzasz.",
       "seeCurrent": "Zobacz aktualną treść",
@@ -5740,7 +5744,7 @@
         "confirm": "Commit Twojego potwierdzenia się nie powiódł",
         "reject": "Commit Twojego odrzucenia się nie powiódł",
         "several": "Commit Twoich decyzji się nie powiódł",
-        "hint": "SpecFlow ponawia go co minutę. Możesz też zrobić commit samodzielnie."
+        "hint": "SpecFlow ponawia commit co minutę. Możesz też zrobić go samodzielnie."
       },
       "attemptOpen": "Pliki agenta trafią do commita po zakończeniu kroku",
       "otherAttemptPending": "SpecFlow zapisuje w commicie pracę innego agenta",

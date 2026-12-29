@@ -117,12 +117,13 @@ import {
 } from '../features/operations';
 import { createEventBus } from '../events';
 import type { RuntimeFeature } from '../features/runtime-feature';
+import { registerClientReads } from './client-reads';
 import { registerRuntimeErrorHandler } from './error-handler';
 import { registerEndpointPolicy } from './endpoint-policy';
 import { registerOpenApi, registerOpenApiRoute } from './openapi';
 import { registerSharedContracts } from './shared-contracts';
 import { buildReferencedSchemaSerializer } from './serializer';
-import { serializeRuntimeRequest } from './logging';
+import { serializeRuntimeRequest, writeUnlessAbandoned } from './logging';
 import { isRequestAtPublicOrigin } from './origin';
 import { registerRuntimeWebApp, type RuntimeWebApp } from './web-app';
 import { specFlowRoleCapabilities } from './roles';
@@ -185,6 +186,7 @@ export const RUNTIME_FASTIFY_OPTIONS = {
     serializers: {
       req: serializeRuntimeRequest,
     },
+    hooks: { logMethod: writeUnlessAbandoned },
   },
   ajv: {
     customOptions: {
@@ -215,6 +217,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
   // Only the built UI is compressed. API, including SSE, keeps its existing behavior.
   await app.register(compress, { global: false, encodings: ['br', 'gzip'] });
   registerRuntimeErrorHandler(app);
+  registerClientReads(app);
   await registerEndpointPolicy(app, config.server.rateLimit);
   // Before any route: OpenAPI generation captures only routes registered after it.
   await registerOpenApi(app, {

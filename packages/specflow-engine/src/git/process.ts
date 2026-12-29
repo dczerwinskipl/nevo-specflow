@@ -6,6 +6,7 @@ import {
   terminateGitProcessTree,
 } from './process-shared';
 
+import { ClientLeftError, currentClientRead } from './client-read';
 import { GitCapabilityError } from './errors';
 
 const MAX_OUTPUT_BYTES = 1024 * 1024;
@@ -19,6 +20,12 @@ export const OUTPUT_LIMIT_REASON = 'output-limit';
 const TIMEOUT_MS = 10000;
 /** After SIGTERM (git removes its lock files on it) the group is killed outright. */
 const ESCALATION_MS = 1500;
+/**
+ * A read whose client left is rejected at once, and its process ends by itself within this time or is
+ * ended. Nearly all do: they take a few tens of milliseconds, and ending one on Windows takes longer
+ * than that. It also names the process by its PID, which another process could have by then.
+ */
+const LEFT_GRACE_MS = 1000;
 
 export interface GitCommandResult {
   readonly exitCode: number;
@@ -41,13 +48,17 @@ export interface GitReadOptions extends GitProcessInput {
  * ambient Git context or provider/Runtime process adapters. A command that can hold the index lock
  * or move a ref goes through `executeGitMutation`, whose timeout is never a proof of "nothing
  * happened". Every read runs with optional locks off, so `git status` never rewrites the index. When
- * this reader has to end a process it sends SIGTERM first and escalates to SIGKILL.
+ * this reader has to end a process it sends SIGTERM first and escalates to SIGKILL. It ends with the
+ * client it reads for (`runClientRead`).
  */
 export async function executeGit(
   cwd: string,
   args: readonly string[],
   options: GitReadOptions = {},
 ): Promise<GitCommandResult> {
+  const read = currentClientRead();
+  read?.throwIfLeft();
+
   return new Promise((resolve, reject) => {
     const child = spawnLocalGit(cwd, args, {
       ...options,
@@ -56,13 +67,19 @@ export async function executeGit(
     let done = false;
     const output = new BoundedGitOutput(options.maxOutputBytes ?? MAX_OUTPUT_BYTES);
 
-    const fail = (error: GitCapabilityError): void => {
+    const settle = (): boolean => {
       if (done) {
-        return;
+        return false;
       }
 
       done = true;
+      ended?.();
       clearTimeout(timeout);
+
+      return true;
+    };
+
+    const terminate = (): void => {
       terminateGitProcessTree(child, 'SIGTERM');
       const escalation = setTimeout(() => terminateGitProcessTree(child, 'SIGKILL'), ESCALATION_MS);
       escalation.unref();
@@ -71,9 +88,22 @@ export async function executeGit(
         // Git is gone; sweep what it left behind (a helper that ignored SIGTERM).
         terminateGitProcessTree(child, 'SIGKILL', { sweep: true });
       });
-      reject(error);
     };
 
+    const fail = (error: GitCapabilityError): void => {
+      if (settle()) {
+        terminate();
+        reject(error);
+      }
+    };
+
+    const ended = read?.startGit(() => {
+      if (settle()) {
+        const late = setTimeout(terminate, LEFT_GRACE_MS).unref();
+        child.once('exit', () => clearTimeout(late));
+        reject(new ClientLeftError());
+      }
+    });
     const timeout = setTimeout(() => {
       fail(new GitCapabilityError('GIT_UNAVAILABLE', 'Git command timed out.', 'timeout'));
     }, options.timeoutMs ?? TIMEOUT_MS);
@@ -105,13 +135,9 @@ export async function executeGit(
       );
     });
     onGitProcessEnd(child, 1000, (code) => {
-      if (done) {
-        return;
+      if (settle()) {
+        resolve({ exitCode: code ?? -1, ...output.finish() });
       }
-
-      done = true;
-      clearTimeout(timeout);
-      resolve({ exitCode: code ?? -1, ...output.finish() });
     });
   });
 }

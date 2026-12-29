@@ -52,6 +52,7 @@ For healthy attached workspaces and regular configuration files this is
 most three to find the integration branch on the remote when no `git.worktrees.baseRef` is set.
 Registry-only, canonical overview, workspace and document reads still start no Git processes,
 and Git-disabled reads never run these inherent fact queries either.
+The queries of a request [end with its client](ownership-and-lifecycle.md#a-read-ends-with-its-client-an-operation-does-not).
 
 A workflow mutation (a step start, a whole agent start or Continue request from its first check to its Turn, finish, return or abandon, a Task change, together with the
 post actions of a finish) proves the Project Home **once per operation**: its first control-lock

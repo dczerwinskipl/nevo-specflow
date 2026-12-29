@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 import type { SpecFlowEngine } from '../../application';
+import { runSharedWork } from '../../git/client-read';
 import { openVersionControl } from '../../version-control';
 import type { GitRemote, RemoteFailure } from '../../version-control/remote/port';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
@@ -124,9 +125,9 @@ export async function fetchProjectRemote(
         ]);
   }
 
-  const started = fetchAndRecord(engine, remote, last, options.timeoutMs).finally(() =>
-    running.delete(repository),
-  );
+  const started = runSharedWork(() =>
+    fetchAndRecord(engine, remote, last, options.timeoutMs),
+  ).finally(() => running.delete(repository));
   running.set(repository, started);
 
   return started;

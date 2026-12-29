@@ -1,4 +1,5 @@
 import type { SpecFlowEngine } from '../../application';
+import { runSharedWork } from '../../git/client-read';
 import { openVersionControl } from '../../version-control';
 import { isFullRef } from '../../version-control/git/refs';
 import type { RemoteFetchResult } from '../../version-control/remote/port';
@@ -73,9 +74,9 @@ export async function fetchMergedHeads(
 
     const started =
       running.get(key) ??
-      port
-        .fetchObjects(root, remote, change.headRef!, TIMEOUT_MS)
-        .finally(() => running.delete(key));
+      runSharedWork(() => port.fetchObjects(root, remote, change.headRef!, TIMEOUT_MS)).finally(
+        () => running.delete(key),
+      );
     running.set(key, started);
     const result = await started;
     if (result.ok) {

@@ -1,3 +1,4 @@
+import { ClientRead, currentClientRead, runClientRead } from '@nevo/specflow-engine';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { GitHostingProvider, HostedChangeRequest, HostedList } from './port';
@@ -60,6 +61,27 @@ const failing = (failure: { kind: 'unreachable' | 'auth' | 'rate-limited'; retry
   ({ ok: false, failure }) as const;
 
 describe('reads of the Git host', () => {
+  it('sends a request to its end for the others when the client that asked first leaves', async () => {
+    const { reads, target, list } = setUp({
+      credential: async () => {
+        await new Promise((resolve) => setImmediate(resolve));
+        currentClientRead()?.throwIfLeft();
+
+        return { kind: 'program', token: 'token' };
+      },
+    });
+    const read = new ClientRead();
+    const first = runClientRead(read, () => reads.ofBranch(target, 'feat/a'));
+    const second = reads.ofBranch(target, 'feat/a');
+    read.leave();
+
+    expect(await second).toMatchObject({ value: { changes: [{ number: 1 }] } });
+    expect(await first).toEqual(await second);
+    expect(await reads.ofBranch(target, 'feat/a')).toEqual(await second);
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(read.host).toMatchObject({ count: 1, running: 0 });
+  });
+
   it('are shared while they run and given again for 15 seconds', async () => {
     const { reads, target, list, pass } = setUp();
 

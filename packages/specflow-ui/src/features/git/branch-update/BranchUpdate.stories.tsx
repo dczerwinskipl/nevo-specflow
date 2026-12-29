@@ -87,6 +87,14 @@ export const BehindBlocked: Story = {
   },
 };
 
+/** What it waits for, in the user's language, with the files on request. */
+export const RecordsChanged: Story = { args: { scenario: 'records-changed', locale: 'pl' } };
+export const RecordsNotKnown: Story = { args: { scenario: 'records-unknown', locale: 'pl' } };
+export const BehindHeld: Story = {
+  args: { scenario: 'behind-held', locale: 'pl' },
+  globals: phone,
+};
+
 export const Preview: Story = {
   tags: ['contract'],
   args: { scenario: 'behind' },
@@ -117,6 +125,149 @@ export const PreviewPhone: Story = {
   ...PreviewWithWarnings,
   tags: ['contract'],
   globals: phone,
+};
+
+/** A calm line: nothing is blocked because of it. */
+export const MergedUnknown: Story = {
+  tags: ['contract'],
+  args: { scenario: 'merged-unknown', locale: 'pl' },
+  globals: phone,
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await userEvent.click(block.getByRole('button', { name: 'Aktualizuj gałąź' }));
+    const confirm = within(await dialog());
+    await waitFor(() => expect(confirm.getByText(/^Nie udało się sprawdzić/)).toBeVisible());
+    await expect(confirm.getByRole('button', { name: 'Aktualizuj gałąź' })).toBeEnabled();
+  },
+};
+
+/** `main` no longer has a part of the merged pull request: the person chooses what happens to it here. */
+export const TakenBack: Story = {
+  tags: ['contract', 'visual'],
+  parameters: { chromatic: { disableSnapshot: false } },
+  args: { scenario: 'taken-back', locale: 'pl' },
+  globals: phone,
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await userEvent.click(block.getByRole('button', { name: 'Aktualizuj gałąź' }));
+    const confirm = within(await dialog());
+    await waitFor(() =>
+      expect(confirm.getByText('main nie ma już części zmian z #82')).toBeVisible(),
+    );
+    await expect(confirm.getByRole('radio', { name: 'Zostaw je na gałęzi' })).not.toBeChecked();
+    await expect(confirm.getByRole('radio', { name: 'Usuń je też z gałęzi' })).not.toBeChecked();
+  },
+};
+
+/** The update was asked for without a choice: nothing is sent, and the options say what is missing. */
+export const TakenBackChooseFirst: Story = {
+  tags: ['contract', 'visual'],
+  parameters: { chromatic: { disableSnapshot: false } },
+  args: { scenario: 'taken-back', locale: 'pl' },
+  globals: phone,
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await userEvent.click(block.getByRole('button', { name: 'Aktualizuj gałąź' }));
+    const confirm = within(await dialog());
+    await userEvent.click(confirm.getByRole('button', { name: 'Aktualizuj gałąź' }));
+    await expect(confirm.getByRole('alert')).toHaveTextContent(
+      'Wybierz, co zrobić z tymi zmianami.',
+    );
+    await expect(confirm.getByRole('radio', { name: 'Zostaw je na gałęzi' })).toHaveFocus();
+    await expect(confirm.getByRole('radio', { name: 'Zostaw je na gałęzi' })).not.toBeChecked();
+  },
+};
+
+/** Beside the question: what could not be checked, and the files `main` has newer. */
+export const TakenBackUnknown: Story = {
+  tags: ['contract'],
+  args: { scenario: 'taken-back-unknown', locale: 'pl' },
+  globals: phone,
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await userEvent.click(block.getByRole('button', { name: 'Aktualizuj gałąź' }));
+    const confirm = within(await dialog());
+    await waitFor(() => expect(confirm.getByText(/^Nie udało się sprawdzić/)).toBeVisible());
+    await expect(confirm.getByRole('radio', { name: 'Zostaw je na gałęzi' })).toBeVisible();
+  },
+};
+
+/** The dialog with "remove" chosen, after the window got the focus back and read the branch again. */
+const removeThenReturn: NonNullable<Story['play']> = async ({ canvasElement }) => {
+  const block = await section(canvasElement);
+  await userEvent.click(block.getByRole('button', { name: 'Aktualizuj gałąź' }));
+  const confirm = within(await dialog());
+  await userEvent.click(confirm.getByRole('radio', { name: 'Usuń je też z gałęzi' }));
+  window.dispatchEvent(new Event('visibilitychange'));
+};
+
+/** The new preview says one thing more and asks the same, so the answer stays. */
+export const TakenBackAnswerKept: Story = {
+  tags: ['contract'],
+  args: { scenario: 'taken-back', later: 'taken-back-rewritten', locale: 'pl' },
+  globals: phone,
+  play: async (context) => {
+    await removeThenReturn(context);
+    const confirm = within(await dialog());
+    await expect(await confirm.findByText(/main ma nowszą wersję 2 plików/)).toBeVisible();
+    await expect(confirm.getByRole('radio', { name: 'Usuń je też z gałęzi' })).toBeChecked();
+    await expect(confirm.getByRole('button', { name: 'Aktualizuj i usuń' })).toBeEnabled();
+  },
+};
+
+/** The new preview asks about other work: the answer was not about it, so it is asked again. */
+export const TakenBackAnswerCleared: Story = {
+  tags: ['contract'],
+  args: { scenario: 'taken-back', later: 'taken-back-several', locale: 'pl' },
+  globals: phone,
+  play: async (context) => {
+    await removeThenReturn(context);
+    const confirm = within(await dialog());
+    await expect(await confirm.findByRole('button', { name: 'Aktualizuj gałąź' })).toBeEnabled();
+    await expect(confirm.getByRole('radio', { name: 'Usuń je też z gałęzi' })).not.toBeChecked();
+  },
+};
+
+/** Of two pull requests, with more files than are listed. */
+export const TakenBackFiles: Story = {
+  tags: ['contract'],
+  args: { scenario: 'taken-back-several' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await userEvent.click(block.getByRole('button', { name: 'Update branch' }));
+    const confirm = within(await dialog());
+    await userEvent.click(confirm.getByRole('button', { name: 'Show' }));
+    await waitFor(() => expect(confirm.getByText('and 200 more files')).toBeVisible());
+  },
+};
+
+/** `main` changed the same places since: SpecFlow can only remove them. */
+export const TakenBackOnlyRemove: Story = {
+  tags: ['contract'],
+  args: { scenario: 'taken-back-only-remove' },
+  globals: phone,
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await userEvent.click(block.getByRole('button', { name: 'Update branch' }));
+    const confirm = within(await dialog());
+    await expect(confirm.queryByRole('radio')).toBeNull();
+    await expect(confirm.getByRole('button', { name: 'Update and remove' })).toBeEnabled();
+  },
+};
+
+/** `main` changed some of the merged files later: told, and nothing is asked. */
+export const Rewritten: Story = {
+  tags: ['contract'],
+  args: { scenario: 'rewritten', locale: 'pl' },
+  globals: phone,
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await userEvent.click(block.getByRole('button', { name: 'Aktualizuj gałąź' }));
+    const confirm = within(await dialog());
+    await userEvent.click(confirm.getByRole('button', { name: 'Pokaż' }));
+    await waitFor(() => expect(confirm.getByText('Calendar.tsx')).toBeVisible());
+    await expect(confirm.getByRole('button', { name: 'Aktualizuj gałąź' })).toBeEnabled();
+  },
 };
 
 export const StartPoint: Story = {

@@ -3554,6 +3554,7 @@
         "adr.0028-agent-executions-scoped-to-their-checkout",
         "adr.0037-discarded-work-snapshot",
         "adr.0044-git-remote",
+        "adr.0048-what-the-git-host-merges",
         "reference.cli.specflow-specification-commands",
         "product.specflow.ui.specification-repository"
       ],
@@ -3744,6 +3745,7 @@
         "adr.0018-engine-commit-policy-and-manual-commit",
         "adr.0038-specification-branch-update",
         "adr.0039-branch-commits-readable-with-repository-view",
+        "adr.0048-what-the-git-host-merges",
         "architecture.runtime.authorization",
         "reference.cli.specflow-specification-commands"
       ],
@@ -3807,6 +3809,7 @@
       "related": [
         "adr.0039-branch-commits-readable-with-repository-view",
         "adr.0044-git-remote",
+        "adr.0048-what-the-git-host-merges",
         "architecture.runtime.authorization",
         "reference.api.change-requests",
         "reference.configuration.git-hosting"
@@ -3861,6 +3864,37 @@
         "checkout",
         "admission",
         "agents"
+      ]
+    },
+    {
+      "id": "adr.0048-what-the-git-host-merges",
+      "type": "adr",
+      "title": "The Git host decides whether a pull request can be merged, and Update branch takes into account what it merged",
+      "status": "current",
+      "file": "docs/architecture/decisions/0048-what-the-git-host-merges.md",
+      "read_when": [],
+      "summary": "SpecFlow repeats the Git host's own answer about a merge and adds no rule: CI that is unfinished or failed is a warning where the host allows the merge, and a refusal of the host is given with its reasons. The merged pull requests of a branch are an input of Update branch, so work the integration branch has under other commits is not merged twice. When that branch took some of the work back, the user decides whether the Specification's branch keeps it. SpecFlow creates and merges a pull request only as the user confirmed it, asks once, and says when the result is unknown.",
+      "related": [
+        "adr.0038-specification-branch-update",
+        "adr.0044-git-remote",
+        "adr.0046-pull-requests-of-the-git-host",
+        "reference.api.change-requests"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "workflow",
+        "security",
+        "ui"
+      ],
+      "tags": [
+        "git",
+        "github",
+        "pull-request",
+        "merge",
+        "squash",
+        "branch-update",
+        "bridge-commit"
       ]
     },
     {
@@ -7864,12 +7898,16 @@
       "file": "docs/product/specflow/ui/specification-ci.md",
       "read_when": [
         "changing the CI/CD page of a Specification at /specs/:specId/ci",
+        "changing how the CI/CD page says whether a pull request can be merged",
+        "changing how a pull request is merged or marked as ready, or what a merge that got no answer says",
+        "changing what the CI/CD page offers after a merge",
         "changing which checks are shown or folded, or how a failed check names its error",
         "changing when the UI reads pull requests or checks from the Git host again"
       ],
-      "summary": "The CI/CD page of one Specification: when it is in the navigation, the select for the pull request, the result with its bar, the checks that always show and the folded ones, the error of a failed check, the note about unpushed code, what an unreachable host, a limit or a missing sign-in look like, the hint about CI runs for specs/ alone, and when the page reads again.",
+      "summary": "The CI/CD page of one Specification: when it is in the navigation, the select for the pull request, the result with its bar, the line that says whether it can be merged, the merge with its confirmation and results, what is next after it, the checks that always show and the folded ones, the error of a failed check, the note about unpushed code, what an unreachable host, a limit or a missing sign-in look like, the hint about CI runs for specs/ alone, and when the page reads again.",
       "related": [
         "adr.0046-pull-requests-of-the-git-host",
+        "adr.0048-what-the-git-host-merges",
         "product.specflow.ui.specification-repository",
         "product.specflow.ui.application-navigation-and-auth"
       ],
@@ -7976,12 +8014,14 @@
         "changing the Repository page of a Specification at /specs/:specId/repository",
         "changing fetch, push, pull or the diverged panel on the Repository page",
         "changing the pull requests shown on the Repository page",
+        "changing the dialog that creates a pull request, or what its answers say",
         "changing the branch update flow, its conflicts, dialogs, recovery or the branch commit history"
       ],
       "summary": "The Repository page of one Specification: its sections (Repository & checkout, Branch status, Pull requests, Remote, Working tree) in one column or two from 1 040 px, View branch changes and View incoming changes, the branch commit history behind the header's history control, the project's Git remote (fetch, push, pull, a branch that diverged), and the branch update flow shown in Branch status: the preview and its blockers, Update branch and Update from start point, conflicts with Resolve with agent or Resolve locally, the Engine's checks and the owner's review, Continue, Abort, Stop agent & abort, recovery and the result.",
       "related": [
         "adr.0044-git-remote",
         "adr.0046-pull-requests-of-the-git-host",
+        "adr.0048-what-the-git-host-merges",
         "product.specflow.ui.specification-ci",
         "adr.0038-specification-branch-update",
         "reference.cli.specflow-specification-commands",
@@ -8271,11 +8311,14 @@
       "read_when": [
         "calling or changing the change-requests endpoints",
         "showing a pull request, its checks or the result of CI",
+        "showing whether a pull request can be merged, or a new one created",
+        "creating or merging a pull request, or marking a draft as ready",
         "adding a provider of a Git host"
       ],
-      "summary": "Three reads of the project's Git host: the pull requests of a Specification's branch, one of them with its checks and error messages, and the current one of every active Specification. When there is nothing to read, how a failed read is answered, what the result of CI counts and how often to ask.",
+      "summary": "Reads and writes of the project's Git host. The pull requests of a Specification's branch, one of them with its checks and error messages, the current one of every active Specification, how a failed read is answered, what the result of CI counts and how often to ask. Creating a pull request with its push, marking a draft as ready and merging: what a request names, each result, what an unknown one means and when the request can be sent again.",
       "related": [
         "adr.0046-pull-requests-of-the-git-host",
+        "adr.0048-what-the-git-host-merges",
         "reference.configuration.git-hosting",
         "architecture.runtime.authorization",
         "reference.api.openapi"

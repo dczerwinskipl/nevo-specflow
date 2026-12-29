@@ -60,7 +60,11 @@ import {
 import { createArtifacts, createArtifactsFeature } from '../features/artifacts';
 import { createWorkstationPagePictures } from '../features/page-pictures';
 import { createPhotos } from '../features/photos';
-import { createGitFeature } from '../features/git';
+import {
+  createEngineChangeRequestSource,
+  createGitFeature,
+  createMergedChanges,
+} from '../features/git';
 import { createAgentNotesFeature, engineOperationCommit } from '../features/notes';
 import {
   createWorkflowFeature,
@@ -541,6 +545,10 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
   const principals: {
     authorize?: (principal: string) => RequestAuthorization | undefined;
   } = {};
+  // One reader of the Git host: its answers and its rate limit are shared by every feature.
+  const changeRequests =
+    demo?.git.changeRequests ??
+    (engine ? createEngineChangeRequestSource(engine, environment) : undefined);
   const specsFeature = createSpecsFeature({
     ...(config.specs ? { config: config.specs } : {}),
     dependencies: {
@@ -586,6 +594,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       sessions: sessionReferences,
       projectId,
       ...(demo ? { branchReads: demo.branchReads } : {}),
+      ...(changeRequests ? { mergedChanges: createMergedChanges(changeRequests).read } : {}),
       // Branch update's Resolve with agent runs a Turn in a Session of the Specification (#264).
       ...(mode === 'project' && engine
         ? { branchUpdateSessions: () => sessionsFeature.runtime?.coordinator }
@@ -650,11 +659,8 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
     }),
     // The owner's Git state and commit of a checkout; the demo answers what it can from memory.
     createGitFeature({
-      ...(demo
-        ? { source: demo.git.checkout, changeRequests: demo.git.changeRequests }
-        : engine
-          ? { engine }
-          : {}),
+      ...(demo ? { source: demo.git.checkout } : engine ? { engine } : {}),
+      ...(changeRequests ? { changeRequests } : {}),
       projectId,
       environment,
     }),

@@ -5241,6 +5241,7 @@
         "merge-request": "Merge request"
       },
       "result": {
+        "none": "Brak sprawdzeń",
         "not-started": "CI jeszcze nie ruszyło",
         "running": "CI w toku",
         "failed": "CI nie przeszło",
@@ -5324,6 +5325,291 @@
       "none": {
         "pull-request": "Brak pull requestów.",
         "merge-request": "Brak merge requestów."
+      },
+      "headline": {
+        "queued": "W kolejce merge",
+        "conflict": "Konflikt z {{base}}",
+        "changes-requested": "Review wymaga zmian",
+        "behind": "Gałąź w tyle za {{base}}",
+        "review": "Czeka na review",
+        "conversations": "Nierozwiązane rozmowy",
+        "blocked": "{{provider}} blokuje merge",
+        "ready": "Gotowy do merge"
+      },
+      "merge": {
+        "blocked": "Nie można jeszcze zmergować",
+        "checking": "{{provider}} sprawdza, czy można zmergować…",
+        "allowed": "{{provider}} pozwala na merge",
+        "allowedCi": {
+          "notRequired": "CI nie jest wymagane.",
+          "unfinished": "Sprawdzenia jeszcze się nie skończyły.",
+          "failed": "Część sprawdzeń nie przeszła.",
+          "optionalFailed": "Nie przeszła część opcjonalnych sprawdzeń.",
+          "optionalUnfinished": "Opcjonalne sprawdzenia jeszcze trwają.",
+          "someUnfinished": "Nie wszystkie sprawdzenia się skończyły.",
+          "unknown": "Wyniku CI nie da się odczytać."
+        },
+        "position": "Pozycja {{position}}",
+        "auto": "Auto-merge włączony",
+        "autoAfterCi": "{{provider}} zmerguje, gdy przejdzie CI.",
+        "notPermitted": "Konto {{account}} nie może mergować",
+        "notPermittedUnnamed": "To konto nie może mergować",
+        "stacked": "Część stosu",
+        "stackedMerge": {
+          "github": "Zmerguj go na GitHubie.",
+          "gitlab": "Zmerguj go w GitLabie."
+        },
+        "behind": "Gałąź jest w tyle za {{base}}",
+        "behindRule": "{{provider}} wymaga aktualnej gałęzi.",
+        "approvals_one": "{{given}} z {{count}} zatwierdzenia",
+        "approvals_few": "{{given}} z {{count}} zatwierdzeń",
+        "approvals_many": "{{given}} z {{count}} zatwierdzeń",
+        "approvals_other": "{{given}} z {{count}} zatwierdzeń",
+        "conversations_one": "{{count}} nierozwiązana rozmowa",
+        "conversations_few": "{{count}} nierozwiązane rozmowy",
+        "conversations_many": "{{count}} nierozwiązanych rozmów",
+        "conversations_other": "{{count}} nierozwiązanych rozmów",
+        "viewReview": "Zobacz review",
+        "viewConversations": "Zobacz rozmowy",
+        "viewStack": "Zobacz stos",
+        "view": "Zobacz",
+        "noPermission": "Nie masz w SpecFlow uprawnień do merge"
+      },
+      "create": {
+        "update-first": {
+          "pull-request": "Przed nowym pull requestem zaktualizuj gałąź.",
+          "merge-request": "Przed nowym merge requestem zaktualizuj gałąź."
+        },
+        "pull-first": {
+          "pull-request": "Przed nowym pull requestem pobierz nowe commity tej gałęzi.",
+          "merge-request": "Przed nowym merge requestem pobierz nowe commity tej gałęzi."
+        },
+        "agent-working": {
+          "pull-request": "Nowy pull request po zakończeniu pracy agenta.",
+          "merge-request": "Nowy merge request po zakończeniu pracy agenta."
+        },
+        "action": {
+          "pull-request": "Utwórz pull request",
+          "merge-request": "Utwórz merge request"
+        },
+        "into": "Do gałęzi {{base}}",
+        "title": "Tytuł",
+        "titleMissing": "Wpisz tytuł.",
+        "description": "Opis",
+        "edit": "Edytuj",
+        "draft": "Utwórz jako draft",
+        "sends": {
+          "new-branch_one": "Push wyśle nową gałąź, {{count}} commit",
+          "new-branch_few": "Push wyśle nową gałąź, {{count}} commity",
+          "new-branch_many": "Push wyśle nową gałąź, {{count}} commitów",
+          "new-branch_other": "Push wyśle nową gałąź, {{count}} commitów",
+          "commits_one": "Push wyśle {{count}} commit",
+          "commits_few": "Push wyśle {{count}} commity",
+          "commits_many": "Push wyśle {{count}} commitów",
+          "commits_other": "Push wyśle {{count}} commitów"
+        },
+        "uncommitted": {
+          "pull-request_one": "{{count}} plik bez commita nie wejdzie do pull requestu",
+          "pull-request_few": "{{count}} pliki bez commita nie wejdą do pull requestu",
+          "pull-request_many": "{{count}} plików bez commita nie wejdzie do pull requestu",
+          "pull-request_other": "{{count}} plików bez commita nie wejdzie do pull requestu",
+          "merge-request_one": "{{count}} plik bez commita nie wejdzie do merge requestu",
+          "merge-request_few": "{{count}} pliki bez commita nie wejdą do merge requestu",
+          "merge-request_many": "{{count}} plików bez commita nie wejdzie do merge requestu",
+          "merge-request_other": "{{count}} plików bez commita nie wejdzie do merge requestu"
+        },
+        "uncommittedMany": {
+          "pull-request": "Pliki bez commita nie wejdą do pull requestu",
+          "merge-request": "Pliki bez commita nie wejdą do merge requestu"
+        },
+        "create": "Utwórz",
+        "pushAndCreate": "Push i utwórz",
+        "creating": "Tworzenie…",
+        "pushed": "Push się udał.",
+        "notCreated": {
+          "pull-request": "Pull request nie powstał",
+          "merge-request": "Merge request nie powstał"
+        },
+        "notFound": {
+          "pull-request": "Nie ma jeszcze pull requestu",
+          "merge-request": "Nie ma jeszcze merge requestu"
+        },
+        "exists": {
+          "pull-request": "Pull request już istnieje",
+          "merge-request": "Merge request już istnieje"
+        },
+        "open": "Otwórz {{reference}}",
+        "unknown": {
+          "pull-request": "Nie wiadomo, czy pull request powstał",
+          "merge-request": "Nie wiadomo, czy merge request powstał"
+        },
+        "checking": {
+          "pull-request": "Sprawdzanie, czy pull request powstał…",
+          "merge-request": "Sprawdzanie, czy merge request powstał…"
+        },
+        "busy": {
+          "pull-request": "Pull request jest już tworzony",
+          "merge-request": "Merge request jest już tworzony"
+        },
+        "unavailable": {
+          "pull-request": "Nie można utworzyć pull requestu",
+          "merge-request": "Nie można utworzyć merge requestu"
+        },
+        "stale": "Gałąź się zmieniła",
+        "needsPush": "Najpierw potrzebny jest push",
+        "checkForm": "Sprawdź formularz i spróbuj ponownie.",
+        "nothingNew": "Gałąź nie ma nowego kodu.",
+        "fork": "Repozytorium {{remote}} jest forkiem.",
+        "noHost": "Projekt nie jest połączony z GitHubem ani GitLabem.",
+        "notSent": "SpecFlow nie wysłał żądania.",
+        "pullFirst": "Gałąź na {{remote}} ma nowe commity. Sprawdź stan gałęzi na tej stronie.",
+        "cannotSend": "Nie można teraz wysłać gałęzi. Sprawdź jej stan na tej stronie.",
+        "push": {
+          "rejected": "Gałąź na {{remote}} ma nowe commity.",
+          "blocked": "Nie można teraz zrobić pusha.",
+          "busy": "Trwa już push tej gałęzi.",
+          "noRemote": "Projekt nie ma repozytorium zdalnego.",
+          "failed": {
+            "unreachable": "Brak połączenia z {{remote}}.",
+            "auth": "Git nie ma dostępu do {{remote}}. Zaloguj się i spróbuj ponownie.",
+            "timeout": "{{remote}} nie odpowiada.",
+            "other": "Git zgłosił błąd."
+          }
+        },
+        "refusal": {
+          "drafts-not-supported": "To repozytorium nie obsługuje draftów.",
+          "nothing-new": "Wszystkie commity gałęzi są już w {{base}}.",
+          "base-not-found": "{{provider}} nie ma gałęzi {{base}}.",
+          "branch-not-found": "{{provider}} nie ma gałęzi {{branch}}.",
+          "refused": "{{provider}} odrzucił żądanie."
+        }
+      },
+      "show": "Pokaż",
+      "checkAgain": "Sprawdź ponownie",
+      "closeWindow": "Zamknij okno",
+      "refusal": {
+        "signIn": {
+          "program": "Zaloguj się do {{provider}} CLI.",
+          "token": "Ustaw ważny token {{provider}}a."
+        },
+        "forbidden": "Konto {{provider}}a nie ma do tego uprawnień.",
+        "moved": "Repozytorium zmieniło adres. Zaktualizuj adres repozytorium zdalnego.",
+        "limitUntil": "Limit zapytań do {{provider}}a. Spróbuj po {{time}}.",
+        "silent": "{{provider}} nie odpowiada."
+      },
+      "ready": {
+        "mark": "Oznacz jako gotowy",
+        "noPermission": "Nie masz uprawnień, żeby oznaczyć go jako gotowy.",
+        "failed": "Nie udało się oznaczyć go jako gotowy.",
+        "refused": "{{provider}} nie oznaczył go jako gotowy."
+      },
+      "next": {
+        "behind_one": "Gałąź jest {{count}} commit w tyle za {{base}}",
+        "behind_few": "Gałąź jest {{count}} commity w tyle za {{base}}",
+        "behind_many": "Gałąź jest {{count}} commitów w tyle za {{base}}",
+        "behind_other": "Gałąź jest {{count}} commitów w tyle za {{base}}",
+        "pullFirst": "Gałąź na {{remote}} ma nowe commity",
+        "withoutMerge": "Gałąź nie ma jeszcze zmian z {{base}}",
+        "newWork": "Na gałęzi są nowe zmiany"
+      },
+      "mergeDialog": {
+        "title": "Zmerguj {{reference}}",
+        "queueTitle": "Dodaj {{reference}} do kolejki",
+        "merge": "Zmerguj",
+        "queue": "Dodaj do kolejki",
+        "merging": "Trwa merge…",
+        "queueing": "Dodawanie do kolejki…",
+        "anyway": {
+          "failed": {
+            "merge": "Zmerguj mimo to",
+            "queue": "Dodaj mimo to"
+          },
+          "unfinished": {
+            "merge": "Zmerguj bez czekania",
+            "queue": "Dodaj bez czekania"
+          },
+          "unknown": {
+            "merge": "Zmerguj bez wyniku CI",
+            "queue": "Dodaj bez wyniku CI"
+          }
+        },
+        "withoutCi": {
+          "failed": "CI nie przeszło",
+          "unfinished": "CI jeszcze się nie skończyło",
+          "unknown": "Nie da się odczytać wyniku CI",
+          "optionalFailed": "Część opcjonalnych sprawdzeń nie przeszła",
+          "optionalUnfinished": "Opcjonalne sprawdzenia jeszcze trwają",
+          "someUnfinished": "Nie wszystkie sprawdzenia się skończyły"
+        },
+        "lands": {
+          "squash": "Do {{base}} jako jeden commit:",
+          "merge_one": "Do {{base}} jako {{count}} commit i merge commit:",
+          "merge_few": "Do {{base}} jako {{count}} commity i merge commit:",
+          "merge_many": "Do {{base}} jako {{count}} commitów i merge commit:",
+          "merge_other": "Do {{base}} jako {{count}} commitów i merge commit:",
+          "rebase_one": "Do {{base}} jako {{count}} commit:",
+          "rebase_few": "Do {{base}} jako {{count}} commity:",
+          "rebase_many": "Do {{base}} jako {{count}} commitów:",
+          "rebase_other": "Do {{base}} jako {{count}} commitów:",
+          "queue": "Do {{base}} przez kolejkę:",
+          "untitled": "Do {{base}} jako jeden commit. Tytuł nada {{provider}}."
+        },
+        "method": "Metoda: {{method}}",
+        "methodLabel": "Metoda merge",
+        "change": "Zmień",
+        "methods": {
+          "squash": {
+            "short": "squash",
+            "name": "Squash",
+            "effect": "Jeden commit"
+          },
+          "merge": {
+            "short": "merge commit",
+            "name": "Merge commit",
+            "effect": "Wszystkie commity i merge commit"
+          },
+          "rebase": {
+            "short": "rebase",
+            "name": "Rebase",
+            "effect": "Wszystkie commity, bez merge commita"
+          }
+        },
+        "rebasing": {
+          "github": "Trwa lokalny rebase. Merge obejmie commity z GitHuba, bez lokalnych zmian.",
+          "gitlab": "Trwa lokalny rebase. Merge obejmie commity z GitLaba, bez lokalnych zmian."
+        },
+        "leftOut_one": "{{count}} commit z kodem nie wejdzie do {{base}}",
+        "leftOut_few": "{{count}} commity z kodem nie wejdą do {{base}}",
+        "leftOut_many": "{{count}} commitów z kodem nie wejdzie do {{base}}",
+        "leftOut_other": "{{count}} commitów z kodem nie wejdzie do {{base}}"
+      },
+      "mergeRun": {
+        "merged": "{{reference}} jest zmergowany",
+        "checking": "Sprawdzanie, czy {{reference}} jest zmergowany…",
+        "other": "{{reference}} jest już mergowany",
+        "notConfirmed": "{{provider}} nie potwierdził merge",
+        "stillOpen": "{{reference}} jest nadal otwarty.",
+        "unknown": "Nie wiadomo, czy zmergowano",
+        "newCommits": "{{one}} ma nowe commity",
+        "changed": "{{one}} się zmienił",
+        "ciChanged": "Wynik CI się zmienił",
+        "nothingMerged": "Nic nie zostało zmergowane.",
+        "notMerged": "Nie zmergowano",
+        "notPermitted": "Nie masz w SpecFlow uprawnień do merge.",
+        "missingApprovals_one": "Brakuje {{count}} zatwierdzenia.",
+        "missingApprovals_few": "Brakuje {{count}} zatwierdzeń.",
+        "missingApprovals_many": "Brakuje {{count}} zatwierdzeń.",
+        "missingApprovals_other": "Brakuje {{count}} zatwierdzeń.",
+        "stillChecking": "{{provider}} jeszcze sprawdza, czy można zmergować.",
+        "closed": "{{reference}} nie jest już otwarty.",
+        "refused": "{{provider}} odrzucił merge",
+        "notFound": "Na tej gałęzi nie ma {{reference}}.",
+        "notSent": "SpecFlow nie wysłał merge do {{provider}}a.",
+        "otherCommit": "Zmergowano inny commit: {{commit}}.",
+        "seeReason": {
+          "github": "Zobacz powód na GitHubie",
+          "gitlab": "Zobacz powód w GitLabie"
+        }
       }
     },
     "operation": {
@@ -5445,6 +5731,20 @@
           "running": "Tworzymy commit scalenia",
           "done": "Commit scalenia utworzony"
         }
+      },
+      "blocker": {
+        "showFiles": "Pokaż pliki",
+        "agent-outcome-unknown": "Nie wiadomo, jak skończyła się tura agenta. Sprawdź jej wynik w sesji.",
+        "not-on-remote": "Gałęzi {{branch}} nie ma w repozytorium zdalnym. Zrób push albo fetch.",
+        "on-integration-branch": "Specyfikacja jest na samej gałęzi {{branch}}. Zrób pull tej gałęzi.",
+        "branch-detached": "Checkout nie jest na żadnej gałęzi. Przełącz go na gałąź specyfikacji.",
+        "operation-in-progress": "Ten checkout zajmuje inna operacja SpecFlow. Poczekaj na nią albo ją dokończ, jeśli została przerwana.",
+        "attempt-waiting": "Praca agenta czeka na commit albo decyzję: {{steps}}. Zrób commit, odłóż ją albo odrzuć.",
+        "attempt-records-unreadable": "Nie można odczytać zapisu pracy agenta. Napraw go albo usuń z lokalnego stanu projektu.",
+        "branch-protected": "SpecFlow nie robi commitów na {{branch}}. Zaktualizuj gałąź w Gicie albo zmień git.commits.",
+        "push-target-differs": "Push trafiłby do innego repozytorium. Sprawdź git remote -v.",
+        "spec-records-changed": "Na {{integration}} zmieniły się zapisy tej specyfikacji. Cofnij tam te zmiany albo połącz gałęzie w Gicie.",
+        "spec-records-unknown": "Na {{integration}} zmieniły się zapisy tej specyfikacji, być może przez jej merge. Zrób fetch, żeby to sprawdzić, albo połącz gałęzie w Gicie."
       },
       "blockerUncommitted_one": "{{count}} niezacommitowany plik. Najpierw go zacommituj lub odłóż.",
       "blockerUncommitted_few": "{{count}} niezacommitowane pliki. Najpierw je zacommituj lub odłóż.",
@@ -5666,7 +5966,33 @@
       "noPermission": "Widzisz stan tej gałęzi, ale jej aktualizacja wymaga uprawnienia do aktualizacji gałęzi tej Specyfikacji. Poproś o nie właściciela projektu.",
       "continueChoiceStale": "Część Twoich wyborów już nie obowiązuje. Sprawdź pliki ponownie.",
       "diffLocally": "Aby zobaczyć różnice w pliku lokalnie, uruchom to polecenie z jego ścieżką:",
-      "copyDiff": "Kopiuj polecenie git diff"
+      "copyDiff": "Kopiuj polecenie git diff",
+      "merged": {
+        "show": "Pokaż",
+        "files_one": "{{count}} plik",
+        "files_few": "{{count}} pliki",
+        "files_many": "{{count}} plików",
+        "files_other": "{{count}} pliku",
+        "rewritten_one": "{{integration}} ma nowszą wersję {{count}} pliku z {{changes}}",
+        "rewritten_few": "{{integration}} ma nowszą wersję {{count}} plików z {{changes}}",
+        "rewritten_many": "{{integration}} ma nowszą wersję {{count}} plików z {{changes}}",
+        "rewritten_other": "{{integration}} ma nowszą wersję {{count}} pliku z {{changes}}",
+        "more_one": "i jeszcze {{count}} plik",
+        "more_few": "i jeszcze {{count}} pliki",
+        "more_many": "i jeszcze {{count}} plików",
+        "more_other": "i jeszcze {{count}} pliku"
+      },
+      "takenBack": {
+        "title": "{{integration}} nie ma już części zmian z {{changes}}",
+        "body": "Usunięto je po merge'u.",
+        "onlyRemove": "Aktualizacja usunie je też z gałęzi. Żeby je zostawić, zmerguj {{integration}} w Git.",
+        "choice": "Zmiany z {{changes}}",
+        "keep": "Zostaw je na gałęzi",
+        "remove": "Usuń je też z gałęzi",
+        "chooseFirst": "Wybierz, co zrobić z tymi zmianami.",
+        "confirmRemove": "Aktualizuj i usuń"
+      },
+      "mergedUnknown": "Nie udało się sprawdzić, które zmiany z tej gałęzi są już w {{integration}}."
     },
     "panel": {
       "dedicatedWorktree": "Dedykowane worktree",
@@ -5813,7 +6139,6 @@
       "toPushBoth": "{{code}} z kodem, {{records}} z zapisami",
       "toPushCode": "{{count}} z kodem",
       "toPushRecords": "{{count}} z zapisami",
-      "unpublished": "Gałęzi nie ma na {{remote}}.",
       "remoteOlder": "Gałąź na {{remote}} jest w tyle.",
       "push": "Push",
       "pushing": "Trwa push…",
@@ -5874,6 +6199,7 @@
       "commitsFrom_many": "{{count}} commitów z {{remote}}",
       "commitsFrom_other": "{{count}} commita z {{remote}}",
       "mergeConflicts": "Jeśli wystąpią konflikty, rozwiążesz je przed zakończeniem.",
+      "replacedHere": "Mogą wrócić zmiany, które wcześniej usunięto z tej gałęzi.",
       "lastFetched": "Ostatnio pobrano {{time}}.",
       "showChanges": "Pokaż zmiany",
       "recordsChanged": "Na {{ref}} zmieniły się zapisy tej specyfikacji. Połącz gałęzie w Gicie."
@@ -7350,6 +7676,7 @@
       "createAndEdit": "Tworzenie i edycja",
       "updateBranch": "Aktualizacja gałęzi",
       "pushBranch": "Push gałęzi",
+      "mergePullRequest": "Merge pull requestów",
       "close": "Zamykanie",
       "merge": "Scalanie do gałęzi docelowej",
       "startAndSteer": "Rozpoczynanie i prowadzenie",

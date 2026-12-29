@@ -7,8 +7,10 @@ import {
 } from '@tanstack/react-query';
 import { useState } from 'react';
 import type {
+  ChangeRequest,
   ChangeRequestDetails,
   ChangeRequestOverview,
+  NewChangeRequest,
   SpecChangeRequests,
 } from '@nevo/specflow-contracts/specs';
 import { useAppServices } from '../../../app/useAppServices';
@@ -21,23 +23,45 @@ import {
   overviewActivity,
   type CiActivity,
 } from './changeRequestRefresh';
-
-export const changeRequestKeys = {
-  all: (specId: string) => ['git', 'change-requests', specId] as const,
-  list: (specId: string) => ['git', 'change-requests', specId, 'list'] as const,
-  details: (specId: string, number: number) =>
-    ['git', 'change-requests', specId, 'details', number] as const,
-  listed: ['git', 'listed-change-requests'] as const,
-};
+import { changeRequestKeys } from './keys';
+import { readCheckoutAndHostAgain } from './readAgain';
 
 const pushedAtKey = (specId: string) => ['git', 'pushed-at', specId] as const;
 const lastPushAt = (queryClient: QueryClient, specId: string) =>
   queryClient.getQueryData<number>(pushedAtKey(specId));
 
-/** The branch was pushed just now: new checks are expected, so they are read again and followed. */
+/**
+ * The branch was pushed just now: new checks are expected, so they are read again and followed. The
+ * list is read with the branch (`readCheckoutAgain`).
+ */
 export function followBranchPush(queryClient: QueryClient, specId: string): void {
   queryClient.setQueryData(pushedAtKey(specId), Date.now());
-  void queryClient.invalidateQueries({ queryKey: changeRequestKeys.all(specId) });
+  void queryClient.invalidateQueries({ queryKey: changeRequestKeys.allDetails(specId) });
+}
+
+/**
+ * One was created just now: its checks are expected, and the host can need a moment until it lists
+ * it. Until then it stands in the list as it was created.
+ */
+export async function followCreated(
+  queryClient: QueryClient,
+  specId: string,
+  created: ChangeRequest,
+): Promise<void> {
+  queryClient.setQueryData(pushedAtKey(specId), Date.now());
+  await readCheckoutAndHostAgain(queryClient, specId);
+  const key = changeRequestKeys.list(specId);
+  const list = queryClient.getQueryData<SpecChangeRequests>(key);
+  if (
+    list?.status === 'available' &&
+    !list.changeRequests.some(({ number }) => number === created.number)
+  ) {
+    const { create: _create, ...rest } = list;
+    queryClient.setQueryData<SpecChangeRequests>(key, {
+      ...rest,
+      changeRequests: [created, ...list.changeRequests],
+    });
+  }
 }
 
 type Answer = SpecChangeRequests | ChangeRequestDetails | ChangeRequestOverview;
@@ -56,14 +80,29 @@ function createWaitingClock() {
 
 function useFollowing<T extends Answer>(
   activityOf: (answer: T) => CiActivity,
-  /** `specId`: after a push of its branch new checks are expected. */
-  { specId, pause }: { readonly specId?: string; readonly pause?: number },
+  {
+    specId,
+    pause,
+    awaited,
+  }: {
+    /** After a push of its branch new checks are expected. */
+    readonly specId?: string;
+    readonly pause?: number;
+    readonly awaited?: (answer: T | undefined, readAt: number) => boolean;
+  },
 ) {
   const queryClient = useQueryClient();
   const [waitingSince] = useState(createWaitingClock);
 
-  return ({ queryHash, state: { data } }: Query<T, Error, T, QueryKey>): number | false => {
-    if (!data || data.status === 'unavailable') {
+  return ({
+    queryHash,
+    state: { data, dataUpdatedAt },
+  }: Query<T, Error, T, QueryKey>): number | false => {
+    if (!data) {
+      return awaited?.(undefined, 0) ? (pause ?? FOLLOW_MS) : false;
+    }
+
+    if (data.status === 'unavailable') {
       return false;
     }
 
@@ -79,6 +118,7 @@ function useFollowing<T extends Answer>(
       failure: data.failure,
       waitingSince: since.length > 0 ? Math.max(...since) : undefined,
       now,
+      ...(awaited === undefined ? {} : { awaited: awaited(data, dataUpdatedAt) }),
       ...(pause === undefined ? {} : { pause }),
     });
   };
@@ -145,10 +185,37 @@ export function useKnownChangeRequest(specId: string) {
     : null;
 }
 
-/** One pull request with its checks. */
-export function useChangeRequestDetails(specId: string, number: number | undefined) {
+/** What a new one starts with; read again only on request, as the user edits it. */
+export function useNewChangeRequest(specId: string, { enabled }: { readonly enabled: boolean }) {
   const { changeRequestsApi } = useAppServices();
-  const following = useFollowing<ChangeRequestDetails>(detailsActivity, { specId });
+
+  return useQuery<NewChangeRequest>({
+    queryKey: changeRequestKeys.form(specId),
+    queryFn: ({ signal }) => changeRequestsApi.form(specId, signal),
+    enabled,
+    // Each opening of the dialog reads it.
+    staleTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+/** One pull request with its checks. `awaited`: whether a merge of it was asked for and may still come. */
+export function useChangeRequestDetails(
+  specId: string,
+  number: number | undefined,
+  {
+    awaited,
+  }: {
+    readonly awaited?: (answer: ChangeRequestDetails | undefined, readAt: number) => boolean;
+  } = {},
+) {
+  const { changeRequestsApi } = useAppServices();
+  const following = useFollowing<ChangeRequestDetails>(detailsActivity, {
+    specId,
+    ...(awaited === undefined ? {} : { awaited }),
+  });
 
   return useQuery<ChangeRequestDetails, Error, ChangeRequestDetails, QueryKey>({
     queryKey: changeRequestKeys.details(specId, number ?? 0),

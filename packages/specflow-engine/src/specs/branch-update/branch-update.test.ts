@@ -462,6 +462,43 @@ describe('journal transitions', () => {
     ).toThrow(expect.objectContaining({ code: 'BRANCH_UPDATE_JOURNAL_CORRUPT' }));
   });
 
+  it('reads and names the merged change requests an update took into account', () => {
+    const merged = { changes: [{ headCommit: M, mergeCommit: T }], takenBack: 'keep' as const };
+    const bridge = { commit: OTHER_TREE, startCommit: M };
+    const parse = (change: object) =>
+      parseBranchUpdateJournal(PROJECT, { ...conflicts, plan: { ...plan, ...change } }, ID).plan;
+
+    expect(parse({ merged })).toMatchObject({ merged });
+    expect(parse({ merged, bridge, mergeCommit: OTHER_TREE })).toMatchObject({ merged, bridge });
+    // Where it is only possible that some were merged, the bridge leaves the records out.
+    expect(parse({ bridge, mergeCommit: OTHER_TREE })).toMatchObject({ bridge });
+    for (const incoherent of [
+      { merged, bridge },
+      { merged: { ...merged, changes: [] } },
+      { merged: { ...merged, takenBack: 'drop' } },
+      { merged, bridge, mergeCommit: OTHER_TREE, base: 'start-point' },
+    ]) {
+      expect(() => parse(incoherent)).toThrow(
+        expect.objectContaining({ code: 'BRANCH_UPDATE_JOURNAL_CORRUPT' }),
+      );
+    }
+
+    const { body, trailers } = branchUpdateMessage({
+      plan: { ...plan, merged },
+      conflicts: 0,
+      included: 0,
+      resolvers: [],
+    });
+    expect(body).toContain('main already has the work of this branch up to cccccccc');
+    expect(trailers).toEqual(
+      expect.arrayContaining([
+        'Nevo-Base: merged',
+        `Nevo-Assumes-Integrated: ${M}`,
+        'Nevo-Taken-Back: keep',
+      ]),
+    );
+  });
+
   it('refuses an illegal move and an incoherent record', () => {
     expect(() => nextBranchUpdate(conflicts, 'merge-initiated', {}, LATER)).toThrow(
       expect.objectContaining({ code: 'BRANCH_UPDATE_STATE_INVALID' }),

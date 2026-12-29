@@ -24,7 +24,7 @@ import { newId } from '../../../shared/ids/newId';
 import { productIcons } from '../../../shared/product-icons';
 import { TreeSearchField } from '../../../shared/document-tree';
 import { CommitFileTree } from './CommitFileTree';
-import { useCheckoutGitState } from '../read-model';
+import { readCheckoutAgain, useCheckoutGitState } from '../read-model';
 import {
   buildCommitTree,
   filesUnder,
@@ -144,7 +144,7 @@ function CommitPanelContent({
         ...(text.trim() ? { message: text } : {}),
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['git', 'state', specId] });
+      await readCheckoutAgain(queryClient, specId);
       // The Now, the Tasks and the history: a released attempt continues.
       await queryClient.invalidateQueries({ queryKey: ['workflow'] });
       await queryClient.invalidateQueries({ queryKey: ['specifications', specId] });
@@ -153,7 +153,7 @@ function CommitPanelContent({
     onError: async () => {
       // A refusal took nothing: the next try is another request.
       setOperationId(newId());
-      await queryClient.invalidateQueries({ queryKey: ['git', 'state', specId] });
+      await readCheckoutAgain(queryClient, specId);
     },
   });
   const busy = commit.isPending;

@@ -7,6 +7,7 @@ import type { ProjectIdSource } from '../specs';
 import { commitChangesEndpoint } from './commit-changes/endpoint';
 import { hostingEndpoint } from './hosting/endpoint';
 import { createEngineChangeRequestSource, type ChangeRequestSource } from './hosting/source';
+import { changeRequestWritesEndpoint } from './hosting/writes/endpoint';
 import { remoteEndpoint } from './remote/endpoint';
 import { checkoutGitRoutes } from './routes';
 import { createEngineCheckoutGitSource, type CheckoutGitSource } from './source';
@@ -19,7 +20,7 @@ export interface GitFeatureDependencies {
   readonly engine?: SpecFlowEngine;
   /** Explicit source (tests). Wins over the Engine. */
   readonly source?: CheckoutGitSource;
-  /** Explicit source of the pull requests (the demo). Wins over the Engine. */
+  /** Explicit source of the pull requests (the demo, or one that is shared). Wins over the Engine. */
   readonly changeRequests?: ChangeRequestSource;
   readonly projectId?: ProjectIdSource;
   /** Where the token variables of the Git host are looked up (default `process.env`). */
@@ -46,11 +47,20 @@ export function createGitFeature(dependencies: GitFeatureDependencies = {}): Run
         dependencies.projectId?.() ?? dependencies.engine?.context.project.projectId;
       app.register(checkoutGitRoutes, { ...(source ? { source } : {}), projectId });
       app.register(commitChangesEndpoint, { ...(source ? { source } : {}), projectId });
-      app.register(remoteEndpoint, { ...(engine ? { engine } : {}), projectId });
       const changeRequests =
         dependencies.changeRequests ??
         (engine ? createEngineChangeRequestSource(engine, dependencies.environment) : undefined);
+      app.register(remoteEndpoint, {
+        ...(engine ? { engine } : {}),
+        ...(changeRequests ? { source: changeRequests } : {}),
+        projectId,
+      });
       app.register(hostingEndpoint, {
+        ...(changeRequests ? { source: changeRequests } : {}),
+        projectId,
+      });
+      app.register(changeRequestWritesEndpoint, {
+        ...(engine ? { engine } : {}),
         ...(changeRequests ? { source: changeRequests } : {}),
         projectId,
       });

@@ -27,6 +27,13 @@ describe('remoteRow', () => {
       ['The branch on origin is behind.', 'push'],
     ],
     ['first push', remoteOf('unpublished'), ['3 with code, 2 with records', 'publish']],
+    [
+      'nothing for a first push',
+      remoteOf('unpublished', {
+        branch: remoteBranchOf('unpublished', { outgoing: { code: 0, records: 0 } }),
+      }),
+      undefined,
+    ],
     ['to pull', remoteOf('to-pull'), ['2 new commits on origin', 'pull']],
     ['diverged', remoteOf('diverged'), undefined],
     ['detached', remoteOf('to-push', { branch: undefined }), undefined],

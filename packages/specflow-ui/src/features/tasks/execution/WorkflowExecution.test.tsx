@@ -89,7 +89,7 @@ function fakeExecutionApi(overrides: Partial<WorkflowExecutionApi> = {}) {
 
 /** The names of the rows in the Close dialog, in their order. */
 const closeRows = (dialog: HTMLElement) =>
-  [...dialog.querySelectorAll('[data-close-row]')].map(
+  [...dialog.querySelectorAll('[data-dialog-row]')].map(
     (row) => row.querySelector('[id]')?.textContent,
   );
 

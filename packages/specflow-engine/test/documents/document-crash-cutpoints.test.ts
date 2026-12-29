@@ -1,12 +1,14 @@
 // Integration (Linux only: real SIGKILL, /proc dead proof): the cut points of the document write and
 // commit pipeline that the writer and queue suites do not reach with a real kill: inside the Project
 // Home control lock (it is never stolen; the operator takeover clears it), during the replace of the
-// lease, between the claims of the members of a batch, and inside `git commit` with a hung filter
-// (the parent and the Git process group killed: an orphan `index.lock`). After each one the work is
+// lease, between the claims of the members of a batch, and while Git holds the index for a commit,
+// before and after the branch moved (the parent and the Git process group killed: an orphan
+// `index.lock`). After each one the work is
 // finished exactly once, no operation is in two commits and the tree is clean.
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -246,22 +248,30 @@ describe.skipIf(!onLinux)('a queue worker killed inside the control lock', () =>
   }, 180000);
 });
 
-describe.skipIf(!onLinux)('a commit killed inside git with a hung filter', () => {
+describe.skipIf(!onLinux)('a commit killed while Git holds the index', () => {
   /**
-   * A clean filter that hangs while the flag exists and Git holds `index.lock`: that is, inside the
-   * mutation. It records the process group it runs in so that the test can kill Git itself, as a
-   * machine failure or an OOM kill of the whole group would.
+   * A clean filter that hangs while the flag exists and Git holds `index.lock`. It records the process
+   * group it runs in, so that the test can kill Git itself, as a machine failure or an OOM kill of the
+   * whole group would, and the command of that Git.
+   *
+   * A commit takes the lock twice: for the update of the index before the branch moves, and for the
+   * refresh after it. The refresh always reads the committed files through the filter. The update does
+   * it only for a file that is as new as the index or newer (Git cannot tell from the times whether
+   * such a file changed), so the time of the files decides which of the two hangs.
    */
-  async function hungFilter(project: QueueProject) {
+  async function hungFilter(project: QueueProject, modified: Date) {
     const gitDir = join(project.root, '.git');
     const flag = join(gitDir, 'hang-flag');
     const groupFile = join(gitDir, 'filter.group');
+    const commandFile = join(gitDir, 'filter.command');
     const script = join(gitDir, 'hang-clean.sh');
     await writeFile(
       script,
       [
         `if [ -e "${flag}" ] && [ -e "${gitDir}/index.lock" ]; then`,
-        `  ps -o pgid= -p $$ | tr -d ' ' > "${groupFile}.tmp"; mv "${groupFile}.tmp" "${groupFile}"`,
+        `  group=$(ps -o pgid= -p $$ | tr -d ' ')`,
+        `  ps -o args= -p "$group" > "${commandFile}"`,
+        `  echo "$group" > "${groupFile}.tmp"; mv "${groupFile}.tmp" "${groupFile}"`,
         '  sleep 600 & wait',
         'fi',
         'cat',
@@ -270,6 +280,12 @@ describe.skipIf(!onLinux)('a commit killed inside git with a hung filter', () =>
     );
     git(project.root, 'config', 'filter.hang.clean', `sh "${script}"`);
     await writeFile(join(project.dir, '.gitattributes'), '*.md filter=hang\n');
+    for (const name of await readdir(project.dir)) {
+      if (name.endsWith('.md')) {
+        await utimes(join(project.dir, name), modified, modified);
+      }
+    }
+
     git(project.root, 'add', '--', 'specs');
     git(
       project.root,
@@ -282,12 +298,13 @@ describe.skipIf(!onLinux)('a commit killed inside git with a hung filter', () =>
       'filter',
     );
 
-    return { flag, groupFile };
+    return { flag, groupFile, commandFile };
   }
 
-  it('leaves an orphan index.lock; the retry waits for the blocker and commits once it is gone', async () => {
+  /** Three queued saves whose commit was killed, Runtime and Git, while Git held the index. */
+  async function killed(modified: Date) {
     const project = await queueProject();
-    const filter = await hungFilter(project);
+    const filter = await hungFilter(project, modified);
     const model = new SaveModel();
     const ids = await queueThree(project, model);
     const before = commitCount(project);
@@ -313,21 +330,33 @@ describe.skipIf(!onLinux)('a commit killed inside git with a hung filter', () =>
     // The blocker is the orphan lock from here on; a filter that still hung would stall every Git read.
     await rm(filter.flag);
 
-    expect(
-      await readFile(join(project.root, '.git', 'index.lock'), 'utf8').then(
-        () => true,
-        () => false,
-      ),
-    ).toBe(true);
-    expect(commitCount(project)).toBe(before);
+    const lock = join(project.root, '.git', 'index.lock');
+    expect(existsSync(lock)).toBe(true);
     await expectPipelineInvariants(project, model, 'stopped');
+
+    return {
+      project,
+      model,
+      ids,
+      before,
+      lock,
+      command: await readFile(filter.commandFile, 'utf8'),
+    };
+  }
+
+  it('before the branch moved: the retry waits for the orphan index.lock and commits once it is gone', async () => {
+    const { project, model, ids, before, lock, command } = await killed(
+      new Date(Date.now() + 24 * 60 * 60_000),
+    );
+    expect(command).toContain('update-index');
+    expect(commitCount(project)).toBe(before);
 
     // A blocker that passes by itself is waited for: nothing is committed, nothing is lost.
     const blocked = await runQueueOnce(project.engine, isolatedQueue(), undefined, { flush: true });
     expect(blocked.status).not.toBe('committed');
     expect(commitCount(project)).toBe(before);
 
-    await rm(join(project.root, '.git', 'index.lock'));
+    await rm(lock);
     // The attempt that met the lock is recorded as a transient blocker with a backoff; once the
     // blocker is gone and the backoff is over, the next pass commits.
     expect(blocked).toMatchObject({
@@ -339,6 +368,24 @@ describe.skipIf(!onLinux)('a commit killed inside git with a hung filter', () =>
     later.wallAt(Date.now() + 10 * 60_000);
     await runQueueOnce(project.engine, isolatedQueue({ clock: later }), undefined, { flush: true });
     await expectOneCommit(project, ids, before);
+    await expectPipelineInvariants(project, model, 'drained');
+  }, 180000);
+
+  it('after the branch moved: the commit stands and is recorded, the orphan index.lock blocks nothing', async () => {
+    const { project, model, ids, before, lock, command } = await killed(new Date('2001-01-01'));
+    expect(command).toContain('add --refresh');
+    expect(commitCount(project)).toBe(before + 1);
+    const [sha] = engineCommits(project);
+    expect(git(project.root, 'show', `${sha!}:specs/active/hand/${notesPath(1)}`)).toBe('second');
+    expect(git(project.root, 'show', `${sha!}:specs/active/hand/${notesPath(2)}`)).toBe('other');
+
+    expect(
+      await runQueueOnce(project.engine, isolatedQueue(), undefined, { flush: true }),
+    ).toMatchObject({ status: 'committed', sha });
+    await expectOneCommit(project, ids, before);
+    // The lock is not SpecFlow's to remove; the index was complete before the branch moved.
+    expect(existsSync(lock)).toBe(true);
+    await rm(lock);
     await expectPipelineInvariants(project, model, 'drained');
   }, 180000);
 });

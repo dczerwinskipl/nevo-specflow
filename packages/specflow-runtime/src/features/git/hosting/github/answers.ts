@@ -61,6 +61,10 @@ const PageSchema = Type.Object({
 });
 export type ChecksPage = Static<typeof PageSchema>;
 
+const RollupSchema = Maybe(Type.Object({ state: Type.String() }));
+const Flag = Maybe(Type.Boolean());
+const MaybeCount = Maybe(Type.Integer());
+
 export const PullRequestSchema = Type.Object({
   number: Type.Integer({ minimum: 1 }),
   title: Type.String(),
@@ -73,14 +77,35 @@ export const PullRequestSchema = Type.Object({
   baseRefOid: Type.String(),
   createdAt: Type.String(),
   closedAt: MaybeText,
+  mergeCommit: Maybe(Type.Object({ oid: Type.String() })),
+  /** Both are `UNKNOWN` until GitHub has worked them out, which a first read starts. */
+  mergeable: MaybeText,
+  mergeStateStatus: MaybeText,
+  /** `null` when no review is required. */
+  reviewDecision: MaybeText,
+  isMergeQueueEnabled: Flag,
+  mergeQueueEntry: Maybe(Type.Object({ position: MaybeCount })),
+  autoMergeRequest: Maybe(Type.Object({})),
+  stack: Maybe(Type.Object({})),
+  squashTitle: MaybeText,
+  latestOpinionatedReviews: Maybe(Nodes(Type.Object({ state: Type.String() }))),
+  reviewThreads: Maybe(Nodes(Type.Object({ isResolved: Type.Boolean() }))),
+  earlier: Maybe(Nodes(Type.Object({ commit: Type.Object({ statusCheckRollup: RollupSchema }) }))),
   /** `null` when the branch was deleted. */
   baseRef: Maybe(
     Type.Object({
+      compare: Maybe(Type.Object({ behindBy: Type.Integer() })),
+      target: Maybe(Type.Object({ statusCheckRollup: RollupSchema })),
       rules: Maybe(
         Nodes(
           Type.Object({
+            type: MaybeText,
             parameters: Maybe(
               Type.Object({
+                strictRequiredStatusChecksPolicy: Flag,
+                allowedMergeMethods: Maybe(Contexts),
+                requiredApprovingReviewCount: MaybeCount,
+                requiredReviewThreadResolution: Flag,
                 requiredStatusChecks: Type.Optional(
                   Type.Array(Type.Object({ context: Type.String() })),
                 ),
@@ -93,24 +118,66 @@ export const PullRequestSchema = Type.Object({
         Type.Object({
           requiresStatusChecks: Type.Boolean(),
           requiredStatusCheckContexts: Maybe(Contexts),
+          requiresStrictStatusChecks: Flag,
+          requiredApprovingReviewCount: MaybeCount,
+          requiresConversationResolution: Flag,
+          requiresLinearHistory: Flag,
         }),
       ),
-      refUpdateRule: Maybe(Type.Object({ requiredStatusCheckContexts: Maybe(Contexts) })),
+      refUpdateRule: Maybe(
+        Type.Object({
+          requiredStatusCheckContexts: Maybe(Contexts),
+          requiredApprovingReviewCount: MaybeCount,
+          requiresConversationResolution: Flag,
+          requiresLinearHistory: Flag,
+        }),
+      ),
     }),
   ),
-  commits: Nodes(
-    Type.Object({
-      commit: Type.Object({
-        oid: Type.Optional(Type.String()),
-        /** `null` without any check, and also when the token may not read them (then an error says so). */
-        statusCheckRollup: Maybe(Type.Object({ contexts: Maybe(PageSchema) })),
+  commits: Type.Object({
+    totalCount: Type.Optional(Type.Integer()),
+    ...Nodes(
+      Type.Object({
+        commit: Type.Object({
+          oid: Type.Optional(Type.String()),
+          /** `null` without any check, and also when the token may not read them (then an error says so). */
+          statusCheckRollup: Maybe(Type.Object({ contexts: Maybe(PageSchema) })),
+        }),
       }),
-    }),
-  ),
+    ).properties,
+  }),
 });
 export type PullRequest = Static<typeof PullRequestSchema>;
 
+/** The repository and the login, the same for every pull request of an answer. */
+const about = {
+  viewer: Maybe(Type.Object({ login: Type.String() })),
+  about: Maybe(
+    Type.Object({
+      isFork: Flag,
+      /** GraphQL follows a renamed repository, so it can be another one than was asked for. */
+      nameWithOwner: MaybeText,
+      viewerPermission: MaybeText,
+      viewerDefaultMergeMethod: MaybeText,
+      squashMergeAllowed: Flag,
+      mergeCommitAllowed: Flag,
+      rebaseMergeAllowed: Flag,
+      /** `null` when the default branch has no such folder. */
+      workflows: Maybe(Type.Object({})),
+    }),
+  ),
+};
+export type About = Static<Type.TObject<typeof about>>;
+
 export const ListAnswerSchema = Type.Object({
+  ...about,
+  /** `null` for a branch the repository does not have. */
+  heads: Maybe(
+    Type.Record(
+      Type.String(),
+      Maybe(Type.Object({ target: Maybe(Type.Object({ oid: Type.String() })) })),
+    ),
+  ),
   repository: Type.Union([
     Type.Null(),
     Type.Record(
@@ -121,6 +188,7 @@ export const ListAnswerSchema = Type.Object({
 });
 
 export const DetailsAnswerSchema = Type.Object({
+  ...about,
   repository: Type.Union([
     Type.Null(),
     Type.Object({ pullRequest: Type.Union([PullRequestSchema, Type.Null()]) }),
@@ -135,3 +203,62 @@ export const ErrorsSchema = Type.Array(
   }),
 );
 export type AnswerErrors = Static<typeof ErrorsSchema>;
+
+export const TemplateAnswerSchema = Type.Object({
+  repository: Maybe(
+    Type.Object({
+      pullRequestTemplates: Maybe(
+        Type.Array(Type.Object({ filename: MaybeText, body: MaybeText })),
+      ),
+    }),
+  ),
+});
+
+export const DraftAnswerSchema = Type.Object({
+  repository: Maybe(
+    Type.Object({
+      pullRequest: Maybe(
+        Type.Object({
+          id: Type.String(),
+          state: Type.String(),
+          isDraft: Type.Boolean(),
+          isCrossRepository: Type.Boolean(),
+          headRefName: Type.String(),
+        }),
+      ),
+    }),
+  ),
+});
+
+export const ReadyAnswerSchema = Type.Object({
+  markPullRequestReadyForReview: Type.Object({
+    pullRequest: Type.Object({ isDraft: Type.Boolean() }),
+  }),
+});
+
+/** A new pull request, over REST. */
+export const CreatedSchema = Type.Object({
+  number: Type.Integer({ minimum: 1 }),
+  title: Type.String(),
+});
+
+/** Why GitHub refused a request over REST with 422. */
+export const RefusalSchema = Type.Object({
+  errors: Type.Array(Type.Object({ code: MaybeText, field: MaybeText, message: MaybeText })),
+});
+
+/**
+ * A [merge in the background](https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request-asynchronously):
+ * the answer to the request and its result. The details of a pending one are there with `pending`.
+ */
+export const MergeAnswerSchema = Type.Object({
+  status: Type.String(),
+  details: Maybe(
+    Type.Object({
+      uuid: MaybeText,
+      merge_method: MaybeText,
+      merge_action: MaybeText,
+      expected_head_sha: MaybeText,
+    }),
+  ),
+});

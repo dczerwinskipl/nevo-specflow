@@ -15,6 +15,7 @@ import {
   resolveCommit,
   resourcesForBranchUpdate,
   statusEntries,
+  type MergedChange,
 } from '../branch-update';
 import { assertSharedResourcesAvailable, SharedResourceError } from '../coordination/resources';
 import { disabledIntegrationHooksDirectory } from '../lifecycle/git/scratch-directories';
@@ -47,6 +48,8 @@ export interface BranchPullRequest {
   /** The branch and its commit as the caller saw them. Another one now refuses the pull. */
   readonly branch: string;
   readonly head: string;
+  /** See `BranchRemoteReadOptions`: for the state in the answer only. */
+  readonly merged?: readonly MergedChange[];
 }
 
 export interface IntegrationPullRequest {
@@ -103,7 +106,10 @@ export async function pullBranch(
     });
   });
 
-  return { result, state: await readTargetRemoteState(engine, target) };
+  return {
+    result,
+    state: await readTargetRemoteState(engine, target, { commits: false, merged: request.merged }),
+  };
 }
 
 /** The project's integration branch: the only one {@link pullIntegrationBranch} moves. */

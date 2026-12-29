@@ -61,7 +61,8 @@ read: it shows the open update or the preview, with the checkout's queued docume
 (what, why, what to do), consequences (`--confirm` confirms the ones that need it, including the
 workflow runs a Project Home update stops) and the fingerprint. `update` without `--fingerprint`
 uses the preview as it is now; `--start-point --confirm-integrated <sha>` merges from the branch's
-start point, confirming that the integration branch already contains that start commit. A merge
+start point, confirming that the integration branch already contains that start commit. The command
+asks no Git host, so it does not know of a squash-merged pull request; the Repository page does. A merge
 with conflicts stops: resolve them, then `continue` (`--include` adds a changed path outside the
 conflicts; `--confirm` takes the checkout as it is now, `--fingerprint` the reviewed state) or
 `abort` (`--confirm` discards resolution edits). A binary, delete/modify or rename conflict, or a
@@ -92,7 +93,8 @@ after 5 minutes, the hook included, and then asks the remote whether it has the 
 When the branch and the remote's have diverged, `specs branch update <spec-id> --upstream` merges the
 remote's branch, as last fetched, into the branch. It is the same update as from the integration
 branch, with `status --upstream` as its preview and the same `continue`, `abort` and `recover`. It is
-refused when the remote's commits change this Specification's own records: merge those with Git.
+refused when somebody else's commits there change this Specification's own records: merge those with
+Git. Commits that a rebase replaced here do not count, and the branch keeps its own version.
 Afterwards push the branch. For a diverged branch `status` counts the commits that are not on the
 remote's branch of the same name, also when another branch of the remote has them.
 

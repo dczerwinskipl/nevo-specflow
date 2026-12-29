@@ -4,16 +4,17 @@ import { runReadRequest } from '../../project/request-verification-memo';
 import { matchesBranchPattern } from '../../version-control/commits/branch-patterns';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import type { GitWorktreePolicy } from '../../version-control/worktrees/policy';
-import { attachedBranch, resolveBranchUpdateTarget } from '../branch-update';
+import { aheadBehind, currentBranch, resolveBranchUpdateTarget } from '../branch-update';
 import { discoverSpecifications, type DiscoveredSpecification } from '../discovery';
-import { integrationBranchOf } from '../integration-branch';
+import { integrationBranchOf, resolveIntegrationBranch } from '../integration-branch';
 
 /** A Specification's checkout as its change requests need it. */
 export interface ChangeRequestBranch {
   /** The checkout. */
   readonly root: string;
   /**
-   * Absent: a detached HEAD, the integration branch or a protected one. Change requests from these
+   * Also while a rebase of it stops: that detaches HEAD, and the host knows nothing of it.
+   * Absent: another detached HEAD, the integration branch or a protected one. Change requests from these
    * do not belong to one Specification.
    */
   readonly branch?: string;
@@ -34,13 +35,38 @@ export function readChangeRequestBranch(
   return runReadRequest(async () => {
     const { root, integration, policy } = await resolveBranchUpdateTarget(engine, specId);
     const target = 'missing' in integration ? undefined : integration.branch;
-    const branch = ownBranch(await attachedBranch(root), target, policy);
+    const branch = ownBranch(await currentBranch(root), target, policy);
 
     return {
       root,
       ...(branch !== undefined ? { branch } : {}),
       ...(target !== undefined ? { integration: target } : {}),
     };
+  });
+}
+
+/**
+ * How many commits of its integration branch the branch does not have, counted as Update branch does:
+ * on the remote as of the last fetch. `undefined` without a branch of its own or an integration branch.
+ */
+export function readCommitsBehind(
+  engine: SpecFlowEngine,
+  specId: string,
+): Promise<number | undefined> {
+  return runReadRequest(async () => {
+    const { root, integration, policy } = await resolveBranchUpdateTarget(engine, specId);
+    if ('missing' in integration) {
+      return undefined;
+    }
+
+    const branch = ownBranch(await currentBranch(root), integration.branch, policy);
+    const { commit } = await resolveIntegrationBranch(root, integration, policy);
+    if (branch === undefined || commit === undefined) {
+      return undefined;
+    }
+
+    // Not from HEAD: a rebase moves it before the branch.
+    return (await aheadBehind(root, `refs/heads/${branch}`, commit)).behind;
   });
 }
 
@@ -69,7 +95,7 @@ export function listChangeRequestBranches(
     const roots = [...new Set(active.map((entry) => entry.workspaceRoot))];
     const attached = new Map(
       await mapBounded(roots, READ_GIT_CONCURRENCY, async (root) => {
-        return [root, await attachedBranch(root)] as const;
+        return [root, await currentBranch(root)] as const;
       }),
     );
 
@@ -87,7 +113,7 @@ export function listChangeRequestBranches(
   });
 }
 
-function ownBranch(
+export function ownBranch(
   branch: string | undefined,
   integration: string | undefined,
   policy: GitWorktreePolicy,

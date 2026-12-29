@@ -15,7 +15,7 @@ import {
 } from './create/first-step';
 import { specsCloseEndpoint, type ReleaseWorkspace, type RunningSessions } from './close/endpoint';
 import { specsBranchUpdateEndpoint } from './branch-update/endpoint';
-import type { BranchReads } from './branch-update/reads';
+import type { BranchReads, MergedChangesOf } from './branch-update/reads';
 import { specsOverviewEndpoint } from './overview/endpoint';
 import type { SpecsOverviewRepository } from './overview/repository/read-repository';
 import {
@@ -59,6 +59,8 @@ export interface SpecsFeatureDependencies {
    * Absent (or answering `undefined`): this Runtime runs no agent Session for an update.
    */
   readonly branchUpdateSessions?: () => SessionCoordinator | undefined;
+  /** The merged change requests of a Specification's branch, from its Git host (ADR 0048). */
+  readonly mergedChanges?: MergedChangesOf;
   /** Explicit reads of a Specification's branch where there is no Engine (the demo). */
   readonly branchReads?: BranchReads;
   /**
@@ -177,6 +179,9 @@ export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): Run
         engine: options.dependencies?.engine,
         projectId,
         ...(options.dependencies?.branchReads ? { reads: options.dependencies.branchReads } : {}),
+        ...(options.dependencies?.mergedChanges
+          ? { mergedChanges: options.dependencies.mergedChanges }
+          : {}),
         ...(options.dependencies?.branchUpdateSessions
           ? { sessions: options.dependencies.branchUpdateSessions }
           : {}),

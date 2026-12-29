@@ -18,6 +18,7 @@ export { useFreshIntegration, type IntegrationPull } from './remote/useFreshInte
 /** The pull request of a Specification in a list of Specifications. */
 export { ListedPullRequest, useListedPullRequests } from './change-requests/ListedPullRequest';
 /** The open pull request in Now, once the Tasks are finished. */
+export { CloseAfterIntegration } from './change-requests/CloseAfterIntegration';
 export { PullRequestInNow } from './change-requests/CurrentPullRequest';
 /** One file's difference, from its patch. */
 export { DiffPane } from './changes/diff/DiffPane';

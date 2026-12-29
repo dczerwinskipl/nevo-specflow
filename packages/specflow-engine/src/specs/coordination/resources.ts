@@ -249,23 +249,20 @@ const assertNoCloseOrUpdate = (
   );
 
 /**
- * What {@link assertCheckoutNotHeld} refuses for, for a read that does not take the project control
- * lock. Claims that cannot be read count as an operation: nothing is admitted then either.
+ * Whether {@link assertCheckoutNotHeld} refuses for a Close or a branch update, for a read that does
+ * not take the project control lock; an agent is {@link readExecutionClaimOn}. Claims that cannot be
+ * read count as an operation: nothing is admitted then either.
  */
-export async function readCheckoutHolder(
+export async function isCheckoutInOperation(
   context: ResolvedProjectHome,
   requested: readonly MutationResource[],
-): Promise<'agent' | 'operation' | undefined> {
+): Promise<boolean> {
   try {
-    if ((await readExecutionClaimOn(context, requested)) !== undefined) {
-      return 'agent';
-    }
-
     await assertNoCloseOrUpdate(context, requested);
 
-    return undefined;
+    return false;
   } catch {
-    return 'operation';
+    return true;
   }
 }
 

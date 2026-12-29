@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Button } from '@nevo/ui';
 import type { TaskResourceFacts } from '@nevo/specflow-contracts/tasks';
-import type { RecentResult } from '@nevo/specflow-contracts/specs/workspace';
+import type { ActiveWork, RecentResult } from '@nevo/specflow-contracts/specs/workspace';
 import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { useTaskDocumentOperations } from '../authoring/useTaskDocumentOperations';
 import { RefusalAlert } from '../authoring/RefusalAlert';
@@ -15,14 +15,18 @@ import type { NamedFindings } from './findings/findingsModel';
 import { useRefreshFailed } from '../../specs/read-model';
 import { useTaskActions } from '../authoring/useTaskAuthoring';
 import { taskAuthoringKeys } from '../authoring/queries';
+import { isCheckoutInUse } from './agent/agentAttempt';
 import { useWorkflowHistory } from './agent/useWorkflowHistory';
 import { historyResultsOf } from './now/lastCompleted';
 import { NowLastCompleted } from './now/NowLastCompleted';
 import { NowStaleProvider } from './now/nowStale';
+import { useCheckoutFollowsWork } from './specification/useCheckoutFollowsWork';
 import { attemptChangesIn, type OpenCommitChanges } from './changes/commitChanges';
 
 /** The Task Now block's heading: a link to the Task's decision lands on it (`#` anchor). */
 export const TASK_NOW_HEADING = 'task-workflow-heading';
+
+const NO_WORKS: readonly ActiveWork[] = [];
 
 /** The Task's lifecycle primary (Approve or Resume), when the projection allows one. */
 export interface LifecyclePrimary {
@@ -110,6 +114,8 @@ export function TaskNow({
     dataUpdatedAt: read.dataUpdatedAt,
     errorUpdateCount: read.errorUpdateCount,
   });
+  // The attempts of the other Tasks change the checkout only while the projection says it is in use.
+  useCheckoutFollowsWork(specId, NO_WORKS, projection.attemptCommit, isCheckoutInUse(projection));
   // Last completed (B1): the Task's history under the record rule the workspace applies; a result
   // that waits for the owner is the step's own row, never a completed one.
   const history = useWorkflowHistory({ specId, taskId });

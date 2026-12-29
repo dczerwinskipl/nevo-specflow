@@ -73,6 +73,16 @@ export function canViewProviderLimits(request: FastifyRequest, projectId: string
   return canViewLimits(request.authz, projectId, specId);
 }
 
+/** Refuses a caller who may not see the providers' limits for that start ({@link canViewProviderLimits}). */
+export function requireProviderLimits(request: FastifyRequest, projectId: string): void {
+  const { specId } = request.query as { specId?: string };
+  request.authz.require({
+    resource: SessionCapabilities,
+    capability: SessionCapabilities.capabilities.ViewProviderLimits,
+    scope: specId !== undefined ? { projectId, specId } : { projectId },
+  });
+}
+
 /** The catalogue for a caller who may not see limits: a held provider says neither why nor until when. */
 export const withoutHoldReasons = (items: ProviderDescriptor[]): ProviderDescriptor[] =>
   items.map((provider) => (provider.startHeld ? { ...provider, startHeld: {} } : provider));

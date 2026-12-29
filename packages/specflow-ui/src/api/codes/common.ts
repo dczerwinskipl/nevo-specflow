@@ -30,6 +30,8 @@ export const commonErrorCodes: ErrorCodeTable = {
   specification_source_unavailable: { kind: 'unavailable', retryable: true },
   // The project lock is held by a process nothing proves stopped: only an operator's recovery helps.
   CONTROL_LOCK_RECOVERY_REQUIRED: { kind: 'unavailable', retryable: false },
+  // The Git repository of the project was replaced: SpecFlow uses it again only after a restart.
+  PROJECT_HOME_MISMATCH: { kind: 'unavailable', retryable: false },
   specification_not_found: { kind: 'not-found', outcome: 'not-applied' },
   specification_task_not_found: { kind: 'not-found', outcome: 'not-applied' },
   task_snapshot_expired: { kind: 'conflict', outcome: 'not-applied' },

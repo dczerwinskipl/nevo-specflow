@@ -409,7 +409,7 @@ function fakes(
     interrupt: () => Promise.reject(new Error('not used')),
     interruptCheck: () => Promise.reject(new Error('not used')),
     secureCheck: () => Promise.reject(new Error('not used')),
-    securedWork: () => Promise.resolve([]),
+    securedWork: () => Promise.resolve({ items: [] }),
     restoreSecuredWork: () => Promise.reject(new Error('not used')),
     dropSecuredWork: () => Promise.reject(new Error('not used')),
     interruptOption: () =>

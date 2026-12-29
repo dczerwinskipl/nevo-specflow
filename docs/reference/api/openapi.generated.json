@@ -278,6 +278,28 @@
                 "enum": [
                   "off"
                 ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "unreadable"
+                ]
+              }
+            ]
+          },
+          "unreadable": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "damaged"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "read-failed"
+                ]
               }
             ]
           },
@@ -1545,6 +1567,12 @@
                                 "type": "string",
                                 "enum": [
                                   "automation-paused"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "automation-unreadable"
                                 ]
                               },
                               {
@@ -32897,6 +32925,12 @@
                           {
                             "type": "string",
                             "enum": [
+                              "automation-unreadable"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
                               "not-carried-out"
                             ]
                           },
@@ -33100,6 +33134,12 @@
                                   "type": "string",
                                   "enum": [
                                     "automation-paused"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "automation-unreadable"
                                   ]
                                 },
                                 {
@@ -38477,6 +38517,12 @@
                 "enum": [
                   "CONTROL_LOCK_INVALID_HOME"
                 ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "PROJECT_HOME_MISMATCH"
+                ]
               }
             ]
           },
@@ -38864,6 +38910,12 @@
                 "type": "string",
                 "enum": [
                   "CONTROL_LOCK_INVALID_HOME"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "PROJECT_HOME_MISMATCH"
                 ]
               }
             ]
@@ -48354,6 +48406,24 @@
                                 "additionalProperties": false
                               }
                             ]
+                          },
+                          "allowed": {
+                            "type": "object",
+                            "required": [
+                              "at",
+                              "until"
+                            ],
+                            "properties": {
+                              "at": {
+                                "type": "string",
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$"
+                              },
+                              "until": {
+                                "type": "string",
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$"
+                              }
+                            },
+                            "additionalProperties": false
                           }
                         },
                         "additionalProperties": false
@@ -48392,6 +48462,601 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable: a `session_error` with `code` one of `SESSION_DISABLED`, `SESSION_STORE_BUSY`, `SESSION_STORE_UNAVAILABLE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/session-providers/{providerId}/limits/allow": {
+      "post": {
+        "operationId": "postSessionProvidersByProviderIdLimitsAllow",
+        "summary": "Allow starts of an agent provider although its limit is reached",
+        "tags": [
+          "Session Providers"
+        ],
+        "description": "The owner's explicit permission to start agents of the provider until its limit resets, for bought usage. It runs the check first and changes nothing unless a limit still holds, its reset is known and the provider does not report that no bought usage is available (extraUsage off); then it answers what the check found. Only the hold by the limit ends: login, configuration and every other start check stay. The provider's next stop by a limit takes the permission back; one during the check prevents it, and the answer is what the check found. It covers the whole provider account, not one Session, and may cost money; the withdraw request takes it back. Authorized as the check.",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "query",
+            "name": "specId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "in": "path",
+            "name": "providerId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "state"
+                      ],
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "clear"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "state",
+                        "extraUsage"
+                      ],
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "limit"
+                          ]
+                        },
+                        "extraUsage": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "on"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "off"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "unknown"
+                              ]
+                            }
+                          ]
+                        },
+                        "until": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "state",
+                        "until"
+                      ],
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "allowed"
+                          ]
+                        },
+                        "until": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "state"
+                      ],
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "unchecked"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid: a `session_error` with `code` `SESSION_INPUT_INVALID`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable: a `session_error` with `code` one of `SESSION_DISABLED`, `SESSION_STORE_BUSY`, `SESSION_STORE_UNAVAILABLE`, `PROVIDER_UNAVAILABLE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/session-providers/{providerId}/limits/check": {
+      "post": {
+        "operationId": "postSessionProvidersByProviderIdLimitsCheck",
+        "summary": "Check the limit of an agent provider again",
+        "tags": [
+          "Session Providers"
+        ],
+        "description": "Ask the provider for its current account's limits now and say whether a limit still holds its agent, for example after more usage was bought. Read-only at the provider: no prompt and no Turn; within the account's 30-second cooldown the last answer is used. A limit whose window has room is over: its hold ends (state clear). Automation goes on by itself only where the limit refused a start before an attempt existed; an attempt the limit cut short waits for its owner to resume it. Otherwise state limit, with extraUsage on, off or unknown (whether the provider reports bought usage; it is never used without the allow request) and until, the reset when known. allowed: the owner's permission is in force. unchecked: the provider did not answer and nothing changed. Authorized like the provider catalogue read for the same start, and requires session.view-provider-limits at that scope.",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "query",
+            "name": "specId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "in": "path",
+            "name": "providerId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "state"
+                      ],
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "clear"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "state",
+                        "extraUsage"
+                      ],
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "limit"
+                          ]
+                        },
+                        "extraUsage": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "on"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "off"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "unknown"
+                              ]
+                            }
+                          ]
+                        },
+                        "until": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "state",
+                        "until"
+                      ],
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "allowed"
+                          ]
+                        },
+                        "until": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "state"
+                      ],
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "unchecked"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid: a `session_error` with `code` `SESSION_INPUT_INVALID`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable: a `session_error` with `code` one of `SESSION_DISABLED`, `SESSION_STORE_BUSY`, `SESSION_STORE_UNAVAILABLE`, `PROVIDER_UNAVAILABLE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/session-providers/{providerId}/limits/withdraw": {
+      "post": {
+        "operationId": "postSessionProvidersByProviderIdLimitsWithdraw",
+        "summary": "Withdraw the permission to start an agent provider at its reached limit",
+        "tags": [
+          "Session Providers"
+        ],
+        "description": "Takes back the permission given at allowedAt (allowed.at of the limits read) before its reset. The limit then holds starts as if it had never been allowed, until its reset or a reading with room; a Turn that ran on the permission does not end it. A running Turn is not stopped and the provider is not asked. A permission that is already gone changes nothing, and a newer one stays: the limits read says what is in force. Authorized as the check.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "allowedAt"
+                ],
+                "properties": {
+                  "allowedAt": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "query",
+            "name": "specId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "in": "path",
+            "name": "providerId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The permission is not in force. No body."
+          },
+          "400": {
+            "description": "The request is invalid: a `session_error` with `code` `SESSION_INPUT_INVALID`; or, for a malformed or empty JSON body, the request error with `code` `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SessionError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RequestErrorResponse"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request or the addressed content is too large: a `session_error` with `code` `SESSION_PAYLOAD_TOO_LARGE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media type: the body is neither `application/json` nor `text/plain` (a text body fails validation as `SESSION_INPUT_INVALID`); the request error with `code` `FST_ERR_CTP_INVALID_MEDIA_TYPE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
                 }
               }
             }
@@ -73777,7 +74442,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "As the Runtime last looked at it; nothing is started or decided by this read. `off` with revision 0 before it was ever switched on. `on` without `standing` until the first look after it was switched on or changed. Without the right to see provider limits a limit reads `agent-unavailable`. `capabilities.manage` says whether the caller may change it. Requires spec.view.",
+        "description": "As the Runtime last looked at it; nothing is started or decided by this read. `off` with revision 0 before it was ever switched on. `unreadable` when its saved state cannot be read, so nothing starts: `damaged` until it is switched on again or off, `read-failed` when the file could not be opened, which the Runtime tries again and nothing replaces. `on` without `standing` until the first look after it was switched on or changed. Without the right to see provider limits a limit reads `agent-unavailable`. `capabilities.manage` says whether the caller may change it. Requires spec.view.",
         "parameters": [
           {
             "schema": {
@@ -73918,7 +74583,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "`tasks` is the whole choice. A newly chosen Task must be approved and open (422 WORKFLOW_INPUT_INVALID); Tasks it depends on may be left out and are then reported in `missing`. `on` also continues after a pause, and its caller is the person agents are started for, with their rights at each start. `paused` and `off` stop further starts, never a working agent. 409 WORKFLOW_STATE_CONFLICT when `expectedRevision` is not the current one, and 409 WORKFLOW_GIT_OPERATION_IN_PROGRESS for `on` or another choice while a Git operation in the checkout is unfinished. 503 WORKFLOW_UNAVAILABLE in a Runtime that does not run the agent Sessions of the project. Requires spec.manage.",
+        "description": "`tasks` is the whole choice. A newly chosen Task must be approved and open (422 WORKFLOW_INPUT_INVALID); Tasks it depends on may be left out and are then reported in `missing`. `on` also continues after a pause, and its caller is the person agents are started for, with their rights at each start. `paused` and `off` stop further starts, never a working agent. 409 WORKFLOW_STATE_CONFLICT when `expectedRevision` is not the current one (0 while the state is `unreadable`; `on` and `off` then replace a `damaged` record, and its earlier numbers never come back), and 409 WORKFLOW_GIT_OPERATION_IN_PROGRESS for `on` or another choice while a Git operation in the checkout is unfinished. 503 WORKFLOW_UNAVAILABLE in a Runtime that does not run the agent Sessions of the project. Requires spec.manage.",
         "requestBody": {
           "required": true,
           "content": {
@@ -93426,11 +94091,25 @@
         "parameters": [
           {
             "schema": {
-              "type": "boolean"
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "false"
+                  ]
+                }
+              ]
             },
             "in": "query",
             "name": "integrateToTargetBranch",
-            "required": false
+            "required": false,
+            "description": "The literal query value 'false' previews archiving without integration, 'true' asks for the integration; omitted leaves it to the project."
           },
           {
             "schema": {
@@ -99370,7 +100049,7 @@
         "tags": [
           "Documents"
         ],
-        "description": "Read the branch and every uncommitted file of the Specification checkout under spec.view, each with its kind (saved in SpecFlow, changed outside SpecFlow, an agent attempt work), its status letter and the group it is committed with, the attempts whose work it is and which actions wait for a commit (Run with agent, Close, Confirm). `git: off` while Git is disabled. Checkout-relative paths only. Reads Git; never writes.",
+        "description": "Read the branch and every uncommitted file of the Specification checkout under spec.view, each with its kind (saved in SpecFlow, changed outside SpecFlow, an agent attempt work), its status letter and the group it is committed with, the attempts whose work it is and which actions wait (Run with agent, Commit, Confirm, Close), each with its reason: a Git operation, an agent at work or of unknown outcome, an attempt commit, a held suspension, a document commit, the work of an open attempt or uncommitted files. `git: off` while Git is disabled. Checkout-relative paths only. Reads Git; never writes.",
         "parameters": [
           {
             "schema": {
@@ -99567,6 +100246,24 @@
                                     "enum": [
                                       "attempt-commit-pending"
                                     ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "held-suspension"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "document-save-pending"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "document-commit-failed"
+                                    ]
                                   }
                                 ]
                               }
@@ -99727,13 +100424,55 @@
                                 {
                                   "type": "string",
                                   "enum": [
-                                    "attempt-commit"
+                                    "agent-working"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "agent-outcome-unknown"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt-commit-failed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt-commit-pending"
                                   ]
                                 },
                                 {
                                   "type": "string",
                                   "enum": [
                                     "held-suspension"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "document-commit-failed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "document-save-pending"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt-open"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "other-specification"
                                   ]
                                 },
                                 {
@@ -99755,13 +100494,55 @@
                                 {
                                   "type": "string",
                                   "enum": [
-                                    "attempt-commit"
+                                    "agent-working"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "agent-outcome-unknown"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt-commit-failed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt-commit-pending"
                                   ]
                                 },
                                 {
                                   "type": "string",
                                   "enum": [
                                     "held-suspension"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "document-commit-failed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "document-save-pending"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt-open"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "other-specification"
                                   ]
                                 },
                                 {
@@ -99783,13 +100564,55 @@
                                 {
                                   "type": "string",
                                   "enum": [
-                                    "attempt-commit"
+                                    "agent-working"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "agent-outcome-unknown"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt-commit-failed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt-commit-pending"
                                   ]
                                 },
                                 {
                                   "type": "string",
                                   "enum": [
                                     "held-suspension"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "document-commit-failed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "document-save-pending"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt-open"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "other-specification"
                                   ]
                                 },
                                 {
@@ -99811,13 +100634,55 @@
                                 {
                                   "type": "string",
                                   "enum": [
-                                    "attempt-commit"
+                                    "agent-working"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "agent-outcome-unknown"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt-commit-failed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt-commit-pending"
                                   ]
                                 },
                                 {
                                   "type": "string",
                                   "enum": [
                                     "held-suspension"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "document-commit-failed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "document-save-pending"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt-open"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "other-specification"
                                   ]
                                 },
                                 {
@@ -102733,6 +103598,12 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
+                                                  "automation-unreadable"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
                                                   "not-carried-out"
                                                 ]
                                               },
@@ -104923,6 +105794,12 @@
                                               "type": "string",
                                               "enum": [
                                                 "automation-paused"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "automation-unreadable"
                                               ]
                                             },
                                             {
@@ -107215,6 +108092,12 @@
                                                   {
                                                     "type": "string",
                                                     "enum": [
+                                                      "automation-unreadable"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
                                                       "not-carried-out"
                                                     ]
                                                   },
@@ -108911,6 +109794,12 @@
                                               "type": "string",
                                               "enum": [
                                                 "automation-paused"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "automation-unreadable"
                                               ]
                                             },
                                             {
@@ -130699,12 +131588,13 @@
           },
           {
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,14}$"
             },
             "in": "query",
             "name": "attempt",
-            "required": true
+            "required": true,
+            "description": "The number of the attempt: decimal digits, from 1."
           },
           {
             "schema": {
@@ -133239,12 +134129,13 @@
           },
           {
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,14}$"
             },
             "in": "query",
             "name": "attempt",
-            "required": true
+            "required": true,
+            "description": "The number of the attempt: decimal digits, from 1."
           },
           {
             "schema": {
@@ -133456,11 +134347,25 @@
         "parameters": [
           {
             "schema": {
-              "type": "boolean"
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "false"
+                  ]
+                }
+              ]
             },
             "in": "query",
             "name": "all",
-            "required": false
+            "required": false,
+            "description": "`true`: every subject's of the Specification, its Tasks' included (default false)."
           },
           {
             "schema": {
@@ -133735,6 +134640,12 @@
                         },
                         "additionalProperties": false
                       }
+                    },
+                    "unreadable": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
                     }
                   },
                   "additionalProperties": false
@@ -147079,12 +147990,13 @@
           },
           {
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,14}$"
             },
             "in": "query",
             "name": "attempt",
-            "required": true
+            "required": true,
+            "description": "The number of the attempt: decimal digits, from 1."
           },
           {
             "schema": {
@@ -149611,12 +150523,13 @@
           },
           {
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,14}$"
             },
             "in": "query",
             "name": "attempt",
-            "required": true
+            "required": true,
+            "description": "The number of the attempt: decimal digits, from 1."
           },
           {
             "schema": {
@@ -149820,11 +150733,25 @@
         "parameters": [
           {
             "schema": {
-              "type": "boolean"
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "false"
+                  ]
+                }
+              ]
             },
             "in": "query",
             "name": "all",
-            "required": false
+            "required": false,
+            "description": "`true`: every subject's of the Specification, its Tasks' included (default false)."
           },
           {
             "schema": {
@@ -150091,6 +151018,12 @@
                         },
                         "additionalProperties": false
                       }
+                    },
+                    "unreadable": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
                     }
                   },
                   "additionalProperties": false

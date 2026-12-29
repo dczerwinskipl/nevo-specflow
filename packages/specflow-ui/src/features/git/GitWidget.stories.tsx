@@ -42,7 +42,7 @@ export const Clean: Story = {
     await expect(within(block).getByText('main')).toBeVisible();
     await expect(within(block).queryByRole('button', { name: 'Commit' })).toBeNull();
     // Nothing is blocked: no warning.
-    await expect(block.querySelector('[data-repository-blocker]')).toBeNull();
+    await expect(block.querySelector('[data-repository-note]')).toBeNull();
   },
 };
 

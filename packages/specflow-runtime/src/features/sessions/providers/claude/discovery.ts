@@ -16,6 +16,10 @@ import { claudeWebRules, claudeWebTools } from './web';
  * native `allow` (Claude matches it as a prefix); an allowlisted product CLI command that Claude
  * asks about is approved by the host instead (see `createClaudeOperation`). Only the scoped
  * read-tool rules of an agent step execution Turn become native `allow` rules.
+ *
+ * `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR` starts every Bash command in the worktree's root. A
+ * permission request does not name the folder, and without the setting an earlier `cd` stays in effect,
+ * so the host's approval depends on it.
  */
 export function claudeSettings(
   permissions?: { readonly allow: readonly string[] },

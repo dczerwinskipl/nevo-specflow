@@ -1,6 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  cp,
+  rename,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 
@@ -326,6 +336,17 @@ describe('VC06 legacy real-Git regression coverage through WorktreePort', () => 
     git(root, 'init', '-q');
     await expect(worktrees.plan(request(root))).rejects.toMatchObject({
       code: 'PROJECT_HOME_MISMATCH',
+    });
+  });
+
+  it('rejects a copy put in the place of the Git repository after an Engine was opened', async () => {
+    const { root, worktrees } = await fixture();
+    const first = join(root, '.nevo/first');
+    await rename(join(root, '.git'), first);
+    await cp(first, join(root, '.git'), { recursive: true });
+    await expect(worktrees.plan(request(root))).rejects.toMatchObject({
+      code: 'PROJECT_HOME_MISMATCH',
+      message: expect.stringContaining('restart SpecFlow') as string,
     });
   });
 });

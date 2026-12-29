@@ -1876,6 +1876,10 @@
       "title": "Can't be read right now",
       "description": "SpecFlow is busy or recovering from a stop, or couldn't read its files. Try again in a moment. If it keeps happening, restart SpecFlow."
     },
+    "replaced": {
+      "title": "The Git repository was replaced",
+      "description": "The project's Git repository was replaced. Check it, then restart SpecFlow."
+    },
     "unreachable": {
       "title": "SpecFlow isn't responding",
       "description": "SpecFlow Runtime did not answer. Make sure it is running, then try again."
@@ -2591,7 +2595,22 @@
       "emptyHeading": "No agents are listed",
       "emptyLine": "Nevo SpecFlow lists no agent for this project. A project maintainer allows one with sessions.providers.<provider>.allowed: true in .nevo/config.yaml; after a restart of Nevo SpecFlow, check again."
     },
-    "sessionsDisabledHelp": "A project maintainer can set sessions.enabled: true in .nevo/config.yaml and restart Nevo SpecFlow. Starting a session also requires an allowed, ready provider."
+    "sessionsDisabledHelp": "A project maintainer can set sessions.enabled: true in .nevo/config.yaml and restart Nevo SpecFlow. Starting a session also requires an allowed, ready provider.",
+    "limitCheck": {
+      "check": "Check {{agent}} limit",
+      "allow": "Use anyway until {{time}}",
+      "allowAgent": "Use {{agent}} anyway until {{time}}",
+      "allowed": "Used anyway until {{time}}",
+      "wholeAccount": "For the whole account, not one Session.",
+      "withdraw": "Withdraw",
+      "notWithdrawn": "Couldn't withdraw it. Try again.",
+      "unchecked": "Couldn't check the limit. Try again later.",
+      "extraUsage": {
+        "on": "Extra usage is on and may add cost.",
+        "off": "Limit still used up. No extra usage found.",
+        "unknown": "Can't tell whether you bought more usage."
+      }
+    }
   },
   "sessionNaming": {
     "pending": "Naming…",
@@ -2919,6 +2938,8 @@
       "roleFallback": "agent",
       "blocker": {
         "uncommittedHint": "Commit or undo them, then check again.",
+        "uncommittedHintAttemptOpen": "SpecFlow commits them when the other agent’s step ends.",
+        "uncommittedHintOtherSpecification": "Commit them in the other specification, then check again.",
         "dirty": {
           "title": "Commit or undo these changes first",
           "body": "These files changed outside SpecFlow and are not committed. The agent starts from a committed checkout, so that everything that changes afterwards is its own work. (Documents and tasks SpecFlow saved itself do not block it.)",
@@ -3796,7 +3817,9 @@
       "keptDiscarded_other": "discarded work of {{task}} ({{count}} files)",
       "keptSetAsideBlocks": "Stashed changes block closing until restored or dropped.",
       "keptDiscardedDeleted": "Discarded work is deleted when the specification closes.",
-      "keptBoth": "Stashed changes block closing until restored or dropped; discarded work is deleted on close."
+      "keptBoth": "Stashed changes block closing until restored or dropped; discarded work is deleted on close.",
+      "keptUnreadable": "Stashed and discarded work could not be read. If there is any, it is kept.",
+      "keptReading": "Checking for stashed and discarded work…"
     },
     "refusal": {
       "generic": "The workflow did not change. Try again.",
@@ -3827,7 +3850,7 @@
       "suspendedWorkChanged": "Files of the agent’s unfinished work changed after it stopped, so nothing was committed. Read the step again; reject the suspension if the work should continue.",
       "workUnsupported": "Git cannot keep the agent’s files exactly, so nothing was stashed or discarded. Commit the work instead.",
       "workRestoreRefused": "This work cannot come back without a merge: some of its files changed since, or have uncommitted changes. Nothing changed; it is still kept until you restore or drop it.",
-      "workNotFound": "This work is not there any more: it was restored or dropped meanwhile.",
+      "workNotFound": "This work cannot be found or read. Nothing was changed.",
       "findingsOpen": "Some blocking findings are still open. Say what became of each one, shown below.",
       "findingChanged": "This finding changed in the meantime. Close this window and see where it stands now."
     },
@@ -4615,6 +4638,7 @@
       "openSession": "Open session",
       "waitsForOutcome": "Waits until {{subject}}’s outcome is known",
       "startHeldUnknown": "Start available once the agent’s status is known.",
+      "startsWaitForWork": "Other agents wait until the unfinished work is committed.",
       "checkoutBlocker": "Agents wait for a clean checkout",
       "checkoutFiles_one": "{{count}} uncommitted file",
       "checkoutFiles_few": "{{count}} uncommitted files",
@@ -4794,7 +4818,7 @@
         "restoreWaiting": "Cannot restore now: other work here already comes back at the next start, and only one can. Drop that one (or let it come back first), then restore this.",
         "runUnreadable": "Cannot restore now: SpecFlow cannot read this run, so it cannot tell when the work would come back. It stays as it is; repair the run record from Repository, then try again."
       },
-      "discardCheckFailed": "Could not check the files: reopen the menu to check again.",
+      "discardCheckFailed": "Could not check the files. Reload the page to check again.",
       "setAsideAndSuspend": "Stash & suspend…",
       "setAsideUnavailable": {
         "none": "Attempt {{attempt}} changed only SpecFlow’s documents, which are always committed: there is nothing to stash.",
@@ -4826,6 +4850,10 @@
       "viewFiles_many": "View {{count}} files",
       "viewFiles_other": "View {{count}} files",
       "cancelKeeps": "Stashed changes will be preserved and block specification closure.",
+      "cancelKeepsReading": "Checking for stashed changes…",
+      "cancelKeepsUnreadable": "Stashed changes could not be read. If there are any, they are kept.",
+      "someUnreadable": "Some stashed or discarded work could not be read. It is kept.",
+      "unreadable": "Stashed changes and discarded work could not be read. Reload the page to try again.",
       "cancelDrop": {
         "label": "Permanently delete stashed changes",
         "description": "Deleted for good when you cancel the task.",
@@ -5642,7 +5670,13 @@
       "outside_few": "{{count}} changed outside SpecFlow",
       "outside_many": "{{count}} changed outside SpecFlow",
       "outside_other": "{{count}} changed outside SpecFlow",
-      "agentUnknown": "Commit waits for the agent",
+      "commitAfterAgent": "Commit waits for the agent",
+      "savePending": "SpecFlow is committing these files",
+      "saveFailed": "A document commit failed. Retry it in Documents.",
+      "attemptOpen": "The agent’s files are committed when the step ends",
+      "otherAttemptPending": "SpecFlow is committing another agent’s work",
+      "otherSpecification": "Commit required in another specification",
+      "otherSpecificationFiles": "These files belong to another specification",
       "attemptPending": "Attempt {{attempt}}’s work is being committed. Commit waits for it.",
       "agentUnknownHint": "The agent may still be changing files. You can commit once it is known that it has finished.",
       "aboutCommitHeld": "Why Commit waits"
@@ -6927,9 +6961,6 @@
       "workDiscarded": "Work discarded; recoverable until the Specification closes",
       "workSetAside": "Work stashed; kept until restored or dropped"
     },
-    "repository": {
-      "pending": "Attempt {{attempt}}’s work in progress is being committed. Commit waits for it."
-    },
     "discardAction": "Switch agent, discard work…",
     "setAsideAction": "Switch agent, stash work…"
   },
@@ -6992,7 +7023,8 @@
       "pausedByOwner": "Automation is paused",
       "paused": "Automation is paused",
       "finished": "Automation has finished",
-      "cannotGoOn": "Automation cannot go on"
+      "cannotGoOn": "Automation cannot go on",
+      "settingsUnreadable": "Automation is not running: its settings could not be read"
     },
     "fact": {
       "pausing": "one agent may still start, no further steps will",
@@ -7019,6 +7051,7 @@
       "othersGoOn_other": "{{count}} chosen tasks need you, the others go on",
       "unknownCause": "the cause is not known; SpecFlow can check again",
       "yourStart": "waits for you to do one step",
+      "chooseAgain": "Choose the tasks again and switch automation on.",
       "mayWaitForDecision": "after the agent finishes, next steps may wait for your decision"
     },
     "cause": {
@@ -7066,6 +7099,7 @@
       "paused": "Automation is paused…",
       "finished": "Automation has finished…",
       "cannot-go-on": "Automation cannot go on…",
+      "unreadable": "Automation is not running…",
       "pending": "Automation is waiting…"
     },
     "panel": {
@@ -7456,7 +7490,8 @@
         "stale": "The reading may be out of date",
         "unknown": "{{agent}} reports no limits now",
         "failed": "The limits could not be read",
-        "denied": "Your role does not let you see the limits"
+        "denied": "Your role does not let you see the limits",
+        "bought": "After buying usage"
       },
       "settings": "Settings",
       "use": "Agent",

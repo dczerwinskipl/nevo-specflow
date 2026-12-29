@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../shared/actions';
 import { newId } from '../../../shared/ids/newId';
 import { useCheckoutGitState } from '../read-model';
-import { branchUpdateRefusal } from '../branch-update/api';
+import { branchUpdateRefusal, branchUpdateRefusalText } from '../branch-update/api';
 import { BlockerLines } from '../branch-update/BlockerLines';
 import { BranchUpdatePreviewDialog } from '../branch-update/BranchUpdateDialogs';
 import { branchComparisons } from '../branch-update/BranchUpdatePanel';
@@ -103,7 +103,7 @@ export function DivergedPanel({
           }
 
           onOpenChange(false);
-          setFailure(body?.message ?? body?.error ?? t('git.branchUpdate.requestFailed'));
+          setFailure(branchUpdateRefusalText(error, t) ?? t('git.branchUpdate.requestFailed'));
         },
       },
     );

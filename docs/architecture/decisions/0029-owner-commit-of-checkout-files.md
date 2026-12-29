@@ -65,16 +65,31 @@ CLI's `nevo-specflow commit`) is unchanged.
      attempt's paths come first; an open or taken-over attempt holds nothing.
      `waits` derives what is blocked from the kinds, by the shipped rules: Run with agent waits for a
      file that is not `saved` or for a waiting attempt commit (SpecFlow's own saves never hold it),
-     Close for any file, Confirm and Reject for a waiting attempt commit. Files that share an
+     Close for any file, Confirm and Reject for a waiting attempt commit of the Specification itself.
+     It also names who has the files (amended for issue #506), in this order: an agent at work or of
+     unknown outcome, an attempt commit that failed or is pending, a held suspension, a document commit
+     that failed or is pending, the work of an open attempt, files another Specification commits, and
+     only then uncommitted files. The agent, the attempt commits and the files are read in that order
+     for one answer, so files never show up without the one who takes them. Only a failed attempt
+     commit and uncommitted files ask the owner to commit (`OWNER_COMMIT_WAIT_REASONS`).
+     Specifications can share the checkout. An agent at work, a held suspension and an attempt commit
+     are read for all of it: the files another Specification's attempt holds are its agent's work and
+     locked here (`other-owner`). While only they, or files another Specification saved, are in the way,
+     the reason is its pending commit, or `other-specification`, which the owner ends there. What a
+     **stopped** agent of another Specification left is not told apart: nothing holds it, it reads as
+     `outside` and may be committed from here. Files that share an
      operation are one group. `git: off` while Git is disabled. The `revision` identifies the state
      of the files. `head` (the commit of HEAD) and `holder` (an operation of SpecFlow or an agent that
      works in the checkout, by the rule that refuses a push) tell a screen that something changed.
-     Neither is in the `revision`, so neither makes a commit stale.
+     The agent is the one `waits` names, from the same read. Neither is in the `revision`, so neither
+     makes a commit stale.
 2. **Owner's commit** (`POST /api/specs/:specId/git/commit`, spec.manage, the capability of the
    ledger commit). The request names checkout paths and the revision. Refusals before anything is
    reserved: another revision (`MANUAL_COMMIT_STALE`), a path that is not uncommitted or is locked
-   (another owner's saved file, oversize, a nested repository, a pending attempt commit's work), a
-   split group (`MANUAL_COMMIT_SUBSET_INVALID`), a save still in the queue (`MANUAL_COMMIT_UNAVAILABLE`).
+   (another owner's saved file or what another Specification's attempt holds, oversize, a nested
+   repository, a pending attempt commit's work, that of a held suspension, a save whose commit failed),
+   a split group (`MANUAL_COMMIT_SUBSET_INVALID`), a save still in the queue
+   (`MANUAL_COMMIT_UNAVAILABLE`).
    Then it is the manual commit: a saved file goes as its ledger entry, every other file as a
    declared path with its content now (an edit after the read is `MANUAL_COMMIT_CONFLICT` at
    admission or at verification). A saved file edited on disk since is **adopted**: committed as it
@@ -94,7 +109,8 @@ CLI's `nevo-specflow commit`) is unchanged.
    Retry commit and the owner's commit of an attempt never interleave in one process.
 4. **UI.** The Repository block (Overview, Task page) is compact whatever the number of files:
    status, Branch, Base, the count, one line only when an action is really blocked, Commit, the pull
-   request when known. Commit opens an overlay side panel from the right (full screen below a wide
+   request when known. The line and Commit follow the reason in `waits` alone: no screen decides for
+   itself whether a commit is asked for. Commit opens an overlay side panel from the right (full screen below a wide
    screen) with the shared document tree, Select all with "N of M", Find files, the message and
    Commit N files. Finish warns, never refuses, when a chosen artifact is uncommitted, with
    "Commit first". Under the count, one line says whose the files are, only the kinds there are

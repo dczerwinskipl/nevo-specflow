@@ -191,10 +191,10 @@ export function WorkflowNow({
   const { actions, position } = projection;
   // The Commit panel over the page: Finish's "Commit first" (the Finish draft stays as it was) and
   // an interrupted attempt's Commit as owner… (ADR 0029's recovery, after its own commit failed).
-  // Neither is offered while a Git operation in the checkout is unfinished: Git refuses the commit.
+  // Neither is offered while the owner can commit nothing (`waits.commit`).
   const [committing, setCommitting] = useState(false);
   const git = useCheckoutGitState(subject.specId);
-  const canCommit = gitOperationHolding(git.state, 'commit') === undefined;
+  const canCommit = git.state?.waits.commit === undefined;
   // An attempt's commit that waits says the operation itself, in place of its retry.
   const gitHolds = {
     agent: gitOperationHolding(git.state, 'runWithAgent'),

@@ -39,7 +39,7 @@ export function optionsOf(scenario: Scenario, returns = 3): AutomationTaskOption
 }
 
 export interface AutomationFixture extends Partial<
-  Pick<Automation, 'state' | 'pausedBy' | 'starting' | 'missing' | 'needsYou'>
+  Pick<Automation, 'state' | 'unreadable' | 'pausedBy' | 'starting' | 'missing' | 'needsYou'>
 > {
   readonly tasks?: readonly string[];
   readonly standing?: Pick<NonNullable<Automation['standing']>, 'kind' | 'cause' | 'source'>;
@@ -101,7 +101,8 @@ export function automationApiOf(
     capabilities,
     ...rest,
   });
-  let current = answer(state === 'off' && !standing ? 0 : 4, tasks, {
+  const unset = state === 'unreadable' || (state === 'off' && !standing);
+  let current = answer(unset ? 0 : 4, tasks, {
     state,
     ...fixture,
     ...(standing ? { standing: { number: 7, since: '2026-12-15T11:52:00Z', ...standing } } : {}),

@@ -27,6 +27,8 @@ export interface RepositoryWorkingTree {
   readonly incomplete?: boolean;
   /** An operation SpecFlow did not start: this screen has no Continue or Abort for it, Git has. */
   readonly startedInGit?: boolean;
+  /** Nothing is asked of the owner: an agent works on the files, or SpecFlow commits them itself. */
+  readonly calm?: boolean;
 }
 
 export interface RepositoryViewProps {
@@ -277,7 +279,12 @@ export function RepositoryView({
               className={workspaceSectionDivider}
             >
               <div className="flex min-w-0 items-center gap-2">
-                {known ? (
+                {known && tree.calm ? (
+                  <productIcons.uncommittedFiles
+                    aria-hidden="true"
+                    className="size-icon-md shrink-0 text-content-muted"
+                  />
+                ) : known ? (
                   <Icon
                     name={tree.state === 'clean' ? 'circle-check' : 'triangle-alert'}
                     size="md"

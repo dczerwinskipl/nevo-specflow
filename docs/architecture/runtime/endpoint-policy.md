@@ -5,13 +5,15 @@ title: Runtime endpoint policy
 status: current
 scope: specflow
 areas: [runtime, server, security]
-tags: [http, rate-limit, endpoint-policy]
+tags: [http, rate-limit, endpoint-policy, fastify, typebox, validation]
 read_when:
   - adding Runtime HTTP endpoints or expensive operations
+  - declaring query, path or header values of a Runtime route
   - configuring shared request limits and Auth exceptions
 summary: >
   Server-owned default source request budget, feature-owned stricter Auth limits,
-  its project and local configuration, and truthful HTTP 429 responses.
+  its project and local configuration, and truthful HTTP 429 responses; how a route declares
+  values that arrive as text in the address or the headers.
 related:
   - architecture.runtime.configuration
   - architecture.runtime.authorization
@@ -52,6 +54,26 @@ runtime:
 Omitted values retain defaults. `max` is an integer 1–1,000,000; `timeWindowMs` is an integer
 1–86,400,000. Boolean disable switches, unknown keys and non-finite values are rejected.
 Tuning the default does not change Auth's stricter route overrides.
+
+## Values in the address and the headers
+
+A query, a path and a header carry only text, and the Runtime converts nothing
+(`coerceTypes: false`): a body has to hold what its contract says. A route MUST therefore declare
+these values as text, and its handler converts them:
+
+| Value  | Schema                                                      | Handler                         |
+| ------ | ----------------------------------------------------------- | ------------------------------- |
+| Number | `Type.String({ pattern: '^[1-9][0-9]{0,14}$' })`            | `Number(request.query.attempt)` |
+| Switch | `Type.Union([Type.Literal('true'), Type.Literal('false')])` | `request.query.all === 'true'`  |
+
+The pattern holds the number's bounds, so that what the handler converts is exact. A number, an
+integer or a boolean declared there refuses every request that names the value with 400. Do not loosen the
+validation for one route: the same setting validates the bodies.
+
+`request-schemas.http.test.ts` reads the schemas of every route the composed application registers
+and fails on such a declaration, inside `anyOf`, `allOf`, an optional value and a `$ref` too. A test
+that builds its own Fastify app MUST use the Runtime's options (`routeTestApp`, or
+`RUNTIME_FASTIFY_OPTIONS`): the defaults of Fastify convert the values and hide the defect.
 
 ## Admission and response
 

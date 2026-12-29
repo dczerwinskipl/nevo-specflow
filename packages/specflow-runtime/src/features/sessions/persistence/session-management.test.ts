@@ -154,6 +154,7 @@ describe('Session management store', () => {
       'owner',
       'provider_limit_expiries',
       'provider_limit_failures',
+      'provider_limit_permissions',
       'provider_limit_snapshots',
       'provider_limits',
     ]);

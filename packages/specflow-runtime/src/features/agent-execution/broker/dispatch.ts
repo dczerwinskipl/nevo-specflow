@@ -38,6 +38,7 @@ import type {
   CapabilityLease,
   CapabilityRegistry,
 } from '../capability/registry';
+import { PLAN_FINISH_REFUSED } from '../../sessions';
 import { brokerOperationId } from './operation-id';
 import type { BrokerPrevious } from './previous';
 import {
@@ -309,6 +310,13 @@ export function createBrokerDispatcher(options: {
     // From here the call is counted, so the claim does not settle until it finished.
     if (!lease.active()) {
       return refusal('AGENT_CAPABILITY_INVALID', CAPABILITY_REFUSALS.ended, { reason: 'ended' });
+    }
+
+    if (operation.name === 'workflow.finish' && binding.planning) {
+      return refusal('AGENT_SCOPE_REFUSED', PLAN_FINISH_REFUSED, {
+        reason: 'plan-mode',
+        operation: operation.name,
+      });
     }
 
     if (

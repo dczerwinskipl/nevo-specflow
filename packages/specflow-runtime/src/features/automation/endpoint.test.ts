@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -19,7 +19,7 @@ import { createRequestAuthorization } from '../auth/authorization/request-author
 import type { SessionEvents } from '../sessions';
 import { automationOf } from './endpoint';
 import { createAutomationFeature } from './feature';
-import type { StoredAutomation } from './store';
+import { AUTOMATION_RELATIVE_DIR, type StoredAutomation } from './store';
 import type { AutomationView } from './view';
 
 const { ajv, schemaController } = RUNTIME_FASTIFY_OPTIONS;
@@ -242,6 +242,48 @@ it('answers 404 for an unknown Specification and writes nothing', async () => {
   const { app, put } = setup({ error: new SpecificationError('SPEC_NOT_FOUND', 'none') });
   expect((await put(on)).statusCode).toBe(404);
   expect((await put({ ...on, state: 'off', tasks: [] })).statusCode).toBe(404);
+  expect((await app.inject(URL)).statusCode).toBe(404);
+  await app.close();
+});
+
+it('says that the saved state cannot be read and why, and switches on over a damaged one', async () => {
+  const { app, as, put, read } = setup();
+  const file = join(directory, AUTOMATION_RELATIVE_DIR, `${SPEC}.json`);
+  await put(on);
+  await writeFile(file, '{"version":1,');
+  expect(await read()).toEqual({
+    specId: SPEC,
+    revision: 0,
+    state: 'unreadable',
+    unreadable: 'damaged',
+    tasks: [],
+    needsYou: [],
+    queued: [],
+    starts: 0,
+    missing: [],
+    progress: { completed: 0, total: 0 },
+    capabilities: { manage: true },
+  });
+  expect((await put({ ...on, expectedRevision: 1 })).statusCode).toBe(409);
+  const changed = await put(on);
+  expect(changed.json()).toMatchObject({ state: 'on', tasks: ['a'] });
+  expect(changed.json()).not.toHaveProperty('unreadable');
+  expect((await read()).revision).toBeGreaterThan(1);
+
+  // The file cannot be opened: nobody knows what it says, so no change replaces it.
+  await rm(file);
+  await mkdir(file);
+  as(viewer);
+  expect(await read()).toMatchObject({ state: 'unreadable', unreadable: 'read-failed' });
+  as(manager);
+  expect((await put(on)).statusCode).toBe(500);
+  await app.close();
+});
+
+it('answers 404 for a Specification that is gone, also with a damaged record', async () => {
+  const { app } = setup({ error: new SpecificationError('SPEC_NOT_FOUND', 'none') });
+  await mkdir(join(directory, AUTOMATION_RELATIVE_DIR), { recursive: true });
+  await writeFile(join(directory, AUTOMATION_RELATIVE_DIR, `${SPEC}.json`), '');
   expect((await app.inject(URL)).statusCode).toBe(404);
   await app.close();
 });

@@ -18,7 +18,7 @@ import { useAgentTitles } from './modelTitles';
 import type { WorkflowTimelineEntry } from './workflowTimeline';
 import type { OpenCommitChanges } from '../changes/commitChanges';
 import { DecisionLine, FeedbackLink } from '../feedback/FeedbackParts';
-import { useCheckoutGitState } from '../../../git/read-model';
+import { isCommitAsked, useCheckoutGitState } from '../../../git/read-model';
 import { hasFeedback, type FeedbackRef } from '../feedback/feedbackRef';
 
 /** A step by its title, as the history titles its entries. */
@@ -166,7 +166,7 @@ function OutcomeLine({ outcome }: { readonly outcome: AttemptOutcomeView }) {
 /**
  * What became of the owner's own work in their latest ended attempt (Finish commits only the
  * workflow's state, never the owner's files): the checkout's uncommitted files, or that nothing is
- * left uncommitted. Older attempts say nothing: the checkout only tells about now. Nothing while
+ * left uncommitted. It sends the owner to commit them only while a commit is asked for. Older attempts say nothing: the checkout only tells about now. Nothing while
  * Git is off or not read yet.
  */
 function OwnerWorkLine({ specId }: { readonly specId: string }) {
@@ -177,6 +177,9 @@ function OwnerWorkLine({ specId }: { readonly specId: string }) {
   }
 
   const count = git.state.files.length;
+  const uncommitted = isCommitAsked(git.state)
+    ? t('workflowExecution.attemptHistory.ownerUncommitted', { count })
+    : t('git.repository.uncommitted', { count });
 
   return (
     <Typography
@@ -185,9 +188,7 @@ function OwnerWorkLine({ specId }: { readonly specId: string }) {
       className={count > 0 ? 'text-content-secondary' : 'text-content-muted'}
       data-owner-work=""
     >
-      {count > 0
-        ? t('workflowExecution.attemptHistory.ownerUncommitted', { count })
-        : t('workflowExecution.attemptHistory.ownerNothingUncommitted')}
+      {count > 0 ? uncommitted : t('workflowExecution.attemptHistory.ownerNothingUncommitted')}
     </Typography>
   );
 }

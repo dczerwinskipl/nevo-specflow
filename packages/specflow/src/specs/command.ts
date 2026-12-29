@@ -540,9 +540,13 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
         await runExecution(executionContext, options, mode, async ({ engine, workflow }) => {
           // Read before: an abandon never changes the secured work, it keeps it.
           const kept = await listSecuredWork(await openAgentAttempts(engine), specId);
+          const keptJson = {
+            keptSecuredWork: kept.items,
+            ...(kept.unreadable ? { keptSecuredWorkUnreadable: true } : {}),
+          };
           if (options.preview) {
             if (options.json) {
-              output(context, { keptSecuredWork: kept });
+              output(context, keptJson);
             } else {
               for (const line of abandonKeepsLines(kept)) {
                 context.stdout(line);
@@ -558,7 +562,7 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
             actor: localOwner(context.osUser),
           });
           if (options.json) {
-            output(context, { ...result, keptSecuredWork: kept });
+            output(context, { ...result, ...keptJson });
           } else {
             for (const line of [...abandonLines(result), ...abandonKeepsLines(kept)]) {
               context.stdout(line);

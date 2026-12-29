@@ -1,19 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
 import { useAppServices } from '../../../app/useAppServices';
-import { isApiError } from '../../../api';
+import { isApiError, isReplacedRepository } from '../../../api';
 import { followCheckout, operationOf } from './followCheckout';
 import { checkoutGitKey } from './keys';
 
 /** How often an open screen reads the checkout again: files change on disk without SpecFlow. */
 const REFRESH_MS = 20_000;
-
-/** Whether SpecFlow commits an agent attempt's work now. A failed commit waits for the owner instead. */
-export const isCommitRunning = ({
-  attempts,
-}: Pick<Extract<CheckoutGitState, { git: 'on' }>, 'attempts'>): boolean =>
-  attempts.some(({ state }) => state === 'commit-pending') &&
-  !attempts.some(({ state }) => state === 'commit-failed');
 
 /**
  * The Git state of a Specification's checkout. `hidden`: Git is off, or this Runtime has no
@@ -53,6 +46,7 @@ export function useCheckoutGitState(
   return {
     ...query,
     hidden: unanswered || code === 'SPEC_SOURCE_UNAVAILABLE' || data?.git === 'off',
-    state: data?.git === 'on' ? data : undefined,
+    // What was read before the repository was replaced says nothing about the one there now.
+    state: data?.git === 'on' && !isReplacedRepository(query.error) ? data : undefined,
   };
 }

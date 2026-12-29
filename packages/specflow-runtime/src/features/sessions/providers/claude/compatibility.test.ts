@@ -529,10 +529,13 @@ it('aborts an in-flight probe at close and resolves only once it settled', async
 });
 
 it('reads account limits only from the checked installation and stops asking a CLI that refuses', async () => {
-  const windows = [
-    { windowId: 'five', scope: 'account' as const, unit: 'percent' as const, used: '20' },
-  ];
-  const readLimits = vi.fn<typeof readClaudeLimits>(() => Promise.resolve(windows));
+  const reading = {
+    windows: [
+      { windowId: 'five', scope: 'account' as const, unit: 'percent' as const, used: '20' },
+    ],
+    extraUsage: 'off' as const,
+  };
+  const readLimits = vi.fn<typeof readClaudeLimits>(() => Promise.resolve(reading));
   const f = fixture(false, undefined, readLimits);
   f.probe.mockResolvedValue({ models, version: '2.1.312' });
   const telemetry = f.driver.telemetry!;
@@ -549,7 +552,7 @@ it('reads account limits only from the checked installation and stops asking a C
       sampleId: 'claude-account-limits',
       // A partial answer must never drop a window: get_usage reads are window updates.
       windowUpdate: true,
-      value: { windows },
+      value: reading,
     },
   ]);
   // Another account's binding is never read.

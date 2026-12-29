@@ -169,10 +169,13 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
           const { specId } = request.params;
           // The schema is chosen per `kind` above, so its static type cannot be inferred here.
           const query = request.query as {
-            integrateToTargetBranch?: boolean;
+            integrateToTargetBranch?: 'true' | 'false';
             finishAfterExternalMerge?: 'true';
           };
-          const integrateToTargetBranch = query.integrateToTargetBranch;
+          const integrateToTargetBranch =
+            query.integrateToTargetBranch === undefined
+              ? undefined
+              : query.integrateToTargetBranch === 'true';
           const finishAfterExternalMerge = query.finishAfterExternalMerge === 'true';
           // A fresh operation id: the read-only preview with its merge facts, never a journal.
           // finishAfterExternalMerge changes the previewed merge shape (no merge at all, instead of

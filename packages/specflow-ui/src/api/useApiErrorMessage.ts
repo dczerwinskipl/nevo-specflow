@@ -1,5 +1,5 @@
 import { message, useMessage, type Message } from '../i18n/message';
-import type { ApiError } from './ApiError';
+import { isReplacedRepository, type ApiError } from './ApiError';
 
 /**
  * User-facing copy of a classified failure: chosen by kind, or by code where the person can act on
@@ -10,6 +10,13 @@ export function apiErrorMessage(error: ApiError): { title: Message; description:
     return {
       title: message('apiErrors.workflowStateCorrupt.title'),
       description: message('apiErrors.workflowStateCorrupt.description'),
+    };
+  }
+
+  if (isReplacedRepository(error)) {
+    return {
+      title: message('unreadable.replaced.title'),
+      description: message('unreadable.replaced.description'),
     };
   }
 

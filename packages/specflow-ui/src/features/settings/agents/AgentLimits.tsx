@@ -1,12 +1,15 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Progress } from '@nevo/ui';
+import { providerLimitState } from '@nevo/specflow-contracts/sessions';
 import {
   formatResetTime,
+  LimitCheck,
   limitFillStyle,
   LimitResetTime,
   limitWindowName,
   selectLimitWindows,
+  type ProviderLimitsSource,
   type ProviderLimitsState,
 } from '../../sessions';
 import { Section } from '../parts/Section';
@@ -35,19 +38,45 @@ export function timeLeft(resetsAt: string, now: number, locale: string | undefin
     .join(' ');
 }
 
-/** How much of the account's limits is used, the way starting a Session shows it. */
+/**
+ * How much of the account's limits is used, the way starting a Session shows it. While a limit is
+ * used up or holds starts, the owner who bought more usage says it here, and withdraws it as long as
+ * it is in force.
+ */
 export function AgentLimits({
   providerId,
   name,
   limits,
+  source,
+  held = false,
 }: {
   providerId: string;
   name: string;
   limits: ProviderLimitsState;
+  source?: ProviderLimitsSource | undefined;
+  /** The limit that stopped the agent holds its starts. */
+  held?: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const now = Date.now();
+  // A stop after the permission holds starts again: it says nothing more then.
+  const allowed = !held && 'allowed' in limits ? limits.allowed?.get(providerId) : undefined;
+  const limited =
+    held ||
+    allowed !== undefined ||
+    providerLimitState(limits.readings?.get(providerId), now).state === 'used-up';
   const frame = (rows: ReactNode) => (
-    <Section title={t('settings.agents.limits.title')}>{rows}</Section>
+    <Section title={t('settings.agents.limits.title')}>
+      {rows}
+      {limited && limits.readings && source?.check ? (
+        <SettingRow
+          label={t('settings.agents.limits.bought')}
+          value={
+            <LimitCheck providerId={providerId} name={name} limits={source} allowed={allowed} />
+          }
+        />
+      ) : null}
+    </Section>
   );
   const line = (value: string, action?: ReactNode) =>
     frame(
@@ -78,7 +107,6 @@ export function AgentLimits({
       : line(t('settings.agents.limits.denied'));
   }
 
-  const now = Date.now();
   const reading = limits.readings.get(providerId);
   const shown = reading ? (selectLimitWindows(reading, now)?.shown ?? []) : [];
   if (shown.length === 0) {

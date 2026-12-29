@@ -1,6 +1,7 @@
 import type { FastifyInstance, RawServerBase } from 'fastify';
 
 import { AuthenticationRequiredError, AuthorizationForbiddenError } from '../features/auth';
+import { isReplacedRepository } from './replaced-repository';
 
 declare module 'fastify' {
   interface FastifyContextConfig {
@@ -56,6 +57,15 @@ export function registerRuntimeErrorHandler<RawServer extends RawServerBase>(
       reply.header('Cache-Control', 'no-store');
 
       return reply.code(413).send({ error: 'DOCUMENT_TOO_LARGE', code: 'DOCUMENT_TOO_LARGE' });
+    }
+
+    if (isReplacedRepository(error)) {
+      request.log.warn({ code: error.code, detail: error.message }, 'The Git repository changed');
+      reply.header('Cache-Control', 'no-store');
+      // Any route can answer it, so no route declares it: its own response schema does not apply.
+      reply.type('application/json; charset=utf-8').serializer(JSON.stringify);
+
+      return reply.code(503).send({ error: error.code, code: error.code, message: error.message });
     }
 
     const statusCode = httpStatusCode(error);

@@ -82,6 +82,9 @@ One flat panel of sections with headings and separators, not cards:
 | Remote                | Only with a Git remote: what to push or to pull, with Push or Pull. "In sync with origin" alone when nothing waits.                  |
 | Working tree          | Clean, uncommitted changes (with View changes) or a Git operation in progress; one started in Git says "Finish or abort it in Git".  |
 
+Uncommitted changes have the attention icon only while the owner is asked to commit; while an agent works
+or SpecFlow commits by itself the line is neutral.
+
 From 1 040 px of content width the page takes two columns, as the Overview does (the same
 Main and Secondary arrangement): Repository & checkout is a band across both, its facts on one row;
 Branch status and Pull requests are in Main; Remote and Working tree are in the 320 px Secondary. Below that

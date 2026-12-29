@@ -3,6 +3,7 @@ export {
   ApiError,
   apiErrorKinds,
   isApiError,
+  isReplacedRepository,
   type ApiErrorInit,
   type ApiErrorKind,
   type ApiErrorReason,

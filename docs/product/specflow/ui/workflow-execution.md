@@ -84,7 +84,8 @@ stands in place of the action it holds, here and on every other screen:
 | Another one | Git operation in progress | Trwa operacja Git |
 
 **Open repository** follows it ("Rebase in progress · Open repository"), except in a Session without a
-Specification.
+Specification, and in the [line of finished work](specification-overview.md#actions-of-finished-work) in
+Now, which is itself the link to the repository ("Rebase in progress ›").
 
 - The screens read `waits` of the checkout's Git state (`runWithAgent`, `commit`, `confirm`, `close`) and the
   operation itself. They do not decide from the kind of the operation what is held.

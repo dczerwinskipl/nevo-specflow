@@ -40,7 +40,11 @@ export const ClosingWithoutTasks: Story = {
   args: { pullRequest: 'first-available', tasks: 'none' },
 };
 /** Whether something is left is not known until the rebase ends: Close is not the main action. */
-export const ClosingDuringRebase: Story = { args: { pullRequest: 'none', rebasing: true } };
+export const ClosingDuringRebase: Story = { args: { pullRequest: 'none', operation: 'rebase' } };
+/** Update branch stopped on conflicts: it runs already, so the line names the merge. */
+export const ClosingDuringUpdate: Story = {
+  args: { pullRequest: 'update-first', operation: 'merge' },
+};
 /** Nothing is left to integrate: Close is the main action. */
 export const ClosingMerged: Story = { args: { pullRequest: 'merged' } };
 /** The host cannot be reached: the result it gave before is not repeated as if it were current. */

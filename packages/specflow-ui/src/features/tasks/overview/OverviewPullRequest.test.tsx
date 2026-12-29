@@ -69,19 +69,10 @@ describe('the pull request on the Overview', () => {
 
   it.each([
     ['first-available', ['*Create pull request', 'Close specification']],
-    ['next-available', ['*Create pull request', 'Close specification']],
     // Changes that are not in main, and something else comes first.
     ['running', ['Close specification']],
-    ['passed', ['Close specification']],
-    ['draft', ['Close specification']],
-    ['update-first', ['Close specification']],
-    ['first-after-pull', ['Close specification']],
-    ['agent-working', ['Close specification']],
     // Nothing to integrate, or nobody can tell.
     ['merged', ['*Close specification']],
-    ['none', ['*Close specification']],
-    ['no-host', ['*Close specification']],
-    ['never-reached', ['*Close specification']],
   ] as const)('puts first what the finished work needs: %s', async (pullRequest, expected) => {
     show({ phase: 'closing', pullRequest });
 
@@ -116,37 +107,21 @@ describe('the pull request on the Overview', () => {
       .filter((one) => /\/(repository|ci)\?/.test(one.getAttribute('href') ?? ''))
       .map((one) => `${one.textContent} > ${/(repository|ci)\?/.exec(one.href)?.[1]}`);
 
-  it.each<[string, OverviewPullRequestProps['pullRequest'], boolean, string]>([
-    ['an update', 'update-first', false, 'Update the branch before a new pull request'],
-    [
-      'a pull',
-      'first-after-pull',
-      false,
-      "Get this branch's new commits before a new pull request",
-    ],
-    ['the agent', 'agent-working', false, 'New pull request after the agent finishes'],
-    ['a Git operation', 'none', true, 'Rebase in progress'],
-  ])('says that a new one waits for %s', async (_reason, pullRequest, rebasing, text) => {
-    show({ phase: 'closing', pullRequest, rebasing });
+  // Every reason, and when there is none: `leftToIntegrate.test.ts`.
+  it('says what a new one waits for, and leads there', async () => {
+    show({ phase: 'closing', pullRequest: 'update-first' });
 
-    await waitFor(() => expect(lines()).toEqual([`${text} > repository`]));
+    await waitFor(() =>
+      expect(lines()).toEqual(['Update the branch before a new pull request > repository']),
+    );
     expect(actions()).toEqual(['Close specification']);
   });
 
-  it.each<[string, OverviewPullRequestProps['pullRequest'], boolean, string[]]>([
-    ['one is open', 'running', false, ['Pull request #82 · CI running > ci']],
-    ['one is open during a rebase', 'running', true, ['Pull request #82 · CI running > ci']],
-    ['it can be created', 'first-available', false, []],
-    ['nothing is left', 'merged', false, []],
-    ['the host never answered', 'never-reached', false, []],
-    ['the host never answered during a rebase', 'never-reached', true, []],
-    ['there is no host', 'no-host', false, []],
-    ['there is no host during a rebase', 'no-host', true, []],
-  ])('says nothing about waiting when %s', async (_state, pullRequest, rebasing, expected) => {
-    show({ phase: 'closing', pullRequest, rebasing });
+  it('names the open one also during a Git operation', async () => {
+    show({ phase: 'closing', pullRequest: 'running', operation: 'rebase' });
 
-    await waitFor(() => expect(actions()).not.toEqual([]));
-    await waitFor(() => expect(lines()).toEqual(expected));
+    await waitFor(() => expect(lines()).toEqual(['Pull request #82 · CI running > ci']));
+    expect(actions()).toEqual(['Close specification']);
   });
 
   it.each<[OverviewPullRequestProps['pullRequest'], string[]]>([
@@ -175,33 +150,12 @@ describe('the pull request on the Overview', () => {
     },
   );
 
-  it('says nothing about waiting to someone who may not push', async () => {
-    const source = overviewPullRequestSource({
-      phase: 'closing',
-      pullRequest: 'none',
-      rebasing: true,
-    });
-    const api = source.changeRequests!;
-    const list: ChangeRequestsApi['list'] = async (...args) => {
-      const answer = await api.list(...args);
-
-      return answer.status === 'available'
-        ? { ...answer, can: { push: false, merge: false } }
-        : answer;
-    };
-
-    render(<RoutedSpecificationApp source={{ ...source, changeRequests: { ...api, list } }} />);
-
-    await waitFor(() => expect(actions()).toEqual(['Close specification']));
-    expect(lines()).toEqual([]);
-  });
-
   it('shows the reason and Close together, so that Close does not move', async () => {
     let answer: (() => void) | undefined;
     const source = overviewPullRequestSource({
       phase: 'closing',
       pullRequest: 'none',
-      rebasing: true,
+      operation: 'rebase',
     });
     const api = source.changeRequests!;
     const list = vi.fn<ChangeRequestsApi['list']>(async (...args) => {
@@ -222,18 +176,12 @@ describe('the pull request on the Overview', () => {
     expect(actions()).toEqual(['Close specification']);
   });
 
-  it('does not make Close the main action during an unfinished Git operation', async () => {
-    show({ phase: 'closing', pullRequest: 'none', rebasing: true });
-
-    await waitFor(() => expect(actions()).toEqual(['Close specification']));
-  });
-
   it('waits for the checkout before Close is the main action', async () => {
     let answer: (() => void) | undefined;
     const source = overviewPullRequestSource({
       phase: 'closing',
       pullRequest: 'none',
-      rebasing: true,
+      operation: 'rebase',
     });
     const git = source.git!;
     const state: typeof git.state = async (...args) => {
@@ -282,7 +230,9 @@ describe('the pull request on the Overview', () => {
 
   it('offers Close when the list cannot be read', async () => {
     const source = overviewPullRequestSource({ phase: 'closing', pullRequest: 'none' });
-    const list = () => Promise.reject(new Error('offline'));
+    const list = vi
+      .fn<ChangeRequestsApi['list']>(() => new Promise(() => undefined))
+      .mockRejectedValueOnce(new Error('offline'));
     render(
       <RoutedSpecificationApp
         source={{ ...source, changeRequests: { ...source.changeRequests!, list } }}
@@ -290,6 +240,12 @@ describe('the pull request on the Overview', () => {
     );
 
     await waitFor(() => expect(actions()).toEqual(['*Close specification']));
+    // Read again when the user comes back: Close stays.
+    fireEvent.blur(window);
+    fireEvent.focus(window);
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(actions()).toEqual(['*Close specification']);
   });
 
   it('opens the dialog of a new one on the Repository page', async () => {

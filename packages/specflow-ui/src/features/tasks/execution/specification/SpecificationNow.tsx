@@ -286,7 +286,7 @@ function SpecificationNowBlock({
   // block's alone. An ended workflow is finished also when it made no Tasks, or all were cancelled.
   const isWorkDone = terminal ? !abandonment : progress !== undefined && allTasksDone(progress);
   const hasChanges = isWorkDone && workspace.data?.hasCheckout === true;
-  const operation = git.isPending ? 'reading' : git.state?.operation;
+  const operation = git.isPending && !git.isFetched ? 'reading' : git.state?.operation;
   const pullRequest = !hasChanges ? undefined : terminal ? (
     <LeftToIntegrateLine specId={specId} operation={operation} />
   ) : (

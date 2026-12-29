@@ -45857,6 +45857,9 @@
                                             },
                                             "commitTitle": {
                                               "type": "string"
+                                            },
+                                            "commitBody": {
+                                              "type": "string"
                                             }
                                           },
                                           "additionalProperties": false
@@ -87921,6 +87924,9 @@
                                         },
                                         "commitTitle": {
                                           "type": "string"
+                                        },
+                                        "commitBody": {
+                                          "type": "string"
                                         }
                                       },
                                       "additionalProperties": false
@@ -89197,7 +89203,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "One pull request of the Specification's branch with the checks of its newest commit: name, group, whether the base branch requires it, state, times and the link to its log. A failed check has the host's error messages (`notes`) when they say more than an exit code. A required check that has not reported is `expected`. `skipHint` names a workflow that ran for minutes although only `specs/` changed. Texts were written outside SpecFlow and are shortened. A number that is not a pull request of this branch is 404 `CHANGE_REQUEST_NOT_FOUND`. Failures, access and the other refusals are the ones of the list.",
+        "description": "One pull request of the Specification's branch with the checks of its newest commit: name, group, whether the base branch requires it, state, times and the link to its log. A failed check has the host's error messages (`notes`) when they say more than an exit code. A required check that has not reported is `expected`. `skipHint` names a workflow that ran for minutes although only `specs/` changed. Texts were written outside SpecFlow and are shortened. The squash in `merge.methods` has `commitBody`, which the list lacks: the description without HTML comments, and `Co-authored-by` lines for the authors since the last merged pull request, other than the pull request's own. A number that is not a pull request of this branch is 404 `CHANGE_REQUEST_NOT_FOUND`. Failures, access and the other refusals are the ones of the list.",
         "parameters": [
           {
             "schema": {
@@ -89853,6 +89859,9 @@
                                       },
                                       "commitTitle": {
                                         "type": "string"
+                                      },
+                                      "commitBody": {
+                                        "type": "string"
                                       }
                                     },
                                     "additionalProperties": false
@@ -90259,7 +90268,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "Merges the commit the user saw, or adds it to the merge queue with `via: queue`. The pull request is read anew first, and nothing is sent when it is not as the request says: `not-merged` with `reason` `new-commits`, `changed` (base branch, methods or queue), `ci-changed` (CI has not passed, and `withoutCi` does not name the way), `blocked` (the host does not allow it), `checking` or `not-open`, each with the `changeRequest` as it is now. The host gets the commit too and refuses another one; it is never asked to bypass a rule. The merge is asked for once and then watched for up to two minutes: `merged` only when the host says so (also when it was merged before, with `headCommit` when that was another commit), `queued`, `not-merged` with `refused` when the host refused it for a reason of its own, `other-merge` when it runs one with another commit or method, `not-confirmed` when it is still open after that time, and `unknown` when the host does not answer. After `not-confirmed` or `unknown` the same request is safe to send again: a merge that still runs is found and not repeated. While SpecFlow merges it the answer is 409 `CHANGE_REQUEST_BUSY`. After `merged` the project's remote is fetched. No branch is deleted, and the Specification stays open. Needs `spec.merge-change-request` on every Specification of the checkout, and `repository.view` at the project scope `{projectId}`.",
+        "description": "Merges the commit the user saw, or adds it to the merge queue with `via: queue`. The pull request is read anew first, and nothing is sent when it is not as the request says: `not-merged` with `reason` `new-commits`, `changed` (base branch, methods or queue), `ci-changed` (CI has not passed, and `withoutCi` does not name the way), `blocked` (the host does not allow it), `checking` or `not-open`, each with the `changeRequest` as it is now. A squash commit gets exactly `commitTitle` and `commitBody` of the request, also when the description was changed since; more than 65,000 bytes together is 400 `COMMIT_MESSAGE_TOO_LONG`, because the host would cut it. The host gets the commit too and refuses another one; it is never asked to bypass a rule. The merge is asked for once and then watched for up to two minutes: `merged` only when the host says so (also when it was merged before, with `headCommit` when that was another commit), `queued`, `not-merged` with `refused` when the host refused it for a reason of its own, `other-merge` when it runs one with another commit or method, `not-confirmed` when it is still open after that time, and `unknown` when the host does not answer. After `not-confirmed` or `unknown` the same request is safe to send again: a merge that still runs is found and not repeated. While SpecFlow merges it the answer is 409 `CHANGE_REQUEST_BUSY`. After `merged` the project's remote is fetched. No branch is deleted, and the Specification stays open. Needs `spec.merge-change-request` on every Specification of the checkout, and `repository.view` at the project scope `{projectId}`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -90272,7 +90281,9 @@
                       "headCommit",
                       "base",
                       "via",
-                      "method"
+                      "method",
+                      "commitTitle",
+                      "commitBody"
                     ],
                     "properties": {
                       "headCommit": {
@@ -90322,7 +90333,12 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 1024,
-                        "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$"
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u001f\\u007f-\\u009f]*$"
+                      },
+                      "commitBody": {
+                        "type": "string",
+                        "maxLength": 65000,
+                        "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f]*$"
                       }
                     },
                     "additionalProperties": false
@@ -91040,6 +91056,9 @@
                                         ]
                                       },
                                       "commitTitle": {
+                                        "type": "string"
+                                      },
+                                      "commitBody": {
                                         "type": "string"
                                       }
                                     },

@@ -102,8 +102,9 @@ export interface MergeInput {
   readonly via: 'merge' | 'queue';
   /** With `via: merge`. */
   readonly method?: MergeMethod;
-  /** The first line of a squash commit; absent: the host makes one. */
+  /** With `squash`: the first line of the commit and, after an empty line, the rest; `''` for none. */
   readonly commitTitle?: string;
+  readonly commitBody?: string;
 }
 
 /** How far a merge is that the host took on. */

@@ -140,8 +140,29 @@ branch requires others and all of those passed. Without required checks it can b
 runs: `ci.result` is then `waiting` and `merge.ci` `unfinished`.
 
 `headCommit` is the commit the answer is about, `commits` how many the pull request brings, `methods`
-the allowed ones with the title of a squash commit, `defaultMethod` the one to offer first. `via: queue`
-means that a merge adds it to the merge queue.
+the allowed ones, `defaultMethod` the one to offer first. `via: queue` means that a merge adds it to the
+merge queue, which chooses the text of the commit itself.
+
+For `squash` a method has the text of the commit. `commitTitle` is the title of the pull request with its
+number. `commitBody` is there only in the read of one pull request, not in the lists:
+
+```json
+{
+  "method": "squash",
+  "commitTitle": "feat: Orders (#12)",
+  "commitBody": "Orders can be paid later.\n\nCloses #9\n\nCo-authored-by: Ann <ann@example.com>"
+}
+```
+
+- It is the description with `\n` as line breaks, without control characters and without HTML comments
+  outside code. Pictures, lists and `Closes #9` stay.
+- `Co-authored-by` lines name the authors and co-authors of the commits since the last merged pull
+  request of the branch into the same base, without who opened the pull request and without the address
+  the Engine commits with. When the description ends with such lines, the others follow them.
+- `""` means that the commit has only its title.
+- Title, an empty line and body have at most 65,000 bytes in UTF-8. A longer description is cut and ends
+  with "…"; the co-authors stay.
+- It is absent when not all commits could be read. A squash cannot be asked for then.
 
 `headline` is the one thing to say where there is room for one, most urgent first: for example
 `ci-failed` before `conflict`, and `conflict` before `ci-running`.
@@ -236,7 +257,7 @@ host did not answer. Sending it again is safe. A number that is no pull request 
 ## Merging
 
 The request names what the user saw and confirmed: `headCommit`, `base`, `via` and `method` of `merge`,
-and for a squash the `commitTitle`. With `via: queue` there is no method. With `allowed-without-ci` it
+and for a squash its `commitTitle` and `commitBody`. With `via: queue` there is no method. With `allowed-without-ci` it
 MUST also name the state of CI in `withoutCi`: `merge.ci`, or `unknown` when that is absent.
 
 ```json
@@ -246,9 +267,15 @@ MUST also name the state of CI in `withoutCi`: `merge.ci`, or `unknown` when tha
   "via": "merge",
   "method": "squash",
   "commitTitle": "feat: Orders (#12)",
+  "commitBody": "Orders can be paid later.",
   "withoutCi": "failed"
 }
 ```
+
+The squash commit gets exactly this title and body, also when the title or the description of the pull
+request was changed since they were read. Both are required; `commitBody` may be empty. Control
+characters other than a tab and `\n` in the body are 400, and so is a text of more than 65,000 bytes
+(`COMMIT_MESSAGE_TOO_LONG`), which GitHub would cut.
 
 SpecFlow reads the pull request anew and compares. The host gets the commit too and refuses another
 one. A base branch or a state of CI that changes after that read is not compared again by SpecFlow. The

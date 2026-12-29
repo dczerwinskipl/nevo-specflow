@@ -13,6 +13,7 @@ const input: MergeChangeRequestRequest = {
   via: 'merge',
   method: 'squash',
   commitTitle: 'feat: a page (#7)',
+  commitBody: 'Why',
 };
 
 const change = (
@@ -190,6 +191,7 @@ describe('a merge', () => {
       via: 'merge',
       method: 'squash',
       commitTitle: 'feat: a page (#7)',
+      commitBody: 'Why',
     });
   });
 

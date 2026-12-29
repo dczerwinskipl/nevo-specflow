@@ -14,6 +14,8 @@ summary: >
   integration branch has under other commits is not merged twice. When that branch took some of the
   work back, the user decides whether the Specification's branch keeps it. SpecFlow creates and merges
   a pull request only as the user confirmed it, asks once, and says when the result is unknown.
+  A squash commit gets the title and the description of its pull request, with the co-authors, as the
+  user saw them.
 related:
   - adr.0038-specification-branch-update
   - adr.0044-git-remote
@@ -26,7 +28,8 @@ related:
 ## Status
 
 Current. The owner accepted the direction for issue #477 on 2026-12-27. All decisions
-are implemented for GitHub.
+are implemented for GitHub. Decisions 17 to 20 were added for issue #569, where the owner decided that
+SpecFlow sends the text of a squash commit, shows it before the merge and does not rewrite the branch.
 
 It **extends** [ADR 0046](0046-pull-requests-of-the-git-host.md), which left creating and merging
 undecided, and changes its decision 10: Update branch now uses what the host says was merged. It
@@ -154,6 +157,25 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
     the pull requests are the ones of the branch it works on. None is created meanwhile, because the
     commits of that branch are being replaced. Its commits behind are counted from the branch too, here
     and in Update branch.
+17. **A squash commit has the text the user saw.** SpecFlow sends its title and its body. The text a host
+    makes by itself is the list of all commits of the pull request. On a branch with several squash merges
+    it names the work of the earlier ones again, because Git still counts their commits as new. The title
+    is the one of the pull request with its number. The body is its description without HTML comments, which
+    are hints of a template; everything else stays, also `Closes #12` and unticked lists. A pull request
+    without a description gives a commit with only a title, for which GitHub needs an empty text and not
+    a missing one.
+18. **Nobody's authorship is lost.** GitHub adds no co-authors to a text it is given, so SpecFlow writes
+    `Co-authored-by` lines at the end of the body: the authors and co-authors of the commits, agents
+    included, each address once. Commits up to the last merged pull request of the branch into the same
+    base do not count, because their authors are on the base branch already. Left out are who opened the
+    pull request, because GitHub makes them the author of the commit, and the address the Engine commits
+    with. When not all commits can be read, there is no text and no squash until they can.
+19. **The request brings the text, and SpecFlow writes that.** It is not compared with the pull request
+    as decision 12 does with the commit: a description that somebody or a bot edited meanwhile changes
+    nothing in what the user confirmed. A text that GitHub would cut is refused.
+20. **Other ways to merge keep the host's text.** The one of a merge commit names the pull request and
+    its title and repeats nothing, and a rebase writes no commit of its own. A merge queue and
+    auto-merge take no text from SpecFlow.
 
 ## Consequences
 
@@ -211,6 +233,11 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
   the host still names the commit from before both at that look, or does not name their commit yet.
 - A merged pull request can have been merged by somebody else with another commit than the user
   confirmed. The answer names that commit when it is known.
+- After a rebase or a rewrite of the branch the newest commit of an earlier pull request is not among its
+  commits any more, so the co-authors of the merged work are named again.
+- A squash of more than 1,000 commits since the last merge is not possible in SpecFlow, because it does
+  not read all of their authors. The host can still do it.
+- A description that makes the commit longer than 65,000 bytes is cut in the text, with "…" at its end.
 - A request to merge can last two minutes. When the connection of the browser ends before, the merge goes
   on and the pull request shows the result.
 - The CLI asks no host, so `specs branch update` works from Git's own history.
@@ -223,5 +250,9 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
   knows.
 - **Always keeping what was taken back, or always removing it.** Neither can tell a mistake
   from a decision: one brings a reverted error back, the other loses work.
+- **Refusing a squash whose description changed since the user saw it.** The user confirmed a text and
+  gets that text. A bot that edits descriptions would stop merges for nothing.
+- **Rewriting the branch after a squash merge** so that its old commits are gone. The history of the
+  branch is the user's, and other clones have it.
 - **A stricter rule for CI than the host's.** The rules of the repository already say what a merge
   needs.

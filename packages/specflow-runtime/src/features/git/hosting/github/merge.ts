@@ -1,8 +1,8 @@
 import type { MergeFacts } from '../merge-rule';
+import { squashTitle } from '../squash-text';
 import { plainLine } from '../untrusted';
 import type { About, AnswerErrors, PullRequest } from './answers';
 
-const TITLE_MAX = 300;
 const LOGIN_MAX = 100;
 
 /** GitHub's name of each method, in the order they are offered. */
@@ -12,11 +12,15 @@ const METHODS = [
   ['REBASE', 'rebase', 'rebaseMergeAllowed'],
 ] as const;
 
-/** What GitHub says about merging `pull`, for the merge rule. */
-export function mergeFactsOf(pull: PullRequest, { about, viewer }: About): MergeFacts {
+/** What GitHub says about merging `pull`, for the merge rule. `body`: of a squash commit, when read. */
+export function mergeFactsOf(
+  pull: PullRequest,
+  { about, viewer }: About,
+  body?: string,
+): MergeFacts {
   const rules = rulesOf(pull);
   const viaQueue = pull.isMergeQueueEnabled === true;
-  const methods = viaQueue ? [] : methodsOf(pull, about, rules);
+  const methods = viaQueue ? [] : methodsOf(pull, about, rules, body);
   const preferred = METHODS.find(([name]) => name === about?.viewerDefaultMergeMethod)?.[1];
   const conflict = pull.mergeable === 'CONFLICTING' || pull.mergeStateStatus === 'DIRTY';
   const behindBy = pull.baseRef?.compare?.behindBy ?? 0;
@@ -125,9 +129,10 @@ function approvalsOf(
 }
 
 function methodsOf(
-  { squashTitle }: PullRequest,
+  { title, number }: PullRequest,
   about: About['about'],
   { linear, methods }: BaseRules,
+  body: string | undefined,
 ): MergeFacts['methods'] {
   return METHODS.filter(
     ([name, method, setting]) =>
@@ -136,8 +141,11 @@ function methodsOf(
       !(linear && method === 'merge'),
   ).map(([, method]) => ({
     method,
-    ...(method === 'squash' && squashTitle
-      ? { commitTitle: plainLine(squashTitle, TITLE_MAX) }
+    ...(method === 'squash'
+      ? {
+          commitTitle: squashTitle({ title, reference: `#${String(number)}` }),
+          ...(body !== undefined ? { commitBody: body } : {}),
+        }
       : {}),
   }));
 }

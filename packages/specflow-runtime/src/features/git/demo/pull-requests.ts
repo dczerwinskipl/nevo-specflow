@@ -163,7 +163,13 @@ export function demoPullRequests(now: number): readonly Required<HostedDetails>[
       change,
       {
         headCommit,
-        methods: [{ method: 'squash', commitTitle: `${pull.title} (#${pull.number})` }],
+        methods: [
+          {
+            method: 'squash',
+            commitTitle: `${pull.title} (#${pull.number})`,
+            commitBody: '## Summary\n\nWhat the plan asks for, with its tests.\n\nCloses #12',
+          },
+        ],
         defaultMethod: 'squash',
         commits: 5,
         via: 'merge',

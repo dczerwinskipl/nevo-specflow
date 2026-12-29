@@ -34,6 +34,7 @@ it.each([
       via: 'merge',
       method: 'squash',
       commitTitle: 'A page (#7)',
+      commitBody: '',
     },
   ],
 ] as const)(

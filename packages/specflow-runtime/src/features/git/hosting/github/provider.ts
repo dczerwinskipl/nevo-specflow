@@ -21,6 +21,7 @@ import { changeRequestOf, checksOf } from './mapping';
 import { hasNoChecks, mergeFactsOf } from './merge';
 import { mergeNow, readMergeResult, requestMerge } from './merging';
 import { createPullRequest, markPullRequestReady, readTemplate } from './writes';
+import { squashBodyOf } from './squash';
 import { detailsQuery, listQuery, PAGE } from './queries';
 
 const REPOSITORY = /^[\w.-]+\/[\w.-]+$/u;
@@ -33,28 +34,34 @@ const failure = (kind: 'not-found' | 'other') => ({ ok: false, failure: { kind }
 
 /** Pull requests and checks of GitHub.com, GHE.com and GitHub Enterprise Server, over GraphQL. */
 export function gitHubProvider(now: () => number = Date.now): GitHostingProvider {
-  /** The pull request with what its checks and GitHub say together; `checks` absent: unreadable. */
+  /**
+   * The pull request with what its checks and GitHub say together; `checks` absent: unreadable. `body`
+   * is the one of a squash commit.
+   */
   function assessed(
     request: HostingRequest,
     pull: PullRequest,
     about: About,
     errors: AnswerErrors,
     checks?: readonly HostedCheck[],
+    body?: string,
   ): HostedChangeRequest {
     const change = changeRequestOf(pull, request.repository);
     const known = checks
       ? { ...change, ci: summarizeChecks(checks, now(), hasNoChecks(pull, about, errors)) }
       : change;
-    const merge = mergeStateOf(known, mergeFactsOf(pull, about), checks);
+    const merge = mergeStateOf(known, mergeFactsOf(pull, about, body), checks);
     const headline = headlineOf({ ...known, ...(merge ? { merge } : {}) });
 
     return { ...known, ...(merge ? { merge } : {}), ...(headline ? { headline } : {}) };
   }
 
+  /** `withBody`: with the text of a squash commit, which can need more requests. */
   async function read(
     request: HostingRequest,
     number: number,
     branch: string,
+    withBody: boolean,
   ): Promise<HostingResult<HostedDetails | undefined>> {
     const repository = repositoryVariables(request);
     if (repository === undefined) {
@@ -87,8 +94,12 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
       }
 
       const checks = pageOf(pull, errors, ['repository', 'pullRequest']);
+      const bodyOf = () =>
+        withBody ? squashBodyOf(request, repository, data, now) : Promise.resolve(undefined);
       if (checks === 'unreadable') {
-        return { ok: true, value: { change: assessed(request, pull, data, errors) } };
+        const change = assessed(request, pull, data, errors, undefined, await bodyOf());
+
+        return { ok: true, value: { change } };
       }
 
       if (commit !== undefined && commit !== checks.commit) {
@@ -104,10 +115,9 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
       if (checks.next === undefined) {
         const all = checksOf(pull, contexts);
 
-        return {
-          ok: true,
-          value: { change: assessed(request, pull, data, errors, all), checks: all },
-        };
+        const change = assessed(request, pull, data, errors, all, await bodyOf());
+
+        return { ok: true, value: { change, checks: all } };
       }
 
       after = checks.next;
@@ -137,7 +147,7 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
         'GITHUB_ENTERPRISE_TOKEN',
       ],
     },
-    read,
+    read: (request, number, branch) => read(request, number, branch, true),
     template: (request) => {
       const repository = repositoryVariables(request);
 
@@ -227,7 +237,7 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
 
             const checks = pageOf(pull, errors, ['repository', alias, 'nodes', place]);
             if (checks !== 'unreadable' && checks.next !== undefined) {
-              const whole = await read(request, pull.number, branch);
+              const whole = await read(request, pull.number, branch, false);
               if (!whole.ok && whole.failure.kind !== 'other') {
                 return whole;
               }

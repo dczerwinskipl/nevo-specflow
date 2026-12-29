@@ -27,7 +27,10 @@ export function mergeRequestOf(
     return method && { ...decided, via, method };
   }
 
-  const commitTitle = methods.find((one) => one.method === method)?.commitTitle;
+  const { commitTitle, commitBody } = methods.find((one) => one.method === method) ?? {};
 
-  return { ...decided, via, method, ...(commitTitle === undefined ? {} : { commitTitle }) };
+  // Without the whole text the commit would not be the one the user saw.
+  return commitTitle !== undefined && commitBody !== undefined
+    ? { ...decided, via, method, commitTitle, commitBody }
+    : undefined;
 }

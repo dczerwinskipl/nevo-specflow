@@ -100,7 +100,7 @@ describe('the pull requests of a Specification', () => {
             blockers: [],
             headCommit: HEAD,
             base: 'main',
-            methods: [{ method: 'squash' }],
+            methods: [{ method: 'squash', commitTitle: 'feat: add a page (#540)' }],
             defaultMethod: 'squash',
             commits: 5,
             via: 'merge',

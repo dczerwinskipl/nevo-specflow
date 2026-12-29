@@ -93,7 +93,7 @@ export const mergeOf = (
   blockers: [...blockers],
   headCommit: 'a1'.repeat(20),
   base: 'main',
-  methods: [{ method: 'squash', commitTitle: `${FORM} (#82)` }],
+  methods: [{ method: 'squash', commitTitle: `${FORM} (#82)`, commitBody: '' }],
   defaultMethod: 'squash',
   commits: 5,
   via: 'merge',
@@ -372,7 +372,7 @@ export const changeRequestScenarios = {
     'ready',
     mergeOf('ready', [], {
       methods: [
-        { method: 'squash', commitTitle: `${FORM} (#82)` },
+        { method: 'squash', commitTitle: `${FORM} (#82)`, commitBody: '' },
         { method: 'merge' },
         { method: 'rebase' },
       ],
@@ -396,6 +396,7 @@ export const changeRequestScenarios = {
           method: 'squash',
           commitTitle:
             'feat(booking): reservation form with an availability check, a reminder in the time zone of the guest and a summary for the reception desk (#82)',
+          commitBody: '',
         },
       ],
     }),

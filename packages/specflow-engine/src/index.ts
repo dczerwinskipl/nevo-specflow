@@ -122,6 +122,7 @@ export {
   type BranchPatternProblem,
 } from './version-control/commits/branch-patterns';
 
+export { ENGINE_EMAIL } from './version-control/commits/git-adapter';
 export { GitCapabilityError, type GitCapabilityErrorCode } from './git/errors';
 export { inspectLocalBranches, type LocalBranches } from './version-control/git/branches';
 

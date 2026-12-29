@@ -196,8 +196,14 @@ export const MergeStateSchema = Type.Object(
       Type.Object(
         {
           method: closedUnion(MERGE_METHODS),
-          /** With `squash`: the first line of the commit the host would make. */
+          /** With `squash`: the first line of the commit, the title of the change request with its number. */
           commitTitle: Type.Optional(Type.String()),
+          /**
+           * With `squash`, and only in the read of one change request: the rest of the commit, its
+           * description and the co-authors. `''`: the commit has only its title. Absent there: the
+           * commits could not be read, so a squash cannot be asked for now.
+           */
+          commitBody: Type.Optional(Type.String()),
         },
         closed,
       ),
@@ -541,6 +547,16 @@ const decided = {
   withoutCi: Type.Optional(closedUnion(['unfinished', 'failed', 'unknown'] as const)),
 };
 
+/**
+ * The most a squash commit may have in UTF-8, its title, an empty line and its body together. GitHub
+ * cuts a longer one at 65,536 without a word, so it would not be what the user saw.
+ */
+export const SQUASH_MESSAGE_MAX_BYTES = 65_000;
+/** No control characters; line breaks are `\n`. */
+const COMMIT_TITLE =
+  '^[^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u001f\\u007f-\\u009f]*$';
+const COMMIT_BODY = '^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f]*$';
+
 /** The merge as the user saw and confirmed it. */
 export const MergeChangeRequestRequestSchema = Type.Union([
   Type.Object(
@@ -548,10 +564,9 @@ export const MergeChangeRequestRequestSchema = Type.Union([
       ...decided,
       via: Type.Literal('merge'),
       method: Type.Literal('squash'),
-      /** `methods[].commitTitle` as shown; absent: the host makes one. */
-      commitTitle: Type.Optional(
-        Type.String({ minLength: 1, maxLength: 1024, pattern: ONE_LINE_WITH_TEXT }),
-      ),
+      /** `methods[].commitTitle` and `methods[].commitBody` as shown: the commit gets exactly them. */
+      commitTitle: Type.String({ minLength: 1, maxLength: 1024, pattern: COMMIT_TITLE }),
+      commitBody: Type.String({ maxLength: SQUASH_MESSAGE_MAX_BYTES, pattern: COMMIT_BODY }),
     },
     closed,
   ),

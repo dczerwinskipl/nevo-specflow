@@ -1,10 +1,20 @@
-import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
+import type { CheckoutGitState, CheckoutWaitReason } from '@nevo/specflow-contracts/documents';
 import type { TFunction } from 'i18next';
 import { checkoutWaitOf } from '../read-model';
 import { commitReason } from './AttemptCommit';
 
 /** The code of a commit that left files out because they hold other uncommitted changes too. */
 const HELD = 'COMMIT_HELD';
+
+/**
+ * What waits while a decision is said. With automatic commits its files stay SpecFlow's to commit although
+ * Git refuses it, alone or beside those of another Specification.
+ */
+const SAID_DURING: ReadonlySet<CheckoutWaitReason> = new Set([
+  'uncommitted-files',
+  'document-save-pending',
+  'other-specification',
+]);
 
 /**
  * The owner's own Confirm or Reject is not committed, also after SpecFlow tried it: what is said instead
@@ -17,8 +27,7 @@ export function uncommittedDecision(
 ): { readonly text: string; readonly hint: string } | undefined {
   const [decided, ...others] = state.uncommittedDecisions ?? [];
   const wait = checkoutWaitOf(state);
-  // With automatic commits the files are still SpecFlow's to commit, although Git refuses it.
-  if (decided === undefined || (wait !== 'uncommitted-files' && wait !== 'document-save-pending')) {
+  if (decided === undefined || wait === undefined || !SAID_DURING.has(wait)) {
     return undefined;
   }
 

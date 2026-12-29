@@ -243,6 +243,16 @@ describe('RepositoryBlock', () => {
       'waits',
     ],
     [
+      'the same, beside the files of another specification',
+      {
+        uncommittedDecisions: [decided('reject')],
+        waits: { commit: 'other-specification' },
+      },
+      'The commit of your rejection failed',
+      ATTENTION,
+      'waits',
+    ],
+    [
       'an agent works meanwhile',
       { uncommittedDecisions: [decided('confirm')], waits: everything('agent-working') },
       'Commit waits for the agent',

@@ -138,8 +138,8 @@ export const CheckoutAttemptSchema = Type.Object(
 export type CheckoutAttempt = Static<typeof CheckoutAttemptSchema>;
 
 /**
- * The owner's Confirm or Reject of an agent's result that is applied but whose commit failed, also when
- * it was tried again (`code`: why).
+ * The owner's Confirm or Reject of an agent's result that is applied while files of it have no commit
+ * (`code`: why): the commit failed, also when it was tried again, or left them out (`COMMIT_HELD`).
  */
 export const UncommittedDecisionSchema = Type.Object(
   {
@@ -193,8 +193,8 @@ export const CheckoutGitStateSchema = Type.Union([
       operation: Type.Optional(GitOperationSchema),
       attempts: Type.Array(CheckoutAttemptSchema, { maxItems: 100 }),
       /**
-       * The owner's decisions whose files still wait for their commit (`saved` ones of `files`). SpecFlow
-       * keeps trying it, and a commit of the owner makes it too. Absent: none.
+       * The owner's decisions whose files still wait for their commit. SpecFlow keeps trying a failed one;
+       * files left out wait for a commit of the owner. Absent: none.
        */
       uncommittedDecisions: Type.Optional(Type.Array(UncommittedDecisionSchema, { maxItems: 100 })),
       waits: Type.Object(

@@ -613,7 +613,8 @@ commit, and here it is secondary while Now has Commit changes… for the same fi
 | They are another specification's, nothing waits⁴ | "These files belong to another specification"                                       | Disabled² |
 | The commit of an attempt failed                  | "Commit required to confirm or reject"                                              | Filled    |
 | Changed by hand, or SpecFlow's own saves         | "Commit required to run with an agent and to close", or "Commit required to close"  | Filled    |
-| The commit of your Confirm or Reject failed⁵     | "The commit of your confirmation failed" (or "rejection", "decisions"), with an (i) | Filled    |
+| The commit of your Confirm or Reject failed⁵     | "The commit of your confirmation failed" (or "rejection", "decisions"), with an (i) | Filled⁶   |
+| That commit left files out⁵                      | "Your confirmation needs a commit" (or "rejection", "decisions"), with an (i)       | Filled    |
 
 ¹ Secondary when other files can be committed beside those of the suspension.
 
@@ -624,8 +625,12 @@ not committed them, and they hold an agent's start or Close here.
 
 ⁴ Its saved files hold neither, such as the workflow state of a step it has started: neutral, nobody has to act.
 
-⁵ Also when SpecFlow tried it again; Now says the same beside Commit changes…. The (i), named "Why", gives the cause
-and says that SpecFlow tries again every minute. It ends with the commit, wherever it is made.
+⁵ Now says the same beside Commit changes…. The line ends with the commit, wherever it is made. The (i), named "Why",
+gives the cause. A failed commit is said once SpecFlow tried it again; the (i) says that it tries every minute and, when
+Git could not make it, to check `.git/index.lock`, because a commit of yours is refused by the same file. Files are left
+out when they also hold other uncommitted changes: that is said at once, and only your own commit ends it.
+
+⁶ Disabled with automatic commits, where the files stay SpecFlow's to commit.
 
 ## One or two columns
 

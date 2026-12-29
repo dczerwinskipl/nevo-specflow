@@ -88,7 +88,10 @@ that Git operation. Automation does not need to be on.
   gives it back. A leftover `index.lock` keeps it saved, with that reason where the works in progress are listed.
 - While the run cannot be read, nothing tells whether the answer was applied already: it stays saved with that reason and
   is tried again, never given back or dropped as if it had not been applied. No agent starts meanwhile, and the refusal
-  says why. Only a Specification that is gone ends it.
+  says why.
+- A checkout that reads but does not have the Specification, the Task, its run or the attempt (another branch, for
+  example) is not an unreadable run: the answer was not applied there. It becomes `needs-review` with that reason and
+  holds no agent.
 - An answer whose Specification was abandoned meanwhile becomes `needs-review` too. It holds no agent, and no screen
   asks for it, because the run ended.
 
@@ -98,19 +101,30 @@ feedback takes it before. A withdrawal that came too late is refused, saying how
 that names another answer than the saved one. A second, different answer is refused (`WORKFLOW_ANSWER_SAVED`) until
 the first is withdrawn; the same request again is a replay. A withdrawal is also refused while the run cannot be read (a
 merge with conflicts, for example): the answer may have been applied already, so nothing is removed, and the refusal says
-what could not be read and what to do.
+what could not be read and what to do. Where the checkout has no such run, the journal says whether the answer was
+applied: a `saved` or `needs-review` one is withdrawn, an `applied` one never is.
 
 **A crash** between the change and the journal is repaired by the same request id: the run record says that the
 answer was applied, and the change is made once. The answer then stays in the journal as `applied`, with a fixed id
 for its commit, until that commit was made, so the commit is made once too. No agent starts before it was asked for.
 
-**A commit that Git refuses is the owner's to know.** The decision stands, and its files are uncommitted. The answer is
-kept as `applied` and the commit is tried again, about once a minute. The first refusal is not reported, because it may
-pass by itself; when a later try is refused too, the answer keeps the `reason`, and the Git state of the checkout names the
-decision (`uncommittedDecisions`) and asks for the owner's commit (`waits.runWithAgent`), as for other files that keep an
-agent from starting. The state is derived from the uncommitted files each time: a commit made anywhere, in a terminal too,
-ends it at once, and it survives a restart. Such an answer refuses no start by itself; the start judges the files.
-With automatic commits the queue commits the change and reports its own failure.
+**A decision without its commit is the owner's to know.** The decision stands, and its files are uncommitted. The answer
+is kept as `applied` with the `reason`, and the Git state of the checkout names the decision (`uncommittedDecisions`).
+It is looked at again about once a minute:
+
+- **Git refuses the commit.** It is tried again. The first refusal is not reported, because it may pass by itself; the
+  second one is.
+- **The commit leaves files out**, because they hold other uncommitted changes too (`COMMIT_HELD`). Only the owner can
+  commit those, so this is reported at once. Files left out that the answer did not write are not its own to report.
+- **Automatic commits.** The queue commits the change and tries again as before. A commit it gives up on for good it
+  reports itself. One that Git refused more than once, and that the queue still tries, is reported here like a refused
+  commit, because nothing else tells the owner.
+- **Asking for the commit fails in another way.** The answer is kept with that reason while files of it are uncommitted.
+
+Outside automatic commits the files also ask for the owner's commit (`waits.runWithAgent`), as other files that keep an
+agent from starting do. The state is derived from the uncommitted files each time: a commit made anywhere, in a terminal
+too, ends it at once, and it survives a restart. Such an answer refuses no start by itself; the start judges the files. It
+leaves the journal once nothing of it is uncommitted, or its run is gone from the checkout.
 
 **Four states, from one projection.** The position stays `awaiting-confirmation` until the answer is applied, so a
 saved answer never counts as a finished step.

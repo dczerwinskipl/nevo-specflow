@@ -169,8 +169,12 @@ export function PickerSheet({
           event.preventDefault();
         }}
       >
-        <DrawerHeader className={search ? 'grid gap-3 pr-5' : undefined}>
-          <DrawerTitle className={search ? 'pr-9' : undefined}>{title}</DrawerTitle>
+        <DrawerHeader
+          className={
+            search ? 'flex flex-col items-stretch justify-start gap-2.5 py-3 pr-5' : 'py-3'
+          }
+        >
+          <DrawerTitle className="flex min-h-8 items-center pr-9">{title}</DrawerTitle>
           {search ? (
             <div className="relative flex w-full items-center">
               <Icon

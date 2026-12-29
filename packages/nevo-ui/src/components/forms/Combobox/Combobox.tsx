@@ -520,7 +520,7 @@ export function ComboboxItem({
         data-unavailable={unavailable ? '' : undefined}
         className={cn(
           optionItemClassName({ keepsReasonReadable, unavailable }),
-          'min-h-target-touch w-full justify-center text-left focus:outline-solid focus:outline-1 focus:-outline-offset-1 focus:outline-focus-ring',
+          'min-h-target-touch w-full justify-center px-3 text-left focus:outline-solid focus:outline-1 focus:-outline-offset-1 focus:outline-focus-ring',
           isSelected && 'bg-surface-selected',
           mobile.mode === 'multiple' && 'pr-9',
           className,
@@ -688,7 +688,7 @@ export function ComboboxGroup({ children, collapsible = false, count, label }: C
           <button
             type="button"
             aria-expanded={false}
-            className="flex min-h-target-touch w-full items-center justify-between rounded-control px-2 text-left text-body-sm font-medium text-content-secondary hover:bg-surface-hover"
+            className="flex min-h-target-touch w-full items-center justify-between rounded-control px-3 text-left text-body-sm font-medium text-content-secondary hover:bg-surface-hover"
             onClick={() => setExpanded(true)}
           >
             <span>
@@ -705,7 +705,7 @@ export function ComboboxGroup({ children, collapsible = false, count, label }: C
       <div role="group" className={collapsible ? 'mt-1 border-t border-divider pt-1' : undefined}>
         <Typography
           as="span"
-          className="block px-2 pb-1 pt-2 text-content-muted"
+          className="block px-3 pb-1 pt-2 text-content-muted"
           variant="section-label"
         >
           {label}
@@ -721,7 +721,7 @@ export function ComboboxGroup({ children, collapsible = false, count, label }: C
       <AriaHeader>
         <Typography
           as="span"
-          className="block px-2 pb-1 pt-2 text-content-muted"
+          className="block px-3 pb-1 pt-2 text-content-muted"
           variant="section-label"
         >
           {label}

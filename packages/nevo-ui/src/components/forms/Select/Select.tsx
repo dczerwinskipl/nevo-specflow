@@ -518,7 +518,7 @@ export const SelectItem = forwardRef<ComponentRef<typeof SelectPrimitive.Item>, 
 
     const label = mobile ? (
       <Typography
-        className={cn(selectItemLabelClassName, !structured && 'flex-1')}
+        className={selectItemLabelClassName}
         {...designSlot('SelectItem', 'label')}
         variant={hasDescription ? 'label-sm' : 'body-sm'}
       >
@@ -586,7 +586,7 @@ export const SelectItem = forwardRef<ComponentRef<typeof SelectPrimitive.Item>, 
           disabled={disabled}
           className={cn(
             selectItemClassName({ keepsReasonReadable, unavailable }),
-            'min-h-target-touch w-full justify-center text-left focus:outline-solid focus:outline-1 focus:-outline-offset-1 focus:outline-focus-ring',
+            'min-h-target-touch w-full justify-center px-3 text-left focus:outline-solid focus:outline-1 focus:-outline-offset-1 focus:outline-focus-ring',
             selected && 'bg-surface-selected',
             className,
           )}

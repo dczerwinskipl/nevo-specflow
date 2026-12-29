@@ -1,4 +1,5 @@
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
+import { isCommitAsked } from '../read-model';
 import type { RepositoryWorkingTree } from './RepositoryView';
 
 /**
@@ -13,10 +14,16 @@ export function checkoutWorkingTree(
     return undefined;
   }
 
+  const uncommitted = git.files.length > 0 || git.incomplete;
+  const agentHolds =
+    git.waits.commit === 'agent-working' || git.waits.commit === 'agent-outcome-unknown';
+  const asked = isCommitAsked(git) || (git.incomplete && !agentHolds);
+
   return {
-    state: git.operation?.kind ?? (git.files.length > 0 || git.incomplete ? 'dirty' : 'clean'),
+    state: git.operation?.kind ?? (uncommitted ? 'dirty' : 'clean'),
     count: git.files.length,
     ...(git.operation?.startedBy === 'git' ? { startedInGit: true } : {}),
+    ...(uncommitted && !git.operation && !asked ? { calm: true } : {}),
     ...(git.incomplete ? { incomplete: true } : {}),
   };
 }

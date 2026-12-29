@@ -8,13 +8,6 @@ export const checkoutGitKey = (specId: string) => ['git', 'state', specId] as co
 /** How often an open screen reads the checkout again: files change on disk without SpecFlow. */
 const REFRESH_MS = 20_000;
 
-/** Whether SpecFlow commits an agent attempt's work now. A failed commit waits for the owner instead. */
-export const isCommitRunning = ({
-  attempts,
-}: Pick<Extract<CheckoutGitState, { git: 'on' }>, 'attempts'>): boolean =>
-  attempts.some(({ state }) => state === 'commit-pending') &&
-  !attempts.some(({ state }) => state === 'commit-failed');
-
 const operationOf = (state: CheckoutGitState | undefined) =>
   state?.git === 'on' && state.operation
     ? `${state.operation.kind}:${state.operation.startedBy}`

@@ -1086,7 +1086,7 @@ of the provider after a restart.
   again. While nothing proves the outcome, the line on the page and on the Specification's row becomes
   "The agent may still be working. Check again in a moment." and is announced; a refused check or an
   answer that did not arrive says so in place of the line. Repository then says "Commit waits for the
-  agent" with an (i). Distinct from Stopping: nobody asked it to stop, and it
+  agent" with an (i), as [while it works](specification-overview.md#what-the-repository-block-says). Distinct from Stopping: nobody asked it to stop, and it
   blocks its whole checkout, not one step. The ⋯ menu is gone and the inspector's Return waits
   until the outcome is known. An agent SpecFlow stopped itself
   (it refused the agent's output) is shown here only when its process tree cannot be proven ended;
@@ -1938,14 +1938,13 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   the owner's messages had not reached the agent, and "Continued in attempt 3"; attempt 3 reads
   "Continues attempt 2". A note the interrupted attempt decided is marked in Notes, on its row and
   in its details ([Notes](specification-notes.md)). While the work-in-progress commit is pending,
-  the Repository **Commit** (Task page and Specification page) is disabled with the reason above it (O5); once it failed,
-  Commit is open again, as the recovery.
+  the Repository **Commit** is disabled with [the reason above it](specification-overview.md#what-the-repository-block-says)
+  (O5); once it failed, Commit is open again, as the recovery.
 - **Known gaps.** The dialog does not list the owner messages the stopped agent had not read (the
   history does). The Specification's NOW sees a refused resume (the row's `stop` cause), but not a
   Continue refused for another reason (files changed since the stop, a missing Session): it reads
   the run, not Continue's check, so its stopped row offers Resume agent until the Task's Now shows
-  that refusal. The Specification page's
-  Repository waits while any agent attempt's own commit runs (the checkout's Git state names it). Notes previews on the Overview and the Task page show no mark;
+  that refusal. Notes previews on the Overview and the Task page show no mark;
   the Notes page does.
 
 ### Take over and the attempt's history

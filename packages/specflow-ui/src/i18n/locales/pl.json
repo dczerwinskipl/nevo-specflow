@@ -5356,7 +5356,10 @@
       "outside_few": "{{count}} zmienione poza SpecFlow",
       "outside_many": "{{count}} zmienionych poza SpecFlow",
       "outside_other": "{{count}} zmienionego poza SpecFlow",
-      "agentUnknown": "Commit czeka na agenta",
+      "commitAfterAgent": "Commit czeka na agenta",
+      "savePending": "SpecFlow zapisuje te pliki w commicie",
+      "saveFailed": "Commit dokumentu się nie powiódł. Ponów go w Dokumentach.",
+      "attemptOpen": "Commit powstanie po zakończeniu kroku",
       "attemptPending": "Trwa commit pracy próby {{attempt}}. Commit czeka na niego.",
       "agentUnknownHint": "Agent może jeszcze zmieniać pliki. Commit będzie możliwy, gdy będzie wiadomo, że agent skończył.",
       "aboutCommitHeld": "Dlaczego commit czeka"
@@ -6600,9 +6603,6 @@
       "interrupted": "Przerwane przez Ciebie",
       "workDiscarded": "Praca porzucona; do odzyskania, dopóki Specyfikacja się nie zamknie",
       "workSetAside": "Praca w stashu; przechowywana do przywrócenia albo usunięcia"
-    },
-    "repository": {
-      "pending": "Trwa commit pracy w toku próby {{attempt}}. Commit czeka na niego."
     },
     "discardAction": "Zmień agenta, porzuć pracę…",
     "setAsideAction": "Zmień agenta, stash pracy…"

@@ -5356,7 +5356,10 @@
       "outside_few": "{{count}} changed outside SpecFlow",
       "outside_many": "{{count}} changed outside SpecFlow",
       "outside_other": "{{count}} changed outside SpecFlow",
-      "agentUnknown": "Commit waits for the agent",
+      "commitAfterAgent": "Commit waits for the agent",
+      "savePending": "SpecFlow is committing these files",
+      "saveFailed": "A document commit failed. Retry it in Documents.",
+      "attemptOpen": "Committed when the step ends",
       "attemptPending": "Attempt {{attempt}}’s work is being committed. Commit waits for it.",
       "agentUnknownHint": "The agent may still be changing files. You can commit once it is known that it has finished.",
       "aboutCommitHeld": "Why Commit waits"
@@ -6600,9 +6603,6 @@
       "interrupted": "Interrupted by you",
       "workDiscarded": "Work discarded; recoverable until the Specification closes",
       "workSetAside": "Work stashed; kept until restored or dropped"
-    },
-    "repository": {
-      "pending": "Attempt {{attempt}}’s work in progress is being committed. Commit waits for it."
     },
     "discardAction": "Switch agent, discard work…",
     "setAsideAction": "Switch agent, stash work…"

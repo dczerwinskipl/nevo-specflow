@@ -329,7 +329,6 @@ function SpecificationNowBlock({
         {...(onOpenReadyTasks ? { onOpenReadyTasks } : {})}
         startHeld={startHeld}
         holdUnknown={projection.checkoutHold?.kind === 'agent-outcome-unknown'}
-        checkoutInUse={checkoutInUse}
         automation={automation.row}
         automationStarting={automation.automation?.starting === true}
         queued={automation.queued}
@@ -371,7 +370,6 @@ function SpecificationNowBlock({
           projection.agentAttempt !== undefined ||
           position.kind === 'awaiting-confirmation'
         }
-        checkoutInUse={checkoutInUse}
         readAt={workspace.dataUpdatedAt}
         fullTaskHref={fullTaskHref}
         onOpenTask={onOpenTask}

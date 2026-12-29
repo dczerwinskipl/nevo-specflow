@@ -1,5 +1,6 @@
 export { checkoutGitReadOperation, createRuntimeCheckoutGitApi, type CheckoutGitApi } from './api';
-export { checkoutGitKey, isCommitRunning, useCheckoutGitState } from './useCheckoutGitState';
+export { checkoutGitKey, useCheckoutGitState } from './useCheckoutGitState';
+export { checkoutWaitOf, isCommitAsked } from './checkoutWait';
 export {
   gitOperationHolding,
   gitOperationKey,

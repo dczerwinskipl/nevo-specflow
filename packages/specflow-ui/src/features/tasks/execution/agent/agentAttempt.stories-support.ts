@@ -159,7 +159,7 @@ export const stoppedAttemptGit: CheckoutGitApi = {
           paths,
         },
       ],
-      waits: { runWithAgent: 'uncommitted-files', close: 'uncommitted-files' },
+      waits: { runWithAgent: 'attempt-open', close: 'uncommitted-files' },
     });
   },
   commit: () => new Promise(() => undefined),

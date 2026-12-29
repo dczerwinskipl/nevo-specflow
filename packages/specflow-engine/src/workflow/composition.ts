@@ -18,7 +18,7 @@ import {
 import { createFilesystemDefinitionWriter } from '../specs/definitions/filesystem-writer';
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from './definitions/catalogue';
 import { WorkflowError as CoreWorkflowError } from '@nevo/workflow';
-import { WorkflowError } from './errors';
+import { SpecificationMissingError, WorkflowError } from './errors';
 import type { ExecutionHolds, WorkflowDependencies } from './operations/loaded-execution';
 import type { WorkflowSubject } from './state/model';
 import type { DecisionReader } from './operations/decision-facts';
@@ -51,6 +51,7 @@ import {
 } from './attempt-commit-admission';
 import type { RememberModelDependencies } from './definitions/remember-model';
 import type { TaskReferences } from './operations/task-references';
+import { UNREADABLE_ATTEMPT_ADVICE } from '../specs/documents/attempt-commit-hold';
 import { readTaskDocuments } from '../specs/documents/task-document-reader';
 import {
   hasPendingTaskDocumentChange,
@@ -98,10 +99,11 @@ function definitionsRoot(engine: SpecFlowEngine): string {
 async function availableSpecification(engine: SpecFlowEngine, specId: string) {
   const found = await resolveSpecification(engine, specId);
   if (found.status !== 'available') {
-    throw new WorkflowError(
-      'WORKFLOW_SUBJECT_NOT_FOUND',
-      `The Specification "${specId}" is not available in a registered checkout (${found.status}).`,
-    );
+    const message = `The Specification "${specId}" is not available in a registered checkout (${found.status}).`;
+
+    throw found.status === 'manifest_missing'
+      ? new SpecificationMissingError(message)
+      : new WorkflowError('WORKFLOW_SUBJECT_NOT_FOUND', message);
   }
 
   return found;
@@ -212,8 +214,10 @@ function engineReferences(engine: SpecFlowEngine, options: OpenWorkflowOptions):
 
       return path === undefined ? undefined : readCheckoutText(found.workspaceRoot, path);
     },
-    pendingDocumentChange: pendingTaskDocuments(engine),
-    pendingDocumentChanges: (specId) => pendingTaskDocumentChanges(engine.context, specId),
+    pendingDocumentChange: (specId, taskId) =>
+      hasPendingTaskDocumentChange(engine.context, specId, taskId),
+    pendingDocumentChanges: async (specId) =>
+      new Set((await pendingTaskDocumentChanges(engine.context, specId)).keys()),
     taskDocumentRevisions: async (specId, taskId) =>
       (await readTaskDocuments(engine, specId, taskId)).documents.map((document) => ({
         path: document.path,
@@ -243,7 +247,8 @@ function engineReferences(engine: SpecFlowEngine, options: OpenWorkflowOptions):
 
 /** D03: a change of the Task's documents (`specs/documents`) is not final yet. */
 function pendingTaskDocuments(engine: SpecFlowEngine): PendingTaskDocumentChange {
-  return (specId, taskId) => hasPendingTaskDocumentChange(engine.context, specId, taskId);
+  return async (specId, taskId) =>
+    (await pendingTaskDocumentChanges(engine.context, specId)).get(taskId) ?? false;
 }
 
 /** A Close that is not merged or settled yet names the Specification, itself or as an occupant. */
@@ -281,6 +286,9 @@ function engineHolds(engine: SpecFlowEngine): ExecutionHolds {
     closeInProgress: (specId) => closeInProgress(engine, specId),
     attemptCommit: (specId) => specificationAttemptCommitWait(engine, specId),
     heldSuspensions: (specId) => checkoutHeldSuspensions(engine, specId),
+    ...(engine.savedAnswers
+      ? { resultAnswer: (attemptId: string) => engine.savedAnswers!.read(attemptId) }
+      : {}),
   };
 }
 
@@ -500,7 +508,7 @@ async function commitOwnerState(
           action,
           status: 'failed',
           code: 'WORKFLOW_STATE_CORRUPT',
-          message: `An agent attempt's record cannot be read, so SpecFlow cannot tell who wrote some of the workflow state (${listed(outcome.held.paths)}); it stays uncommitted. Repair or remove the unreadable record under the project's local state, then finish again or commit with Git.`,
+          message: `An agent attempt's record cannot be read, so SpecFlow cannot tell who wrote some of the workflow state (${listed(outcome.held.paths)}); it stays uncommitted. ${UNREADABLE_ATTEMPT_ADVICE} Then finish again, or commit with Git.`,
           ...held,
         },
       ];

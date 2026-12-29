@@ -143,12 +143,15 @@ export function SessionStepNotice(made: SessionWorkflowNoticeContext) {
     }
   }, [current, runningTurnId, refetch]);
   // What finishes by itself is read again until it did: this attempt's own commit (or its result's,
-  // while that waits for confirmation), or the commit a next step's start waits for.
+  // while that waits for confirmation), the owner's saved answer, or the commit a next step's start
+  // waits for.
   const end = state === 'ended' && projection ? sessionAttemptEnd(projection, attempt) : undefined;
   const settling =
     (end === 'commit' && projection?.attemptCommit?.reason === 'attempt-commit-pending') ||
     (end === 'confirmation' &&
       projection?.actions.confirm?.unavailable?.reason === 'attempt-commit-pending') ||
+    // A saved answer is applied by itself once the agent in the checkout ended.
+    projection?.actions.withdrawAnswer !== undefined ||
     (end !== undefined &&
       projection?.actions.start?.unavailable?.reason === 'attempt-commit-pending');
   usePolling(settling, () => refetch());

@@ -97,6 +97,12 @@ export const WORKFLOW_ERROR_CODES = [
    */
   'WORKFLOW_CONFIRMATION_CHANGED',
   /**
+   * The owner's answer to an agent's result is saved and not applied yet (ADR 0049): another answer to
+   * that result, and the start of an agent in that checkout, are refused until it was applied or
+   * withdrawn.
+   */
+  'WORKFLOW_ANSWER_SAVED',
+  /**
    * With Git on, the owner's Confirm of an agent's result while the attempt's own commit (D15) has
    * not run (`pending`) or failed: Confirm would commit the owner's transition before, or together
    * with, the agent's work. Retry the attempt commit first (Retry commit).
@@ -182,6 +188,16 @@ export type WorkflowErrorCode = (typeof WORKFLOW_ERROR_CODES)[number];
 
 export class WorkflowError extends CoreWorkflowError<WorkflowErrorCode> {}
 
+/**
+ * `WORKFLOW_SUBJECT_NOT_FOUND`: the checkout the Specification belongs to reads, and does not hold it (another
+ * branch is checked out, for example).
+ */
+export class SpecificationMissingError extends WorkflowError {
+  constructor(message: string) {
+    super('WORKFLOW_SUBJECT_NOT_FOUND', message);
+  }
+}
+
 /** `WORKFLOW_GIT_OPERATION_IN_PROGRESS`, and the operation. */
 export class GitOperationInProgressError extends WorkflowError {
   readonly operation: Pick<UnfinishedGitOperation, 'kind' | 'startedBy'>;
@@ -189,6 +205,32 @@ export class GitOperationInProgressError extends WorkflowError {
   constructor(message: string, { kind, startedBy }: GitOperationInProgressError['operation']) {
     super('WORKFLOW_GIT_OPERATION_IN_PROGRESS', message);
     this.operation = { kind, startedBy };
+  }
+}
+
+/**
+ * `WORKFLOW_TASK_BUSY`: a change of the Task's documents is not final. `ownerClears`: its commit failed or
+ * needs recovery, so nothing goes on until the owner acts.
+ */
+export class TaskBusyError extends WorkflowError {
+  readonly ownerClears: boolean;
+
+  constructor(message: string, ownerClears: boolean) {
+    super('WORKFLOW_TASK_BUSY', message);
+    this.ownerClears = ownerClears;
+  }
+}
+
+/**
+ * `WORKFLOW_ATTEMPT_MISMATCH` of a withdrawal that came too late: how the owner decided the result, for
+ * a host that says it in its own words.
+ */
+export class ResultDecidedError extends WorkflowError {
+  readonly decision: 'confirm' | 'reject';
+
+  constructor(message: string, decision: ResultDecidedError['decision']) {
+    super('WORKFLOW_ATTEMPT_MISMATCH', message);
+    this.decision = decision;
   }
 }
 

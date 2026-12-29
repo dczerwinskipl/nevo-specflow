@@ -287,7 +287,7 @@ graph.
   | The owner, after an agent ended | The agent finished without carrying out the decision.   | **Run with agent** (primary); **Open session** in the menu |
   | The owner, no agent to start    | Choose an agent to carry out the decision.              | **Run with agent…** (primary)                              |
   | The owner, another agent works  | You can run an agent when the current one finishes.     | None; the menu is in the header                            |
-  | The owner, a result to confirm  | Decided · after you confirm the result of `<step>`      | None; the menu is in the header                            |
+  | The owner, a result to confirm  | Decided · after the result of `<step>` is settled       | None; the menu is in the header                            |
   | The owner, a person on the step | Decided · after `<step>` is finished                    | None; the menu is in the header                            |
   | The owner, no agent can do it   | Decided · no agent can carry it out                     | **Change decision** (primary)                              |
 
@@ -327,7 +327,7 @@ graph.
   recommended choice is recorded as the agent's recommendation, anything else as the owner's own
   decision. While a
   result waits for confirmation or the active step's attempt is an agent's, going back is disabled and
-  says what to do first (**First confirm or reject the result of `<step>`**, **First take over the
+  says what to do first (**First confirm or reject the result of `<step>`**, or that the owner's saved answer to it has to be applied first, **First take over the
   agent's work on `<step>`**). A missing instruction or step is named at its field, which takes the
   focus. A return blocked after it was chosen is not sent. Changing a decision starts on Don't go back with the instruction in force; a return done
   already is a fact. The submit reads **Decide and go back** for a return. On a short viewport the

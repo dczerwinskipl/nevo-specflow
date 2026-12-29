@@ -1,6 +1,7 @@
 import { Type, type Static } from 'typebox';
 import { TaskGroupSummarySchema, TaskOverviewSchema, WorkspaceTaskSchema } from '../../tasks';
 import {
+  AnswerRefusalSchema,
   ATTENTION_ACTIONS,
   BlockingTaskSchema,
   HeldTaskBlocksSchema,
@@ -160,6 +161,8 @@ export const WorkspaceAttentionSchema = Type.Object({
       Type.Union(WORKSPACE_ATTENTION_ACTIONS.map((action) => Type.Literal(action))),
     ),
   ),
+  /** `awaiting-confirmation`: the owner answered, and the answer could not be applied (ADR 0049). */
+  answer: Type.Optional(Type.Literal('needs-review')),
   taskIds: Type.Optional(Type.Array(TaskIdSchema)),
   brokenTaskIds: Type.Optional(Type.Array(TaskIdSchema)),
   blocking: Type.Optional(Type.Array(BlockingTaskSchema)),
@@ -271,6 +274,8 @@ const RepoSchema = Type.Object({
  *   attention item, `session-input`);
  * - `awaiting-confirmation`: its result waits for the owner's Confirm or Reject (the Task's
  *   `awaiting-confirmation` item);
+ * - `answer-saved`: the owner confirmed or rejected its result while an agent worked in the checkout;
+ *   it is applied after that agent (ADR 0049) and nothing waits for them;
  * - `stopped`: its Turn ended without a result that moved the run, or it never got its Session;
  *   the owner decides (the Task's `attempt-interrupted` item). Not the owner's interrupt of an
  *   attempt (ADR 0036), which ends it: an interrupted attempt is no longer open;
@@ -284,6 +289,7 @@ export const ACTIVE_WORK_STATES = [
   'working',
   'waiting-for-owner',
   'awaiting-confirmation',
+  'answer-saved',
   'stopped',
   'outcome-unknown',
   'stopping',
@@ -341,9 +347,24 @@ export const ActiveWorkSchema = Type.Object(
     /**
      * When its state began: the current Turn's start (`working`, `stopping`, `waiting-for-owner`),
      * the end of its Turn (`stopped`; its start for `outcome-unknown`), of its attempt
-     * (`awaiting-confirmation`), or the attempt's start (`owner-working`).
+     * (`awaiting-confirmation`), when the owner answered (`answer-saved`), or the attempt's start (`owner-working`).
      */
     activityAt: Type.String({ minLength: 1, maxLength: 40 }),
+    /**
+     * The owner's answer to its result while it is not applied (ADR 0049): `saved` with `answer-saved`,
+     * `needs-review` with `awaiting-confirmation`, when it could not be applied. `reason`: what refused
+     * it last, as in the subject's `position.answer`.
+     */
+    answer: Type.Optional(
+      Type.Object(
+        {
+          state: Type.Union([Type.Literal('saved'), Type.Literal('needs-review')]),
+          decision: Type.Union([Type.Literal('confirm'), Type.Literal('reject')]),
+          reason: Type.Optional(AnswerRefusalSchema),
+        },
+        { additionalProperties: false },
+      ),
+    ),
     /** The attempt's Session; absent when it has none or the caller may not view it. */
     sessionId: Type.Optional(SessionIdSchema),
     /**

@@ -366,9 +366,12 @@ export function NowBlock({
       // The agent's result waits for the owner: the line names who finished it and when.
       current = <StepTitle step={position.step} />;
       currentIsStep = true;
-      facts = t('workflowExecution.confirmation.line', {
-        at: when(position.attempt.endedAt ?? position.attempt.startedAt),
-      });
+      facts =
+        position.answer?.state === 'saved'
+          ? t(`workflowExecution.answer.saved.${position.answer.decision}`)
+          : t('workflowExecution.confirmation.line', {
+              at: when(position.attempt.endedAt ?? position.attempt.startedAt),
+            });
       break;
     case 'waiting':
       current = <StepTitle step={position.step} />;

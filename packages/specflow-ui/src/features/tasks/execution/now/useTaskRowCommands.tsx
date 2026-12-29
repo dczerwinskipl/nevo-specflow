@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAppServices } from '../../../../app/useAppServices';
 import { newId } from '../../../../shared/ids/newId';
 import { invalidateAfterTaskChange, taskAuthoringKeys } from '../../authoring/queries';
+import { readWorkflowActions } from '../../read-model/readWorkflowActions';
 import { AgentStartDialog } from '../agent/AgentStartDialog';
 import type { AgentStartOutcome } from '../agent/useAgentStart';
 import type { StartedSessionIntent } from '../agent/startedSessionIntent';
@@ -108,7 +109,10 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
   const projectionOf = (taskId: string) =>
     queryClient.fetchQuery({
       queryKey: taskAuthoringKeys.taskActions(specId, taskId),
-      queryFn: ({ signal }) => taskAuthoringApi.taskActions(specId, taskId, signal),
+      queryFn: ({ queryKey, signal }) =>
+        readWorkflowActions(queryClient, queryKey, specId, () =>
+          taskAuthoringApi.taskActions(specId, taskId, signal),
+        ),
       staleTime: 0,
     });
   const refresh = () => invalidateAfterTaskChange(queryClient, specId);

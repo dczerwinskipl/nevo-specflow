@@ -34,6 +34,12 @@ import type { SpecificationAttemptCommitWait } from '../../specs/uncommitted/att
 import { openNotesOf, type CompletionNotes } from '../state/completion-notes';
 import { unreadableNoteFilesCount, unreadableNoteFilesText } from '../state/note-files';
 import { openNotesHoldCompletion } from './completion-point';
+import {
+  answerOf,
+  awaitedAttemptOf,
+  NO_RESULT_ANSWERS,
+  type ResultAnswers,
+} from './result-answers';
 import { heldTasksAnswered, openDecisionsOf, type OpenDecision } from '../state/decision-requests';
 import {
   completes,
@@ -60,7 +66,8 @@ import type { StartBlocker } from './start-blockers';
  *   waited on directly by an open Task, or refusing the finish of the Specification's active step to
  *   `completed`, unless the Specification's item already names it;
  * - a subject whose agent result waits for the owner (`awaiting-confirmation`): Confirm or Reject,
- *   with the attempt (`confirmationAttempt`); a suspension held for the owner (`held`, #328) is one
+ *   with the attempt (`confirmationAttempt`), unless their answer is saved and waits to be applied
+ *   (ADR 0049; one that could not be applied asks again); a suspension held for the owner (`held`, #328) is one
  *   too, its attempt still active;
  * - a run that has not ended whose definition is not available (it carries none, and the loaded one
  *   is missing or changed): `definition-changed`
@@ -98,6 +105,8 @@ export function deriveAttention(
     SpecificationAttemptCommitWait,
     'subject' | 'step' | 'attempt' | 'stepTitle'
   >[] = [],
+  /** The owner's answers that are not applied (ADR 0049): a saved one leaves nothing to do. */
+  answers: ResultAnswers = NO_RESULT_ANSWERS,
 ): AttentionItem[] {
   const specification = snapshot.specification?.value;
   const decisions = notes?.entries;
@@ -167,7 +176,7 @@ export function deriveAttention(
     } else if (position.state === 'ready') {
       add(subject, continuationOf(run, definition, catalogue), definition);
     } else if (position.state === 'awaiting-confirmation') {
-      items.push(awaitingConfirmationItem(subject, position, definition));
+      items.push(...awaitingConfirmationItems(subject, run, definition, answers));
       decidedByResult = decidedByPendingResult(run, position, tasks);
     } else if (step?.kind === 'wait' && position.state === 'active') {
       if (waitRecoveryBlockers(tasks, broken).length === 0) {
@@ -269,7 +278,7 @@ export function deriveAttention(
     } else if (run.position.state === 'ready') {
       add(subject, continuationOf(run, definition, catalogue), definition);
     } else if (run.position.state === 'awaiting-confirmation') {
-      items.push(awaitingConfirmationItem(subject, run.position, definition));
+      items.push(...awaitingConfirmationItems(subject, run, definition, answers));
     }
   }
 
@@ -410,18 +419,33 @@ const titles = (list: readonly { readonly title: string }[]) =>
     .join(', ')}${list.length > 3 ? ` (+${String(list.length - 3)})` : ''}`;
 
 /** An agent's result that waits for the owner's Confirm or Reject (D17), on its subject. */
-function awaitingConfirmationItem(
+function awaitingConfirmationItems(
   subject: WorkflowSubject,
-  position: Extract<WorkflowRun['position'], { state: 'awaiting-confirmation' }>,
+  run: WorkflowRun,
   definition: WorkflowDefinition,
-): AttentionItem {
-  const title = findStep(definition, position.step)?.title;
+  answers: ResultAnswers,
+): AttentionItem[] {
+  const record = awaitedAttemptOf(run);
+  const answer = answerOf(answers, record);
+  if (!record || answer?.state === 'saved') {
+    return [];
+  }
 
-  return item(subject, 'awaiting-confirmation', {
-    step: position.step,
-    ...(title !== undefined ? { stepTitle: title } : {}),
-    confirmationAttempt: { step: position.step, attempt: position.attempt },
-  });
+  const title = findStep(definition, record.step)?.title;
+
+  return [
+    item(subject, 'awaiting-confirmation', {
+      step: record.step,
+      ...(title !== undefined ? { stepTitle: title } : {}),
+      confirmationAttempt: { step: record.step, attempt: record.attempt },
+      ...(answer
+        ? {
+            answer: 'needs-review' as const,
+            message: `Your ${answer.decision === 'confirm' ? 'Confirm' : 'Reject'} of the agent's result of ${title ?? record.step} was not applied: ${answer.reason.message} Look at the result again, then confirm or reject it.`,
+          }
+        : {}),
+    }),
+  ];
 }
 
 /** The Tasks the pending result's Task decisions settle once the owner confirms it. */

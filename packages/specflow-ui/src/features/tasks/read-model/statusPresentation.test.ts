@@ -8,6 +8,7 @@ import {
   readyToContinueMark,
   resolveInProgressWorkState,
   shownWorkState,
+  type ShownWork,
   TASK_STATUS_IDS,
   taskStatusSupporting,
   taskToneText,
@@ -99,7 +100,12 @@ describe('Task status presentation', () => {
     (workState, expectedKey, expectedTone) => {
       const t = ((key: string) => key) as unknown as TFunction;
       const result = resolveInProgressWorkState(
-        { statusId: 'in-progress', runState: 'ready', changesRequested: true, workState },
+        {
+          statusId: 'in-progress',
+          runState: 'ready',
+          changesRequested: true,
+          work: { state: workState },
+        },
         t,
       );
 
@@ -110,6 +116,31 @@ describe('Task status presentation', () => {
       });
     },
   );
+
+  it('says which answer to the result is saved, and that a refused one is decided again', () => {
+    const t = ((key: string) => key) as unknown as TFunction;
+    const text = (work: ShownWork) =>
+      resolveInProgressWorkState({ statusId: 'in-progress', work }, t)?.text;
+
+    expect(text({ state: 'answer-saved', answer: { state: 'saved', decision: 'reject' } })).toBe(
+      'workflowExecution.answer.saved.reject',
+    );
+    // It only waits: the neutral clock, never the eye that asks the owner to look.
+    expect(activeWorkLook['answer-saved']).toEqual({
+      mark: { icon: 'clock', className: 'text-content-secondary' },
+      tone: 'neutral',
+    });
+    expect(
+      text({
+        state: 'awaiting-confirmation',
+        answer: {
+          state: 'needs-review',
+          decision: 'confirm',
+          reason: { code: 'WORKFLOW_CONFIRMATION_CHANGED', message: 'Changed.' },
+        },
+      }),
+    ).toBe('workflowExecution.answer.again');
+  });
 
   it('gives changesRequested precedence over readyToContinue when no active work is open', () => {
     const t = ((key: string) => key) as unknown as TFunction;

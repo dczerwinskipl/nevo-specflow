@@ -15,6 +15,7 @@ import { ApiError } from '../../../../api';
 import { createSpecFlowQueryClient } from '../../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import { createSpecFlowAppServices } from '../../../../services';
+import { NotificationProvider } from '../../../../shared/notifications/notifications';
 import { TestServicesRouterContext } from '../../../../../test-support/app/TestServicesRouterContext';
 import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
 import { pushedLocations } from '../../../../../test-support/app/pushedLocations';
@@ -23,7 +24,7 @@ import type { ProviderLimits } from '@nevo/specflow-contracts/sessions';
 import { providerLimitsScenario } from '../../../sessions/limits/providerLimits.stories-support';
 import type { SecuredWork, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
-import type { WorkflowExecutionApi } from '../api';
+import type { WorkflowExecutionApi, WorkflowSubjectRef } from '../api';
 import { SPEC, TASK, taskWorkflowProjection } from '../projections.stories-support';
 import { refusal } from '../ProjectWorkflowExecution.stories-support';
 import { WorkflowNow } from '../WorkflowNow';
@@ -34,6 +35,7 @@ import { returnHeld } from '../inspector/inspectorModel';
 import {
   ATTEMPT_ID,
   agentAttemptProjection,
+  confirmationAnswered,
   confirmationAttemptHistory,
   confirmationWithCommit,
   finishedAttemptHistory,
@@ -75,6 +77,7 @@ function renderNow(
     readonly git?: CheckoutGitState;
     /** The providers' limits reading; unanswered when absent. */
     readonly limits?: ProviderLimits;
+    readonly onReviewResult?: () => void;
   } = {},
 ) {
   stubLayoutApis();
@@ -121,6 +124,7 @@ function renderNow(
         Promise.resolve({ subject: { kind: 'specification' as const, specId: SPEC }, items: [] }),
       ),
       rejectResult: vi.fn(never),
+      withdrawAnswer: vi.fn(never),
       closePreview: vi.fn(never),
       closeOccupancy: vi.fn(never),
       close: vi.fn(never),
@@ -150,13 +154,15 @@ function renderNow(
     <QueryClientProvider client={client}>
       <TestServicesRouterContext services={services} history={history}>
         <LocalizationProvider instance={i18n}>
-          <WorkflowNow
-            subject={subject}
-            projection={shown}
-            headingId="now"
-            links={{}}
-            artifactOptions={[]}
-          />
+          <NotificationProvider>
+            <WorkflowNow
+              subject={subject}
+              projection={shown}
+              headingId="now"
+              links={options.onReviewResult ? { reviewResult: options.onReviewResult } : {}}
+              artifactOptions={[]}
+            />
+          </NotificationProvider>
         </LocalizationProvider>
       </TestServicesRouterContext>
     </QueryClientProvider>
@@ -845,7 +851,7 @@ describe('a result that waits for the owner', () => {
     expect(screen.getByText('Tasks approved')).toBeTruthy();
     // The result's feedback is one View feedback away (the Feedback view), never previewed here.
     expect(screen.queryByText(/Five tasks cover the token exchange/)).toBeNull();
-    expect(screen.getByText(/Confirming approves the 5 draft tasks \(t-01 to t-05\)/)).toBeTruthy();
+    expect(screen.getByText(/^You will approve 5 tasks and move on to /)).toBeTruthy();
     expect(actions(container)).toEqual(['Confirm', 'Reject']);
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 
@@ -1052,6 +1058,472 @@ describe('a result that waits for the owner', () => {
   });
 });
 
+describe('a saved answer to an agent’s result', () => {
+  const rowText = (container: HTMLElement) =>
+    container.querySelector('[data-now-executor]')!.textContent;
+
+  it.each([
+    [{ waitsFor: 'agent-turn' }, 'It will be applied automatically when the other agent finishes.'],
+    [
+      { waitsFor: 'agent-turn-unknown' },
+      'It will be applied automatically when the other agent finishes.',
+    ],
+    [
+      { waitsFor: 'git-operation' },
+      'It will be applied automatically when the Git operation ends.Open repository',
+    ],
+    [
+      { waitsFor: 'attempt-commit' },
+      'It will be applied automatically after the other agent’s commit.',
+    ],
+    [{}, 'It will be applied automatically in a moment.'],
+    [
+      { reason: { code: 'COMMIT_BLOCKED', message: 'Git took no commit (index-locked).' } },
+      'It will be applied when Git can commit. Check .git/index.lock.',
+    ],
+  ] as const)('says what it waits for, with only Withdraw (%o)', (wait, line) => {
+    const saved = confirmationAnswered(wait);
+    const { container } = renderNow('confirmation', {}, { projection: saved });
+
+    expect(rowState(container)).toBe('answer-saved');
+    expect(rowText(container)).toContain(`Confirmation saved${line}`);
+    expect(screen.queryByText(/You will approve/)).toBeNull();
+    expect(container.querySelector('button.bg-action-primary')).toBeNull();
+    expect(actions(container).filter((name) => name !== 'Open repository')).toEqual(['Withdraw']);
+    expect(container.textContent).not.toContain('index-locked');
+    expect(needsPolling(saved)).toBe(true);
+  });
+
+  it('is offered while the outcome of the agent in the checkout is unknown', () => {
+    const saved = confirmationAnswered({ decision: 'reject', feedback: 'Split t-05.' });
+    const { container } = renderNow(
+      'confirmation',
+      {},
+      {
+        projection: {
+          ...saved,
+          checkoutHold: {
+            kind: 'agent-outcome-unknown',
+            sessionId: 'other',
+            subject: { specId: SPEC, title: 'Other', taskId: 'T-9' },
+          } as unknown as WorkflowActionProjection['checkoutHold'],
+        },
+      },
+    );
+
+    expect(screen.getByText('Rejection saved')).toBeTruthy();
+    expect(actions(container)).toEqual(['Withdraw']);
+  });
+
+  it('shows what a saved Reject says, with its lines', () => {
+    const feedback = 'Split t-05.\n\nKeep t-01.';
+    const { container } = renderNow(
+      'confirmation',
+      {},
+      { projection: confirmationAnswered({ decision: 'reject', feedback }) },
+    );
+
+    expect(screen.getByRole('region', { name: 'Your comment' }).textContent).toContain(feedback);
+    // Answered, the agent's result does not wait for the owner any more.
+    expect(container.querySelector('[data-now-handoff]')?.getAttribute('data-handoff-tone')).toBe(
+      'answered',
+    );
+    expect(container.querySelector('[data-now-handoff] .text-status-info')).toBeNull();
+    expect(actions(container)).toEqual(['Withdraw']);
+  });
+
+  it('withdraws the answer it shows, and puts the feedback of a Reject back in its dialog', async () => {
+    const withdrawAnswer = vi.fn(() => Promise.resolve({} as never));
+    const { container, showAfterRead, commandsSettled } = renderNow(
+      'confirmation',
+      { withdrawAnswer },
+      { projection: confirmationAnswered({ decision: 'reject', feedback: 'Split t-05.' }) },
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
+    expect(
+      await screen.findByRole('button', { name: 'Withdrawing…' }).then((it) => it.ariaBusy),
+    ).toBe('true');
+    await waitFor(() => expect(withdrawAnswer).toHaveBeenCalledTimes(1));
+    // The feedback stays with the client: the request names the answer only.
+    expect(withdrawAnswer).toHaveBeenCalledWith(
+      expect.objectContaining({ specId: SPEC }) as WorkflowSubjectRef,
+      { step: 'breakdown', attempt: 1, requestId: 'request' },
+    );
+    await commandsSettled();
+
+    showAfterRead(agentAttemptProjection('confirmation'));
+    expect(actions(container)).toEqual(['Confirm', 'Reject']);
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole<HTMLTextAreaElement>('textbox').value).toBe('Split t-05.');
+  });
+
+  it.each([
+    ['confirm', 'Too late to withdraw. The result is already confirmed.'],
+    ['reject', 'Too late to withdraw. The result is already rejected.'],
+  ] as const)(
+    'says in a toast that the result is already decided (%s), also once the row is gone',
+    async (resultDecision, text) => {
+      let refuse: (error: unknown) => void = () => undefined;
+      const withdrawAnswer = vi.fn(
+        () => new Promise<never>((_resolve, reject) => (refuse = reject)),
+      );
+      const { showAfterRead } = renderNow(
+        'confirmation',
+        { withdrawAnswer },
+        { projection: confirmationAnswered({ decision: resultDecision }) },
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
+      await waitFor(() => expect(withdrawAnswer).toHaveBeenCalled());
+      // The answer was applied meanwhile, and a poll read it before the refusal came.
+      showAfterRead(agentAttemptProjection('working'));
+      act(() => refuse(refusal('WORKFLOW_ATTEMPT_MISMATCH', { details: { resultDecision } })));
+
+      expect(await screen.findByText(text)).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
+    },
+  );
+
+  it('keeps Withdraw and says that nothing was withdrawn while a Git operation is unfinished', async () => {
+    const withdrawAnswer = vi.fn(() =>
+      Promise.reject(refusal('WORKFLOW_GIT_OPERATION_IN_PROGRESS')),
+    );
+    const { container } = renderNow(
+      'confirmation',
+      { withdrawAnswer },
+      { projection: confirmationAnswered({}) },
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
+
+    expect(
+      await screen.findByText('Not withdrawn. Finish or abort the Git operation first.'),
+    ).toBeTruthy();
+    await waitFor(() => expect(actions(container)).toEqual(['Withdraw']));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says that nothing was withdrawn while the workflow does not read, with what to repair in the details', async () => {
+    const message =
+      'Nothing was withdrawn: its workflow cannot be read (.execution/tasks/a.yaml has conflicts). Repair it, then withdraw again.';
+    // A 503 of a command, which the API client classes as an unknown outcome.
+    const unread = Object.assign(refusal('WORKFLOW_STATE_CORRUPT', { message }), {
+      outcome: 'unknown',
+    });
+    const withdrawAnswer = vi.fn(() => Promise.reject(unread));
+    const { container } = renderNow(
+      'confirmation',
+      { withdrawAnswer },
+      { projection: confirmationAnswered({}) },
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
+
+    const alert = await screen.findByRole('alert');
+    const line = 'Not withdrawn. SpecFlow cannot read the state of this step.';
+    expect(within(alert).getByText(line)).toBeTruthy();
+    const details = within(alert).getByRole('button', { name: 'Details' });
+    expect(details.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(details);
+    expect(within(alert).getByText(message)).toBeTruthy();
+    expect(actions(container)).toContain('Withdraw');
+  });
+
+  it('keeps Withdraw with the reason when it failed', async () => {
+    const withdrawAnswer = vi.fn(() => Promise.reject(refusal('WORKFLOW_ANSWER_SAVED')));
+    const { container } = renderNow(
+      'confirmation',
+      { withdrawAnswer },
+      { projection: confirmationAnswered({}) },
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
+
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(actions(container)).toEqual(['Withdraw']);
+  });
+
+  it('asks to decide again when what was confirmed changed', () => {
+    const onReviewResult = vi.fn();
+    const { container } = renderNow(
+      'confirmation',
+      {},
+      {
+        onReviewResult,
+        projection: confirmationAnswered({
+          state: 'needs-review',
+          reason: { code: 'WORKFLOW_CONFIRMATION_CHANGED', message: 'Changed.' },
+        }),
+      },
+    );
+
+    expect(rowState(container)).toBe('awaiting-confirmation');
+    expect(rowText(container)).toContain('Decide againWhat you confirmed has changed.');
+    expect(actions(container)).toEqual(['Confirm', 'Reject']);
+    // One way to the result: the one beside the reason.
+    expect(screen.queryByRole('button', { name: 'Review full result' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'See the current content' }));
+    expect(onReviewResult).toHaveBeenCalledTimes(1);
+  });
+
+  it('says that Git took no commit when the answer came back for it', async () => {
+    const { container } = renderNow(
+      'confirmation',
+      {},
+      {
+        projection: confirmationAnswered({
+          state: 'needs-review',
+          reason: { code: 'COMMIT_BLOCKED', message: 'HEAD is detached.' },
+        }),
+      },
+    );
+
+    expect(rowText(container)).toContain('Decide againThe confirmation could not be applied');
+    // What to do is on the Repository screen: its link is in the row, the cause behind the (i).
+    expect(screen.getByRole('button', { name: 'Open repository' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Why' }));
+    expect(await screen.findByText(/^Git cannot commit in this repository now/)).toBeTruthy();
+  });
+
+  describe('that is saved while the Reject dialog is open', () => {
+    const waiting = agentAttemptProjection('confirmation');
+    const field = () =>
+      within(screen.getByRole('dialog')).getByRole<HTMLTextAreaElement>('textbox');
+    const send = () =>
+      within(screen.getByRole('dialog')).getByRole<HTMLButtonElement>('button', { name: 'Reject' });
+    const write = async (text: string) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+      await screen.findByRole('dialog');
+      fireEvent.change(field(), { target: { value: text } });
+    };
+
+    const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    it('keeps the text and says why it waits; the dialog opens again only by Reject', async () => {
+      const { showAfterRead } = renderNow('confirmation');
+      await write('Split t-05.');
+
+      showAfterRead(confirmationAnswered({ waitsFor: 'agent-turn' }));
+      expect(field().value).toBe('Split t-05.');
+      expect(screen.getByRole('alert').textContent).toContain('already saved');
+      expect(send().disabled).toBe(true);
+      fireEvent.change(field(), { target: { value: 'Split t-05 and t-06.' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await closed();
+
+      showAfterRead(waiting);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+      await screen.findByRole('dialog');
+      expect(field().value).toBe('Split t-05 and t-06.');
+      expect(send().disabled).toBe(false);
+    });
+
+    it('can send the text once the other answer is withdrawn', async () => {
+      const rejectResult = vi.fn(never);
+      const { showAfterRead } = renderNow('confirmation', { rejectResult });
+      await write('Split t-05.');
+      showAfterRead(confirmationAnswered({ waitsFor: 'agent-turn' }));
+      showAfterRead(waiting);
+
+      expect(screen.queryByRole('alert')).toBeNull();
+      fireEvent.click(send());
+      await waitFor(() => expect(rejectResult).toHaveBeenCalledTimes(1));
+    });
+
+    it('is done when the saved answer is the Reject it sent, also when its response was lost', async () => {
+      const { showAfterRead } = renderNow('confirmation', {
+        rejectResult: vi.fn(() => Promise.reject(lostAnswer())),
+      });
+      await write(' Split t-05. ');
+      fireEvent.click(send());
+      await screen.findByRole('alert');
+
+      const saved = confirmationAnswered({ decision: 'reject', feedback: 'Split t-05.' });
+      showAfterRead(saved);
+      await closed();
+      expect(screen.getByText('Rejection saved')).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
+
+      showAfterRead(waiting);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('says once that another answer was first when its own was refused', async () => {
+      const { showAfterRead } = renderNow('confirmation', {
+        rejectResult: vi.fn(() => Promise.reject(refusal('WORKFLOW_ANSWER_SAVED'))),
+      });
+      await write('Split t-05.');
+      fireEvent.click(send());
+      await screen.findByRole('alert');
+      showAfterRead(confirmationAnswered({ waitsFor: 'agent-turn' }));
+
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      expect(field().value).toBe('Split t-05.');
+    });
+  });
+
+  it('keeps what the owner wrote after the response was lost, when that Reject turns out saved', async () => {
+    const { showAfterRead } = renderNow('confirmation', {
+      rejectResult: vi.fn(() => Promise.reject(lostAnswer())),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const field = dialog.getByRole<HTMLTextAreaElement>('textbox');
+    fireEvent.change(field, { target: { value: 'Split t-05.' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Reject' }));
+    await screen.findByRole('alert');
+    fireEvent.change(field, { target: { value: 'Split t-05 and t-06.' } });
+
+    showAfterRead(confirmationAnswered({ decision: 'reject', feedback: 'Split t-05.' }));
+    expect(field.isConnected).toBe(true);
+    expect(field.value).toBe('Split t-05 and t-06.');
+    expect(screen.getByRole('alert').textContent).toContain('already saved');
+  });
+
+  it('drops the refusal of a Confirm once the answer it speaks about is withdrawn', async () => {
+    let refuse: () => void = () => undefined;
+    const confirmResult = vi.fn(
+      () =>
+        new Promise<never>((_resolve, reject) => {
+          refuse = () => reject(refusal('WORKFLOW_ANSWER_SAVED'));
+        }),
+    );
+    const { showAfterRead } = renderNow('confirmation', { confirmResult });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(confirmResult).toHaveBeenCalled());
+    // The read of the refusal shows the other answer before the refusal itself settles.
+    showAfterRead(confirmationAnswered({ decision: 'reject', waitsFor: 'agent-turn' }));
+    act(() => refuse());
+    expect((await screen.findByRole('alert')).textContent).toContain('applied first');
+
+    showAfterRead(agentAttemptProjection('confirmation'));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('gives a rejection that could not be applied back, with its feedback', async () => {
+    const { container } = renderNow(
+      'confirmation',
+      {},
+      {
+        projection: confirmationAnswered({
+          state: 'needs-review',
+          decision: 'reject',
+          feedback: 'Split t-05.',
+          reason: { code: 'WORKFLOW_TASKS_OPEN', message: 'Tasks are open: t-01.' },
+        }),
+      },
+    );
+
+    expect(rowText(container)).toContain('Decide againThe rejection could not be applied');
+    expect(container.textContent).not.toContain('Tasks are open: t-01.');
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole<HTMLTextAreaElement>('textbox').value).toBe('Split t-05.');
+  });
+});
+
+describe.each([
+  ['a result', 'confirmation', 'Reject'],
+  ['a suspension', 'suspension-held', 'Reject'],
+  ['a suspension, then continued', 'suspension-held', 'Reject and continue'],
+] as const)('while a Reject is sent: %s', (_what, attempt, submit) => {
+  const dialog = () => screen.getByRole('dialog');
+  const field = () => within(dialog()).getByRole<HTMLTextAreaElement>('textbox');
+  /** What a person can do: a field that is read-only or disabled takes no text. */
+  const type = (text: string) => {
+    if (!field().readOnly && !field().disabled) {
+      fireEvent.change(field(), { target: { value: text } });
+    }
+  };
+
+  const send = async () => {
+    let answer: { resolve: () => void; reject: (error: unknown) => void } | undefined;
+    const rejectResult = vi.fn(
+      () =>
+        new Promise<never>((resolve, reject) => {
+          answer = { resolve: () => resolve(settled as never), reject };
+        }),
+    );
+    const now = renderNow(attempt, { rejectResult });
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    await screen.findByRole('dialog');
+    type('Split t-05.');
+    const pressed = within(dialog()).getByRole('button', { name: submit });
+    pressed.focus();
+    fireEvent.click(pressed);
+    await waitFor(() => expect(rejectResult).toHaveBeenCalledTimes(1));
+
+    return { ...now, rejectResult, pressed, answer: answer! };
+  };
+
+  it('takes no text and sends nothing again, and says that it is sending', async () => {
+    const { rejectResult, pressed } = await send();
+
+    await waitFor(() => expect(pressed.textContent).toBe('Rejecting…'));
+    expect(pressed.getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(pressed);
+    type('Split t-05 and t-06.');
+    expect(field().value).toBe('Split t-05.');
+    for (const button of within(dialog()).getAllByRole('button')) {
+      fireEvent.click(button);
+    }
+
+    fireEvent.submit(dialog().querySelector('form')!);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(rejectResult).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends once when it is pressed twice before the dialog shows it', async () => {
+    const rejectResult = vi.fn(never);
+    renderNow(attempt, { rejectResult });
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    await screen.findByRole('dialog');
+    type('Split t-05.');
+    const pressed = within(dialog()).getByRole('button', { name: submit });
+    fireEvent.click(pressed);
+    fireEvent.click(pressed);
+    await waitFor(() => expect(rejectResult).toHaveBeenCalled());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(rejectResult).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not close until it is answered, so a refusal finds the text', async () => {
+    const { rejectResult, answer } = await send();
+
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Close' }));
+    fireEvent.pointerDown(document.body);
+    fireEvent.click(document.body);
+    fireEvent.keyDown(dialog(), { key: 'Escape' });
+    act(() => answer.reject(lostAnswer()));
+
+    expect(await within(dialog()).findByRole('alert')).toBeTruthy();
+    expect(field().value).toBe('Split t-05.');
+    await waitFor(() => expect(field().readOnly).toBe(false));
+    type('Split t-05 and t-06.');
+    expect(field().value).toBe('Split t-05 and t-06.');
+    fireEvent.click(within(dialog()).getByRole('button', { name: submit }));
+    await waitFor(() => expect(rejectResult).toHaveBeenCalledTimes(2));
+    expect(rejectResult).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ feedback: 'Split t-05 and t-06.' }),
+    );
+  });
+
+  it('closes once it went through', async () => {
+    const { answer } = await send();
+
+    act(() => answer.resolve());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+});
+
 const unread = new ApiError({
   kind: 'server',
   operation: 'workflow',
@@ -1109,6 +1581,22 @@ describe('a suspension that waits for the owner', () => {
       'The agent cannot resume: 1 file changed since it stopped.',
     );
     expect(screen.getByText('src/auth/refresh.ts')).toBeTruthy();
+  });
+
+  it('does not open Reject for a later suspension after the response of an earlier one was lost', async () => {
+    const { showAfterRead } = renderNow('suspension-held', {
+      rejectResult: vi.fn(() => Promise.reject(lostAnswer())),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Keep the lifetime.' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Reject' }));
+    await dialog.findByRole('alert');
+
+    // The Reject went through all the same; the agent worked on and proposed again.
+    showAfterRead(agentAttemptProjection('working'));
+    showAfterRead(agentAttemptProjection('suspension-held'));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('discards the held work from the row’s ⋯ after the owner confirms it, or says why it cannot', async () => {

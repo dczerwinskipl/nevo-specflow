@@ -133,13 +133,13 @@ export function firstStepRefusal(
 
 /**
  * An owner message the attempt cannot take now (its Continue refused: a changed baseline, a provider
- * that is not ready, a busy project), as a definite refusal of the Session's own shape with the
+ * that is not ready, a busy project, a record that does not read), as a definite refusal of the Session's own shape with the
  * workflow's reason, so the owner keeps the draft and learns why. Nothing was sent. `undefined` for
  * any other failure.
  */
 export function attemptMessageRefusal(error: unknown): SessionError | undefined {
   const refusal = error instanceof SessionError ? undefined : workflowFailure(error);
-  if (!refusal || refusal.status >= 500) {
+  if (!refusal || (refusal.status >= 500 && refusal.body.code !== 'WORKFLOW_STATE_CORRUPT')) {
     return undefined;
   }
 

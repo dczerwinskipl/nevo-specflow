@@ -2,7 +2,6 @@ import type { SessionStepAttempt } from '@nevo/specflow-contracts/sessions';
 import type { WorkflowActionProjection, WorkflowActor } from '@nevo/specflow-contracts/workflow';
 export {
   openSubjectLabel,
-  useOpenTasks,
   useShowStep,
   useSubjectProjection,
 } from '../../execution/result/subjectNavigation';

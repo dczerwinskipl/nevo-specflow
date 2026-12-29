@@ -51,11 +51,13 @@ export function CurrentStepCard({
   const [earlier, setEarlier] = useState(false);
   // Where its results lead, when the read says (a Task's steps): collapsed, so the card stays short.
   const results = step.results ?? [];
-  const confirm = current.status === 'confirm';
+  const confirm = current.status === 'confirm' && !current.answered;
   const actor = current.attempt?.actor;
   const state =
     current.status === 'confirm'
-      ? t('workflowExecution.inspector.awaitingConfirmation')
+      ? current.answered
+        ? t(`workflowExecution.answer.saved.${current.answered}`)
+        : t('workflowExecution.inspector.awaitingConfirmation')
       : current.status === 'upcoming'
         ? t('workflowExecution.inspector.upcoming')
         : current.status === 'working' && actor

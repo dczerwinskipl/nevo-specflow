@@ -161,10 +161,20 @@ describe('DecideDialog', () => {
   });
 
   it.each([
-    ['confirmation', 'First confirm or reject the result of Implement.'],
-    ['agent-attempt', 'First take over the agent’s work on Implement.'],
-  ] as const)('says what to do first when going back is blocked (%s)', (kind, reason) => {
-    const onSubmit = renderDialog(awaitingDecisionNote, { kind, step: 'Implement' });
+    [
+      { kind: 'confirmation', step: 'Implement', answered: false },
+      'First confirm or reject the result of Implement.',
+    ],
+    [
+      { kind: 'confirmation', step: 'Implement', answered: true },
+      'Your answer to the result of Implement has to be applied first.',
+    ],
+    [
+      { kind: 'agent-attempt', step: 'Implement' },
+      'First take over the agent’s work on Implement.',
+    ],
+  ] as const)('says what comes first when going back is blocked (%o)', (block, reason) => {
+    const onSubmit = renderDialog(awaitingDecisionNote, block);
     const blocked = screen.getByRole('radio', { name: /^Go back to an earlier step/ });
 
     expect(screen.getByText(reason)).toBeTruthy();
@@ -291,7 +301,12 @@ describe('DecideDialog', () => {
     fireEvent.click(goBack());
     fireEvent.change(instruction(), { target: { value: 'Drop it.' } });
 
-    rerender(dialogOf({ facts, returnBlock: { kind: 'confirmation', step: 'Review' } }, onSubmit));
+    rerender(
+      dialogOf(
+        { facts, returnBlock: { kind: 'confirmation', step: 'Review', answered: false } },
+        onSubmit,
+      ),
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Decide and go back' }));
 
     expect(onSubmit).not.toHaveBeenCalled();

@@ -132,7 +132,7 @@ it('holds the suspension across a restart, per checkout, and Confirm commits onl
     requestId: randomUUID(),
     confirmsDigest: projection.heldSuspension!.confirmsDigest,
   });
-  expect(confirmed.transition).toBe('blocked-by-specification');
+  expect(confirmed).toMatchObject({ transition: 'blocked-by-specification' });
   const [commit, ...others] = attemptCommits(attempt.attemptId);
   expect(others).toEqual([]);
   const message = git(root, 'log', '-1', '--format=%B', commit!);

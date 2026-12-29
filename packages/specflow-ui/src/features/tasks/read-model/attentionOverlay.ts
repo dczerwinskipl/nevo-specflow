@@ -13,6 +13,8 @@ export interface TaskAttentionFacts {
   readonly reason: string;
   readonly message?: string;
   readonly stepTitle?: string;
+  /** `awaiting-confirmation`: the owner's answer could not be applied (ADR 0049). */
+  readonly answer?: 'needs-review';
   readonly blocks?: { readonly taskIds?: readonly string[]; readonly finish?: string };
 }
 
@@ -76,6 +78,13 @@ function reasonOf(item: TaskAttentionFacts, source: TaskAttentionSource, t: TFun
       return item.blocks?.taskIds && item.blocks.taskIds.length > 0
         ? named(item.blocks.taskIds, t, source.titleOf)
         : item.message;
+    // The words of the row's own state; a row that already has them shows no overlay for it.
+    case 'awaiting-confirmation':
+      return t(
+        item.answer
+          ? 'workflowExecution.answer.again'
+          : 'workflowExecution.now.activeWorks.state.awaiting-confirmation',
+      );
     default:
       return item.message;
   }

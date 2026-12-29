@@ -47,13 +47,15 @@ export function useAutomationTaskFacts(
     const row = taskRowViewOf(task);
     const work = activeWorks.find((active) => active.taskId === taskId);
     const agentWorks = work !== undefined && agentWorksOn(work);
-    const lines = taskRowLines(row, t, undefined, (id) => list?.taskTitles?.[id]);
+    const shown = work && { ...work, state: shownWorkState(work) };
+    const titleOf = (id: string) => list?.taskTitles?.[id];
+    const lines = taskRowLines(row, t, undefined, titleOf, false, shown);
     const started = resolveInProgressWorkState(
       {
         statusId: row.statusId,
         ...(row.runState !== undefined ? { runState: row.runState } : {}),
         ...(row.changesRequested ? { changesRequested: true } : {}),
-        ...(work ? { workState: shownWorkState(work) } : {}),
+        work: shown,
       },
       t,
     );

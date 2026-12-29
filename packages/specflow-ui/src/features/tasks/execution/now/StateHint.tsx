@@ -5,9 +5,16 @@ import { IconButton, Popover, PopoverContent, PopoverTrigger, Typography } from 
  * The (i) beside a state: what SpecFlow waits for and what to do when the visible line does not
  * help. The line itself always says the next step; nothing needed to act is only in here.
  */
-export function StateHint({ text }: { readonly text: string }) {
+export function StateHint({
+  text,
+  label: given,
+}: {
+  readonly text: string;
+  /** Its accessible name, when it is not about the agent's status. */
+  readonly label?: string;
+}) {
   const { t } = useTranslation();
-  const label = t('workflowExecution.nowGrammar.aboutAgentStatus');
+  const label = given ?? t('workflowExecution.nowGrammar.aboutAgentStatus');
 
   return (
     <Popover>

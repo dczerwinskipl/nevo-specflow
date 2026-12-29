@@ -5,7 +5,8 @@ import type {
   DocumentTree,
   SaveResult,
 } from '@nevo/specflow-contracts/documents';
-import { documentTreePath, isTaskDocumentScope, scopePath, type DocumentsApi } from './api';
+import { documentTreePath, scopePath, type DocumentsApi } from './api';
+import { isTaskDocumentScope } from './read-model/documentScope';
 
 /**
  * Demo-runtime adapter of {@link DocumentsApi}. The tree is the real route (served from the demo

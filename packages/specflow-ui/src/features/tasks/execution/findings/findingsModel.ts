@@ -155,6 +155,7 @@ type TurnKey =
   | 'youChecking'
   | 'youCheckingNone'
   | 'confirm'
+  | 'answered'
   | 'ready'
   | 'blocked'
   | 'tasks'
@@ -392,7 +393,7 @@ export function findingsTurnOf(
 
   switch (position.kind) {
     case 'awaiting-confirmation':
-      return named('confirm', position.step);
+      return named(position.answer?.state === 'saved' ? 'answered' : 'confirm', position.step);
     case 'active':
       return position.attempt.actor.class === 'human'
         ? personTurnOf(projection, position, position.attempt.actor.details.actorId, isViewer)

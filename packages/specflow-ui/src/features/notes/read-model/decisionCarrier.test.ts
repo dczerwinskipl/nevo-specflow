@@ -44,7 +44,7 @@ describe('who carries a decision out', () => {
     [{ kind: 'owner', reason: 'automation-off' }, 'Decided · waiting for an agent'],
     [{ kind: 'owner', reason: 'not-carried-out' }, 'Decided · the agent did not carry it out'],
     [{ kind: 'owner', reason: 'no-agent' }, 'Decided · choose an agent'],
-    [confirmation, 'Decided · after you confirm the result of Design'],
+    [confirmation, 'Decided · after the result of Design is settled'],
     [
       { kind: 'owner', reason: 'person-working', step: 'design', title: 'Design' },
       'Decided · after Design is finished',
@@ -69,7 +69,7 @@ describe('who carries a decision out', () => {
   });
 
   it('says what a decision waits for, whoever works in the checkout', () => {
-    const text = 'Decided · after you confirm the result of Design';
+    const text = 'Decided · after the result of Design is settled';
 
     expect(carrierNoteText(t, { carrier: confirmation })).toBe(text);
     expect(carrierRowText(t, { carrier: confirmation, held: true })).toBe(text);

@@ -14,6 +14,7 @@ import { deriveAttention } from './attention';
 import { pinnedDefinitionIfUnchanged } from './loaded-execution';
 import { carryingDefinition } from '../state/pinned-definition';
 import type { ExecutionSnapshot } from '../state/store';
+import type { ResultAnswers } from './result-answers';
 import { forOneRead } from './task-references';
 
 export interface ExecutionInspection {
@@ -83,6 +84,7 @@ export async function inspectSnapshot(
 ): Promise<{
   readonly inspection: ExecutionInspection;
   readonly projections: ReadonlyMap<string, ActionProjection>;
+  readonly answers: ResultAnswers;
 }> {
   const { catalogue } = dependencies;
   const specId = snapshot.specId;
@@ -103,11 +105,13 @@ export async function inspectSnapshot(
   };
 
   const held = (await dependencies.holds?.heldSuspensions?.(specId)) ?? [];
+  const answers = await read.answers();
   const derived = deriveAttention(
     catalogue,
     snapshot,
     await read.completionNotes(),
     held.map((hold) => hold.wait),
+    answers,
   );
   const projections = new Map<string, ActionProjection>();
   const attention = [...derived];
@@ -143,6 +147,7 @@ export async function inspectSnapshot(
 
   return {
     projections,
+    answers,
     inspection: {
       specId,
       ...(specification

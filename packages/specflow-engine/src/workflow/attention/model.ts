@@ -130,6 +130,8 @@ export interface AttentionItem {
   readonly waitAttempt?: { readonly step: string; readonly attempt: number };
   /** `awaiting-confirmation`: the attempt whose result waits for the owner. */
   readonly confirmationAttempt?: { readonly step: string; readonly attempt: number };
+  /** `awaiting-confirmation`: the owner's saved answer could not be applied (ADR 0049). */
+  readonly answer?: 'needs-review';
   readonly reason: AttentionItemReason;
   readonly actor: AttentionActor;
   /** The one primary action. */

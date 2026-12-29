@@ -52,8 +52,10 @@ vi.mock('../../../git/read-model', async (original) => ({
   ...(await original<object>()),
   useCheckoutGitState: () => ({ state: git.state }),
 }));
-vi.mock('../../../git', () => ({
-  CommitPanel: () => null,
+vi.mock('../../../git', async () => ({
+  ...(await vi.importActual<object>('../../../git/commit/decisionCommit')),
+  CommitPanel: (panel: { open: boolean; defaultMessage: (count: number) => string }) =>
+    panel.open ? <output>{panel.defaultMessage(2)}</output> : null,
   GitOperationText: ({ operation }: { readonly operation: { readonly kind: string } }) => (
     <span>{`Operation: ${operation.kind}`}</span>
   ),
@@ -141,6 +143,7 @@ function renderGroups(
       <NowStaleProvider value={stale}>
         <SpecificationWorkGroups
           specId="spec-1"
+          specTitle="Sales report"
           activeWorks={props.activeWorks ?? []}
           attention={props.attention ?? []}
           {...(props.decisions ? { decisions: props.decisions } : {})}
@@ -188,6 +191,45 @@ describe('SpecificationWorkGroups', () => {
     expect(group('Needs you')).toBeNull();
     expect(group('Next')).toBeNull();
     expect(group('In progress')).not.toBeNull();
+  });
+
+  it('keeps answered results in progress without a command, and one to decide again for the owner', () => {
+    const { container } = renderGroups({
+      activeWorks: [
+        work('T-1', 'answer-saved', { answer: { state: 'saved', decision: 'confirm' } }),
+        work('T-2', 'answer-saved', {
+          answer: {
+            state: 'saved',
+            decision: 'reject',
+            reason: { code: 'COMMIT_BLOCKED', message: 'Git took no commit (index-locked).' },
+          },
+        }),
+        work('T-3', 'awaiting-confirmation', {
+          answer: {
+            state: 'needs-review',
+            decision: 'confirm',
+            reason: { code: 'WORKFLOW_CONFIRMATION_CHANGED', message: 'Changed.' },
+          },
+        }),
+      ],
+    });
+    const rowOf = (taskId: string) =>
+      within(screen.getByRole('link', { name: new RegExp(`Task ${taskId}`) }).closest('li')!);
+    const groupOf = (name: string) => container.querySelector(`[data-now-group="${name}"]`)!;
+
+    expect(groupOf('in-progress').querySelectorAll('li')).toHaveLength(2);
+    expect(groupOf('needs-you').querySelectorAll('li')).toHaveLength(1);
+    expect(rowOf('T-1').getByText('Confirmation saved')).toBeTruthy();
+    expect(rowOf('T-1').queryAllByRole('button')).toEqual([]);
+    expect(rowOf('T-2').getByText('Rejection saved')).toBeTruthy();
+    const line = rowOf('T-2').getByText(
+      'It will be applied when Git can commit. Check .git/index.lock.',
+    );
+    // The (i) stands by the line it explains.
+    expect(line.contains(rowOf('T-2').getByRole('button', { name: 'Why' }))).toBe(true);
+    expect(container.textContent).not.toContain('index-locked');
+    expect(rowOf('T-3').getByText('Decide again')).toBeTruthy();
+    expect(rowOf('T-3').getByRole('button', { name: 'Review result' })).toBeTruthy();
   });
 
   it('puts a decision in its group and counts it, with one primary action in the block', () => {
@@ -458,6 +500,28 @@ describe('SpecificationWorkGroups', () => {
     renderGroups({ activeWorks: [work('T-4', 'working')] });
 
     expect(screen.getByText(/2 uncommitted files/)).toBeTruthy();
+    expect(filled().map((button) => button.textContent)).toEqual(['Commit changes…']);
+
+    fireEvent.click(filled()[0]!);
+    expect(screen.getByRole('status').textContent).toMatch(/^Sales report: /);
+  });
+
+  it('says that the commit of the owner’s own decision failed, and leads with the commit that ends it', () => {
+    git.state = {
+      waits: { runWithAgent: 'uncommitted-files' },
+      files: [{}, {}],
+      attempts: [],
+      uncommittedDecisions: [
+        { step: 'implement', attempt: 1, decision: 'confirm', code: 'COMMIT_BLOCKED' },
+      ],
+    };
+    renderGroups({});
+
+    expect(document.querySelector('[data-now-checkout-blocker]')?.textContent).toMatch(
+      /^The commit of your confirmation failed · 2 uncommitted files/,
+    );
+    expect(screen.queryByText(/Agents wait for a clean checkout/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Why' })).toBeTruthy();
     expect(filled().map((button) => button.textContent)).toEqual(['Commit changes…']);
   });
 

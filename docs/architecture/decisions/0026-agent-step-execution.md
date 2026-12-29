@@ -448,6 +448,9 @@ still never discards uncommitted changes by itself).
 
 ### D17 — Owner authority and confirmation
 
+**Amended by [ADR 0049](0049-saved-answer-to-an-agents-result.md)** (2026-12-28): Confirm and Reject are
+taken while an agent works in the checkout too; the answer is saved and applied after that Turn.
+
 The Engine classifies each effect by authority (`approve-draft-tasks` is owner authority); a
 transition may declare `confirmation: owner`; non-empty `taskDecisions` are owner authority too. An
 agent attempt's proposal that takes such a decision is finalized into the core position

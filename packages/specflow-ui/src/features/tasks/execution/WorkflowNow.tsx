@@ -835,10 +835,12 @@ export function WorkflowNow({
   }, [overviewSpecId, canReturn, resetReturn]);
 
   // Another subject's agent holds the project: while its outcome is unknown nothing here can be
-  // saved, so no action is offered and the note says where to check it.
+  // written, so no action is offered and the note says where to check it. The owner's answer to a
+  // result does not wait for that agent: it is saved, and can be withdrawn (ADR 0049).
   const checkoutHold = projection.checkoutHold;
+  const answersResult = position.kind === 'awaiting-confirmation';
   const workflowActions =
-    checkoutHold?.kind === 'agent-outcome-unknown' ? undefined : offeredActions;
+    checkoutHold?.kind === 'agent-outcome-unknown' && !answersResult ? undefined : offeredActions;
   // Who acts on the step now and what the owner is expected to do, in one sentence. An agent's
   // attempt says it in its own note.
   const personActor =
@@ -925,7 +927,10 @@ export function WorkflowNow({
         </Typography>
       ) : null}
       {checkoutHold && !specification?.holdShown ? (
-        <CheckoutHoldNote hold={checkoutHold} hasAction={offeredActions !== undefined} />
+        <CheckoutHoldNote
+          hold={checkoutHold}
+          hasAction={offeredActions !== undefined && !answersResult}
+        />
       ) : null}
       {agentNow?.note}
       <SecuredWorkNote subject={subject} />

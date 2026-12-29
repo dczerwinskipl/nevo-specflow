@@ -299,7 +299,9 @@ function DecideBody({
                             ? t('agentNotes.decision.dialog.returnAgentWorking')
                             : t(
                                 returnBlock.kind === 'confirmation'
-                                  ? 'agentNotes.decision.dialog.returnConfirmation'
+                                  ? returnBlock.answered
+                                    ? 'agentNotes.decision.dialog.returnAnswered'
+                                    : 'agentNotes.decision.dialog.returnConfirmation'
                                   : 'agentNotes.decision.dialog.returnAgentAttempt',
                                 { step: returnBlock.step },
                               ),

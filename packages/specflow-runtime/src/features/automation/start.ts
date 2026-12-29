@@ -165,6 +165,8 @@ export function judgeRefusal(
     case 'WORKFLOW_SPECIFICATION_BUSY':
     case 'WORKFLOW_TASK_BUSY':
       return waiting('checkout-busy');
+    case 'WORKFLOW_ANSWER_SAVED':
+      return waiting('answer-saved');
     case 'WORKFLOW_DIRTY_BASELINE':
     case 'WORKFLOW_BASELINE_CHANGED':
     case 'WORKFLOW_OWNER_WORK_UNCOMMITTED':

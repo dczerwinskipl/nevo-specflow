@@ -1,6 +1,7 @@
 import type {
   AgentAttemptView,
   AgentLaunch,
+  ResultAnswer,
   WorkflowActionProjection,
   WorkflowActor,
 } from '@nevo/specflow-contracts/workflow';
@@ -612,6 +613,32 @@ export function confirmationWithCommit(commit: ConfirmationCommit): WorkflowActi
   };
 
   return { ...projection, actions: { ...projection.actions, confirm: waiting, reject: waiting } };
+}
+
+/** The owner answered the result (ADR 0049): what the projection offers instead of a decision. */
+export function confirmationAnswered(answer: Partial<ResultAnswer>): WorkflowActionProjection {
+  const projection = specificationConfirmation();
+  const { position } = projection;
+  if (position.kind !== 'awaiting-confirmation') {
+    throw new Error('The fixture waits for the owner');
+  }
+
+  return {
+    ...projection,
+    position: {
+      ...position,
+      answer: {
+        state: 'saved',
+        decision: 'confirm',
+        requestId: 'request',
+        savedAt: position.attempt.startedAt,
+        ...answer,
+      } as ResultAnswer,
+    },
+    ...(answer.state === 'needs-review'
+      ? {}
+      : { actions: { withdrawAnswer: { step: 'breakdown', attempt: 1, requestId: 'request' } } }),
+  };
 }
 
 /** The Specification's history whose newest attempt is the agent's Breakdown, with its commit. */

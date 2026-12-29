@@ -24,6 +24,7 @@ import { pendingExecutionChangeSummary } from '../state/pending-task-change';
 import type { WorkflowStore } from '../state/store';
 import { executionClaimAdmission, type WorkflowWriteAdmission } from '../write-admission';
 import type { AttributionFacts } from './boundary/attribution';
+import { engineAnswerWait, type AnswerWaitReader } from './confirmation/answer';
 import { engineAgentContextSource } from './context/engine-source';
 import type { AgentContextSource } from './context/gather';
 import { dirtySetOf, recordedDirtySet, type DirtySetFacts } from './boundary/dirty-set';
@@ -72,6 +73,8 @@ export interface AgentAttemptDependencies {
   readonly finalize: AgentFinalizeDependencies;
   /** What the attribution checks of an agent attempt read (B3, B6). */
   readonly boundary: AgentBoundaryDependencies;
+  /** What keeps a saved answer of the owner from being applied now (ADR 0049). Lock-free. */
+  readonly answerWait: AnswerWaitReader;
   /** Writes the documents a finish hands over (`proposal/with-documents.ts`). */
   readonly finishDocuments: FinishDocumentsPort;
   /**
@@ -247,6 +250,7 @@ export async function openAgentAttempts(
       },
       whitespaceOnly: (workspaceId, paths) => engineWhitespaceOnlyPaths(engine, workspaceId, paths),
     },
+    answerWait: engineAnswerWait(engine),
     finishDocuments: engineFinishDocuments(engine),
     async ledger(workspaceId, specId) {
       const record = await readLedgerRecord(engine.context, workspaceId, {

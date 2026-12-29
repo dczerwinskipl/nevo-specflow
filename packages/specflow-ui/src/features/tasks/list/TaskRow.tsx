@@ -6,10 +6,10 @@ import {
   SemanticSupportingLine,
   collectionPrimaryLink,
 } from '../../../shared/operational-list';
-import type { ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
 import {
   resolveInProgressWorkState,
   taskRequiresAttention,
+  type ShownWork,
   type TaskStepTitle,
 } from '../read-model';
 import type { TaskListRowView } from './taskListModel';
@@ -28,7 +28,7 @@ export interface TaskRowProps {
   /** The Overview's preview: the Task's key is left to the Tasks page. */
   readonly inGroup?: boolean;
   /** The state of the Task's open attempt (the workspace's `activeWorks`), when it has one. */
-  readonly workStateOf?: (taskId: string) => ActiveWorkState | undefined;
+  readonly workOf?: (taskId: string) => ShownWork | undefined;
   /** Automation starts its steps; the row says so while one can start. */
   readonly queued?: boolean;
 }
@@ -49,13 +49,14 @@ export function TaskRow({
   titleOf,
   stepTitleOf,
   inGroup = false,
-  workStateOf,
+  workOf,
   queued = false,
 }: TaskRowProps) {
   const { t } = useTranslation();
   const canStart =
-    (row.statusId === 'ready' || row.runState === 'ready') && workStateOf?.(row.id) === undefined;
-  const lines = taskRowLines(row, t, specificationTitle, titleOf, queued && canStart);
+    (row.statusId === 'ready' || row.runState === 'ready') && workOf?.(row.id) === undefined;
+  const work = workOf?.(row.id);
+  const lines = taskRowLines(row, t, specificationTitle, titleOf, queued && canStart, work);
   // Two supporting lines (an overlay and the hold reason) share the two-line budget.
   const both = lines.overlay !== undefined && lines.text !== undefined;
   const step = row.stepId ? (stepTitleOf?.(row.typeId, row.stepId) ?? undefined) : undefined;
@@ -65,7 +66,7 @@ export function TaskRow({
       statusId: row.statusId,
       ...(row.runState !== undefined ? { runState: row.runState } : {}),
       ...(row.changesRequested ? { changesRequested: true } : {}),
-      ...(workStateOf ? { workState: workStateOf(row.id) } : {}),
+      work,
     },
     t,
   );

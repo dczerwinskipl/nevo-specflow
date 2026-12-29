@@ -11,11 +11,13 @@ export const openInEditor = { openInEditor: true } as const;
 /**
  * Forgets the documents read of one scope, because they changed: an open one shows that it loads and
  * the next one opened is read, so the text before the change is never shown as the current one. A
- * document open in an editor is read again in place: its editor stays, with the text typed there.
+ * document open in an editor is read again in place: its editor stays, with the text typed there. While it
+ * still loads nothing is typed, and the request already sent may bring the earlier text: it starts anew.
  */
 export function dropDocumentReads(cache: QueryClient, scope: string): void {
   const queryKey = ['specifications', scope, 'document'] as const;
   const edited = (query: Query) =>
+    query.state.data !== undefined &&
     query.observers.some(({ options }) => options.meta?.openInEditor === true);
   void cache.invalidateQueries({ queryKey, predicate: edited });
   void cache.resetQueries({ queryKey, predicate: (query) => !edited(query) });

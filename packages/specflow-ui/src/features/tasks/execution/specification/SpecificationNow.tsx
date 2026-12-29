@@ -10,7 +10,7 @@ import type {
 import type { NoteAction } from '../../../../app/navigation/noteAction';
 import { useSpecificationWorkspace, type TaskProgressData } from '../../../specs/read-model';
 import { TextAction } from '../../../../shared/actions';
-import { CloseAfterIntegration, PullRequestInNow } from '../../../git';
+import { CloseAfterIntegration, LeftToIntegrateLine, PullRequestInNow } from '../../../git';
 import { useCheckoutGitState } from '../../../git/read-model';
 import {
   leftToOwnerOf,
@@ -286,9 +286,12 @@ function SpecificationNowBlock({
   // block's alone. An ended workflow is finished also when it made no Tasks, or all were cancelled.
   const isWorkDone = terminal ? !abandonment : progress !== undefined && allTasksDone(progress);
   const hasChanges = isWorkDone && workspace.data?.hasCheckout === true;
-  const pullRequest = hasChanges ? (
-    <PullRequestInNow specId={specId} onlyOpen={terminal} />
-  ) : undefined;
+  const operation = git.isPending && !git.isFetched ? 'reading' : git.state?.operation;
+  const pullRequest = !hasChanges ? undefined : terminal ? (
+    <LeftToIntegrateLine specId={specId} operation={operation} />
+  ) : (
+    <PullRequestInNow specId={specId} />
+  );
   const closeButton = (variant: 'primary' | 'secondary') => (
     <Button variant={variant} onClick={() => workflow.openExit('close')}>
       {t('workflowExecution.close.action')}
@@ -465,12 +468,7 @@ function SpecificationNowBlock({
                 {t('workflowExecution.close.noRepository')}
               </Typography>
             ) : hasChanges ? (
-              <CloseAfterIntegration
-                specId={specId}
-                checkout={
-                  git.isPending ? 'reading' : git.state?.operation ? 'operation' : undefined
-                }
-              >
+              <CloseAfterIntegration specId={specId} operation={operation}>
                 {closeButton}
               </CloseAfterIntegration>
             ) : (

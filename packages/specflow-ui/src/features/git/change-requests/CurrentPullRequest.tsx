@@ -94,57 +94,17 @@ export function PullRequestFact({ specId }: { readonly specId: string }) {
 /** The one line of Now about the pull request: neutral, as Now has a status and a primary action. */
 const nowLineClassName = `${hitAreaClassName} rounded-control-inline font-medium text-content-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring`;
 
-/**
- * The pull request in Now once the Tasks are finished: the open one, or the way to create one where
- * there is something to propose. A merged or closed one asks for nothing here. `onlyOpen`: creating
- * one is among the actions of Now ({@link CloseAfterIntegration}), so this line is not.
- */
-export function PullRequestInNow({
+/** "Pull request #82 · CI running ›", the way to its checks. */
+export function OpenPullRequestLine({
   specId,
-  onlyOpen = false,
+  pullRequest,
 }: {
   readonly specId: string;
-  readonly onlyOpen?: boolean;
+  readonly pullRequest: CurrentPullRequest;
 }) {
   const { t } = useTranslation();
-  const collection = useApplicationCollection();
-  const { data } = useChangeRequests(specId);
-  // The Repository block of the same screen follows the checks.
-  const pullRequest = useCurrentPullRequest(specId, { enabled: true });
-  if (pullRequest === 'reading') {
-    return onlyOpen ? null : (
-      <div className="flex h-[1lh] items-center text-body-sm" aria-hidden="true">
-        <Skeleton className="h-3.5 w-48" />
-      </div>
-    );
-  }
 
-  if (!onlyOpen && data?.status === 'available' && data.create === 'available') {
-    return (
-      <p className="flex text-body-sm">
-        <Link
-          to="/specs/$specId/repository"
-          params={{ specId }}
-          search={{ collection }}
-          state={{ specflowCreateChangeRequest: true }}
-          className={cn(nowLineClassName, 'inline-flex w-fit max-w-full items-center gap-1')}
-          data-create-pull-request=""
-        >
-          <span className="min-w-0">
-            {t(`git.changeRequests.create.action.${data.provider.term}`)}
-          </span>
-          <Icon
-            name="chevron-right"
-            size="sm"
-            aria-hidden="true"
-            className="shrink-0 text-content-muted"
-          />
-        </Link>
-      </p>
-    );
-  }
-
-  return pullRequest?.changeRequest.state === 'open' ? (
+  return (
     <p className="flex text-body-sm">
       <PullRequestLink
         specId={specId}
@@ -154,5 +114,71 @@ export function PullRequestInNow({
         chevronClassName="text-content-muted"
       />
     </p>
+  );
+}
+
+/** What there is to do on the Repository page. */
+export function RepositoryLine({
+  specId,
+  creates = false,
+  children,
+}: {
+  readonly specId: string;
+  /** Opens the dialog of a new pull request there. */
+  readonly creates?: boolean;
+  readonly children: ReactNode;
+}) {
+  const collection = useApplicationCollection();
+
+  return (
+    <p className="flex text-body-sm">
+      <Link
+        to="/specs/$specId/repository"
+        params={{ specId }}
+        search={{ collection }}
+        {...(creates ? { state: { specflowCreateChangeRequest: true } } : {})}
+        className={cn(nowLineClassName, 'inline-flex w-fit max-w-full items-center gap-1')}
+        data-create-pull-request={creates ? '' : undefined}
+      >
+        <span className="min-w-0">{children}</span>
+        <Icon
+          name="chevron-right"
+          size="sm"
+          aria-hidden="true"
+          className="shrink-0 text-content-muted"
+        />
+      </Link>
+    </p>
+  );
+}
+
+/**
+ * The pull request in Now once the Tasks are finished, while the workflow has steps left: the open
+ * one, or the way to create one where there is something to propose. A merged or closed one asks for
+ * nothing here, and neither does what a new one waits for: Now is then about the next step.
+ */
+export function PullRequestInNow({ specId }: { readonly specId: string }) {
+  const { t } = useTranslation();
+  const { data } = useChangeRequests(specId);
+  // The Repository block of the same screen follows the checks.
+  const pullRequest = useCurrentPullRequest(specId, { enabled: true });
+  if (pullRequest === 'reading') {
+    return (
+      <div className="flex h-[1lh] items-center text-body-sm" aria-hidden="true">
+        <Skeleton className="h-3.5 w-48" />
+      </div>
+    );
+  }
+
+  if (data?.status === 'available' && data.create === 'available') {
+    return (
+      <RepositoryLine specId={specId} creates>
+        {t(`git.changeRequests.create.action.${data.provider.term}`)}
+      </RepositoryLine>
+    );
+  }
+
+  return pullRequest?.changeRequest.state === 'open' ? (
+    <OpenPullRequestLine specId={specId} pullRequest={pullRequest} />
   ) : null;
 }

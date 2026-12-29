@@ -2,6 +2,7 @@ import type { BigIntStats } from 'node:fs';
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { isGitRead } from '../../git/ask-once';
 import { currentClientRead } from '../../git/client-read';
 import { executeGit, type GitCommandResult } from '../../git/process';
 import { assertSameRepository } from '../../git/repository-pin';
@@ -34,25 +35,31 @@ export interface FixedQuestion {
   readonly isAnswer: (result: GitCommandResult) => boolean;
   /** The answer says that the repository has this commit, and not only what holds of it. */
   readonly present?: string;
+  /** The ones whose missing history Git passes over without a word ({@link hasHistory}). */
+  readonly silent?: readonly string[];
 }
 
 /**
  * Asks Git something about commits that never changes: a commit id stands for everything behind it.
  * The answer is kept for the life of the process, so the merged change requests of a branch are not
- * compared again by every read. Operations use it as well; what they decide by (refs, HEAD, files,
- * configuration) is never kept.
+ * compared again by every read. Only a read ({@link isGitRead}) takes and keeps one: an operation always
+ * asks Git.
+ *
+ * While a fetch unpacks, a commit can be here before its history. Asked then, Git may say that two
+ * commits have nothing in common, so an answer with a word on stderr is not kept: `merge-base` says
+ * there which commit it could not read (Git before 2.45 with the exit code of an answer), and
+ * `rev-parse` and a commit `rev-list` counts from fail.
  *
  * It is asked every time when a revision is not a full id, and in a repository that can answer
  * differently later: a shallow one, one with grafts or replaced objects, and one that keeps its refs in
  * a way this does not read. All of that is looked up in files, without Git.
  */
-export async function askFixed(
-  root: string,
-  { args, revisions, isAnswer, present }: FixedQuestion,
-): Promise<GitCommandResult> {
-  const repository = revisions.every((revision) => FIXED_REVISION.test(revision))
-    ? await fixedRepositoryOf(root)
-    : undefined;
+export async function askFixed(root: string, question: FixedQuestion): Promise<GitCommandResult> {
+  const { args, revisions, isAnswer, present, silent = [] } = question;
+  const repository =
+    isGitRead() && revisions.every((revision) => FIXED_REVISION.test(revision))
+      ? await fixedRepositoryOf(root)
+      : undefined;
   if (repository === undefined) {
     return executeGit(root, args);
   }
@@ -71,9 +78,13 @@ export async function askFixed(
     return known.result;
   }
 
+  // Before the question: what arrives after it does not make the answer right.
+  const isWhole = (await Promise.all(silent.map((id) => hasHistory(root, id)))).every(Boolean);
   const result = await executeGit(root, args);
   if (
+    isWhole &&
     isAnswer(result) &&
+    result.stderr === '' &&
     result.stdout.length <= ANSWER_MAX_CHARACTERS &&
     (present === undefined ||
       (place !== undefined && place === (await placeOf(repository, present)))) &&
@@ -88,6 +99,21 @@ export async function askFixed(
   }
 
   return result;
+}
+
+/**
+ * Whether everything before a commit is here. `rev-list` leaves out what a commit after `^` has, and
+ * when a part of that history is missing it leaves out less, with exit 0 and nothing on stderr. Counted
+ * from, the same commit fails then.
+ */
+async function hasHistory(root: string, id: string): Promise<boolean> {
+  const isAnswer = ({ exitCode }: GitCommandResult) => exitCode === 0;
+
+  return askFixed(root, { args: ['rev-list', '--count', id], revisions: [id], isAnswer }).then(
+    (result) => isAnswer(result) && result.stderr === '',
+    // Such as a history too long to walk: the question itself is asked all the same.
+    () => false,
+  );
 }
 
 /** A repository whose answers about fixed commits do not change. */

@@ -140,14 +140,18 @@ export async function mergeBases(
   return commits;
 }
 
-/** {@link gitRead} of what `revisions`, all the ones in `args`, decide alone ({@link askFixed}). */
+/**
+ * {@link gitRead} of what `revisions`, all the ones in `args`, decide alone ({@link askFixed}).
+ * `silent`: the ones `rev-list` leaves the history of out.
+ */
 export async function readFixed(
   root: string,
   args: readonly string[],
   revisions: readonly string[],
+  silent: readonly string[] = [],
 ): Promise<string> {
   const isAnswer = ({ exitCode }: GitCommandResult) => exitCode === 0;
-  const result = await askFixed(root, { args, revisions, isAnswer });
+  const result = await askFixed(root, { args, revisions, isAnswer, silent });
   if (!isAnswer(result)) {
     throw failed(args, result);
   }
@@ -165,6 +169,7 @@ export async function aheadBehind(
     await readFixed(
       root,
       ['rev-list', '--left-right', '--count', `${head}...${other}`],
+      [head, other],
       [head, other],
     )
   )

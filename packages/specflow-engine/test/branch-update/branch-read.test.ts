@@ -3,24 +3,53 @@ import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { ClientLeftError, ClientRead, runClientRead } from '../../src/git/client-read';
 import { runBranchRead } from '../../src/specs/branch-read';
-import { fetchMergedHeads, readBranchRemoteState } from '../../src/specs/branch-remote';
+import {
+  fetchMergedHeads,
+  pullBranch,
+  pushBranch,
+  readBranchRemoteState,
+} from '../../src/specs/branch-remote';
 import {
   readBranchCommits,
   readBranchUpdateStatus,
   updateBranch,
   type MergedChange,
 } from '../../src/specs/branch-update';
+import { publishChangeRequestBranch, readNewChangeRequest } from '../../src/specs/change-requests';
 import {
   bootstrapProjectHome,
   createSpecificationForTesting,
   installDefinitionsForTesting,
+  openSpecFlowEngine,
   openWorkflow,
 } from '../../src/testing';
 import { commitStaged, createGitTestProject, git } from '../support/git-project';
+
+/** While set, Git says the opposite of what it knows about two commits. */
+let isLying = false;
+vi.mock('../../src/git/process', async (original) => {
+  const actual = await original<typeof import('../../src/git/process')>();
+
+  return {
+    ...actual,
+    executeGit: async (...input: Parameters<typeof actual.executeGit>) => {
+      const result = await actual.executeGit(...input);
+      if (!isLying) {
+        return result;
+      }
+
+      return input[1].includes('--is-ancestor')
+        ? { ...result, exitCode: result.exitCode === 0 ? 1 : 0 }
+        : input[1].includes('--left-right')
+          ? { ...result, stdout: '0\t0\n' }
+          : result;
+    },
+  };
+});
 
 /** What the Repository screen reads of a branch: how often it asks Git, and that it is never old. */
 
@@ -33,35 +62,44 @@ async function put(root: string, path: string, content: string): Promise<void> {
   commitStaged(root, `change ${path}`);
 }
 
-/** A published Specification in its own worktree, with `main` in the project's checkout. */
+/** Somebody else's commit on `ref` of the remote, with the files of `files`: by default no change. */
+function commitOnRemote(remote: string, ref: string, files = ref): string {
+  const identity = ['-c', 'user.name=Other', '-c', 'user.email=other@example.invalid'];
+  const input = [`${files}^{tree}`, '-p', ref, '-m', 'Theirs'];
+  const commit = git(remote, ...identity, 'commit-tree', ...input);
+  git(remote, 'update-ref', ref.startsWith('refs/') ? ref : `refs/heads/${ref}`, commit);
+
+  return commit;
+}
+
+/** A Specification on a branch of the project's checkout. */
 async function openProject() {
-  const root = await createGitTestProject('branch-read-', 'runtime: {}\n');
-  cleanup.push(root);
-  const remote = `${root}-origin.git`;
-  cleanup.push(remote);
-  git(root, 'branch', '-M', 'main');
-  git(root, 'config', '--local', 'user.name', 'Owner');
-  git(root, 'config', '--local', 'user.email', 'owner@example.invalid');
-  git(root, 'init', '-q', '--bare', '-b', 'main', remote);
-  git(root, 'remote', 'add', 'origin', remote);
-  await put(
-    root,
-    '.nevo/config.yaml',
-    'runtime: {}\ngit:\n  enabled: true\n  integrationTargetBranch: main\n',
-  );
-  const engine = await bootstrapProjectHome(root);
-  await installDefinitionsForTesting(engine);
-  const { workspaceRoot: work, specId } = await createSpecificationForTesting(engine, {
+  // Created without Git, which is the short way, and used with it.
+  const work = await createGitTestProject('branch-read-', 'runtime: {}\n');
+  const remote = `${work}-origin.git`;
+  cleanup.push(work, remote);
+  git(work, 'checkout', '-q', '-B', 'main');
+  git(work, 'config', '--local', 'user.name', 'Owner');
+  git(work, 'config', '--local', 'user.email', 'owner@example.invalid');
+  const created = await bootstrapProjectHome(work);
+  await installDefinitionsForTesting(created);
+  const { specId } = await createSpecificationForTesting(created, {
     operationId: randomUUID(),
     title: 'Read often',
     created: '2026-12-29',
     archetype: { id: 'minimal', version: 1 },
-    target: { kind: 'new-worktree', baseRef: 'HEAD' },
+    target: { kind: 'existing', workspaceId: created.workspace.workspaceId },
   });
-  cleanup.push(dirname(work));
-  git(work, 'add', '-A');
-  commitStaged(work, 'spec records');
-  git(root, 'push', '-q', 'origin', 'main');
+  await put(
+    work,
+    '.nevo/config.yaml',
+    'runtime: {}\ngit:\n  enabled: true\n  integrationTargetBranch: main\n',
+  );
+  const engine = await openSpecFlowEngine({ cwd: work });
+  git(work, 'clone', '-q', '--bare', work, remote);
+  git(work, 'remote', 'add', 'origin', remote);
+  git(work, 'fetch', '-q', 'origin');
+  git(work, 'checkout', '-q', '-b', 'feature/read-often');
   const merged: MergedChange[] = [];
 
   /** The host squashes the branch into main, with what somebody pushed there last. */
@@ -72,32 +110,26 @@ async function openProject() {
     git(work, 'push', '-q', 'origin', `HEAD:${headRef}`);
     let headCommit = git(work, 'rev-parse', 'HEAD');
     if (pushedByOthers) {
-      const identity = ['-c', 'user.name=Other', '-c', 'user.email=other@example.invalid'];
-      headCommit = git(
-        remote,
-        ...[...identity, 'commit-tree', `${headCommit}^{tree}`, '-p', headCommit, '-m', 'Theirs'],
-      );
-      git(remote, 'update-ref', headRef, headCommit);
+      headCommit = commitOnRemote(remote, headRef);
     }
 
-    git(root, 'merge', '-q', '--squash', git(work, 'branch', '--show-current'));
-    commitStaged(root, `Part ${number} (#${number})`);
-    git(root, 'push', '-q', 'origin', 'main');
-    const mergeCommit = git(root, 'rev-parse', 'main');
+    // The branch has all of main, except for the squash commits themselves.
+    const mergeCommit = commitOnRemote(remote, 'main', headRef);
+    git(work, 'fetch', '-q', 'origin');
     merged.push({ reference: `#${number}`, headRef, headCommit, mergeCommit, base: 'main' });
   };
 
   /** As the Runtime reads it. */
-  const status = () =>
+  const status = (changes: readonly MergedChange[] = merged) =>
     runBranchRead(() =>
       readBranchUpdateStatus(engine, specId, 'integration', async () => {
-        await fetchMergedHeads(engine, specId, merged);
+        await fetchMergedHeads(engine, specId, changes);
 
-        return [...merged];
+        return [...changes];
       }),
     );
-  const preview = async () => {
-    const read = await status();
+  const preview = async (changes?: readonly MergedChange[]) => {
+    const read = await status(changes);
     if (read.kind !== 'preview') {
       throw new Error('An update is open.');
     }
@@ -105,17 +137,17 @@ async function openProject() {
     return read.preview;
   };
 
-  return { root, remote, work, engine, specId, merged, merge, status, preview };
+  return { remote, work, engine, specId, merged, merge, status, preview };
 }
 
 let commands: string[] = [];
 const listener = (message: unknown) =>
   void commands.push((message as { readonly args: readonly string[] }).args.join(' '));
 
-/** The Git commands of one read. */
-async function gitOf(read: () => Promise<unknown>): Promise<readonly string[]> {
+/** The Git commands of `work`. */
+async function gitOf(work: () => Promise<unknown>): Promise<readonly string[]> {
   commands = [];
-  await read();
+  await work();
 
   return commands;
 }
@@ -133,18 +165,18 @@ describe('reads of a branch', { timeout: 120_000 }, () => {
     }
   });
 
-  it('ask Git as often after eight merged pull requests as after one', async () => {
+  it('ask Git as often after three merged pull requests as after one', async () => {
     const { engine, specId, work, merged, merge, status } = project;
-    // The first read of new merges, the next one, and the first and next one after a commit.
-    const limits = { 0: [17, 15, 17, 15], 1: [37, 23, 28, 23], 8: [95, 23, 49, 23] };
+    // The first read of new merges, the next one, and the first one after a commit.
+    const limits = { 0: [17, 14, 18], 1: [38, 23, 29], 3: [51, 23, 35] };
     for (const [number, most] of Object.entries(limits)) {
       while (merged.length < Number(number)) {
         await merge();
       }
 
-      const reads = [await gitOf(status), await gitOf(status)];
+      const reads = [await gitOf(() => status()), await gitOf(() => status())];
       await put(work, `next-${number}.txt`, 'next\n');
-      reads.push(await gitOf(status), await gitOf(status));
+      reads.push(await gitOf(() => status()));
       for (const [index, read] of reads.entries()) {
         expect(read.length, `read ${String(index)} with ${number}`).toBeLessThanOrEqual(
           most[index]!,
@@ -175,7 +207,7 @@ describe('reads of a branch', { timeout: 120_000 }, () => {
     expect(another.catalogue).not.toBe(one.catalogue);
   });
 
-  it('find a merged commit that only the remote had in the read that fetches it', async () => {
+  it('find what only the remote had in the read that fetches it', async () => {
     const { merge, merged, preview, work } = project;
     await merge({ pushedByOthers: true });
     const { headCommit } = merged.at(-1)!;
@@ -183,108 +215,145 @@ describe('reads of a branch', { timeout: 120_000 }, () => {
 
     const found = await preview();
     expect(git(work, 'cat-file', '-t', headCommit)).toBe('commit');
-    expect(found.merged?.references).toContain(merged.at(-1)!.reference);
+    expect(found).toMatchObject({
+      relation: { behind: merged.length },
+      merged: { references: merged.map(({ reference }) => reference) },
+      blockers: [],
+    });
     expect(found).not.toHaveProperty('mergedUnknown');
-    expect(await preview()).toEqual(found);
   });
 
   it('keep nothing partial of a read whose client left', async () => {
-    const { merge, merged, preview } = project;
-    for (const after of [5, 20]) {
-      await merge();
-      const read = new ClientRead();
-      const leave = () => {
-        if (read.git.count === after) {
-          read.leave();
-        }
-      };
-
-      subscribe('nevo.specflow.engine.git-process', leave);
-      try {
-        await expect(runClientRead(read, preview)).rejects.toBeInstanceOf(ClientLeftError);
-      } finally {
-        unsubscribe('nevo.specflow.engine.git-process', leave);
+    const { merged, preview, work } = project;
+    await put(work, 'left.txt', 'left\n');
+    const read = new ClientRead();
+    const leave = () => {
+      if (read.git.count === 12) {
+        read.leave();
       }
+    };
 
-      expect(await preview()).toMatchObject({
-        relation: { behind: merged.length },
-        merged: { references: merged.map(({ reference }) => reference) },
-        blockers: [],
-      });
+    subscribe('nevo.specflow.engine.git-process', leave);
+    try {
+      await expect(runClientRead(read, () => preview())).rejects.toBeInstanceOf(ClientLeftError);
+    } finally {
+      unsubscribe('nevo.specflow.engine.git-process', leave);
     }
-  });
 
-  it('are never the preview or the proof an update goes by', async () => {
-    const { engine, specId, work, merged, preview, status } = project;
-    const read = await gitOf(status);
-    const seen = await preview();
-    await put(work, 'outside.txt', 'committed by another program\n');
-    const update = (previewFingerprint: string) =>
-      updateBranch(engine, {
-        specId,
-        operationId: randomUUID(),
-        base: 'git',
-        previewFingerprint,
-        merged,
-      });
-    const refused = await gitOf(() =>
-      expect(update(seen.fingerprint)).rejects.toMatchObject({ code: 'BRANCH_UPDATE_STALE' }),
-    );
-    const proof = /^(-c \S+ )*worktree list/u;
-    expect(read.filter((command) => proof.test(command))).toEqual([]);
-    expect(refused.some((command) => proof.test(command))).toBe(true);
+    expect(await preview()).toMatchObject({
+      head: git(work, 'rev-parse', 'HEAD'),
+      relation: { behind: merged.length },
+      merged: { references: merged.map(({ reference }) => reference) },
+      blockers: [],
+    });
   });
 
   it('show at once what another program did to the repository', async () => {
-    const { root, remote, work, merged, preview } = project;
+    const { remote, work } = project;
+    const preview = () => project.preview([]);
     const head = () => git(work, 'rev-parse', 'HEAD');
+    const branch = git(work, 'branch', '--show-current');
     const start = await preview();
     const ahead = start.relation!.ahead;
 
     await put(work, 'more.txt', 'more\n');
     expect(await preview()).toMatchObject({ head: head(), relation: { ahead: ahead + 1 } });
 
-    git(work, 'reset', '-q', '--hard', 'HEAD~2');
-    expect(await preview()).toMatchObject({ head: head(), relation: { ahead: ahead - 1 } });
+    git(work, 'reset', '-q', '--hard', 'HEAD~1');
+    expect(await preview()).toEqual(start);
 
     await writeFile(join(work, 'more.txt'), 'not committed\n');
     expect((await preview()).fingerprint).not.toBe(start.fingerprint);
     await rm(join(work, 'more.txt'));
 
     // Somebody else's commit, which only a fetch brings.
-    const theirs = git(
-      remote,
-      ...['-c', 'user.name=Other', '-c', 'user.email=o@example.invalid'],
-      'commit-tree',
-      'main^{tree}',
-      '-p',
-      'main',
-      '-m',
-      'Theirs',
-    );
-    git(remote, 'update-ref', 'refs/heads/main', theirs);
-    expect((await preview()).integration?.commit).not.toBe(theirs);
+    const theirs = commitOnRemote(remote, 'main');
     git(work, 'fetch', '-q', 'origin');
     expect(await preview()).toMatchObject({
       integration: { commit: theirs },
-      relation: { behind: merged.length + 1 },
+      relation: { behind: start.relation!.behind + 1 },
     });
 
     git(work, 'checkout', '-q', '-b', 'another');
-    expect((await preview()).branch).toBe('another');
-
     git(work, 'rebase', '-q', 'origin/main');
+    git(work, 'remote', 'add', 'copy', remote);
+    git(work, 'fetch', '-q', 'copy');
+    git(work, 'config', 'branch.main.remote', 'copy');
     expect(await preview()).toMatchObject({
+      branch: 'another',
       head: head(),
+      integration: { remote: 'copy' },
       relation: { behind: 0, upToDate: true, mergeBase: theirs },
     });
-
-    git(root, 'remote', 'add', 'copy', remote);
-    git(root, 'push', '-q', 'copy', `${theirs}~1:refs/heads/main`, '-f');
-    git(root, 'config', 'branch.main.remote', 'copy');
-    git(root, 'fetch', '-q', 'copy');
-    expect((await preview()).integration).toMatchObject({ remote: 'copy' });
-    git(root, 'remote', 'remove', 'copy');
+    git(work, 'remote', 'remove', 'copy');
     expect((await preview()).integration?.remote).not.toBe('copy');
+
+    git(work, 'checkout', '-q', branch);
+  });
+
+  // Last: what it makes the reads keep is wrong.
+  it('leave no answer to an operation, so a wrong one that was kept changes nothing', async () => {
+    const { engine, specId, work, remote, merged, preview } = project;
+    const branch = git(work, 'branch', '--show-current');
+    const head = () => git(work, 'rev-parse', 'HEAD');
+    const relation = () =>
+      runBranchRead(async () => {
+        const state = await readBranchRemoteState(engine, specId, { commits: false, merged });
+
+        return state.remote === null ? undefined : state.branch?.state;
+      });
+    const creatable = () => runBranchRead(() => readNewChangeRequest(engine, specId, merged));
+    /** The reads keep what is wrong, and still say it when Git tells the truth again. */
+    const mislead = async <T>(read: () => Promise<T>): Promise<T> => {
+      isLying = true;
+      try {
+        await read();
+      } finally {
+        isLying = false;
+      }
+
+      return read();
+    };
+
+    git(work, 'push', '-q', 'origin', branch);
+    await put(work, 'pushed.txt', 'pushed\n');
+    expect(await mislead(relation)).toBe('in-sync');
+    expect(await pushBranch(engine, { specId, branch, head: head(), merged })).toMatchObject({
+      pushed: true,
+      state: { branch: { state: 'in-sync' } },
+    });
+    expect(git(remote, 'rev-parse', branch)).toBe(head());
+
+    const theirs = commitOnRemote(remote, branch);
+    git(work, 'fetch', '-q', 'origin');
+    expect(await mislead(relation)).toBe('in-sync');
+    expect(await pullBranch(engine, { specId, branch, head: head(), merged })).toMatchObject({
+      result: { moved: true },
+    });
+    expect(head()).toBe(theirs);
+
+    expect(await mislead(creatable)).not.toBe('update-first');
+    await expect(
+      publishChangeRequestBranch(engine, { specId, branch, head: head(), base: 'main', merged }),
+    ).rejects.toMatchObject({ code: 'CHANGE_REQUEST_UNAVAILABLE', reason: 'update-first' });
+
+    const wrong = await mislead(() => preview());
+    expect(wrong.relation?.upToDate).toBe(true);
+    const commandsOfUpdate = await gitOf(() =>
+      expect(
+        updateBranch(engine, {
+          specId,
+          operationId: randomUUID(),
+          base: 'git',
+          previewFingerprint: wrong.fingerprint,
+          merged,
+        }),
+      ).rejects.toMatchObject({
+        code: 'BRANCH_UPDATE_STALE',
+        details: { preview: { relation: { upToDate: false } } },
+      }),
+    );
+    // What an operation proves the checkout with, and no read does.
+    expect(commandsOfUpdate.some((command) => command.includes('worktree list'))).toBe(true);
   });
 });

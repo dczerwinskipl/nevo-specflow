@@ -237,6 +237,7 @@ export {
   type ManualCommitRecoverMode,
   type ManualCommitScope,
 } from './specs/manual-commit';
+export { forgetGitAnswers } from './git/ask-once';
 export { runBranchRead } from './specs/branch-read';
 export { integrationName } from './specs/integration-branch';
 export {

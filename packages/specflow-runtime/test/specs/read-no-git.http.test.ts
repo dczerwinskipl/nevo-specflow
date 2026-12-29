@@ -10,7 +10,7 @@ import {
   bootstrapProjectHome,
   createSpecificationFromRequestForTesting as createSpecificationFromRequest,
 } from '@nevo/specflow-engine/testing';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createRuntimeApp } from '../../src/server/app';
 import { passwordConfig } from '../auth/support/config';
@@ -56,7 +56,7 @@ async function openProject(isGitEnabled: boolean) {
     target: { kind: 'existing', workspaceId: engine.workspace.workspaceId },
   });
 
-  return { engine, specId };
+  return { engine, root, specId };
 }
 
 describe('read endpoints never spawn Git (HTTP regression guard)', () => {
@@ -136,6 +136,55 @@ it('reads of a branch ask Git for facts only, and nothing twice', async () => {
     }
   } finally {
     unsubscribe('nevo.specflow.engine.git-process', listener);
+    await app.close();
+  }
+}, 240_000);
+
+it('a branch switched while the host is waited for is read with its own commits', async () => {
+  const { engine, root, specId } = await openProject(true);
+  const identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid'];
+  git(root, 'remote', 'add', 'origin', 'https://github.com/example/shop.git');
+  const branches = { 'feature/one': 1, 'feature/three': 3 };
+  for (const [branch, commits] of Object.entries(branches)) {
+    git(root, 'checkout', '-q', '-b', branch, 'main');
+    for (let number = 0; number < commits; number += 1) {
+      git(root, ...identity, 'commit', '-q', '--allow-empty', '-m', branch);
+    }
+  }
+
+  await writeFile(
+    join(root, '.nevo/local/config.yaml'),
+    'git:\n  hosting:\n    tokenEnv:\n      github.com: SPECFLOW_TEST_TOKEN\n',
+  );
+  vi.stubEnv('SPECFLOW_TEST_TOKEN', 'token');
+  const send = vi.fn<typeof fetch>();
+  vi.stubGlobal('fetch', send);
+  const config = passwordConfig();
+  const app = await createRuntimeApp(
+    { ...config, authentication: { ...config.authentication, mode: 'none' as const } },
+    { specs: { engine } },
+  );
+  try {
+    for (const [branch, answer] of [
+      ['feature/one', () => Promise.reject(new TypeError('fetch failed'))],
+      // Then the read goes on without an answer.
+      ['feature/three', () => new Promise<never>(() => undefined)],
+    ] as const) {
+      send.mockImplementationOnce(() => {
+        git(root, 'checkout', '-q', branch);
+
+        return answer();
+      });
+      const response = await app.inject(`/api/specs/${specId}/branch-update`);
+      expect(response.json()).toMatchObject({
+        preview: { branch, relation: { ahead: branches[branch] } },
+      });
+    }
+
+    expect(send).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     await app.close();
   }
 }, 240_000);

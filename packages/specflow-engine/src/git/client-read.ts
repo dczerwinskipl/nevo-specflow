@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import { outsideOfRequest } from '../project/request-verification-memo';
 import { outsideOfRead } from './ask-once';
 
 /** Work of one kind that may overlap: how often it started and how long any of it ran. */
@@ -118,10 +119,10 @@ export function runClientRead<T>(read: ClientRead, work: () => T): T {
 
 /**
  * Runs work whose result others get too (a shared request, a value kept in memory). It does not end
- * with the client that happened to start it.
+ * with the client that happened to start it, and takes nothing its read verified or asked.
  */
 export function runSharedWork<T>(work: () => T): T {
-  return scope.run(undefined, () => outsideOfRead(work));
+  return scope.run(undefined, () => outsideOfRead(() => outsideOfRequest(work)));
 }
 
 export function currentClientRead(): ClientRead | undefined {

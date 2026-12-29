@@ -6,10 +6,11 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { askGitOnce } from '../../git/ask-once';
 import { ClientLeftError, ClientRead, runClientRead } from '../../git/client-read';
 import { executeGit } from '../../git/process';
 import { askFixed, FIXED_ANSWERS_MAX } from './fixed-answers';
-import { refCommit } from './ref-commit';
+import { refCommit as refCommitNow } from './ref-commit';
 
 vi.mock('../../git/process', async (original) => {
   const actual = await original<typeof import('../../git/process')>();
@@ -49,15 +50,18 @@ const commit = (message: string): string => {
   return git('rev-parse', 'HEAD');
 };
 
-/** How many commits are behind `revision`. */
+const refCommit = (at: string, ref: string) => askGitOnce(() => refCommitNow(at, ref));
+
+const askCount = (revision: string, at = root) =>
+  askFixed(at, {
+    args: ['rev-list', '--count', revision],
+    revisions: [revision],
+    isAnswer: ({ exitCode }) => exitCode === 0,
+  });
+
+/** How many commits are behind `revision`, each time in a read of its own. */
 const countOf = async (revision: string, at = root): Promise<string> =>
-  (
-    await askFixed(at, {
-      args: ['rev-list', '--count', revision],
-      revisions: [revision],
-      isAnswer: ({ exitCode }) => exitCode === 0,
-    })
-  ).stdout.trim();
+  (await askGitOnce(() => askCount(revision, at))).stdout.trim();
 
 /** What `ask` answers, and how many times it started Git. */
 async function starts<T>(ask: () => Promise<T>): Promise<readonly [T, number]> {
@@ -96,6 +100,14 @@ it('asks about fixed commits once, and about HEAD, a branch or a short id each t
 
   expect((await starts(() => countOf(id.slice(0, 12))))[1]).toBe(1);
   expect((await starts(() => countOf(id.slice(0, 12))))[1]).toBe(1);
+});
+
+it('neither gives an operation a kept answer nor keeps one of it', async () => {
+  const id = commit('second');
+  expect(await starts(() => askCount(id))).toMatchObject([{ stdout: '2\n' }, 1]);
+  expect((await starts(() => countOf(id)))[1]).toBe(1);
+  expect((await starts(() => countOf(id)))[1]).toBe(0);
+  expect((await starts(() => askCount(id)))[1]).toBe(1);
 });
 
 it('never keeps that a commit is missing, and finds it after a fetch', async () => {
@@ -200,11 +212,13 @@ it('keeps only so many, and drops the one not used for longest', async () => {
   asked.mockImplementation(() => Promise.resolve({ stdout: '1', stderr: '', exitCode: 0 }));
   const id = git('rev-parse', 'HEAD');
   const ask = (number: number) =>
-    askFixed(root, {
-      args: ['ask', String(number)],
-      revisions: [id],
-      isAnswer: () => true,
-    });
+    askGitOnce(() =>
+      askFixed(root, {
+        args: ['ask', String(number)],
+        revisions: [id],
+        isAnswer: () => true,
+      }),
+    );
   await ask(1);
   await ask(2);
   await ask(1);

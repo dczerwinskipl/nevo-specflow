@@ -361,7 +361,12 @@ async function lastKnown(
     return undefined;
   }
 
-  const commits = await readFixed(root, ['rev-list', '--topo-order', tip, `^${head}`], [tip, head]);
+  const commits = await readFixed(
+    root,
+    ['rev-list', '--topo-order', tip, `^${head}`],
+    [tip, head],
+    [head],
+  );
 
   return commits.split('\n').find((commit) => log.has(commit));
 }

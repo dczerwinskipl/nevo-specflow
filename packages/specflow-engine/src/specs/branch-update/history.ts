@@ -247,8 +247,11 @@ export async function readBranchCommits(
   }
 
   const offset = cursor?.offset ?? 0;
-  const spec = input.range === 'branch' ? `${tip}..${head}` : `${head}..${tip}`;
-  const total = Number((await readFixed(root, ['rev-list', '--count', spec], [head, tip])).trim());
+  const [from, to] = input.range === 'branch' ? [tip, head] : [head, tip];
+  const spec = `${from}..${to}`;
+  const total = Number(
+    (await readFixed(root, ['rev-list', '--count', spec], [from, to], [from])).trim(),
+  );
   const commits = await listCommits(root, [spec], {
     limit,
     offset,

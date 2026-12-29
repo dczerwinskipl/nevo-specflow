@@ -60,9 +60,10 @@ The reads of a branch (`branch-update`, `branch/commits`, `branch/remote`, `chan
 Git state at `git`) are such reads. They ask much, so:
 
 - **One read asks each question once** (`git/ask-once.ts`): the same command in the same checkout. What
-  it answered is gone when the read ends, and when the read itself runs a command that can change the
-  repository, such as the fetch of merged commits. Refs, HEAD, files and configuration are therefore
-  asked again by every read, whoever changed them.
+  it answered is gone when the read ends, when the read itself runs a command that can change the
+  repository, such as the fetch of merged commits, and after each wait for the Git host, as somebody can
+  switch the branch meanwhile. Refs, HEAD, files and configuration are therefore asked again by every
+  read, whoever changed them.
 - **What only commit ids decide is kept for the life of the process** (`version-control/git/fixed-answers.ts`):
   whether one commit is an ancestor of another, their merge base, how many commits lie between them, the
   tree of a commit, and that the repository has it. It is kept by the identity of the shared Git
@@ -71,9 +72,12 @@ Git state at `git`) are such reads. They ask much, so:
   is the same, as Git removes unused commits. Nothing is kept in a shallow repository, with grafts, with
   `git replace`, or with refs in a reftable; these are files, so a read finds them without Git. A
   comparison of files (`diff`, `merge-tree`) is not kept: attributes and configuration can change it.
+  While a fetch unpacks, a commit can be here before its history, and Git then answers from what is there.
+  So an answer with an error on stderr is not kept, and one that leaves out the history of a commit
+  (`rev-list A ^B`), where Git says nothing, only when that whole history was here before the question.
 
-An operation uses the kept answers too, but proves the checkout with Git and asks for refs, HEAD, files
-and configuration itself, each time. A changed preview is refused whatever a read saw.
+An operation neither takes nor leaves a kept answer: it proves the checkout with Git and asks everything
+itself, each time. A changed preview is refused whatever a read saw.
 
 A workflow mutation (a step start, a whole agent start or Continue request from its first check to its Turn, finish, return or abandon, a Task change, together with the
 post actions of a finish) proves the Project Home **once per operation**: its first control-lock

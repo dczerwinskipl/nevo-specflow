@@ -1,5 +1,10 @@
 import { currentChangeRequest, type HostingFailure } from '@nevo/specflow-contracts/specs';
-import { currentClientRead, runSharedWork, type GitHostingSettings } from '@nevo/specflow-engine';
+import {
+  currentClientRead,
+  forgetGitAnswers,
+  runSharedWork,
+  type GitHostingSettings,
+} from '@nevo/specflow-engine';
 
 import type { RuntimeEnvironment } from '../../../config/local-environment';
 import { readHostingCredential } from './credentials';
@@ -149,9 +154,14 @@ export function createHostingReads({
   }
 
   /** Counts the time the current client's read takes at the host. */
-  function read<T>(...asked: Parameters<typeof shared<T>>): Promise<HostingRead<T>> {
-    return shared(...asked).finally(currentClientRead()?.host.start());
-  }
+  const counted = <T>(asked: Promise<T>): Promise<T> =>
+    asked.finally(currentClientRead()?.host.start());
+
+  /** An answer the host was waited for: the branch can have been switched meanwhile. */
+  const waited = <T>(answer: Promise<T>): Promise<T> => answer.finally(forgetGitAnswers);
+
+  const read = <T>(...asked: Parameters<typeof shared<T>>): Promise<HostingRead<T>> =>
+    counted(shared(...asked));
 
   function shared<T>(
     target: HostingTarget,
@@ -167,7 +177,7 @@ export function createHostingReads({
 
     const { last, sentAt } = entry;
     if (entry.running !== undefined) {
-      return entry.running as Promise<HostingRead<T>>;
+      return waited(entry.running as Promise<HostingRead<T>>);
     }
 
     const held = last.failure === undefined ? minAge : FAILED_MIN_AGE_MS;
@@ -195,7 +205,7 @@ export function createHostingReads({
       });
     entry.running = running;
 
-    return running;
+    return waited(running);
   }
 
   async function send<T>(
@@ -337,19 +347,29 @@ export function createHostingReads({
           : result;
       });
     },
-    squashMessage: async (target, number, branch) => {
-      const { answer } = await send(target, {}, (request) =>
-        target.provider.squashMessage(request, number, branch),
-      );
-      // Somebody pushed: who compares the two heads and reads the details gets the new one.
-      const details = entries.get(keyOf(target, ['details', number, branch]));
-      const known = details?.last as HostingRead<HostedDetails | undefined> | undefined;
-      if (details && answer.value && known?.value?.change.headCommit !== answer.value.headCommit) {
-        expireEntry(details);
-      }
+    // Nobody else gets the text, but a time to wait and a new commit are for everybody.
+    squashMessage: (target, number, branch) =>
+      counted(
+        waited(
+          runSharedWork(async () => {
+            const { answer } = await send(target, {}, (request) =>
+              target.provider.squashMessage(request, number, branch),
+            );
+            // Somebody pushed: who compares the two heads and reads the details gets the new one.
+            const details = entries.get(keyOf(target, ['details', number, branch]));
+            const known = details?.last as HostingRead<HostedDetails | undefined> | undefined;
+            if (
+              details &&
+              answer.value &&
+              known?.value?.change.headCommit !== answer.value.headCommit
+            ) {
+              expireEntry(details);
+            }
 
-      return answer;
-    },
+            return answer;
+          }),
+        ),
+      ),
     template: (target) =>
       read(target, ['template'], OVERVIEW_MIN_AGE_MS, (request) =>
         target.provider.template(request),

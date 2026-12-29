@@ -1688,7 +1688,7 @@ Confirm and Reject in its notice, with a preview of the result
   places both), the Session in its ⋯; under the step's purpose
   the agent's result in the Last hand-off component, labelled "The agent's result" (its result,
   the agent and the time on their own lines, what its commit holds, in the info tone, with **View
-  changes ›** at the end of that line, and View feedback, which opens the [Feedback view](#feedback) of that attempt), the handed-over files list (`ResultArtifactsList`, expandable when more than three) with a **Review full result ›** link to the standalone Review result panel, then an info note with what Confirm applies, as one sentence ("You will approve 5 tasks and move on
+  changes ›** at the end of that line, and View feedback, which opens the [Feedback view](#feedback) of that attempt), the handed-over files list (`ResultArtifactsList`, expandable when more than three) with a **Review full result ›** link to the standalone Review result panel (its decision stays at the bottom edge while the result scrolls, on a phone too), then an info note with what Confirm applies, as one sentence ("You will approve 5 tasks and move on
   to <next>.", **See Tasks**; "After confirming, you will move on to <next>." when that is all; "record the agent's decisions on N tasks" when it proposes decisions on
   Tasks; "complete the workflow" or "end the workflow as abandoned" when it ends the run). When the owner wrote to the agent and it finished before getting some of
   it (`notDelivered`, ADR 0026 D23), an attention note lists those messages ("Not delivered to the

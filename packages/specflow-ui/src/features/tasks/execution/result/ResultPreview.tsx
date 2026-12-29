@@ -1,4 +1,4 @@
-import { useId, type ComponentProps, type ReactNode } from 'react';
+import { useId, useState, type ComponentProps, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   AppContent,
@@ -6,12 +6,14 @@ import {
   ScrollArea,
   Typography,
   defineSecondaryStack,
+  useAppContentScrollOwner,
   useSecondaryNavigation,
   useSecondaryStack,
   useWorkspaceCapabilities,
 } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { TextAction } from '../../../../shared/actions';
+import { useFixedFooterHeight } from '../../../../shared/fixed-footer/useFixedFooterHeight';
 import { translateNow } from '../../../../i18n/message';
 import type { WorkflowSubjectRef } from '../api';
 import { LastHandoff } from '../progress/LastHandoff';
@@ -144,6 +146,40 @@ function waitingConfirmation(
   }
 
   return position;
+}
+
+/** The decision, always in reach at the bottom of the panel; the result scrolls behind it. */
+function ResultActions({ children }: { readonly children: ReactNode }) {
+  const scrollOwner = useAppContentScrollOwner();
+  const [fixed, setFixed] = useState<HTMLDivElement | null>(null);
+  const height = useFixedFooterHeight(fixed, scrollOwner?.element ?? null);
+
+  if (!scrollOwner) {
+    return (
+      <div
+        data-result-actions=""
+        className="mt-auto flex shrink-0 flex-wrap gap-2 border-t border-border-subtle bg-surface-elevated px-4 py-3"
+      >
+        {children}
+      </div>
+    );
+  }
+
+  // The stacked page scrolls as a whole and clips a sticky footer, so this one is fixed, as the
+  // Session Composer and the Create form's footer are.
+  return (
+    <>
+      <div aria-hidden="true" className="shrink-0" style={{ height }} />
+      <div
+        ref={setFixed}
+        data-result-actions=""
+        className="workspace-docked-bar fixed inset-x-0 bottom-0 z-20 flex flex-wrap gap-2 border-t border-border-subtle px-4 pt-3"
+        style={{ paddingBottom: 'var(--workspace-overlay-bottom, 0.75rem)' }}
+      >
+        {children}
+      </div>
+    </>
+  );
 }
 
 /**
@@ -405,12 +441,7 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
         {openSubject}
       </ScrollArea>
       {resultConfirmation?.actions ? (
-        <div
-          data-result-actions=""
-          className="mt-auto flex shrink-0 flex-wrap gap-2 border-t border-border-subtle bg-surface-elevated px-4 py-3"
-        >
-          {resultConfirmation.actions}
-        </div>
+        <ResultActions>{resultConfirmation.actions}</ResultActions>
       ) : null}
     </AppContent>
   );

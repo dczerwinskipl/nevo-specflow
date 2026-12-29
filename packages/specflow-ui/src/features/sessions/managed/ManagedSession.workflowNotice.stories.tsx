@@ -1935,6 +1935,36 @@ export const ConfirmationPreview: Story = {
   },
 };
 
+/** On a phone the decision stays at the bottom edge, with a short result and with a longer one. */
+export const ConfirmationPreviewMobile: Story = {
+  ...Confirmation,
+  args: { ...Confirmation.args, owner: 'workflow-step-story-next-confirm-preview-m' },
+  globals: NARROW_VIEWPORT,
+  play: async (context) => {
+    await ConfirmationPreview.play?.(context);
+    const panel = context.canvasElement.querySelector<HTMLElement>('[data-result-preview]')!;
+    const actions = () =>
+      panel.querySelector<HTMLElement>('[data-result-actions]')!.getBoundingClientRect();
+    const scroller = panel.closest<HTMLElement>('.mobile-workspace-scroll')!;
+
+    await settleViewport(375, 900);
+    await expect(scroller.scrollHeight).toBe(scroller.clientHeight);
+    await expect(Math.round(actions().bottom)).toBe(900);
+
+    await settleViewport(375, 420);
+    await waitFor(() => expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight));
+    scroller.scrollTop = 0;
+    await nextFrames();
+    await expect(Math.round(actions().bottom)).toBe(420);
+    scroller.scrollTop = scroller.scrollHeight;
+    await nextFrames();
+    await expect(Math.round(actions().bottom)).toBe(420);
+    // The end of the result is above the decision, not behind it.
+    const last = within(panel).getByRole('button', { name: 'Otwórz zadanie' });
+    await expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(actions().top);
+  },
+};
+
 /** Reject from the Session: the Now block's own dialog, feedback required. */
 export const ConfirmationReject: Story = {
   ...Confirmation,

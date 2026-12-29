@@ -31,17 +31,18 @@ related:
 The API says "change request" for GitHub's pull request and GitLab's merge request. `provider.term` is
 the word to show.
 
-| Read                                               | Answer                                                           | Operation                                |
-| -------------------------------------------------- | ---------------------------------------------------------------- | ---------------------------------------- |
-| `GET /api/specs/{specId}/change-requests`          | The ones of the Specification's branch, newest first, at most 20 | `getSpecsBySpecIdChangeRequests`         |
-| `GET /api/specs/{specId}/change-requests/{number}` | One of them with its checks                                      | `getSpecsBySpecIdChangeRequestsByNumber` |
-| `GET /api/change-requests`                         | The current one of each active Specification that has any        | `getChangeRequests`                      |
+| Read                                                              | Answer                                                           | Operation                                             |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------- |
+| `GET /api/specs/{specId}/change-requests`                         | The ones of the Specification's branch, newest first, at most 20 | `getSpecsBySpecIdChangeRequests`                      |
+| `GET /api/specs/{specId}/change-requests/{number}`                | One of them with its checks                                      | `getSpecsBySpecIdChangeRequestsByNumber`              |
+| `GET /api/specs/{specId}/change-requests/{number}/squash-message` | [The text of a squash commit](#the-text-of-a-squash-commit)      | `getSpecsBySpecIdChangeRequestsByNumberSquashMessage` |
+| `GET /api/change-requests`                                        | The current one of each active Specification that has any        | `getChangeRequests`                                   |
 
-All need `repository.view` at the project scope. The first two also need `spec.view` on the
-Specification; the third leaves out the ones the caller may not view. The answers have
+All need `repository.view` at the project scope. The ones of a Specification also need
+`spec.view` on it; the last one leaves out the ones the caller may not view. The answers have
 `Cache-Control: no-store`. The schemas are in [OpenAPI](openapi.md).
 
-The third gives the open one of the branch, also when a newer one is merged or closed, else the newest.
+The last one gives the open one of the branch, also when a newer one is merged or closed, else the newest.
 It looks at the three newest of each branch. It names the integration branch of each Specification
 (`integration`), so that a merge into another branch can be told from one that brings the work in.
 
@@ -143,29 +144,41 @@ runs: `ci.result` is then `waiting` and `merge.ci` `unfinished`.
 the allowed ones, `defaultMethod` the one to offer first. `via: queue` means that a merge adds it to the
 merge queue, which chooses the text of the commit itself.
 
-For `squash` a method has the text of the commit. `commitTitle` is the title of the pull request with its
-number. `commitBody` is there only in the read of one pull request, not in the lists:
+`headline` is the one thing to say where there is room for one, most urgent first: for example
+`ci-failed` before `conflict`, and `conflict` before `ci-running`.
+
+## The text of a squash commit
+
+`GET …/{number}/squash-message` gives the text a squash of the pull request gets. Read it when the user is
+about to merge and send it back with the [merge](#merging):
 
 ```json
 {
-  "method": "squash",
-  "commitTitle": "feat: Orders (#12)",
-  "commitBody": "Orders can be paid later.\n\nCloses #9\n\nCo-authored-by: Ann <ann@example.com>"
+  "status": "available",
+  "provider": { "id": "github", "name": "GitHub", "term": "pull-request" },
+  "readAt": "2026-12-29T12:00:00.000Z",
+  "message": {
+    "commitTitle": "feat: Orders (#12)",
+    "commitBody": "Orders can be paid later.\n\nCloses #9\n\nCo-authored-by: Ann <ann@example.com>"
+  }
 }
 ```
 
-- It is the description with `\n` as line breaks, without control characters and without HTML comments
-  outside code. Pictures, lists and `Closes #9` stay.
+- `commitTitle` is the title of the pull request with its number.
+- `commitBody` is the description with `\n` as line breaks, without control characters and without HTML
+  comments that begin a line. Pictures, lists, `Closes #9` and comments in code stay.
 - `Co-authored-by` lines name the authors and co-authors of the commits since the last merged pull
   request of the branch into the same base, without who opened the pull request and without the address
-  the Engine commits with. When the description ends with such lines, the others follow them.
+  the Engine commits with. When the description ends with trailers, the lines follow them.
 - `""` means that the commit has only its title.
 - Title, an empty line and body have at most 65,000 bytes in UTF-8. A longer description is cut and ends
-  with "…"; the co-authors stay.
-- It is absent when not all commits could be read. A squash cannot be asked for then.
+  with "…"; the trailers after it stay.
+- `authorsIncomplete: true` says that the host did not give all of these commits, so a co-author can be
+  missing. GitHub gives no more than the newest 250. The text can be used all the same.
 
-`headline` is the one thing to say where there is room for one, most urgent first: for example
-`ci-failed` before `conflict`, and `conflict` before `ci-running`.
+The answer is not kept and not repeated, because the next commit can have another author. With a `failure`
+there is no `message`. Access, `status`, `failure` and 404 are the ones of the read of one pull request.
+It answers for any pull request of the branch, also where a squash is not allowed: `merge.methods` says that.
 
 ## When a new one makes sense
 
@@ -257,7 +270,7 @@ host did not answer. Sending it again is safe. A number that is no pull request 
 ## Merging
 
 The request names what the user saw and confirmed: `headCommit`, `base`, `via` and `method` of `merge`,
-and for a squash its `commitTitle` and `commitBody`. With `via: queue` there is no method. With `allowed-without-ci` it
+and for a squash the `commitTitle` and `commitBody` of [its text](#the-text-of-a-squash-commit). With `via: queue` there is no method. With `allowed-without-ci` it
 MUST also name the state of CI in `withoutCi`: `merge.ci`, or `unknown` when that is absent.
 
 ```json
@@ -274,8 +287,8 @@ MUST also name the state of CI in `withoutCi`: `merge.ci`, or `unknown` when tha
 
 The squash commit gets exactly this title and body, also when the title or the description of the pull
 request was changed since they were read. Both are required; `commitBody` may be empty. Control
-characters other than a tab and `\n` in the body are 400, and so is a text of more than 65,000 bytes
-(`COMMIT_MESSAGE_TOO_LONG`), which GitHub would cut.
+characters other than a tab and `\n` in the body are 400. A title and body of more than 65,000 bytes
+together are 400 `COMMIT_MESSAGE_TOO_LONG`, because GitHub would cut them.
 
 SpecFlow reads the pull request anew and compares. The host gets the commit too and refuses another
 one. A base branch or a state of CI that changes after that read is not compared again by SpecFlow. The
@@ -343,5 +356,5 @@ Between two stages of a workflow nothing may be queued or running for a moment, 
 `waiting`. So go on asking for a short time, about two minutes, while a required check is still
 `expected`. The same time is enough for `not-started`.
 
-GitHub gives an account 5,000 points an hour. Each of these reads costs one; the list of Specifications
-costs more only with many branches.
+GitHub gives an account 5,000 points an hour. Each of these reads costs one, and the text of a squash
+commit up to three; the list of Specifications costs more only with many branches.

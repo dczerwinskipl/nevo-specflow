@@ -41,6 +41,7 @@ function setUp(granted: readonly string[] = DEVELOPER) {
     repository: { host: 'github.com', path: 'team/app' },
     lastOfBranch: vi.fn(),
     details: vi.fn<ChangeRequestHost['details']>(),
+    squashMessage: vi.fn(),
     current: vi.fn(),
     ofBranch: vi.fn<ChangeRequestHost['ofBranch']>(() =>
       Promise.resolve({ value: { changes: [], fork: false }, readAt }),
@@ -330,12 +331,15 @@ describe('merging', () => {
     });
 
     expect((await merge(text('\tWhy\n\nCloses #12'))).statusCode).toBe(200);
-    // Two bytes each.
-    const long = await merge(text('ż'.repeat(33_000)));
-    expect([long.statusCode, long.json<{ code: string }>().code]).toEqual([
-      400,
-      'COMMIT_MESSAGE_TOO_LONG',
-    ]);
+    // The first ones have two bytes each.
+    for (const long of ['ż'.repeat(33_000), 'x'.repeat(70_000)]) {
+      const refused = await merge(text(long));
+      expect([refused.statusCode, refused.json<{ code: string }>().code]).toEqual([
+        400,
+        'COMMIT_MESSAGE_TOO_LONG',
+      ]);
+    }
+
     expect(host.details).toHaveBeenCalledOnce();
   });
 

@@ -39,9 +39,11 @@ function setUp(options: HostingReadsOptions = {}) {
   const read = vi.fn<GitHostingProvider['read']>(() =>
     Promise.resolve({ ok: true, value: undefined }),
   );
-  const provider: GitHostingProvider = { ...HOSTING_PROVIDERS[0]!, list, read };
+  const squashMessage = vi.fn<GitHostingProvider['squashMessage']>();
+  const provider: GitHostingProvider = { ...HOSTING_PROVIDERS[0]!, list, read, squashMessage };
 
   return {
+    squashMessage,
     list,
     read,
     target: { provider, repository: { host: 'github.com', path: 'team/app' }, settings: {} },
@@ -58,6 +60,33 @@ function setUp(options: HostingReadsOptions = {}) {
 
 const failing = (failure: { kind: 'unreachable' | 'auth' | 'rate-limited'; retryAt?: number }) =>
   ({ ok: false, failure }) as const;
+
+describe('the text of a squash commit', () => {
+  it('is read each time, and an older one does not stand in for a failure', async () => {
+    const { reads, target, squashMessage } = setUp();
+    const value = { commitTitle: 'A title (#1)', commitBody: '' };
+    squashMessage.mockResolvedValueOnce({ ok: true, value });
+    expect(await reads.squashMessage(target, 1, 'a')).toEqual({
+      value,
+      readAt: '2026-12-26T12:00:00.000Z',
+    });
+    squashMessage.mockResolvedValueOnce(failing({ kind: 'unreachable' }));
+    expect(await reads.squashMessage(target, 1, 'a')).toEqual({ failure: { kind: 'unreachable' } });
+  });
+
+  it('is given when the host says to wait, and then nothing is sent', async () => {
+    const { reads, target, squashMessage, list, pass } = setUp();
+    const value = { commitTitle: 'A title (#1)', commitBody: '', authorsIncomplete: true } as const;
+    squashMessage.mockResolvedValueOnce({ ok: true, value, retryAt: START + 60_000 });
+    expect(await reads.squashMessage(target, 1, 'a')).toMatchObject({ value });
+    expect(await reads.ofBranch(target, 'a')).toEqual({
+      failure: { kind: 'rate-limited', retryAt: '2026-12-26T12:01:00.000Z' },
+    });
+    expect(list).not.toHaveBeenCalled();
+    pass(61);
+    expect(await reads.ofBranch(target, 'a')).toHaveProperty('value');
+  });
+});
 
 describe('reads of the Git host', () => {
   it('are shared while they run and given again for 15 seconds', async () => {

@@ -148,37 +148,6 @@ export const PullRequestSchema = Type.Object({
 });
 export type PullRequest = Static<typeof PullRequestSchema>;
 
-/** Commits of a pull request with everybody who wrote them, the oldest first. */
-const SquashCommitsSchema = Type.Object({
-  pageInfo: Type.Object({ hasPreviousPage: Type.Boolean(), startCursor: MaybeText }),
-  ...Nodes(
-    Type.Object({
-      commit: Type.Object({
-        oid: Type.String(),
-        parents: Nodes(Type.Object({ oid: Type.String() })),
-        /** The author, then the ones of `Co-authored-by`. */
-        authors: Nodes(
-          Type.Object({
-            name: MaybeText,
-            email: MaybeText,
-            user: Maybe(Type.Object({ login: Type.String() })),
-          }),
-        ),
-      }),
-    }),
-  ).properties,
-});
-export type SquashCommits = Static<typeof SquashCommitsSchema>;
-
-/** One read alone also has what the text of a squash commit is made of. */
-const PullRequestDetailsSchema = Type.Object({
-  ...PullRequestSchema.properties,
-  body: MaybeText,
-  author: Maybe(Type.Object({ login: Type.String() })),
-  squashed: Maybe(SquashCommitsSchema),
-});
-export type PullRequestDetails = Static<typeof PullRequestDetailsSchema>;
-
 /** The repository and the login, the same for every pull request of an answer. */
 const about = {
   viewer: Maybe(Type.Object({ login: Type.String() })),
@@ -221,8 +190,57 @@ export const DetailsAnswerSchema = Type.Object({
   ...about,
   repository: Type.Union([
     Type.Null(),
+    Type.Object({ pullRequest: Type.Union([PullRequestSchema, Type.Null()]) }),
+  ]),
+});
+
+export const ErrorsSchema = Type.Array(
+  Type.Object({
+    type: MaybeText,
+    message: MaybeText,
+    path: Maybe(Type.Array(Type.Union([Type.String(), Type.Number()]))),
+  }),
+);
+export type AnswerErrors = Static<typeof ErrorsSchema>;
+
+/** Commits of a pull request with everybody who wrote them, the oldest first. */
+const SquashCommitsSchema = Type.Object({
+  totalCount: Type.Integer(),
+  pageInfo: Type.Object({ hasPreviousPage: Type.Boolean(), startCursor: MaybeText }),
+  ...Nodes(
     Type.Object({
-      pullRequest: Type.Union([PullRequestDetailsSchema, Type.Null()]),
+      commit: Type.Object({
+        oid: Type.String(),
+        parents: Nodes(Type.Object({ oid: Type.String() })),
+        /** The author, then the ones of `Co-authored-by`. */
+        authors: Nodes(
+          Type.Object({
+            name: MaybeText,
+            email: MaybeText,
+            user: Maybe(Type.Object({ login: Type.String() })),
+          }),
+        ),
+      }),
+    }),
+  ).properties,
+});
+export type SquashCommits = Static<typeof SquashCommitsSchema>;
+
+/** What the text of a squash commit is made of. */
+export const SquashAnswerSchema = Type.Object({
+  repository: Maybe(
+    Type.Object({
+      pullRequest: Maybe(
+        Type.Object({
+          title: Type.String(),
+          body: MaybeText,
+          author: Maybe(Type.Object({ login: Type.String() })),
+          isCrossRepository: Type.Boolean(),
+          headRefName: Type.String(),
+          baseRefName: Type.String(),
+          commits: Maybe(SquashCommitsSchema),
+        }),
+      ),
       /** The merged ones of the same branch, newest first. */
       merged: Maybe(
         Nodes(
@@ -234,24 +252,8 @@ export const DetailsAnswerSchema = Type.Object({
         ),
       ),
     }),
-  ]),
-});
-export type DetailsAnswer = Static<typeof DetailsAnswerSchema>;
-
-export const SquashedAnswerSchema = Type.Object({
-  repository: Maybe(
-    Type.Object({ pullRequest: Maybe(Type.Object({ squashed: Maybe(SquashCommitsSchema) })) }),
   ),
 });
-
-export const ErrorsSchema = Type.Array(
-  Type.Object({
-    type: MaybeText,
-    message: MaybeText,
-    path: Maybe(Type.Array(Type.Union([Type.String(), Type.Number()]))),
-  }),
-);
-export type AnswerErrors = Static<typeof ErrorsSchema>;
 
 export const TemplateAnswerSchema = Type.Object({
   repository: Maybe(

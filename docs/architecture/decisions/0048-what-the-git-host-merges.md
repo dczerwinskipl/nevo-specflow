@@ -160,19 +160,22 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
 17. **A squash commit has the text the user saw.** SpecFlow sends its title and its body. The text a host
     makes by itself is the list of all commits of the pull request. On a branch with several squash merges
     it names the work of the earlier ones again, because Git still counts their commits as new. The title
-    is the one of the pull request with its number. The body is its description without HTML comments, which
-    are hints of a template; everything else stays, also `Closes #12` and unticked lists. A pull request
-    without a description gives a commit with only a title, for which GitHub needs an empty text and not
-    a missing one.
-18. **Nobody's authorship is lost.** GitHub adds no co-authors to a text it is given, so SpecFlow writes
-    `Co-authored-by` lines at the end of the body: the authors and co-authors of the commits, agents
-    included, each address once. Commits up to the last merged pull request of the branch into the same
-    base do not count, because their authors are on the base branch already. Left out are who opened the
-    pull request, because GitHub makes them the author of the commit, and the address the Engine commits
-    with. When not all commits can be read, there is no text and no squash until they can.
-19. **The request brings the text, and SpecFlow writes that.** It is not compared with the pull request
-    as decision 12 does with the commit: a description that somebody or a bot edited meanwhile changes
-    nothing in what the user confirmed. A text that GitHub would cut is refused.
+    is the one of the pull request with its number. The body is its description without the HTML comments
+    that begin a line, which are hints of a template. Everything else stays, also `Closes #12`, unticked
+    lists and a `<!--` in code. A pull request without a description gives a commit with only a title, for
+    which GitHub needs an empty text and not a missing one.
+18. **Nobody's authorship is lost without a word.** GitHub adds no co-authors to a text it is given, so
+    SpecFlow writes `Co-authored-by` lines at the end of the body: the authors and co-authors of the
+    commits, agents included, each address once. Commits up to the last merged pull request of the branch
+    into the same base do not count, because their authors are on the base branch already. Left out are who
+    opened the pull request, because GitHub makes them the author of the commit, and the address the Engine
+    commits with. When GitHub does not give all commits, the text has the authors it gave and says that
+    somebody can be missing. That does not stop the squash, because GitHub allows it too.
+19. **The text is read when the user is about to merge, and SpecFlow writes that.** It has a read of its
+    own, because the commits it needs would make every other read of the pull request slower. The text is
+    not compared with the pull request at the merge, as decision 12 does with the commit: a description
+    that somebody or a bot edited meanwhile changes nothing in what the user confirmed. A text that GitHub
+    would cut is refused.
 20. **Other ways to merge keep the host's text.** The one of a merge commit names the pull request and
     its title and repeats nothing, and a rebase writes no commit of its own. A merge queue and
     auto-merge take no text from SpecFlow.
@@ -233,11 +236,15 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
   the host still names the commit from before both at that look, or does not name their commit yet.
 - A merged pull request can have been merged by somebody else with another commit than the user
   confirmed. The answer names that commit when it is known.
-- After a rebase or a rewrite of the branch the newest commit of an earlier pull request is not among its
-  commits any more, so the co-authors of the merged work are named again.
-- A squash of more than 1,000 commits since the last merge is not possible in SpecFlow, because it does
-  not read all of their authors. The host can still do it.
-- A description that makes the commit longer than 65,000 bytes is cut in the text, with "…" at its end.
+- Only merged pull requests of the same branch tell which commits are on the base already. After a rebase
+  or a rewrite of the branch, or when it began on another branch that was squashed, the co-authors of the
+  merged work are named again.
+- GitHub names the author of a commit only when it knows the address. Somebody who commits with another
+  one gets a `Co-authored-by` line for that address, also in their own pull request.
+- GitHub gives the newest 250 commits of a pull request. When none of them was merged before and there are
+  more, the authors of the older ones can be missing in the text (`authorsIncomplete`).
+- A description that makes the commit longer than 65,000 bytes is cut, with "…" at its end. The trailers
+  after it stay.
 - A request to merge can last two minutes. When the connection of the browser ends before, the merge goes
   on and the pull request shows the result.
 - The CLI asks no host, so `specs branch update` works from Git's own history.

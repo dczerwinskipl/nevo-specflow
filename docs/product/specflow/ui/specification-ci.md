@@ -118,9 +118,9 @@ finished", "CI failed" and "The CI result cannot be read" are separate, each wit
 ("Merge without waiting", "Merge anyway", "Merge without a CI result"). The Runtime gets the one the
 user accepted and refuses the merge when CI is in another state by then. Under it stand the base branch,
 how the commits land there and the text of the commit. Of a squash that is the title and the whole body
-(`commitTitle` and `commitBody` in the [API](../../../reference/api/change-requests.md#merging)), and the
-request sends them back as they were shown. Without `commitBody` a squash cannot be asked for. A merge
-queue chooses the text itself. A row to change the method shows only where the
+(`message` in the [API](../../../reference/api/change-requests.md#the-text-of-a-squash-commit)), read when
+the dialog opens, and the request sends them back as they were shown. A merge queue chooses the text
+itself. A row to change the method shows only where the
 host allows several. Another row says how many commits with code stay out because they were not pushed.
 While a rebase of the checkout is unfinished, a row says "A local rebase is in progress. The merge takes
 the commits on GitHub, not the local changes."; other Git operations do not replace commits and say

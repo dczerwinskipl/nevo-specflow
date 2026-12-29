@@ -11,6 +11,7 @@ import {
   ChangeRequestErrorSchema,
   ChangeRequestOverviewSchema,
   SpecChangeRequestsSchema,
+  SquashMessageSchema,
   type ChangeRequestCheck,
 } from '@nevo/specflow-contracts/specs';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
@@ -191,7 +192,7 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
         tags: ['Specifications'],
         summary: 'Read a pull request of a Specification with its checks',
         description:
-          "One pull request of the Specification's branch with the checks of its newest commit: name, group, whether the base branch requires it, state, times and the link to its log. A failed check has the host's error messages (`notes`) when they say more than an exit code. A required check that has not reported is `expected`. `skipHint` names a workflow that ran for minutes although only `specs/` changed. Texts were written outside SpecFlow and are shortened. The squash in `merge.methods` has `commitBody`, which the list lacks: the description without HTML comments, and `Co-authored-by` lines for the authors since the last merged pull request, other than the pull request's own. A number that is not a pull request of this branch is 404 `CHANGE_REQUEST_NOT_FOUND`. Failures, access and the other refusals are the ones of the list.",
+          "One pull request of the Specification's branch with the checks of its newest commit: name, group, whether the base branch requires it, state, times and the link to its log. A failed check has the host's error messages (`notes`) when they say more than an exit code. A required check that has not reported is `expected`. `skipHint` names a workflow that ran for minutes although only `specs/` changed. Texts were written outside SpecFlow and are shortened. A number that is not a pull request of this branch is 404 `CHANGE_REQUEST_NOT_FOUND`. Failures, access and the other refusals are the ones of the list.",
         params: DetailsParamsSchema,
         response: {
           200: ChangeRequestDetailsSchema,
@@ -231,6 +232,41 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
           ...(value.checks !== undefined ? { checks: value.checks.map(shownCheck) } : {}),
           ...(skipHint !== undefined ? { skipHint } : {}),
         };
+      }),
+  );
+
+  typed.get(
+    '/api/specs/:specId/change-requests/:number/squash-message',
+    {
+      preHandler: [viewSpec, viewRepository],
+      schema: {
+        tags: ['Specifications'],
+        summary: 'Read the text a squash commit of a pull request gets',
+        description:
+          'The title and the body a squash of the pull request has, for a merge request to send back as the user saw them. `commitTitle` is its title with its number. `commitBody` is its description without the comments of a template, then `Co-authored-by` lines for the authors of the commits since the last merged pull request of the branch, other than who opened it; empty when there is neither. `authorsIncomplete` when the host did not give all of these commits: the text can be used, and somebody may be missing. It is read anew each time and never repeated, so `message` is absent with a `failure`. Access, failures and refusals are the ones of the read of one pull request.',
+        params: DetailsParamsSchema,
+        response: { 200: SquashMessageSchema, ...specErrors },
+      },
+    },
+    (request, reply) =>
+      answer(reply, async (current) => {
+        const { answer: none, host } = await hostOf(current);
+        if (host === undefined) {
+          return none;
+        }
+
+        const { specId, number } = request.params;
+        const { branch } = await current.branchOf(specId);
+        if (branch === undefined) {
+          return undefined;
+        }
+
+        const read = await host.squashMessage(Number(number), branch);
+        const { value: message, failure } = read;
+
+        return message === undefined && failure === undefined
+          ? undefined
+          : { ...available(host, read), ...(message !== undefined ? { message } : {}) };
       }),
   );
 

@@ -55,6 +55,27 @@ export const TEMPLATE_QUERY = `query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) { pullRequestTemplates { filename body } }
 }`;
 
+/** What the text of a squash commit is made of, with a page of the commits: the newest, or before `$before`. */
+export const SQUASH_QUERY = `query($owner: String!, $name: String!, $number: Int!, $branch: String!, $before: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      title body author { login } isCrossRepository headRefName baseRefName
+      commits(last: ${String(PAGE)}, before: $before) {
+        totalCount
+        pageInfo { hasPreviousPage startCursor }
+        nodes { commit {
+          oid
+          parents(first: 10) { nodes { oid } }
+          authors(first: ${String(PAGE)}) { nodes { name email user { login } } }
+        } }
+      }
+    }
+    merged: pullRequests(headRefName: $branch, states: MERGED, first: 20, orderBy: { field: CREATED_AT, direction: DESC }) {
+      nodes { headRefOid baseRefName isCrossRepository }
+    }
+  }
+}`;
+
 export const DRAFT_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) { id state isDraft isCrossRepository headRefName }
@@ -103,26 +124,9 @@ ${changeFragment(stacks)}
 ${CHECK}`;
 }
 
-/** The commits of a pull request, or the ones before `$before`, with everybody who wrote them. */
-const squashed = (before = '') => `squashed: commits(last: ${String(PAGE)}${before}) {
-        pageInfo { hasPreviousPage startCursor }
-        nodes { commit {
-          oid
-          parents(first: 10) { nodes { oid } }
-          authors(first: ${String(PAGE)}) { nodes { name email user { login } } }
-        } }
-      }`;
-
-export const SQUASHED_QUERY = `query($owner: String!, $name: String!, $number: Int!, $before: String!) {
-  repository(owner: $owner, name: $name) {
-    pullRequest(number: $number) { ${squashed(', before: $before')} }
-  }
-}`;
-
 /**
  * One change request with a page of its checks. The messages of the checks come with them: a row
- * must know whether it has one, and a second request for each failed check would cost more. `squashed`
- * and `merged` are for the text of a squash commit.
+ * must know whether it has one, and a second request for each failed check would cost more.
  */
 export const detailsQuery = (
   stacks: boolean,
@@ -131,8 +135,6 @@ export const detailsQuery = (
     pullRequest(number: $number) {
       ...Change
       ${behind('$branch')}
-      body author { login }
-      ${squashed()}
       commits(last: 1) { totalCount nodes { commit { oid statusCheckRollup { contexts(first: ${String(PAGE)}, after: $after) {
         pageInfo { hasNextPage endCursor }
         nodes {
@@ -146,9 +148,6 @@ export const detailsQuery = (
           ... on StatusContext { ...Status targetUrl isRequired(pullRequestNumber: $number) }
         }
       } } } } }
-    }
-    merged: pullRequests(headRefName: $branch, states: MERGED, first: 20, orderBy: { field: CREATED_AT, direction: DESC }) {
-      nodes { headRefOid baseRefName isCrossRepository }
     }
   }
 }

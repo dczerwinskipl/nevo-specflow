@@ -100,7 +100,7 @@ describe('the pull requests of a Specification', () => {
             blockers: [],
             headCommit: HEAD,
             base: 'main',
-            methods: [{ method: 'squash', commitTitle: 'feat: add a page (#540)' }],
+            methods: [{ method: 'squash' }],
             defaultMethod: 'squash',
             commits: 5,
             via: 'merge',
@@ -225,6 +225,60 @@ describe('a new pull request', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('the text of a squash commit', () => {
+  const SQUASH = `${ONE}/squash-message`;
+  const answered = (headRefName = 'feature/a') => ({
+    data: {
+      repository: {
+        pullRequest: {
+          title: 'feat: add a page',
+          body: 'Why',
+          author: null,
+          isCrossRepository: false,
+          headRefName,
+          baseRefName: 'main',
+          commits: null,
+        },
+        merged: null,
+      },
+    },
+  });
+
+  it('is answered with the rights of a read, and never stored', async () => {
+    answers(answered());
+    const response = await appFor().inject(SQUASH);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.json()).toEqual({
+      status: 'available',
+      provider: { id: 'github', name: 'GitHub', term: 'pull-request' },
+      readAt: expect.any(String) as string,
+      message: {
+        commitTitle: 'feat: add a page (#540)',
+        commitBody: 'Why',
+        authorsIncomplete: true,
+      },
+    });
+    for (const granted of [['spec.view'], ['repository.view']]) {
+      expect((await appFor(granted).inject(SQUASH)).statusCode).toBe(403);
+    }
+
+    expect(fetched).toHaveBeenCalledOnce();
+  });
+
+  it('says why it cannot be read, and knows only a pull request of the branch', async () => {
+    answers({}, { status: 502 });
+    expect((await appFor().inject(SQUASH)).json()).toEqual({
+      status: 'available',
+      provider: { id: 'github', name: 'GitHub', term: 'pull-request' },
+      failure: { kind: 'unreachable' },
+    });
+    answers(answered('feature/b'));
+    expect((await appFor().inject(SQUASH)).statusCode).toBe(404);
+    onHost('git.example.com');
+    expect((await appFor().inject(SQUASH)).json()).toMatchObject({ status: 'unavailable' });
   });
 });
 

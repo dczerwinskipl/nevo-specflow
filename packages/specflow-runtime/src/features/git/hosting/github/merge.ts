@@ -1,5 +1,4 @@
 import type { MergeFacts } from '../merge-rule';
-import { squashTitle } from '../squash-text';
 import { plainLine } from '../untrusted';
 import type { About, AnswerErrors, PullRequest } from './answers';
 
@@ -12,15 +11,11 @@ const METHODS = [
   ['REBASE', 'rebase', 'rebaseMergeAllowed'],
 ] as const;
 
-/** What GitHub says about merging `pull`, for the merge rule. `body`: of a squash commit, when read. */
-export function mergeFactsOf(
-  pull: PullRequest,
-  { about, viewer }: About,
-  body?: string,
-): MergeFacts {
+/** What GitHub says about merging `pull`, for the merge rule. */
+export function mergeFactsOf(pull: PullRequest, { about, viewer }: About): MergeFacts {
   const rules = rulesOf(pull);
   const viaQueue = pull.isMergeQueueEnabled === true;
-  const methods = viaQueue ? [] : methodsOf(pull, about, rules, body);
+  const methods = viaQueue ? [] : methodsOf(about, rules);
   const preferred = METHODS.find(([name]) => name === about?.viewerDefaultMergeMethod)?.[1];
   const conflict = pull.mergeable === 'CONFLICTING' || pull.mergeStateStatus === 'DIRTY';
   const behindBy = pull.baseRef?.compare?.behindBy ?? 0;
@@ -128,26 +123,13 @@ function approvalsOf(
   return given < required ? { given, required } : 'without-count';
 }
 
-function methodsOf(
-  { title, number }: PullRequest,
-  about: About['about'],
-  { linear, methods }: BaseRules,
-  body: string | undefined,
-): MergeFacts['methods'] {
+function methodsOf(about: About['about'], { linear, methods }: BaseRules): MergeFacts['methods'] {
   return METHODS.filter(
     ([name, method, setting]) =>
       about?.[setting] === true &&
       methods.every((allowed) => allowed.includes(name)) &&
       !(linear && method === 'merge'),
-  ).map(([, method]) => ({
-    method,
-    ...(method === 'squash'
-      ? {
-          commitTitle: squashTitle({ title, reference: `#${String(number)}` }),
-          ...(body !== undefined ? { commitBody: body } : {}),
-        }
-      : {}),
-  }));
+  ).map(([, method]) => ({ method }));
 }
 
 /**

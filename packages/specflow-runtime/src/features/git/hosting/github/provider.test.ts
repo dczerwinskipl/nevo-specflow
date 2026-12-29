@@ -331,10 +331,8 @@ describe('the merge', () => {
       ...fields,
     });
 
-  it('is ready with the title of the pull request for a squash commit', async () => {
-    const { change } = await read(
-      pull(passed, { title: 'feat: add\n a page', baseRef: base.ruleset('build') }),
-    );
+  it('is ready with what a decision to merge needs', async () => {
+    const { change } = await read(pull(passed, { baseRef: base.ruleset('build') }));
 
     expect(change).toMatchObject({
       headline: 'ready',
@@ -343,88 +341,11 @@ describe('the merge', () => {
         blockers: [],
         headCommit: HEAD,
         base: 'main',
-        methods: [{ method: 'squash', commitTitle: 'feat: add a page (#540)' }],
+        methods: [{ method: 'squash' }],
         defaultMethod: 'squash',
         commits: 5,
         via: 'merge',
       },
-    });
-  });
-
-  describe('has the body of a squash commit', () => {
-    const commit = (oid: string, name: string, parent?: string) => ({
-      commit: {
-        oid,
-        parents: { nodes: parent === undefined ? [] : [{ oid: parent }] },
-        authors: { nodes: [{ name, email: `${name}@example.com`, user: null }] },
-      },
-    });
-    const page = (nodes: readonly (object | null)[], startCursor?: string) => ({
-      pageInfo: { hasPreviousPage: startCursor !== undefined, startCursor: startCursor ?? null },
-      nodes,
-    });
-    const bodyOf = ({ methods }: { methods: readonly { commitBody?: string }[] }) =>
-      methods[0]!.commitBody;
-    const text = (...names: readonly string[]) =>
-      ['Why', '', ...names.map((name) => `Co-authored-by: ${name} <${name}@example.com>`)].join(
-        '\n',
-      );
-
-    it('from the description and the commits since the last merge into the same branch', async () => {
-      const squashed = page([commit('1', 'ann'), commit('2', 'bob', '1'), commit('3', 'cid', '2')]);
-      const answer = details(pull(passed, { body: 'Why <!-- hint -->', squashed }));
-      const merged = (headRefOid: string, fields: object = {}) => ({
-        headRefOid,
-        baseRefName: 'main',
-        isCrossRepository: false,
-        ...fields,
-      });
-      const after = async (...nodes: readonly object[]) => {
-        answers({
-          data: { ...answer.data, repository: { ...answer.data.repository, merged: { nodes } } },
-        });
-        const result = await provider.read(request, 540, 'feature/a');
-
-        return result.ok && bodyOf(result.value!.change.merge!);
-      };
-
-      expect(await after(merged('2'))).toBe(text('cid'));
-      expect(
-        await after(merged('2', { baseRefName: 'next' }), merged('2', { isCrossRepository: true })),
-      ).toBe(text('ann', 'bob', 'cid'));
-    });
-
-    it('also of more commits than a page, or none when they cannot all be read', async () => {
-      const squashed = page([commit('2', 'bob', '1')], 'before-2');
-      const earlier = (value: object | null) => {
-        answers(details(pull(passed, { body: 'Why', squashed })));
-        answers({ data: { repository: { pullRequest: { squashed: value } } } });
-      };
-
-      const readBody = async () => {
-        const result = await provider.read(request, 540, 'feature/a');
-
-        return result.ok && bodyOf(result.value!.change.merge!);
-      };
-
-      earlier(page([commit('1', 'ann')]));
-      expect(await readBody()).toBe(text('ann', 'bob'));
-      expect(sent(1).variables).toMatchObject({ number: 540, before: 'before-2' });
-
-      earlier(page([null]));
-      expect(await readBody()).toBeUndefined();
-      earlier(null);
-      expect(await readBody()).toBeUndefined();
-    });
-
-    it('not where the queue chooses the text', async () => {
-      const merge = await mergeOf({
-        isMergeQueueEnabled: true,
-        squashed: page([commit('1', 'ann')], 'more'),
-      });
-
-      expect(merge!.methods).toEqual([]);
-      expect(fetched).toHaveBeenCalledOnce();
     });
   });
 
@@ -670,11 +591,7 @@ describe('the pull requests of branches', () => {
     const result = await provider.list(request, ['feature/a'], 5);
 
     expect(result.ok && result.value.branches.get('feature/a')).toMatchObject([
-      // The text of a squash commit is only for the read of one.
-      {
-        ci: { result: 'failed', total: 2 },
-        merge: { methods: [{ method: 'squash', commitTitle: 'feat: add a page (#540)' }] },
-      },
+      { ci: { result: 'failed', total: 2 } },
     ]);
   });
 

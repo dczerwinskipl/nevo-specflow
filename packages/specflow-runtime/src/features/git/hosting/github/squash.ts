@@ -1,67 +1,88 @@
 import { ENGINE_EMAIL } from '@nevo/specflow-engine';
 
-import type { HostingRequest } from '../port';
+import type { HostedSquashMessage, HostingRequest, HostingResult } from '../port';
 import { squashBody, squashTitle, type CommitPerson } from '../squash-text';
-import { SquashedAnswerSchema, type DetailsAnswer, type SquashCommits } from './answers';
+import { SquashAnswerSchema, type SquashCommits } from './answers';
 import { askGitHub } from './client';
-import { SQUASHED_QUERY } from './queries';
+import { SQUASH_QUERY } from './queries';
 
-/** A thousand commits since the last merge; GitHub has to squash more by itself. */
-const PAGES_MAX = 10;
+/** GitHub gives the newest 250 commits of a pull request and then says that there are no others. */
+const PAGES_MAX = 3;
 
 /**
- * The body of the commit a squash of the pull request in `answer` makes; `undefined` where it is not
- * squashed or when not all of its commits could be read, because somebody's name could then be missing.
+ * The text of the commit a squash of the pull request makes. Commits that GitHub does not give never
+ * stop it, as they do not stop the merge at GitHub: the text then has the co-authors of the others.
  */
-export async function squashBodyOf(
+export async function readSquashMessage(
   request: HostingRequest,
   repository: { readonly owner: string; readonly name: string },
-  { about, repository: answer }: DetailsAnswer,
+  number: number,
+  branch: string,
   now: () => number,
-): Promise<string | undefined> {
-  const pull = answer?.pullRequest;
-  if (pull?.state !== 'OPEN' || pull.isMergeQueueEnabled || !about?.squashMergeAllowed) {
-    return undefined;
+): Promise<HostingResult<HostedSquashMessage | undefined>> {
+  const ask = (before: string | null) =>
+    askGitHub(
+      request,
+      SQUASH_QUERY,
+      { ...repository, number, branch, before },
+      SquashAnswerSchema,
+      now,
+    );
+  const answer = await ask(null);
+  if (!answer.ok) {
+    return answer;
   }
 
-  const { number, title, body, author, baseRefName } = pull;
+  const found = answer.value.data.repository;
+  if (!found) {
+    return { ok: false, failure: { kind: 'not-found' } };
+  }
+
+  const pull = found.pullRequest;
+  if (!pull || pull.isCrossRepository || pull.headRefName !== branch) {
+    return { ok: true, value: undefined };
+  }
+
   const merged = new Set(
-    (answer?.merged?.nodes ?? []).flatMap((earlier) =>
-      earlier && !earlier.isCrossRepository && earlier.baseRefName === baseRefName
+    (found.merged?.nodes ?? []).flatMap((earlier) =>
+      earlier && !earlier.isCrossRepository && earlier.baseRefName === pull.baseRefName
         ? [earlier.headRefOid]
         : [],
     ),
   );
-  const commits: Commits[number][] = [];
-  let page = pull.squashed;
-  for (let pages = 1; page?.nodes && !page.nodes.includes(null); pages += 1) {
-    const nodes = page.nodes.flatMap((node) => (node ? [node] : []));
-    commits.unshift(...nodes);
-    const { hasPreviousPage, startCursor } = page.pageInfo;
-    // What is before a merged commit does not count.
-    if (!hasPreviousPage || nodes.some(({ commit }) => merged.has(commit.oid))) {
-      return squashBody({
-        title: squashTitle({ title, reference: `#${String(number)}` }),
-        description: body ?? '',
-        coAuthors: coAuthorsOf(commits, merged, author?.login),
-      });
-    }
-
-    if (!startCursor || pages === PAGES_MAX) {
-      return undefined;
-    }
-
-    const next = await askGitHub(
-      request,
-      SQUASHED_QUERY,
-      { ...repository, number, before: startCursor },
-      SquashedAnswerSchema,
-      now,
-    );
-    page = next.ok ? next.value.data.repository?.pullRequest?.squashed : undefined;
+  const pages: NonNullable<SquashCommits['nodes']>[] = [pull.commits?.nodes ?? []];
+  let previous = pull.commits?.pageInfo;
+  let retryAt: number | undefined;
+  while (previous?.hasPreviousPage && previous.startCursor && pages.length < PAGES_MAX) {
+    const next = await ask(previous.startCursor);
+    const commits = next.ok ? next.value.data.repository?.pullRequest?.commits : undefined;
+    retryAt = next.ok ? undefined : next.failure.retryAt;
+    pages.unshift(commits?.nodes ?? []);
+    previous = commits?.pageInfo;
   }
 
-  return undefined;
+  const nodes = pages.flat();
+  const commits = nodes.flatMap((node) => (node ? [node] : []));
+  // What is missing before a merged commit is on the base branch already.
+  const isComplete =
+    commits.length === nodes.length &&
+    (commits.length >= (pull.commits?.totalCount ?? Infinity) ||
+      commits.some(({ commit }) => merged.has(commit.oid)));
+  const commitTitle = squashTitle({ title: pull.title, reference: `#${String(number)}` });
+
+  return {
+    ok: true,
+    value: {
+      commitTitle,
+      commitBody: squashBody({
+        title: commitTitle,
+        description: pull.body ?? '',
+        coAuthors: coAuthorsOf(commits, merged, pull.author?.login),
+      }),
+      ...(isComplete ? {} : { authorsIncomplete: true }),
+    },
+    ...(retryAt !== undefined ? { retryAt } : {}),
+  };
 }
 
 export type Commits = readonly NonNullable<NonNullable<SquashCommits['nodes']>[number]>[];
@@ -98,8 +119,11 @@ export function coAuthorsOf(
     .flatMap((person) =>
       person?.email &&
       person.email.toLowerCase() !== ENGINE_EMAIL &&
-      (author === undefined || person.user?.login.toLowerCase() !== author.toLowerCase())
+      (author === undefined || loginOf(person.user?.login) !== loginOf(author))
         ? [{ name: person.name ?? '', email: person.email }]
         : [],
     );
 }
+
+/** GitHub calls an app `dependabot` in one place and `dependabot[bot]` in another. */
+const loginOf = (login: string | undefined) => login?.toLowerCase().replace(/\[bot\]$/u, '');

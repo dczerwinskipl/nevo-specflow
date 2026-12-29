@@ -33,24 +33,35 @@ describe('the text of a squash commit', () => {
   it.each([
     ['# A\n\n<!-- Why? -->\n\ntext', '# A\n\ntext'],
     ['<!-- one\n\ntwo -->\ntext', 'text'],
-    ['a <!-- x -->b', 'a b'],
     ['a\n  <!-- x --> <!-- y -->\nb', 'a\nb'],
     ['a\n\n<!-- only the template -->', 'a'],
-    ['a <!-- not closed', 'a <!-- not closed'],
-    ['use `<!-- x -->` here <!-- y -->', 'use `<!-- x -->` here'],
-    ['``a ` <!-- x -->`` b', '``a ` <!-- x -->`` b'],
-    ['one ` alone <!-- x --> b', 'one ` alone  b'],
-    ['```html\n<!-- x -->\n```\n<!-- y -->\nz', '```html\n<!-- x -->\n```\nz'],
-    ['~~~\n```\n<!-- x -->\n~~~', '~~~\n```\n<!-- x -->\n~~~'],
-    ['```\n<!-- never closed fence -->', '```\n<!-- never closed fence -->'],
-  ])('has no comments, but keeps them in code: %j', (description, expected) => {
+    ['<!-- x --> text\n<!-- y -->z', 'text\nz'],
+    ['~~~\ncode\n~~~\n<!-- y -->\nz', '~~~\ncode\n~~~\nz'],
+    ['```code``` in a line\n<!-- y -->\nz', '```code``` in a line\nz'],
+  ])('has no comments that begin a line: %j', (description, expected) => {
     expect(body(description)).toBe(expected);
+  });
+
+  it.each([
+    'a <!-- x --> b',
+    'a <!-- begins here\n\nand is shown, with --> this',
+    '<!-- not closed\ntext',
+    '\\<!-- shown -->',
+    'text\n\n    <!-- code -->',
+    'use `<!-- x -->` here',
+    '```html\n<!-- x -->\n```',
+    '~~~\n```\n<!-- x -->\n~~~',
+    '````\n```\n<!-- x -->\n    ````\n<!-- y -->\n````',
+    '```\n<!-- never closed fence -->',
+  ])('keeps what can be a text: %j', (description) => {
+    expect(body(description)).toBe(description);
   });
 
   it('reads a description that is full of beginnings in no time', () => {
     const started = Date.now();
-    body('<!--'.repeat(16_000));
-    body(Array.from({ length: 300 }, (_, index) => '`'.repeat(index + 1)).join(' '));
+    body('<!--\n'.repeat(13_000));
+    body('<!---->'.repeat(9_000));
+    body('<!--\n'.repeat(6_000) + '-->\n'.repeat(6_000));
     expect(Date.now() - started).toBeLessThan(1_000);
   });
 });
@@ -75,6 +86,7 @@ describe('the co-authors', () => {
         { name: 'A <x>\nCo-authored-by: E', email: 'a\u0007@example.com' },
         { name: ' ', email: 'b@example.com' },
         { name: 'No address', email: '' },
+        { name: 'No real one', email: 'x'.repeat(70_000) },
       ]),
     ).toBe(
       'Co-authored-by: A x Co-authored-by: E <a@example.com>\nCo-authored-by: b@example.com <b@example.com>',
@@ -89,5 +101,20 @@ describe('the co-authors', () => {
     expect(text).toMatch(/ż…\n\nCo-authored-by: Ann <ann@example\.com>$/u);
     expect(size).toBeLessThanOrEqual(SQUASH_MESSAGE_MAX_BYTES);
     expect(size).toBeGreaterThan(SQUASH_MESSAGE_MAX_BYTES - 10);
+  });
+
+  it('stay also when only the end of a long description names them', () => {
+    const text = body(`${'x'.repeat(65_536)}\n\nCo-authored-by: Bob <bob@example.com>`, [ann, bob]);
+
+    expect(text).toMatch(
+      /x…\n\nCo-authored-by: Bob <bob@example\.com>\nCo-authored-by: Ann <ann@example\.com>$/u,
+    );
+  });
+
+  it('do not keep a description whose end is only one long list of trailers', () => {
+    const text = body(`text\n\n${'Refs: #3\n'.repeat(8_000)}`, [ann]);
+
+    expect(text).toMatch(/…\n\nCo-authored-by: Ann <ann@example\.com>$/u);
+    expect(Buffer.byteLength(text)).toBeLessThan(SQUASH_MESSAGE_MAX_BYTES);
   });
 });

@@ -28,6 +28,7 @@ import type {
   HostedDetails,
   HostedMerge,
   HostedRepository,
+  HostedSquashMessage,
   HostWrite,
   MergeInput,
   NewChangeRequestInput,
@@ -58,6 +59,10 @@ export interface ChangeRequestHost {
     branch: string,
     options?: { readonly fresh?: boolean },
   ): Promise<HostingRead<HostedDetails | undefined>>;
+  squashMessage(
+    number: number,
+    branch: string,
+  ): Promise<HostingRead<HostedSquashMessage | undefined>>;
   /** The one each branch is about: the open one, else the newest; none for a branch without any. */
   current(
     branches: readonly string[],
@@ -169,6 +174,7 @@ export function createEngineChangeRequestSource(
         ofBranch: (branch, options) => reads.ofBranch(target, branch, options),
         lastOfBranch: (branch) => reads.lastOfBranch(target, branch),
         details: (number, branch, options) => reads.details(target, number, branch, options),
+        squashMessage: (number, branch) => reads.squashMessage(target, number, branch),
         current: (branches) => reads.current(target, branches),
         template: () => reads.template(target),
         create: (input) =>

@@ -4,7 +4,7 @@ import { GitFork } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../shared/actions';
 import { newId } from '../../../shared/ids/newId';
-import { useCheckoutGitState } from '../read-model';
+import { branchUpdateKeys, useAwaitedRead, useCheckoutGitState } from '../read-model';
 import { branchUpdateRefusal, branchUpdateRefusalText } from '../branch-update/api';
 import { BlockerLines } from '../branch-update/BlockerLines';
 import { BranchUpdatePreviewDialog } from '../branch-update/BranchUpdateDialogs';
@@ -55,6 +55,8 @@ export function DivergedPanel({
 }) {
   const { t } = useTranslation();
   const upstream = useUpstreamStatus(specId, true);
+  // Read before the screen's last operation ended: a merge waits for the next read.
+  const awaited = useAwaitedRead(specId, branchUpdateKeys.upstream(specId));
   const gitOperation = useCheckoutGitState(specId).state?.operation;
   const { update } = useBranchUpdateCommands(specId);
   const [stale, setStale] = useState(false);
@@ -72,6 +74,10 @@ export function DivergedPanel({
   // Another Specification's records on the remote's side have no merge here: one line of our own.
   const records = blockers.some(({ kind }) => kind === 'spec-records-changed');
   const others = blockers.filter(({ kind }) => kind !== 'spec-records-changed');
+  const held = !preview || others.length > 0 || awaited !== undefined;
+  const isOutdated = stale || awaited?.state === 'failed';
+  const readAgain =
+    refreshing ?? (awaited && !isOutdated ? t('git.branchUpdate.checking') : undefined);
   const showChanges =
     status?.canCompare && actions.onOpenComparison
       ? branchComparisons(status.preview, actions.onOpenComparison)?.onViewIncomingChanges
@@ -161,8 +167,8 @@ export function DivergedPanel({
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 empty:hidden">
             {state.can.pull && !records ? (
               <Button
-                variant={others.length > 0 ? 'secondary' : 'primary'}
-                disabled={!preview || others.length > 0}
+                variant={held ? 'secondary' : 'primary'}
+                disabled={held}
                 onClick={() => {
                   updateId.current = newId();
                   setStale(false);
@@ -190,16 +196,19 @@ export function DivergedPanel({
           preview={preview}
           pending={update.isPending}
           progress={<UpdateProgress stage={stage} integration={source} />}
-          stale={stale}
-          refreshing={refreshing}
+          stale={isOutdated}
+          refreshing={readAgain}
           notice={fetchNotice}
-          blockers={heldUnder(fetchNotice !== undefined && refreshing === undefined)}
+          blockers={heldUnder(fetchNotice !== undefined && readAgain === undefined)}
           onCancel={() => onOpenChange(false)}
           onConfirm={merge}
           onRefresh={() => {
             setStale(false);
             updateId.current = newId();
-            void upstream.refetch();
+            // The read after the refusal is the one it asks for.
+            if (awaited?.state !== 'reading') {
+              void upstream.refetch();
+            }
           }}
         />
       ) : null}

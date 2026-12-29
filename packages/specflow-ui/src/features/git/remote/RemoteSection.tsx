@@ -1,6 +1,7 @@
 import { Button, Icon, Spinner, cn } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../i18n/message';
+import type { AwaitedRead } from '../read-model';
 import { GitNotice } from './GitNotice';
 import type { RemoteNotice } from './outcomes';
 import type { RemoteRow } from './remoteView';
@@ -12,12 +13,15 @@ import type { RemoteRow } from './remoteView';
 export function RemoteSection({
   row,
   running,
+  awaited,
   notice,
   onAction,
 }: {
   readonly row: RemoteRow;
-  /** The push or pull this screen sent, until the branch is read again. */
+  /** The push or pull this screen sent, until it answers. */
   readonly running?: 'push' | 'pull' | undefined;
+  /** `row` was read before the screen's last operation ended: its action waits for the next read. */
+  readonly awaited?: AwaitedRead | undefined;
   readonly notice?: RemoteNotice | undefined;
   readonly onAction: (action: NonNullable<RemoteRow['action']>) => void;
 }) {
@@ -35,7 +39,17 @@ export function RemoteSection({
   }
 
   const { action } = row;
-  const busy = running ?? (row.pushing ? 'push' : undefined);
+  const isDone =
+    awaited?.state === 'reading' && (awaited.after === 'push' || awaited.after === 'pull');
+  // In the place of the button: what runs, then, after its own answer, the read that follows it.
+  const busy =
+    running === 'pull'
+      ? t('git.remote.pulling')
+      : running === 'push' || (row.pushing && !isDone)
+        ? t('git.remote.pushing')
+        : isDone
+          ? t('git.branchUpdate.checking')
+          : undefined;
 
   return (
     <div className="grid min-w-0 gap-2">
@@ -55,10 +69,14 @@ export function RemoteSection({
             role="status"
           >
             <Spinner size="sm" />
-            {busy === 'push' ? t('git.remote.pushing') : t('git.remote.pulling')}
+            {busy}
           </span>
         ) : action ? (
-          <Button variant="secondary" onClick={() => onAction(action)}>
+          <Button
+            variant="secondary"
+            disabled={awaited !== undefined}
+            onClick={() => onAction(action)}
+          >
             {action === 'pull' ? t('git.remote.pull') : t('git.remote.push')}
           </Button>
         ) : null}

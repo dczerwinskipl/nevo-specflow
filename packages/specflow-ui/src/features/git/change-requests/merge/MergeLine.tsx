@@ -30,6 +30,7 @@ export function MergeLine({
   provider,
   changeRequest: { url, ci },
   merge,
+  waiting,
   note,
   refusal,
   onUpdateBranch,
@@ -39,6 +40,8 @@ export function MergeLine({
   readonly provider: HostingProvider;
   readonly changeRequest: ChangeRequest;
   readonly merge: MergeState;
+  /** Read before the page's last operation ended: what changes the pull request waits. */
+  readonly waiting: boolean;
   /** Said under a line that has nothing else to say. */
   readonly note?: string | undefined;
   /** Why the last merge did not happen, when the dialog did not get to say it. */
@@ -68,7 +71,7 @@ export function MergeLine({
   const updates = reasons?.find((reason) => reason.action === 'update');
   const markReady = ready
     ? {
-        disabled: ready.pending,
+        disabled: ready.pending || waiting,
         'aria-busy': ready.pending,
         onClick: ready.start,
         children: t('git.changeRequests.ready.mark'),
@@ -89,7 +92,11 @@ export function MergeLine({
         return markReady ? <Button variant="secondary" {...markReady} /> : null;
       case 'merge':
         return (
-          <Button variant={merge.state === 'ready' ? 'primary' : 'secondary'} onClick={onMerge}>
+          <Button
+            variant={merge.state === 'ready' && !waiting ? 'primary' : 'secondary'}
+            disabled={waiting}
+            onClick={onMerge}
+          >
             {t(
               merge.via === 'queue'
                 ? 'git.changeRequests.mergeDialog.queue'

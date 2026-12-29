@@ -6,7 +6,7 @@ import type {
   TakenBackChoice,
 } from '@nevo/specflow-contracts/specs';
 import { InlineNote } from '@nevo/ui';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useAppServices } from '../../../app/useAppServices';
 import { agentDisplayName, agentNameParts } from '../../../shared/agents/agentDisplayName';
@@ -15,7 +15,12 @@ import { newId } from '../../../shared/ids/newId';
 import { useNow } from '../../../shared/operations/panel/relativeTime';
 import { outcomeCause } from '../../sessions';
 import { useAgentCatalogue } from '../../sessions';
-import { useCheckoutGitState } from '../read-model';
+import {
+  branchUpdateKeys,
+  readCheckoutAgain,
+  useAwaitedRead,
+  useCheckoutGitState,
+} from '../read-model';
 import { branchUpdateRefusal, branchUpdateRefusalText, type BranchUpdateAbortReport } from './api';
 import { shortSha } from '../changes/identity/identity';
 import { BlockerLines } from './BlockerLines';
@@ -84,7 +89,7 @@ function editedPaths(readiness: ContinueReadiness | undefined): string[] {
   return (readiness?.conflicts ?? []).filter((file) => file.edited).map((file) => file.path);
 }
 
-function previewView(preview: BranchUpdatePreview): BranchStatusView {
+function previewView(preview: BranchUpdatePreview, waiting: boolean): BranchStatusView {
   const missing = preview.blockers.find((blocker) => blocker.kind === 'integration-target-missing');
   if (missing) {
     const candidates =
@@ -108,6 +113,7 @@ function previewView(preview: BranchUpdatePreview): BranchStatusView {
     bothSides: preview.relation.bothSides.count,
     held: preview,
     startPoint: preview.startPoint?.status === 'available',
+    waiting,
   };
 }
 
@@ -201,8 +207,14 @@ export function BranchUpdatePanel({
   const { t, i18n } = useTranslation();
   const now = useNow();
   const { managedSessionsApi } = useAppServices();
+  const queryClient = useQueryClient();
   const catalogue = useAgentCatalogue(specId);
   const status = useBranchUpdateStatus(specId);
+  // What is shown is older than this page's last operation: no action starts from it.
+  const awaited = useAwaitedRead(specId, branchUpdateKeys.status(specId));
+  const waiting = awaited !== undefined;
+  // It is about the update that ended, or the branch before it.
+  const replaced = awaited?.after === 'update';
   const gitOperation = useCheckoutGitState(specId).state?.operation;
   const commands = useBranchUpdateCommands(specId);
   const [dialog, showDialog] = useState<Dialog | undefined>(undefined);
@@ -290,14 +302,17 @@ export function BranchUpdatePanel({
     };
   }
 
-  const source = operation?.integration ?? lastRelation.current.integration;
+  const source =
+    (replaced ? lastRelation.current.integration : undefined) ??
+    operation?.integration ??
+    lastRelation.current.integration;
   const integration = source ? sourceName(source) : '';
   // The Update branch request in flight, followed through the status until it answers.
   const updating = commands.update.isPending ? commands.update.variables?.operationId : undefined;
   const updateStage = useBranchUpdateProgress(specId, updating, updating !== undefined);
   const progress = <UpdateProgress stage={updateStage} integration={integration} />;
 
-  // The note on how the last update ended belongs to the preview read right after it: a new
+  // The note on how the last update ended belongs to the preview read after it: a new
   // update, or a branch that changed since (another update, a commit), clears it.
   const endedFor = useRef<string | undefined>(undefined);
   const endedOperation = useRef<string | undefined>(undefined);
@@ -309,7 +324,7 @@ export function BranchUpdatePanel({
   };
 
   useEffect(() => {
-    if (ended === undefined) {
+    if (ended === undefined || waiting) {
       return;
     }
 
@@ -321,7 +336,7 @@ export function BranchUpdatePanel({
         setEnded(undefined);
       }
     }
-  }, [ended, operation, previewFingerprint]);
+  }, [ended, waiting, operation, previewFingerprint]);
 
   const turnEnded = readiness !== undefined && !readiness.turnRunning;
   // Stop agent: confirmed once the Turn no longer runs, reported as unconfirmed after a while.
@@ -414,8 +429,10 @@ export function BranchUpdatePanel({
   let view: BranchStatusView;
   if (status.isPending || data === undefined) {
     view = { kind: 'loading' };
+  } else if (replaced) {
+    view = { kind: 'read-again' };
   } else if (preview) {
-    view = previewView(preview);
+    view = previewView(preview, waiting);
   } else if (operation && TRANSIENT_STAGES.has(operation.stage)) {
     view = { kind: 'working' };
   } else if (operation && merging) {
@@ -455,14 +472,14 @@ export function BranchUpdatePanel({
       accepted: new Set(choice.accept),
       rechecking,
       reviewed: readiness !== undefined && reviewedFor === readiness.reviewFingerprint,
-      busy: commands.abort.isPending || commands.continue.isPending,
+      busy: commands.abort.isPending || commands.continue.isPending || waiting,
     };
   } else if (operation) {
     const observed = data?.kind === 'operation' ? data.observed : undefined;
     view = {
       kind: 'recovery',
       operationId: operation.operationId,
-      checking,
+      checking: checking || waiting,
       observed:
         observed === 'concluded-outside' || observed === 'aborted-outside' ? observed : undefined,
       stillUnresolved: stillFor === operation.updatedAt,
@@ -485,7 +502,8 @@ export function BranchUpdatePanel({
 
   // What an open dialog asked about is gone with an update that another window started, and once
   // nothing is left to update. While this page's own runs, its dialog stays until that answers.
-  const nothingToUpdate = preview?.relation?.upToDate === true && !commands.update.isPending;
+  const nothingToUpdate =
+    preview?.relation?.upToDate === true && !commands.update.isPending && !waiting;
   const closeDialog = useEffectEvent((found: string | undefined) => {
     if (dialog !== undefined && found !== updateId.current) {
       setDialog(undefined);
@@ -499,7 +517,7 @@ export function BranchUpdatePanel({
 
   // What else stands in the way (a blocker, no permission, an open update) the section says itself.
   const answer =
-    !updateRequested || view.kind === 'loading'
+    !updateRequested || view.kind === 'loading' || waiting
       ? undefined
       : view.kind === 'behind' && view.held.blockers.length === 0 && data?.canUpdate !== false
         ? 'open'
@@ -570,7 +588,10 @@ export function BranchUpdatePanel({
   const refreshPreview = () => {
     setStale(false);
     updateId.current = newId();
-    void status.refetch();
+    // The read after the refusal is the one it asks for.
+    if (awaited?.state !== 'reading') {
+      void status.refetch();
+    }
   };
 
   const abortReport = (report: BranchUpdateAbortReport) => {
@@ -704,43 +725,34 @@ export function BranchUpdatePanel({
 
   const startPoint = preview?.startPoint?.status === 'available' ? preview.startPoint : undefined;
   // Only on a preview the screen shows as ahead, behind or up to date, never while an update runs
-  // (its HEAD and merge base are moving), and only for a reader the Runtime lets compare.
-  const comparisons =
+  // (its HEAD and merge base are moving), and only for a reader the Runtime lets compare. Right
+  // after an update the branch's own changes are still those of the preview before it.
+  const compared =
     data?.kind === 'preview' &&
     data.canCompare &&
     onOpenComparison !== undefined &&
     !commands.update.isPending &&
-    (view.kind === 'behind' || view.kind === 'up-to-date')
+    (view.kind === 'behind' || view.kind === 'up-to-date' || view.kind === 'read-again')
       ? branchComparisons(data.preview, onOpenComparison)
       : undefined;
+  const comparisons =
+    compared && view.kind === 'read-again'
+      ? { onViewBranchChanges: compared.onViewBranchChanges }
+      : compared;
 
-  if (data === undefined && status.isError) {
-    return (
-      <>
-        {heading}
-        <div className="grid gap-2" data-branch-status="unread" role="alert">
-          <InlineNote
-            tone="attention"
-            title={t('git.branchUpdate.statusFailed')}
-            actions={
-              <TextAction onClick={() => void status.refetch()}>
-                {t('git.branchUpdate.checkAgain')}
-              </TextAction>
-            }
-          >
-            {branchUpdateRefusalText(status.error, t)}
-          </InlineNote>
-        </div>
-      </>
-    );
-  }
+  const isUnread = (data === undefined && status.isError) || awaited?.state === 'failed';
+  // The dialog of an update asks about the branch as it is now: it waits for a read that is on.
+  const isOutdated = stale || awaited?.state === 'failed';
+  const refreshing =
+    remote?.refreshing ?? (waiting && !isOutdated ? t('git.branchUpdate.checking') : undefined);
 
   // In a dialog, under what could not be read again: the reasons are lines of that status.
-  const unread = remote?.fetchNotice !== undefined && remote.refreshing === undefined;
+  const unread = remote?.fetchNotice !== undefined && refreshing === undefined;
   const heldBy = preview ? (
     <BlockerLines held={preview} integration={integration} actions={actions} plain={unread} />
   ) : null;
-  const endedShown = ended !== undefined && data?.kind !== 'operation' ? ended : undefined;
+  const endedShown =
+    ended !== undefined && (replaced || data?.kind !== 'operation') ? ended : undefined;
   // What was just answered comes under the heading, before the branch as it is now.
   const answered = refusal !== undefined || endedShown !== undefined;
 
@@ -762,29 +774,52 @@ export function BranchUpdatePanel({
           />
         </div>
       ) : null}
-      <BranchStatus
-        heading={answered ? undefined : heading}
-        view={view}
-        // The counts compare the branch with its integration branch, never with its own upstream.
-        counts={
-          operation?.integration.source === 'upstream' ? undefined : lastRelation.current.counts
-        }
-        integration={integration}
-        local={source?.remote === undefined}
-        actions={actions}
-        comparisons={comparisons}
-        remote={remote}
-        secondary={remote?.diverged === true}
-        readOnly={data?.canUpdate === false}
-      />
+      {isUnread ? (
+        <>
+          {answered ? null : heading}
+          <div className="grid gap-2" data-branch-status="unread" role="alert">
+            <InlineNote
+              tone="attention"
+              title={t('git.branchUpdate.statusFailed')}
+              actions={
+                <TextAction
+                  onClick={() =>
+                    void (awaited ? readCheckoutAgain(queryClient, specId) : status.refetch())
+                  }
+                >
+                  {t('git.branchUpdate.checkAgain')}
+                </TextAction>
+              }
+            >
+              {branchUpdateRefusalText(status.error, t)}
+            </InlineNote>
+          </div>
+        </>
+      ) : (
+        <BranchStatus
+          heading={answered ? undefined : heading}
+          view={view}
+          // The counts compare the branch with its integration branch, never with its own upstream.
+          counts={
+            operation?.integration.source === 'upstream' ? undefined : lastRelation.current.counts
+          }
+          integration={integration}
+          local={source?.remote === undefined}
+          actions={actions}
+          comparisons={comparisons}
+          remote={remote}
+          secondary={remote?.diverged === true}
+          readOnly={data?.canUpdate === false}
+        />
+      )}
       {preview ? (
         <BranchUpdatePreviewDialog
           open={dialog === 'preview'}
           preview={preview}
           pending={commands.update.isPending}
           progress={progress}
-          stale={stale}
-          refreshing={remote?.refreshing}
+          stale={isOutdated}
+          refreshing={refreshing}
           notice={remote?.fetchNotice}
           blockers={heldBy}
           onCancel={() => setDialog(undefined)}
@@ -799,8 +834,8 @@ export function BranchUpdatePanel({
           startPoint={startPoint}
           pending={commands.update.isPending}
           progress={progress}
-          stale={stale}
-          refreshing={remote?.refreshing}
+          stale={isOutdated}
+          refreshing={refreshing}
           notice={remote?.fetchNotice}
           blockers={heldBy}
           onCancel={() => setDialog(undefined)}

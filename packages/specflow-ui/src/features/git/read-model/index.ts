@@ -2,6 +2,13 @@ export { checkoutGitReadOperation, createRuntimeCheckoutGitApi, type CheckoutGit
 export { branchUpdateKeys, changeRequestKeys, checkoutGitKey } from './keys';
 export { readChangeRequestsAgain, readCheckoutAgain, readCheckoutAndHostAgain } from './readAgain';
 export { isUpdatingBranch, whileUpdatingBranch } from './followCheckout';
+export {
+  awaitedRead,
+  readAfterOperation,
+  useAwaitedRead,
+  type AwaitedRead,
+  type OwnOperation,
+} from './ownOperation';
 export { useCheckoutGitState } from './useCheckoutGitState';
 export { checkoutWaitOf, isCommitAsked } from './checkoutWait';
 export {

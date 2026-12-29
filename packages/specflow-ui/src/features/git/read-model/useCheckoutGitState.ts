@@ -4,6 +4,7 @@ import { useAppServices } from '../../../app/useAppServices';
 import { isApiError, isReplacedRepository } from '../../../api';
 import { followCheckout, operationOf } from './followCheckout';
 import { checkoutGitKey } from './keys';
+import { useAwaitedRead } from './ownOperation';
 
 /** How often an open screen reads the checkout again: files change on disk without SpecFlow. */
 const REFRESH_MS = 20_000;
@@ -38,6 +39,7 @@ export function useCheckoutGitState(
     // However recent the last read: what happened meanwhile happened in a terminal.
     refetchOnWindowFocus: 'always',
   });
+  const isAwaited = useAwaitedRead(specId, checkoutGitKey(specId)) !== undefined;
   // Shown only once it answered: before that, and when no Runtime answered (no code), nothing.
   const code = isApiError(query.error) ? query.error.code : undefined;
   const data: CheckoutGitState | undefined = query.data;
@@ -45,6 +47,8 @@ export function useCheckoutGitState(
 
   return {
     ...query,
+    /** Read before the page's last operation ended: its files may be committed by now. */
+    isAwaited,
     hidden: unanswered || code === 'SPEC_SOURCE_UNAVAILABLE' || data?.git === 'off',
     // What was read before the repository was replaced says nothing about the one there now.
     state: data?.git === 'on' && !isReplacedRepository(query.error) ? data : undefined,

@@ -24,6 +24,7 @@ import {
   type CiActivity,
 } from './changeRequestRefresh';
 import { changeRequestKeys } from './keys';
+import { readAfterOperation } from './ownOperation';
 import { readCheckoutAndHostAgain } from './readAgain';
 
 const pushedAtKey = (specId: string) => ['git', 'pushed-at', specId] as const;
@@ -39,29 +40,43 @@ export function followBranchPush(queryClient: QueryClient, specId: string): void
   void queryClient.invalidateQueries({ queryKey: changeRequestKeys.allDetails(specId) });
 }
 
+/** The one created here that no read of the list has followed yet. */
+const createdKey = (specId: string) => ['git', 'created-change-request', specId] as const;
+
+/** `list` with the one created here, when the host does not list it yet. */
+function withCreated(
+  list: SpecChangeRequests,
+  created: ChangeRequest | undefined,
+): SpecChangeRequests {
+  if (
+    !created ||
+    list.status !== 'available' ||
+    list.changeRequests.some(({ number }) => number === created.number)
+  ) {
+    return list;
+  }
+
+  const { create: _create, ...rest } = list;
+
+  return { ...rest, changeRequests: [created, ...list.changeRequests] };
+}
+
 /**
- * One was created just now: its checks are expected, and the host can need a moment until it lists
- * it. Until then it stands in the list as it was created.
+ * One was created just now. It stands in the list at once, as it was created, and in the next read of
+ * the list too: the host can need a moment until it lists it. Its checks are expected.
  */
-export async function followCreated(
+export function followCreated(
   queryClient: QueryClient,
   specId: string,
   created: ChangeRequest,
-): Promise<void> {
+): void {
   queryClient.setQueryData(pushedAtKey(specId), Date.now());
-  await readCheckoutAndHostAgain(queryClient, specId);
-  const key = changeRequestKeys.list(specId);
-  const list = queryClient.getQueryData<SpecChangeRequests>(key);
-  if (
-    list?.status === 'available' &&
-    !list.changeRequests.some(({ number }) => number === created.number)
-  ) {
-    const { create: _create, ...rest } = list;
-    queryClient.setQueryData<SpecChangeRequests>(key, {
-      ...rest,
-      changeRequests: [created, ...list.changeRequests],
-    });
-  }
+  queryClient.setQueryData(createdKey(specId), created);
+  queryClient.setQueryData<SpecChangeRequests>(
+    changeRequestKeys.list(specId),
+    (list) => list && withCreated(list, created),
+  );
+  readAfterOperation(queryClient, specId, () => readCheckoutAndHostAgain(queryClient, specId));
 }
 
 type Answer = SpecChangeRequests | ChangeRequestDetails | ChangeRequestOverview;
@@ -140,7 +155,13 @@ export function useChangeRequests(
 
   return useQuery<SpecChangeRequests, Error, SpecChangeRequests, QueryKey>({
     queryKey: changeRequestKeys.list(specId),
-    queryFn: ({ signal }) => changeRequestsApi.list(specId, signal),
+    queryFn: async ({ signal, client }) => {
+      const list = await changeRequestsApi.list(specId, signal);
+      const created = client.getQueryData<ChangeRequest>(createdKey(specId));
+      client.removeQueries({ queryKey: createdKey(specId) });
+
+      return withCreated(list, created);
+    },
     enabled,
     staleTime: FOLLOW_MS,
     retry: false,

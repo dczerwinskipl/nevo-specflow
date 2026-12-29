@@ -60,12 +60,15 @@ export function commitReason(t: TFunction, code: string, gitMessage?: string): s
 export interface AttemptCommitRetry {
   readonly specId: string;
   readonly retrying: boolean;
+  /** The last retry answered, and what it left is being read: another one waits. */
+  readonly waiting?: boolean;
   readonly onRetry: () => void;
 }
 
 export function RetryAttemptCommit({
   specId,
   retrying,
+  waiting = false,
   onRetry,
   secure,
 }: AttemptCommitRetry & {
@@ -79,7 +82,7 @@ export function RetryAttemptCommit({
       variant="secondary"
       leadingIcon={productIcons.commit}
       onClick={onRetry}
-      disabled={retrying}
+      disabled={retrying || waiting}
       aria-busy={retrying}
       data-attempt-commit-retry=""
     >
@@ -133,7 +136,7 @@ function Committing({ step, stalled, ...retry }: Parameters<typeof PendingAttemp
   return (
     <>
       {t('workflowExecution.attemptCommit.pending', { step })}
-      {isStalled || retry.retrying ? (
+      {isStalled || retry.retrying || retry.waiting ? (
         <>
           {' '}
           {stalled}

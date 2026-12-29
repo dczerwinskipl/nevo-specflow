@@ -1,5 +1,5 @@
 import { useContext, useState, type ReactNode } from 'react';
-import { Button, InlineNote, Spinner } from '@nevo/ui';
+import { Button, InlineNote, Spinner, cn } from '@nevo/ui';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DisclosureToggle, TextAction } from '../../../shared/actions';
@@ -25,6 +25,17 @@ function Counts({ ahead, behind }: { readonly ahead: number; readonly behind: nu
         {t('git.branchUpdate.behindWord')}
       </span>
     </p>
+  );
+}
+
+function Checking({ className }: { readonly className?: string }) {
+  const { t } = useTranslation();
+
+  return (
+    <div className={cn('flex items-center gap-2 text-body-sm text-content-secondary', className)}>
+      <Spinner size="sm" />
+      {t('git.branchUpdate.checking')}
+    </div>
   );
 }
 
@@ -96,7 +107,7 @@ function BehindDetails({
                 <Button
                   size="sm"
                   variant="secondary"
-                  disabled={blocked}
+                  disabled={blocked || view.waiting}
                   onClick={actions.onStartPoint}
                 >
                   {t('git.branchUpdate.startPointAction')}
@@ -208,10 +219,7 @@ function BranchStatusBody({
     return (
       <>
         {heading}
-        <div className="flex items-center gap-2 text-body-sm text-content-secondary">
-          <Spinner size="sm" />
-          {t('git.branchUpdate.checking')}
-        </div>
+        <Checking />
       </>
     );
   }
@@ -240,7 +248,7 @@ function BranchStatusBody({
     );
   }
 
-  const blocked = view.kind === 'behind' && view.held.blockers.length > 0;
+  const held = view.kind === 'behind' && (view.held.blockers.length > 0 || view.waiting);
   const merging = view.kind === 'merge' || view.kind === 'recovery' || view.kind === 'working';
   const line = merging
     ? t('git.branchUpdate.merging', { integration })
@@ -277,7 +285,12 @@ function BranchStatusBody({
             <div className="grid min-w-0 gap-2">
               {heading}
               <div className="grid min-w-0 gap-1">
-                {counts ? <Counts ahead={counts.ahead} behind={counts.behind} /> : null}
+                {view.kind === 'read-again' ? (
+                  // In the place of the counts and as high: nothing moves when they come.
+                  <Checking className="min-h-6" />
+                ) : counts ? (
+                  <Counts ahead={counts.ahead} behind={counts.behind} />
+                ) : null}
                 {remote && !merging ? (
                   remote.comparison({ name: integration, local })
                 ) : (
@@ -292,8 +305,8 @@ function BranchStatusBody({
             {view.kind === 'behind' && !readOnly ? (
               <Button
                 className="mt-3 mb-1 justify-self-start @xl:col-start-2 @xl:row-start-1 @xl:my-0"
-                variant={blocked || secondary ? 'secondary' : 'primary'}
-                disabled={blocked}
+                variant={held || secondary ? 'secondary' : 'primary'}
+                disabled={held}
                 onClick={actions.onUpdate}
               >
                 {t('git.branchUpdate.update')}

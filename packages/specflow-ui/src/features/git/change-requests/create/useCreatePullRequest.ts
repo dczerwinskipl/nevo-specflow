@@ -13,6 +13,7 @@ import { message } from '../../../../i18n/message';
 import {
   changeRequestKeys,
   followCreated,
+  readAfterOperation,
   readCheckoutAndHostAgain,
   useNewChangeRequest,
 } from '../../read-model';
@@ -69,11 +70,11 @@ export function useCreatePullRequest(
 
   const close = () => setOpening(({ at }) => ({ open: false, at }));
 
-  async function finish(
+  function finish(
     { number, reference, title, url }: ChangeRequestReference,
     { base, draft }: { readonly base: string; readonly draft: boolean },
   ) {
-    await followCreated(queryClient, specId, {
+    followCreated(queryClient, specId, {
       number,
       reference,
       title,
@@ -96,16 +97,16 @@ export function useCreatePullRequest(
     try {
       const result = await api.create(specId, input);
       if (result.result === 'created') {
-        await finish(result.changeRequest, input);
+        finish(result.changeRequest, input);
 
         return;
       }
 
-      await readAgain();
       setOutcome(outcomeOfAnswer(result, input, provider, Date.now(), i18n.language));
+      readAfterOperation(queryClient, specId, readAgain);
     } catch (error) {
-      await readAgain();
       setOutcome(outcomeOfError(error, provider, remote?.remote.name ?? 'origin', Date.now()));
+      readAfterOperation(queryClient, specId, readAgain);
     } finally {
       setWorking(undefined);
     }

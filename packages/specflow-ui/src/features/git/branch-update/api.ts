@@ -6,6 +6,7 @@ import type {
   BranchUpdateErrorBody,
   BranchUpdateFrom,
   BranchUpdateOperation,
+  BranchUpdateProgress,
   BranchUpdateResolverRequest,
   BranchUpdateResolverResult,
   BranchUpdateResultView,
@@ -48,6 +49,8 @@ export interface BranchUpdateApi {
       readonly takenBack?: TakenBackChoice;
     },
   ): Promise<BranchUpdateResult>;
+  /** Where one update is, without reading the branch. Absent `stage`: it is not reserved (yet). */
+  stage(specId: string, operationId: string, signal?: AbortSignal): Promise<BranchUpdateProgress>;
   readiness(
     specId: string,
     operationId: string,
@@ -103,6 +106,8 @@ export function createRuntimeBranchUpdateApi(transport: ApiTransport): BranchUpd
     status: (specId, signal, from) =>
       transport.get(base(specId) + (from ? `?from=${from}` : ''), { signal }),
     update: (specId, input) => transport.post(base(specId), input, command),
+    stage: (specId, operationId, signal) =>
+      transport.get(`${operation(specId, operationId)}/stage`, { signal }),
     readiness: (specId, operationId, choice, signal) => {
       const query = [
         ...choice.include.map((path) => `include=${encodeURIComponent(path)}`),

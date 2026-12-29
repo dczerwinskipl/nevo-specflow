@@ -10,6 +10,7 @@ import { TestServicesRouterContext } from '../../../../test-support/app/TestServ
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { refusal } from '../../tasks/authoring/authoring.test-support';
 import type { DocumentCommitsApi } from '../api';
+import { documentTreeKeys } from '../read-model/queries';
 import { FailedDocumentCommits } from './FailedDocumentCommits';
 import {
   OPERATION,
@@ -34,6 +35,7 @@ function renderCommits(
   status: DocumentOperationStatus,
   api: Partial<Calls> = {},
   git: () => Promise<CheckoutGitState> = never,
+  client = createSpecFlowQueryClient(),
 ): Calls {
   stubLayoutApis();
   const calls: Calls = {
@@ -54,7 +56,7 @@ function renderCommits(
     recover: (...args) => calls.recover(...args),
   };
   render(
-    <QueryClientProvider client={createSpecFlowQueryClient()}>
+    <QueryClientProvider client={client}>
       <TestServicesRouterContext
         services={createSpecFlowAppServices({
           checkoutGitApi: { state: git, commit: vi.fn(never) },
@@ -101,6 +103,25 @@ describe('FailedDocumentCommits', () => {
     await waitFor(() => expect(api.retry).toHaveBeenCalledWith(SPEC, OPERATION));
     // Retry is the button; the menu holds only the other action, never the primary again.
     expect(items(openMenu())).toEqual(['Abandon commit…']);
+  });
+
+  it('ends a retry with its answer and waits with the next one until the tree is read', async () => {
+    const client = createSpecFlowQueryClient();
+    client.setQueryData(documentTreeKeys.tree(SPEC), 'before the retry');
+    renderCommits(
+      failedStatus(),
+      { retry: vi.fn(() => Promise.resolve(failedStatus())) },
+      never,
+      client,
+    );
+    const retry = await screen.findByRole<HTMLButtonElement>('button', { name: 'Retry commit' });
+    fireEvent.click(retry);
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    expect(retry.disabled).toBe(true);
+    expect(retry.getAttribute('aria-busy')).toBeNull();
+
+    client.setQueryData(documentTreeKeys.tree(SPEC), 'after it');
+    await waitFor(() => expect(retry.disabled).toBe(false));
   });
 
   it('names the unfinished merge in place of Retry commit; Abandon commit stays', async () => {

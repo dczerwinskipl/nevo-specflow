@@ -118,6 +118,24 @@ requests, all from memory. It has no remote, and no commit or comparison opens t
 Facts always match the operation: while an update is open the Working tree says Merge in progress
 and Branch status shows the update instead of the preview.
 
+## After an operation
+
+An operation of the page ends with its answer: its dialog closes, or says why nothing happened, and
+nobody waits for what the page reads after it. Each of the checkout, the branch, its remote and the pull
+requests is read once. Until such a read is there, its part of the page still shows the state from
+before the operation, and no action starts from it:
+
+- **Update branch**, **Push**, **Pull**, **Pull and merge**, **Create pull request**, **Commit**, **Merge**
+  and **Mark as ready** are the grey waiting button. **Fetch** and the links to diffs and commits stay available.
+- After Update branch, a finished Continue and Abort, Branch status shows how it ended
+  ([Result](#result)) and "Checking…" in place of the numbers of commits.
+- After Push, Pull and Fetch, "Checking…" stands in the place of their own "Pushing…", "Pulling…" and
+  "Fetching from origin…".
+
+A read that fails is not a failed operation: the result stays, the page says that it could not read
+the branch, with **Check again**, and the actions keep waiting. They also wait when the user leaves the
+page and comes back before the reads are there. The fetch the page makes on its own holds nothing back.
+
 ## Git remote
 
 Without a remote the page looks as if this section did not exist. With one, a state that needs
@@ -236,11 +254,11 @@ push sends 5 commits" or "… a new branch, 5 commits"), with the commits on req
 then **Push and create**. Another line says how many uncommitted files will not be in it.
 
 What the user typed stays until one is created: after a refusal, an answer that never came and a
-closed dialog. After every answer the form is read again.
+closed dialog. After every answer the form is read again, and its button waits for that read.
 
 | Answer                                          | Says                                                                                   | Action                 |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------- |
-| Created                                         | The dialog closes, and the new one is in the list with the focus                       |                        |
+| Created                                         | The dialog closes, and the new one is in the list at once, with the focus              |                        |
 | One is open already                             | "The pull request already exists"                                                      | **Open #82**           |
 | Not created                                     | "Pull request not created", whether the push succeeded, and the reason, above the form | **Retry**              |
 | The push failed or the remote could not be read | The same with a reason that is true for both, such as "Git has no access to `origin`." | **Retry**              |
@@ -335,8 +353,9 @@ turns out to be up to date after the fetch, the page says so and no dialog opens
 While the update runs, the dialog shows its steps as Create shows its own: **Checking the branch**
 (the Engine compares the branch with `main` again before it reserves the update, often the longest
 part), **Merging `main`** and **Committing the merge**, each with a spinner while it runs and a
-check once done. The steps come from the update's status, read every half second only while the
-request is in flight. A merge that stops in conflicts closes the dialog and shows them.
+check once done. The page asks only for the stage of this update, every half second and only while
+the request is in flight; the branch itself is not read meanwhile. A merge that stops in conflicts
+closes the dialog and shows them.
 
 ### Update from start point
 

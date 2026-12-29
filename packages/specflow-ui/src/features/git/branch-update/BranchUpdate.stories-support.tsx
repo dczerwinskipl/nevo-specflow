@@ -722,6 +722,8 @@ export function fakeBranchUpdateApi(
       stage?: (path: string) => void;
       moveTo?: (next: BranchUpdateStatusView) => void;
     };
+    /** An update merges without a conflict. */
+    readonly merges?: boolean;
     /** The branch's own commits (`main..HEAD`), when not the default fixture. */
     readonly commits?: readonly BranchCommit[];
   } = {},
@@ -812,6 +814,12 @@ export function fakeBranchUpdateApi(
             }
           : status,
       ),
+    stage: (_specId, operationId) =>
+      Promise.resolve(
+        status.kind === 'operation' && status.operation.operationId === operationId
+          ? { operationId, stage: status.operation.stage, running: false }
+          : { operationId, running: false },
+      ),
     update: async (_specId, input) => {
       record('update', input);
 
@@ -819,7 +827,18 @@ export function fakeBranchUpdateApi(
         operationId: input.operationId,
         base: input.base,
         ...(input.from === 'upstream' ? { integration: UPSTREAM } : {}),
+        ...(options.merges ? { stage: 'completed', outcome: 'merged', conflicts: [] } : {}),
       });
+      if (options.merges) {
+        const merged = branchUpdateScenarios['up-to-date']();
+        status =
+          merged.kind === 'preview'
+            ? { ...merged, preview: { ...merged.preview, fingerprint: fingerprint('8') } }
+            : merged;
+
+        return Promise.resolve({ kind: 'operation', operation });
+      }
+
       readiness = readinessOf(CONFLICTS, []);
       status = openOf(operation, readiness);
 

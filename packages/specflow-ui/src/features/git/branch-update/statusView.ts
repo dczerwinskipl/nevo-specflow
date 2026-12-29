@@ -54,13 +54,15 @@ export interface MergeView {
   readonly reviewed: boolean;
   /** The readiness shown is the one before the owner's last choice, still being read again. */
   readonly rechecking?: boolean;
-  /** Abort is waiting for its request. */
+  /** Continue or Abort is waiting for its answer, or the merge is read again after an operation. */
   readonly busy?: boolean;
 }
 
 /** What the Branch status section shows, beyond the ahead/behind counts. */
 export type BranchStatusView =
   | { readonly kind: 'loading' }
+  /** An update of this page just ended: how the branch stands now is being read. */
+  | { readonly kind: 'read-again' }
   | { readonly kind: 'up-to-date' }
   | {
       readonly kind: 'behind';
@@ -69,6 +71,8 @@ export type BranchStatusView =
       readonly held: HeldUpdate;
       /** Advanced is offered only when the start-point rule applies (ADR 0038 D11). */
       readonly startPoint: boolean;
+      /** Read before the page's last operation ended: the update waits for the next read. */
+      readonly waiting: boolean;
     }
   | {
       readonly kind: 'refused';

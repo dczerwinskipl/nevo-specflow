@@ -17,6 +17,7 @@ export function LocalizedOptionPicker(props: Omit<OptionPickerProps, 'labels'>) 
         showOptions: t('common.options.show'),
         noResults: t('common.options.noResults'),
         loading: t('common.options.loading'),
+        searchPlaceholder: t('common.options.search'),
         unavailableGroup: t('common.options.unavailableGroup'),
         close: t('common.close'),
       }}

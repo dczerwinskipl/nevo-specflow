@@ -95,8 +95,12 @@ export function filesystemAgentAttemptJournal(
               const journal = await readJournal(context, kind, attemptId);
 
               return journal ? { kind: 'journal', journal } : { kind: 'gone' };
-            } catch {
-              return { kind: 'unreadable', attemptId };
+            } catch (error) {
+              if (error instanceof WorkflowError) {
+                return { kind: 'unreadable', attemptId };
+              }
+
+              throw error;
             }
           },
           unreadable: (attemptId) => ({ kind: 'unreadable', attemptId }),

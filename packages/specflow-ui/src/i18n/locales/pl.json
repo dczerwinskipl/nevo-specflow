@@ -2919,6 +2919,8 @@
       "roleFallback": "agenta",
       "blocker": {
         "uncommittedHint": "Zacommituj je lub cofnij i sprawdź ponownie.",
+        "uncommittedHintAttemptOpen": "SpecFlow zacommituje je, gdy zakończy się krok innego agenta.",
+        "uncommittedHintOtherSpecification": "Zacommituj je w innej specyfikacji i sprawdź ponownie.",
         "dirty": {
           "title": "Najpierw zacommituj lub cofnij te zmiany",
           "body": "Te pliki zmieniono poza SpecFlow i nie są zacommitowane. Agent startuje z zacommitowanego checkoutu, żeby wszystko, co zmieni się potem, było jego pracą. (Dokumenty i zadania zapisane przez SpecFlow nie blokują startu.)",
@@ -4615,6 +4617,7 @@
       "openSession": "Otwórz sesję",
       "waitsForOutcome": "Czeka, aż wynik {{subject}} będzie znany",
       "startHeldUnknown": "Start będzie możliwy, gdy stan agenta będzie znany.",
+      "startsWaitForWork": "Inni agenci czekają, aż niedokończona praca trafi do commita.",
       "checkoutBlocker": "Agenci czekają na czysty checkout",
       "checkoutFiles_one": "{{count}} plik bez commitu",
       "checkoutFiles_few": "{{count}} pliki bez commitu",
@@ -5642,7 +5645,13 @@
       "outside_few": "{{count}} zmienione poza SpecFlow",
       "outside_many": "{{count}} zmienionych poza SpecFlow",
       "outside_other": "{{count}} zmienionego poza SpecFlow",
-      "agentUnknown": "Commit czeka na agenta",
+      "commitAfterAgent": "Commit czeka na agenta",
+      "savePending": "SpecFlow zapisuje te pliki w commicie",
+      "saveFailed": "Commit dokumentu się nie powiódł. Ponów go w Dokumentach.",
+      "attemptOpen": "Pliki agenta trafią do commita po zakończeniu kroku",
+      "otherAttemptPending": "SpecFlow zapisuje w commicie pracę innego agenta",
+      "otherSpecification": "Potrzebny commit w innej specyfikacji",
+      "otherSpecificationFiles": "Te pliki należą do innej specyfikacji",
       "attemptPending": "Trwa commit pracy próby {{attempt}}. Commit czeka na niego.",
       "agentUnknownHint": "Agent może jeszcze zmieniać pliki. Commit będzie możliwy, gdy będzie wiadomo, że agent skończył.",
       "aboutCommitHeld": "Dlaczego commit czeka"
@@ -6926,9 +6935,6 @@
       "interrupted": "Przerwane przez Ciebie",
       "workDiscarded": "Praca porzucona; do odzyskania, dopóki Specyfikacja się nie zamknie",
       "workSetAside": "Praca w stashu; przechowywana do przywrócenia albo usunięcia"
-    },
-    "repository": {
-      "pending": "Trwa commit pracy w toku próby {{attempt}}. Commit czeka na niego."
     },
     "discardAction": "Zmień agenta, porzuć pracę…",
     "setAsideAction": "Zmień agenta, stash pracy…"

@@ -5,7 +5,7 @@ import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import { DisclosureToggle, TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
 import { CommitPanel, GitOperationText } from '../../../git';
-import { gitOperationHolding, isCommitRunning, useCheckoutGitState } from '../../../git/read-model';
+import { gitOperationHolding, isCommitAsked, useCheckoutGitState } from '../../../git/read-model';
 import {
   AutomationRow,
   automationNeedsYou,
@@ -87,11 +87,6 @@ export interface SpecificationWorkGroupsProps {
   readonly startHeld?: boolean;
   /** That agent's status is unknown: there may be no execution to wait for. */
   readonly holdUnknown?: boolean;
-  /**
-   * An agent works in the checkout, the Specification step's own included: the uncommitted files may
-   * be its work and no other agent could start, so no commit is asked for.
-   */
-  readonly checkoutInUse?: boolean;
   /** Automation, while it has something to say. */
   readonly automation?: AutomationInNow | undefined;
   /**
@@ -130,7 +125,6 @@ export function SpecificationWorkGroups({
   onOpenReadyTasks,
   startHeld = false,
   holdUnknown = false,
-  checkoutInUse = false,
   automation,
   automationStarting = false,
   queued = NONE,
@@ -148,14 +142,9 @@ export function SpecificationWorkGroups({
   // An unfinished Git operation is said once, above the rows it holds; it ends in the Repository.
   const operation = gitOperationHolding(git.state, 'runWithAgent');
   const operationForAll = gitOperationHolding(git.state, 'confirm');
-  // An attempt's own commit passes by itself: nothing is asked of the owner while it runs either.
+  // The Git state alone says whether agents wait for a commit of the owner.
   const blockerFiles =
-    git.state?.waits.runWithAgent &&
-    !operation &&
-    git.state.files.length > 0 &&
-    !checkoutInUse &&
-    !unknown &&
-    !isCommitRunning(git.state)
+    git.state?.waits.runWithAgent && isCommitAsked(git.state) && git.state.files.length > 0
       ? git.state.files.length
       : undefined;
 
@@ -457,9 +446,15 @@ export function SpecificationWorkGroups({
   const automationRow = automation ? (
     <AutomationRow automation={automation} primary={primary === 'automation'} stale={stale} />
   ) : null;
-  // Why the starts wait is said only where a row offers one.
+  // Why the starts wait is said only where a row offers one. The work of an unfinished step
+  // holds no button: that step comes first, and the start dialog names its files.
+  const waitsForWork =
+    !startsHeld &&
+    git.state?.waits.runWithAgent === 'attempt-open' &&
+    [...leftToOwner, ...nexts].some(({ row, queued: isQueued }) => !isQueued && !row.humanOnly);
   const startsWait =
-    heldReason !== undefined && (leftToOwner.length > 0 || nexts.some((row) => !row.queued));
+    waitsForWork ||
+    (heldReason !== undefined && (leftToOwner.length > 0 || nexts.some((row) => !row.queued)));
   // The step's own block says the operation itself; here only for what these rows cannot do.
   const saysOperation =
     operation !== undefined &&
@@ -480,7 +475,7 @@ export function SpecificationWorkGroups({
       <span className="flex h-[1lh] shrink-0 items-center">
         <Icon name="info" size="sm" aria-hidden="true" />
       </span>
-      {heldReason}
+      {heldReason ?? t('workflowExecution.nowGrammar.startsWaitForWork')}
     </Typography>
   );
   const startRow = ({
@@ -515,7 +510,7 @@ export function SpecificationWorkGroups({
               target={target}
               hasAgentOption={offersAgent(row.nextExecution.agent) && !target.gitOperation}
               primaryVariant={primary === key ? 'primary' : 'secondary'}
-              primaryDescribedBy={startsHeld ? NEXT_HELD_ID : undefined}
+              primaryDescribedBy={startsHeld || waitsForWork ? NEXT_HELD_ID : undefined}
               agentDisabled={startsHeld || starting || opening || stale}
               manualDisabled={
                 stale ||

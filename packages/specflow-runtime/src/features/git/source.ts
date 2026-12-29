@@ -16,6 +16,7 @@ import {
   readRangeChanges,
   readRangePatches,
   type AgentAttemptDependencies,
+  type CheckoutGitDependencies,
   type CommitReadAccess,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
@@ -67,14 +68,23 @@ export interface CheckoutGitSource {
   ): Promise<RangePatches>;
 }
 
+/** Who holds a checkout, as agent execution tells it (absent: the execution claim alone decides). */
+export type CheckoutAgentSource = NonNullable<CheckoutGitDependencies['agent']>;
+
 /** The production source over an opened Engine and its agent attempt operations. */
 export function createEngineCheckoutGitSource(
   engine: SpecFlowEngine,
   openAttempts: () => Promise<AgentAttemptDependencies>,
+  agent?: CheckoutAgentSource,
 ): CheckoutGitSource {
   return {
     async state(specId) {
-      const state = await readCheckoutGitState(engine, await openAttempts(), specId);
+      const { workflow, journal } = await openAttempts();
+      const state = await readCheckoutGitState(
+        engine,
+        { workflow, journal, ...(agent ? { agent } : {}) },
+        specId,
+      );
 
       return state.git === 'off'
         ? state

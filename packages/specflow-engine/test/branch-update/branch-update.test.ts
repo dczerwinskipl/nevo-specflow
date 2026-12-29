@@ -201,6 +201,13 @@ describe('branch update against real Git', () => {
         }) as unknown,
       }),
     ]);
+    // While an agent works here only it is waited for: nobody commits its files meanwhile.
+    const agentTurn = { operationId: randomUUID(), ownerId: 'session-1', binding: 'c'.repeat(64) };
+    const checkout = { specId: f.specId, workspaceId: preview.workspaceId };
+    await admitWorkspaceExecution(f.engine, agentTurn, checkout);
+    const { blockers } = await previewBranchUpdate(f.engine, f.specId);
+    expect(blockers.map(({ kind }) => kind)).toEqual(['agent-turn']);
+    await abandonWorkspaceExecutionAdmission(f.engine, agentTurn, checkout);
     vi.mocked(readJournalPlanPaths).mockReset();
     await rm(join(f.work, 'doc.md'));
     await rm(join(f.work, 'notes.txt'));

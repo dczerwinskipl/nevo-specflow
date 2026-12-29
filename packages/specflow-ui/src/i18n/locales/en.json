@@ -2919,6 +2919,8 @@
       "roleFallback": "agent",
       "blocker": {
         "uncommittedHint": "Commit or undo them, then check again.",
+        "uncommittedHintAttemptOpen": "SpecFlow commits them when the other agent’s step ends.",
+        "uncommittedHintOtherSpecification": "Commit them in the other specification, then check again.",
         "dirty": {
           "title": "Commit or undo these changes first",
           "body": "These files changed outside SpecFlow and are not committed. The agent starts from a committed checkout, so that everything that changes afterwards is its own work. (Documents and tasks SpecFlow saved itself do not block it.)",
@@ -4615,6 +4617,7 @@
       "openSession": "Open session",
       "waitsForOutcome": "Waits until {{subject}}’s outcome is known",
       "startHeldUnknown": "Start available once the agent’s status is known.",
+      "startsWaitForWork": "Other agents wait until the unfinished work is committed.",
       "checkoutBlocker": "Agents wait for a clean checkout",
       "checkoutFiles_one": "{{count}} uncommitted file",
       "checkoutFiles_few": "{{count}} uncommitted files",
@@ -5642,7 +5645,13 @@
       "outside_few": "{{count}} changed outside SpecFlow",
       "outside_many": "{{count}} changed outside SpecFlow",
       "outside_other": "{{count}} changed outside SpecFlow",
-      "agentUnknown": "Commit waits for the agent",
+      "commitAfterAgent": "Commit waits for the agent",
+      "savePending": "SpecFlow is committing these files",
+      "saveFailed": "A document commit failed. Retry it in Documents.",
+      "attemptOpen": "The agent’s files are committed when the step ends",
+      "otherAttemptPending": "SpecFlow is committing another agent’s work",
+      "otherSpecification": "Commit required in another specification",
+      "otherSpecificationFiles": "These files belong to another specification",
       "attemptPending": "Attempt {{attempt}}’s work is being committed. Commit waits for it.",
       "agentUnknownHint": "The agent may still be changing files. You can commit once it is known that it has finished.",
       "aboutCommitHeld": "Why Commit waits"
@@ -6926,9 +6935,6 @@
       "interrupted": "Interrupted by you",
       "workDiscarded": "Work discarded; recoverable until the Specification closes",
       "workSetAside": "Work stashed; kept until restored or dropped"
-    },
-    "repository": {
-      "pending": "Attempt {{attempt}}’s work in progress is being committed. Commit waits for it."
     },
     "discardAction": "Switch agent, discard work…",
     "setAsideAction": "Switch agent, stash work…"

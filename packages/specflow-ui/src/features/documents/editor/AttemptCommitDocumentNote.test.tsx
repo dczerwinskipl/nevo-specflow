@@ -36,9 +36,9 @@ const merging: Extract<CheckoutGitState, { git: 'on' }> = {
   attempts: [],
   waits: {
     commit: 'git-operation-in-progress',
-    runWithAgent: 'attempt-commit',
-    close: 'attempt-commit',
-    confirm: 'attempt-commit',
+    runWithAgent: 'attempt-commit-pending',
+    close: 'attempt-commit-pending',
+    confirm: 'attempt-commit-pending',
   },
 };
 

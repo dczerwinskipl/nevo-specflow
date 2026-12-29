@@ -88,6 +88,15 @@ export interface SpecificationNowProps {
   readonly onOpenWorkflow?: () => void;
   /** Opens the shared Feedback view at an attempt: the Specification's, or a Task's (`taskId`). */
   readonly onOpenFeedback: (ref: FeedbackRef, taskId?: string) => void;
+  /** Opens the standalone Review result panel from Specification Overview. */
+  readonly onReviewResult?: (target: {
+    readonly taskId?: string | undefined;
+    readonly sessionId?: string | undefined;
+    readonly stepId?: string | undefined;
+    readonly attempt?: number | undefined;
+    readonly result: string;
+    readonly onSubjectScreen?: boolean | undefined;
+  }) => void;
   /** Opens the Specification's own review findings ("View findings"). */
   readonly onOpenFindings: (named?: NamedFindings) => void;
   /** Opens the Notes page on the open notes (an unmet `notes` gate's fix), or on one of them. */
@@ -182,6 +191,7 @@ function SpecificationNowBlock({
   onOpenHistory,
   onOpenWorkflow,
   onOpenFeedback,
+  onReviewResult,
   onOpenFindings,
   onOpenNotes,
   noteHref,
@@ -332,6 +342,18 @@ function SpecificationNowBlock({
         ownRow={ownRow}
         fullTaskHref={fullTaskHref}
         onOpenTask={onOpenTask}
+        {...(onReviewResult
+          ? {
+              onReviewResult: (work) =>
+                onReviewResult({
+                  taskId: work.taskId,
+                  stepId: work.step.id,
+                  attempt: work.attempt,
+                  ...(work.sessionId ? { sessionId: work.sessionId } : {}),
+                  result: work.taskTitle,
+                }),
+            }
+          : {})}
         {...(onOpenReadyTasks ? { onOpenReadyTasks } : {})}
         startHeld={startHeld}
         holdUnknown={projection.checkoutHold?.kind === 'agent-outcome-unknown'}
@@ -381,6 +403,18 @@ function SpecificationNowBlock({
         readAt={workspace.dataUpdatedAt}
         fullTaskHref={fullTaskHref}
         onOpenTask={onOpenTask}
+        {...(onReviewResult
+          ? {
+              onReviewResult: (work) =>
+                onReviewResult({
+                  taskId: work.taskId,
+                  stepId: work.step.id,
+                  attempt: work.attempt,
+                  ...(work.sessionId ? { sessionId: work.sessionId } : {}),
+                  result: work.taskTitle,
+                }),
+            }
+          : {})}
         automation={rowElsewhere}
       />
     ) : undefined;
@@ -455,6 +489,17 @@ function SpecificationNowBlock({
           tasks: () => workflow.openTasks(),
           attempt: onOpenHistory,
           feedback: (ref) => onOpenFeedback(ref),
+          ...(onReviewResult
+            ? {
+                reviewResult: (ref) =>
+                  onReviewResult({
+                    stepId: ref.step,
+                    attempt: ref.attempt,
+                    result: ref.result,
+                    onSubjectScreen: true,
+                  }),
+              }
+            : {}),
           findings: onOpenFindings,
           ...(onViewChanges ? { changes: onViewChanges } : {}),
         }}

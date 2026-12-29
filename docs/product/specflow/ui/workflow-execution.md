@@ -1675,7 +1675,7 @@ Confirm and Reject in its notice, with a preview of the result
   with **Confirm** (main) and **Reject**, the Session in its ⋯; under the step's purpose
   the agent's result in the Last hand-off component, labelled "The agent's result" (its result,
   the agent and the time on their own lines, what its commit holds, in the info tone, with **View
-  changes ›** at the end of that line, and View feedback, which opens the [Feedback view](#feedback) of that attempt), then an info note with what Confirm applies ("Confirming approves the 5 draft tasks
+  changes ›** at the end of that line, and View feedback, which opens the [Feedback view](#feedback) of that attempt), the handed-over files list (`ResultArtifactsList`, expandable when more than three) with a **Review full result ›** link to the standalone Review result panel, then an info note with what Confirm applies ("Confirming approves the 5 draft tasks
   (t-01 to t-05) and moves to <next>.", **See Tasks**; "records the agent's decisions on N tasks"
   when it proposes decisions on Tasks; "completes the workflow" or "ends the workflow as abandoned"
   when it ends the run). When the owner wrote to the agent and it finished before getting some of

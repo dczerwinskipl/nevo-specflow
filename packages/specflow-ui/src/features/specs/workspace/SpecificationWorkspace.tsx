@@ -43,6 +43,7 @@ import {
   SpecificationWorkflowProvider,
   useSpecificationExitActions,
   feedbackStack,
+  resultPreviewStack,
   findingsStack,
   SpecificationInspectorHistory,
   specificationInspectorStack,
@@ -177,6 +178,27 @@ function SpecificationWorkspaceInner({
     [secondaryNavigation, specId, recordOpen],
   );
 
+  const handleReviewResult = useCallback(
+    (target: {
+      readonly taskId?: string | undefined;
+      readonly sessionId?: string | undefined;
+      readonly stepId?: string | undefined;
+      readonly attempt?: number | undefined;
+      readonly result: string;
+      readonly onSubjectScreen?: boolean | undefined;
+    }) => {
+      recordOpen(
+        secondaryNavigation.open(resultPreviewStack, {
+          specId,
+          collection: 'current',
+          ...target,
+        }),
+        false,
+      );
+    },
+    [secondaryNavigation, specId, recordOpen],
+  );
+
   // The review findings of the Specification or of one of its Tasks, as the Feedback view.
   const handleOpenFindings = useCallback(
     (taskId?: string, named?: NamedFindings) => {
@@ -274,6 +296,7 @@ function SpecificationWorkspaceInner({
       openHistory: handleOpenHistory,
       openWorkflow: handleOpenWorkflow,
       openFeedback: handleOpenFeedback,
+      openReviewResult: handleReviewResult,
       openFindings: handleOpenFindings,
       openCommitChanges: handleOpenCommitChanges,
       openNewSession: () => onNewSession?.(),
@@ -298,6 +321,7 @@ function SpecificationWorkspaceInner({
       handleOpenHistory,
       handleOpenWorkflow,
       handleOpenFeedback,
+      handleReviewResult,
       handleOpenFindings,
       handleOpenCommitChanges,
       onOpenTasks,

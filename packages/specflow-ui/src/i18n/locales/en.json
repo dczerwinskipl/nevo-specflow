@@ -4074,11 +4074,15 @@
       },
       "result": {
         "title": "Result",
+        "proposalSubtitle": "Agent proposal — awaiting your decision",
         "notWaiting": "This result no longer waits for your confirmation.",
         "artifacts": "Files it hands over",
+        "showAllArtifacts": "Show all ({{count}})",
+        "showFewerArtifacts": "Show fewer",
+        "reviewFullResult": "Review full result",
         "decision": "Your decision",
-        "rejectLeads": "Rejecting returns {{step}} to ready to start, with your feedback as its hand-off.",
-        "rejectLeadsDrafts": "Rejecting returns {{step}} to ready to start, with your feedback as its hand-off; the agent’s draft tasks and documents stay."
+        "rejectLeads": "Rejecting returns {{step}} to ready to start with your feedback.",
+        "rejectLeadsDrafts": "Rejecting returns {{step}} to ready to start with your feedback; agent drafts stay."
       }
     },
     "confirmation": {

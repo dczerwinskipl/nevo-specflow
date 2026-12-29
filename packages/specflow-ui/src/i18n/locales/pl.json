@@ -4074,11 +4074,15 @@
       },
       "result": {
         "title": "Wynik",
+        "proposalSubtitle": "Propozycja agenta — oczekuje na Twoją decyzję",
         "notWaiting": "Ten wynik nie czeka już na Twoje potwierdzenie.",
         "artifacts": "Przekazywane pliki",
+        "showAllArtifacts": "Pokaż wszystkie ({{count}})",
+        "showFewerArtifacts": "Pokaż mniej",
+        "reviewFullResult": "Pełny podgląd wyniku",
         "decision": "Twoja decyzja",
-        "rejectLeads": "Odrzucenie cofa krok {{step}} do startu z Twoją informacją zwrotną jako przekazaniem.",
-        "rejectLeadsDrafts": "Odrzucenie cofa krok {{step}} do startu z Twoją informacją zwrotną jako przekazaniem; zadania robocze i dokumenty agenta zostają."
+        "rejectLeads": "Odrzucenie cofa {{step}} do startu z Twoim komentarzem.",
+        "rejectLeadsDrafts": "Odrzucenie cofa {{step}} do startu z Twoim komentarzem; robocze szkice agenta zostają."
       }
     },
     "confirmation": {

@@ -179,30 +179,113 @@ describe('the text of a squash commit', () => {
 
     it('when GitHub gives fewer commits than it counts', async () => {
       // It gives 250 at most, and then says that there is no page before them.
-      answers(pull(page([bob, cid], 300)));
+      const newest = [...Array.from({ length: 248 }, (_, at) => commit(`b${String(at)}`, [])), bob];
+      const pages = (commits: readonly object[], before: readonly object[] = []) => {
+        answers(pull(page(commits.slice(-100), 300, 'x'), before));
+        answers(pull(page(commits.slice(-200, -100), 300, 'y')));
+        answers(pull(page(commits.slice(0, -200), 300)));
+      };
+
+      pages([...newest, cid]);
       expect(await read()).toEqual({ ok: true, value: incomplete('Bob', 'Cid') });
 
       // The missing ones are older than what was merged.
-      answers(pull(page([bob, cid], 300), [merged('2')]));
+      pages([...newest, cid], [merged('2')]);
       expect(await read()).toEqual({ ok: true, value: text('Cid') });
-    });
 
-    it('when a commit or a page cannot be read', async () => {
-      answers(pull(page([null, cid], 2)));
+      // It gives 250 when there are more, so these are not all it has.
+      pages([...newest.slice(1), cid], [merged('2')]);
       expect(await read()).toEqual({ ok: true, value: incomplete('Cid') });
-      answers(pull(page([bob, cid], 3, 'before-2')));
-      answers({}, { status: 502 });
-      expect(await read()).toEqual({ ok: true, value: incomplete('Bob', 'Cid') });
     });
 
-    it('when GitHub says to wait, with the time it named', async () => {
-      answers(pull(page([bob, cid], 3, 'before-2')));
-      answers({}, { status: 429, headers: { 'retry-after': '60' } });
-      expect(await read()).toEqual({
-        ok: true,
-        value: incomplete('Bob', 'Cid'),
-        retryAt: NOW + 60_000,
+    describe.each([
+      ['no commit was merged before', [], ['Bob', 'Cid']],
+      ['a commit was merged before', [merged('2')], ['Cid']],
+    ])('when a part cannot be read and %s', (_, before, others) => {
+      const first = () => {
+        answers(pull(page([bob, cid], 3, 'before-2'), before));
+      };
+
+      it.each([
+        ['is refused', {}, { status: 502 }],
+        ['has an error', { data: { repository: null }, errors: [{ type: 'INTERNAL' }] }, {}],
+        [
+          'has no pull request',
+          {
+            data: { repository: { pullRequest: null } },
+            errors: [{ type: 'INTERNAL', path: ['repository', 'pullRequest'] }],
+          },
+          {},
+        ],
+        ['has another shape', pull({}), {}],
+        ['has no commits', pull({ ...page([], 3), nodes: null }), {}],
+        ['lacks a commit', pull(page([null], 3)), {}],
+        ['begins where the last one began', pull(page([bob], 3, 'before-2')), {}],
+        ['says that there are more and not where', pull({ ...page([], 3, 'x'), nodes: [] }), {}],
+      ])('a page that %s', async (_name, body, init) => {
+        first();
+        answers(body, init);
+        // For the page after the one that is asked for.
+        fetched.mockImplementation(() => Promise.resolve(Response.json({}, { status: 502 })));
+        expect(await read()).toEqual({ ok: true, value: incomplete(...others) });
       });
+
+      it('a page that does not come in time', async () => {
+        first();
+        fetched.mockRejectedValueOnce(new DOMException('', 'TimeoutError'));
+        expect(await read()).toEqual({ ok: true, value: incomplete(...others) });
+      });
+
+      it('a page GitHub says to wait for, with the time it named', async () => {
+        first();
+        answers({}, { status: 429, headers: { 'retry-after': '60' } });
+        expect(await read()).toEqual({
+          ok: true,
+          value: incomplete(...others),
+          retryAt: NOW + 60_000,
+        });
+      });
+
+      it('a page without a cursor to it', async () => {
+        const { pageInfo, ...rest } = page([bob, cid], 3, 'x');
+        answers(pull({ ...rest, pageInfo: { ...pageInfo, startCursor: null } }, before));
+        expect(await read()).toEqual({ ok: true, value: incomplete(...others) });
+        expect(fetched).toHaveBeenCalledOnce();
+      });
+
+      it('more pages than GitHub gives', async () => {
+        answers(pull(page([cid], 3, 'x'), before));
+        answers(pull(page([bob], 3, 'y')));
+        answers(pull(page([], 3, 'z')));
+        expect(await read()).toEqual({ ok: true, value: incomplete(...others) });
+        expect(fetched).toHaveBeenCalledTimes(3);
+      });
+
+      it('a commit or its authors on the only page', async () => {
+        answers(pull(page([null, bob, cid], 3), before));
+        expect(await read()).toEqual({ ok: true, value: incomplete(...others) });
+        const { commit: whole } = ann;
+        for (const authors of [{ nodes: null }, { nodes: [null] }]) {
+          answers(pull(page([{ commit: { ...whole, authors } }, bob, cid], 3), before));
+          expect(await read()).toEqual({ ok: true, value: incomplete(...others) });
+        }
+      });
+    });
+
+    it('when there is no room for all of them', async () => {
+      const long = Array.from({ length: 80 }, (_, at) =>
+        person(`${'😀'.repeat(200)}${String(at)}`),
+      );
+      const everybody = [
+        commit(
+          '1',
+          ['0'],
+          ...long.map((one, at) => ({ ...one, email: `${String(at)}@example.com` })),
+        ),
+      ];
+      answers(pull(page(everybody, 1)));
+      const { value } = (await read()) as { value: { authorsIncomplete?: true } };
+      expect(value.authorsIncomplete).toBe(true);
     });
   });
 });

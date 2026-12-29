@@ -175,11 +175,15 @@ about to merge and send it back with the [merge](#merging):
   request of the branch into the same base, without who opened the pull request and without the address
   the Engine commits with. When the description ends with trailers, the lines follow them.
 - `""` means that the commit has only its title.
-- Title, an empty line and body have at most 65,000 bytes in UTF-8. A longer description is cut and ends
-  with "…"; the trailers after it stay.
-- `authorsIncomplete: true` says that the host did not give all of these commits, so a co-author can be
-  missing. GitHub gives no more than the newest 250. The text can be used all the same. It is not said
-  when one of the commits read was merged before: the others are then taken for older.
+- Title, an empty line and body have at most 65,000 bytes in UTF-8, counted as the merge counts them, so
+  the merge accepts the text. A longer description is cut and ends with "…"; the trailers after it stay.
+  Its first 1,000 bytes stay too: when there is no room for all co-authors, the last lines are left out.
+- `authorsIncomplete: true` says that a co-author can be missing. The text can be used all the same. The
+  reason is one of these:
+  - A part of the commits could not be read.
+  - GitHub gives no more than the newest 250, there are more, and none of the 250 was merged before. When
+    one was, the others are taken for older and nothing is said.
+  - There was no room for all co-authors.
 
 The answer is not kept and not repeated, because the next commit can have another author. With a `failure`
 there is no `message`. Access, `status`, `failure` and 404 are the ones of the read of one pull request.

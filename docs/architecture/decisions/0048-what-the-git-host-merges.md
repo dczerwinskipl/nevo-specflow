@@ -169,9 +169,11 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
     commits, agents included, each address once. Commits up to the last merged pull request of the branch
     into the same base do not count, because their authors are on the base branch already. Left out are who
     opened the pull request, because GitHub makes them the author of the commit, and the address the Engine
-    commits with. When GitHub does not give all commits, the text has the authors it gave and says that
-    somebody can be missing. That does not stop the squash, because GitHub allows it too. It is not said
-    when a commit merged before is among the given ones: the others are then taken for older and merged.
+    commits with. When not all commits could be read, the text has the authors of the others and says that
+    somebody can be missing. That does not stop the squash, because GitHub allows it too. A failed read
+    always says it. The one exception is GitHub's own limit: when it gave the 250 commits it gives and one
+    of them was merged before, the others are taken for older and merged. Co-authors that would make the
+    commit longer than GitHub keeps are left out from the end, whole lines only, and the text says it too.
 19. **The text is read when the user is about to merge, and SpecFlow writes that.** It has a read of its
     own, because the commits it needs would make every other read of the pull request slower. The text is
     not compared with the pull request at the merge, as decision 12 does with the commit: a description
@@ -243,12 +245,14 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
 - GitHub names the author of a commit only when it knows the address. Somebody who commits with another
   one gets a `Co-authored-by` line for that address, also in their own pull request.
 - GitHub gives the newest 250 commits of a pull request. When none of them was merged before and there are
-  more, the authors of the older ones can be missing in the text (`authorsIncomplete`). When one was
-  merged before, nothing is said. The authors of a side branch with older commits, merged into the branch
-  after that, can then be missing without a word. To say it always would be a false alarm on every long
-  branch with more than 250 commits.
+  more, the authors of the older ones can be missing in the text (`authorsIncomplete`). When all 250 were
+  read and one of them was merged before, nothing is said. The authors of a side branch with older commits,
+  merged into the branch after that, can then be missing without a word. To say it always would be a false
+  alarm on every long branch with more than 250 commits. A read that failed is not this case and always
+  says it.
 - A description that makes the commit longer than 65,000 bytes is cut, with "…" at its end. The trailers
-  after it stay.
+  after it stay. When the co-authors leave no room for its first 1,000 bytes, the last ones are left out
+  and the text says that somebody is missing (`authorsIncomplete`).
 - A request to merge can last two minutes. When the connection of the browser ends before, the merge goes
   on and the pull request shows the result.
 - The CLI asks no host, so `specs branch update` works from Git's own history.

@@ -7,6 +7,7 @@ import { askGitHub, withoutPullRequest } from './client';
 import { SQUASH_QUERY } from './queries';
 
 /** GitHub gives the newest 250 commits of a pull request and then says that there are no others. */
+const COMMITS_MAX = 250;
 const PAGES_MAX = 3;
 
 /**
@@ -54,39 +55,50 @@ export async function readSquashMessage(
         : [],
     ),
   );
-  const pages: NonNullable<SquashCommits['nodes']>[] = [pull.commits.nodes ?? []];
-  let previous: SquashCommits['pageInfo'] | undefined = pull.commits.pageInfo;
+  const pages: [SquashCommits, ...SquashCommits[]] = [pull.commits];
+  let isReadToTheEnd = true;
   let retryAt: number | undefined;
   // Also after a merged commit was found: a branch that was merged in later can bring older ones.
-  while (previous?.hasPreviousPage && previous.startCursor && pages.length < PAGES_MAX) {
-    const next = await ask(previous.startCursor);
-    const commits = next.ok ? next.value.data.repository?.pullRequest?.commits : undefined;
-    retryAt = next.ok ? undefined : next.failure.retryAt;
-    pages.unshift(commits?.nodes ?? []);
-    previous = commits?.pageInfo;
+  while (isReadToTheEnd && pages[0].pageInfo.hasPreviousPage) {
+    const before = pages[0].pageInfo.startCursor;
+    const next = before && pages.length < PAGES_MAX ? await ask(before) : undefined;
+    const page = next?.ok ? next.value.data.repository?.pullRequest?.commits : undefined;
+    // One that begins where the last one began was not read before it.
+    if (page && page.pageInfo.startCursor !== before) {
+      pages.unshift(page);
+    } else {
+      isReadToTheEnd = false;
+      retryAt = next?.ok === false ? next.failure.retryAt : undefined;
+    }
   }
 
-  const nodes = pages.flat();
+  const nodes = pages.flatMap((page) => page.nodes ?? [null]);
   const commits = nodes.flatMap((node) => (node ? [node] : []));
-  // Where a merged commit was found, the ones GitHub does not give are taken for merged too. That is
-  // wrong only for a branch with older commits that was merged in after it.
-  const isComplete =
-    commits.length === nodes.length &&
-    (commits.length >= pull.commits.totalCount ||
-      commits.some(({ commit }) => merged.has(commit.oid)));
+  const isWhole =
+    isReadToTheEnd &&
+    !nodes.includes(null) &&
+    commits.every(({ commit }) => !(commit.authors.nodes ?? [null]).includes(null));
+  const count = new Set(commits.map(({ commit }) => commit.oid)).size;
+  // With a merged commit among all that GitHub gives, the ones past its limit are taken for merged too.
+  // That is wrong for a branch with older commits that was merged in after it. A failed read is not that case.
+  const hasAllCommits =
+    isWhole &&
+    (count >= pull.commits.totalCount ||
+      (count >= COMMITS_MAX && commits.some(({ commit }) => merged.has(commit.oid))));
   const commitTitle = squashTitle({ title: pull.title, reference: `#${String(number)}` });
+  const { commitBody, hasAllCoAuthors } = squashBody({
+    title: commitTitle,
+    description: pull.body ?? '',
+    coAuthors: coAuthorsOf(commits, merged, pull.author?.login),
+  });
 
   return {
     ok: true,
     value: {
       headCommit: pull.headRefOid,
       commitTitle,
-      commitBody: squashBody({
-        title: commitTitle,
-        description: pull.body ?? '',
-        coAuthors: coAuthorsOf(commits, merged, pull.author?.login),
-      }),
-      ...(isComplete ? {} : { authorsIncomplete: true }),
+      commitBody,
+      ...(hasAllCommits && hasAllCoAuthors ? {} : { authorsIncomplete: true }),
     },
     ...(retryAt !== undefined ? { retryAt } : {}),
   };

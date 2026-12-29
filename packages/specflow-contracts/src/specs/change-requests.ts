@@ -662,7 +662,10 @@ export const SquashMessageSchema = Type.Union([
             commitTitle: Type.String(),
             /** Its description, then `Co-authored-by` lines. `''`: the commit has only its title. */
             commitBody: Type.String(),
-            /** Not all commits could be read, so somebody can be missing. It does not stop a squash. */
+            /**
+             * Somebody can be missing: not all commits could be read, or there was no room for
+             * more. It does not stop a squash.
+             */
             authorsIncomplete: Type.Optional(Type.Literal(true)),
           },
           closed,

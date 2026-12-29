@@ -109,7 +109,7 @@ export interface MergeInput {
   readonly commitBody?: string;
 }
 
-/** Commits the host does not give only leave names out (`authorsIncomplete`); they are no failure. */
+/** Commits that could not be read only leave names out (`authorsIncomplete`); they are no failure. */
 export type HostedSquashMessage = NonNullable<
   Extract<SquashMessage, { readonly status: 'available' }>['message']
 >;

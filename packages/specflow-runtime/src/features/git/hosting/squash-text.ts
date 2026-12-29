@@ -8,6 +8,8 @@ const NAME_MAX = 200;
 const EMAIL_MAX = 254;
 /** Own trailers that are longer are a text like any other. */
 const TRAILERS_MAX = 10_000;
+/** What co-authors leave of a description, in bytes: without it a few words would be only "…". */
+const DESCRIPTION_MIN = 1_000;
 /** It can begin on the line of a list item: its text then goes on under the marker's end. */
 const FENCE = /^( {0,3}(?:[-+*]|\d{1,9}[.)]) {1,4})? {0,3}(`{3,}(?=[^`]*$)|~{3,})/u;
 const FENCE_END = /^ {0,3}(`+|~+)[ \t]*$/u;
@@ -20,6 +22,10 @@ export interface CommitPerson {
   readonly email: string;
 }
 
+/** What is counted for `SQUASH_MESSAGE_MAX_BYTES`, in a text SpecFlow makes and in one it is given. */
+export const squashMessageBytes = (title: string, body: string): number =>
+  Buffer.byteLength(`${title}\n\n${body}`);
+
 /** The first line of a squash commit: the title of the change request with its number. */
 export const squashTitle = ({ title, reference }: { title: string; reference: string }): string =>
   `${plainLine(title, TITLE_MAX)} (${reference})`;
@@ -27,7 +33,8 @@ export const squashTitle = ({ title, reference }: { title: string; reference: st
 /**
  * The rest of a squash commit: the description of the change request without its comments, and the
  * co-authors. A host adds nobody to a text it is given, so without these lines they would be lost.
- * `''`: the commit has only its title. A long description is cut before its trailers.
+ * `''`: the commit has only its title. A long description is cut before its trailers, and co-authors
+ * there is no room for are left out: `SQUASH_MESSAGE_MAX_BYTES` is never passed.
  */
 export function squashBody({
   title,
@@ -37,7 +44,7 @@ export function squashBody({
   readonly title: string;
   readonly description: string;
   readonly coAuthors: readonly CommitPerson[];
-}): string {
+}): { readonly commitBody: string; readonly hasAllCoAuthors: boolean } {
   const text = withoutComments(plainMessage(description)).trim();
   // Git reads only the last paragraph as trailers, so the ones the description has go on there.
   const start = text.lastIndexOf('\n\n') + 1;
@@ -47,28 +54,45 @@ export function squashBody({
   const trailers = hasTrailers ? last.split('\n') : [];
   const own = hasTrailers ? text.slice(0, start).trimEnd() : text;
   const known = new Set(trailers.flatMap((line) => CO_AUTHOR.exec(line)?.[1]?.toLowerCase() ?? []));
+  // The trailers of the description always have room: `TRAILERS_MAX` is less than half of all.
+  let room =
+    SQUASH_MESSAGE_MAX_BYTES -
+    squashMessageBytes(title, `\n\n${trailers.join('\n')}`) -
+    Math.min(Buffer.byteLength(own), DESCRIPTION_MIN);
+  let hasAllCoAuthors = true;
   for (const { name, email } of coAuthors) {
     const address = plainMessage(email).replace(/[\s<>]/gu, '');
     if (address !== '' && address.length <= EMAIL_MAX && !known.has(address.toLowerCase())) {
       known.add(address.toLowerCase());
       const shown = plainLine(name.replace(/[<>]/gu, ''), NAME_MAX);
-      trailers.push(`Co-authored-by: ${shown === '' ? address : shown} <${address}>`);
+      const line = `Co-authored-by: ${shown === '' ? address : shown} <${address}>`;
+      room -= Buffer.byteLength(`\n${line}`);
+      if (room < 0) {
+        hasAllCoAuthors = false;
+        break;
+      }
+
+      trailers.push(line);
     }
   }
 
   const end = trailers.join('\n');
-  const room = SQUASH_MESSAGE_MAX_BYTES - Buffer.byteLength(`${title}\n\n\n\n${end}`);
+  const kept = cut(own, SQUASH_MESSAGE_MAX_BYTES - squashMessageBytes(title, `\n\n${end}`));
 
-  return [cut(own, room), end].filter((part) => part !== '').join('\n\n');
+  return {
+    commitBody: [kept, end].filter((part) => part !== '').join('\n\n'),
+    hasAllCoAuthors,
+  };
 }
 
+/** `bytes` are at least the ones of `text` or of the mark. */
 function cut(text: string, bytes: number): string {
   if (Buffer.byteLength(text) <= bytes) {
     return text;
   }
 
   const mark = '…';
-  const start = Buffer.from(text).subarray(0, Math.max(0, bytes - Buffer.byteLength(mark)));
+  const start = Buffer.from(text).subarray(0, bytes - Buffer.byteLength(mark));
 
   // The end of a character that was cut in half is left out.
   return new TextDecoder().decode(start, { stream: true }).trimEnd() + mark;

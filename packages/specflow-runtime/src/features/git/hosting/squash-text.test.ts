@@ -1,10 +1,14 @@
-import { SQUASH_MESSAGE_MAX_BYTES } from '@nevo/specflow-contracts/specs';
+import {
+  MergeChangeRequestRequestSchema,
+  SQUASH_MESSAGE_MAX_BYTES,
+} from '@nevo/specflow-contracts/specs';
+import { Value } from 'typebox/value';
 import { describe, expect, it } from 'vitest';
 
-import { squashBody, squashTitle } from './squash-text';
+import { squashBody, squashMessageBytes, squashTitle } from './squash-text';
 
 const body = (description: string, coAuthors: Parameters<typeof squashBody>[0]['coAuthors'] = []) =>
-  squashBody({ title: 'feat: a page (#7)', description, coAuthors });
+  squashBody({ title: 'feat: a page (#7)', description, coAuthors }).commitBody;
 const ann = { name: 'Ann', email: 'ann@example.com' };
 const bob = { name: 'Bob', email: 'bob@example.com' };
 
@@ -146,5 +150,84 @@ describe('the co-authors', () => {
 
     expect(text).toMatch(/…\n\nCo-authored-by: Ann <ann@example\.com>$/u);
     expect(Buffer.byteLength(text)).toBeLessThan(SQUASH_MESSAGE_MAX_BYTES);
+  });
+});
+
+describe('a text with more co-authors than there is room for', () => {
+  const people = (count: number, name: string) =>
+    Array.from({ length: count }, (_, index) => ({
+      name: `${name}${String(index)}`,
+      email: `${String(index)}@example.com`,
+    }));
+  const many = people(2_000, 'Ann ');
+  const long = people(250, '😀'.repeat(190));
+  // The longest title there can be.
+  const title = squashTitle({ title: '😀'.repeat(400), reference: '#7' });
+  const trailers = 'Refs: #3\nCo-authored-by: Zoe <zoe@example.com>';
+  const written = (description: string, coAuthors: typeof many) => {
+    const { commitBody, hasAllCoAuthors } = squashBody({ title, description, coAuthors });
+    const size = squashMessageBytes(title, commitBody);
+    const request = {
+      headCommit: 'a'.repeat(40),
+      base: 'main',
+      via: 'merge',
+      method: 'squash',
+      commitTitle: title,
+      commitBody,
+    };
+    expect(size).toBeLessThanOrEqual(SQUASH_MESSAGE_MAX_BYTES);
+    expect(Value.Check(MergeChangeRequestRequestSchema, request)).toBe(true);
+
+    return { commitBody, hasAllCoAuthors, size };
+  };
+
+  describe.each([
+    ['very many', many],
+    ['very long', long],
+  ])('%s', (_, coAuthors) => {
+    it.each([
+      ['an empty description', '', ''],
+      ['a short one', 'Why', 'Why\n\n'],
+      ['only trailers', trailers, `${trailers}\n`],
+      ['a short one with trailers', `Why\n\n${trailers}`, `Why\n\n${trailers}\n`],
+    ])('leaves out whole lines at the end, with %s', (_name, description, beginning) => {
+      const { commitBody, hasAllCoAuthors, size } = written(description, coAuthors);
+
+      expect(hasAllCoAuthors).toBe(false);
+      expect(commitBody.startsWith(beginning)).toBe(true);
+      const lines = commitBody.slice(beginning.length).split('\n');
+      expect(lines).toEqual(
+        coAuthors
+          .slice(0, lines.length)
+          .map(({ name, email }) => `Co-authored-by: ${name} <${email}>`),
+      );
+      // There was no room for one more.
+      expect(size).toBeGreaterThan(SQUASH_MESSAGE_MAX_BYTES - 1_000);
+    });
+
+    it.each(['', `\n\n${trailers}`])(
+      'leaves the beginning of a description that is too long: %j',
+      (end) => {
+        const { commitBody, hasAllCoAuthors } = written(`${'ż'.repeat(40_000)}${end}`, coAuthors);
+
+        expect(hasAllCoAuthors).toBe(false);
+        expect(commitBody).toMatch(/^ż{400,}…\n\n/u);
+        expect(commitBody).toContain(`…${end || '\n\nCo-authored-by: '}`);
+        expect(commitBody).toMatch(/\nCo-authored-by: [^\n]+ <\d+@example\.com>$/u);
+      },
+    );
+  });
+
+  it('is never longer than a merge accepts, and says whether somebody is missing', () => {
+    // Around the number of lines that just have room.
+    for (const description of ['', 'Why', trailers, 'x'.repeat(1_000), 'ż'.repeat(40_000)]) {
+      expect(written(description, many.slice(0, 1_440)).hasAllCoAuthors).toBe(true);
+      expect(written(description, many.slice(0, 1_540)).hasAllCoAuthors).toBe(false);
+      for (let count = 1_440; count <= 1_540; count += 1) {
+        const coAuthors = many.slice(0, count);
+        const { commitBody, hasAllCoAuthors } = written(description, coAuthors);
+        expect(commitBody.endsWith(`<${coAuthors.at(-1)!.email}>`)).toBe(hasAllCoAuthors);
+      }
+    }
   });
 });

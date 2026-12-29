@@ -36,6 +36,7 @@ import { branchRemoteRefusal } from '../../remote/errors';
 import { mergedOf } from '../merged-changes';
 import type { HostedBranch, HostingRead } from '../reads';
 import type { ChangeRequestHost, ChangeRequestSource } from '../source';
+import { squashMessageBytes } from '../squash-text';
 import { createChangeRequest, CreationRefusedError } from './create';
 import { mergeChangeRequest, MergingError } from './merge';
 import { proposedDescription, proposedTitle } from './texts';
@@ -348,7 +349,7 @@ class MessageTooLongError extends Error {}
 
 const isTooLong = (input: MergeChangeRequestRequest) =>
   'commitBody' in input &&
-  Buffer.byteLength(`${input.commitTitle}\n\n${input.commitBody}`) > SQUASH_MESSAGE_MAX_BYTES;
+  squashMessageBytes(input.commitTitle, input.commitBody) > SQUASH_MESSAGE_MAX_BYTES;
 
 function refusalBefore(error: unknown) {
   if (error instanceof MessageTooLongError) {

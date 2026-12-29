@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { currentClientRead } from '@nevo/specflow-engine';
+import { currentClientRead, runningGitProcesses } from '@nevo/specflow-engine';
 import { bootstrapProjectHome } from '@nevo/specflow-engine/testing';
 import { expect, it, vi } from 'vitest';
 
@@ -33,16 +33,19 @@ it('starts no more Git for a GET whose client left, and answers the next one in 
     { ...config, authentication: { ...config.authentication, mode: 'none' } },
     { specs: { engine } },
   );
+  /** All Git of the Runtime, and the part that runs for a client. */
+  let all = 0;
   let started = 0;
   let onStart: () => void = () => undefined;
-  // Only the Git of a GET: what the Runtime does at its start and on its own runs in no request.
   const listener = () => {
+    all += 1;
     if (currentClientRead()) {
       started += 1;
       onStart();
     }
   };
 
+  subscribe('nevo.specflow.engine.git-process', listener);
   try {
     await app.listen({ host: '127.0.0.1', port: 0 });
     const { port } = app.server.address() as AddressInfo;
@@ -54,7 +57,8 @@ it('starts no more Git for a GET whose client left, and answers the next one in 
       return started;
     };
 
-    subscribe('nevo.specflow.engine.git-process', listener);
+    // The Runtime looks once for what an interrupted branch update left behind.
+    await vi.waitUntil(() => all > 0 && runningGitProcesses() === 0, { timeout: 30_000 });
     const whole = await answered();
     expect(whole).toBeGreaterThan(5);
 
@@ -67,8 +71,10 @@ it('starts no more Git for a GET whose client left, and answers the next one in 
     await closed;
     onStart = () => undefined;
     const untilLeft = started;
+    const allUntilLeft = all;
     await sleep(300);
-    expect(started).toBe(untilLeft);
+    // Also none outside the request, which nobody would wait for.
+    expect(all).toBe(allUntilLeft);
     expect(untilLeft).toBeLessThan(whole);
 
     expect(await answered()).toBe(whole);

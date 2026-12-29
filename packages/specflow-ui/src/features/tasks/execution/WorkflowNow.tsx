@@ -19,6 +19,7 @@ import {
   type FinishDraft,
   type FinishTransition,
 } from './FinishStepDialog';
+import { useFinishArtifactCreation } from './useFinishArtifactCreation';
 import { closableInFinishDialog } from './FinishTasksOpen';
 import { answerSummaryOf } from './findings/answersModel';
 import { findingAnswersOf, outcomeEntries } from './findings/findingsModel';
@@ -247,6 +248,36 @@ export function WorkflowNow({
     !commands.finish.isPending &&
     !commands.finish.isSuccess;
   const [storedDraft, setDraft] = useState<FinishDraft>();
+  const artifactCreation = useFinishArtifactCreation({
+    specId: subject.specId,
+    taskId: subject.taskId,
+    stepId: finish?.step ?? '',
+    onImported: (paths) =>
+      setDraft((prev) => {
+        const base =
+          prev?.attemptKey === attemptKey ? prev : emptyDraft(attemptKey, finish?.transitions);
+        const merged = [...base.artifacts];
+        for (const path of paths) {
+          if (!merged.includes(path)) {
+            merged.push(path);
+          }
+        }
+
+        return { ...base, artifacts: merged };
+      }),
+    onFeedbackSaved: (path) =>
+      setDraft((prev) => {
+        const base =
+          prev?.attemptKey === attemptKey ? prev : emptyDraft(attemptKey, finish?.transitions);
+        const merged = base.artifacts.includes(path) ? base.artifacts : [...base.artifacts, path];
+
+        return {
+          ...base,
+          artifacts: merged,
+          feedback: t('workflowExecution.finish.savedFeedbackInline', { path }),
+        };
+      }),
+  });
   // A draft of another attempt (the run moved on) is not this attempt's draft.
   const draft =
     storedDraft?.attemptKey === attemptKey
@@ -1021,6 +1052,7 @@ export function WorkflowNow({
           history={findingsHistory.data}
           rechecked={kept}
           artifactOptions={artifactOptions}
+          artifactCreation={artifactCreation}
           gateActionFor={gateAction ? finishGateAction : undefined}
           {...(gateDocument ? { gateDocument } : {})}
           {...(finishGateTask ? { gateTask: finishGateTask } : {})}

@@ -1,3 +1,18 @@
+---
+id: ideas.specflow-ui.finish-step-artifacts.mockups
+type: engineering
+title: Finish step artifacts & mobile ergonomics (#317) — Mockups
+status: draft
+scope: specflow
+areas: [ui, workflow]
+tags: [finish-step, artifacts, mobile, mockups]
+read_when:
+  - reviewing the #317 Finish step artifact import, oversized feedback recovery and mobile layout mockups
+summary: >
+  Mockups for #317 scope C and required D improvements in PL/EN and light/dark across desktop and
+  mobile (including simulated software keyboard viewport).
+---
+
 # Finish step artifacts & mobile ergonomics (#317) — Mockups
 
 Mockups for #317 scope **C** (finish with artifacts) and the required **D** surface improvements, built with `@nevo/ui` components post-#577 (`Dialog`, `Combobox` / `PickerSheet`, `RadioGroup`, `Field`, `TextArea`, `Button`, `Badge`, `InlineNote`).

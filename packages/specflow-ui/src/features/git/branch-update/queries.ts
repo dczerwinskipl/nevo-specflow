@@ -10,33 +10,14 @@ import { useRef } from 'react';
 import type { BranchUpdateStatusView } from '@nevo/specflow-contracts/specs';
 import { useAppServices } from '../../../app/useAppServices';
 import { specificationKeys } from '../../specs/read-model';
-import { checkoutGitKey } from '../read-model/useCheckoutGitState';
+import {
+  branchUpdateKeys,
+  checkoutGitKey,
+  readCheckoutAgain,
+  isUpdatingBranch,
+  whileUpdatingBranch,
+} from '../read-model';
 import type { BranchUpdateApi, ContinueChoice } from './api';
-
-export const branchUpdateKeys = {
-  all: (specId: string) => ['git', 'branch-update', specId] as const,
-  status: (specId: string) => ['git', 'branch-update', specId, 'status'] as const,
-  /** The preview of a merge of the branch of the same name on the remote. */
-  upstream: (specId: string) => ['git', 'branch-update', specId, 'upstream'] as const,
-  /** The branch and the integration branch against the remote (`../remote`). */
-  remote: (specId: string) => ['git', 'branch-update', specId, 'remote'] as const,
-  readiness: (specId: string, operationId: string, choice: ContinueChoice, basis: string) =>
-    [
-      'git',
-      'branch-update',
-      specId,
-      'readiness',
-      operationId,
-      [...choice.include].sort(),
-      [...choice.accept].sort(),
-      basis,
-    ] as const,
-  commits: (specId: string) => ['git', 'branch-update', specId, 'commits'] as const,
-  incoming: (specId: string) => ['git', 'branch-update', specId, 'incoming'] as const,
-  /** Outside `all`: the invalidation after a command never reads it again. */
-  progress: (specId: string, operationId: string) =>
-    ['git', 'branch-update-progress', specId, operationId] as const,
-};
 
 /** While an update runs or an agent resolves, how often a visible screen reads it again. */
 const ACTIVE_REFRESH_MS = 5_000;
@@ -70,17 +51,42 @@ function useBranchUpdateApi(): BranchUpdateApi {
 }
 
 /**
+ * When the owner comes back, the branch is read however recent the last read is: a conflict is
+ * resolved, or an uncommitted file cleared, in the editor. Not under this page's own update, whose
+ * dialog shows the preview that was confirmed; the update reads the branch itself at its end.
+ */
+function useReadOnReturn(specId: string) {
+  const client = useQueryClient();
+
+  return () => (isUpdatingBranch(client, specId) ? false : 'always');
+}
+
+/**
  * The branch's status: the preview, or the open update. Read again on focus; polled only while
  * the update is active and the tab is visible (TanStack Query skips background intervals).
  */
 export function useBranchUpdateStatus(specId: string) {
   const api = useBranchUpdateApi();
+  const readOnReturn = useReadOnReturn(specId);
 
   return useQuery({
     queryKey: branchUpdateKeys.status(specId),
-    queryFn: ({ signal }) => api.status(specId, signal),
+    queryFn: async ({ signal, client }) => {
+      const before = client.getQueryData<BranchUpdateStatusView>(branchUpdateKeys.status(specId));
+      const status = await api.status(specId, signal);
+      // One of another window, or from before a reload, ended: what follows is the checkout's rule.
+      // That rule reads this status again, so a read of the checkout that runs is left to finish.
+      if (isActive(before) && !isActive(status)) {
+        void client.invalidateQueries(
+          { queryKey: checkoutGitKey(specId) },
+          { cancelRefetch: false },
+        );
+      }
+
+      return status;
+    },
     retry: false,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: readOnReturn,
     refetchInterval: (query) => (isActive(query.state.data) ? ACTIVE_REFRESH_MS : false),
   });
 }
@@ -88,13 +94,14 @@ export function useBranchUpdateStatus(specId: string) {
 /** The preview of a merge of the branch's own upstream, read only while the two have diverged. */
 export function useUpstreamStatus(specId: string, enabled: boolean) {
   const api = useBranchUpdateApi();
+  const readOnReturn = useReadOnReturn(specId);
 
   return useQuery({
     queryKey: branchUpdateKeys.upstream(specId),
     queryFn: ({ signal }) => api.status(specId, signal, 'upstream'),
     enabled,
     retry: false,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: readOnReturn,
   });
 }
 
@@ -191,11 +198,10 @@ export function useIncomingCommits(specId: string, enabled: boolean) {
   });
 }
 
-/** After a change of the update: its reads, the checkout's Git state and the commit history. */
-export function invalidateAfterBranchUpdate(queryClient: QueryClient, specId: string) {
-  return Promise.all([
-    queryClient.invalidateQueries({ queryKey: branchUpdateKeys.all(specId) }),
-    queryClient.invalidateQueries({ queryKey: checkoutGitKey(specId) }),
+/** After a change of the update: the checkout, the branch, and the Specification's files in them. */
+export async function invalidateAfterBranchUpdate(queryClient: QueryClient, specId: string) {
+  await Promise.all([
+    readCheckoutAgain(queryClient, specId),
     queryClient.invalidateQueries({ queryKey: specificationKeys.spec(specId) }),
   ]);
 }
@@ -208,7 +214,8 @@ export function useBranchUpdateCommands(specId: string) {
 
   const commands = {
     update: useMutation({
-      mutationFn: (input: Parameters<BranchUpdateApi['update']>[1]) => api.update(specId, input),
+      mutationFn: (input: Parameters<BranchUpdateApi['update']>[1]) =>
+        whileUpdatingBranch(queryClient, specId, () => api.update(specId, input)),
       onSettled,
     }),
     continue: useMutation({

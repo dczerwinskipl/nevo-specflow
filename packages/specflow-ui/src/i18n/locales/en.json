@@ -5235,6 +5235,7 @@
         "merge-request": "Merge request"
       },
       "result": {
+        "none": "No checks",
         "not-started": "CI has not started",
         "running": "CI running",
         "failed": "CI failed",
@@ -5318,6 +5319,291 @@
       "none": {
         "pull-request": "No pull requests.",
         "merge-request": "No merge requests."
+      },
+      "headline": {
+        "queued": "In the merge queue",
+        "conflict": "Conflict with {{base}}",
+        "changes-requested": "Changes requested",
+        "behind": "Branch behind {{base}}",
+        "review": "Waiting for review",
+        "conversations": "Unresolved conversations",
+        "blocked": "{{provider}} blocks the merge",
+        "ready": "Ready to merge"
+      },
+      "merge": {
+        "blocked": "Cannot be merged yet",
+        "checking": "{{provider}} is checking whether it can be merged…",
+        "allowed": "{{provider}} allows the merge",
+        "allowedCi": {
+          "notRequired": "CI is not required.",
+          "unfinished": "The checks have not finished.",
+          "failed": "Some checks failed.",
+          "optionalFailed": "Some optional checks failed.",
+          "optionalUnfinished": "Optional checks are still running.",
+          "someUnfinished": "Not every check has finished.",
+          "unknown": "The CI result cannot be read."
+        },
+        "position": "Position {{position}}",
+        "auto": "Auto-merge is on",
+        "autoAfterCi": "{{provider}} merges once CI passes.",
+        "notPermitted": "The account {{account}} cannot merge",
+        "notPermittedUnnamed": "This account cannot merge",
+        "stacked": "Part of a stack",
+        "stackedMerge": {
+          "github": "Merge it on GitHub.",
+          "gitlab": "Merge it in GitLab."
+        },
+        "behind": "The branch is behind {{base}}",
+        "behindRule": "{{provider}} requires an up-to-date branch.",
+        "approvals_one": "{{given}} of {{count}} approval",
+        "approvals_few": "{{given}} of {{count}} approvals",
+        "approvals_many": "{{given}} of {{count}} approvals",
+        "approvals_other": "{{given}} of {{count}} approvals",
+        "conversations_one": "{{count}} unresolved conversation",
+        "conversations_few": "{{count}} unresolved conversations",
+        "conversations_many": "{{count}} unresolved conversations",
+        "conversations_other": "{{count}} unresolved conversations",
+        "viewReview": "View review",
+        "viewConversations": "View conversations",
+        "viewStack": "View stack",
+        "view": "View",
+        "noPermission": "You do not have permission to merge in SpecFlow"
+      },
+      "create": {
+        "update-first": {
+          "pull-request": "Update the branch before a new pull request.",
+          "merge-request": "Update the branch before a new merge request."
+        },
+        "pull-first": {
+          "pull-request": "Get this branch's new commits before a new pull request.",
+          "merge-request": "Get this branch's new commits before a new merge request."
+        },
+        "agent-working": {
+          "pull-request": "New pull request after the agent finishes.",
+          "merge-request": "New merge request after the agent finishes."
+        },
+        "action": {
+          "pull-request": "Create pull request",
+          "merge-request": "Create merge request"
+        },
+        "into": "Into {{base}}",
+        "title": "Title",
+        "titleMissing": "Enter a title.",
+        "description": "Description",
+        "edit": "Edit",
+        "draft": "Create as draft",
+        "sends": {
+          "new-branch_one": "The push sends a new branch, {{count}} commit",
+          "new-branch_few": "The push sends a new branch, {{count}} commits",
+          "new-branch_many": "The push sends a new branch, {{count}} commits",
+          "new-branch_other": "The push sends a new branch, {{count}} commits",
+          "commits_one": "The push sends {{count}} commit",
+          "commits_few": "The push sends {{count}} commits",
+          "commits_many": "The push sends {{count}} commits",
+          "commits_other": "The push sends {{count}} commits"
+        },
+        "uncommitted": {
+          "pull-request_one": "{{count}} uncommitted file will not be in the pull request",
+          "pull-request_few": "{{count}} uncommitted files will not be in the pull request",
+          "pull-request_many": "{{count}} uncommitted files will not be in the pull request",
+          "pull-request_other": "{{count}} uncommitted files will not be in the pull request",
+          "merge-request_one": "{{count}} uncommitted file will not be in the merge request",
+          "merge-request_few": "{{count}} uncommitted files will not be in the merge request",
+          "merge-request_many": "{{count}} uncommitted files will not be in the merge request",
+          "merge-request_other": "{{count}} uncommitted files will not be in the merge request"
+        },
+        "uncommittedMany": {
+          "pull-request": "Uncommitted files will not be in the pull request",
+          "merge-request": "Uncommitted files will not be in the merge request"
+        },
+        "create": "Create",
+        "pushAndCreate": "Push and create",
+        "creating": "Creating…",
+        "pushed": "The push succeeded.",
+        "notCreated": {
+          "pull-request": "Pull request not created",
+          "merge-request": "Merge request not created"
+        },
+        "notFound": {
+          "pull-request": "There is no pull request yet",
+          "merge-request": "There is no merge request yet"
+        },
+        "exists": {
+          "pull-request": "The pull request already exists",
+          "merge-request": "The merge request already exists"
+        },
+        "open": "Open {{reference}}",
+        "unknown": {
+          "pull-request": "It is not known whether the pull request was created",
+          "merge-request": "It is not known whether the merge request was created"
+        },
+        "checking": {
+          "pull-request": "Checking whether the pull request was created…",
+          "merge-request": "Checking whether the merge request was created…"
+        },
+        "busy": {
+          "pull-request": "The pull request is already being created",
+          "merge-request": "The merge request is already being created"
+        },
+        "unavailable": {
+          "pull-request": "Cannot create a pull request",
+          "merge-request": "Cannot create a merge request"
+        },
+        "stale": "The branch has changed",
+        "needsPush": "A push is needed first",
+        "checkForm": "Check the form and try again.",
+        "nothingNew": "The branch has no new code.",
+        "fork": "The {{remote}} repository is a fork.",
+        "noHost": "The project is not connected to GitHub or GitLab.",
+        "notSent": "SpecFlow did not send the request.",
+        "pullFirst": "The branch on {{remote}} has new commits. Check the branch status on this page.",
+        "cannotSend": "The branch cannot be pushed now. Check its state on this page.",
+        "push": {
+          "rejected": "The branch on {{remote}} has new commits.",
+          "blocked": "The branch cannot be pushed now.",
+          "busy": "This branch is already being pushed.",
+          "noRemote": "The project has no remote repository.",
+          "failed": {
+            "unreachable": "Cannot reach {{remote}}.",
+            "auth": "Git has no access to {{remote}}. Sign in and try again.",
+            "timeout": "{{remote}} did not answer in time.",
+            "other": "Git reported an error."
+          }
+        },
+        "refusal": {
+          "drafts-not-supported": "This repository does not support drafts.",
+          "nothing-new": "All commits of the branch are already in {{base}}.",
+          "base-not-found": "{{provider}} has no branch {{base}}.",
+          "branch-not-found": "{{provider}} has no branch {{branch}}.",
+          "refused": "{{provider}} refused the request."
+        }
+      },
+      "show": "Show",
+      "checkAgain": "Check again",
+      "closeWindow": "Close window",
+      "refusal": {
+        "signIn": {
+          "program": "Sign in to the {{provider}} CLI.",
+          "token": "Set a valid {{provider}} token."
+        },
+        "forbidden": "The {{provider}} account may not do this.",
+        "moved": "The repository has moved. Update the remote URL.",
+        "limitUntil": "{{provider}} rate limit reached. Try after {{time}}.",
+        "silent": "{{provider}} does not answer."
+      },
+      "ready": {
+        "mark": "Mark as ready",
+        "noPermission": "You do not have permission to mark it as ready.",
+        "failed": "It could not be marked as ready.",
+        "refused": "{{provider}} did not mark it as ready."
+      },
+      "next": {
+        "behind_one": "The branch is {{count}} commit behind {{base}}",
+        "behind_few": "The branch is {{count}} commits behind {{base}}",
+        "behind_many": "The branch is {{count}} commits behind {{base}}",
+        "behind_other": "The branch is {{count}} commits behind {{base}}",
+        "pullFirst": "The branch on {{remote}} has new commits",
+        "withoutMerge": "The branch does not have the changes from {{base}} yet",
+        "newWork": "The branch has new changes"
+      },
+      "mergeDialog": {
+        "title": "Merge {{reference}}",
+        "queueTitle": "Add {{reference}} to the queue",
+        "merge": "Merge",
+        "queue": "Add to queue",
+        "merging": "Merging…",
+        "queueing": "Adding to the queue…",
+        "anyway": {
+          "failed": {
+            "merge": "Merge anyway",
+            "queue": "Add anyway"
+          },
+          "unfinished": {
+            "merge": "Merge without waiting",
+            "queue": "Add without waiting"
+          },
+          "unknown": {
+            "merge": "Merge without a CI result",
+            "queue": "Add without a CI result"
+          }
+        },
+        "withoutCi": {
+          "failed": "CI failed",
+          "unfinished": "CI has not finished",
+          "unknown": "The CI result cannot be read",
+          "optionalFailed": "Some optional checks failed",
+          "optionalUnfinished": "Optional checks are still running",
+          "someUnfinished": "Not every check has finished"
+        },
+        "lands": {
+          "squash": "Into {{base}} as one commit:",
+          "merge_one": "Into {{base}} as {{count}} commit and a merge commit:",
+          "merge_few": "Into {{base}} as {{count}} commits and a merge commit:",
+          "merge_many": "Into {{base}} as {{count}} commits and a merge commit:",
+          "merge_other": "Into {{base}} as {{count}} commits and a merge commit:",
+          "rebase_one": "Into {{base}} as {{count}} commit:",
+          "rebase_few": "Into {{base}} as {{count}} commits:",
+          "rebase_many": "Into {{base}} as {{count}} commits:",
+          "rebase_other": "Into {{base}} as {{count}} commits:",
+          "queue": "Into {{base}} through the queue:",
+          "untitled": "Into {{base}} as one commit. {{provider}} gives it a title."
+        },
+        "method": "Method: {{method}}",
+        "methodLabel": "Merge method",
+        "change": "Change",
+        "methods": {
+          "squash": {
+            "short": "squash",
+            "name": "Squash",
+            "effect": "One commit"
+          },
+          "merge": {
+            "short": "merge commit",
+            "name": "Merge commit",
+            "effect": "All commits and a merge commit"
+          },
+          "rebase": {
+            "short": "rebase",
+            "name": "Rebase",
+            "effect": "All commits, without a merge commit"
+          }
+        },
+        "rebasing": {
+          "github": "A local rebase is in progress. The merge takes the commits on GitHub, not the local changes.",
+          "gitlab": "A local rebase is in progress. The merge takes the commits in GitLab, not the local changes."
+        },
+        "leftOut_one": "{{count}} commit with code will not go into {{base}}",
+        "leftOut_few": "{{count}} commits with code will not go into {{base}}",
+        "leftOut_many": "{{count}} commits with code will not go into {{base}}",
+        "leftOut_other": "{{count}} commits with code will not go into {{base}}"
+      },
+      "mergeRun": {
+        "merged": "{{reference}} is merged",
+        "checking": "Checking whether {{reference}} is merged…",
+        "other": "{{reference}} is already being merged",
+        "notConfirmed": "{{provider}} did not confirm the merge",
+        "stillOpen": "{{reference}} is still open.",
+        "unknown": "It is not known whether it was merged",
+        "newCommits": "{{one}} has new commits",
+        "changed": "{{one}} has changed",
+        "ciChanged": "The CI result has changed",
+        "nothingMerged": "Nothing was merged.",
+        "notMerged": "Not merged",
+        "notPermitted": "You do not have permission to merge in SpecFlow.",
+        "missingApprovals_one": "{{count}} more approval is needed.",
+        "missingApprovals_few": "{{count}} more approvals are needed.",
+        "missingApprovals_many": "{{count}} more approvals are needed.",
+        "missingApprovals_other": "{{count}} more approvals are needed.",
+        "stillChecking": "{{provider}} is still checking whether it can be merged.",
+        "closed": "{{reference}} is no longer open.",
+        "refused": "{{provider}} refused the merge",
+        "notFound": "This branch has no {{reference}}.",
+        "notSent": "SpecFlow did not send the merge to {{provider}}.",
+        "otherCommit": "Another commit was merged: {{commit}}.",
+        "seeReason": {
+          "github": "See the reason on GitHub",
+          "gitlab": "See the reason in GitLab"
+        }
       }
     },
     "operation": {
@@ -5439,6 +5725,20 @@
           "running": "Creating the merge commit",
           "done": "Merge commit created"
         }
+      },
+      "blocker": {
+        "showFiles": "Show files",
+        "agent-outcome-unknown": "It is not known how the agent's turn ended. Check its outcome in the session.",
+        "not-on-remote": "{{branch}} is not in the remote repository. Push it, or fetch.",
+        "on-integration-branch": "The specification is on {{branch}} itself. Pull that branch.",
+        "branch-detached": "The checkout is on no branch. Switch it to the specification's branch.",
+        "operation-in-progress": "Another SpecFlow operation holds this checkout. Wait for it, or finish it if it was interrupted.",
+        "attempt-waiting": "Agent work waits for a commit or a decision: {{steps}}. Commit it, stash it or discard it.",
+        "attempt-records-unreadable": "A record of agent work cannot be read. Repair it, or remove it from the project's local state.",
+        "branch-protected": "SpecFlow does not commit on {{branch}}. Update the branch with Git, or change git.commits.",
+        "push-target-differs": "A push would go to another repository. Check git remote -v.",
+        "spec-records-changed": "The records of this specification changed on {{integration}}. Undo those changes there, or merge the branches with Git.",
+        "spec-records-unknown": "The records of this specification changed on {{integration}}, perhaps by its own merge. Fetch to check, or merge the branches with Git."
       },
       "blockerUncommitted_one": "{{count}} uncommitted file. Commit or stash it first.",
       "blockerUncommitted_few": "{{count}} uncommitted files. Commit or stash them first.",
@@ -5660,7 +5960,33 @@
       "noPermission": "You can see this branch's status, but updating it needs the permission to update this Specification's branch. Ask the project owner for it.",
       "continueChoiceStale": "Some of your choices no longer apply. Check the files again.",
       "diffLocally": "To see a file's differences locally, run this with its path:",
-      "copyDiff": "Copy the git diff command"
+      "copyDiff": "Copy the git diff command",
+      "merged": {
+        "show": "Show",
+        "files_one": "{{count}} file",
+        "files_few": "{{count}} files",
+        "files_many": "{{count}} files",
+        "files_other": "{{count}} files",
+        "rewritten_one": "{{integration}} has a newer version of {{count}} file from {{changes}}",
+        "rewritten_few": "{{integration}} has a newer version of {{count}} files from {{changes}}",
+        "rewritten_many": "{{integration}} has a newer version of {{count}} files from {{changes}}",
+        "rewritten_other": "{{integration}} has a newer version of {{count}} files from {{changes}}",
+        "more_one": "and {{count}} more file",
+        "more_few": "and {{count}} more files",
+        "more_many": "and {{count}} more files",
+        "more_other": "and {{count}} more files"
+      },
+      "takenBack": {
+        "title": "{{integration}} no longer has some of the changes from {{changes}}",
+        "body": "They were removed after the merge.",
+        "onlyRemove": "The update removes them from the branch too. To keep them, merge {{integration}} in Git.",
+        "choice": "Changes from {{changes}}",
+        "keep": "Keep them on the branch",
+        "remove": "Remove them from the branch too",
+        "chooseFirst": "Choose what to do with these changes.",
+        "confirmRemove": "Update and remove"
+      },
+      "mergedUnknown": "It could not be checked which changes of this branch are already in {{integration}}."
     },
     "panel": {
       "dedicatedWorktree": "Dedicated worktree",
@@ -5807,7 +6133,6 @@
       "toPushBoth": "{{code}} with code, {{records}} with records",
       "toPushCode": "{{count}} with code",
       "toPushRecords": "{{count}} with records",
-      "unpublished": "The branch is not on {{remote}}.",
       "remoteOlder": "The branch on {{remote}} is behind.",
       "push": "Push",
       "pushing": "Pushing…",
@@ -5868,6 +6193,7 @@
       "commitsFrom_many": "{{count}} commits from {{remote}}",
       "commitsFrom_other": "{{count}} commits from {{remote}}",
       "mergeConflicts": "If they conflict, you resolve them before the merge is finished.",
+      "replacedHere": "Changes removed from this branch earlier can come back.",
       "lastFetched": "Last fetched {{time}}.",
       "showChanges": "Show changes",
       "recordsChanged": "{{ref}} changed this Specification's own records. Merge with Git."
@@ -7344,6 +7670,7 @@
       "createAndEdit": "Create and edit",
       "updateBranch": "Update the branch",
       "pushBranch": "Push the branch",
+      "mergePullRequest": "Merge pull requests",
       "close": "Close",
       "merge": "Merge into the merge target",
       "startAndSteer": "Start and steer",

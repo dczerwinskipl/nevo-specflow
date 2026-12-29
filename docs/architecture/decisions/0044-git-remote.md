@@ -19,6 +19,7 @@ related:
   - adr.0018-engine-commit-policy-and-manual-commit
   - adr.0038-specification-branch-update
   - adr.0039-branch-commits-readable-with-repository-view
+  - adr.0048-what-the-git-host-merges
   - architecture.runtime.authorization
   - reference.cli.specflow-specification-commands
 ---
@@ -33,7 +34,8 @@ diverged branch.
 
 It **extends** ADR 0018, which left push out of scope and named its conditions, and **amends**
 ADR 0038: the integration branch of an update is the remote's when there is one, and an update can
-merge the branch's own remote counterpart.
+merge the branch's own remote counterpart. It is **amended by**
+[ADR 0048](0048-what-the-git-host-merges.md): the commits of a merged pull request are not `outgoing`.
 
 ## Context
 

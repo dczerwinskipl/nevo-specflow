@@ -223,11 +223,28 @@ dashboard configuration). The Overview renders what the reads deliver.
   control is never filled. Away from the wait step the Specification step keeps its own actions (the
   page's primary) and the Tasks' open attempts follow its lines as Needs you and In progress.
 
-  **The pull request** is in Now only when all Tasks are finished: one neutral line under the Tasks'
-  summary, "Pull request #82 · CI running ›" ("CI failed" the same way), which leads to the
+  **The pull request** is in Now only when all Tasks are finished or the workflow ended, also without
+  Tasks: one neutral line under the Tasks' summary, "Pull request #82 · CI running ›" ("CI failed" or "Waiting for review" the same way, in the
+  words of the [Repository page](specification-repository.md#pull-requests)), which leads to the
   [CI/CD page](specification-ci.md). It has no status icon or colour of its own, as Now has a status
-  and a primary action already. A merged or closed one is left out: Now is then about the next action
-  alone.
+  and a primary action already. A merged or closed one is left out: Now is then about the next action alone.
+  While the workflow has steps left and there is work to propose, the same line is
+  "Create pull request ›" and opens [that dialog](specification-repository.md#creating-a-pull-request)
+  on the Repository page.
+
+  <a id="actions-of-finished-work"></a>**The actions of finished work** (the workflow ended) put the
+  changes before Close:
+
+  | What the list of pull requests says                                                                         | Actions                                                |
+  | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+  | a new one can be created                                                                                    | **Create pull request** (primary), Close specification |
+  | one is open, the branch has to be updated or pulled first, an agent works, or a Git operation is unfinished | Close specification, not primary                       |
+  | nothing left to integrate, no Git host, no right to push, or the list could not be read                     | **Close specification** (primary)                      |
+  | not read yet                                                                                                | their place is held; Close is in the page's menu       |
+
+  Create pull request opens the same dialog. An open pull request that the list of Specifications
+  already gave counts before the answer, so no action changes its colour or place while the list and the
+  checkout are read.
 
   **Last completed** closes Now: the newest completed result of the Specification or one of its
   Tasks (the workspace's `recentResults`): the Task's title (a link to the Task), then "step ·
@@ -546,7 +563,7 @@ Runtime stops), and its documents, Sessions and history are the demo data
   After Branch and Base, in every phase, **Pull request** says "#82 · CI running ›" and leads to the
   CI/CD page; it is absent without a pull request or a host that can be read. The open one is named,
   also when a newer one is merged; without an open one the newest ("#80 · Merged yesterday"). While
-  the host cannot be read, the result of CI is left out here and in Now ("#82 · Open"): the CI/CD and
+  the host cannot be read, its state is left out here and in Now ("#82 · Open"): the CI/CD and
   Repository pages give the time of the old one. Both places share one read, which follows the checks
   as the CI/CD page does, and keep the place of their line until its first answer.
 

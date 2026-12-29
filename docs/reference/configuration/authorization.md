@@ -115,7 +115,11 @@ the reader: whoever has the capability sees what that account may read.
 `repository.fetch` (fetch from the project's Git remote) is checked at `{projectId}` only as well
 ([ADR 0044](../../architecture/decisions/0044-git-remote.md)). `spec.push-branch` (push a
 Specification's branch to that remote) and `spec.update-branch` (update it, and pull it from the
-remote) are needed on every Specification of the checkout.
+remote) are needed on every Specification of the checkout. `spec.push-branch` also lets create a pull
+request of the branch and mark a draft as ready. `spec.merge-change-request` (merge a pull request of
+the branch) is needed there as well, and is separate because it changes the integration branch for
+everybody ([ADR 0048](../../architecture/decisions/0048-what-the-git-host-merges.md)). What the host
+allows is decided by the rights of the same Git host account.
 
 Two Session capabilities gate provider authority rather than Session access:
 `session.execute-write` admits write-mode create, Turn start and interaction responses (denial,
@@ -129,6 +133,7 @@ The exact rule is in [Runtime authorization](../../architecture/runtime/auth/aut
 - `viewer`: `spec.view`, `session.view`, `workspace.view`, `docs.view`;
 - `developer`: viewer capabilities plus `spec.create`, `spec.manage`, `spec.close-worktree`,
   `spec.close-specification`, `spec.start-session`, `spec.update-branch`, `spec.push-branch`,
+  `spec.merge-change-request`,
   `session.create`, `session.manage`, `session.delete`, `session.execute-write`, `repository.view`, `repository.fetch`;
 - `admin`: developer capabilities plus `session.view-provider-limits`, `settings.view`,
   `settings.manage`, `project-git.integrate`, `project-git.close-workspace`.

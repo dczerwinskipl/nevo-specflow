@@ -54,7 +54,7 @@ import { pendingStateOf } from './close/pendingState';
 import { mergesNothing, ReadyRows, readyStatus } from './close/ReadyFacts';
 import { RepositoryActions } from './close/RepositoryActions';
 import { SetAsideBlockers } from './close/SecuredWork';
-import { StatusFact, type DialogStatus } from './close/StatusFact';
+import { StatusFact, type DialogStatus } from '../../../../shared/dialog-status';
 import {
   useContinueClose,
   useIsArchived,

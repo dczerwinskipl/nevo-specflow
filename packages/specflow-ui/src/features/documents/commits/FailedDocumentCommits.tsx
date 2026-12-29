@@ -34,6 +34,7 @@ import { reasonFragment } from '../catalogue/documentTypePolicy';
 import { TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
 import { UnlessGitOperation } from '../../git';
+import { readCheckoutAgain } from '../../git/read-model';
 import { specificationActionsKey } from '../../tasks/read-model';
 import type { DocumentCommitsApi } from '../api';
 import { documentTreeKeys } from '../read-model/queries';
@@ -203,6 +204,7 @@ function FailedCommitAlert({
       Promise.all([
         cache.invalidateQueries({ queryKey: documentTreeKeys.tree(specId), exact: true }),
         cache.invalidateQueries({ queryKey: specificationActionsKey(specId), exact: true }),
+        readCheckoutAgain(cache, specId),
       ]),
   });
   const text = useMessage();

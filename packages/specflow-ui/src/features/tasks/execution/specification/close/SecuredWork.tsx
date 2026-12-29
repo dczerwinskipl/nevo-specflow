@@ -3,7 +3,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import type { SecuredWorkSummary, SetAsideBlocker } from '@nevo/specflow-contracts/workflow';
 import type { BlockerTask } from '../BlockerGroups';
 import { MONO } from './PathList';
-import { Row, Rows } from './Row';
+import { Row, Rows } from '../../../../../shared/dialog-status';
 
 const COMMAND = <code className={MONO} />;
 

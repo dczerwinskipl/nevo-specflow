@@ -1,4 +1,5 @@
-import { createRoute } from '@tanstack/react-router';
+import { useEffect, useEffectEvent } from 'react';
+import { createRoute, useRouterState } from '@tanstack/react-router';
 import { AppWorkspaceProvider, useSecondaryNavigation } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { SpecificationAggregatePage, useCommitHistoryPanelChoice } from '../specs';
@@ -14,6 +15,8 @@ import {
 import { useBranchUpdateStatus, useMergeWorkingTree } from './branch-update/queries';
 import { changesStack } from './changes/changesStack';
 import { CiView } from './change-requests/CiView';
+import { CreatePullRequest } from './change-requests/create/CreatePullRequest';
+import { useCreatePullRequest } from './change-requests/create/useCreatePullRequest';
 import { PullRequestsSection } from './change-requests/PullRequestsSection';
 import { useCiPage } from './change-requests/useCiPage';
 import { usePullRequests } from './change-requests/usePullRequests';
@@ -158,52 +161,87 @@ function RepositoryScreen({
     onOpenComparison,
   });
   const pullRequests = usePullRequests(specId);
+  const creation = useCreatePullRequest(specId, {
+    onOpenPullRequest: (number) =>
+      void navigate({
+        to: '/specs/$specId/ci',
+        params: { specId },
+        search: { collection, number },
+      }),
+  });
+  const createRequested = useRouterState({
+    select: (state) => state.location.state.specflowCreateChangeRequest === true,
+  });
+  const openRequested = useEffectEvent(() => {
+    creation.open();
+    // Without `state` the entry forgets the request: a reload or Back does not open it again.
+    void navigate({ to: '.', search: true, replace: true });
+  });
+  useEffect(() => {
+    if (createRequested) {
+      openRequested();
+    }
+  }, [createRequested]);
+  const updateRequested = useRouterState({
+    select: (state) => state.location.state.specflowUpdateBranch === true,
+  });
   const integrationBranch = integrationBranchOf(status) ?? remote?.integrationBranch;
   const workingTree = useMergeWorkingTree(specId) ?? checkoutWorkingTree(git);
 
   return (
-    <RepositoryView
-      showHeading={false}
-      repoContext={data.repoContext}
-      {...(data.checkout ? { checkout: data.checkout } : {})}
-      {...(currentBranch ? { currentBranch } : {})}
-      {...(integrationBranch ? { integrationBranch } : {})}
-      remote={remote?.label}
-      remoteSection={remote?.section}
-      pullRequests={
-        pullRequests ? (
-          <PullRequestsSection
+    <>
+      <CreatePullRequest
+        specId={specId}
+        creation={creation}
+        uncommitted={git && { paths: git.files.map(({ path }) => path), complete: !git.incomplete }}
+      />
+      <RepositoryView
+        showHeading={false}
+        repoContext={data.repoContext}
+        {...(data.checkout ? { checkout: data.checkout } : {})}
+        {...(currentBranch ? { currentBranch } : {})}
+        {...(integrationBranch ? { integrationBranch } : {})}
+        remote={remote?.label}
+        remoteSection={remote?.section}
+        pullRequests={
+          pullRequests ? (
+            <PullRequestsSection
+              specId={specId}
+              collection={collection}
+              pullRequests={pullRequests}
+              onCreate={creation.open}
+            />
+          ) : undefined
+        }
+        attention={remote?.panel}
+        onGoToChanges={goToChanges ? () => goToChanges('base') : undefined}
+        branchStatus={(heading) => (
+          <BranchUpdatePanel
+            key={specId}
+            heading={heading}
             specId={specId}
-            collection={collection}
-            pullRequests={pullRequests}
+            sessions={data.sessions.map((session) => ({
+              id: session.id,
+              title: session.title,
+              providerId: session.providerId,
+              modelId: session.modelId,
+              effort: session.effort,
+              status: session.navigationStatus,
+              lastActivityAt: session.lastActivityAt,
+            }))}
+            onOpenSession={onOpenSession}
+            onViewChanges={onViewChanges}
+            onOpenDocuments={onOpenDocuments}
+            onOpenComparison={onOpenComparison}
+            remote={remote?.branchUpdate}
+            updateRequested={updateRequested}
+            // Without `state` the entry forgets the request: a reload or Back does not open it again.
+            onUpdateAnswered={() => void navigate({ to: '.', search: true, replace: true })}
           />
-        ) : undefined
-      }
-      attention={remote?.panel}
-      onGoToChanges={goToChanges ? () => goToChanges('base') : undefined}
-      branchStatus={(heading) => (
-        <BranchUpdatePanel
-          key={specId}
-          heading={heading}
-          specId={specId}
-          sessions={data.sessions.map((session) => ({
-            id: session.id,
-            title: session.title,
-            providerId: session.providerId,
-            modelId: session.modelId,
-            effort: session.effort,
-            status: session.navigationStatus,
-            lastActivityAt: session.lastActivityAt,
-          }))}
-          onOpenSession={onOpenSession}
-          onViewChanges={onViewChanges}
-          onOpenDocuments={onOpenDocuments}
-          onOpenComparison={onOpenComparison}
-          remote={remote?.branchUpdate}
-        />
-      )}
-      {...(workingTree ? { workingTree } : {})}
-    />
+        )}
+        {...(workingTree ? { workingTree } : {})}
+      />
+    </>
   );
 }
 
@@ -226,23 +264,30 @@ function CiRouteScreen() {
 function CiScreen({ specId }: { readonly specId: string }) {
   const { collection, number } = ciRoute.useSearch();
   const navigate = ciRoute.useNavigate();
-  const { content, refresh, refreshing } = useCiPage(specId, number);
-  const unpushedCode = useRemoteState(specId)?.branch?.outgoing.code ?? 0;
+  const { content, read, refresh, refreshing } = useCiPage(specId, number);
+  const outgoing = useRemoteState(specId)?.branch?.outgoing;
+  const openRepository = (
+    state: { specflowUpdateBranch?: true; specflowCreateChangeRequest?: true } = {},
+  ) =>
+    void navigate({
+      to: '/specs/$specId/repository',
+      params: { specId },
+      search: { collection },
+      state,
+    });
 
   return (
     <CiView
+      specId={specId}
       content={content}
-      unpushedCode={unpushedCode}
+      read={read}
+      outgoing={outgoing}
       onSelect={(next) => void navigate({ search: { collection, number: next }, replace: true })}
       onRefresh={refresh}
       refreshing={refreshing}
-      onOpenRepository={() =>
-        void navigate({
-          to: '/specs/$specId/repository',
-          params: { specId },
-          search: { collection },
-        })
-      }
+      onOpenRepository={() => openRepository()}
+      onUpdateBranch={() => openRepository({ specflowUpdateBranch: true })}
+      onCreate={() => openRepository({ specflowCreateChangeRequest: true })}
     />
   );
 }

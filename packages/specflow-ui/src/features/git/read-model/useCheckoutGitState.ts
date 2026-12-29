@@ -1,9 +1,9 @@
-import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
 import { useAppServices } from '../../../app/useAppServices';
 import { isApiError } from '../../../api';
-
-export const checkoutGitKey = (specId: string) => ['git', 'state', specId] as const;
+import { followCheckout, operationOf } from './followCheckout';
+import { checkoutGitKey } from './keys';
 
 /** How often an open screen reads the checkout again: files change on disk without SpecFlow. */
 const REFRESH_MS = 20_000;
@@ -14,30 +14,6 @@ export const isCommitRunning = ({
 }: Pick<Extract<CheckoutGitState, { git: 'on' }>, 'attempts'>): boolean =>
   attempts.some(({ state }) => state === 'commit-pending') &&
   !attempts.some(({ state }) => state === 'commit-failed');
-
-const operationOf = (state: CheckoutGitState | undefined) =>
-  state?.git === 'on' && state.operation
-    ? `${state.operation.kind}:${state.operation.startedBy}`
-    : undefined;
-
-/**
- * Reads the Git state. A Git operation starts and ends in a terminal without SpecFlow, and no event
- * says so: when the answer differs from the last one in that, what the workflow offers is read again.
- */
-async function readCheckout(
-  specId: string,
-  read: () => Promise<CheckoutGitState>,
-  client: QueryClient,
-): Promise<CheckoutGitState> {
-  const before = client.getQueryData<CheckoutGitState>(checkoutGitKey(specId));
-  const state = await read();
-  if (before !== undefined && operationOf(before) !== operationOf(state)) {
-    void client.invalidateQueries({ queryKey: ['workflow'] });
-    void client.invalidateQueries({ queryKey: ['specifications', specId] });
-  }
-
-  return state;
-}
 
 /**
  * The Git state of a Specification's checkout. `hidden`: Git is off, or this Runtime has no
@@ -55,8 +31,13 @@ export function useCheckoutGitState(
   const { checkoutGitApi } = useAppServices();
   const query = useQuery({
     queryKey: checkoutGitKey(specId),
-    queryFn: ({ signal, client }) =>
-      readCheckout(specId, () => checkoutGitApi.state(specId, signal), client),
+    queryFn: async ({ signal, client }) => {
+      const before = client.getQueryData<CheckoutGitState>(checkoutGitKey(specId));
+      const state = await checkoutGitApi.state(specId, signal);
+      followCheckout(client, specId, before, state);
+
+      return state;
+    },
     enabled,
     retry: false,
     refetchInterval: ({ state }) =>

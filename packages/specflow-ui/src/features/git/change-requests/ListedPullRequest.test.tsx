@@ -26,6 +26,7 @@ const LISTED = listedChangeRequests({
   f: 'other-base',
   g: 'no-result',
   h: 'closed',
+  i: 'review',
 });
 
 interface ListProps {
@@ -76,11 +77,12 @@ describe('pull requests in the list of Specifications', () => {
       '#82CI failed',
       '#84Draft',
       '#83CI running',
-      '#81CI passed',
+      '#81Ready to merge',
       '#78Merged yesterday',
       '#77Merged into release/1.4-reservations-of-shared-calendars',
       '#76Open',
       '#75Closed yesterday',
+      '#85Waiting for review',
     ]);
     expect(current).toHaveBeenCalledOnce();
     expect(list).not.toHaveBeenCalled();
@@ -96,8 +98,9 @@ describe('pull requests in the list of Specifications', () => {
       '#82CI failed',
       '#84Draft',
       '#83CI running',
-      '#81CI passed',
+      '#81Ready to merge',
       '#76Open',
+      '#85Waiting for review',
     ]);
   });
 

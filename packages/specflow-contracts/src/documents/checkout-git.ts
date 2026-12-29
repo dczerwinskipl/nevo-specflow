@@ -113,7 +113,8 @@ export type CheckoutAttempt = Static<typeof CheckoutAttemptSchema>;
  * (Commit & switch and Commit & suspend included) and Close, and Confirm and Reject while SpecFlow
  * commits its saves itself. Otherwise Run with agent waits for a file changed outside SpecFlow or an
  * attempt's work, never for SpecFlow's own saves; Close waits for every file; Confirm and Reject wait
- * for an attempt's failed or pending commit. `revision` is what a commit quotes.
+ * for an attempt's failed or pending commit. `revision` is what a commit quotes; `head` and `holder`
+ * are not part of it, so a commit does not become stale when one of them changes.
  */
 export const CheckoutGitStateSchema = Type.Union([
   Type.Object({ git: Type.Literal('off') }, { additionalProperties: false }),
@@ -121,6 +122,13 @@ export const CheckoutGitStateSchema = Type.Union([
     {
       git: Type.Literal('on'),
       branch: Type.String({ minLength: 1 }),
+      /** The commit of HEAD; absent before the first one. During a rebase not that of `branch`. */
+      head: Type.Optional(Type.String({ pattern: '^[0-9a-f]{40,64}$' })),
+      /**
+       * What works in the checkout now, so that nothing can be pushed from it: `operation` one of
+       * SpecFlow (a branch update, a Close), `agent` an agent's Turn. Absent: nothing.
+       */
+      holder: Type.Optional(closedUnion(['operation', 'agent'] as const)),
       base: Type.Optional(Type.String({ minLength: 1 })),
       revision: Type.String({ minLength: 1 }),
       files: Type.Array(CheckoutFileSchema, { maxItems: CHECKOUT_FILES_MAX }),

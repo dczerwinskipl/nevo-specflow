@@ -9,7 +9,7 @@ import {
   type BlockerGroup,
   type BlockerTask,
 } from '../BlockerGroups';
-import { Row, Rows } from './Row';
+import { Row, Rows } from '../../../../../shared/dialog-status';
 
 /** Where the Specification's workflow stands: its current step, and whether it waits for Tasks. */
 export interface WorkflowAt {

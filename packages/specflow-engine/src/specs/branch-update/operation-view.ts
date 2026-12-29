@@ -27,6 +27,7 @@ export interface BranchUpdateOperationView {
   readonly integration: BranchUpdatePlan['integration'];
   readonly base: BranchUpdateBase;
   readonly bridge?: BranchUpdatePlan['bridge'];
+  readonly merged?: BranchUpdatePlan['merged'];
   /** The pinned conflict set C with each path's kind (from `conflicts` on). */
   readonly conflicts: readonly ConflictEntry[];
   readonly resolvers: readonly ResolverRecord[];
@@ -55,6 +56,7 @@ export async function viewOf(
     integration: plan.integration,
     base: plan.base,
     ...(plan.bridge !== undefined ? { bridge: plan.bridge } : {}),
+    ...(plan.merged !== undefined ? { merged: plan.merged } : {}),
     conflicts: (await readConflictSet(engine.context, journal)).map(({ path, kind, from }) => ({
       path,
       kind,

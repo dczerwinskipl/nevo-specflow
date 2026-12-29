@@ -1,7 +1,7 @@
 import type { HoldOperation } from '@nevo/specflow-contracts/documents';
 import { Trans, useTranslation } from 'react-i18next';
 import { MONO } from './close/PathList';
-import { Row, Rows } from './close/Row';
+import { Row, Rows } from '../../../../shared/dialog-status';
 import { CopyAction } from './CopyAction';
 
 const CODE = <code className={MONO} />;

@@ -80,6 +80,11 @@ export function remoteRow(state: RemoteState): RemoteRow | undefined {
 
   const { code, records } = branch.outgoing;
   const published = branch.state === 'to-push';
+  // Nothing to send, as after a merge when the host deleted the branch.
+  if (!published && code + records === 0) {
+    return undefined;
+  }
+
   const text =
     code > 0 && records > 0
       ? message('git.remote.toPushBoth', { code, records })
@@ -87,7 +92,7 @@ export function remoteRow(state: RemoteState): RemoteRow | undefined {
         ? message('git.remote.toPushCode', { count: code })
         : records > 0
           ? message('git.remote.toPushRecords', { count: records })
-          : message(published ? 'git.remote.remoteOlder' : 'git.remote.unpublished', { remote });
+          : message('git.remote.remoteOlder', { remote });
   const row = { kind: 'to-push', text } as const;
   if (state.activity === 'pushing') {
     return { ...row, pushing: true };

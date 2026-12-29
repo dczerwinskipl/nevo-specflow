@@ -15,6 +15,7 @@ describe('SpecFlow authorization contracts', () => {
       StartSession: 'spec.start-session',
       UpdateBranch: 'spec.update-branch',
       PushBranch: 'spec.push-branch',
+      MergeChangeRequest: 'spec.merge-change-request',
     });
     expect(ProjectGitCapabilities.capabilities).toEqual({
       Integrate: 'project-git.integrate',

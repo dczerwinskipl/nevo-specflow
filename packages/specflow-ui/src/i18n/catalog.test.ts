@@ -140,6 +140,8 @@ describe('message catalogues', () => {
       'git.changeRequests.draftWithResult',
       'git.changeRequests.one.pull-request',
       'git.changeRequests.one.merge-request',
+      'git.changeRequests.mergeDialog.methods.merge.name',
+      'git.changeRequests.mergeDialog.methods.merge.short',
     ]);
     const identical = plKeys.filter(
       (key) =>

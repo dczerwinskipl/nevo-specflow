@@ -120,6 +120,25 @@ export const PullAndMerge: Story = {
   },
 };
 
+/** The remote still has the commits that a rebase replaced here. */
+export const PullAndMergeReplacedHere: Story = {
+  tags: ['contract'],
+  args: { remote: 'diverged', scenario: 'upstream-replaced', locale: 'pl' },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvasElement }) => {
+    const open = await within(canvasElement).findByRole('button', { name: 'Pobierz i połącz' });
+    await waitFor(() => expect(open).toBeEnabled());
+    await userEvent.click(open);
+    const dialog = within(await within(document.body).findByRole('dialog'));
+    await waitFor(() =>
+      expect(
+        dialog.getByText('Mogą wrócić zmiany, które wcześniej usunięto z tej gałęzi.'),
+      ).toBeVisible(),
+    );
+    await expect(dialog.getByRole('button', { name: 'Pobierz i połącz' })).toBeEnabled();
+  },
+};
+
 /** The dialog's own fetch failed: it says so and how old the state it shows is. */
 export const PullAndMergeOffline: Story = {
   tags: ['contract'],

@@ -41,18 +41,57 @@ export interface HostingRead<T> {
   readonly failure?: HostingFailure;
 }
 
+/** What was read last. `expired`: something changed at the host since, and no newer read answered. */
+export type LastRead<T> = HostingRead<T> & { readonly expired?: true };
+
+/** The answer to one request, with a failure as the user reads it. */
+export type HostAnswer<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly failure: HostingFailure };
+
+/** The change requests of one branch, newest first. */
+export interface HostedBranch {
+  readonly changes: readonly HostedChangeRequest[];
+  /** See `HostedList`. */
+  readonly fork: boolean;
+  readonly head?: string;
+  readonly moved?: true;
+}
+
+type Sending<T> = (
+  provider: GitHostingProvider,
+  request: HostingRequest,
+) => Promise<HostingResult<T>>;
+
 export interface HostingReads {
+  /** `fresh`: sent now, for a decision that must not rest on an earlier answer. */
   ofBranch(
     target: HostingTarget,
     branch: string,
-  ): Promise<HostingRead<readonly HostedChangeRequest[]>>;
-  /** `readAt` without a `value`: there is none with this number. */
-  details(target: HostingTarget, number: number): Promise<HostingRead<HostedDetails | undefined>>;
+    options?: { readonly fresh?: boolean },
+  ): Promise<HostingRead<HostedBranch>>;
+  /** What `ofBranch` read last; `undefined` before its first answer. Sends nothing. */
+  lastOfBranch(target: HostingTarget, branch: string): LastRead<HostedBranch> | undefined;
+  /** `readAt` without a `value`: the branch has none with this number. */
+  details(
+    target: HostingTarget,
+    number: number,
+    branch: string,
+    options?: { readonly fresh?: boolean },
+  ): Promise<HostingRead<HostedDetails | undefined>>;
   /** The change request each branch is about (`currentChangeRequest`), of the branches with one. */
   current(
     target: HostingTarget,
     branches: readonly string[],
   ): Promise<HostingRead<ReadonlyMap<string, HostedChangeRequest>>>;
+  /** `readAt` without a `value`: the repository has no template. */
+  template(target: HostingTarget): Promise<HostingRead<string | undefined>>;
+  /** Sends one request whose answer is not kept. */
+  ask<T>(target: HostingTarget, send: Sending<T>): Promise<HostAnswer<T>>;
+  /** Sends a write once. Whatever comes of it, what was read before is old then. */
+  write<T>(target: HostingTarget, change: Sending<T>): Promise<HostAnswer<T>>;
+  /** Something changed at the host: every next read is sent, and keeps what is known if it fails. */
+  expire(): void;
 }
 
 export interface HostingReadsOptions {
@@ -70,9 +109,10 @@ interface Entry {
 }
 
 /**
- * Reads of the Git host, kept in memory only: what others change there has no event here, so an
+ * Requests to the Git host. What was read is kept in memory only: what others change there has no event here, so an
  * answer is given again for a short time and then read anew. Equal reads share one request, and the
- * last answer stays when a newer read fails. Nothing decides an operation of SpecFlow by it.
+ * last answer stays when a newer read fails. An operation that decides by an answer reads `fresh`,
+ * and `expire` ends the short time early.
  */
 export function createHostingReads({
   now = Date.now,
@@ -83,6 +123,11 @@ export function createHostingReads({
   const entries = new Map<string, Entry>();
   /** Hosts that said to wait, with the time they named. */
   const limitedUntil = new Map<string, number>();
+
+  const keyOf = (
+    { provider, repository: { host, path } }: HostingTarget,
+    about: readonly unknown[],
+  ): string => JSON.stringify([provider.identity.id, host, path, ...about]);
 
   function entryOf(key: string): Entry {
     const entry = entries.get(key) ?? { last: {} };
@@ -101,9 +146,13 @@ export function createHostingReads({
     about: readonly unknown[],
     minAge: number,
     load: (request: HostingRequest) => Promise<HostingResult<T>>,
+    fresh = false,
   ): Promise<HostingRead<T>> {
-    const { host, path } = target.repository;
-    const entry = entryOf(JSON.stringify([target.provider.identity.id, host, path, ...about]));
+    const entry = entryOf(keyOf(target, about));
+    if (fresh) {
+      expireEntry(entry);
+    }
+
     const { last, sentAt } = entry;
     if (entry.running !== undefined) {
       return entry.running as Promise<HostingRead<T>>;
@@ -115,15 +164,20 @@ export function createHostingReads({
       return Promise.resolve(last as HostingRead<T>);
     }
 
-    const running = send(target, last as HostingRead<T>, load)
+    const running: Promise<HostingRead<T>> = send(target, last as HostingRead<T>, load)
       .then(({ answer, at }) => {
-        entry.last = answer;
-        entry.sentAt = at;
+        // Not after it expired: a read that was sent later may have answered already.
+        if (entry.running === running) {
+          entry.last = answer;
+          entry.sentAt = at;
+        }
 
         return answer;
       })
       .finally(() => {
-        delete entry.running;
+        if (entry.running === running) {
+          delete entry.running;
+        }
       });
     entry.running = running;
 
@@ -135,21 +189,36 @@ export function createHostingReads({
     { value, readAt }: HostingRead<T>,
     load: (request: HostingRequest) => Promise<HostingResult<T>>,
   ): Promise<{ readonly answer: HostingRead<T>; readonly at: number }> {
+    const at = now();
+    const result = await ask(target, load);
+
+    return {
+      at,
+      answer: result.ok
+        ? {
+            ...(result.value !== undefined ? { value: result.value } : {}),
+            readAt: new Date(at).toISOString(),
+          }
+        : {
+            ...(value !== undefined ? { value } : {}),
+            ...(readAt !== undefined ? { readAt } : {}),
+            failure: result.failure,
+          },
+    };
+  }
+
+  /** Signs in and sends, unless the host said to wait. */
+  async function ask<T>(
+    target: HostingTarget,
+    load: (request: HostingRequest) => Promise<HostingResult<T>>,
+  ): Promise<HostAnswer<T>> {
     const { provider, repository } = target;
     const { host } = repository;
-    const at = now();
-    const failed = (failure: HostingFailure) => ({
-      at,
-      answer: {
-        ...(value !== undefined ? { value } : {}),
-        ...(readAt !== undefined ? { readAt } : {}),
-        failure,
-      },
-    });
+    const failed = (failure: HostingFailure) => ({ ok: false, failure }) as const;
     const limited = (until: number) =>
       failed({ kind: 'rate-limited', retryAt: new Date(until).toISOString() });
     const until = limitedUntil.get(host);
-    if (until !== undefined && until > at) {
+    if (until !== undefined && until > now()) {
       return limited(until);
     }
 
@@ -165,13 +234,7 @@ export function createHostingReads({
 
     const result = await load({ repository, token: found.token });
     if (result.ok) {
-      return {
-        at,
-        answer: {
-          ...(result.value !== undefined ? { value: result.value } : {}),
-          readAt: new Date(at).toISOString(),
-        },
-      };
+      return result;
     }
 
     const { kind, retryAt } = result.failure;
@@ -184,22 +247,57 @@ export function createHostingReads({
     return failed({ kind, ...(kind === 'auth' ? { signIn } : {}) });
   }
 
+  const expire = () => entries.forEach(expireEntry);
+
   return {
-    ofBranch: (target, branch) =>
-      read(target, ['branch', branch], MIN_AGE_MS, async (request) => {
-        const result = await target.provider.list(request, [branch], BRANCH_LIMIT);
+    ofBranch: (target, branch, { fresh } = {}) =>
+      read(
+        target,
+        ['branch', branch],
+        MIN_AGE_MS,
+        async (request) => {
+          const result = await target.provider.list(request, [branch], BRANCH_LIMIT);
 
-        if (!result.ok) {
-          return result;
-        }
+          if (!result.ok) {
+            return result;
+          }
 
-        const value = result.value.get(branch);
+          const { fork, moved, branches, heads } = result.value;
+          const changes = branches.get(branch);
+          const head = heads.get(branch);
 
-        return value ? { ok: true, value } : { ok: false, failure: { kind: 'other' } };
-      }),
-    details: (target, number) =>
-      read(target, ['details', number], MIN_AGE_MS, (request) =>
-        target.provider.read(request, number),
+          return changes
+            ? {
+                ok: true,
+                value: {
+                  changes,
+                  fork,
+                  ...(moved ? { moved } : {}),
+                  ...(head !== undefined ? { head } : {}),
+                },
+              }
+            : { ok: false, failure: { kind: 'other' } };
+        },
+        fresh,
+      ),
+    lastOfBranch: (target, branch) => {
+      const { last, sentAt } = entries.get(keyOf(target, ['branch', branch])) ?? {};
+      if (last === undefined || Object.keys(last).length === 0) {
+        return undefined;
+      }
+
+      return {
+        ...(last as HostingRead<HostedBranch>),
+        ...(sentAt === undefined ? { expired: true } : {}),
+      };
+    },
+    details: (target, number, branch, { fresh } = {}) =>
+      read(
+        target,
+        ['details', number, branch],
+        MIN_AGE_MS,
+        (request) => target.provider.read(request, number, branch),
+        fresh,
       ),
     current: (target, branches) => {
       const asked = [...new Set(branches)].sort();
@@ -211,7 +309,7 @@ export function createHostingReads({
           ? {
               ok: true,
               value: new Map(
-                [...result.value].flatMap(([branch, changes]) => {
+                [...result.value.branches].flatMap(([branch, changes]) => {
                   const current = currentChangeRequest(changes);
 
                   return current === undefined ? [] : [[branch, current] as const];
@@ -221,5 +319,24 @@ export function createHostingReads({
           : result;
       });
     },
+    template: (target) =>
+      read(target, ['template'], OVERVIEW_MIN_AGE_MS, (request) =>
+        target.provider.template(request),
+      ),
+    ask: (target, load) => ask(target, (request) => load(target.provider, request)),
+    write: async (target, change) => {
+      try {
+        return await ask(target, (request) => change(target.provider, request));
+      } finally {
+        expire();
+      }
+    },
+    expire,
   };
+}
+
+/** What is known stays; a read that runs still answers whoever waits for it, and is not shared. */
+function expireEntry(entry: Entry): void {
+  delete entry.sentAt;
+  delete entry.running;
 }

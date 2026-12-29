@@ -1221,12 +1221,17 @@ function ManagedSessionConversation({
                       isSplit ? 'max-w-content-narrow' : 'max-w-content-standard',
                     )}
                   >
-                    {snapshot.interaction && (
+                    {snapshot.interaction?.kind === 'permission' && (
                       <ComposerNotice className="rounded-control">
                         <InteractionPrompt
                           key={snapshot.interaction.interactionId}
                           interaction={snapshot.interaction}
                           busy={state.commandBusy || !snapshot.session.capabilities.manage}
+                          draft={feed.interactionDraft(snapshot.interaction.interactionId)}
+                          onDraftChange={(next) =>
+                            feed.setInteractionDraft(snapshot.interaction!.interactionId, next)
+                          }
+                          sendError={state.respondError ?? false}
                           onRespond={(response) =>
                             void feed.respond(snapshot.interaction!.interactionId, response)
                           }
@@ -1389,6 +1394,26 @@ function ManagedSessionConversation({
                         />
                       ) : viewOnly ? (
                         <ViewOnlySessionBar />
+                      ) : snapshot.interaction?.kind === 'question' ? (
+                        <InteractionPrompt
+                          key={snapshot.interaction.interactionId}
+                          interaction={snapshot.interaction}
+                          busy={state.commandBusy || !snapshot.session.capabilities.manage}
+                          draft={feed.interactionDraft(snapshot.interaction.interactionId)}
+                          onDraftChange={(next) =>
+                            feed.setInteractionDraft(snapshot.interaction!.interactionId, next)
+                          }
+                          sendError={state.respondError ?? false}
+                          onRespond={(response) =>
+                            void feed.respond(snapshot.interaction!.interactionId, response)
+                          }
+                          {...(canCancel
+                            ? {
+                                onCancelTurn: () => void feed.cancel(),
+                                cancelBusy: state.commandBusy,
+                              }
+                            : {})}
+                        />
                       ) : (
                         <div className="grid gap-3">
                           {/* Attachments/previews sit above the message text (session-composer-
@@ -1470,20 +1495,24 @@ function ManagedSessionConversation({
                               // sent to the agent then (the notice above says to check it first).
                               placeholder={
                                 attemptBlocked ??
-                                t(
-                                  agentWorking && !unknownTurn
-                                    ? 'managedSession.composerPlaceholderWorking'
-                                    : answerExpected
-                                      ? 'managedSession.composerPlaceholderAnswer'
-                                      : 'managedSession.composerPlaceholder',
-                                  { agent: agentName },
-                                )
+                                (snapshot.interaction
+                                  ? t('managedSession.composerPlaceholderInteraction')
+                                  : t(
+                                      agentWorking && !unknownTurn
+                                        ? 'managedSession.composerPlaceholderWorking'
+                                        : answerExpected
+                                          ? 'managedSession.composerPlaceholderAnswer'
+                                          : 'managedSession.composerPlaceholder',
+                                      { agent: agentName },
+                                    ))
                               }
                               className="placeholder:text-content-muted"
                               value={state.draft}
                               onChange={(event) => feed.setDraft(event.target.value)}
                               disabled={
-                                // The next message can be written while one is being sent.
+                                // The next message can be written while one is being sent, unless
+                                // an agent interaction awaits an explicit answer above.
+                                Boolean(snapshot.interaction) ||
                                 (!!state.pending && !state.sending) ||
                                 snapshot.session.readiness === 'unavailable'
                               }

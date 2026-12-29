@@ -1,0 +1,311 @@
+import type { QueryClient } from '@tanstack/react-query';
+import type {
+  ChangeRequest,
+  HostingFailure,
+  MergeChangeRequestRequest,
+  MergeChangeRequestResult,
+  MergeMethod,
+} from '@nevo/specflow-contracts/specs';
+import { isApiError } from '../../../../api';
+import { useNow } from '../../../../shared/operations/panel/relativeTime';
+import { createLocalPreference } from '../../../../shared/state/localPreference';
+import {
+  changeRequestKeys,
+  endOfReads,
+  readAfterOperation,
+  readCheckoutAndHostAgain,
+  type ChangeRequestsApi,
+} from '../../read-model';
+import { branchRemoteRefusal } from '../../remote/outcomes';
+
+type NotMerged = Extract<MergeChangeRequestResult, { result: 'not-merged' }>;
+
+/** Why nothing was merged: the answer of the Runtime, or that the request did not get that far. */
+export type MergeRefusal =
+  Omit<NotMerged, 'result'> | { readonly reason: 'not-permitted' | 'not-found' | 'not-sent' };
+
+/**
+ * A merge the user confirmed, until its result shows. One request lasts up to about two minutes and
+ * a proxy may cut it, so the run is kept in this browser: closing the dialog, leaving the page or
+ * loading it again does not lose it, and the pull request, read again, says how it ended.
+ */
+export interface MergeRun {
+  readonly request: MergeChangeRequestRequest;
+  readonly startedAt: number;
+  /** The Runtime said so. It holds until the pull request, read again, shows it. */
+  readonly done?: 'merged' | 'queued';
+  /** Until then the merge can come, or not show yet, without anyone; a read after it decides. */
+  readonly until: number;
+  /** Another merge of the same pull request runs instead. */
+  readonly other?: { readonly method?: MergeMethod };
+  /** It surely did not happen. */
+  readonly refusal?: MergeRefusal;
+  /** With `done`: merged with this commit in place of the confirmed one. */
+  readonly mergedCommit?: string;
+  /** When a tab read how it ended. It is over in another tab only once that one has read it too. */
+  readonly ended?: number;
+}
+
+/** What is known about a run until the pull request itself shows how it ended. */
+export type MergeProgress =
+  | { readonly kind: 'sending' | 'checking' | 'not-confirmed' | 'queued' }
+  | { readonly kind: 'merged'; readonly commit?: string | undefined }
+  | { readonly kind: 'other'; readonly method?: MergeMethod }
+  /** `silent`: who does not answer. */
+  | { readonly kind: 'unknown'; readonly silent: 'host' | 'specflow' }
+  | { readonly kind: 'refused'; readonly refusal: MergeRefusal };
+
+/** The last read of the pull request, by the clock of this browser. */
+export interface LastRead {
+  readonly at: number;
+  readonly failed?: 'host' | 'specflow' | undefined;
+}
+
+/** Longer than the Runtime watches a merge. */
+const WATCH_MS = 150_000;
+/** After that a merge is hardly to come: the page goes on following it only for so long. */
+const FOLLOW_AFTER_MS = 2 * 60_000;
+/** An older run says nothing about today's pull request. */
+const KEEP_MS = 15 * 60_000;
+
+type Runs = Readonly<Record<string, MergeRun>>;
+
+/** One kept by an older version has no text of the squash commit: the Runtime would refuse it. */
+const isWhole = (request: Partial<Record<string, unknown>>): boolean =>
+  request.method !== 'squash' ||
+  (typeof request.commitTitle === 'string' && typeof request.commitBody === 'string');
+
+const isRun = (value: unknown): value is MergeRun =>
+  typeof value === 'object' &&
+  value !== null &&
+  typeof (value as MergeRun).request === 'object' &&
+  isWhole((value as MergeRun).request) &&
+  typeof (value as MergeRun).startedAt === 'number' &&
+  typeof (value as MergeRun).until === 'number';
+
+/** What is merged stays merged, however long the host does not say it. */
+const counts = ({ done, startedAt, ended }: MergeRun, now: number): boolean =>
+  (done === 'merged' && ended === undefined) || now - (ended ?? startedAt) < KEEP_MS;
+
+const recent = (runs: object): Runs =>
+  Object.fromEntries(
+    Object.entries(runs).filter(([, run]) => isRun(run) && counts(run, Date.now())) as [
+      string,
+      MergeRun,
+    ][],
+  );
+
+const runs = createLocalPreference<Runs>({
+  key: 'nevo-specflow.merge-runs',
+  parse: (value) => (typeof value === 'object' && value !== null ? recent(value) : {}),
+  fallback: {},
+});
+/** The ones whose request this window waits for. */
+const sending = new Set<string>();
+
+const keyOf = (specId: string, number: number) => `${specId}/${number}`;
+
+function keep(key: string, run: MergeRun | undefined): void {
+  const { [key]: _old, ...others } = recent(runs.read());
+  runs.write(run ? { ...others, [key]: run } : others);
+}
+
+export function useMergeRun(
+  specId: string,
+  number: number | undefined,
+): { readonly run: MergeRun; readonly sending: boolean } | undefined {
+  const key = number === undefined ? undefined : keyOf(specId, number);
+  const run = runs.useValue()[key ?? ''];
+  const now = useNow();
+
+  return run && counts(run, now) ? { run, sending: sending.has(key ?? '') } : undefined;
+}
+
+export const forgetMerge = (specId: string, number: number): void =>
+  keep(keyOf(specId, number), undefined);
+
+/** This tab has read how it ended. */
+export function endMerge(specId: string, number: number): void {
+  const key = keyOf(specId, number);
+  const run = runs.read()[key];
+  if (run && run.ended === undefined) {
+    keep(key, { ...run, ended: Date.now() });
+  }
+}
+
+/** Whether the pull request, as it was read, shows how the run ended. */
+export function isShown(
+  run: MergeRun,
+  { state, merge }: Pick<ChangeRequest, 'state' | 'merge'>,
+  read?: LastRead,
+): boolean {
+  if (state !== 'open') {
+    return true;
+  }
+
+  if (merge?.state === 'queued') {
+    // It went through the queue already.
+    return run.done !== 'merged';
+  }
+
+  if (!read || read.failed) {
+    return false;
+  }
+
+  // What is merged is not open again, whichever read is the later one.
+  if (run.done !== 'merged' && run.ended !== undefined && read.at >= run.ended) {
+    return true;
+  }
+
+  if (run.done === undefined || read.at < run.until) {
+    return false;
+  }
+
+  // The queue can put it out again. What is merged is open only in another repository, at the new
+  // address of the remote: its pull request of this number has another commit.
+  return (
+    run.done === 'queued' ||
+    (merge !== undefined &&
+      merge.headCommit !== run.request.headCommit &&
+      merge.headCommit !== run.mergedCommit)
+  );
+}
+
+/** Whether the page reads the pull request again by itself because of a run. */
+export const mayStillCome = (
+  specId: string,
+  number: number | undefined,
+  changeRequest?: ChangeRequest,
+  read?: LastRead,
+): boolean => {
+  const run = number === undefined ? undefined : runs.read()[keyOf(specId, number)];
+
+  return (
+    run !== undefined &&
+    run.refusal === undefined &&
+    !(changeRequest && isShown(run, changeRequest, read)) &&
+    (run.done === 'merged' || Date.now() < run.until + FOLLOW_AFTER_MS)
+  );
+};
+
+export function progressOf(
+  { run, sending: isSending }: { readonly run: MergeRun; readonly sending: boolean },
+  read: LastRead,
+): MergeProgress {
+  if (isSending) {
+    return { kind: 'sending' };
+  }
+
+  if (run.done) {
+    return run.done === 'merged'
+      ? { kind: 'merged', commit: run.mergedCommit }
+      : { kind: 'queued' };
+  }
+
+  if (run.refusal) {
+    return { kind: 'refused', refusal: run.refusal };
+  }
+
+  if (read.at < run.until) {
+    return run.other ? { kind: 'other', ...run.other } : { kind: 'checking' };
+  }
+
+  return read.failed ? { kind: 'unknown', silent: read.failed } : { kind: 'not-confirmed' };
+}
+
+type Outcome = Partial<MergeRun>;
+
+function outcomeOf(answer: MergeChangeRequestResult): Outcome {
+  switch (answer.result) {
+    case 'merged':
+      return {
+        done: 'merged',
+        until: Date.now(),
+        ...(answer.headCommit === undefined ? {} : { mergedCommit: answer.headCommit }),
+      };
+    case 'queued':
+      return { done: 'queued', until: Date.now() + FOLLOW_AFTER_MS };
+    case 'not-merged': {
+      const { result: _result, ...refusal } = answer;
+
+      return { refusal };
+    }
+
+    case 'other-merge':
+      return {
+        until: Date.now() + WATCH_MS,
+        other: answer.method === undefined ? {} : { method: answer.method },
+      };
+    // The Runtime has watched it already: the next read decides.
+    case 'not-confirmed':
+    case 'unknown':
+      return { until: Date.now() };
+  }
+}
+
+/** Only an answer that says so, or a request that was not sent, means that nothing was merged. */
+function outcomeOfError(error: unknown): Outcome {
+  if (branchRemoteRefusal(error)?.code === 'CHANGE_REQUEST_BUSY') {
+    return { until: Date.now() + WATCH_MS, other: {} };
+  }
+
+  if (!isApiError(error) || error.outcome === 'unknown') {
+    return {};
+  }
+
+  return {
+    refusal: {
+      reason:
+        error.kind === 'forbidden'
+          ? 'not-permitted'
+          : error.kind === 'not-found'
+            ? 'not-found'
+            : 'not-sent',
+    },
+  };
+}
+
+/** Asks for the merge once. The run and the pull request say what came of it, to whoever shows them. */
+export async function startMerge({
+  api,
+  queryClient,
+  specId,
+  number,
+  request,
+}: {
+  readonly api: ChangeRequestsApi;
+  readonly queryClient: QueryClient;
+  readonly specId: string;
+  readonly number: number;
+  readonly request: MergeChangeRequestRequest;
+}): Promise<void> {
+  const key = keyOf(specId, number);
+  if (sending.has(key)) {
+    return;
+  }
+
+  const startedAt = Date.now();
+  const run: MergeRun = { request, startedAt, until: startedAt + WATCH_MS };
+  sending.add(key);
+  keep(key, run);
+  const outcome = await api.merge(specId, number, request).then(outcomeOf, outcomeOfError);
+  const answered = () => {
+    sending.delete(key);
+    keep(key, { ...run, ...outcome });
+  };
+
+  // Known at once, whatever the reads bring. Another answer is shown with the pull request as it is then.
+  if (outcome.done) {
+    answered();
+  }
+
+  readAfterOperation(queryClient, specId, () => readCheckoutAndHostAgain(queryClient, specId));
+  if (!outcome.done) {
+    await endOfReads(queryClient, [changeRequestKeys.details(specId, number)]);
+    answered();
+  }
+}
+
+/** With `host-failure`: what the host said. */
+export const failureOf = (refusal: MergeRefusal): HostingFailure | undefined =>
+  'failure' in refusal ? refusal.failure : undefined;

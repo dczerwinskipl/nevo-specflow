@@ -21,7 +21,7 @@ import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 import { workflowRefusalKey, workflowRefusalOf } from '../refusal';
 import { TextAction } from '../../../../shared/actions';
 import { KeptDocuments } from './KeptDocuments';
-import { SessionLink } from '../../../sessions';
+import { LimitCheck, SessionLink, providerLimitsSource } from '../../../sessions';
 import { useCheckContinueAgain } from './useCheckContinueAgain';
 import {
   agentStageOf,
@@ -51,6 +51,7 @@ import {
   type AttemptCommitHold,
 } from './useAttemptCommit';
 import { ConfirmApplies, NotDeliveredMessages } from './ConfirmationParts';
+import { ResultArtifactsList } from './ResultArtifactsList';
 import { useResultConfirmation } from './useResultConfirmation';
 import { useHeldSuspension } from './useHeldSuspension';
 import { LastHandoff } from '../progress/LastHandoff';
@@ -325,9 +326,11 @@ function useAgentAttemptNowParts({
     (result) => openSession?.(result.sessionId),
   );
   const { t, i18n } = useTranslation();
+  const { managedSessionsApi } = useAppServices();
   const now = useNow();
   const commands = useAgentAttemptCommands(subject, headingId, continueIntent);
   const checkAgain = useCheckContinueAgain(commands);
+  const limitsSource = providerLimitsSource(managedSessionsApi, subject.specId, checkAgain.check);
   const titles = useAgentTitles(subject.specId);
   const sessionFacts = useSessionFacts(subject.specId, view?.sessionId ?? '');
   // A stop at the provider's limit: whether that limit is still exhausted now (the picker's reading).
@@ -539,6 +542,30 @@ function useAgentAttemptNowParts({
               : {})}
             tone="waiting"
           />
+          <ResultArtifactsList
+            artifacts={proposal.artifacts}
+            openDocumentFor={
+              links.document
+                ? (path) =>
+                    links.canOpenDocument?.(path) ? () => links.document?.(path) : undefined
+                : undefined
+            }
+          />
+          {links.reviewResult ? (
+            <TextAction
+              chevron="navigate"
+              className="w-fit text-body-sm"
+              onClick={() =>
+                links.reviewResult?.({
+                  step: position.step.id,
+                  attempt: attempt.number,
+                  result,
+                })
+              }
+            >
+              {t('workflowExecution.sessionNotice.result.reviewFullResult')}
+            </TextAction>
+          ) : null}
           {confirmation.onlyReject ? null : (
             <ConfirmApplies confirmation={position} links={links} />
           )}
@@ -1050,6 +1077,14 @@ function useAgentAttemptNowParts({
             agentNameParts(agentOf(view.provider, view.sessionId, view.model)).provider,
           )
         : undefined;
+    // The projection does not read the checkout: a Continue the start refused (its baseline)
+    // answers with the reason, shown here in place of a generic refusal.
+    const { shown, answered: answeredRefusal } = shownContinueRefusal(
+      view,
+      commands.continueAttempt.error,
+    );
+    // Still held by the limit it stopped at: why it stopped is then the whole reason.
+    const limitHold = missing ? undefined : ownLimitHold(view.turn.end, shown);
     const explanation = missing ? (
       <InlineNote tone="attention">
         <span className={STRONG}>{t('workflowExecution.agentAttempt.missing.title')}</span>{' '}
@@ -1066,8 +1101,8 @@ function useAgentAttemptNowParts({
       <InlineNote tone="info" icon="loader">
         {t('workflowExecution.agentAttempt.applying', { result })}
       </InlineNote>
-    ) : (!operation && continueRefusal(view)) || waits ? null : view.ownerMessageWaits &&
-      view.turn.end?.cause === 'no-result' ? (
+    ) : (!operation && !limitHold && continueRefusal(view)) ||
+      waits ? null : view.ownerMessageWaits && view.turn.end?.cause === 'no-result' ? (
       // The agent ended its Turn itself before it got what the owner wrote or answered.
       <InlineNote tone="info">{t('workflowExecution.agentAttempt.messageWaits')}</InlineNote>
     ) : (
@@ -1081,15 +1116,10 @@ function useAgentAttemptNowParts({
       </InlineNote>
     );
     const continuing = commands.continueAttempt.isPending;
-    // The projection does not read the checkout: a Continue the start refused (its baseline)
-    // answers with the reason, shown here in place of a generic refusal.
-    const { shown, answered: answeredRefusal } = shownContinueRefusal(
-      view,
-      commands.continueAttempt.error,
-    );
-    // Still held by the limit it stopped at: the note above says why and until when.
-    const limitHold = missing ? undefined : ownLimitHold(view.turn.end, shown);
     const shownRefusal = ownLimitHold(view.turn.end, shown) ? undefined : shown;
+    // Any limit that holds it can be checked at the provider, by whoever may see until when it holds.
+    const limitCheck =
+      shown?.cause === 'provider-limit' && shown.until !== undefined && view.provider !== undefined;
     const { work } = view;
     const docNames = work.documents.map((path) => path.split('/').at(-1) ?? path);
     const filePaths = [...new Set([...(work.changed?.paths ?? []), ...work.declared])].filter(
@@ -1239,7 +1269,7 @@ function useAgentAttemptNowParts({
         ]
       : [];
     const checkAgainCommand: RowCommand | undefined =
-      resumeRefused && !operation && lead !== 'resume'
+      resumeRefused && !operation && !limitCheck && lead !== 'resume'
         ? {
             id: 'check-again',
             label: t('workflowExecution.agent.checkAgain'),
@@ -1314,10 +1344,20 @@ function useAgentAttemptNowParts({
               specId={subject.specId}
               step={stepTitle}
               // Check again is the row's `⋯` item while Switch agent… leads.
-              {...(checkAgainCommand
+              {...(checkAgainCommand || limitCheck
                 ? {}
                 : { onCheckAgain: checkAgain.check, checking: checkAgain.checking })}
             />
+          ) : null}
+          {limitCheck ? (
+            // Belongs to the reason above it, apart from the kept work.
+            <div className="pb-2">
+              <LimitCheck
+                providerId={view.provider}
+                name={agentName.provider ?? view.provider}
+                limits={limitsSource}
+              />
+            </div>
           ) : null}
           {kept}
           {failed && !answeredRefusal ? (

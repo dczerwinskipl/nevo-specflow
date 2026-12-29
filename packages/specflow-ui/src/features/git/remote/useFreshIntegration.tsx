@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { branchUpdateKeys, isReadAfter, useAwaitedRead } from '../read-model';
 import { GitNotice } from './GitNotice';
 import { LastFetchedNotice } from './LastFetchedNotice';
 import { pullErrorNotice, pullNotice } from './outcomes';
@@ -49,6 +50,11 @@ export function useFreshIntegration(
     onFetched: () => undefined,
   });
   const pull = usePulls(specId).integration;
+  // Until the remote is read again, this still offers the pull that was done.
+  const isReading = isReadAfter(
+    useAwaitedRead(specId, branchUpdateKeys.remote(specId)),
+    'pull-integration',
+  );
   const waits = enabled && settled === undefined && (read.isPending || refreshing);
   if (enabled && settled === undefined && !waits) {
     setSettled({});
@@ -92,7 +98,7 @@ export function useFreshIntegration(
     pullOf: (branch) =>
       local?.canPull && local.branch === branch
         ? {
-            pending: pull.isPending,
+            pending: pull.isPending || isReading,
             notice: refused ? (
               <GitNotice plain tone="info" text={refused.text} detail={refused.detail} />
             ) : undefined,

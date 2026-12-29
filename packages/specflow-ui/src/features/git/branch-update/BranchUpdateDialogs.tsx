@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -21,13 +21,19 @@ import {
   Spinner,
   Typography,
 } from '@nevo/ui';
-import type { BranchUpdateConsequence, BranchUpdatePreview } from '@nevo/specflow-contracts/specs';
+import type {
+  BranchUpdateConsequence,
+  BranchUpdatePreview,
+  TakenBackChoice,
+} from '@nevo/specflow-contracts/specs';
 import { useTranslation } from 'react-i18next';
 import { Details, TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
 import { CopyableIdentifier } from '../../../shared/clipboard/CopyableIdentifier';
+import { RewrittenRow, TakenBackQuestion } from './MergedWork';
 import { FullPath, PathList } from './paths';
 import { sourceName } from './source';
+import { useTakenBackChoice } from './useTakenBackChoice';
 
 type StartPoint = Extract<NonNullable<BranchUpdatePreview['startPoint']>, { status: 'available' }>;
 
@@ -207,28 +213,52 @@ function StaleNote({ onRefresh }: { readonly onRefresh: () => void }) {
   );
 }
 
+/** The branch could not be read again after an operation: Check again reads it. */
+function UnreadNote({ onRefresh }: { readonly onRefresh: () => void }) {
+  const { t } = useTranslation();
+
+  return (
+    <InlineNote
+      tone="attention"
+      title={t('git.branchUpdate.statusFailed')}
+      actions={<TextAction onClick={onRefresh}>{t('git.branchUpdate.checkAgain')}</TextAction>}
+      data-branch-update-unread=""
+    />
+  );
+}
+
+/**
+ * Why the preview a dialog shows cannot be confirmed: the branch or the integration branch moved
+ * since it was read, or it is older than the last operation of the page and could not be read again.
+ */
+export type OutdatedPreview = 'changed' | 'unread' | undefined;
+
 /**
  * The one status of an update dialog: the preview is out of date (Refresh reads everything again),
- * the branch could not be read again (what is shown is the last state fetched), or the update is
+ * the branch could not be read or fetched again (what is shown is the last state), or the update is
  * held. Under an unread branch the reasons that hold the update are lines without an icon.
  */
 function statusOf({
-  stale,
+  outdated,
   onRefresh,
   preview,
   blockers,
   refreshing,
   notice,
 }: {
-  readonly stale: boolean;
+  readonly outdated: OutdatedPreview;
   readonly onRefresh: () => void;
   readonly preview: BranchUpdatePreview;
   readonly blockers: ReactNode;
   readonly refreshing: string | undefined;
   readonly notice: ReactNode;
 }): ReactNode {
-  if (stale) {
-    return <StaleNote onRefresh={onRefresh} />;
+  if (outdated) {
+    return outdated === 'changed' ? (
+      <StaleNote onRefresh={onRefresh} />
+    ) : (
+      <UnreadNote onRefresh={onRefresh} />
+    );
   }
 
   const unread = refreshing ? undefined : notice;
@@ -266,7 +296,7 @@ export function BranchUpdatePreviewDialog({
   preview,
   pending,
   progress,
-  stale,
+  outdated,
   refreshing,
   notice,
   blockers,
@@ -281,8 +311,7 @@ export function BranchUpdatePreviewDialog({
   readonly pending: boolean;
   /** What the update request does now, shown at the top while it is pending. */
   readonly progress?: ReactNode;
-  /** The branch or the integration branch moved since this preview was read. */
-  readonly stale: boolean;
+  readonly outdated: OutdatedPreview;
   /** What is read again before the update can be confirmed ("Fetching from origin…"). */
   readonly refreshing?: string | undefined;
   /** Why it could not be read again: what the dialog shows is the last state fetched. */
@@ -290,24 +319,68 @@ export function BranchUpdatePreviewDialog({
   /** The preview's blockers, one line each: a preview read under the open dialog may bring them. */
   readonly blockers: ReactNode;
   readonly onCancel: () => void;
-  readonly onConfirm: () => void;
+  /** With what to do with work the integration branch took back, when the preview asks. */
+  readonly onConfirm: (takenBack: TakenBackChoice | undefined) => void;
   readonly onRefresh: () => void;
 }) {
   const { t } = useTranslation();
+  const answer = useTakenBackChoice(preview, open);
+  const options = useRef<HTMLDivElement>(null);
+  // Asked only about an update that can run: what holds it, or a newer preview, comes first.
+  const merged = outdated || preview.blockers.length > 0 ? undefined : preview.merged;
+  const takenBack = merged?.takenBack;
+  const choice = takenBack && (takenBack.canKeep ? answer.choice : 'remove');
+  const isMissing = takenBack !== undefined && choice === undefined;
+  const update = () => {
+    if (isMissing) {
+      answer.onMissing();
+      options.current?.querySelector<HTMLElement>('[role="radio"]')?.focus();
+    } else {
+      onConfirm(choice);
+    }
+  };
+
+  // The preview itself is the one of `keep`, or of `remove` when that is all there is. So it is before
+  // a choice.
+  const consequences =
+    takenBack && choice === 'remove' ? takenBack.remove.consequences : preview.consequences;
   const integration = preview.integration ? sourceName(preview.integration) : '';
+  const integrationBranch = preview.integration?.branch ?? '';
+  const rewritten = merged?.rewritten ? (
+    <RewrittenRow
+      rewritten={merged.rewritten}
+      references={merged.references}
+      integration={integrationBranch}
+    />
+  ) : null;
+  const mergedUnknown = preview.mergedUnknown ? (
+    <p className="text-content-secondary" data-branch-update-merged-unknown="">
+      {t('git.branchUpdate.mergedUnknown', { integration })}
+    </p>
+  ) : null;
+  const questionId = useId();
   const upstream = preview.integration?.source === 'upstream';
   const bothSides = preview.relation?.bothSides.count ?? 0;
   const summaryId = useId();
-  const blocked = pending || stale || refreshing !== undefined || preview.blockers.length > 0;
-  const status = statusOf({ stale, onRefresh, preview, blockers, refreshing, notice });
-  const warnings = preview.consequences.filter(isWarning);
-  const documents = preview.consequences.find(({ kind }) => kind === 'documents-pending');
+  const blocked =
+    pending || outdated !== undefined || refreshing !== undefined || preview.blockers.length > 0;
+  const status = statusOf({
+    outdated,
+    onRefresh,
+    preview,
+    blockers,
+    refreshing,
+    notice,
+  });
+  const warnings = consequences.filter(isWarning);
+  const shared = consequences.filter(({ kind }) => kind === 'shared-checkout');
+  const documents = consequences.find(({ kind }) => kind === 'documents-pending');
   // A merge of the branch's own upstream says only what comes.
   const commits = !upstream;
   const commitIsStatus = commits && !status && warnings.length === 0;
   const details = [
-    commits && !commitIsStatus ? t('git.branchUpdate.previewCommit') : undefined,
-    commits && bothSides > 0 ? t('git.branchUpdate.previewConflicts') : undefined,
+    commits && !commitIsStatus && !takenBack ? t('git.branchUpdate.previewCommit') : undefined,
+    commits && bothSides > 0 && !takenBack ? t('git.branchUpdate.previewConflicts') : undefined,
     documents?.kind === 'documents-pending'
       ? t('git.branchUpdate.documentsPending', { count: documents.count })
       : undefined,
@@ -318,8 +391,8 @@ export function BranchUpdatePreviewDialog({
       open={open}
       onOpenChange={(next) => (!next && !pending ? onCancel() : undefined)}
       title={title ?? t('git.branchUpdate.previewTitle')}
-      {...(upstream
-        ? { describedBy: summaryId }
+      {...(upstream || takenBack
+        ? { describedBy: takenBack ? questionId : summaryId }
         : {
             description: t('git.branchUpdate.previewDescription', {
               integration,
@@ -335,9 +408,13 @@ export function BranchUpdatePreviewDialog({
             variant={blocked ? 'secondary' : 'primary'}
             disabled={blocked}
             aria-busy={pending}
-            onClick={onConfirm}
+            onClick={update}
           >
-            {pending ? t('git.branchUpdate.updating') : (confirm ?? t('git.branchUpdate.update'))}
+            {pending
+              ? t('git.branchUpdate.updating')
+              : choice === 'remove'
+                ? t('git.branchUpdate.takenBack.confirmRemove')
+                : (confirm ?? t('git.branchUpdate.update'))}
           </Button>
         </>
       }
@@ -345,37 +422,73 @@ export function BranchUpdatePreviewDialog({
       {pending ? progress : null}
       {refreshing ? <Refreshing label={refreshing} /> : null}
       {status}
-      <ConsequenceNotes consequences={warnings} integration={integration} plain={Boolean(status)} />
-      {commitIsStatus ? (
-        <InlineNote icon={productIcons.commit} title={t('git.branchUpdate.previewCommit')} />
-      ) : null}
-      <div className="grid gap-2" data-branch-update-facts="">
-        {upstream ? (
-          <p id={summaryId} className="text-content-primary">
-            {t('git.remote.commitsFrom', {
-              count: preview.relation?.behind ?? 0,
-              remote: preview.integration?.remote ?? '',
-            })}
-            {bothSides > 0 ? ` · ${t('git.branchUpdate.bothSides', { count: bothSides })}` : null}
-          </p>
-        ) : (
-          <p className="text-content-secondary">
-            {t('git.branchUpdate.newCommits', {
-              count: preview.relation?.behind ?? 0,
-              integration,
-            })}{' '}
-            · {t('git.branchUpdate.bothSides', { count: bothSides })}
-          </p>
-        )}
-        {upstream && bothSides > 0 ? (
-          <p className="text-content-secondary">{t('git.remote.mergeConflicts')}</p>
-        ) : null}
-        <ConsequenceNotes
-          consequences={preview.consequences.filter(({ kind }) => kind === 'shared-checkout')}
-          integration={integration}
-          plain
-        />
-      </div>
+      {takenBack ? (
+        <div className="grid min-w-0 gap-6 not-first:mt-2" id={questionId}>
+          <TakenBackQuestion
+            takenBack={takenBack}
+            integration={integrationBranch}
+            plain={Boolean(status)}
+            choice={choice}
+            missing={answer.missing}
+            options={options}
+            // A new preview is on its way: what it asks may differ.
+            disabled={pending || refreshing !== undefined}
+            onChoice={answer.choose}
+          />
+          <div className="grid gap-2 empty:hidden">
+            <ConsequenceNotes
+              consequences={[...warnings, ...shared]}
+              integration={integration}
+              plain
+            />
+          </div>
+          <div className="grid gap-2 empty:hidden">
+            {mergedUnknown}
+            {rewritten}
+          </div>
+        </div>
+      ) : (
+        <>
+          <ConsequenceNotes
+            consequences={warnings}
+            integration={integration}
+            plain={Boolean(status)}
+          />
+          {commitIsStatus ? (
+            <InlineNote icon={productIcons.commit} title={t('git.branchUpdate.previewCommit')} />
+          ) : null}
+          <div className="grid gap-2" data-branch-update-facts="">
+            {upstream ? (
+              <p id={summaryId} className="text-content-primary">
+                {t('git.remote.commitsFrom', {
+                  count: preview.relation?.behind ?? 0,
+                  remote: preview.integration?.remote ?? '',
+                })}
+                {bothSides > 0
+                  ? ` · ${t('git.branchUpdate.bothSides', { count: bothSides })}`
+                  : null}
+              </p>
+            ) : (
+              <p className="text-content-secondary">
+                {t('git.branchUpdate.newCommits', {
+                  count: preview.relation?.behind ?? 0,
+                  integration,
+                })}{' '}
+                · {t('git.branchUpdate.bothSides', { count: bothSides })}
+              </p>
+            )}
+            {upstream && bothSides > 0 ? (
+              <p className="text-content-secondary">{t('git.remote.mergeConflicts')}</p>
+            ) : null}
+            {preview.replacedHere ? (
+              <p className="text-content-secondary">{t('git.remote.replacedHere')}</p>
+            ) : null}
+            <ConsequenceNotes consequences={shared} integration={integration} plain />
+            {mergedUnknown}
+            {rewritten}
+          </div>
+        </>
+      )}
       {details.length > 0 ? (
         <Details label={t('git.branchUpdate.details')}>
           <div className="grid gap-1" data-branch-update-details="">
@@ -441,7 +554,7 @@ export function StartPointDialog({
   startPoint,
   pending,
   progress,
-  stale,
+  outdated,
   refreshing,
   notice,
   blockers,
@@ -455,8 +568,7 @@ export function StartPointDialog({
   readonly pending: boolean;
   /** What the update request does now, shown at the top while it is pending. */
   readonly progress?: ReactNode;
-  /** The branch or the integration branch moved since this preview was read. */
-  readonly stale: boolean;
+  readonly outdated: OutdatedPreview;
   /** What is read again before the update can be confirmed ("Fetching from origin…"). */
   readonly refreshing?: string | undefined;
   /** Why it could not be read again: what the dialog shows is the last state fetched. */
@@ -483,8 +595,12 @@ export function StartPointDialog({
     consent?.previewFingerprint === preview.fingerprint &&
     consent.startCommit === startPoint.startCommit;
   const blocked =
-    !consented || pending || stale || refreshing !== undefined || preview.blockers.length > 0;
-  const status = statusOf({ stale, onRefresh, preview, blockers, refreshing, notice });
+    !consented ||
+    pending ||
+    outdated !== undefined ||
+    refreshing !== undefined ||
+    preview.blockers.length > 0;
+  const status = statusOf({ outdated, onRefresh, preview, blockers, refreshing, notice });
   const integration = preview.integration ? sourceName(preview.integration) : '';
   const localIntegration = preview.integration?.branch ?? '';
   const commit = startPoint.startCommit.slice(0, 7);

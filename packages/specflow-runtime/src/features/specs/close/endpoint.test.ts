@@ -120,6 +120,40 @@ describe('Close preview routes', () => {
     }
   });
 
+  it('take the archive-only choice of a Specification Close as text', async () => {
+    vi.mocked(previewPublicCloseOperation).mockResolvedValue({
+      operationId: '00000000-0000-4000-8000-000000000003',
+      specId: SPEC,
+      kind: 'specification-close',
+      location: 'active',
+      integrationRequired: false,
+      sourceWorkspace: { workspaceId: WORKSPACE, kind: 'linked' },
+      merge: { status: 'not-integrated', reason: 'archive-only', sourceBranch: 'feature/a' },
+    });
+    const app = appWithEngine();
+    const url = `/api/specs/${SPEC}/close/preview`;
+    try {
+      for (const [query, asked] of [
+        ['?integrateToTargetBranch=false', false],
+        ['?integrateToTargetBranch=true', true],
+        ['', undefined],
+      ] as const) {
+        const response = await app.inject(url + query);
+        expect(response.statusCode, response.body).toBe(200);
+        const input = vi.mocked(previewPublicCloseOperation).mock.lastCall?.[1];
+        expect(input).toMatchObject({ kind: 'specification-close', specId: SPEC });
+        expect((input as { integrateToTargetBranch?: boolean }).integrateToTargetBranch).toBe(
+          asked,
+        );
+      }
+
+      const refused = await app.inject(`${url}?integrateToTargetBranch=maybe`);
+      expect(refused.statusCode).toBe(400);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('name the agents at work, only the Sessions the caller may view', async () => {
     vi.mocked(previewPublicCloseOperation).mockRejectedValue(
       new CloseOperationError('CLOSE_CONFLICT', 'claimed', {

@@ -66,4 +66,65 @@ describe('sendRetained', () => {
     expect(seen[2]).toBe(seen[0]);
     expect(seen[3]).not.toBe(seen[2]);
   });
+
+  it('does not clear a newer attempt when an earlier attempt settles late', async () => {
+    const holder: {
+      current: { signature: string; input: { operationId: string; name: string } } | null;
+    } = { current: null };
+    let resolveFirst: (value: string) => void = () => undefined;
+    let rejectSecond: (error: Error) => void = () => undefined;
+    const seen: string[] = [];
+
+    const first = sendRetained(
+      holder,
+      { name: 'first' },
+      (input) => {
+        seen.push(input.operationId);
+
+        return new Promise<string>((resolve) => {
+          resolveFirst = resolve;
+        });
+      },
+      'operationId',
+    );
+
+    const second = sendRetained(
+      holder,
+      { name: 'second' },
+      (input) => {
+        seen.push(input.operationId);
+
+        return new Promise<string>((_resolve, reject) => {
+          rejectSecond = reject;
+        });
+      },
+      'operationId',
+    );
+
+    const secondAttempt = holder.current;
+    expect(secondAttempt?.input.name).toBe('second');
+
+    // Earlier attempt resolves AFTER a newer attempt replaced holder.current.
+    resolveFirst('first-done');
+    await expect(first).resolves.toBe('first-done');
+    expect(holder.current).toBe(secondAttempt);
+
+    // Second attempt fails unconfirmed; retrying it must still reuse its original operationId.
+    rejectSecond(new Error('timeout'));
+    await expect(second).rejects.toThrow('timeout');
+    expect(holder.current?.input.operationId).toBe(seen[1]);
+
+    await sendRetained(
+      holder,
+      { name: 'second' },
+      (input) => {
+        seen.push(input.operationId);
+
+        return Promise.resolve('second-done');
+      },
+      'operationId',
+    );
+    expect(seen[2]).toBe(seen[1]);
+    expect(holder.current).toBeNull();
+  });
 });

@@ -23,6 +23,8 @@ export interface CapabilityBinding {
   readonly scope: AgentWriteScope;
   /** The agent every write of the Turn is made as (`AgentActor`), from the Turn's selection. */
   readonly actor: AgentWriteActor;
+  /** The Turn only plans: it may not finish its step, whatever its scope admits. */
+  readonly planning?: true;
 }
 
 export type CapabilityState = 'minted' | 'active' | 'ended';

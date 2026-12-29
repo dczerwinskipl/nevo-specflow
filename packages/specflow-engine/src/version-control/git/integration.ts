@@ -208,8 +208,8 @@ export async function publishGitFastForward(input: {
 /** Whether the checkout's index and files are exactly `commit`'s (tracked paths). */
 async function checkoutMatches(root: string, commit: string): Promise<boolean> {
   const [files, index] = await Promise.all([
-    executeGit(root, ['diff', '--quiet', commit, '--']),
-    executeGit(root, ['diff', '--cached', '--quiet', commit, '--']),
+    executeGit(root, ['diff', '--quiet', '--no-ext-diff', commit, '--']),
+    executeGit(root, ['diff', '--cached', '--quiet', '--no-ext-diff', commit, '--']),
   ]);
 
   return files.exitCode === 0 && index.exitCode === 0;

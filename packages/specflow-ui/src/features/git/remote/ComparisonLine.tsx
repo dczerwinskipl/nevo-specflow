@@ -9,13 +9,14 @@ import type { RemoteState } from './remoteView';
 export function ComparisonLine({
   state,
   source,
-  fetching,
+  busy,
   onFetch,
 }: {
   readonly state: RemoteState;
   /** The branch the counts were read against; absent: there is none yet. */
   readonly source: ComparedWith | undefined;
-  readonly fetching: boolean;
+  /** The fetch the user asked for, or the read after it. */
+  readonly busy: 'fetching' | 'reading' | undefined;
   /** Absent: not offered here. */
   readonly onFetch?: (() => void) | undefined;
 }) {
@@ -37,10 +38,12 @@ export function ComparisonLine({
       data-remote-comparison=""
     >
       {text ? <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span> : null}
-      {fetching ? (
+      {busy ? (
         <span className="flex items-center gap-2" role="status">
           <Spinner size="sm" />
-          {t('git.remote.fetching', { remote: state.remote.name })}
+          {busy === 'fetching'
+            ? t('git.remote.fetching', { remote: state.remote.name })
+            : t('git.branchUpdate.checking')}
         </span>
       ) : onFetch ? (
         <TextAction onClick={onFetch}>{t('git.remote.fetch')}</TextAction>

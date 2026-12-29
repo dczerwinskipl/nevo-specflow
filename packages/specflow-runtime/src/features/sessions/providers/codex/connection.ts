@@ -19,6 +19,22 @@ export function codexMetadata(message: RpcMessage): boolean {
     );
   }
 
+  // Codex names the project folders whose settings it does not load. That is the state every process
+  // is started with, and `initializeCodex` verifies it. A notice about a problem in a configuration
+  // file has details or a path: SpecFlow's process loads no such file, so that one is not expected.
+  if (message.method === 'configWarning') {
+    const { summary, details, path, range } = message.params;
+
+    return (
+      message.id === undefined &&
+      typeof summary === 'string' &&
+      Buffer.byteLength(summary) <= 8192 &&
+      details == null &&
+      path == null &&
+      range == null
+    );
+  }
+
   if (message.method === 'remoteControl/status/changed') {
     return message.id === undefined && message.params.status === 'disabled';
   }
@@ -43,6 +59,8 @@ export async function initializeCodex(
   peer: CodexPeer,
   signal: AbortSignal,
   expectedHome: string,
+  /** The folder the process runs in. */
+  workspace: string,
   /** Whether this process was given the artifact tools: the only MCP server it may have. */
   artifacts = false,
 ) {
@@ -71,6 +89,21 @@ export async function initializeCodex(
   const requirements = rpcObject(await peer.request('configRequirements/read', {}, signal));
   if (requirements.requirements !== null) {
     throw new CodexRpcError('protocol');
+  }
+
+  // The project's own `.codex` folder must have no effect: Codex reports it as a disabled layer.
+  const config = rpcObject(
+    await peer.request('config/read', { includeLayers: true, cwd: workspace }, signal),
+  );
+  if (!Array.isArray(config.layers)) {
+    throw new CodexRpcError('protocol');
+  }
+
+  for (const raw of config.layers) {
+    const layer = rpcObject(raw);
+    if (rpcObject(layer.name).type === 'project' && !layer.disabledReason) {
+      throw new CodexRpcError('protocol');
+    }
   }
 
   const features = new Map<string, boolean>();

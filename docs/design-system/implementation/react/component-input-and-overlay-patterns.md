@@ -106,10 +106,26 @@ as="span" variant="code-md"`; `textValue` carries the plain name.
 
 `OptionPicker` chooses one option from a list the owner cannot bound in advance and owns the rule of
 "Select vs Combobox" below: up to eight options a closed `Select`, more a searchable `Combobox`, with
-the same item anatomy (`description`, `meta`, `unavailable`) either way. The owner passes
-`labels` (`showOptions`, `noResults`, `loading`) so the design system holds no product copy; inside a
-`Field` both controls are labelled by `Field.Label`. SpecFlow wraps it once as
+the same item anatomy (`description`, `meta`, `unavailable`) either way. Available options are
+ordered first; `unavailable` options are placed in a separate `unavailableGroup` (`Unavailable`)
+section (a separator + label in short lists, a collapsed `ComboboxGroup` in long lists that still
+expands when searching). The owner passes `labels` (`showOptions`, `noResults`, `loading`,
+`unavailableGroup`, `close`) so the design system holds no product copy; inside a `Field` both
+controls are labelled by `Field.Label`. SpecFlow wraps it once as
 `shared/controls/LocalizedOptionPicker` (texts from `common.options.*`).
+
+On compact mobile viewports (`<= 767px`, `usePickerPresentation`), `Select`, `Combobox`,
+`OptionPicker`, and `MultiSelect` open in a shared `PickerSheet` (`Drawer side="bottom"`):
+
+- `Select` and short `OptionPicker` lists open a compact content-sized bottom sheet (`size="compact"`)
+  without a search input.
+- `Combobox`, long `OptionPicker` lists, and `MultiSelect` open a bottom sheet with an explicit
+  search input that is **never auto-focused on open**, so the on-screen keyboard opens only when the
+  user deliberately taps search.
+- `MultiSelect` buffers selections in the sheet and commits them only when **Done** is activated;
+  closing via `×`, `Escape`, or clicking the backdrop discards uncommitted changes.
+- Desktop (`>= 768px`) keeps the existing inline/popover `Select`, `Combobox`, and `MultiSelect`
+  interactions.
 
 ## Context switcher
 
@@ -135,7 +151,7 @@ panel. Keep the default side padding of `DialogContent` when it holds a `DialogB
 the body into a wrapper with its own side padding.
 
 The distances of a dialog come from `DialogContent`, `AlertDialogContent` and their footers: 16 px
-from the header to the body and 20 px from the body to the buttons. In the body, use `gap-4` (16 px)
+from the header to the body and 24 px from the body to the buttons. In the body, use `gap-4` (16 px)
 between fields and blocks, and `gap-6` (24 px) only between groups that have headings of their own.
 
 The separator above the footer shows while content is cut off. It is measured from the content's own
@@ -287,8 +303,9 @@ Nothing converts automatically; existing `Select` consumers stay as they are. AP
   `noResults`, `loading`) in the product.
 - The trigger reuses the `TextInput` control recipe, so it is visually the same 36px control; the
   value is one line with an ellipsis. Options share the `SelectItem` anatomy through
-  `forms/shared/optionRecipes.ts` (wrapping label, then metadata and description; selected background
-  and left accent with no reserved selection column). Both Select and Combobox option labels wrap
+  `forms/shared/optionRecipes.ts` (wrapping label, then metadata and description; subtle selected
+  background and a right check icon inside a reserved trailing gutter so text never shifts). Both
+  Select and Combobox option labels wrap
   so the distinguishing tail of long values such as branch names is never cut. The list is at
   least as wide as the input, grows to fit long values, flips above near the viewport bottom and never
   exceeds `100vw - 1rem`.
@@ -317,8 +334,8 @@ children, filter, `loading` and `labels` (plus `labels.remove(name)`), and `valu
 </MultiSelect>
 ```
 
-- Chosen options are shown in the field, wrap to more lines and have a remove button. In the list they have
-  a check mark in place of the left accent, and choosing one again removes it. The list stays open.
+- Chosen options are shown in the field, wrap to more lines and have a remove button. In the list they use
+  the same subtle selected background and right check icon as single pickers, and choosing one again removes it. The list stays open.
 - The `placeholder` is the same with and without chosen options, so the field still reads as a field. Name what
   is chosen ("Choose permissions…"), not an action ("Add…"), and leave it out when nothing is left to choose.
 - Keyboard: as `Combobox`; Enter also takes the only match of the typed text, and

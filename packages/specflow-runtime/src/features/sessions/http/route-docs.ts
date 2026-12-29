@@ -114,6 +114,9 @@ export const sessionRouteErrors = {
   /** `?sessionId=` looks the Session up; `?specId=` and `?sessionId=` together are refused. */
   providers: sessionErrors(...SESSION_ROUTE_REFUSALS, 'SESSION_NOT_FOUND'),
   providerLimits: sessionErrors(...SESSION_ROUTE_REFUSALS),
+  /** The provider is looked up among the enabled ones. */
+  providerLimitCheck: sessionErrors(...SESSION_ROUTE_REFUSALS, 'PROVIDER_UNAVAILABLE'),
+  providerLimitWithdraw: sessionBodyErrors(...SESSION_ROUTE_REFUSALS),
   /** The list cursor, and an unfiltered list for a caller with only Specification grants. */
   list: sessionErrors(
     ...SESSION_ROUTE_REFUSALS,
@@ -254,6 +257,24 @@ export const sessionReadDocs = {
     summary: 'Read the account limits of the agent providers',
     description:
       "Read the shared account limits (quota windows) of each enabled provider's current account without a Session, for choosing an agent: the same reading a Session of that account shows, with its availability, freshness, observation and stale times. Authorized like the provider catalogue read for the same start (session.create project-wide, or spec.start-session plus session.create for a Specification); limit values additionally require session.view-provider-limits at that start's scope, and without it every reading is unavailable NOT_AUTHORIZED with no values, timestamps or window IDs. A provider without account limits reads NOT_SUPPORTED; no reading of the current account yet reads NOT_OBSERVED. Reads stored state only and never asks a provider itself. A read whose caller sees the values counts as an open agent picker for 2 minutes: the Runtime's automatic refresh then reads those providers' current accounts at the active 5-minute cadence, also without a Session (an account without a reading promptly); read at least every minute while the picker is open. Cache-Control: no-store.",
+  },
+  providerLimitCheck: {
+    tags: ['Session Providers'],
+    summary: 'Check the limit of an agent provider again',
+    description:
+      "Ask the provider for its current account's limits now and say whether a limit still holds its agent, for example after more usage was bought. Read-only at the provider: no prompt and no Turn; within the account's 30-second cooldown the last answer is used. A limit whose window has room is over: its hold ends (state clear). Automation goes on by itself only where the limit refused a start before an attempt existed; an attempt the limit cut short waits for its owner to resume it. Otherwise state limit, with extraUsage on, off or unknown (whether the provider reports bought usage; it is never used without the allow request) and until, the reset when known. allowed: the owner's permission is in force. unchecked: the provider did not answer and nothing changed. Authorized like the provider catalogue read for the same start, and requires session.view-provider-limits at that scope.",
+  },
+  providerLimitAllow: {
+    tags: ['Session Providers'],
+    summary: 'Allow starts of an agent provider although its limit is reached',
+    description:
+      "The owner's explicit permission to start agents of the provider until its limit resets, for bought usage. It runs the check first and changes nothing unless a limit still holds, its reset is known and the provider does not report that no bought usage is available (extraUsage off); then it answers what the check found. Only the hold by the limit ends: login, configuration and every other start check stay. The provider's next stop by a limit takes the permission back; one during the check prevents it, and the answer is what the check found. It covers the whole provider account, not one Session, and may cost money; the withdraw request takes it back. Authorized as the check.",
+  },
+  providerLimitWithdraw: {
+    tags: ['Session Providers'],
+    summary: 'Withdraw the permission to start an agent provider at its reached limit',
+    description:
+      'Takes back the permission given at allowedAt (allowed.at of the limits read) before its reset. The limit then holds starts as if it had never been allowed, until its reset or a reading with room; a Turn that ran on the permission does not end it. A running Turn is not stopped and the provider is not asked. A permission that is already gone changes nothing, and a newer one stays: the limits read says what is in force. Authorized as the check.',
   },
   snapshot: {
     tags: ['Sessions'],

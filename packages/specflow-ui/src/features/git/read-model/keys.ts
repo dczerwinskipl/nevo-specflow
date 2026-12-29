@@ -1,0 +1,46 @@
+/** The keys of what is read about a Specification's checkout, its branch and its pull requests. */
+export const checkoutGitKey = (specId: string) => ['git', 'state', specId] as const;
+
+export const branchUpdateKeys = {
+  all: (specId: string) => ['git', 'branch-update', specId] as const,
+  status: (specId: string) => ['git', 'branch-update', specId, 'status'] as const,
+  /** The preview of a merge of the branch of the same name on the remote. */
+  upstream: (specId: string) => ['git', 'branch-update', specId, 'upstream'] as const,
+  /** The branch and the integration branch against the remote (`../remote`). */
+  remote: (specId: string) => ['git', 'branch-update', specId, 'remote'] as const,
+  readiness: (
+    specId: string,
+    operationId: string,
+    choice: { readonly include: readonly string[]; readonly accept: readonly string[] },
+    basis: string,
+  ) =>
+    [
+      'git',
+      'branch-update',
+      specId,
+      'readiness',
+      operationId,
+      [...choice.include].sort(),
+      [...choice.accept].sort(),
+      basis,
+    ] as const,
+  commits: (specId: string) => ['git', 'branch-update', specId, 'commits'] as const,
+  incoming: (specId: string) => ['git', 'branch-update', specId, 'incoming'] as const,
+  /** Outside `all`: the invalidation after a command never reads it again. */
+  progress: (specId: string, operationId: string) =>
+    ['git', 'branch-update-progress', specId, operationId] as const,
+};
+
+export const changeRequestKeys = {
+  all: (specId: string) => ['git', 'change-requests', specId] as const,
+  list: (specId: string) => ['git', 'change-requests', specId, 'list'] as const,
+  allDetails: (specId: string) => ['git', 'change-requests', specId, 'details'] as const,
+  details: (specId: string, number: number) =>
+    ['git', 'change-requests', specId, 'details', number] as const,
+  /** Outside `all`: read when its dialog asks for it, not under the user's hands. */
+  form: (specId: string) => ['git', 'new-change-request', specId] as const,
+  /** Outside `all`: the text the user confirms does not change under them. */
+  squashMessage: (specId: string, number: number, opening: number) =>
+    ['git', 'squash-message', specId, number, opening] as const,
+  listed: ['git', 'listed-change-requests'] as const,
+};

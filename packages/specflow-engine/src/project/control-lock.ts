@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { performance } from 'node:perf_hooks';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { currentClientRead } from '../git/client-read';
 import { verifyCheckoutOnDisk, verifyProjectHomeOnDisk } from './disk-verification';
 import { resolveProjectHome, type ResolvedProjectHome } from './home/home';
 import { unlinkWindowsSafe, readFileWindowsSafe } from './fs/windows-safe-fs';
@@ -467,6 +468,9 @@ function parseBreaker(source: string): BreakerRecord | undefined {
  * call's signal to recapture and try again, the same as lock contention itself retries, and within
  * the same overall budget. `action` runs only after the recaptured proof is confirmed current, so a
  * retry here never invokes it twice.
+ *
+ * A read whose client left (`runClientRead`) stops waiting. Once it holds the lock, it keeps it until
+ * `action` settles, and releases it as always.
  */
 export async function withProjectControlLock<T>(
   context: ResolvedProjectHome,
@@ -492,9 +496,21 @@ export async function withProjectControlLock<T>(
     (patience && !patience.ended && !patience.until.aborted
       ? Math.max(waitMs, PATIENT_LOCK_WAIT_MS)
       : waitMs);
+  const read = currentClientRead();
   for (;;) {
+    read?.throwIfLeft();
+    const waited = read?.lock.start();
     try {
-      return await attemptProjectControlLock(context, action, deadline, retryMs);
+      return await attemptProjectControlLock(
+        context,
+        () => {
+          waited?.();
+
+          return action();
+        },
+        deadline,
+        retryMs,
+      );
     } catch (error) {
       if (
         !(error instanceof ProjectControlLockError) ||
@@ -508,6 +524,8 @@ export async function withProjectControlLock<T>(
         await sleep(PATIENT_PROOF_RETRY_MS);
       }
       // The proof went stale between attempts; loop back to recapture it fresh.
+    } finally {
+      waited?.();
     }
   }
 }
@@ -542,6 +560,7 @@ async function attemptProjectControlLock<T>(
   let ownerCheckedAt: number | undefined;
   let lastVerdict: AbandonedLockRelease | undefined;
   while (true) {
+    currentClientRead()?.throwIfLeft();
     try {
       file = await open(path, 'wx', 0o600);
       if (measuring) {

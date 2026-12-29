@@ -1,6 +1,11 @@
+import { resolve } from 'node:path';
 import type { ServerResponse } from 'node:http';
 import { createHash } from 'node:crypto';
-import { judgeAgentCliCommand, type AgentShellFlavour } from '@nevo/specflow-contracts/documents';
+import {
+  judgeAgentCliCommand,
+  readOnlyAgentPermissionRules,
+  type AgentShellFlavour,
+} from '@nevo/specflow-contracts/documents';
 import type { EmitFact, Invocation } from '../driver';
 import { SessionError } from '../../errors';
 import { createMcpQuestionTransport } from '../../interactions/mcp/question-transport';
@@ -10,7 +15,7 @@ import { handleArtifactRequest } from '../../turn-artifacts/http';
 import { artifactServerName, offeredArtifactTools } from '../../turn-artifacts/tools';
 import { stable } from '../../persistence/encoding';
 import type { ProductCliTrust } from '../claude/cli-path';
-import { commandPathsInsideWorkspace } from '../claude/command-paths';
+import { commandPathsInsideWorkspace, isWorkspaceRoot } from '../claude/command-paths';
 import { acquireWindowsFileAccess, type NativeFileAccess } from '../process/windows-file-access';
 import { createAntigravityDiscovery } from './discovery/transport';
 import { DiscoveryEndpoint } from './discovery/contract';
@@ -159,7 +164,8 @@ export async function createAntigravityQuestionBridge(
         current.artifactsEnabled !== context.artifactsEnabled ||
         current.webAllowed !== context.webAllowed ||
         current.commandsAllowed !== context.commandsAllowed ||
-        current.unrestricted !== context.unrestricted
+        current.unrestricted !== context.unrestricted ||
+        current.planning !== context.planning
       ) {
         throw expired();
       }
@@ -307,11 +313,20 @@ export async function createAntigravityQuestionBridge(
         permission.interaction.kind === 'permission' &&
         permission.interaction.action?.operation === 'command'
       ) {
-        const command = permission.interaction.action.command;
+        const { command, cwd } = permission.interaction.action;
         const shell = options.commandShell;
-        const judgement = judgeAgentCliCommand(command, options.allowlist, { shell });
+        // Plan changes nothing without the owner: only reads. The one file a read may leave is
+        // the semantic index, which `docs search` may refresh.
+        const rules = context.planning
+          ? readOnlyAgentPermissionRules(options.allowlist)
+          : options.allowlist;
+        const judgement = judgeAgentCliCommand(command, rules, { shell });
         if (
           judgement.kind === 'allowlisted' &&
+          (!context.planning || judgement.paths.outputs.length === 0) &&
+          (await isWorkspaceRoot(resolve(context.workspace, cwd), context.workspace, shell)) &&
+          (judgement.paths.cd === undefined ||
+            (await isWorkspaceRoot(judgement.paths.cd, context.workspace, shell))) &&
           (await commandPathsInsideWorkspace(
             judgement.paths,
             context.workspace,

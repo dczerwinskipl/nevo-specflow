@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { Type } from 'typebox';
 import {
+  ProviderLimitCheckSchema,
   ProviderLimitsQuerySchema,
   ProviderLimitsSchema,
   SessionCapabilities,
@@ -9,10 +10,12 @@ import {
   TelemetrySnapshotSchema,
   RefreshTelemetrySchema,
   RefreshTelemetryReceiptSchema,
+  WithdrawProviderLimitPermissionSchema,
   validateTelemetrySnapshot,
   type ProviderLimits,
   type RefreshTelemetry,
   type TelemetrySnapshot,
+  type WithdrawProviderLimitPermission,
 } from '@nevo/specflow-contracts/sessions';
 import type { SessionCoordinator } from '../lifecycle/coordinator';
 import { TelemetryRateLimited } from '../lifecycle/telemetry';
@@ -21,7 +24,11 @@ import { authorizeSession, authorizedIdentity } from './authorization';
 import { capabilityRefusal, sessionReadDocs, sessionRouteErrors } from './route-docs';
 import type { SessionIdentity } from '../persistence/protocol';
 import { resolveSessionPermissions, sessionScope } from '../scope';
-import { authorizeProviderCatalogue, canViewProviderLimits } from './catalogue-authorization';
+import {
+  authorizeProviderCatalogue,
+  canViewProviderLimits,
+  requireProviderLimits,
+} from './catalogue-authorization';
 
 const accessKey = randomBytes(32);
 
@@ -111,6 +118,76 @@ export function registerProviderLimitsRoute(
               },
         ),
       };
+    },
+  );
+}
+
+/**
+ * `POST /api/session-providers/:providerId/limits/check` and `/allow`: the owner's check of the limit
+ * that holds a provider's agent, and their permission to start in spite of it; `/withdraw` takes that
+ * back. Authorized as the start it is made for, by a caller who may see the limits.
+ */
+export function registerProviderLimitCheckRoutes(
+  feature: FastifyInstance,
+  projectId: () => string,
+  coordinator: () => SessionCoordinator,
+  identity: Parameters<typeof authorizeProviderCatalogue>[2],
+) {
+  const params = Type.Object(
+    { providerId: Type.String({ minLength: 1, maxLength: 128 }) },
+    { additionalProperties: false },
+  );
+  const authorize = async (request: FastifyRequest) => {
+    request.authz.requireAccess();
+    const sessions = coordinator();
+    await authorizeProviderCatalogue(request, projectId(), identity);
+    requireProviderLimits(request, projectId());
+
+    return sessions.limitChecks;
+  };
+
+  const provider = (request: FastifyRequest) =>
+    (request.params as { providerId: string }).providerId;
+
+  for (const action of ['check', 'allow'] as const) {
+    feature.post(
+      `/api/session-providers/:providerId/limits/${action}`,
+      {
+        config: { openApiResponses: sessionRouteErrors.providerLimitCheck },
+        schema: {
+          ...sessionReadDocs[action === 'check' ? 'providerLimitCheck' : 'providerLimitAllow'],
+          params,
+          querystring: ProviderLimitsQuerySchema,
+          response: { 200: ProviderLimitCheckSchema, ...capabilityRefusal },
+        },
+      },
+      async (request) => (await authorize(request))[action](provider(request)),
+    );
+  }
+
+  feature.post<{ Reply: { 204: undefined } }>(
+    '/api/session-providers/:providerId/limits/withdraw',
+    {
+      config: {
+        openApiResponses: {
+          204: { description: 'The permission is not in force. No body.' },
+          ...sessionRouteErrors.providerLimitWithdraw,
+        },
+      },
+      schema: {
+        ...sessionReadDocs.providerLimitWithdraw,
+        params,
+        querystring: ProviderLimitsQuerySchema,
+        body: WithdrawProviderLimitPermissionSchema,
+        response: capabilityRefusal,
+      },
+    },
+    async (request, reply) => {
+      const checks = await authorize(request);
+      const { allowedAt } = request.body as WithdrawProviderLimitPermission;
+      await checks.withdraw(provider(request), allowedAt);
+
+      return reply.code(204).send();
     },
   );
 }

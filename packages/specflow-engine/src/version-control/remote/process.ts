@@ -1,3 +1,4 @@
+import { forgetGitAnswers } from '../../git/ask-once';
 import type { GitCommandResult } from '../../git/process';
 import {
   onGitProcessEnd,
@@ -5,6 +6,7 @@ import {
   terminateGitProcessTree,
   type GitProcessInput,
 } from '../../git/process-shared';
+import { ProjectHomeError } from '../../project/home/error';
 import { readSshEnvironment } from './ssh';
 
 export interface RemoteGitResult extends GitCommandResult {
@@ -34,22 +36,28 @@ const TERMINATION_GRACE_MS = 3000;
 /**
  * Runs one Git command that talks to a remote, without a terminal or stdin. It always answers: a
  * command past `timeoutMs` is ended with everything it started, and a Git that could not be started
- * is exit code -1 with the reason as its message.
+ * is exit code -1 with the reason as its message. Only a replaced repository is an error.
  */
 export async function runRemoteGit(
   cwd: string,
   args: readonly string[],
   timeoutMs: number,
+  options: Pick<GitProcessInput, 'hooks'> = {},
 ): Promise<RemoteGitResult> {
   let env: GitProcessInput['env'];
   try {
     env = { ...REMOTE_ENV, ...(await readSshEnvironment(cwd)) };
-  } catch {
+  } catch (error) {
+    // A replaced repository is no failure of the remote: it stops every Git command alike.
+    if (error instanceof ProjectHomeError) {
+      throw error;
+    }
+
     return { exitCode: -1, stdout: '', stderr: NOT_STARTED, timedOut: false };
   }
 
-  return new Promise((resolve) => {
-    const child = spawnLocalGit(cwd, args, { env });
+  return new Promise<RemoteGitResult>((resolve) => {
+    const child = spawnLocalGit(cwd, args, { ...options, env });
     const output = { stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) };
     const timers: NodeJS.Timeout[] = [];
     let timedOut = false;
@@ -91,5 +99,5 @@ export async function runRemoteGit(
       }
     });
     onGitProcessEnd(child, OUTPUT_GRACE_MS, (code) => settle(code ?? -1));
-  });
+  }).finally(forgetGitAnswers);
 }

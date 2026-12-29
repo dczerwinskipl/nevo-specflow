@@ -16,34 +16,65 @@ export const CHECKOUT_FILES_MAX = UNCOMMITTED_ENTRIES_MAX;
  * (Run with agent does not wait for it, Close does); `outside` it changed outside SpecFlow (Run with
  * agent and Close wait); `attempt` an agent attempt's work whose commit failed or has not run, the
  * work of an attempt the owner took over, or of an open agent attempt (no outcome yet) one of whose
- * Turns settled. SpecFlow's own records (the manifest, the execution state, the Task index and
- * each Task's `task.yaml`) are never an attempt's work: they are `saved` or `outside`.
+ * Turns settled. Of another Specification's agent it is only the work a failed or pending commit or a
+ * held suspension holds (without `attemptId`). SpecFlow's own records (the manifest, the execution
+ * state, the Task index and each Task's `task.yaml`) are never an attempt's work: they are `saved` or
+ * `outside`.
  */
 export const CHECKOUT_FILE_KINDS = ['saved', 'outside', 'attempt'] as const;
 export type CheckoutFileKind = (typeof CHECKOUT_FILE_KINDS)[number];
 
-/** Why a file cannot be committed here. */
+/**
+ * Why a file cannot be committed here. `other-owner` is committed elsewhere: a saved file of another
+ * Specification or of the definitions, or the work another Specification's attempt holds;
+ * `attempt-commit-pending` and `document-save-pending` are SpecFlow's own commit or save of it, under
+ * way; `held-suspension` is the owner's decision on the agent's suspension; `document-commit-failed`
+ * is a save whose commit is retried in Documents.
+ */
 export const CHECKOUT_FILE_LOCKS = [
   'other-owner',
   'oversize',
   'folder',
   'symlink',
   'attempt-commit-pending',
+  'held-suspension',
+  'document-save-pending',
+  'document-commit-failed',
 ] as const;
 
 /**
  * Why an action waits in the checkout, the first that applies: `git-operation-in-progress` a merge,
- * rebase, cherry-pick or revert is not finished (`operation`), whatever the files; `attempt-commit` an agent attempt's commit failed or has not run;
- * `held-suspension` an agent's suspension waits for the owner; `uncommitted-files` files the action
- * does not accept.
+ * rebase, cherry-pick or revert is not finished (`operation`), whatever the files; `agent-working`
+ * an agent's Turn holds the checkout, `agent-outcome-unknown` one SpecFlow cannot tell the outcome
+ * of; `attempt-commit-failed` and `attempt-commit-pending` an agent attempt's commit failed or has
+ * not run (a pending one also of another Specification whose files are in the way); `held-suspension`
+ * an agent's suspension waits for the owner; `document-commit-failed` the commit of a saved document
+ * failed; `document-save-pending` SpecFlow still saves and commits every file there is; `attempt-open`
+ * only the work of open agent attempts is in the way, and SpecFlow commits it when their step ends;
+ * `other-specification` only files another Specification of the checkout commits are in the way, the
+ * work of its failed attempt commit included; `uncommitted-files` files the action does not accept. Only `attempt-commit-failed` and `uncommitted-files` are answered by a commit
+ * of the owner here ({@link OWNER_COMMIT_WAIT_REASONS}).
  */
 export const CHECKOUT_WAIT_REASONS = [
   'git-operation-in-progress',
-  'attempt-commit',
+  'agent-working',
+  'agent-outcome-unknown',
+  'attempt-commit-failed',
+  'attempt-commit-pending',
   'held-suspension',
+  'document-commit-failed',
+  'document-save-pending',
+  'attempt-open',
+  'other-specification',
   'uncommitted-files',
 ] as const;
 export type CheckoutWaitReason = (typeof CHECKOUT_WAIT_REASONS)[number];
+
+/** The reasons a commit of the owner here ends: nothing else asks the owner to commit. */
+export const OWNER_COMMIT_WAIT_REASONS = [
+  'attempt-commit-failed',
+  'uncommitted-files',
+] as const satisfies readonly CheckoutWaitReason[];
 
 const WaitSchema = Type.Optional(closedUnion(CHECKOUT_WAIT_REASONS));
 
@@ -111,9 +142,15 @@ export type CheckoutAttempt = Static<typeof CheckoutAttemptSchema>;
  * while the project has Git disabled (no Repository block). `waits` says which actions wait and why;
  * an action without a reason does not wait. An unfinished Git operation holds Run with agent, every commit
  * (Commit & switch and Commit & suspend included) and Close, and Confirm and Reject while SpecFlow
- * commits its saves itself. Otherwise Run with agent waits for a file changed outside SpecFlow or an
- * attempt's work, never for SpecFlow's own saves; Close waits for every file; Confirm and Reject wait
- * for an attempt's failed or pending commit. `revision` is what a commit quotes.
+ * commits its saves itself. An agent at work in the checkout holds all of them. Otherwise Run with
+ * agent waits for a file changed outside SpecFlow or an attempt's work, never for SpecFlow's own
+ * saves; Close waits for every file but one SpecFlow is still saving; Confirm and Reject wait for a
+ * failed or pending commit of the Specification's own attempt. The agent, its commit and the files are
+ * read in that order for one answer, so it never asks for a commit of what SpecFlow commits itself,
+ * whichever Specification of the checkout the agent works for. Not told apart: what a stopped agent of
+ * another Specification left, which reads as changed outside SpecFlow. `revision` is what a commit
+ * quotes; `head` and `holder` are not part of it, so a commit does not become stale when one of them
+ * changes. `holder` names the agent of `waits`, from the same read.
  */
 export const CheckoutGitStateSchema = Type.Union([
   Type.Object({ git: Type.Literal('off') }, { additionalProperties: false }),
@@ -121,6 +158,13 @@ export const CheckoutGitStateSchema = Type.Union([
     {
       git: Type.Literal('on'),
       branch: Type.String({ minLength: 1 }),
+      /** The commit of HEAD; absent before the first one. During a rebase not that of `branch`. */
+      head: Type.Optional(Type.String({ pattern: '^[0-9a-f]{40,64}$' })),
+      /**
+       * What works in the checkout now, so that nothing can be pushed from it: `operation` one of
+       * SpecFlow (a branch update, a Close), `agent` an agent's Turn. Absent: nothing.
+       */
+      holder: Type.Optional(closedUnion(['operation', 'agent'] as const)),
       base: Type.Optional(Type.String({ minLength: 1 })),
       revision: Type.String({ minLength: 1 }),
       files: Type.Array(CheckoutFileSchema, { maxItems: CHECKOUT_FILES_MAX }),

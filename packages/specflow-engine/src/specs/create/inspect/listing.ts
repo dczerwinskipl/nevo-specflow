@@ -87,8 +87,9 @@ async function readRow(
     return unreadable(operationId, updatedAt);
   }
 
+  const text = await readFile(path, 'utf8');
   try {
-    const classified = classifyCreateJournalText(await readFile(path, 'utf8'));
+    const classified = classifyCreateJournalText(text);
     if (classified.kind === 'unsupported') {
       return unsupported(operationId, updatedAt);
     }

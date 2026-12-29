@@ -19,8 +19,9 @@ import { SessionLink, SessionProviderIcon, useAgentCatalogue } from '../../sessi
 import { historyDay } from '../../../shared/operations/panel/historyDay';
 import type { ChangesStackParams } from '../changes/changesStack';
 import { ViewChangesAction } from '../changes/ViewChangesAction';
-import { branchUpdateRefusal, type BranchCommit } from './api';
-import { branchUpdateKeys, useBranchCommits } from './queries';
+import { branchUpdateRefusal, branchUpdateRefusalText, type BranchCommit } from './api';
+import { branchUpdateKeys } from '../read-model';
+import { useBranchCommits } from './queries';
 import { sourceName } from './source';
 
 type CommitKind = 'agent' | 'owner' | 'record' | 'update';
@@ -328,13 +329,13 @@ export function useCommitHistorySection({
   }
 
   if (first === undefined) {
-    const body = branchUpdateRefusal(commits.error);
+    const said = branchUpdateRefusalText(commits.error, t);
 
     return {
       title: t('git.history.title'),
       content: (
         <InlineNote tone="attention" role="alert">
-          {t('git.history.failed')} {body?.message ? `${body.message} ` : ''}
+          {t('git.history.failed')} {said ? `${said} ` : ''}
           <TextAction onClick={() => void commits.refetch()}>
             {t('git.branchUpdate.checkAgain')}
           </TextAction>

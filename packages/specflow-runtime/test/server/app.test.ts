@@ -10,7 +10,7 @@ import {
   createRuntimeApp,
   RUNTIME_FASTIFY_OPTIONS,
 } from '../../src/server/app';
-import { oidcConfig, passwordConfig } from '../auth/support/config';
+import { noAuthConfig, oidcConfig, passwordConfig } from '../auth/support/config';
 
 function webApp(): RuntimeWebApp {
   return {
@@ -35,6 +35,32 @@ const diagnostic = {
   status: 'ok',
   message: 'This address serves the Runtime API, not the SpecFlow web UI.',
 };
+
+describe('Runtime without agent execution', () => {
+  it.each([
+    { runtime: 'the demo', dependencies: { dataMode: 'demo' as const }, status: 200 },
+    { runtime: 'a project without an Engine', dependencies: {}, status: 503 },
+  ])('answers $status to the list of secured work in $runtime', async (expected) => {
+    // Without a named local user, authentication `none` allows everything.
+    const { authentication, ...config } = noAuthConfig();
+    const app = await createRuntimeApp(
+      { ...config, authentication: { ...authentication, localUserId: undefined } },
+      expected.dependencies,
+    );
+
+    try {
+      const response = await app.inject(
+        '/api/specs/880d38fd-8abb-44d8-b633-3e2f52a87aa8/workflow/agent-execution/secured-work?all=true',
+      );
+      expect(response.statusCode, response.body).toBe(expected.status);
+      expect(response.json()).toMatchObject(
+        expected.status === 200 ? { items: [] } : { code: 'WORKFLOW_UNAVAILABLE' },
+      );
+    } finally {
+      await app.close();
+    }
+  });
+});
 
 describe('Runtime product web surface', () => {
   it('serves the web app at root and client routes while preserving API routes', async () => {

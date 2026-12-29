@@ -96,7 +96,9 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
   `GET /api/specs/{specId}/uncommitted` inspects outstanding changes;
   `POST /api/specs/{specId}/commit` requests an explicit commit of ledger paths.
 - `GET /api/specs/{specId}/git` reads the Git state of the Specification's checkout (every
-  uncommitted file by kind and what waits); `POST /api/specs/{specId}/git/commit` commits chosen
+  uncommitted file by kind, what waits and for whom). `head` is the commit of HEAD, and `holder` says that an
+  `operation` of SpecFlow (a branch update, a Close) or an `agent` works in the checkout. A change of
+  either does not make a commit stale, as `revision` identifies only the files. `POST /api/specs/{specId}/git/commit` commits chosen
   files of it as the owner, a failed or taken-over agent attempt's work included
   ([ADR 0029](../../architecture/decisions/0029-owner-commit-of-checkout-files.md)).
 - `GET /api/specs/{specId}/git/commits/{sha}/changes` reads the files a commit of the

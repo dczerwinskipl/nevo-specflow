@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../shared/actions';
 import type { BranchUpdateRemote } from '../branch-update/BranchUpdatePanel';
 import { useBranchUpdateStatus } from '../branch-update/queries';
+import { branchUpdateKeys, isReadAfter, useAwaitedRead } from '../read-model';
 import { ComparisonLine } from './ComparisonLine';
 import { DivergedPanel, type DivergedPanelActions } from './DivergedPanel';
 import { FirstPushDialog } from './FirstPushDialog';
@@ -46,13 +47,16 @@ export function useRepositoryRemote(
 ): RepositoryRemote | undefined {
   const { t } = useTranslation();
   const state = useRemoteState(specId);
+  const awaited = useAwaitedRead(specId, branchUpdateKeys.remote(specId));
   const updateOpen = useBranchUpdateStatus(specId).data?.kind === 'operation';
   const [updateDialog, setUpdateDialog] = useState(false);
   const [mergeDialog, setMergeDialog] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const pushRegion = useRef<HTMLDivElement>(null);
   const row = state && remoteRow(state);
-  const diverged = state?.branch?.state === 'diverged' && !updateOpen;
+  // Merged here just now: the two are one, or its conflict comes with the next read.
+  const isMerged = isReadAfter(awaited, 'pull-and-merge');
+  const diverged = state?.branch?.state === 'diverged' && !updateOpen && !isMerged;
   const publishes = row?.action === 'publish';
   // A dialog goes with the state it asks about: it neither waits for that state to come back nor
   // keeps the fetches paused.
@@ -60,7 +64,8 @@ export function useRepositoryRemote(
     setMergeDialog(false);
   }
 
-  if (publishing && !publishes) {
+  // A push that was refused because the branch is not there yet waits for the read that says so.
+  if (publishing && !publishes && awaited?.state !== 'reading') {
     setPublishing(false);
   }
 
@@ -177,12 +182,13 @@ export function useRepositoryRemote(
                 <RemoteSection
                   row={row}
                   running={push.isPending ? 'push' : pulls.branch.isPending ? 'pull' : undefined}
+                  awaited={awaited}
                   notice={notice}
                   onAction={act}
                 />
               </div>
               <FirstPushDialog
-                open={publishing}
+                open={publishing && publishes}
                 state={state}
                 onCancel={() => setPublishing(false)}
                 onConfirm={() => send(true)}
@@ -199,6 +205,7 @@ export function useRepositoryRemote(
     branchUpdate: {
       diverged,
       refreshing,
+      fetchingOnOpen: remote.refreshing,
       fetchNotice,
       onReview: fetch,
       onDialogChange: setUpdateDialog,
@@ -206,7 +213,7 @@ export function useRepositoryRemote(
         <ComparisonLine
           state={state}
           source={source}
-          fetching={fetching}
+          busy={fetching ? 'fetching' : isReadAfter(awaited, 'fetch') ? 'reading' : undefined}
           onFetch={allowed && !failure ? fetch : undefined}
         />
       ),
@@ -217,6 +224,7 @@ export function useRepositoryRemote(
               <LocalIntegrationLine
                 text={local.text}
                 pulling={pulls.integration.isPending}
+                awaited={awaited}
                 onPull={
                   local.canPull
                     ? () => {

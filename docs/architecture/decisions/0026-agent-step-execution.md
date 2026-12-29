@@ -42,7 +42,8 @@ D23, superseding the rule of this PR that refused an owner message during an ope
 owner decisions of 2026-12-02 (the agent profile as a mandatory reference and the layers of what an
 agent works with, D13; one meaning for owner messages, D23), and the owner decision of 2026-12-26 (an
 agent asks to change its own Task, D24), and the owner decision of the same day that every agent may
-search the web and read public pages (D20). D15 is amended by
+search the web and read public pages (D20), and the owner decision of 2026-12-29 on what a Turn that only
+plans may do (D20). D15 is amended by
 [ADR 0035](0035-held-suspension-of-an-agent-attempt.md) for escalating finishes with uncommitted
 work only.
 Builds on [ADR 0023](0023-neutral-workflow-coordinator-and-manual-execution.md) (executors
@@ -580,11 +581,19 @@ Session of that role; a role whose definition cannot be read has no web. The bri
 what runs without the owner only where the Turn has it, and by what the provider offers. The rules are in
 [execution authorities](../ai/provider-boundary.md#execution-authorities).
 
+**Amended** (owner decision 2026-12-29): a write Turn that only plans (Antigravity's Plan, the one Plan mode
+with write authority) gets only the reads of its allowlist without a question; every other command is the
+owner's to approve, once each. Such a Turn cannot finish its step: the broker refuses the finish, whoever
+approved the command. An instruction to the agent is no replacement for either rule. No sandbox is added:
+what an approved command does stays with the trust model below.
+
 An agent attempt Turn starts with the archetype's per-provider `permissions.allow`, else the
 provider's default (every product CLI command of the command table). Rules are opaque provider
 strings validated at load (over-broad rules such as an unrestricted shell or write tools are
-refused) and applied only for that Turn, never merged with owner or project permissions. Only the
-Claude driver applies an allowlist today; others report that it was not applied.
+refused) and applied only for that Turn, never merged with owner or project permissions. The Claude,
+Antigravity and Codex drivers apply an allowlist; any other reports that it was not applied. What each
+of them approves and declines is in
+[agent step execution](../runtime/agent-step-execution.md).
 
 The Runtime launches Claude with a PATH without empty or relative entries (dropped from the
 environment it builds, never from the user's own PATH), so its shell never resolves a bare
@@ -623,12 +632,14 @@ a strict parser for a small subset of the shell language), never matched as text
   quoted delimiter (its body is literal stdin); here-strings, process substitution, `<>`, `>|`,
   `&>` and `<<-` are refused; a control character or anything the parser cannot read is refused;
 - paths, judged by the host as written and as canonical real paths (links and junctions resolved;
-  a Git Bash drive path `/c/x` is read as `C:\x`): the `cd` folder lies inside the worktree;
+  a Git Bash drive path `/c/x` is read as `C:\x`): the `cd` folder is the worktree's root, and so is the
+  folder the command starts in (amended 2026-12-29; before, a folder inside the worktree was enough for
+  Claude and Antigravity). Git and the CLI take their configuration from the folder they run in;
   output redirections go only into the scratch folder `.nevo/local/scratch/` (never `.git`, its
   hooks or other `.nevo` files); input redirections and the value of every `--…-file` option
   (`--content-file`, `--tasks-file`, `--task-decisions-file`, `--context-file`) lie inside the
-  worktree. A relative path is judged only from the leading absolute `cd`: Claude's shell may keep
-  an earlier `cd`, so without one the host does not know the current folder and refuses it. No path
+  worktree. A relative path is judged only from the leading absolute `cd`: Claude's request does not
+  name the current folder, so without one the host refuses it. No path
   word may contain a `..` segment (the kernel follows a link before it applies `..`, so a lexical
   normalisation would judge another folder), the `cd` folder's real path must be the folder as
   written (a folder reached through a link is the owner's call), and a scratch output may not name

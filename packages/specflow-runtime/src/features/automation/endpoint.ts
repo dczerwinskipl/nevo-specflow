@@ -20,7 +20,7 @@ import { canViewLimits } from '../sessions';
 import { specScope, type ProjectIdSource } from '../specs';
 import { WorkflowUnavailableError, sendWorkflowFailure, workflowFailure } from '../workflow';
 import type { AutomationLoop } from './loop';
-import type { AutomationStore, StoredAutomation } from './store';
+import { readForDisplay, type AutomationStore } from './store';
 import type { AutomationViews } from './view';
 
 export interface AutomationRoutesOptions {
@@ -61,19 +61,22 @@ async function answering(reply: FastifyReply, read: () => Promise<unknown>): Pro
   }
 }
 
+/** A record, none, or why there is nothing to read. */
+type Shown = Awaited<ReturnType<typeof readForDisplay>>;
+
 /** What a caller reads. Who may not see limits reads that the agent is unavailable, nothing more. */
 export function automationOf(
   specId: string,
-  record: StoredAutomation | undefined,
+  record: Shown,
   caller: { readonly seesLimits: boolean; readonly manages: boolean },
   starting = false,
 ): Automation {
   const capabilities = { manage: caller.manages };
-  if (!record) {
+  if (record === undefined || typeof record === 'string') {
     return {
       specId,
       revision: 0,
-      state: 'off',
+      ...(record === undefined ? { state: 'off' } : { state: 'unreadable', unreadable: record }),
       tasks: [],
       needsYou: [],
       queued: [],
@@ -128,7 +131,7 @@ export const automationEndpoint: FastifyPluginCallback<AutomationRoutesOptions> 
     return options.automation;
   };
 
-  const shownTo = (request: FastifyRequest, specId: string, record?: StoredAutomation) =>
+  const shownTo = (request: FastifyRequest, specId: string, record: Shown) =>
     automationOf(
       specId,
       record,
@@ -152,7 +155,7 @@ export const automationEndpoint: FastifyPluginCallback<AutomationRoutesOptions> 
         tags,
         summary: 'Read automation of a Specification',
         description:
-          'As the Runtime last looked at it; nothing is started or decided by this read. `off` with revision 0 before it was ever switched on. `on` without `standing` until the first look after it was switched on or changed. Without the right to see provider limits a limit reads `agent-unavailable`. `capabilities.manage` says whether the caller may change it. Requires spec.view.',
+          'As the Runtime last looked at it; nothing is started or decided by this read. `off` with revision 0 before it was ever switched on. `unreadable` when its saved state cannot be read, so nothing starts: `damaged` until it is switched on again or off, `read-failed` when the file could not be opened, which the Runtime tries again and nothing replaces. `on` without `standing` until the first look after it was switched on or changed. Without the right to see provider limits a limit reads `agent-unavailable`. `capabilities.manage` says whether the caller may change it. Requires spec.view.',
         params: WorkflowSpecParamsSchema,
         response: { 200: contractRef(AutomationSchema), ...errors },
       },
@@ -161,8 +164,10 @@ export const automationEndpoint: FastifyPluginCallback<AutomationRoutesOptions> 
       answering(reply, async () => {
         const { specId } = request.params;
         const { store, resolve } = automation();
-        const record = await store.read(specId);
-        if (!record) {
+        const record = await readForDisplay(store, specId, (error) =>
+          request.log.warn({ err: error, specId }, 'The automation record could not be read'),
+        );
+        if (record === undefined || typeof record === 'string') {
           // Only then: pages read this often, and a record says that the Specification was there.
           await resolve(specId);
         }
@@ -200,7 +205,7 @@ export const automationEndpoint: FastifyPluginCallback<AutomationRoutesOptions> 
         tags,
         summary: 'Switch automation of a Specification on or off, pause it or change its Tasks',
         description:
-          '`tasks` is the whole choice. A newly chosen Task must be approved and open (422 WORKFLOW_INPUT_INVALID); Tasks it depends on may be left out and are then reported in `missing`. `on` also continues after a pause, and its caller is the person agents are started for, with their rights at each start. `paused` and `off` stop further starts, never a working agent. 409 WORKFLOW_STATE_CONFLICT when `expectedRevision` is not the current one, and 409 WORKFLOW_GIT_OPERATION_IN_PROGRESS for `on` or another choice while a Git operation in the checkout is unfinished. 503 WORKFLOW_UNAVAILABLE in a Runtime that does not run the agent Sessions of the project. Requires spec.manage.',
+          '`tasks` is the whole choice. A newly chosen Task must be approved and open (422 WORKFLOW_INPUT_INVALID); Tasks it depends on may be left out and are then reported in `missing`. `on` also continues after a pause, and its caller is the person agents are started for, with their rights at each start. `paused` and `off` stop further starts, never a working agent. 409 WORKFLOW_STATE_CONFLICT when `expectedRevision` is not the current one (0 while the state is `unreadable`; `on` and `off` then replace a `damaged` record, and its earlier numbers never come back), and 409 WORKFLOW_GIT_OPERATION_IN_PROGRESS for `on` or another choice while a Git operation in the checkout is unfinished. 503 WORKFLOW_UNAVAILABLE in a Runtime that does not run the agent Sessions of the project. Requires spec.manage.',
         params: WorkflowSpecParamsSchema,
         body: SetAutomationRequestSchema,
         response: { 200: contractRef(AutomationSchema), ...errors },

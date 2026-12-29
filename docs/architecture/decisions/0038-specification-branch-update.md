@@ -25,6 +25,7 @@ related:
   - adr.0028-agent-executions-scoped-to-their-checkout
   - adr.0037-discarded-work-snapshot
   - adr.0044-git-remote
+  - adr.0048-what-the-git-host-merges
   - reference.cli.specflow-specification-commands
   - product.specflow.ui.specification-repository
 ---
@@ -42,7 +43,9 @@ Update branch.
 
 It is **amended by** [ADR 0044](0044-git-remote.md): the integration branch is the remote's when there is
 one, SpecFlow fetches and pushes, and a diverged branch is merged with its own remote counterpart by
-this operation.
+this operation. It is also **amended by** [ADR 0048](0048-what-the-git-host-merges.md): an update takes
+into account which pull requests of the branch the Git host merged, and a Specification's own records
+that came from them do not block it.
 
 ## Context
 

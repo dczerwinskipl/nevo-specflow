@@ -83,7 +83,8 @@ interface GitResult {
 
 function runGit(cwd: string, args: readonly string[]): Promise<GitResult> {
   return new Promise((resolvePromise, reject) => {
-    const child = spawn('git', [...args], {
+    // No program the repository's configuration names, and no index write that would run a hook.
+    const child = spawn('git', ['--no-optional-locks', '-c', 'core.fsmonitor=', ...args], {
       cwd,
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,

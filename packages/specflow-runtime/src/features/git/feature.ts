@@ -7,9 +7,14 @@ import type { ProjectIdSource } from '../specs';
 import { commitChangesEndpoint } from './commit-changes/endpoint';
 import { hostingEndpoint } from './hosting/endpoint';
 import { createEngineChangeRequestSource, type ChangeRequestSource } from './hosting/source';
+import { changeRequestWritesEndpoint } from './hosting/writes/endpoint';
 import { remoteEndpoint } from './remote/endpoint';
 import { checkoutGitRoutes } from './routes';
-import { createEngineCheckoutGitSource, type CheckoutGitSource } from './source';
+import {
+  createEngineCheckoutGitSource,
+  type CheckoutAgentSource,
+  type CheckoutGitSource,
+} from './source';
 
 export interface GitFeatureDependencies {
   /**
@@ -17,9 +22,11 @@ export interface GitFeatureDependencies {
    * the routes answer 503.
    */
   readonly engine?: SpecFlowEngine;
+  /** Who holds a checkout: agent execution's answer, the one the workflow's actions show too. */
+  readonly checkoutAgent?: CheckoutAgentSource;
   /** Explicit source (tests). Wins over the Engine. */
   readonly source?: CheckoutGitSource;
-  /** Explicit source of the pull requests (the demo). Wins over the Engine. */
+  /** Explicit source of the pull requests (the demo, or one that is shared). Wins over the Engine. */
   readonly changeRequests?: ChangeRequestSource;
   readonly projectId?: ProjectIdSource;
   /** Where the token variables of the Git host are looked up (default `process.env`). */
@@ -40,17 +47,30 @@ export function createGitFeature(dependencies: GitFeatureDependencies = {}): Run
       const source =
         dependencies.source ??
         (engine
-          ? createEngineCheckoutGitSource(engine, () => openAgentAttempts(engine))
+          ? createEngineCheckoutGitSource(
+              engine,
+              () => openAgentAttempts(engine),
+              dependencies.checkoutAgent,
+            )
           : undefined);
       const projectId: ProjectIdSource = () =>
         dependencies.projectId?.() ?? dependencies.engine?.context.project.projectId;
       app.register(checkoutGitRoutes, { ...(source ? { source } : {}), projectId });
       app.register(commitChangesEndpoint, { ...(source ? { source } : {}), projectId });
-      app.register(remoteEndpoint, { ...(engine ? { engine } : {}), projectId });
       const changeRequests =
         dependencies.changeRequests ??
         (engine ? createEngineChangeRequestSource(engine, dependencies.environment) : undefined);
+      app.register(remoteEndpoint, {
+        ...(engine ? { engine } : {}),
+        ...(changeRequests ? { source: changeRequests } : {}),
+        projectId,
+      });
       app.register(hostingEndpoint, {
+        ...(changeRequests ? { source: changeRequests } : {}),
+        projectId,
+      });
+      app.register(changeRequestWritesEndpoint, {
+        ...(engine ? { engine } : {}),
         ...(changeRequests ? { source: changeRequests } : {}),
         projectId,
       });

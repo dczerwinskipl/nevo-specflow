@@ -170,7 +170,11 @@ export function CheckList({ checks, readAt, stale }: CheckListProps) {
     .join(', ');
 
   return shown.length === 0 && folded.length === 0 ? null : (
-    <ul className="-mt-1 grid min-w-0 divide-y divide-divider" data-check-list="">
+    // The first row is taller than its text: 24 px are seen above it, on touch too.
+    <ul
+      className="-mt-2 grid min-w-0 divide-y divide-divider pointer-coarse:-mt-3"
+      data-check-list=""
+    >
       {rows(shown, false)}
       {folded.length > 0 ? (
         <li>

@@ -619,7 +619,11 @@ export function NowBlock({
     actions && !actionsInRow ? (
       // In the compact NOW the state takes the free space, so the actions sit right on one line
       // and start at the left once they wrap below it (owner, 2026-12-11).
-      <div className="flex flex-wrap gap-2" data-slot="workflow-actions">
+      <div
+        // 24 px from the facts: what comes next is a group of its own.
+        className={cn('flex flex-wrap gap-2', !compact && 'mt-4')}
+        data-slot="workflow-actions"
+      >
         {actions}
       </div>
     ) : null;
@@ -634,7 +638,7 @@ export function NowBlock({
   return (
     // Below a 40rem page the block is a flush band across the body padding, not a card in the sheet.
     <AccentBlock aria-labelledby={headingId} role="region" bleed="narrow" data-workflow-now="">
-      <div className="grid gap-3">
+      <div className="grid gap-2">
         {/* The shared section title, with Now's own icon; with phases or the compact Task NOW
             the step is the title. */}
         <WorkspaceSection.Header

@@ -15,17 +15,18 @@ describe('built-in role capabilities', () => {
     expect(roles.viewer).not.toContain(start);
   });
 
-  it.each([SpecCapabilities.capabilities.UpdateBranch, SpecCapabilities.capabilities.PushBranch])(
-    'grants %s wherever spec.manage is granted',
-    (capability) => {
-      const roles = specFlowRoleCapabilities();
-      for (const role of [roles.viewer, roles.developer, roles.admin]) {
-        expect(role.includes(capability)).toBe(role.includes(SpecCapabilities.capabilities.Manage));
-      }
+  it.each([
+    SpecCapabilities.capabilities.UpdateBranch,
+    SpecCapabilities.capabilities.PushBranch,
+    SpecCapabilities.capabilities.MergeChangeRequest,
+  ])('grants %s wherever spec.manage is granted', (capability) => {
+    const roles = specFlowRoleCapabilities();
+    for (const role of [roles.viewer, roles.developer, roles.admin]) {
+      expect(role.includes(capability)).toBe(role.includes(SpecCapabilities.capabilities.Manage));
+    }
 
-      expect(roles.developer).toContain(capability);
-    },
-  );
+    expect(roles.developer).toContain(capability);
+  });
 
   it('gives viewer the read capabilities only and every role a superset of the one below it', () => {
     const roles = specFlowRoleCapabilities();

@@ -11,6 +11,7 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../../../../api';
 import { createSpecFlowQueryClient } from '../../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import { createSpecFlowAppServices } from '../../../../services';
@@ -605,11 +606,48 @@ describe('an agent that stopped', () => {
     );
 
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(container.textContent).toMatch(/reached its usage limit\./);
     expect(actions(container)).toEqual(['Switch agent…']);
     expect(rowMenu(container)[0]).toMatch(/^Resume agentUsage limit · /);
     expect(
       screen.getByRole('menuitem', { name: /Resume agent/ }).getAttribute('aria-disabled'),
     ).toBe('true');
+    expect(screen.getByRole('button', { name: /^Check Claude.* limit$/ })).toBeTruthy();
+  });
+
+  it('checks the limit in place of the plain check when another stop holds the agent', () => {
+    renderNow(
+      'refused',
+      {},
+      {
+        projection: heldContinue('refused', {
+          cause: 'provider-limit',
+          until: '2099-01-01T10:00:00Z',
+        }),
+      },
+    );
+
+    expect(screen.getAllByRole('button', { name: /^Check / })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /^Check Claude.* limit$/ })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: 'Check again' })).toBeNull();
+  });
+
+  it('leads with Resume agent once the owner allowed starts in spite of the limit', async () => {
+    const limits = providerLimitsScenario('claudeAtLimit');
+    const { container } = renderNow(
+      'stopped-limit',
+      {},
+      {
+        limits: {
+          items: limits.items.map((item) => ({
+            ...item,
+            allowed: { at: '2026-12-24T10:00:00.000Z', until: '2099-01-01T10:00:00Z' },
+          })),
+        },
+      },
+    );
+
+    await waitFor(() => expect(actions(container)).toEqual(['Resume agent']));
   });
 
   it('keeps Resume agent possible at a limit of 100% the Runtime does not hold the agent for', async () => {
@@ -1014,6 +1052,13 @@ describe('a result that waits for the owner', () => {
   });
 });
 
+const unread = new ApiError({
+  kind: 'server',
+  operation: 'workflow',
+  outcome: 'not-applied',
+  retryable: false,
+});
+
 describe('a suspension that waits for the owner', () => {
   it('rejects the suspension it shows, then continues; a refused Continue is shown after the read', async () => {
     const rejectResult = vi.fn(() => Promise.resolve(settled as never));
@@ -1181,6 +1226,25 @@ describe('a suspension that waits for the owner', () => {
     );
   });
 
+  it('says that the files could not be checked when the proposed stash is therefore disabled', async () => {
+    const shown = agentAttemptProjection('suspension-held');
+    renderNow(
+      'suspension-held',
+      { checkHeldSuspensionSecure: vi.fn(() => Promise.reject(unread)) },
+      {
+        projection: {
+          ...shown,
+          heldSuspension: { ...shown.heldSuspension!, proposedWork: 'set-aside' as const },
+        },
+      },
+    );
+
+    expect(await screen.findByText(/Could not check the files\./)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Stash & suspend…' }).hasAttribute('disabled')).toBe(
+      true,
+    );
+  });
+
   it('keeps Discard & suspend… disabled with why when the files cannot be secured', async () => {
     renderNow('suspension-held', {
       checkHeldSuspensionSecure: vi.fn(() =>
@@ -1219,6 +1283,33 @@ describe('discarded work', () => {
     paths: ['src/auth/refresh.ts', 'src/auth/state.ts'],
     count: 2,
     restore,
+  });
+
+  it('says that the list could not be read instead of showing none', async () => {
+    renderNow('stopped', { listSecuredWork: vi.fn(() => Promise.reject(unread)) });
+
+    expect(
+      await screen.findByText(/^Stashed changes and discarded work could not be read\./),
+    ).toBeTruthy();
+  });
+
+  it('says that the Engine could not read all of it, with and without what it could', async () => {
+    const line = 'Some stashed or discarded work could not be read. It is kept.';
+    const available = item({ kind: 'available', tier: 'A' });
+    renderNow('stopped', {
+      listSecuredWork: vi.fn(() =>
+        Promise.resolve({ items: [available], unreadable: true as const }),
+      ),
+    });
+    expect((await screen.findByText(line)).getAttribute('role')).toBe('status');
+    expect(screen.getByRole('button', { name: 'Restore' })).toBeTruthy();
+    cleanup();
+
+    renderNow('stopped', {
+      listSecuredWork: vi.fn(() => Promise.resolve({ items: [], unreadable: true as const })),
+    });
+    expect(await screen.findByText(line)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
   });
 
   it('restores it at the next start of its step, and says when it comes back', async () => {

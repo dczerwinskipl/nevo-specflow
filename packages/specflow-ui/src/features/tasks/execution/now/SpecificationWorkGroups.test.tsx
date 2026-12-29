@@ -126,13 +126,13 @@ function renderGroups(
     readonly next?: NextWork | 'failed';
     readonly ownRow?: ReactNode;
     readonly onOpenTask?: (taskId: string, section?: 'now') => void;
+    readonly onReviewResult?: (work: ActiveWork) => void;
     readonly automation?: AutomationInNow;
     readonly queued?: ReadonlySet<string>;
     readonly startHeld?: boolean;
     readonly holdUnknown?: boolean;
     readonly automationStarting?: boolean;
     readonly ownStarts?: ReadonlySet<string>;
-    readonly checkoutInUse?: boolean;
   },
   stale = false,
 ) {
@@ -149,9 +149,9 @@ function renderGroups(
           {...(props.ownRow ? { ownRow: props.ownRow } : {})}
           fullTaskHref={(taskId) => `/specs/spec-1/tasks/${taskId}`}
           onOpenTask={props.onOpenTask ?? vi.fn()}
+          {...(props.onReviewResult ? { onReviewResult: props.onReviewResult } : {})}
           onOpenReadyTasks={vi.fn()}
           startHeld={props.startHeld ?? false}
-          checkoutInUse={props.checkoutInUse ?? false}
           automation={props.automation}
           {...(props.holdUnknown ? { holdUnknown: true } : {})}
           {...(props.automationStarting ? { automationStarting: true } : {})}
@@ -274,6 +274,20 @@ describe('SpecificationWorkGroups', () => {
     );
     fireEvent.click(screen.getByRole('menuitem', { name: 'Stop agent' }));
     expect(commands.stop).toHaveBeenCalledWith('T-4');
+  });
+
+  it('opens Review result directly via onReviewResult instead of opening the Task page', () => {
+    const onReviewResult = vi.fn();
+    const onOpenTask = vi.fn();
+    renderGroups({
+      activeWorks: [work('T-2', 'awaiting-confirmation')],
+      onOpenTask,
+      onReviewResult,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Review result' }));
+    expect(onReviewResult).toHaveBeenCalledOnce();
+    expect(onOpenTask).not.toHaveBeenCalled();
   });
 
   it('shows a Task whose agent waits after its Turn ended once, with nothing to stop', () => {
@@ -447,24 +461,42 @@ describe('SpecificationWorkGroups', () => {
     expect(filled().map((button) => button.textContent)).toEqual(['Commit changes…']);
   });
 
+  // Whoever has the files: the Git state names the reason, and only two of them are the owner's.
   it.each([
-    ['asks for no commit while SpecFlow commits the work of an attempt', ['commit-pending'], []],
-    [
-      'asks for one once such a commit failed',
-      ['commit-pending', 'commit-failed'],
-      ['Commit changes…'],
-    ],
-  ])('%s', (_name, states, asked) => {
-    git.state = {
-      waits: { runWithAgent: 'uncommitted-files' },
-      files: [{}, {}],
-      attempts: states.map((state) => ({ state })),
-    };
-    renderGroups({ activeWorks: [work('T-4', 'working')] });
+    ['an agent works', 'agent-working', false],
+    ['it is not known whether an agent still works', 'agent-outcome-unknown', false],
+    ['SpecFlow commits the work of an attempt', 'attempt-commit-pending', false],
+    ['a suspension waits for a decision', 'held-suspension', false],
+    ['the commit of a save failed', 'document-commit-failed', false],
+    ['an open attempt left its work', 'attempt-open', false],
+    ['another specification commits them', 'other-specification', false],
+    ['the commit of an attempt failed', 'attempt-commit-failed', true],
+    ['files were changed by hand', 'uncommitted-files', true],
+  ])('asks for a commit only where it is the owner’s: %s', (_name, reason, asked) => {
+    git.state = { waits: { runWithAgent: reason }, files: [{}, {}], attempts: [] };
+    renderGroups({});
 
-    expect(
-      screen.queryAllByRole('button', { name: 'Commit changes…' }).map((it) => it.textContent),
-    ).toEqual(asked);
+    expect(screen.queryByText(/2 uncommitted files/) !== null).toBe(asked);
+    expect(screen.queryByRole('button', { name: 'Commit changes…' }) !== null).toBe(asked);
+  });
+
+  it('says once that other agents wait for the work of a stopped one, which Resume agent leads out of', () => {
+    const waiting = 'Other agents wait until the unfinished work is committed.';
+    git.state = { waits: { runWithAgent: 'attempt-open' }, files: [{}, {}], attempts: [] };
+    const stopped = [work('T-1', 'stopped')];
+    renderGroups({
+      activeWorks: stopped,
+      next: { rows: [fresh('T-3'), fresh('T-4')], count: 2 },
+    });
+
+    expect(within(group('Next')!).getAllByText(waiting)).toHaveLength(1);
+    expect(disabled(screen.getAllByRole('button', { name: 'Run with agent…' })[0]!)).toBe(false);
+    // The primary and its split half.
+    expect(filled().map((button) => button.textContent)).toEqual(['Resume agent', '']);
+
+    cleanup();
+    renderGroups({ activeWorks: stopped });
+    expect(screen.queryByText(waiting)).toBeNull();
   });
 
   it('says an unfinished Git operation once above everything it holds, and asks for no commit', () => {
@@ -494,25 +526,6 @@ describe('SpecificationWorkGroups', () => {
     // A working agent ends its own step; nothing of the owner waits.
     renderGroups({ activeWorks: [work('T-4', 'working')] });
     expect(screen.queryByText('Operation: rebase')).toBeNull();
-  });
-
-  it('asks for no commit while it is not known whether an agent still works', () => {
-    git.state = { waits: { runWithAgent: 'uncommitted-files' }, files: [{}, {}], attempts: [] };
-    renderGroups({ activeWorks: [work('T-4', 'outcome-unknown')] });
-    expect(screen.queryByRole('button', { name: 'Commit changes…' })).toBeNull();
-    cleanup();
-
-    // An attempt without a record holds nothing here.
-    renderGroups({ activeWorks: [work('T-4', 'outcome-unknown', { unrecorded: true })] });
-    expect(screen.getByRole('button', { name: 'Commit changes…' })).toBeTruthy();
-  });
-
-  it('asks for no commit while an agent works in the checkout: the files may be its work', () => {
-    git.state = { waits: { runWithAgent: 'uncommitted-files' }, files: [{}, {}], attempts: [] };
-    renderGroups({ activeWorks: [work('T-4', 'working')], checkoutInUse: true });
-
-    expect(screen.queryByText(/2 uncommitted files/)).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Commit changes…' })).toBeNull();
   });
 
   // T3 review M2: a command that did not happen says why on its row without duplicating the Task link.

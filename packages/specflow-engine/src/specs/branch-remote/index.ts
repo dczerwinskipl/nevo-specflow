@@ -5,6 +5,7 @@ export {
   type BranchRemoteErrorDetails,
 } from './errors';
 export { fetchProjectRemote, type RemoteFetchView, type RepositoryRemoteState } from './fetch';
+export { fetchMergedHeads } from './merged-heads';
 export {
   pullBranch,
   pullIntegrationBranch,
@@ -18,6 +19,7 @@ export {
 export { pushBranch, type BranchPushRequest, type BranchPushResult } from './push';
 export {
   readBranchRemoteState,
+  readTargetRemoteState,
   type BranchRemoteReadOptions,
   type BranchRemoteRelation,
   type BranchRemoteState,

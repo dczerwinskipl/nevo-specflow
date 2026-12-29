@@ -8,7 +8,13 @@ import {
   type WorkSnapshotDisposition,
   type WorkSnapshotManifest,
 } from './manifest';
-import { parseWorkRef, WORK_REF_ROOT, WORK_REF_STATES, type WorkRefState } from './refs';
+import {
+  parseWorkRef,
+  WORK_REF_ROOT,
+  WORK_REF_STATES,
+  type ParsedWorkRef,
+  type WorkRefState,
+} from './refs';
 import { readOwnSnapshot } from './runner';
 
 /**
@@ -55,19 +61,30 @@ export interface Located {
   readonly index: string;
 }
 
+/** A Specification's secured work as its refs give it. */
+export interface SecuredRefs {
+  readonly located: readonly Located[];
+  /**
+   * Refs whose work cannot be read: the attempt's journal is gone or damaged, or the snapshot is
+   * not the one it names. The work is kept, and nothing but its ref is known.
+   */
+  readonly unreadable: readonly ParsedWorkRef[];
+}
+
 /**
  * The refs of a Specification's secured work whose set-aside or discard finished: the securing attempt's
  * `work-snapshot` post action is `done` and names this snapshot. A ref published by a set-aside or discard that
  * has not cleaned its files yet (or whose clean failed and waits for a retry) is not secured work
  * yet: its files are still in the checkout and held, so it is neither listed nor restored nor
- * dropped.
+ * dropped, and not `unreadable` either.
  */
-export async function listLocated(
+export async function readSecuredRefs(
   dependencies: { readonly journal: Pick<AgentAttemptJournalStore, 'read'> },
   root: string,
   specId: string,
-): Promise<readonly Located[]> {
+): Promise<SecuredRefs> {
   const located: Located[] = [];
+  const unreadable: ParsedWorkRef[] = [];
   for (const state of WORK_REF_STATES) {
     for (const row of await listRefs(root, `${WORK_REF_ROOT}/${state}/${specId}/`)) {
       const parsed = parseWorkRef(row.ref);
@@ -76,11 +93,15 @@ export async function listLocated(
       }
 
       const journal = await dependencies.journal.read(parsed.attemptId).catch(() => undefined);
-      if (journal === undefined || workSnapshotOf(journal)?.sha !== row.sha) {
+      const snapshot = journal && workSnapshotOf(journal);
+      if (journal !== undefined && snapshot === undefined) {
         continue;
       }
 
-      const own = await readOwnSnapshot(root, row.sha, parsed.attemptId).catch(() => undefined);
+      const own =
+        snapshot?.sha === row.sha
+          ? await readOwnSnapshot(root, row.sha, parsed.attemptId).catch(() => undefined)
+          : undefined;
       if (own?.manifest.specId === specId) {
         located.push({
           root,
@@ -91,12 +112,19 @@ export async function listLocated(
           base: own.base,
           index: own.index,
         });
+      } else {
+        unreadable.push(parsed);
       }
     }
   }
 
-  return located;
+  return { located, unreadable };
 }
+
+/** The secured work {@link readSecuredRefs} can read. */
+export const listLocated = async (
+  ...args: Parameters<typeof readSecuredRefs>
+): Promise<readonly Located[]> => (await readSecuredRefs(...args)).located;
 
 /** What a located ref holds, as a listing names it. */
 export function summaryOf(entry: Located): SecuredWorkSummary {

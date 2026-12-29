@@ -34,6 +34,24 @@ describe('agentAvailability', () => {
     });
   });
 
+  it('names an agent held until a known time only when no other is unavailable', () => {
+    const held = { ...unavailable, held: { until: '2099-01-01T10:00:00Z' } };
+    const third = { ...codex, id: 'third' };
+    expect(agentAvailability(catalogue(held, undetermined, third))).toEqual({
+      kind: 'some',
+      unavailable: [undetermined],
+      onlyUndetermined: true,
+    });
+    expect(agentAvailability(catalogue(held, third))).toMatchObject({ unavailable: [held] });
+    expect(agentAvailability(catalogue({ ...held, held: {} }, undetermined, third))).toMatchObject({
+      unavailable: [{ held: {} }, undetermined],
+    });
+    // None can start: the message is about all of them.
+    expect(agentAvailability(catalogue(held, undetermined))).toMatchObject({
+      unavailable: [held, undetermined],
+    });
+  });
+
   it('counts only confirmed unavailability as "no agent available"', () => {
     const confirmed = { ...claude, available: false };
     expect(agentAvailability(catalogue(unavailable, confirmed)).kind).toBe('none');
@@ -59,6 +77,8 @@ describe('recheck or restart', () => {
   it('offers only Check again for a held agent, which has nothing to fix', () => {
     const held = { ...unavailable, held: {} };
     expect(recheckCanHelp(held)).toBe(true);
+    // A limit the caller may see has its own check, which asks the provider.
+    expect(recheckCanHelp({ ...held, held: { until: '2099-01-01T10:00:00Z' } })).toBe(false);
     expect(diagnosable([held, undetermined])).toEqual([undetermined]);
   });
 

@@ -62,26 +62,37 @@ export function assertSelectionPreservesContent(
   const other = unselected.querySelector<HTMLElement>(selector)!;
   const root = selected.getBoundingClientRect();
   const style = getComputedStyle(selected);
-  if (Math.abs(parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)) > 1) {
-    throw new Error(`${owner} must not reserve an asymmetric gutter for selection.`);
+  const unselectedStyle = getComputedStyle(unselected);
+  if (
+    Math.abs(parseFloat(style.paddingLeft) - parseFloat(unselectedStyle.paddingLeft)) > 1 ||
+    Math.abs(parseFloat(style.paddingRight) - parseFloat(unselectedStyle.paddingRight)) > 1
+  ) {
+    throw new Error(`${owner} selection must not shift option padding.`);
   }
 
   const expected = root.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
   if (
     Math.abs(label.getBoundingClientRect().width - expected) > 1 ||
-    Math.abs(label.getBoundingClientRect().width - other.getBoundingClientRect().width) > 1
+    Math.abs(label.getBoundingClientRect().width - other.getBoundingClientRect().width) > 1 ||
+    Math.abs(label.getBoundingClientRect().left - other.getBoundingClientRect().left) > 1
   ) {
-    throw new Error(`${owner} selection must leave the full padded width for content.`);
+    throw new Error(`${owner} selection must keep text width and alignment unchanged.`);
   }
 
   if (getComputedStyle(selected).backgroundColor === getComputedStyle(unselected).backgroundColor) {
     throw new Error(`${owner} selection must have a distinct background.`);
   }
 
-  const accent = selected.querySelector<HTMLElement>(
-    owner === 'select' ? '[data-design-slot=indicator]' : '[data-selection-accent]',
+  const indicator = selected.querySelector<HTMLElement>(
+    owner === 'select' ? '[data-design-slot=indicator]' : '[data-selection-indicator]',
   );
-  if (!accent || getComputedStyle(accent).position !== 'absolute' || accent.querySelector('svg')) {
-    throw new Error(`${owner} selection is a non-layout accent, never a check icon.`);
+  if (
+    !indicator ||
+    getComputedStyle(indicator).position !== 'absolute' ||
+    !indicator.querySelector('svg')
+  ) {
+    throw new Error(
+      `${owner} selection renders a right check icon inside the reserved trailing gutter.`,
+    );
   }
 }

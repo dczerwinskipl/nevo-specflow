@@ -36,10 +36,13 @@ describe('the result of CI', () => {
     expect(resultOf(check('cancelled', true))).toEqual(['failed', 0, 1]);
   });
 
-  it('counts every check but the waiting ones in a repository that requires none', () => {
-    expect(resultOf(check('passed'), check('waiting'))).toEqual(['passed', 1, 1]);
+  it('counts every check in a repository that requires none', () => {
+    expect(resultOf(check('passed'), check('skipped'))).toEqual(['passed', 2, 2]);
+    // It can be a build of another service that still runs.
+    expect(resultOf(check('passed'), check('waiting'))).toEqual(['waiting', 1, 2]);
+    expect(resultOf(check('waiting'), check('running'))).toEqual(['running', 0, 2]);
     expect(resultOf(check('passed'), check('failed'))).toEqual(['failed', 1, 2]);
-    expect(resultOf(check('waiting'))).toEqual(['waiting', 0, 0]);
+    expect(resultOf(check('waiting'))).toEqual(['waiting', 0, 1]);
   });
 
   it('is running while a required check runs or can still come', () => {

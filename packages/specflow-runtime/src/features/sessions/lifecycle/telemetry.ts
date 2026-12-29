@@ -8,6 +8,7 @@ import type {
   TelemetryReading,
   TelemetrySnapshot,
 } from '@nevo/specflow-contracts/sessions';
+import { runSharedWork } from '@nevo/specflow-engine';
 import type { SessionStore } from '../persistence/store';
 import {
   ProviderObservationUnavailable,
@@ -17,7 +18,11 @@ import {
 } from '../providers/driver';
 import { validateDriverFact } from '../providers/facts';
 import { SessionError } from '../errors';
-import type { MeasurementFact } from '../persistence/protocol';
+import type {
+  AccountLimitsReading,
+  MeasurementFact,
+  StoredAccountLimits,
+} from '../persistence/protocol';
 import { limitStopsWithRoom } from './limit-stops';
 import {
   createLimitsRefreshScheduler,
@@ -196,7 +201,8 @@ export function createSessionTelemetryService(
       }
 
       if (opened) {
-        scheduler.wake(); // A newly open picker: its accounts may be due now.
+        // A newly open picker: its accounts may be due now. The timer goes on after this read.
+        runSharedWork(() => scheduler.wake());
       }
     }
 
@@ -207,20 +213,25 @@ export function createSessionTelemetryService(
 
       return { providerId, account: account === '' ? undefined : account };
     });
-    const readings = await store.call<(TelemetryReading<TelemetryLimitsUsage> | undefined)[]>({
+    const stored = await store.call<(StoredAccountLimits | undefined)[]>({
       op: 'provider-limits-read',
       accounts,
     });
 
     return accounts.map(({ providerId }, index) => {
-      const limits: TelemetryReading<TelemetryLimitsUsage> = readings[index] ?? {
+      const allowed = stored[index]?.allowed;
+      const limits: TelemetryReading<TelemetryLimitsUsage> = stored[index]?.reading ?? {
         status: 'unavailable',
         freshness: 'unknown',
         reason: 'NOT_OBSERVED',
         refreshable: false,
       };
 
-      return { providerId, limits: explainUnobserved(driverFor(providerId), 'limits', limits) };
+      return {
+        providerId,
+        limits: explainUnobserved(driverFor(providerId), 'limits', limits),
+        ...(allowed ? { allowed } : {}),
+      };
     });
   }
 
@@ -468,6 +479,33 @@ export function createSessionTelemetryService(
 
       return 'failed';
     }
+  }
+
+  /**
+   * The provider's own answer about its current account's limits for the owner's check: read now, by
+   * the same read as the automatic refresh, or the one of the account's cooldown. It is stored, and
+   * ends the stops it shows to be over, before this returns. `undefined`: no answer.
+   */
+  async function readAccountLimits(
+    providerId: string,
+  ): Promise<(AccountLimitsReading & { readonly observedAt: string }) | undefined> {
+    const account = driverFor(providerId)?.contextScope?.();
+    if (!account) {
+      return undefined;
+    }
+
+    await refreshAccount(providerId, account);
+    const accountKey = JSON.stringify([providerId, account]);
+    const job = [...jobs.values()]
+      .filter((entry) => entry.accountKey === accountKey && entry.observedAt !== undefined)
+      .sort((left, right) => right.at - left.at)[0];
+    if (job?.observedAt === undefined) {
+      return undefined;
+    }
+
+    const value = (await job.promise).find((entry) => entry.metric === 'limits')?.value;
+
+    return value && { ...value, observedAt: job.observedAt };
   }
 
   const scheduler = createLimitsRefreshScheduler({
@@ -836,7 +874,8 @@ export function createSessionTelemetryService(
         }),
       };
       watches.set(sessionId, current);
-      void scheduleExpiry(sessionId).catch(() => undefined);
+      // Every viewer of the Session shares it, also after this one left.
+      void runSharedWork(() => scheduleExpiry(sessionId)).catch(() => undefined);
     }
 
     current.consumers++;
@@ -860,6 +899,7 @@ export function createSessionTelemetryService(
     migrationStatus: () => migrationStatus,
     snapshot,
     providerLimits,
+    readAccountLimits,
     refresh,
     watch,
     async close() {

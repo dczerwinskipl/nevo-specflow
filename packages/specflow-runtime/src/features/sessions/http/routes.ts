@@ -48,7 +48,11 @@ import {
   withoutHoldReasons,
 } from './catalogue-authorization';
 import { createSessionStreams } from './stream';
-import { registerProviderLimitsRoute, registerTelemetryRoutes } from './telemetry';
+import {
+  registerProviderLimitCheckRoutes,
+  registerProviderLimitsRoute,
+  registerTelemetryRoutes,
+} from './telemetry';
 import { registerSessionManagementRoutes } from './management';
 import {
   agentStepReader,
@@ -267,6 +271,12 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
         feature,
         () => options.projectId!,
         (viewer) => coordinator().telemetry.providerLimits({ viewer }),
+        (sessionId) => sessionIdentity(coordinator(), sessionId),
+      );
+      registerProviderLimitCheckRoutes(
+        feature,
+        () => options.projectId!,
+        coordinator,
         (sessionId) => sessionIdentity(coordinator(), sessionId),
       );
       feature.get(

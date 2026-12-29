@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
-import { DisclosureToggle, TextAction } from '../../../../../shared/actions';
+import { DisclosureToggle, TextAction } from '../actions';
 
 /** The rows under the status; on touch as far apart as their targets are tall. */
 export function Rows({
@@ -24,17 +24,20 @@ export interface RowAction {
 }
 
 /**
- * One line of the Close dialog under its status, without an icon: a short name, and at the right edge
+ * One line of a dialog under its status, without an icon: a short name, and at the right edge
  * one action or the disclosure of what is behind it (`show`). A row with both opens at its name.
  */
 export function Row({
   name,
+  quiet = false,
   show,
   action,
   outcome,
   children,
 }: {
   readonly name: string;
+  /** A plain fact among others, in their size and colour. */
+  readonly quiet?: boolean;
   /** What the disclosure of `children` is called when it is all the row offers. */
   readonly show?: string;
   readonly action?: RowAction | undefined;
@@ -49,8 +52,10 @@ export function Row({
   const discloses = Boolean(children);
 
   return (
-    <li className="grid min-w-0 gap-2" data-close-row="">
-      <div className="flex min-w-0 items-baseline justify-between gap-x-4 text-body-md">
+    <li className="grid min-w-0 gap-2" data-dialog-row="">
+      <div
+        className={`flex min-w-0 items-baseline justify-between gap-x-4 ${quiet ? 'text-body-sm text-content-secondary' : 'text-body-md'}`}
+      >
         {discloses && action ? (
           <DisclosureToggle
             id={nameId}
@@ -92,7 +97,7 @@ export function Row({
   );
 }
 
-/** What a disclosure of the dialog opens. */
+/** What a disclosure of a dialog opens. */
 export function Behind({ children }: { readonly children: ReactNode }) {
   return <div className="grid min-w-0 gap-2 text-body-sm text-content-secondary">{children}</div>;
 }

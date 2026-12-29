@@ -3,7 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { launchOwnedProcess } from '../process';
-import { ClaudeUsageUnsupported, claudeUsageWindows, readClaudeLimits } from './telemetry';
+import {
+  claudeExtraUsage,
+  ClaudeUsageUnsupported,
+  claudeUsageWindows,
+  readClaudeLimits,
+} from './telemetry';
 import { claudeLimitWindowId, createClaudeProtocol } from './protocol';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
@@ -212,6 +217,24 @@ describe('Claude get_usage plan limits', () => {
     expect(windows(12.01234567891).map((window) => window.used)).toEqual(['50']);
   });
 
+  it('shows a reached limit as reached although its precise value is just under it', () => {
+    const windows = claudeUsageWindows({
+      rate_limits: { five_hour: { utilization: 100, utilization_precise: 99.7 } },
+    });
+    expect(windows.map((window) => window.used)).toEqual(['100']);
+  });
+
+  it.each([
+    ['off, or without credits', { is_enabled: false, disabled_reason: 'out_of_credits' }, 'off'],
+    ['on', { is_enabled: true, spend_limit_reached: false }, 'on'],
+    ['on with its spend limit reached', { is_enabled: true, spend_limit_reached: true }, 'off'],
+    ['not reported', null, undefined],
+    ['reported without its state', {}, undefined],
+  ])('reads whether extra usage is there: %s', (_what, extra_usage, expected) => {
+    expect(claudeExtraUsage({ rate_limits: { extra_usage } })).toBe(expected);
+    expect(claudeExtraUsage({ rate_limits: null })).toBeUndefined();
+  });
+
   it('reads no window without a value and refuses an unknown answer shape', () => {
     expect(claudeUsageWindows({ ...captured, rate_limits: null })).toEqual([]);
     expect(
@@ -317,7 +340,10 @@ describe('Claude read-only limits process', () => {
       request_id: requestId,
       response: captured,
     }));
-    await expect(result).resolves.toHaveLength(2);
+    await expect(result).resolves.toMatchObject({
+      windows: [{}, {}],
+      extraUsage: 'off',
+    });
     expect(writes.map((write) => write.request)).toEqual([
       { subtype: 'initialize' },
       { subtype: 'get_usage', skip_behaviors: true },
@@ -336,7 +362,7 @@ describe('Claude read-only limits process', () => {
       { type: 'system', subtype: 'ui_invalidate' },
       { type: 'future_frame' },
     ]);
-    await expect(result).resolves.toHaveLength(2);
+    expect((await result).windows).toHaveLength(2);
     expect(ignored).toEqual(['future_frame']);
   });
 

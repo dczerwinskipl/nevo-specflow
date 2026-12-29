@@ -60,6 +60,10 @@ export const isRevisionConflict = (error: unknown) =>
  * code; codes the authoring screens do not expect fall back to a generic sentence.
  */
 export function refusalMessageKey(refusal: TaskRefusal) {
+  if (refusal.code === 'PROJECT_HOME_MISMATCH') {
+    return 'unreadable.replaced.description';
+  }
+
   if (refusal.outcomeUnknown) {
     return 'taskAuthoring.refusal.outcomeUnknown';
   }

@@ -1,4 +1,4 @@
-import { asApiError } from '../../api';
+import { asApiError, isReplacedRepository } from '../../api';
 import type { MessageKey } from '../../i18n/message';
 
 /**
@@ -10,10 +10,13 @@ import type { MessageKey } from '../../i18n/message';
  *   `Retry-After`, a section's `source_unavailable`): busy, recovering or a file it cannot read;
  * - `recovery`: the project lock is held by a process nothing proves stopped (or is corrupt):
  *   only an operator's recovery helps, and the copy names the command;
+ * - `replaced`: the project's Git repository is another one than when SpecFlow started
+ *   (`PROJECT_HOME_MISMATCH`): only a restart helps;
  * - `unreachable`: no answer from the Runtime (offline, timeout);
  * - `failed`: anything else (an unexpected server error or answer).
  */
-export type UnreadableCause = 'busy' | 'recovery' | 'source' | 'unreachable' | 'failed';
+export type UnreadableCause =
+  'busy' | 'recovery' | 'source' | 'replaced' | 'unreachable' | 'failed';
 
 /** The cause of a failed read, from the classified error of its request. */
 export function unreadableCauseOf(error: unknown): UnreadableCause {
@@ -31,7 +34,9 @@ export function unreadableCauseOf(error: unknown): UnreadableCause {
         ? 'busy'
         : failure.code === 'CONTROL_LOCK_RECOVERY_REQUIRED'
           ? 'recovery'
-          : 'source';
+          : isReplacedRepository(failure)
+            ? 'replaced'
+            : 'source';
     default:
       return 'failed';
   }

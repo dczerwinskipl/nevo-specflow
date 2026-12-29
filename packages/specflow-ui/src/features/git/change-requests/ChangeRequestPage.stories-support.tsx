@@ -1,7 +1,7 @@
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
 import type { AuthSessionResponse } from '@nevo/specflow-contracts/authentication';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
+import { createMemoryHistory, RouterProvider, type RouterHistory } from '@tanstack/react-router';
 import { useState } from 'react';
 import {
   createSpecItem,
@@ -20,8 +20,20 @@ import { specificationKeys } from '../../specs/read-model';
 import {
   branchUpdateScenarios,
   fakeBranchUpdateApi,
+  previewOf,
+  type BranchUpdateScenario,
 } from '../branch-update/BranchUpdate.stories-support';
-import { fakeBranchRemoteApi, remoteScenarios } from '../remote/remote.stories-support';
+import {
+  fakeBranchRemoteApi,
+  remoteScenarios,
+  type RemoteScenario,
+} from '../remote/remote.stories-support';
+import type { RemoteState } from '../remote/remoteView';
+import type { ReadHold } from '../readHold.stories-support';
+import {
+  changeRequestAnswers,
+  type ChangeRequestAnswer,
+} from './changeRequestAnswers.stories-support';
 import {
   fakeChangeRequestsApi,
   listedChangeRequests,
@@ -47,14 +59,57 @@ const CLEAN: CheckoutGitState = {
   waits: {},
 };
 
+const DIRTY: CheckoutGitState = {
+  ...CLEAN,
+  revision: 'dirty',
+  files: ['src/booking/SlotPicker.tsx', 'src/booking/slots.ts'].map((path) => ({
+    path,
+    kind: 'outside',
+    status: 'M',
+  })),
+};
+
+/** The checkout names the branch a rebase works on; HEAD is on none. */
+const REBASING: CheckoutGitState = {
+  ...CLEAN,
+  branch: 'feature/nevo-3-single-sign-on',
+  revision: 'rebasing',
+  operation: { kind: 'rebase', startedBy: 'git' },
+  waits: {
+    runWithAgent: 'git-operation-in-progress',
+    commit: 'git-operation-in-progress',
+    confirm: 'git-operation-in-progress',
+    close: 'git-operation-in-progress',
+  },
+};
+const REBASE_BLOCKS = {
+  kind: 'git-operation-in-progress',
+  summary: 'Another Git operation is unfinished in this checkout.',
+  reason: 'An update cannot start on top of another operation.',
+  remedy: 'Finish or abort it with Git, then update.',
+} as const;
+const withoutBranch = ({ branch: _branch, ...state }: RemoteState): RemoteState => state;
+
 export interface ChangeRequestPageProps {
   readonly page: 'ci' | 'repository' | 'specifications';
   readonly scenario?: ChangeRequestScenario;
-  /** Commits with code wait for a push. */
-  readonly unpushed?: boolean;
+  /** The branch against its remote one; `to-push`: commits with code wait for a push. */
+  readonly remote?: RemoteScenario;
+  /** The branch against `main`. */
+  readonly update?: BranchUpdateScenario;
   /** The pull request the address names. */
   readonly number?: number;
+  /** What the Runtime answers to creating, marking as ready and merging. */
+  readonly answer?: ChangeRequestAnswer;
+  /** A rebase of the branch stopped: HEAD is on no branch, and the update waits. */
+  readonly rebasing?: boolean;
+  /** Files of the checkout no commit has. */
+  readonly uncommitted?: boolean;
+  /** Keeps what the page reads after its own operation, to show it before. */
+  readonly hold?: ReadHold;
   readonly locale?: AppLocale;
+  /** In place of a new one at `page`, for a test that reads where the application went. */
+  readonly history?: RouterHistory;
 }
 
 /** With every Task done, a merged pull request is this work's own. */
@@ -83,7 +138,18 @@ const LISTED = {
   ],
 };
 
-function createApplication({ page, scenario, unpushed = false, number }: ChangeRequestPageProps) {
+function createApplication({
+  page,
+  scenario,
+  remote = 'in-sync',
+  update = 'up-to-date',
+  number,
+  answer,
+  uncommitted = false,
+  rebasing = false,
+  hold,
+  history,
+}: ChangeRequestPageProps) {
   const queryClient = createSpecFlowQueryClient();
   queryClient.setQueryDefaults(specificationKeys.all, { staleTime: Infinity });
   // The listed ones too: the list leads to their pages.
@@ -100,6 +166,8 @@ function createApplication({ page, scenario, unpushed = false, number }: ChangeR
     });
   }
 
+  const over = <T extends object>(of: Parameters<ReadHold['over']>[0], api: T): T =>
+    hold?.over(of, api) ?? api;
   const services = createSpecFlowAppServices({
     authStore: createAuthStore(
       {
@@ -112,24 +180,48 @@ function createApplication({ page, scenario, unpushed = false, number }: ChangeR
     ),
     runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
     specsOverviewApi: { getOverview: () => Promise.resolve(LISTED) },
+    // An operation reads the Specification again too; here it stays as it is above.
+    specificationApi: { getSpecificationWorkspace: () => new Promise(() => undefined) },
     workspaceApi: { list: () => Promise.resolve({ projectFolderId: 'project', workspaces: [] }) },
-    checkoutGitApi: {
-      state: () => Promise.resolve(CLEAN),
+    checkoutGitApi: over('checkout', {
+      state: () => Promise.resolve(rebasing ? REBASING : uncommitted ? DIRTY : CLEAN),
       commit: () => Promise.reject(new Error('Nothing to commit in this story')),
-    },
-    branchUpdateApi: fakeBranchUpdateApi(branchUpdateScenarios['up-to-date']()),
-    branchRemoteApi: fakeBranchRemoteApi(remoteScenarios[unpushed ? 'to-push' : 'in-sync']()),
-    changeRequestsApi: fakeChangeRequestsApi(
-      scenario,
-      listedChangeRequests({
-        admission: 'failed',
-        security: 'draft',
-        review: 'running',
-        packaging: 'passed',
-        providers: 'no-result',
-        calendar: 'merged',
-        reminders: 'other-base',
-      }),
+    }),
+    branchUpdateApi: over(
+      'branch',
+      fakeBranchUpdateApi(
+        rebasing
+          ? {
+              kind: 'preview',
+              preview: previewOf({ branch: undefined, blockers: [REBASE_BLOCKS] }),
+              canUpdate: true,
+              canCompare: true,
+            }
+          : branchUpdateScenarios[update](),
+        { merges: true },
+      ),
+    ),
+    branchRemoteApi: over(
+      'remote',
+      fakeBranchRemoteApi(
+        rebasing ? withoutBranch(remoteScenarios[remote]()) : remoteScenarios[remote](),
+      ),
+    ),
+    changeRequestsApi: over(
+      'pulls',
+      fakeChangeRequestsApi(
+        scenario,
+        listedChangeRequests({
+          admission: 'failed',
+          security: 'draft',
+          review: 'running',
+          packaging: 'passed',
+          providers: 'no-result',
+          calendar: 'merged',
+          reminders: 'other-base',
+        }),
+        answer && changeRequestAnswers[answer],
+      ),
     ),
   });
   const address =
@@ -139,7 +231,10 @@ function createApplication({ page, scenario, unpushed = false, number }: ChangeR
 
   return {
     queryClient,
-    router: createSpecFlowRouter(createMemoryHistory({ initialEntries: [address] }), services),
+    router: createSpecFlowRouter(
+      history ?? createMemoryHistory({ initialEntries: [address] }),
+      services,
+    ),
   };
 }
 

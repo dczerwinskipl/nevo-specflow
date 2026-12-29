@@ -37,9 +37,32 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
   const host: ChangeRequestHost = {
     status: 'ready',
     provider: { id: 'github', name: 'GitHub', term: 'pull-request' },
+    repository: { host: 'github.com', path: 'demo/demo' },
     ofBranch: (branch) =>
-      answered((all) => all.map(({ change }) => change).filter((one) => one.branch === branch)),
-    details: (number) => answered((all) => all.find(({ change }) => change.number === number)),
+      answered((all) => ({
+        fork: false,
+        changes: all.map(({ change }) => change).filter((one) => one.branch === branch),
+      })),
+    lastOfBranch: () => undefined,
+    details: (number, branch) =>
+      answered((all) =>
+        all.find(({ change }) => change.number === number && change.branch === branch),
+      ),
+    squashMessage: (number, branch) =>
+      answered((all) => {
+        const found = all.find(
+          ({ change }) => change.number === number && change.branch === branch,
+        );
+
+        return (
+          found && {
+            headCommit: found.change.headCommit,
+            commitTitle: `${found.change.title} (${found.change.reference})`,
+            commitBody:
+              '## Summary\n\nWhat the plan asks for, with its tests.\n\nCloses #12\n\nCo-authored-by: Ann <ann@example.com>',
+          }
+        );
+      }),
     current: (branches) =>
       answered(
         (all) =>
@@ -53,6 +76,13 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
             }),
           ),
       ),
+    template: () => Promise.resolve({}),
+    // Without an Engine the routes that write answer 503 before they come here.
+    create: unavailable,
+    markReady: unavailable,
+    merge: unavailable,
+    mergeResult: unavailable,
+    expire: () => undefined,
   };
 
   function answered<T>(pick: (all: ReturnType<typeof demoPullRequests>) => T) {
@@ -103,6 +133,14 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
 
         return ownBranch(checkout);
       },
+      behind: () => Promise.resolve(undefined),
+      // A new one starts with a push, and the demo has no repository to push from.
+      creatable: () => Promise.resolve(undefined),
+      draft: () => Promise.resolve(undefined),
+      push: unavailable,
+      publish: unavailable,
+      fetch: unavailable,
+      fetchHeads: () => Promise.resolve(),
       async branches(visible) {
         const own = await Promise.all(
           (await specIds()).filter(visible).map(async (specId) => {

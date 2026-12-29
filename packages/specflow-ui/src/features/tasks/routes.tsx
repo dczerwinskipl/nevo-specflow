@@ -8,6 +8,7 @@ import {
   specificationParentTarget,
   taskBackParent,
 } from '../../app/navigation/backParent';
+import { WorkspaceVisitScroll } from '../../app/navigation/WorkspaceVisitScroll';
 import { productIcons } from '../../shared/product-icons';
 import { useSpecificationTask } from './useSpecificationTask';
 import { SpecificationTaskPage } from './pages/SpecificationTaskPage';
@@ -70,36 +71,39 @@ function SpecificationTasksRouteScreen() {
       section="tasks"
     >
       {(data) => (
-        <TasksScreen
-          key={specId}
-          specId={specId}
-          collection={collection}
-          data={data}
-          blocking={blocking === 'specification'}
-          {...(group ? { group } : {})}
-          fullTaskHref={fullTaskHref}
-          onOpenTask={(taskId) =>
-            void navigate({
-              to: '/specs/$specId/tasks/$taskId',
-              params: { specId, taskId },
-              search: { collection },
-              // The Task's Back steps back to this visit, its filter included (spec §5.7).
-              state: {
-                specflowTaskReturnTo: 'tasks',
-                specflowTaskReturnIndex: router.state.location.state.__TSR_index,
-              },
-            })
-          }
-          onOpenNote={(noteId) =>
-            void navigate({
-              to: '/specs/$specId/notes/$noteId',
-              params: { specId, noteId },
-              search: { collection },
-            })
-          }
-          // Clearing the filter replaces the entry Review tasks or "N more" pushed.
-          onClearFilter={() => void navigate({ search: { collection }, replace: true })}
-        />
+        <>
+          <WorkspaceVisitScroll key={specId} id="specification-tasks" />
+          <TasksScreen
+            key={specId}
+            specId={specId}
+            collection={collection}
+            data={data}
+            blocking={blocking === 'specification'}
+            {...(group ? { group } : {})}
+            fullTaskHref={fullTaskHref}
+            onOpenTask={(taskId) =>
+              void navigate({
+                to: '/specs/$specId/tasks/$taskId',
+                params: { specId, taskId },
+                search: { collection },
+                // The Task's Back steps back to this visit, its filter included (spec §5.7).
+                state: {
+                  specflowTaskReturnTo: 'tasks',
+                  specflowTaskReturnIndex: router.state.location.state.__TSR_index,
+                },
+              })
+            }
+            onOpenNote={(noteId) =>
+              void navigate({
+                to: '/specs/$specId/notes/$noteId',
+                params: { specId, noteId },
+                search: { collection },
+              })
+            }
+            // Clearing the filter replaces the entry Review tasks or "N more" pushed.
+            onClearFilter={() => void navigate({ search: { collection }, replace: true })}
+          />
+        </>
       )}
     </SpecificationAggregatePage>
   );

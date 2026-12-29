@@ -201,6 +201,13 @@ describe('branch update against real Git', () => {
         }) as unknown,
       }),
     ]);
+    // While an agent works here only it is waited for: nobody commits its files meanwhile.
+    const agentTurn = { operationId: randomUUID(), ownerId: 'session-1', binding: 'c'.repeat(64) };
+    const checkout = { specId: f.specId, workspaceId: preview.workspaceId };
+    await admitWorkspaceExecution(f.engine, agentTurn, checkout);
+    const { blockers } = await previewBranchUpdate(f.engine, f.specId);
+    expect(blockers.map(({ kind }) => kind)).toEqual(['agent-turn']);
+    await abandonWorkspaceExecutionAdmission(f.engine, agentTurn, checkout);
     vi.mocked(readJournalPlanPaths).mockReset();
     await rm(join(f.work, 'doc.md'));
     await rm(join(f.work, 'notes.txt'));
@@ -321,10 +328,15 @@ describe('branch update against real Git', () => {
     });
     expect((await readContinueReadiness(f.engine, id)).turnRunning).toBe(true);
     // The admitted Turn is the resolver's latest: the UI reads why the agent stopped from it.
-    expect(await readBranchUpdateStatus(f.engine, f.specId)).toMatchObject({
+    const readMerged = vi.fn(() => Promise.resolve([]));
+    expect(
+      await readBranchUpdateStatus(f.engine, f.specId, 'integration', readMerged),
+    ).toMatchObject({
       kind: 'operation',
       operation: { resolvers: [{ sessionId: 'session-1', turnId: 'turn-session-1' }] },
     });
+    // An open update is already decided: nobody waits for the Git host.
+    expect(readMerged).not.toHaveBeenCalled();
     await expect(
       recordBranchUpdateResolver(f.engine, { ...id, sessionId: 'session-3' }),
     ).rejects.toMatchObject({ code: 'BRANCH_UPDATE_BUSY', details: { reason: 'turn-running' } });
@@ -537,11 +549,11 @@ describe('branch update against real Git', () => {
         f.specId,
       );
 
-      return state.git === 'on' ? state.operation : 'git off';
+      return state.git === 'on' ? [state.operation, state.holder] : 'git off';
     };
 
     // The checkout's Git state names SpecFlow's own update, not a merge started in Git.
-    expect(await mergeOf()).toEqual({ kind: 'merge', startedBy: 'specflow' });
+    expect(await mergeOf()).toEqual([{ kind: 'merge', startedBy: 'specflow' }, 'operation']);
 
     await writeFile(join(f.work, 'c.txt'), 'resolved\n');
     await writeFile(join(f.work, 'scratch.txt'), 'notes\n');
@@ -559,7 +571,7 @@ describe('branch update against real Git', () => {
       modifiedLeft: [],
     });
     expect(git(f.work, 'rev-parse', 'HEAD')).toBe(head);
-    expect(await mergeOf()).toBeUndefined();
+    expect(await mergeOf()).toEqual([undefined, undefined]);
   }, 150000);
 
   it('recovers each crash cut from Git evidence', async () => {

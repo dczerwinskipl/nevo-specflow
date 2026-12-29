@@ -32,8 +32,16 @@ export interface NowLinks {
   readonly findings?: (named?: NamedFindings) => void;
   /** Opens a document by its checkout-relative path (the agent's kept work); false: not found here. */
   readonly document?: (path: string) => boolean;
+  /** Whether a checkout-relative path corresponds to an openable document here. */
+  readonly canOpenDocument?: (path: string) => boolean;
   /** Opens a committed attempt's changes in the Changes viewer ("View changes"); absent: none. */
   readonly changes?: OpenCommitChanges;
+  /** Opens the full result preview ("Review full result") for a pending confirmation; absent: none. */
+  readonly reviewResult?: (ref: {
+    readonly step: string;
+    readonly attempt: number;
+    readonly result: string;
+  }) => void;
 }
 
 /**

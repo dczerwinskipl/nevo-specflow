@@ -10,7 +10,11 @@ import type { WorkflowSubjectRef } from '../api';
 export const securedWorkKey = ({ specId, taskId }: WorkflowSubjectRef) =>
   [...taskAuthoringKeys.all(specId), 'secured-work', taskId ?? null] as const;
 
-/** Every set-aside and discarded work of the Specification, its Tasks' included (newest first). */
+/**
+ * Every set-aside and discarded work of the Specification, its Tasks' included (newest first).
+ * Without data the list is not read yet, or could not be read: neither means that there is none.
+ * Opening the place that shows it again reads it again (`retryOnMount`).
+ */
 export function useSpecificationSecuredWork(specId: string) {
   const { workflowExecutionApi } = useAppServices();
 
@@ -18,16 +22,21 @@ export function useSpecificationSecuredWork(specId: string) {
     queryKey: [...taskAuthoringKeys.all(specId), 'secured-work', 'all'] as const,
     queryFn: ({ signal }) =>
       workflowExecutionApi.listSecuredWork({ specId }, signal, { all: true }),
+    retryOnMount: true,
   });
 }
 
-/** The subject's set-aside and discarded work, newest first, with Restore and Drop of one of them. */
+/**
+ * The subject's set-aside and discarded work, newest first, with Restore and Drop of one of them.
+ * A list without data reads as in {@link useSpecificationSecuredWork}.
+ */
 export function useSecuredWork(subject: WorkflowSubjectRef) {
   const { workflowExecutionApi } = useAppServices();
   const queryClient = useQueryClient();
   const list = useQuery({
     queryKey: securedWorkKey(subject),
     queryFn: ({ signal }) => workflowExecutionApi.listSecuredWork(subject, signal),
+    retryOnMount: true,
   });
   const refresh = () => invalidateAfterTaskChange(queryClient, subject.specId);
   const restore = useMutation({

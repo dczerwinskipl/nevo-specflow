@@ -76,6 +76,10 @@ it('reads the repository on the host, the branches of Specifications and what th
     repository: { host: 'git.example.com', path: 'group/sub/app' },
   });
 
+  const onRemote = git(work, 'rev-parse', 'main');
+  git(work, 'update-ref', 'refs/remotes/origin/main', onRemote);
+  expect(await readProjectHosting(engine)).toMatchObject({ integrationCommit: onRemote });
+
   const { specId, workspaceRoot: root } = included;
   const branch = git(root, 'branch', '--show-current');
   expect(await readChangeRequestBranch(engine, specId)).toEqual({

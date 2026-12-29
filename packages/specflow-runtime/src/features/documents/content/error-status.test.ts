@@ -1,5 +1,10 @@
 import { DOCUMENT_ERROR_CODES } from '@nevo/specflow-contracts/documents';
-import { DocumentError, ProjectControlLockError, SpecificationError } from '@nevo/specflow-engine';
+import {
+  DocumentError,
+  ProjectControlLockError,
+  ProjectHomeError,
+  SpecificationError,
+} from '@nevo/specflow-engine';
 import { describe, expect, it } from 'vitest';
 
 import { documentFailure, statusForDocumentError } from './error-status';
@@ -88,6 +93,11 @@ describe('documentFailure', () => {
       status: 503,
       body: { error: 'SPEC_SOURCE_UNAVAILABLE', code: 'SPEC_SOURCE_UNAVAILABLE' },
     });
+  });
+
+  it('leaves a replaced repository to the Runtime handler, which answers its code', () => {
+    expect(documentFailure(new ProjectHomeError('PROJECT_HOME_MISMATCH', 'x'))).toBeUndefined();
+    expect(documentFailure(new ProjectHomeError('PROJECT_HOME_INVALID', 'x'))?.status).toBe(503);
   });
 
   it('leaves defects to the generic handler', () => {

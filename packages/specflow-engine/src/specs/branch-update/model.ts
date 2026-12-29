@@ -12,6 +12,9 @@ import type { ExecutorIdentity } from '../../project/process/executor-identity';
 import type { PayloadEvidence } from '../durable/payload-store';
 import type { IntegrationBranch } from '../integration-branch';
 
+/** What happens to work of a merged change request that the integration branch no longer has. */
+export type TakenBackChoice = 'keep' | 'remove';
+
 /** The only journal format this Engine writes and interprets. */
 export const BRANCH_UPDATE_JOURNAL_VERSION = 1;
 /** Directory of the journals below the Project state root; `settled/` and `<id>.payload/` sit in it. */
@@ -32,6 +35,8 @@ export const BRANCH_UPDATE_MAX_INCLUDED = 1000;
 export const BRANCH_UPDATE_MAX_RESOLVERS = 32;
 /** Most distinct agents (provider and model) one resolver Session records. */
 export const BRANCH_UPDATE_MAX_RESOLVER_AGENTS = 16;
+/** Most merged change requests one update records; the host process reads fewer of a branch. */
+export const BRANCH_UPDATE_MAX_MERGED = 100;
 /** Largest payload file (the conflict set of the most conflicts, the included paths). */
 export const BRANCH_UPDATE_PAYLOAD_MAX_BYTES = 16 * 1024 * KIB;
 
@@ -211,9 +216,20 @@ export interface BranchUpdatePlan {
     readonly commit: string;
   };
   readonly base: BranchUpdateBase;
-  /** `start-point` only: the bridge commit X (tree of T, parents T and F) and the start commit F. */
+  /**
+   * The bridge commit X, merged in place of T, and the commit both sides are compared with.
+   * `start-point`: the tree of T with the parents T and F, the start commit. Else when Git's own merge
+   * of T would be wrong after a merged change request: see `MergedUpdate`. Without `merged` it is only
+   * T with the records of the checkout left out.
+   */
   readonly bridge?: { readonly commit: string; readonly startCommit: string };
-  /** What `git merge` merges (T', the second parent): X for `start-point`, else T. */
+  /** The merged change requests the update took into account (ADR 0048), oldest first. */
+  readonly merged?: {
+    readonly changes: readonly { readonly headCommit: string; readonly mergeCommit: string }[];
+    /** Their work the integration branch no longer has, and what the owner decided about it. */
+    readonly takenBack?: TakenBackChoice;
+  };
+  /** What `git merge` merges (T', the second parent): X with a `bridge`, else T. */
   readonly mergeCommit: string;
   readonly configRevision: string;
   readonly registryRevision: number;

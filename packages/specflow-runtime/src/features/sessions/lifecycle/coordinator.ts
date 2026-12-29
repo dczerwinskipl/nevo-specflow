@@ -53,6 +53,7 @@ import { engineCode, executionBinding, isProjectBusy, type SessionEffects } from
 import { createManagedInvocation } from './managed-invocation';
 import { redactFact, type InvocationCapabilities } from './invocation-capabilities';
 import { redactAgentCapabilityShapes } from '@nevo/specflow-contracts/runtime';
+import { createLimitChecks } from './limit-checks';
 import { limitStopsWithRoom } from './limit-stops';
 import { createSessionTelemetryService } from './telemetry';
 import {
@@ -216,7 +217,11 @@ export function createSessionCoordinator(
     }
   }
 
-  async function validate(driver: SessionDriver, selection: Invocation['selection']) {
+  async function validate(
+    driver: SessionDriver,
+    selection: Invocation['selection'],
+    options?: Parameters<SessionDriver['validate']>[2],
+  ) {
     if (
       isWritingSessionMode(selection.mode) &&
       (!effects ||
@@ -230,16 +235,12 @@ export function createSessionCoordinator(
       );
     }
 
-    await bounded((signal) => driver.validate(selection, signal));
+    await bounded((signal) => driver.validate(selection, signal, options));
   }
 
-  /**
-   * The providers whose agents cannot start at `now`, and until when: the one answer every start,
-   * recommendation and screen uses. The store records each stop and its end; of several stops of a
-   * provider the last reset counts.
-   */
-  async function limitStops(now: number): Promise<readonly ProviderLimitStop[]> {
-    const recorded = await call<readonly RecordedLimitStop[]>({
+  /** The recorded stops that hold at `now` under the accounts the providers run as. */
+  const recordedStops = (now: number) =>
+    call<readonly RecordedLimitStop[]>({
       op: 'limit-stops',
       now,
       accounts: [...registry].flatMap(([providerId, driver]) => {
@@ -248,6 +249,15 @@ export function createSessionCoordinator(
         return account ? [{ providerId, account }] : [];
       }),
     });
+  const limitChecks = createLimitChecks({ store, telemetry, driverFor, stops: recordedStops });
+
+  /**
+   * The providers whose agents cannot start at `now`, and until when: the one answer every start,
+   * recommendation and screen uses. The store records each stop and its end; of several stops of a
+   * provider the last reset counts.
+   */
+  async function limitStops(now: number): Promise<readonly ProviderLimitStop[]> {
+    const recorded = await recordedStops(now);
     const held = new Map<string, ProviderLimitStop>();
     for (const { providerId, at, resetsAt } of recorded) {
       const known = held.get(providerId);
@@ -287,15 +297,27 @@ export function createSessionCoordinator(
    * the Turn start resolves it again and refuses with its own reason.
    */
   async function inSeparateWorktree(specId: string): Promise<boolean> {
-    if (!specificationWorkspace || executionContext.kind !== 'read-only') {
-      return false;
+    const checkout = await checkoutOf(specId);
+
+    return (
+      checkout !== undefined &&
+      executionContext.kind === 'read-only' &&
+      checkout !== executionContext.workspace
+    );
+  }
+
+  /** The checkout a Turn of the Specification runs in; `undefined` when a start could not tell either. */
+  async function checkoutOf(specId: string): Promise<string | undefined> {
+    if (executionContext.kind !== 'read-only') {
+      return undefined;
     }
 
-    try {
-      return (await specificationWorkspace(specId)).root !== executionContext.workspace;
-    } catch {
-      return false;
-    }
+    return specificationWorkspace
+      ? specificationWorkspace(specId).then(
+          (workspace) => workspace.root,
+          () => undefined,
+        )
+      : executionContext.workspace;
   }
 
   /**
@@ -867,7 +889,7 @@ export function createSessionCoordinator(
      */
     async validate(
       selection: Invocation['selection'],
-      association?: { readonly specId: string },
+      association?: { readonly specId: string; readonly productCommands?: boolean },
     ): Promise<void> {
       accepting();
       if (!available) {
@@ -875,7 +897,14 @@ export function createSessionCoordinator(
       }
 
       const driver = driverFor(selection.providerId);
-      await validate(driver, selection);
+      const checkout = association?.productCommands
+        ? await checkoutOf(association.specId)
+        : undefined;
+      await validate(
+        driver,
+        selection,
+        checkout !== undefined ? { productCommandsIn: checkout } : undefined,
+      );
       if (association && checkoutBound(driver) && (await inSeparateWorktree(association.specId))) {
         throw worktreeProviderUnsupported();
       }
@@ -1483,6 +1512,8 @@ export function createSessionCoordinator(
     turnEnding: readTurnEnding,
     /** The providers their own limit still stops at `now` (local store, no provider is asked). */
     limitStops,
+    /** The owner's check of a provider's limit and their permission to start in spite of it. */
+    limitChecks,
     /** Whether the Session has the Turn `turnId` (a Turn start that may have been admitted). */
     hasTurn: (sessionId: string, turnId: string) =>
       call<boolean>({ op: 'has-turn', sessionId, turnId }),

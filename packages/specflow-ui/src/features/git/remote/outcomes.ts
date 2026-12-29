@@ -1,6 +1,6 @@
 import { isHttpClientError } from '@nevo/http-client';
 import type { BranchRemoteErrorBody, FastForward } from '@nevo/specflow-contracts/specs';
-import { apiErrorMessage, isApiError } from '../../../api';
+import { apiErrorMessage, isApiError, isReplacedRepository } from '../../../api';
 import { message, type Message } from '../../../i18n/message';
 
 /** What a push or a pull that did not happen says, in one line; Git's own words are details. */
@@ -12,9 +12,12 @@ export interface RemoteNotice {
   readonly unreachable?: boolean;
 }
 
-/** The refusal body of a push or a pull (`code`, `message`, details), if the Runtime answered. */
+/**
+ * The refusal body of a push or a pull (`code`, `message`, details), if the Runtime answered. A
+ * replaced repository is no refusal of theirs: it is said like any other failure of the Runtime.
+ */
 export function branchRemoteRefusal(error: unknown): BranchRemoteErrorBody | undefined {
-  if (!isApiError(error) || !isHttpClientError(error.cause)) {
+  if (!isApiError(error) || isReplacedRepository(error) || !isHttpClientError(error.cause)) {
     return undefined;
   }
 

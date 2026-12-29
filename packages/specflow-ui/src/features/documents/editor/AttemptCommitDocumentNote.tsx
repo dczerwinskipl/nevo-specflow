@@ -4,6 +4,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { InlineNote } from '@nevo/ui';
 import { useAppServices } from '../../../app/useAppServices';
 import { FailedAttemptCommit, PendingAttemptCommit, RetryAttemptCommit } from '../../git';
+import { readAfterOperation, readCheckoutAgain, useAwaitedRead } from '../../git/read-model';
 import { specificationActionsKey } from '../../tasks/read-model';
 import { readOnlyLine } from '../catalogue/documentTypePolicy';
 import { documentTreeKeys } from '../read-model/queries';
@@ -38,12 +39,16 @@ export function AttemptCommitDocumentNote({
     mutationFn: () =>
       workflowExecutionApi.retryAttemptCommit(subject, { step: hold.step, attempt: hold.attempt }),
     onSettled: () =>
-      Promise.all([
-        cache.invalidateQueries({ queryKey: documentTreeKeys.tree(specId), exact: true }),
-        cache.invalidateQueries({ queryKey: specificationActionsKey(specId), exact: true }),
-        cache.invalidateQueries({ queryKey: ['workflow', 'history', hold.subject.specId] }),
-      ]),
+      readAfterOperation(cache, specId, () =>
+        Promise.all([
+          cache.invalidateQueries({ queryKey: documentTreeKeys.tree(specId), exact: true }),
+          cache.invalidateQueries({ queryKey: specificationActionsKey(specId), exact: true }),
+          cache.invalidateQueries({ queryKey: ['workflow', 'history', hold.subject.specId] }),
+          readCheckoutAgain(cache, specId),
+        ]),
+      ),
   });
+  const waiting = useAwaitedRead(specId, documentTreeKeys.tree(specId))?.state === 'reading';
   const step = hold.stepTitle || hold.step;
   const failed = hold.reason === 'attempt-commit-failed';
   // A set-aside's or discard's snapshot is what waits (ADR 0037): Retry set aside or Retry
@@ -67,6 +72,7 @@ export function AttemptCommitDocumentNote({
   const retrying = {
     specId,
     retrying: retry.isPending,
+    waiting,
     onRetry: () => retry.mutate(),
   };
   const note = {

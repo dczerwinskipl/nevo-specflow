@@ -22,8 +22,12 @@ export {
 export {
   aheadBehind,
   attachedBranch,
+  currentBranch,
   gitOperationState,
   gitRead,
+  containsCommit,
+  isAncestor,
+  isObjectId,
   resolveCommit,
   statusEntries,
 } from './git';
@@ -50,6 +54,7 @@ export {
   type ConflictKind,
   type ResolverAgent,
   type ResolverRecord,
+  type TakenBackChoice,
 } from './model';
 export {
   readBranchUpdateOccupants,
@@ -59,6 +64,15 @@ export {
 } from './target';
 export { abortBranchUpdate, type BranchUpdateAbortReport } from './abort';
 export { continueBranchUpdate, type ContinueRequest } from './continue';
+export {
+  changeSameFile,
+  hasHead,
+  partHere,
+  sharedPart,
+  wasHere,
+  type MergedChange,
+  type MergedFacts,
+} from './merged-changes';
 export { type BranchUpdateOperationView } from './operation-view';
 export {
   readContinueReadiness,
@@ -79,6 +93,7 @@ export {
   type BranchUpdateReadOptions,
   type BranchUpdateStatus,
 } from './status';
+export { readBranchUpdateProgress, type BranchUpdateProgress } from './stage';
 export { updateBranch, type BranchUpdateRequest, type BranchUpdateResult } from './update';
 export {
   claimBlocker,
@@ -89,6 +104,7 @@ export {
   type BranchUpdateConsequence,
   type BranchUpdatePreview,
   type BranchUpdateStartPoint,
+  type MergedPreview,
   type SkippedFile,
 } from './preview';
 export type { BranchUpdateHooks } from './steps';

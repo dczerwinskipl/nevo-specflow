@@ -23,6 +23,7 @@ import {
   publishReservedBranchUpdate,
   withBranchUpdateLock,
 } from './journal-store';
+import { treeOfUpdate, type MergedFacts, type MergedUpdate } from './merged-changes';
 import { bridgeMessage } from './message';
 import {
   BRANCH_UPDATE_JOURNAL_VERSION,
@@ -32,9 +33,10 @@ import {
   type BranchUpdateFrom,
   type BranchUpdateJournal,
   type BranchUpdatePlan,
+  type TakenBackChoice,
 } from './model';
 import { backfillCreatedFor } from './created-for';
-import { previewForTarget, type BranchUpdatePreview } from './preview';
+import { mergedOf, previewForTarget, upstreamOf, type BranchUpdatePreview } from './preview';
 import { nowIso, runMergeStep, type BranchUpdateHooks } from './steps';
 import { resolveBranchUpdateTarget, type BranchUpdateTarget } from './target';
 import { type BranchUpdateOperationView, inProcess, viewOf } from './operation-view';
@@ -56,6 +58,13 @@ export interface BranchUpdateRequest {
    * contains the start commit's work, naming that commit (ADR 0038 D11).
    */
   readonly confirmStartPointIntegrated?: string;
+  /**
+   * The merged change requests of the branch, as the host process read them (ADR 0048). They are part
+   * of what the preview shows, so other ones than at the preview refuse the update as stale.
+   */
+  readonly merged?: MergedFacts;
+  /** The owner's decision about work the preview says was taken back. */
+  readonly takenBack?: TakenBackChoice;
 }
 
 export type BranchUpdateResult =
@@ -76,10 +85,11 @@ export async function updateBranch(
   const from = request.from ?? 'integration';
   const replay = await findBranchUpdateJournal(engine.context, request.operationId);
   if (replay !== undefined) {
-    const { specId, base, integration } = replay.plan;
+    const { specId, base, integration, merged } = replay.plan;
     if (
       specId !== request.specId ||
       base !== request.base ||
+      merged?.takenBack !== request.takenBack ||
       (integration.source === 'upstream') !== (from === 'upstream')
     ) {
       throw branchUpdateError(
@@ -98,7 +108,8 @@ export async function updateBranch(
   const target = (await backfillCreatedFor(engine, resolved.workspace))
     ? await resolveBranchUpdateTarget(engine, request.specId)
     : resolved;
-  const seen = await previewForTarget(engine, target, from);
+  const facts = request.merged ?? [];
+  const seen = await previewForTarget(engine, target, from, facts);
   assertUpdatable(seen);
   if (seen.relation?.upToDate === true) {
     return { kind: 'up-to-date' };
@@ -108,7 +119,7 @@ export async function updateBranch(
     throw staleRefusal(seen);
   }
 
-  const preview = await afterDocumentCommits(engine, target, from, seen, options);
+  const preview = await afterDocumentCommits(engine, target, from, seen, options, facts);
   if (preview.relation?.upToDate === true) {
     return { kind: 'up-to-date' };
   }
@@ -118,6 +129,23 @@ export async function updateBranch(
   const integrationCommit = integration.commit!;
   let bridge: BranchUpdatePlan['bridge'];
   let consequences = preview.consequences;
+  const chosen = chosenUpdate(preview, request);
+  // Also where the branch only may have merged work: its records then stay as they are.
+  const merged =
+    chosen !== undefined || (preview.mergedUnknown === true && request.base === 'git')
+      ? await mergedOf(target, head, { ...integration, commit: integrationCommit }, facts)
+      : undefined;
+  if (chosen === 'remove') {
+    consequences = preview.merged!.takenBack!.remove.consequences;
+  }
+
+  const ofUpstream =
+    from === 'upstream' ? await upstreamOf(target, head, integrationCommit) : undefined;
+  const update = chosen === 'keep' ? merged!.takenBack!.keep! : (merged ?? ofUpstream)?.update;
+  if (update !== undefined) {
+    bridge = await bridgeOf(engine, target.root, request.operationId, integration, update);
+  }
+
   if (request.base === 'start-point') {
     const startPoint = preview.startPoint;
     if (startPoint?.status !== 'available') {
@@ -197,6 +225,17 @@ export async function updateBranch(
     },
     base: request.base,
     ...(bridge !== undefined ? { bridge } : {}),
+    ...(merged !== undefined && merged.changes.length > 0
+      ? {
+          merged: {
+            changes: merged.changes.map(({ headCommit, mergeCommit }) => ({
+              headCommit,
+              mergeCommit,
+            })),
+            ...(request.takenBack !== undefined ? { takenBack: request.takenBack } : {}),
+          },
+        }
+      : {}),
     mergeCommit: bridge?.commit ?? integrationCommit,
     configRevision: target.configRevision,
     registryRevision: target.registry.revision,
@@ -215,6 +254,74 @@ export async function updateBranch(
 
     return { kind: 'operation' as const, operation: await viewOf(engine, journal) };
   });
+}
+
+/**
+ * Which update the owner chose when merged change requests are taken into account; `undefined`
+ * without any. Refuses a decision that is missing, not asked for, or not possible.
+ */
+function chosenUpdate(
+  { merged, integration }: BranchUpdatePreview,
+  { takenBack: choice }: BranchUpdateRequest,
+): TakenBackChoice | 'intact' | undefined {
+  const takenBack = merged?.takenBack;
+  if (takenBack === undefined) {
+    if (choice !== undefined) {
+      throw branchUpdateError('BRANCH_UPDATE_INVALID', 'No merged work was taken back.');
+    }
+
+    return merged && 'intact';
+  }
+
+  const name = integrationName(integration!);
+  const work = takenBack.references.join(', ');
+  if (choice === undefined) {
+    throw branchUpdateError(
+      'BRANCH_UPDATE_CONFIRMATION_REQUIRED',
+      `${name} no longer has all changes of ${work}. Choose whether the branch keeps them ("keep") or loses them too ("remove").`,
+      { reason: 'work-taken-back', paths: takenBack.paths },
+    );
+  }
+
+  if (choice === 'keep' && !takenBack.canKeep) {
+    throw branchUpdateError(
+      'BRANCH_UPDATE_BLOCKED',
+      `${name} changed the same places after it took back the changes of ${work}. Merge with Git to keep them.`,
+      { reason: 'work-not-restorable', paths: takenBack.paths },
+    );
+  }
+
+  return choice;
+}
+
+/** The commit Git merges in place of the integration branch; `undefined` when that is not needed. */
+async function bridgeOf(
+  engine: SpecFlowEngine,
+  root: string,
+  operationId: string,
+  integration: NonNullable<BranchUpdatePreview['integration']>,
+  update: MergedUpdate,
+): Promise<BranchUpdatePlan['bridge']> {
+  const commit = integration.commit!;
+  const tree = await treeOfUpdate(root, update);
+  if (update.contained === undefined && tree === (await treeOf(root, commit))) {
+    return undefined;
+  }
+
+  const message = bridgeMessage({ integration: { ...integration, commit } }, update.contained);
+
+  return {
+    startCommit: update.base,
+    commit: await openVersionControl(engine).commits.writeCommitObject({
+      root,
+      operationId,
+      kind: 'branch-update-bridge',
+      subject: message.subject,
+      tree,
+      parents: [commit, ...(update.contained !== undefined ? [update.contained] : [])],
+      trailers: message.trailers,
+    }),
+  };
 }
 
 function assertUpdatable(preview: BranchUpdatePreview): void {
@@ -244,6 +351,7 @@ async function afterDocumentCommits(
   from: BranchUpdateFrom,
   seen: BranchUpdatePreview,
   options: BranchUpdateReadOptions,
+  merged: MergedFacts,
 ): Promise<BranchUpdatePreview> {
   if (
     options.flushDocumentCommits !== true ||
@@ -256,7 +364,7 @@ async function afterDocumentCommits(
     workspaceId: target.workspace.workspaceId,
     root: target.root,
   });
-  const after = await previewForTarget(engine, target, from);
+  const after = await previewForTarget(engine, target, from, merged);
   assertUpdatable(after);
   if (
     after.integration?.commit !== seen.integration?.commit ||

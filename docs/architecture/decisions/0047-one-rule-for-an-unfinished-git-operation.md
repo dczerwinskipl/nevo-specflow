@@ -59,7 +59,8 @@ themselves, only for a merge, and offered actions the Engine then refused.
    Turn. The Session's own mode and the person's choice do not change. A provider without a read-only mode
    and a message to an open attempt are refused.
 7. **The Git state names what waits** (`waits`, with a reason per action, and `operation`). Clients read it
-   and do not derive it from the kind of the operation.
+   and do not derive it from the kind of the operation. The same holds for the other reasons, an agent at
+   work and SpecFlow's own commits included ([ADR 0029](0029-owner-commit-of-checkout-files.md), decision 1).
 8. **Nothing is kept from the records of an operation.** The working tree can hold older records, records with
    conflict markers or none. Whatever runs in the background and stores what it reads asks the rule first and
    leaves its data as it is: automation waits and refuses a change that would read the workflow, the list of

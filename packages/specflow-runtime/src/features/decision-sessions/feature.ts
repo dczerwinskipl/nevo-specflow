@@ -115,7 +115,7 @@ export function createDecisionSessionsFeature(
         // Pages stay readable, and automation starts nothing for a decision it knows nothing about.
         log.warn({ err: error, specId }, 'The Sessions of the decisions cannot be read');
 
-        return { state: 'off', tries: new Map() };
+        return { state: 'unreadable', tries: new Map() };
       }
     },
     authorizationResources: [],

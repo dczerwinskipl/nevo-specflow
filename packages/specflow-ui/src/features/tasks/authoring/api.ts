@@ -76,6 +76,7 @@ const RULES: Partial<Record<WorkflowErrorCode, ErrorCodeRule>> = {
   CONTROL_LOCK_CORRUPT: { kind: 'server' },
   CONTROL_LOCK_OWNERSHIP_LOST: { kind: 'server' },
   CONTROL_LOCK_INVALID_HOME: { kind: 'server' },
+  PROJECT_HOME_MISMATCH: { kind: 'unavailable' },
 };
 
 /** Every other workflow code is a 409 refusal: nothing was written. */

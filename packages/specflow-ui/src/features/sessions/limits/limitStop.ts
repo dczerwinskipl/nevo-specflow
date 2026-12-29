@@ -30,6 +30,17 @@ export function providerLimitText(
     : t(`managedSession.limitStop.${kind}`);
 }
 
+/** Until when a limit lasts, inside a label: "3:20 AM" as `limitResetText` says it, or "Dec 30, 3:20 AM". */
+export function limitUntilTime(resetsAt: string, locale: string, now: number): string {
+  const at = new Date(resetsAt);
+
+  return new Intl.DateTimeFormat(locale, {
+    ...(startOfDay(at) === startOfDay(new Date(now)) ? {} : { day: 'numeric', month: 'short' }),
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(at);
+}
+
 /**
  * When the limit that stopped the agent resets, only while that is still ahead: "Limit resets at
  * 2:20 PM.", "… tomorrow at 10:00 AM.", "… on Wednesday at 10:00 AM." within the week, else with

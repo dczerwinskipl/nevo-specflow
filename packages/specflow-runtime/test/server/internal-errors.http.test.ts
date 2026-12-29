@@ -1,4 +1,4 @@
-import type { SpecFlowEngine } from '@nevo/specflow-engine';
+import { ProjectHomeError, type SpecFlowEngine } from '@nevo/specflow-engine';
 import type { FastifyInstance } from 'fastify';
 import Fastify from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -51,6 +51,26 @@ describe('Runtime error handler', () => {
 
     const bad = await app.inject({ method: 'GET', url: '/bad' });
     expect(bad.statusCode).toBe(400);
+  });
+
+  it('answers a replaced repository with its code and message, whatever the route declares', async () => {
+    const app = Fastify({ logger: false });
+    apps.push(app);
+    registerRuntimeErrorHandler(app);
+    const source = { type: 'object', properties: { error: { const: 'other' } } };
+    app.get('/read', { schema: { response: { 503: source } } }, () => {
+      throw new ProjectHomeError('PROJECT_HOME_MISMATCH', 'Restart SpecFlow.');
+    });
+    await app.ready();
+
+    const response = await app.inject({ method: 'GET', url: '/read' });
+    expect(response.statusCode).toBe(503);
+    expect(response.headers['content-type']).toContain('application/json');
+    expect(response.json()).toEqual({
+      error: 'PROJECT_HOME_MISMATCH',
+      code: 'PROJECT_HOME_MISMATCH',
+      message: 'Restart SpecFlow.',
+    });
   });
 });
 

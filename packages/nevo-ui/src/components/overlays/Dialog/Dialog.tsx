@@ -246,8 +246,8 @@ export const DialogFooter = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEle
       <div
         ref={ref}
         className={cn(
-          // Content to buttons: 20 px with the panel's 16 px gap.
-          'mt-1 flex flex-col-reverse gap-2 *:min-w-0 *:w-full sm:flex-row sm:flex-wrap sm:justify-end sm:*:w-auto',
+          // Content to buttons: 24 px with the panel's 16 px gap, as between two groups.
+          'mt-2 flex flex-col-reverse gap-2 *:min-w-0 *:w-full sm:flex-row sm:flex-wrap sm:justify-end sm:*:w-auto',
           className,
         )}
         {...designSlot('Dialog', 'footer')}

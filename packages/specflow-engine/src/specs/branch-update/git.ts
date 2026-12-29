@@ -11,19 +11,23 @@ import { isAbsolute, join } from 'node:path';
 import { GitCapabilityError } from '../../git/errors';
 import { sha256Hex } from '../../hash';
 import { executeGitMutation, MUTATION_TERMINATED } from '../../git/mutation';
-import { executeGit, type GitCommandResult } from '../../git/process';
+import { executeGit, type GitCommandResult, type GitReadOptions } from '../../git/process';
 import {
   BUSY_STATE,
   ENGINE_EMAIL,
   readHeadCommit,
 } from '../../version-control/commits/git-adapter';
 import { withPathspecFile } from '../../version-control/commits/pathspec-file';
+import { askFixed } from '../../version-control/git/fixed-answers';
 import { refCommit } from '../../version-control/git/ref-commit';
+import { gitOperationIn } from '../../version-control/git/unfinished-operation';
 import type { MergeEvidence } from './evidence';
 import { isBinaryContent } from './markers';
 import type { ConflictEntry, ConflictKind } from './model';
 
 const OBJECT_ID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u;
+export const isObjectId = (value: unknown): value is string =>
+  typeof value === 'string' && OBJECT_ID.test(value);
 /** Git state files of another Git operation than a merge. */
 const OTHER_OPERATIONS = BUSY_STATE.filter((name) => name !== 'MERGE_HEAD');
 /** A merge of a large history can take longer than a commit. */
@@ -37,8 +41,12 @@ function failed(args: readonly string[], result: GitCommandResult): GitCapabilit
 }
 
 /** A read that must succeed. */
-export async function gitRead(root: string, args: readonly string[]): Promise<string> {
-  const result = await executeGit(root, args);
+export async function gitRead(
+  root: string,
+  args: readonly string[],
+  options: GitReadOptions = {},
+): Promise<string> {
+  const result = await executeGit(root, args, options);
   if (result.exitCode !== 0) {
     throw failed(args, result);
   }
@@ -79,7 +87,11 @@ export async function isAncestor(
   ancestor: string,
   descendant: string,
 ): Promise<boolean> {
-  const result = await executeGit(root, ['merge-base', '--is-ancestor', ancestor, descendant]);
+  const result = await askFixed(root, {
+    args: ['merge-base', '--is-ancestor', ancestor, descendant],
+    revisions: [ancestor, descendant],
+    isAnswer: ({ exitCode }) => exitCode === 0 || exitCode === 1,
+  });
   if (result.exitCode === 0 || result.exitCode === 1) {
     return result.exitCode === 0;
   }
@@ -87,22 +99,64 @@ export async function isAncestor(
   throw failed(['merge-base', '--is-ancestor'], result);
 }
 
+/** Whether `head` contains `commit`, which this repository may not have. */
+export const containsCommit = async (
+  root: string,
+  head: string,
+  commit: string,
+): Promise<boolean> =>
+  isObjectId(commit) &&
+  (await resolveCommit(root, commit)) !== undefined &&
+  (await isAncestor(root, commit, head));
+
 export async function mergeBase(
   root: string,
   left: string,
   right: string,
 ): Promise<string | undefined> {
-  const result = await executeGit(root, ['merge-base', left, right]);
-  const sha = result.stdout.trim();
-  if (result.exitCode === 1 && sha === '') {
-    return undefined;
+  return (await mergeBases(root, left, right))[0];
+}
+
+/** All the best ones: there are several when both sides merged the same third branch. */
+export async function mergeBases(
+  root: string,
+  left: string,
+  right: string,
+): Promise<readonly string[]> {
+  const result = await askFixed(root, {
+    args: ['merge-base', '--all', left, right],
+    revisions: [left, right],
+    isAnswer: ({ exitCode, stdout }) => exitCode === 0 || (exitCode === 1 && stdout === ''),
+  });
+  const commits = result.stdout.split('\n').filter(Boolean);
+  if (result.exitCode === 1 && commits.length === 0) {
+    return [];
   }
 
-  if (result.exitCode !== 0 || !OBJECT_ID.test(sha)) {
+  if (result.exitCode !== 0 || commits.length === 0 || !commits.every(isObjectId)) {
     throw failed(['merge-base'], result);
   }
 
-  return sha;
+  return commits;
+}
+
+/**
+ * {@link gitRead} of what `revisions`, all the ones in `args`, decide alone ({@link askFixed}).
+ * `silent`: the ones `rev-list` leaves the history of out.
+ */
+export async function readFixed(
+  root: string,
+  args: readonly string[],
+  revisions: readonly string[],
+  silent: readonly string[] = [],
+): Promise<string> {
+  const isAnswer = ({ exitCode }: GitCommandResult) => exitCode === 0;
+  const result = await askFixed(root, { args, revisions, isAnswer, silent });
+  if (!isAnswer(result)) {
+    throw failed(args, result);
+  }
+
+  return result.stdout;
 }
 
 /** Commits only on HEAD's side and only on `other`'s side. */
@@ -112,7 +166,12 @@ export async function aheadBehind(
   other: string,
 ): Promise<{ readonly ahead: number; readonly behind: number }> {
   const [ahead, behind] = (
-    await gitRead(root, ['rev-list', '--left-right', '--count', `${head}...${other}`])
+    await readFixed(
+      root,
+      ['rev-list', '--left-right', '--count', `${head}...${other}`],
+      [head, other],
+      [head, other],
+    )
   )
     .trim()
     .split(/\s+/u)
@@ -147,7 +206,9 @@ export async function changedPathStatuses(
 
 /** The tree of a commit. */
 export async function treeOf(root: string, commit: string): Promise<string> {
-  return (await gitRead(root, ['rev-parse', '--verify', commit + '^{tree}'])).trim();
+  const args = ['rev-parse', '--verify', commit + '^{tree}'];
+
+  return (await readFixed(root, args, [commit])).trim();
 }
 
 /** Absolute locations of Git state files (correct for linked worktrees). */
@@ -187,6 +248,10 @@ export async function attachedBranch(root: string): Promise<string | undefined> 
     ? ref.slice('refs/heads/'.length)
     : undefined;
 }
+
+/** The branch HEAD is on, or the one an unfinished rebase works on: its commits are not HEAD's then. */
+export const currentBranch = async (root: string): Promise<string | undefined> =>
+  (await attachedBranch(root)) ?? (await gitOperationIn(root))?.branch;
 
 /** Whether a Git operation other than a merge, or a merge, or an index lock is in progress. */
 export async function gitOperationState(root: string): Promise<{

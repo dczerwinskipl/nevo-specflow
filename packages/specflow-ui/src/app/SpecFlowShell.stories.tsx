@@ -65,6 +65,7 @@ export function RoutedApplication({
   navigationFailure = false,
   loadingDelayMs = 0,
   dataMode = 'demo',
+  onRouterReady,
 }: {
   authMode?: AuthMode;
   locale?: AppLocale;
@@ -87,6 +88,10 @@ export function RoutedApplication({
   loadingDelayMs?: number;
   /** `demo` renders the demo Documents workspace; `project` renders the aggregate Documents view. */
   dataMode?: 'project' | 'demo';
+  onRouterReady?: (router: {
+    navigate: (opts: { to: '/settings' }) => Promise<void>;
+    history: { back: () => void };
+  }) => void;
 }) {
   const catalogueRequests = useRef(0);
   const queryClient = useMemo(() => {
@@ -377,8 +382,13 @@ export function RoutedApplication({
       result.navigate = () => Promise.reject(new Error('Navigation failed'));
     }
 
+    onRouterReady?.({
+      navigate: (opts) => result.navigate({ to: opts.to }),
+      history: result.history,
+    });
+
     return result;
-  }, [path, services, cancelNavigation, navigationFailure]);
+  }, [path, services, cancelNavigation, navigationFailure, onRouterReady]);
 
   return (
     <QueryClientProvider client={queryClient}>

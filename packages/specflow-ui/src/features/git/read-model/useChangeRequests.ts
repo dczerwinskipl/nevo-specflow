@@ -5,11 +5,15 @@ import {
   type QueryClient,
   type QueryKey,
 } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type {
+  ChangeRequest,
   ChangeRequestDetails,
   ChangeRequestOverview,
+  HostingFailure,
+  NewChangeRequest,
   SpecChangeRequests,
+  SquashMessage,
 } from '@nevo/specflow-contracts/specs';
 import { useAppServices } from '../../../app/useAppServices';
 import {
@@ -21,23 +25,60 @@ import {
   overviewActivity,
   type CiActivity,
 } from './changeRequestRefresh';
-
-export const changeRequestKeys = {
-  all: (specId: string) => ['git', 'change-requests', specId] as const,
-  list: (specId: string) => ['git', 'change-requests', specId, 'list'] as const,
-  details: (specId: string, number: number) =>
-    ['git', 'change-requests', specId, 'details', number] as const,
-  listed: ['git', 'listed-change-requests'] as const,
-};
+import { changeRequestKeys } from './keys';
+import { readAfterOperation } from './ownOperation';
+import { readCheckoutAndHostAgain } from './readAgain';
 
 const pushedAtKey = (specId: string) => ['git', 'pushed-at', specId] as const;
 const lastPushAt = (queryClient: QueryClient, specId: string) =>
   queryClient.getQueryData<number>(pushedAtKey(specId));
 
-/** The branch was pushed just now: new checks are expected, so they are read again and followed. */
+/**
+ * The branch was pushed just now: new checks are expected, so they are read again and followed. The
+ * list is read with the branch (`readCheckoutAgain`).
+ */
 export function followBranchPush(queryClient: QueryClient, specId: string): void {
   queryClient.setQueryData(pushedAtKey(specId), Date.now());
-  void queryClient.invalidateQueries({ queryKey: changeRequestKeys.all(specId) });
+  void queryClient.invalidateQueries({ queryKey: changeRequestKeys.allDetails(specId) });
+}
+
+/** The one created here that no read of the list has followed yet. */
+const createdKey = (specId: string) => ['git', 'created-change-request', specId] as const;
+
+/** `list` with the one created here, when the host does not list it yet. */
+function withCreated(
+  list: SpecChangeRequests,
+  created: ChangeRequest | undefined,
+): SpecChangeRequests {
+  if (
+    !created ||
+    list.status !== 'available' ||
+    list.changeRequests.some(({ number }) => number === created.number)
+  ) {
+    return list;
+  }
+
+  const { create: _create, ...rest } = list;
+
+  return { ...rest, changeRequests: [created, ...list.changeRequests] };
+}
+
+/**
+ * One was created just now. It stands in the list at once, as it was created, and in the next read of
+ * the list too: the host can need a moment until it lists it. Its checks are expected.
+ */
+export function followCreated(
+  queryClient: QueryClient,
+  specId: string,
+  created: ChangeRequest,
+): void {
+  queryClient.setQueryData(pushedAtKey(specId), Date.now());
+  queryClient.setQueryData(createdKey(specId), created);
+  queryClient.setQueryData<SpecChangeRequests>(
+    changeRequestKeys.list(specId),
+    (list) => list && withCreated(list, created),
+  );
+  readAfterOperation(queryClient, specId, () => readCheckoutAndHostAgain(queryClient, specId));
 }
 
 type Answer = SpecChangeRequests | ChangeRequestDetails | ChangeRequestOverview;
@@ -56,14 +97,29 @@ function createWaitingClock() {
 
 function useFollowing<T extends Answer>(
   activityOf: (answer: T) => CiActivity,
-  /** `specId`: after a push of its branch new checks are expected. */
-  { specId, pause }: { readonly specId?: string; readonly pause?: number },
+  {
+    specId,
+    pause,
+    awaited,
+  }: {
+    /** After a push of its branch new checks are expected. */
+    readonly specId?: string;
+    readonly pause?: number;
+    readonly awaited?: (answer: T | undefined, readAt: number) => boolean;
+  },
 ) {
   const queryClient = useQueryClient();
   const [waitingSince] = useState(createWaitingClock);
 
-  return ({ queryHash, state: { data } }: Query<T, Error, T, QueryKey>): number | false => {
-    if (!data || data.status === 'unavailable') {
+  return ({
+    queryHash,
+    state: { data, dataUpdatedAt },
+  }: Query<T, Error, T, QueryKey>): number | false => {
+    if (!data) {
+      return awaited?.(undefined, 0) ? (pause ?? FOLLOW_MS) : false;
+    }
+
+    if (data.status === 'unavailable') {
       return false;
     }
 
@@ -79,6 +135,7 @@ function useFollowing<T extends Answer>(
       failure: data.failure,
       waitingSince: since.length > 0 ? Math.max(...since) : undefined,
       now,
+      ...(awaited === undefined ? {} : { awaited: awaited(data, dataUpdatedAt) }),
       ...(pause === undefined ? {} : { pause }),
     });
   };
@@ -100,7 +157,13 @@ export function useChangeRequests(
 
   return useQuery<SpecChangeRequests, Error, SpecChangeRequests, QueryKey>({
     queryKey: changeRequestKeys.list(specId),
-    queryFn: ({ signal }) => changeRequestsApi.list(specId, signal),
+    queryFn: async ({ signal, client }) => {
+      const list = await changeRequestsApi.list(specId, signal);
+      const created = client.getQueryData<ChangeRequest>(createdKey(specId));
+      client.removeQueries({ queryKey: createdKey(specId) });
+
+      return withCreated(list, created);
+    },
     enabled,
     staleTime: FOLLOW_MS,
     retry: false,
@@ -145,10 +208,97 @@ export function useKnownChangeRequest(specId: string) {
     : null;
 }
 
-/** One pull request with its checks. */
-export function useChangeRequestDetails(specId: string, number: number | undefined) {
+/** What a new one starts with; read again only on request, as the user edits it. */
+export function useNewChangeRequest(specId: string, { enabled }: { readonly enabled: boolean }) {
   const { changeRequestsApi } = useAppServices();
-  const following = useFollowing<ChangeRequestDetails>(detailsActivity, { specId });
+
+  return useQuery<NewChangeRequest>({
+    queryKey: changeRequestKeys.form(specId),
+    queryFn: ({ signal }) => changeRequestsApi.form(specId, signal),
+    enabled,
+    // Each opening of the dialog reads it.
+    staleTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+/** What a squash commit says, as it was read and shown. */
+export type SquashText = NonNullable<Extract<SquashMessage, { status: 'available' }>['message']>;
+
+/**
+ * The text of a squash commit, for the dialog that asks for the merge: read once for each `opening`,
+ * and then only on request, as the user confirms what it shows. For a text of other commits the pull
+ * request is read again, then its text. A read nobody waits for any more is cancelled.
+ */
+export function useSquashMessage(
+  specId: string,
+  number: number,
+  {
+    opening,
+    enabled,
+    isUsable,
+    renew,
+  }: {
+    readonly opening: number;
+    readonly enabled: boolean;
+    /** Whether the text is of the commits that are to be merged. */
+    readonly isUsable: (text: SquashText) => boolean;
+    /** Reads the pull request again. Answers why the host did not say; no Runtime: rejects. */
+    readonly renew: (signal: AbortSignal) => Promise<HostingFailure | undefined>;
+  },
+) {
+  const { changeRequestsApi } = useAppServices();
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!enabled) {
+      void queryClient.cancelQueries({
+        queryKey: changeRequestKeys.squashMessage(specId, number, opening),
+      });
+    }
+  }, [enabled, queryClient, specId, number, opening]);
+
+  return useQuery<SquashMessage>({
+    queryKey: changeRequestKeys.squashMessage(specId, number, opening),
+    queryFn: async ({ signal }) => {
+      const answer = await changeRequestsApi.squashMessage(specId, number, signal);
+      if (answer.status !== 'available' || !answer.message || isUsable(answer.message)) {
+        return answer;
+      }
+
+      signal.throwIfAborted();
+      const failure = await renew(signal);
+
+      return failure
+        ? { status: 'available', provider: answer.provider, failure }
+        : changeRequestsApi.squashMessage(specId, number, signal);
+    },
+    enabled,
+    staleTime: Infinity,
+    // The openings are counted anew when the page is.
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+/** One pull request with its checks. `awaited`: whether a merge of it was asked for and may still come. */
+export function useChangeRequestDetails(
+  specId: string,
+  number: number | undefined,
+  {
+    awaited,
+  }: {
+    readonly awaited?: (answer: ChangeRequestDetails | undefined, readAt: number) => boolean;
+  } = {},
+) {
+  const { changeRequestsApi } = useAppServices();
+  const following = useFollowing<ChangeRequestDetails>(detailsActivity, {
+    specId,
+    ...(awaited === undefined ? {} : { awaited }),
+  });
 
   return useQuery<ChangeRequestDetails, Error, ChangeRequestDetails, QueryKey>({
     queryKey: changeRequestKeys.details(specId, number ?? 0),

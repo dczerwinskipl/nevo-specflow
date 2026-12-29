@@ -115,7 +115,10 @@ const schema = Type.Union([
       metric: Type.Literal('limits'),
       windowUpdate: Type.Optional(Type.Literal(true)),
       value: Type.Object(
-        { windows: Type.Array(TelemetryLimitWindowSchema, { maxItems: 16 }) },
+        {
+          windows: Type.Array(TelemetryLimitWindowSchema, { maxItems: 16 }),
+          extraUsage: Type.Optional(Type.Union([Type.Literal('on'), Type.Literal('off')])),
+        },
         closed,
       ),
     },

@@ -22,6 +22,7 @@ import {
   specificationGitOperationOf,
   type AgentWriteActor,
   type AgentWriteScope,
+  type CheckoutAgent,
   type OpenWorkflowOptions,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
@@ -62,12 +63,19 @@ import { createCapabilityRegistry } from './capability/registry';
 import { createWaitingCommits } from './waiting-commits';
 import { redactCapabilities } from './capability/redaction';
 
-/** The agent step execution routes of a Runtime without agent execution (no Engine, the demo): 503. */
-export function createUnavailableAgentStepExecutionFeature(): RuntimeFeature {
+/**
+ * The agent step execution routes of a Runtime without agent execution: 503. Without an Engine that
+ * is every route; the `demo` still lists the agents' secured work, as empty, because no agent runs there.
+ */
+export function createUnavailableAgentStepExecutionFeature({
+  demo,
+}: {
+  readonly demo: boolean;
+}): RuntimeFeature {
   return {
     authorizationResources: [],
     register(app) {
-      app.register(agentStepExecutionEndpoint, {});
+      app.register(agentStepExecutionEndpoint, { demo });
     },
   };
 }
@@ -131,6 +139,11 @@ export function createAgentExecutionFeature(
   readonly firstStepStarter: FirstStepStarter;
   /** Runs a commit left waiting for a Git operation again: for whoever else opens the attempts. */
   readonly commitWaits: (attemptId: string) => void;
+  /** Only that an agent holds the checkout and whether its outcome is known, never which one. */
+  readonly checkoutAgent: (
+    workspaceId: string,
+    specId: string,
+  ) => Promise<CheckoutAgent | undefined>;
   close(): Promise<void>;
 } {
   const { engine } = options;
@@ -208,19 +221,20 @@ export function createAgentExecutionFeature(
     dispatcher,
     ...(options.openEndpoint ? { openEndpoint: options.openEndpoint } : {}),
   });
+  const stepEngine = createAgentStepEngine({
+    engine,
+    openWorkflow: () => openWorkflow(engine, workflowOptions()),
+    openAttempts,
+    ...(options.agentInstructions !== undefined
+      ? { agentInstructions: options.agentInstructions }
+      : {}),
+    ...(options.webEnabled !== undefined ? { webEnabled: options.webEnabled } : {}),
+    turnEnding: (sessionId, turnId) =>
+      options.coordinator?.()?.turnEnding(sessionId, turnId) ?? Promise.resolve(undefined),
+    sessions: () => options.coordinator?.(),
+  });
   const agentStepExecution = createAgentStepExecution({
-    engine: createAgentStepEngine({
-      engine,
-      openWorkflow: () => openWorkflow(engine, workflowOptions()),
-      openAttempts,
-      ...(options.agentInstructions !== undefined
-        ? { agentInstructions: options.agentInstructions }
-        : {}),
-      ...(options.webEnabled !== undefined ? { webEnabled: options.webEnabled } : {}),
-      turnEnding: (sessionId, turnId) =>
-        options.coordinator?.()?.turnEnding(sessionId, turnId) ?? Promise.resolve(undefined),
-      sessions: () => options.coordinator?.(),
-    }),
+    engine: stepEngine,
     sessions: () => options.coordinator?.(),
     ...(options.projectId ? { projectId: options.projectId } : {}),
     ...(options.sessionOwners ? { sessionOwners: options.sessionOwners } : {}),
@@ -327,6 +341,7 @@ export function createAgentExecutionFeature(
         workspace: binding.workspace,
         scope,
         actor,
+        ...(binding.planning ? { planning: true } : {}),
       });
 
       return {
@@ -460,6 +475,8 @@ export function createAgentExecutionFeature(
     agentStepExecution,
     firstStepStarter,
     commitWaits: waitingCommits.wait,
+    checkoutAgent: async (workspaceId, specId) =>
+      (await stepEngine.checkoutHold(workspaceId, specId))?.kind,
     close: () => server.close(),
     async register(app) {
       app.addHook('onClose', () => {

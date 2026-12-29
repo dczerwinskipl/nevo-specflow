@@ -303,6 +303,21 @@ export const Unreadable: Story = {
     automation: { standing: { kind: 'stopped', cause: 'look-failed' } },
   },
 };
+/** The saved state is damaged: nobody switched automation off, so the page does not read so. */
+export const SettingsDamaged: Story = {
+  args: {
+    scenario: 'automationIdle',
+    automation: { state: 'unreadable', unreadable: 'damaged', tasks: [] },
+  },
+};
+export const SettingsDamagedTasks: Story = { args: { ...SettingsDamaged.args, page: 'tasks' } };
+/** The file could not be opened just now: there is nothing to choose, and it is read again. */
+export const SettingsNotRead: Story = {
+  args: {
+    scenario: 'automationIdle',
+    automation: { state: 'unreadable', unreadable: 'read-failed', tasks: [] },
+  },
+};
 /** Paused while a start was under way: it can still end in a working agent. */
 export const Pausing: Story = {
   args: {

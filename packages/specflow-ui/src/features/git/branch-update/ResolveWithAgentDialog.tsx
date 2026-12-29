@@ -20,6 +20,7 @@ import {
   ContinuedSession,
   holdRefetchInterval,
   limitResetText,
+  providerLimitsSource,
   restoreProviderDraft,
   startCatalogueFromProviders,
   useHoldEnd,
@@ -209,10 +210,7 @@ export function ResolveWithAgentDialog({
         status: 'ready',
         catalogue: startCatalogueFromProviders(providers.data.items),
         providers: providers.data.items,
-        limits: {
-          queryKey: [{ specId }],
-          read: (signal) => managedSessionsApi.providerLimits({ specId }, signal),
-        },
+        limits: providerLimitsSource(managedSessionsApi, specId),
       }
     : providers.isError
       ? { status: 'error' }

@@ -1,6 +1,8 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TelemetrySnapshot } from '@nevo/specflow-contracts/sessions';
+import { ClientRead, currentClientRead, runClientRead } from '@nevo/specflow-engine';
 import { createSessionTelemetryService, TelemetryRateLimited } from './telemetry';
 import type { SessionStore } from '../persistence/store';
 import type { MeasurementFact, RecordedLimitStop, StoreCommand } from '../persistence/protocol';
@@ -320,6 +322,20 @@ describe('Session telemetry refresh lifecycle', () => {
     read.resolve(undefined);
     await vi.waitFor(() => expect(f.expire).toHaveBeenCalledOnce(), { timeout: 3000 });
     expect(f.deadline).toHaveBeenCalledTimes(2);
+    unwatch();
+  });
+
+  it('watches a Session for every viewer, not for the one that opened it first', async () => {
+    const f = fixture();
+    let scope: ClientRead | undefined = new ClientRead();
+    f.deadline.mockImplementation(() => {
+      scope = currentClientRead();
+
+      return Promise.resolve(undefined);
+    });
+    const unwatch = runClientRead(scope, () => f.service.watch(randomUUID()));
+    await vi.waitFor(() => expect(f.deadline).toHaveBeenCalledOnce(), { timeout: 3000 });
+    expect(scope).toBeUndefined();
     unwatch();
   });
 
@@ -718,6 +734,27 @@ describe('automatic account limits refresh', () => {
     unwatch();
   });
 
+  it('is not a part of the picker read that woke it up', async () => {
+    const plan = vi.fn(() => currentClientRead());
+    const f = begin(() => {
+      plan();
+
+      return { eligible: false, active: false, windows: [] };
+    });
+    // The fake timers run a callback without the scope of who set it, which real ones keep.
+    const fake = globalThis.setTimeout;
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation((run: () => void, ms?: number) =>
+      fake(AsyncLocalStorage.bind(run), ms),
+    );
+    await vi.advanceTimersByTimeAsync(LIMITS_REFRESH_START_DELAY_MS);
+    plan.mockClear();
+
+    await runClientRead(new ClientRead(), () => f.service.providerLimits({ viewer: true }));
+    // The plan it asked for, and the one after that.
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(plan.mock.results.map(({ value }) => value as unknown)).toEqual([undefined, undefined]);
+  });
+
   it('makes the account of an open agent picker eligible at the active cadence until it closes', async () => {
     // No Session could show the account: only the picker makes it eligible.
     const f = await started(() => ({ eligible: false, active: false, windows: [] }));
@@ -901,7 +938,14 @@ describe('account limits without a Session', () => {
           (command.op === 'telemetry-migrate'
             ? { done: true }
             : command.op === 'provider-limits-read'
-              ? [reading, undefined, undefined]
+              ? [
+                  {
+                    reading,
+                    allowed: { at: '2026-12-05T12:00:00.000Z', until: '2026-12-05T17:00:00.000Z' },
+                  },
+                  undefined,
+                  { reading: { ...unavailable } },
+                ]
               : undefined) as T,
         );
       },
@@ -942,7 +986,11 @@ describe('account limits without a Session', () => {
     );
     services.push(service);
     await expect(service.providerLimits()).resolves.toEqual([
-      { providerId: 'claude', limits: reading },
+      {
+        providerId: 'claude',
+        limits: reading,
+        allowed: { at: '2026-12-05T12:00:00.000Z', until: '2026-12-05T17:00:00.000Z' },
+      },
       { providerId: 'codex', limits: { ...unavailable } },
       { providerId: 'antigravity', limits: { ...unavailable, reason: 'NOT_SUPPORTED' } },
     ]);
@@ -989,7 +1037,7 @@ describe('account limits without a Session', () => {
             : command.op === 'telemetry-source'
               ? { providerId: 'antigravity' }
               : command.op === 'provider-limits-read'
-                ? [structuredClone(stored)]
+                ? [{ reading: structuredClone(stored) }]
                 : command.op === 'telemetry'
                   ? {
                       sessionId: command.sessionId,

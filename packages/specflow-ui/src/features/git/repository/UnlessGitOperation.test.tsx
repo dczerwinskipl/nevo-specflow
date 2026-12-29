@@ -20,7 +20,7 @@ const clean: Extract<CheckoutGitState, { git: 'on' }> = {
   files: [],
   incomplete: false,
   attempts: [],
-  waits: { confirm: 'attempt-commit' },
+  waits: { confirm: 'attempt-commit-failed' },
 };
 
 function renderRetry(first: Promise<CheckoutGitState>) {

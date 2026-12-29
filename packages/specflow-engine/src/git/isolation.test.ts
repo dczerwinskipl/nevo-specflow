@@ -121,6 +121,14 @@ describe('programs the Git configuration names', () => {
   });
 });
 
+it('takes no folder of a checkout for a repository because of the files in it', async () => {
+  const folder = join(root, 'folder');
+  execFileSync('git', ['init', '-q', '--bare', folder]);
+
+  expect((await executeGit(folder, ['rev-parse', '--git-dir'])).exitCode).toBe(128);
+  expect(await status()).toMatchObject({ exitCode: 0 });
+});
+
 describe('a .git that was replaced while this process runs', () => {
   it('gets no Git, also when it is a copy of the first one, and gets it again when that is back', async () => {
     await status();
@@ -134,6 +142,42 @@ describe('a .git that was replaced while this process runs', () => {
     await rm(join(root, '.git'), { recursive: true });
     await rename(join(directory, 'first'), join(root, '.git'));
     expect(await status()).toMatchObject({ exitCode: 0 });
+  });
+
+  it.each([
+    ['the checkout', () => root],
+    ['a linked worktree', () => join(directory, 'tree')],
+  ])(
+    'gets no Git in %s without a .git, also where another repository lies above',
+    async (_, at) => {
+      git('worktree', 'add', '-q', join(directory, 'tree'));
+      const checkout = at();
+      await mkdir(join(checkout, 'folder'));
+      await status(checkout);
+      execFileSync('git', ['init', '-q', directory]);
+      await rename(join(checkout, '.git'), join(directory, 'first'));
+
+      await expect(status(checkout)).rejects.toMatchObject(REPLACED);
+      await expect(status(join(checkout, 'folder'))).rejects.toMatchObject(REPLACED);
+
+      await rename(join(directory, 'first'), join(checkout, '.git'));
+      expect(await status(checkout)).toMatchObject({ exitCode: 0 });
+    },
+  );
+
+  it('gets no Git in a linked worktree either, which shares that folder', async () => {
+    const tree = join(directory, 'tree');
+    git('worktree', 'add', '-q', tree);
+    await status();
+    await status(tree);
+    await rename(join(root, '.git'), join(directory, 'first'));
+    await cp(join(directory, 'first'), join(root, '.git'), { recursive: true });
+
+    await expect(status(tree)).rejects.toMatchObject(REPLACED);
+
+    await rm(join(root, '.git'), { recursive: true });
+    await rename(join(directory, 'first'), join(root, '.git'));
+    expect(await status(tree)).toMatchObject({ exitCode: 0 });
   });
 
   it('gets no Git in a linked worktree whose .git file became a folder', async () => {
@@ -156,6 +200,9 @@ describe('a .git that was replaced while this process runs', () => {
     git('worktree', 'add', '-q', '-b', 'first', tree);
     await status(tree);
     git('worktree', 'remove', tree);
+    // As before: the folder is gone, so nothing starts, and that is no replaced repository.
+    await expect(status(tree)).rejects.toMatchObject({ code: 'GIT_UNAVAILABLE' });
+    expect(await status()).toMatchObject({ exitCode: 0 });
     git('worktree', 'add', '-q', '-b', 'second', tree);
 
     expect(await status(tree)).toMatchObject({ exitCode: 0 });

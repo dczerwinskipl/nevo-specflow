@@ -65,15 +65,21 @@ A repository's configuration can name programs. An Engine command starts only th
 - **Hooks do not run**, with two exceptions the user relies on: `pre-push` (Git LFS uploads its files
   there, [ADR 0044](../../architecture/decisions/0044-git-remote.md)) and `post-checkout` in a new
   Specification's worktree, which a project may use to prepare it. A command asks for them with
-  `hooks: 'run'`.
+  `hooks: 'run'`. This covers the hooks Git finds in a folder. Hooks defined in Git's configuration
+  (Git 2.54 and later) are not switched off.
 - **External diff and textconv programs** have no common switch. A command that compares contents takes
   `--no-ext-diff`, and one that prints them also `--no-textconv`.
+- **A folder laid out like a bare repository is not one for the Engine.** Its commands run in a
+  checkout, never in a bare repository.
 - **Left on, because the user's files or remote need them:** content filters (Git LFS, git-crypt), merge
   drivers, SSH and credential helpers.
 
 Before each command the Engine checks that the `.git` folder of the checkout is the one it first ran
-Git with. When it was replaced, even by an exact copy, SpecFlow runs no Git there
-(`PROJECT_HOME_MISMATCH`): the owner checks it and restarts SpecFlow.
+Git with. When it was replaced, even by an exact copy, or is missing while the checkout is still
+there, SpecFlow runs no Git there (`PROJECT_HOME_MISMATCH`): the owner checks it and restarts
+SpecFlow. The same holds for a linked worktree when the `.git` folder it shares was replaced. A
+worktree that was removed and made again at the same path is not refused. The Runtime answers 503
+with this code and a message, and the UI says the same in one line.
 
 A Git call outside the Engine's adapter (the bootstrap of the CLI, the check of the search index)
 switches the monitor off itself.

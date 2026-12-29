@@ -77,7 +77,15 @@ export interface GitProcessInput {
  * textconv programs have no such setting: a command that could start one takes `--no-ext-diff` and
  * `--no-textconv`.
  */
-const NO_PROGRAMS = ['-c', 'core.fsmonitor=', '-c', 'log.showSignature=false'] as const;
+const NO_PROGRAMS = [
+  '-c',
+  'core.fsmonitor=',
+  '-c',
+  'log.showSignature=false',
+  // A folder of the checkout is never taken for a repository of its own because of the files in it.
+  '-c',
+  'safe.bareRepository=explicit',
+] as const;
 /** Nothing can lie under a file, so no hook is ever found there. */
 const NO_HOOKS = ['-c', `core.hooksPath=${process.execPath}/no-hooks`] as const;
 

@@ -73,8 +73,10 @@ rejected before dispatch.
 so the process can access host files and run commands with the Runtime account's permissions. It
 still requires the Runtime's managed write admission and verified workspace.
 
-Each mode is admitted only after an unpaid fixed-program probe in a separate owned scratch workspace
-outside the project: the read-only control must fail to write inside its workspace, and the writer
+Each mode is admitted only after an unpaid fixed-program probe in a separate owned scratch workspace,
+a folder of its own in the temporary root of the Runtime's Session store, like every other temporary
+folder of a provider process. It is not in the private native home: that path contains two hashes, and
+Windows cannot create a temporary folder below a path so long. The read-only control must fail to write inside its workspace, and the writer
 must write inside it and fail to write to an owned sibling outside both implicit and explicit write
 roots. A setup failure, missing program execution or successful forbidden write refuses the mode.
 Discovery never submits inference or edits user files.
@@ -84,7 +86,9 @@ Discovery never submits inference or edits user files.
 - Private native home outside the project (physical-path and Windows short-name containment
   checked), projected environment, strict config, disabled hooks, plugins, network of commands,
   extensions, bundled skills and JavaScript code mode, and the unelevated Windows sandbox. The
-  native tool-host backend stays enabled because built-in patch tools require it.
+  native tool-host backend stays enabled because built-in patch tools require it. The path of the
+  user's home can have about 70 characters before Codex itself fails in this folder (checked with
+  `codex-cli 0.167.0-alpha.3.2`: 70 works, 80 does not).
 - Only the process of a Turn has an MCP server: SpecFlow's artifact tools, on a private loopback
   port with a random bearer credential in its environment. The app-server calls them outside the
   command sandbox, so they work in Plan and without network. Codex is configured not to ask before

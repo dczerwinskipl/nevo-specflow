@@ -1985,6 +1985,15 @@
       "info": "Informacja SpecFlow."
     },
     "responseRequired": "Wymagana odpowiedź",
+    "agentQuestion": "Pytanie agenta",
+    "answerAgent": "Odpowiedz",
+    "expandQuestion": "Rozwiń pytanie",
+    "addCommentPlaceholder": "Dodaj komentarz…",
+    "answerPlaceholder": "Wpisz odpowiedź…",
+    "reviewPermission": "Sprawdź",
+    "draftSaved": "Szkic zapisany",
+    "sendErrorDraftKept": "Nie udało się wysłać odpowiedzi. Szkic został zachowany — spróbuj ponownie.",
+    "customAnswerOptional": "Dodatkowy komentarz (opcjonalnie)",
     "selectionCount": "Wybrano {{count}} z maksymalnie {{max}}.",
     "commandDirectory": "Katalog względem workspace: {{cwd}}",
     "hostExecutionScope": "Jednorazowa zgoda na uruchomienie tej komendy z uprawnieniami Twojego konta. Może zmieniać pliki poza workspace.",
@@ -2428,6 +2437,7 @@
       "noChangesLeft": "W przestrzeni roboczej nie ma teraz niezatwierdzonych zmian."
     },
     "composerPlaceholder": "Napisz do {{agent}}…",
+    "composerPlaceholderInteraction": "Najpierw odpowiedz na pytanie agenta powyżej",
     "composerPlaceholderWorking": "Dodaj instrukcję dla {{agent}}…",
     "composerPlaceholderAnswer": "Odpowiedz agentowi…",
     "continueAttempt": "Wznów z wiadomością",

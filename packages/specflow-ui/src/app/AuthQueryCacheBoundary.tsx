@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { authSessionIdentity, type AuthStore } from '../auth/store';
 import { forgetStartedSessions } from '../features/sessions';
+import { forgetInteractionDrafts } from '../features/sessions/managed/feed';
 import { openSpecificationStore } from './navigation/specification-context/openSpecificationStore';
 
 /** Install application cache isolation once per AuthStore/QueryClient pair. */
@@ -11,6 +12,10 @@ export function bindAuthQueryCache(auth: AuthStore, queryClient: QueryClient): (
     void queryClient.cancelQueries();
     queryClient.clear();
     forgetStartedSessions();
+    if (typeof window !== 'undefined') {
+      forgetInteractionDrafts(window.localStorage);
+    }
+
     openSpecificationStore.set(undefined);
   };
 

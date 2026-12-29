@@ -240,7 +240,7 @@ export const DrawerFooter = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEle
       <div
         ref={ref}
         className={cn(
-          'flex shrink-0 flex-col-reverse gap-2 border-t border-divider px-5 py-4 sm:flex-row sm:justify-end',
+          'flex shrink-0 flex-col-reverse gap-2 border-t border-divider px-5 py-3.5 sm:flex-row sm:justify-end',
           className,
         )}
         {...props}

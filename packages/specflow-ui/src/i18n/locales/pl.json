@@ -3375,7 +3375,8 @@
         "noResult": "Wybierz wynik, aby zakończyć.",
         "feedback": "Ten wynik wymaga informacji zwrotnej.",
         "gates": "Nie wszystko, co potrzebne dla tego wyniku, jest jeszcze gotowe.",
-        "unavailable": "Tego wyniku nie można jeszcze wybrać; szczegóły powyżej."
+        "unavailable": "Tego wyniku nie można jeszcze wybrać; szczegóły powyżej.",
+        "artifactBusy": "Poczekaj na zakończenie operacji na artefakcie."
       },
       "title": "Zakończ: {{step}}",
       "description": "Próba {{attempt}}",

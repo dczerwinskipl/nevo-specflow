@@ -3375,7 +3375,8 @@
         "noResult": "Choose a result to finish.",
         "feedback": "This result needs feedback.",
         "gates": "Not everything needed for this result is done yet.",
-        "unavailable": "This result cannot be taken yet; see above."
+        "unavailable": "This result cannot be taken yet; see above.",
+        "artifactBusy": "Wait for the artifact operation to finish."
       },
       "title": "Finish {{step}}",
       "description": "Attempt {{attempt}}",

@@ -47,20 +47,25 @@ function Fixture({
   });
   const [importError, setImportError] = useState<string>();
   const [importCanRetry, setImportCanRetry] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [savingFeedback, setSavingFeedback] = useState(false);
   const [importedPaths, setImportedPaths] = useState<readonly string[]>([]);
   const [savedFeedbackPaths, setSavedFeedbackPaths] = useState<readonly string[]>([]);
+  const [committedPaths, setCommittedPaths] = useState<readonly string[]>([]);
   const [pendingFiles, setPendingFiles] = useState<readonly File[]>([]);
 
   const artifactCreation: FinishArtifactCreation | undefined = withArtifactCreation
     ? {
-        importing: false,
+        importing,
         importError,
         importCanRetry,
-        savingFeedback: false,
+        savingFeedback,
         saveFeedbackCanRetry: false,
         importedPaths,
         savedFeedbackPaths,
+        committedPaths,
         importFiles: (files) => {
+          setImporting(true);
           setImportError(undefined);
           setImportCanRetry(false);
           if (failFirstImport && pendingFiles.length === 0) {
@@ -69,19 +74,28 @@ function Fixture({
             setImportError(
               'Could not confirm the import. Your feedback and attached artifacts were kept.',
             );
+            setImporting(false);
 
             return Promise.resolve();
           }
 
-          const paths = files.map((file) => file.name);
-          setImportedPaths((prev) => [...new Set([...prev, ...paths])]);
-          setOptions((prev) => [...prev, ...paths.map((path) => ({ value: path, label: path }))]);
-          setDraft((prev) => ({
-            ...prev,
-            artifacts: [...new Set([...prev.artifacts, ...paths])],
-          }));
-
-          return Promise.resolve();
+          return new Promise<void>((resolve) => {
+            setTimeout(() => {
+              const paths = files.map((file) => file.name);
+              setImportedPaths((prev) => [...new Set([...prev, ...paths])]);
+              setCommittedPaths((prev) => [...new Set([...prev, ...paths])]);
+              setOptions((prev) => [
+                ...prev,
+                ...paths.map((path) => ({ value: path, label: path })),
+              ]);
+              setDraft((prev) => ({
+                ...prev,
+                artifacts: [...new Set([...prev.artifacts, ...paths])],
+              }));
+              setImporting(false);
+              resolve();
+            }, 60);
+          });
         },
         retryImport: () => {
           const paths = pendingFiles.map((file) => file.name);
@@ -89,6 +103,7 @@ function Fixture({
           setImportError(undefined);
           setImportCanRetry(false);
           setImportedPaths((prev) => [...new Set([...prev, ...paths])]);
+          setCommittedPaths((prev) => [...new Set([...prev, ...paths])]);
           setOptions((prev) => [...prev, ...paths.map((path) => ({ value: path, label: path }))]);
           setDraft((prev) => ({
             ...prev,
@@ -98,16 +113,23 @@ function Fixture({
           return Promise.resolve();
         },
         saveFeedbackAsArtifact: () => {
-          const path = 'notes/review-feedback.md';
-          setSavedFeedbackPaths((prev) => [...new Set([...prev, path])]);
-          setOptions((prev) => [...prev, { value: path, label: path }]);
-          setDraft((prev) => ({
-            ...prev,
-            artifacts: [...new Set([...prev.artifacts, path])],
-            feedback: `Full feedback saved in ${path}.`,
-          }));
+          setSavingFeedback(true);
 
-          return Promise.resolve();
+          return new Promise<void>((resolve) => {
+            setTimeout(() => {
+              const path = 'notes/review-feedback.md';
+              setSavedFeedbackPaths((prev) => [...new Set([...prev, path])]);
+              setCommittedPaths((prev) => [...new Set([...prev, path])]);
+              setOptions((prev) => [...prev, { value: path, label: path }]);
+              setDraft((prev) => ({
+                ...prev,
+                artifacts: [...new Set([...prev.artifacts, path])],
+                feedback: `Full feedback saved in ${path}.`,
+              }));
+              setSavingFeedback(false);
+              resolve();
+            }, 60);
+          });
         },
         retrySaveFeedback: () => Promise.resolve(),
       }
@@ -276,12 +298,36 @@ export const OversizedFeedbackSaveAsArtifact: Story = {
     const saveButtons = await page.findAllByRole('button', { name: 'Save as artifact' });
     await expect(saveButtons.length).toBeGreaterThanOrEqual(1);
     await userEvent.click(saveButtons[0]!);
+    await expect(page.getByRole('textbox')).toHaveAttribute('readonly');
     const attached = await page.findByRole('list', { name: 'Attached artifacts' });
     await expect(attached).toHaveTextContent('notes/review-feedback.md');
     await expect(attached).toHaveTextContent('Saved from feedback · ready to finish');
-    await expect(submit).toBeEnabled();
+    await waitFor(() => expect(submit).toBeEnabled());
     await userEvent.click(submit);
     await expect(args.onSubmit).toHaveBeenCalledOnce();
+  },
+};
+
+export const FinishBlockedDuringImport: Story = {
+  args: {
+    withArtifactCreation: true,
+    feedback: 'Ready after import.',
+  },
+  play: async () => {
+    const page = within(document.body);
+    const dialog = await page.findByRole('dialog');
+    const submit = page.getByRole('button', { name: 'Finish step' });
+    await expect(submit).toBeEnabled();
+    const fileInput = dialog.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await userEvent.upload(
+      fileInput,
+      new File(['# Evidence'], 'evidence.md', { type: 'text/markdown' }),
+    );
+    await expect(submit).toBeDisabled();
+    await page.findByText('Wait for the artifact operation to finish.');
+    await waitFor(() => expect(submit).toBeEnabled());
+    const attached = await page.findByRole('list', { name: 'Attached artifacts' });
+    await expect(attached).toHaveTextContent('evidence.md');
   },
 };
 

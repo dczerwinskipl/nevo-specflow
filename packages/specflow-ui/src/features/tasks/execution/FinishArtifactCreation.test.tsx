@@ -25,16 +25,19 @@ const opResult = (
 
 function createWrapper(
   documentsApi: Partial<ReturnType<typeof createSpecFlowAppServices>['projectDocumentsApi']>,
+  taskAuthoringApi?: Partial<ReturnType<typeof createSpecFlowAppServices>['taskAuthoringApi']>,
 ) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   const defaults = createSpecFlowAppServices();
   const mergedDocsApi = { ...defaults.projectDocumentsApi, ...documentsApi };
+  const mergedTaskApi = { ...defaults.taskAuthoringApi, ...taskAuthoringApi };
   const services = createSpecFlowAppServices({
     ...defaults,
     demoDocumentsApi: mergedDocsApi,
     projectDocumentsApi: mergedDocsApi,
+    taskAuthoringApi: mergedTaskApi,
     runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
   });
 
@@ -73,6 +76,7 @@ describe('useFinishArtifactCreation', () => {
         useFinishArtifactCreation({
           specId: 'spec-1',
           stepId: 'review',
+          attemptKey: 'review#1',
           onImported,
           onFeedbackSaved: vi.fn(),
         }),
@@ -120,6 +124,7 @@ describe('useFinishArtifactCreation', () => {
         useFinishArtifactCreation({
           specId: 'spec-1',
           stepId: 'review',
+          attemptKey: 'review#1',
           onImported,
           onFeedbackSaved: vi.fn(),
         }),
@@ -182,6 +187,7 @@ describe('useFinishArtifactCreation', () => {
         useFinishArtifactCreation({
           specId: 'spec-1',
           stepId: 'options-review',
+          attemptKey: 'options-review#1',
           onImported: vi.fn(),
           onFeedbackSaved,
         }),
@@ -206,7 +212,178 @@ describe('useFinishArtifactCreation', () => {
 
     await waitFor(() => expect(onFeedbackSaved).toHaveBeenCalledTimes(1));
     expect(operationIds[0]).toBe(operationIds[1]);
-    expect(onFeedbackSaved).toHaveBeenCalledWith('notes/options-review-feedback-2.md');
+    expect(onFeedbackSaved).toHaveBeenCalledWith(
+      'notes/options-review-feedback-2.md',
+      'Long review content '.repeat(1000),
+    );
     expect(result.current.savedFeedbackPaths).toEqual(['notes/options-review-feedback-2.md']);
+  });
+
+  it('reuses operationId and path when re-clicking saveFeedbackAsArtifact after an unconfirmed failure', async () => {
+    const operationIds: string[] = [];
+    const paths: string[] = [];
+    let failFirst = true;
+    const addDocuments = vi.fn((_specId: string, input: CreateDocumentsInput) => {
+      operationIds.push(input.operationId);
+      paths.push(input.documents[0]!.path);
+      if (failFirst) {
+        failFirst = false;
+
+        return Promise.reject(new HttpClientError('Network lost', { kind: 'network' }));
+      }
+
+      return Promise.resolve({
+        ...opResult(input.operationId, [
+          { id: 'fb', path: input.documents[0]!.path, revision: '1' },
+        ]),
+        commit: { state: 'uncommitted' as const },
+      });
+    });
+    const tree = documentTreeFixture({ folders: ['notes'], documents: [] });
+    const onFeedbackSaved = vi.fn();
+
+    const { result } = renderHook(
+      () =>
+        useFinishArtifactCreation({
+          specId: 'spec-1',
+          stepId: 'review',
+          attemptKey: 'review#1',
+          onImported: vi.fn(),
+          onFeedbackSaved,
+        }),
+      {
+        wrapper: createWrapper({
+          documentTree: vi.fn(() => Promise.resolve(tree)),
+          addDocuments,
+        }),
+      },
+    );
+
+    const content = 'A'.repeat(17_000);
+    await act(async () => {
+      await result.current.saveFeedbackAsArtifact(content);
+    });
+    expect(result.current.saveFeedbackCanRetry).toBe(true);
+
+    // Clicking the main "Save as artifact" button again (not retrySaveFeedback) must still reuse
+    // the exact same operationId and target path.
+    await act(async () => {
+      await result.current.saveFeedbackAsArtifact(content);
+    });
+
+    expect(operationIds).toHaveLength(2);
+    expect(operationIds[0]).toBe(operationIds[1]);
+    expect(paths[0]).toBe(paths[1]);
+    expect(onFeedbackSaved).toHaveBeenCalledWith(paths[0], content);
+    // Commit state was 'uncommitted', so committedPaths must remain empty.
+    expect(result.current.committedPaths).toEqual([]);
+  });
+
+  it('ignores late responses from an earlier attemptKey', async () => {
+    let resolvePending: (value: ReturnType<typeof opResult>) => void = () => undefined;
+    const addDocuments = vi.fn(
+      () =>
+        new Promise<ReturnType<typeof opResult>>((resolve) => {
+          resolvePending = resolve;
+        }),
+    );
+    const tree = documentTreeFixture({ documents: [] });
+    const onImported = vi.fn();
+
+    const { result, rerender } = renderHook(
+      ({ attemptKey }) =>
+        useFinishArtifactCreation({
+          specId: 'spec-1',
+          stepId: 'review',
+          attemptKey,
+          onImported,
+          onFeedbackSaved: vi.fn(),
+        }),
+      {
+        initialProps: { attemptKey: 'review#1' },
+        wrapper: createWrapper({
+          documentTree: vi.fn(() => Promise.resolve(tree)),
+          addDocuments,
+        }),
+      },
+    );
+
+    let importPromise!: Promise<void>;
+    act(() => {
+      importPromise = result.current.importFiles([new File(['# Late'], 'late.md')]);
+    });
+    await waitFor(() => expect(addDocuments).toHaveBeenCalledTimes(1));
+
+    // Advance attemptKey before the in-flight request settles.
+    rerender({ attemptKey: 'review#2' });
+    resolvePending(opResult('op-1', [{ id: 'doc-1', path: 'late.md', revision: '1' }]));
+    await act(async () => {
+      await importPromise;
+    });
+
+    expect(onImported).not.toHaveBeenCalled();
+    expect(result.current.importedPaths).toEqual([]);
+  });
+
+  it('sends type: note when importing or saving feedback for a Task', async () => {
+    const addTaskDocuments = vi.fn(
+      (_specId: string, _taskId: string, input: CreateDocumentsInput) =>
+        Promise.resolve(
+          opResult(
+            input.operationId,
+            input.documents.map((doc, index) => ({
+              id: `task-doc-${index}`,
+              path: doc.path,
+              revision: '1',
+            })),
+          ),
+        ),
+    );
+    const taskTree = {
+      specId: 'spec-1',
+      taskId: 'task-1',
+      registryRevision: '1',
+      documents: [],
+      capabilities: {
+        save: true,
+        organize: true,
+      },
+    };
+    const onImported = vi.fn();
+    const onFeedbackSaved = vi.fn();
+
+    const { result } = renderHook(
+      () =>
+        useFinishArtifactCreation({
+          specId: 'spec-1',
+          taskId: 'task-1',
+          stepId: 'implement',
+          attemptKey: 'implement#1',
+          onImported,
+          onFeedbackSaved,
+        }),
+      {
+        wrapper: createWrapper(
+          {},
+          {
+            documentTree: vi.fn(() => Promise.resolve(taskTree)),
+            addDocuments: addTaskDocuments,
+          },
+        ),
+      },
+    );
+
+    await act(async () => {
+      await result.current.importFiles([new File(['# Verification'], 'verification.md')]);
+    });
+
+    expect(addTaskDocuments).toHaveBeenCalledWith(
+      'spec-1',
+      'task-1',
+      expect.objectContaining({
+        documents: [expect.objectContaining({ path: 'verification.md', type: 'note' })],
+      }),
+    );
+    expect(onImported).toHaveBeenCalledWith(['verification.md']);
   });
 });

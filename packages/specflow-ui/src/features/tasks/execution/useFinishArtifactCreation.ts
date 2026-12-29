@@ -1,6 +1,6 @@
 import type { CreateDocumentsInput } from '@nevo/specflow-contracts/documents';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppServices } from '../../../app/useAppServices';
 import { useMessage } from '../../../i18n/message';
@@ -23,6 +23,8 @@ export interface FinishArtifactCreation {
   readonly saveFeedbackCanRetry: boolean;
   readonly importedPaths: readonly string[];
   readonly savedFeedbackPaths: readonly string[];
+  /** Paths whose Runtime write confirmed `commit.state === 'committed'`. */
+  readonly committedPaths: readonly string[];
   readonly importFiles: (files: readonly File[]) => Promise<void>;
   readonly retryImport: () => Promise<void>;
   readonly saveFeedbackAsArtifact: (content: string) => Promise<void>;
@@ -65,21 +67,23 @@ function nextFeedbackPath(
 /**
  * Handles importing files and saving oversized feedback as an artifact directly inside the Finish
  * step dialog, for both Specification and Task subjects. Retains failed writes with the same
- * `operationId` when the outcome is unknown or recovery is required, and never discards the
- * user's FinishDraft.
+ * `operationId` when the outcome is unknown or recovery is required, ignores stale responses from
+ * earlier attempts, and never discards the user's FinishDraft.
  */
 export function useFinishArtifactCreation({
   specId,
   taskId,
   stepId,
+  attemptKey,
   onImported,
   onFeedbackSaved,
 }: {
   readonly specId: string;
   readonly taskId?: string | undefined;
   readonly stepId: string;
+  readonly attemptKey: string;
   readonly onImported: (paths: readonly string[]) => void;
-  readonly onFeedbackSaved: (path: string) => void;
+  readonly onFeedbackSaved: (path: string, savedContent: string) => void;
 }): FinishArtifactCreation {
   const { t } = useTranslation();
   const text = useMessage();
@@ -98,9 +102,27 @@ export function useFinishArtifactCreation({
 
   const [importedPaths, setImportedPaths] = useState<readonly string[]>([]);
   const [savedFeedbackPaths, setSavedFeedbackPaths] = useState<readonly string[]>([]);
+  const [committedPaths, setCommittedPaths] = useState<readonly string[]>([]);
 
   const importAttempt = useRef<RequestAttempt<CreateDocumentsInput> | null>(null);
   const feedbackAttempt = useRef<RequestAttempt<CreateDocumentsInput> | null>(null);
+  const activeAttemptRef = useRef(attemptKey);
+  activeAttemptRef.current = attemptKey;
+
+  useEffect(() => {
+    importAttempt.current = null;
+    feedbackAttempt.current = null;
+    setImporting(false);
+    setImportError(undefined);
+    setImportCanRetry(false);
+    setImportSkipped(undefined);
+    setSavingFeedback(false);
+    setSaveFeedbackError(undefined);
+    setSaveFeedbackCanRetry(false);
+    setImportedPaths([]);
+    setSavedFeedbackPaths([]);
+    setCommittedPaths([]);
+  }, [attemptKey]);
 
   const readTree = useCallback(async () => {
     const raw = taskId
@@ -120,7 +142,13 @@ export function useFinishArtifactCreation({
   const addDocuments = useCallback(
     (input: CreateDocumentsInput) =>
       taskId
-        ? taskAuthoringApi.addDocuments(specId, taskId, input)
+        ? taskAuthoringApi.addDocuments(specId, taskId, {
+            ...input,
+            documents: input.documents.map((doc) => ({
+              ...doc,
+              type: doc.type ?? 'note',
+            })),
+          })
         : documentsApi.addDocuments(specId, input),
     [documentsApi, specId, taskAuthoringApi, taskId],
   );
@@ -132,7 +160,10 @@ export function useFinishArtifactCreation({
 
   const definiteRefusal = (failure: unknown) => writeRetention(failure) === undefined;
 
-  const sendImport = async (documents: CreateDocumentsInput['documents']) => {
+  const sendImport = async (
+    documents: CreateDocumentsInput['documents'],
+    requestAttemptKey: string,
+  ) => {
     setImporting(true);
     setImportError(undefined);
     setImportCanRetry(false);
@@ -144,12 +175,24 @@ export function useFinishArtifactCreation({
         'operationId',
         definiteRefusal,
       );
+      if (activeAttemptRef.current !== requestAttemptKey) {
+        return;
+      }
+
       const added = result.documents.map((doc: { path: string }) => doc.path);
       const paths = added.length > 0 ? added : documents.map((doc) => doc.path);
       setImportedPaths((prev) => [...new Set([...prev, ...paths])]);
+      if (result.commit.state === 'committed') {
+        setCommittedPaths((prev) => [...new Set([...prev, ...paths])]);
+      }
+
       onImported(paths);
       await refresh().catch(() => undefined);
     } catch (failure) {
+      if (activeAttemptRef.current !== requestAttemptKey) {
+        return;
+      }
+
       const retained = writeRetention(failure) !== undefined;
       setImportCanRetry(retained);
       setImportError(
@@ -160,7 +203,9 @@ export function useFinishArtifactCreation({
             }),
       );
     } finally {
-      setImporting(false);
+      if (activeAttemptRef.current === requestAttemptKey) {
+        setImporting(false);
+      }
     }
   };
 
@@ -169,14 +214,22 @@ export function useFinishArtifactCreation({
       return;
     }
 
+    const requestAttemptKey = activeAttemptRef.current;
     setImporting(true);
     setImportError(undefined);
     setImportCanRetry(false);
     setImportSkipped(undefined);
-    importAttempt.current = null;
     try {
       const tree = await readTree();
+      if (activeAttemptRef.current !== requestAttemptKey) {
+        return;
+      }
+
       const plan = await planImport(files, '', tree);
+      if (activeAttemptRef.current !== requestAttemptKey) {
+        return;
+      }
+
       const skipped = plan.skipped.map(({ name, reason }) =>
         t('documents.tree.skippedItem', { name, reason: text(reason) }),
       );
@@ -192,8 +245,12 @@ export function useFinishArtifactCreation({
         return;
       }
 
-      await sendImport(plan.accepted);
+      await sendImport(plan.accepted, requestAttemptKey);
     } catch (failure) {
+      if (activeAttemptRef.current !== requestAttemptKey) {
+        return;
+      }
+
       setImportError(
         t('workflowExecution.finish.importFailed', {
           reason: documentMutationError(failure, t),
@@ -208,10 +265,14 @@ export function useFinishArtifactCreation({
       return;
     }
 
-    await sendImport(importAttempt.current.input.documents);
+    await sendImport(importAttempt.current.input.documents, activeAttemptRef.current);
   };
 
-  const sendFeedback = async (documents: CreateDocumentsInput['documents']) => {
+  const sendFeedback = async (
+    documents: CreateDocumentsInput['documents'],
+    savedContent: string,
+    requestAttemptKey: string,
+  ) => {
     setSavingFeedback(true);
     setSaveFeedbackError(undefined);
     setSaveFeedbackCanRetry(false);
@@ -223,11 +284,23 @@ export function useFinishArtifactCreation({
         'operationId',
         definiteRefusal,
       );
+      if (activeAttemptRef.current !== requestAttemptKey) {
+        return;
+      }
+
       const path = result.documents[0]?.path ?? documents[0]!.path;
       setSavedFeedbackPaths((prev) => [...new Set([...prev, path])]);
-      onFeedbackSaved(path);
+      if (result.commit.state === 'committed') {
+        setCommittedPaths((prev) => [...new Set([...prev, path])]);
+      }
+
+      onFeedbackSaved(path, savedContent);
       await refresh().catch(() => undefined);
     } catch (failure) {
+      if (activeAttemptRef.current !== requestAttemptKey) {
+        return;
+      }
+
       const retained = writeRetention(failure) !== undefined;
       setSaveFeedbackCanRetry(retained);
       setSaveFeedbackError(
@@ -238,7 +311,9 @@ export function useFinishArtifactCreation({
             }),
       );
     } finally {
-      setSavingFeedback(false);
+      if (activeAttemptRef.current === requestAttemptKey) {
+        setSavingFeedback(false);
+      }
     }
   };
 
@@ -247,15 +322,32 @@ export function useFinishArtifactCreation({
       return;
     }
 
+    const requestAttemptKey = activeAttemptRef.current;
+    // If an unconfirmed save exists for the exact same content, replay it with its retained
+    // operationId and target path instead of allocating a new path or operationId.
+    const existing = feedbackAttempt.current?.input.documents[0];
+    if (existing && 'content' in existing && existing.content === content) {
+      await sendFeedback(feedbackAttempt.current!.input.documents, content, requestAttemptKey);
+
+      return;
+    }
+
     setSavingFeedback(true);
     setSaveFeedbackError(undefined);
     setSaveFeedbackCanRetry(false);
-    feedbackAttempt.current = null;
     try {
       const tree = await readTree();
+      if (activeAttemptRef.current !== requestAttemptKey) {
+        return;
+      }
+
       const path = nextFeedbackPath(stepId, tree);
-      await sendFeedback([{ path, content }]);
+      await sendFeedback([{ path, content }], content, requestAttemptKey);
     } catch (failure) {
+      if (activeAttemptRef.current !== requestAttemptKey) {
+        return;
+      }
+
       setSaveFeedbackError(
         t('workflowExecution.finish.saveFeedbackFailed', {
           reason: documentMutationError(failure, t),
@@ -270,7 +362,13 @@ export function useFinishArtifactCreation({
       return;
     }
 
-    await sendFeedback(feedbackAttempt.current.input.documents);
+    const first = feedbackAttempt.current.input.documents[0];
+    const savedContent = first && 'content' in first ? first.content : '';
+    await sendFeedback(
+      feedbackAttempt.current.input.documents,
+      savedContent,
+      activeAttemptRef.current,
+    );
   };
 
   return {
@@ -283,6 +381,7 @@ export function useFinishArtifactCreation({
     saveFeedbackCanRetry,
     importedPaths,
     savedFeedbackPaths,
+    committedPaths,
     importFiles,
     retryImport,
     saveFeedbackAsArtifact,

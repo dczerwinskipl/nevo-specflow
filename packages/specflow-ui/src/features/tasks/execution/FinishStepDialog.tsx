@@ -250,12 +250,19 @@ export function FinishStepDialog({
   const undecided = answers.filter(({ problem }) => problem !== undefined);
   const unread = undecided.some(({ problem }) => problem === 'unread');
   const missingOutcome = undecided[0]?.id;
+  const artifactBusy =
+    (artifactCreation?.importing ?? false) || (artifactCreation?.savingFeedback ?? false);
   const blocked =
     !selected ||
     feedbackMissing ||
     feedbackTooLong ||
+    artifactBusy ||
     (unavailable !== undefined && unavailable !== 'findings-open' && !closedHere && !gatesMetHere);
   const blockedReason = (() => {
+    if (artifactBusy) {
+      return t('workflowExecution.finish.blocked.artifactBusy');
+    }
+
     if (!selected) {
       return t('workflowExecution.finish.blocked.noResult');
     }
@@ -301,10 +308,9 @@ export function FinishStepDialog({
   const labelOf = (value: string) => optionOf(value)?.label ?? value;
   const importedSet = new Set(artifactCreation?.importedPaths ?? []);
   const savedFeedbackSet = new Set(artifactCreation?.savedFeedbackPaths ?? []);
-  // Artifacts created or imported inside this dialog do not need a "Commit first" prompt.
-  const externalUncommitted = uncommitted.filter(
-    (path) => !importedSet.has(path) && !savedFeedbackSet.has(path),
-  );
+  const committedSet = new Set(artifactCreation?.committedPaths ?? []);
+  // Only hide the uncommitted warning for paths whose Runtime write confirmed commit.state === 'committed'.
+  const externalUncommitted = uncommitted.filter((path) => !committedSet.has(path));
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -501,6 +507,7 @@ export function FinishStepDialog({
                 ref={feedbackRef}
                 rows={4}
                 value={draft.feedback}
+                readOnly={Boolean(artifactCreation?.savingFeedback) || pending}
                 onChange={(event) => onDraftChange({ ...draft, feedback: event.target.value })}
                 aria-required={feedbackRequired || undefined}
               />

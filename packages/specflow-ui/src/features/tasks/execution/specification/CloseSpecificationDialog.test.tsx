@@ -198,11 +198,11 @@ const open = (dialog: HTMLElement, name: string) => {
 };
 
 const rowOf = (dialog: HTMLElement, name: string) =>
-  within(dialog).getByText(name).closest<HTMLElement>('[data-close-row]')!;
+  within(dialog).getByText(name).closest<HTMLElement>('[data-dialog-row]')!;
 
 /** The names of the rows, in their order. */
 const rowNames = (dialog: HTMLElement) =>
-  [...dialog.querySelectorAll('[data-close-row]')].map(
+  [...dialog.querySelectorAll('[data-dialog-row]')].map(
     (row) => row.querySelector('[id]')?.textContent,
   );
 

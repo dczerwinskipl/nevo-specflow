@@ -1,7 +1,8 @@
 import type { SpecFlowEngine } from '../../application';
 import { sha256Hex } from '../../hash';
+import { resourcesForBranchUpdate } from '../../specs/branch-update/model';
 import { unfinishedGitOperationOf } from '../../specs/coordination/git-operation';
-import { readExecutionClaimOn } from '../../specs/coordination/resources';
+import { isCheckoutInOperation, readExecutionClaimOn } from '../../specs/coordination/resources';
 import {
   GIT_OPERATION_IN_PROGRESS,
   type UnfinishedGitOperation,
@@ -162,9 +163,19 @@ export type CheckoutGitState =
   | {
       readonly git: 'on';
       readonly branch: string;
+      /** The commit of HEAD; absent before the first one. */
+      readonly head?: string;
+      /**
+       * What works in the checkout now, so that nothing can be pushed from it: an operation of
+       * SpecFlow (a branch update, a Close) or an agent.
+       */
+      readonly holder?: 'operation' | 'agent';
       /** The branch Close integrates into, when the project names one. */
       readonly base?: string;
-      /** The identity of what the owner looked at: a commit of another state is stale. */
+      /**
+       * The identity of the files the owner looked at: a commit of another state is stale. `head` and
+       * `holder` are not in it, so neither makes a commit stale.
+       */
       readonly revision: string;
       readonly files: readonly CheckoutFile[];
       /** More files are uncommitted than SpecFlow can tell apart: nothing can be committed here. */
@@ -322,10 +333,10 @@ export async function readCheckoutGitFacts(
     workspaceId,
     root: workspaceRoot,
   });
-  const [facts, listing, branch] = await Promise.all([
+  const [facts, listing, { branch, head }] = await Promise.all([
     engineAttributionFacts(engine, workspaceId),
     listLedgerRecords(engine.context, { workspaceId }),
-    operation?.branch ?? openVersionControl(engine).commits.currentBranch(workspaceRoot),
+    checkedOut(engine, workspaceRoot, operation),
   ]);
   const records: readonly LedgerRecord[] = listing.records;
   const mine = records.filter(
@@ -455,6 +466,19 @@ export async function readCheckoutGitFacts(
     await readWorkspaceRegistry(engine.context),
     specId,
   );
+  // The agent the waits name, never one read later.
+  const holder = agent
+    ? 'agent'
+    : (await isCheckoutInOperation(
+          engine.context,
+          resourcesForBranchUpdate({
+            workspaceId,
+            branch,
+            occupants: [specId, ...siblings.map((sibling) => sibling.specId)],
+          }),
+        ))
+      ? 'operation'
+      : undefined;
   const waits = waitsOf({
     operation,
     agent,
@@ -478,6 +502,8 @@ export async function readCheckoutGitFacts(
   const state: CheckoutGitFacts['state'] = {
     git: 'on',
     branch,
+    ...(head !== undefined ? { head } : {}),
+    ...(holder !== undefined ? { holder } : {}),
     ...(policy.integrationTargetBranch ? { base: policy.integrationTargetBranch } : {}),
     revision: sha256Hex(
       JSON.stringify([
@@ -514,6 +540,26 @@ const claimingAgentOf =
 
     return claim && (claim.phase === 'unknown' ? 'agent-outcome-unknown' : 'agent-working');
   };
+
+/** The branch and its commit, from one Git process. A rebase detaches HEAD, so it names its branch. */
+async function checkedOut(
+  engine: SpecFlowEngine,
+  root: string,
+  operation: UnfinishedGitOperation | undefined,
+): Promise<{ readonly branch: string; readonly head?: string }> {
+  const read = await executeGit(root, ['rev-parse', 'HEAD', '--symbolic-full-name', 'HEAD']);
+  const [head, ref = ''] = read.exitCode === 0 ? read.stdout.trim().split('\n') : [];
+  const attached = /^refs\/heads\/(.+)$/u.exec(ref)?.[1];
+
+  return {
+    branch:
+      operation?.branch ??
+      attached ??
+      // Before the first commit; it refuses a detached HEAD.
+      (await openVersionControl(engine).commits.currentBranch(root)),
+    ...(head ? { head } : {}),
+  };
+}
 
 async function isSymbolicLink(absolute: string): Promise<boolean> {
   try {

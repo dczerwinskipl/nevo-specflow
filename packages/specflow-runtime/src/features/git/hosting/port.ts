@@ -1,8 +1,11 @@
 import type {
   ChangeRequest,
   ChangeRequestCheck,
+  ChangeRequestReference,
   HostingFailure,
   HostingProvider,
+  HostRefusal,
+  MergeMethod,
 } from '@nevo/specflow-contracts/specs';
 
 /** A repository on a Git host. `path` is one text: GitLab allows any number of groups. */
@@ -16,8 +19,16 @@ export interface HostedRepository {
 export interface HostedChangeRequest extends ChangeRequest {
   /** The branch it brings, in the same repository: a fork's are never returned. */
   readonly branch: string;
+  /** The last one, also after its branch was deleted. */
   readonly headCommit: string;
+  /**
+   * The ref that has it at the host also after its branch was deleted: `refs/pull/82/head`, or
+   * `refs/merge-requests/82/head` on GitLab. Absent: the host has none.
+   */
+  readonly headRef?: string;
   readonly baseCommit: string;
+  /** With `merged`: the commit on the base branch that brought it, the last one of a rebase. */
+  readonly mergeCommit?: string;
 }
 
 export interface HostedCheck extends ChangeRequestCheck {
@@ -45,11 +56,63 @@ export interface HostingRequest {
   readonly token: string;
 }
 
+/** The change requests of some branches of a repository. */
+export interface HostedList {
+  /** The repository is a fork: a change request from it would go to the original one. */
+  readonly fork: boolean;
+  /**
+   * Of each branch, newest first; a branch without one has an empty list. One that the host could
+   * not read is left out, so it takes nothing away from the others.
+   */
+  readonly branches: ReadonlyMap<string, readonly HostedChangeRequest[]>;
+  /** The newest commit the host has of each branch; one it does not have or show is left out. */
+  readonly heads: ReadonlyMap<string, string>;
+  /** The repository has another address now, and the host takes no write at this one. */
+  readonly moved: boolean;
+}
+
 export interface HostedDetails {
   readonly change: HostedChangeRequest;
   /** Absent: the token may not read checks. */
   readonly checks?: readonly HostedCheck[];
 }
+
+/** What a new change request says and brings. */
+export interface NewChangeRequestInput {
+  readonly branch: string;
+  readonly base: string;
+  readonly title: string;
+  readonly description: string;
+  readonly draft: boolean;
+}
+
+/**
+ * What a write came to. `unknown`: it was sent and has no answer, so it may have happened. A failure
+ * of the `HostingResult` around it is certain: nothing happened.
+ */
+export type HostWrite<T> =
+  | { readonly outcome: 'done'; readonly value: T }
+  | { readonly outcome: 'refused'; readonly reason: Exclude<HostRefusal, 'host-failure'> }
+  | { readonly outcome: 'unknown' };
+
+/** The merge the user confirmed. The host must refuse it when `headCommit` is not the newest one. */
+export interface MergeInput {
+  readonly number: number;
+  readonly headCommit: string;
+  readonly via: 'merge' | 'queue';
+  /** With `via: merge`. */
+  readonly method?: MergeMethod;
+  /** The first line of a squash commit; absent: the host makes one. */
+  readonly commitTitle?: string;
+}
+
+/** How far a merge is that the host took on. */
+export type HostedMerge =
+  | { readonly state: 'merged' | 'queued' }
+  /** It runs at the host; `id` asks for its result. */
+  | { readonly state: 'running'; readonly id: string }
+  /** The host runs one with another commit or method and did not take this one. */
+  | { readonly state: 'other'; readonly method?: MergeMethod };
 
 /** The provider's own program, whose login SpecFlow uses. */
 export interface HostingProgram {
@@ -75,20 +138,42 @@ export interface RecognisedHost {
 }
 
 /**
- * One provider of change requests and checks, read only (ADR 0046). GitLab fits it with merge
+ * One provider of change requests and checks (ADR 0046). It writes only what the user asked for and
+ * never sends a write a second time (ADR 0048). GitLab fits it with merge
  * requests, stages as groups and `manual` jobs as `waiting`.
  */
 export interface GitHostingProvider extends RecognisedHost {
   readonly program: HostingProgram;
-  /**
-   * The change requests of each branch, newest first; a branch without one has an empty list. One
-   * that the host could not read is left out, so it takes nothing away from the others.
-   */
   list(
     request: HostingRequest,
     branches: readonly string[],
     limit: number,
-  ): Promise<HostingResult<ReadonlyMap<string, readonly HostedChangeRequest[]>>>;
-  /** One change request with its checks; `undefined` when there is none or a fork brings it. */
-  read(request: HostingRequest, number: number): Promise<HostingResult<HostedDetails | undefined>>;
+  ): Promise<HostingResult<HostedList>>;
+  /** One change request with its checks; `undefined` when `branch` of this repository brings none. */
+  read(
+    request: HostingRequest,
+    number: number,
+    branch: string,
+  ): Promise<HostingResult<HostedDetails | undefined>>;
+  /** The text the repository starts a description with; `undefined`: it has none. */
+  template(request: HostingRequest): Promise<HostingResult<string | undefined>>;
+  /** `exists`: the host has an open one of the branch into `base` and makes no second one. */
+  create(
+    request: HostingRequest,
+    input: NewChangeRequestInput,
+  ): Promise<HostingResult<HostWrite<ChangeRequestReference | 'exists'>>>;
+  /** Ends the draft; `undefined` as with `read`. Done also when it was none. */
+  markReady(
+    request: HostingRequest,
+    number: number,
+    branch: string,
+  ): Promise<HostingResult<HostWrite<'ready'> | undefined>>;
+  /** Asks for the merge, once. It never asks the host to bypass a rule. */
+  merge(request: HostingRequest, input: MergeInput): Promise<HostingResult<HostWrite<HostedMerge>>>;
+  /** What became of a `running` one. A failure says only that it could not be asked. */
+  mergeResult(
+    request: HostingRequest,
+    number: number,
+    id: string,
+  ): Promise<HostingResult<HostWrite<HostedMerge>>>;
 }

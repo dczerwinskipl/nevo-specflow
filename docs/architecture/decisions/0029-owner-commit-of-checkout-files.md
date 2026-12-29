@@ -77,7 +77,12 @@ CLI's `nevo-specflow commit`) is unchanged.
      locked here (`other-owner`). While only they, or files another Specification saved, are in the way,
      the reason is its pending commit, or `other-specification`, which the owner ends there. What a
      **stopped** agent of another Specification left is not told apart: nothing holds it, it reads as
-     `outside` and may be committed from here. Files that share an operation are one group. `git: off` while Git is disabled. The `revision` identifies the state.
+     `outside` and may be committed from here. Files that share an
+     operation are one group. `git: off` while Git is disabled. The `revision` identifies the state
+     of the files. `head` (the commit of HEAD) and `holder` (an operation of SpecFlow or an agent that
+     works in the checkout, by the rule that refuses a push) tell a screen that something changed.
+     The agent is the one `waits` names, from the same read. Neither is in the `revision`, so neither
+     makes a commit stale.
 2. **Owner's commit** (`POST /api/specs/:specId/git/commit`, spec.manage, the capability of the
    ledger commit). The request names checkout paths and the revision. Refusals before anything is
    reserved: another revision (`MANUAL_COMMIT_STALE`), a path that is not uncommitted or is locked

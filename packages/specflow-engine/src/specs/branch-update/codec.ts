@@ -1,6 +1,7 @@
 import { isExecutorIdentity } from '../../project/process/executor-identity';
 import { exactKeys, isCount, isIsoInstant, isRecord } from '../durable/guards';
 import { OPERATION_ID_PATTERN } from '../durable/journal-store';
+import { isObjectId } from './git';
 import {
   BRANCH_UPDATE_ABORTED_OUTCOMES,
   BRANCH_UPDATE_COMPLETED_OUTCOMES,
@@ -8,6 +9,7 @@ import {
   BRANCH_UPDATE_JOURNAL_VERSION,
   BRANCH_UPDATE_MAX_CONFLICTS,
   BRANCH_UPDATE_MAX_INCLUDED,
+  BRANCH_UPDATE_MAX_MERGED,
   BRANCH_UPDATE_MAX_RESOLVER_AGENTS,
   BRANCH_UPDATE_MAX_RESOLVERS,
   BRANCH_UPDATE_PAYLOAD_MAX_BYTES,
@@ -22,7 +24,6 @@ export interface BranchUpdateJournalContext {
 }
 
 const SHA256 = /^[0-9a-f]{64}$/u;
-const OBJECT_ID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u;
 const KEBAB_CASE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/u;
 const SPEC_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/u;
 
@@ -32,8 +33,6 @@ export function invalidBranchUpdateJournal(): Error {
 
 const isText = (value: unknown, max: number): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= max;
-const isObjectId = (value: unknown): value is string =>
-  typeof value === 'string' && OBJECT_ID.test(value);
 const isReason = (value: unknown): boolean =>
   typeof value === 'string' && value.length <= 64 && KEBAB_CASE.test(value);
 
@@ -65,11 +64,12 @@ function isPlan(value: unknown): boolean {
         'integration',
         'base',
         'bridge',
+        'merged',
         'mergeCommit',
         'configRevision',
         'registryRevision',
       ],
-      ['instanceId', 'bridge'],
+      ['instanceId', 'bridge', 'merged'],
     )
   ) {
     return false;
@@ -105,7 +105,9 @@ function isPlan(value: unknown): boolean {
       : isText(integration.remote, 512)) &&
     isObjectId(integration.commit) &&
     (value.base === 'git' || value.base === 'start-point') &&
-    (value.base === 'start-point') === (bridge !== undefined) &&
+    (value.base === 'start-point'
+      ? bridge !== undefined && value.merged === undefined
+      : value.merged === undefined || isMerged(value.merged)) &&
     (bridge === undefined ||
       (isRecord(bridge) &&
         exactKeys(bridge, ['commit', 'startCommit']) &&
@@ -116,6 +118,24 @@ function isPlan(value: unknown): boolean {
     typeof value.configRevision === 'string' &&
     SHA256.test(value.configRevision) &&
     isCount(value.registryRevision, Number.MAX_SAFE_INTEGER)
+  );
+}
+
+function isMerged(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    exactKeys(value, ['changes', 'takenBack'], ['takenBack']) &&
+    Array.isArray(value.changes) &&
+    value.changes.length > 0 &&
+    value.changes.length <= BRANCH_UPDATE_MAX_MERGED &&
+    value.changes.every(
+      (change) =>
+        isRecord(change) &&
+        exactKeys(change, ['headCommit', 'mergeCommit']) &&
+        isObjectId(change.headCommit) &&
+        isObjectId(change.mergeCommit),
+    ) &&
+    (value.takenBack === undefined || value.takenBack === 'keep' || value.takenBack === 'remove')
   );
 }
 

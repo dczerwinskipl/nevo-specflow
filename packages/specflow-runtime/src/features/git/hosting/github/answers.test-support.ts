@@ -89,8 +89,11 @@ export const pull = (checks: readonly object[] | null, fields: object = {}, page
   baseRefOid: 'b'.repeat(40),
   createdAt: '2026-12-26T17:00:00Z',
   closedAt: null,
+  mergeable: 'MERGEABLE',
+  mergeStateStatus: 'CLEAN',
   baseRef: base.none,
   commits: {
+    totalCount: 5,
     nodes: [
       {
         commit: {
@@ -108,13 +111,32 @@ export const pull = (checks: readonly object[] | null, fields: object = {}, page
   ...fields,
 });
 
-export const details = (pullRequest: object | null, errors?: readonly object[]) => ({
-  data: { repository: { pullRequest } },
+/** A repository with workflows that allows only a squash merge, and a login that may write. */
+export const about = {
+  viewer: { login: 'demo-dev' },
+  about: {
+    isFork: false,
+    viewerPermission: 'WRITE',
+    viewerDefaultMergeMethod: 'MERGE',
+    squashMergeAllowed: true,
+    mergeCommitAllowed: false,
+    rebaseMergeAllowed: false,
+    workflows: { __typename: 'Tree' },
+  },
+};
+
+export const details = (
+  pullRequest: object | null,
+  errors?: readonly object[],
+  repository: object = {},
+) => ({
+  data: { ...about, about: { ...about.about, ...repository }, repository: { pullRequest } },
   ...(errors ? { errors } : {}),
 });
 
 export const list = (...branches: readonly (readonly object[])[]) => ({
   data: {
+    ...about,
     repository: Object.fromEntries(
       branches.map((nodes, index) => [`b${String(index)}`, { nodes }]),
     ),

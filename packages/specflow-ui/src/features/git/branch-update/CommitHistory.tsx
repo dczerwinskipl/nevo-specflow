@@ -20,7 +20,8 @@ import { historyDay } from '../../../shared/operations/panel/historyDay';
 import type { ChangesStackParams } from '../changes/changesStack';
 import { ViewChangesAction } from '../changes/ViewChangesAction';
 import { branchUpdateRefusal, type BranchCommit } from './api';
-import { branchUpdateKeys, useBranchCommits } from './queries';
+import { branchUpdateKeys } from '../read-model';
+import { useBranchCommits } from './queries';
 import { sourceName } from './source';
 
 type CommitKind = 'agent' | 'owner' | 'record' | 'update';

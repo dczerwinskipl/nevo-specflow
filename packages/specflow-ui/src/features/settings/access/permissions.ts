@@ -17,6 +17,10 @@ const groups: readonly { readonly label: ParseKeys; readonly items: readonly Per
       { label: 'settings.permissions.updateBranch', capabilities: ['spec.update-branch'] },
       { label: 'settings.permissions.pushBranch', capabilities: ['spec.push-branch'] },
       {
+        label: 'settings.permissions.mergePullRequest',
+        capabilities: ['spec.merge-change-request'],
+      },
+      {
         label: 'settings.permissions.close',
         capabilities: ['spec.close-specification', 'spec.close-worktree'],
       },

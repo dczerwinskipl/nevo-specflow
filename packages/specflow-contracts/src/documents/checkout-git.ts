@@ -149,7 +149,8 @@ export type CheckoutAttempt = Static<typeof CheckoutAttemptSchema>;
  * read in that order for one answer, so it never asks for a commit of what SpecFlow commits itself,
  * whichever Specification of the checkout the agent works for. Not told apart: what a stopped agent of
  * another Specification left, which reads as changed outside SpecFlow. `revision` is what a commit
- * quotes.
+ * quotes; `head` and `holder` are not part of it, so a commit does not become stale when one of them
+ * changes. `holder` names the agent of `waits`, from the same read.
  */
 export const CheckoutGitStateSchema = Type.Union([
   Type.Object({ git: Type.Literal('off') }, { additionalProperties: false }),
@@ -157,6 +158,13 @@ export const CheckoutGitStateSchema = Type.Union([
     {
       git: Type.Literal('on'),
       branch: Type.String({ minLength: 1 }),
+      /** The commit of HEAD; absent before the first one. During a rebase not that of `branch`. */
+      head: Type.Optional(Type.String({ pattern: '^[0-9a-f]{40,64}$' })),
+      /**
+       * What works in the checkout now, so that nothing can be pushed from it: `operation` one of
+       * SpecFlow (a branch update, a Close), `agent` an agent's Turn. Absent: nothing.
+       */
+      holder: Type.Optional(closedUnion(['operation', 'agent'] as const)),
       base: Type.Optional(Type.String({ minLength: 1 })),
       revision: Type.String({ minLength: 1 }),
       files: Type.Array(CheckoutFileSchema, { maxItems: CHECKOUT_FILES_MAX }),

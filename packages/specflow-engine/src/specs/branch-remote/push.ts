@@ -11,6 +11,7 @@ import {
   resolveBranchUpdateTarget,
   resolveCommit,
   type BranchUpdateTarget,
+  type MergedChange,
 } from '../branch-update';
 import { whilePushing } from './activity';
 import { pushBlockers } from './blockers';
@@ -25,6 +26,8 @@ export interface BranchPushRequest {
   readonly head: string;
   /** Confirms the first push: it creates the branch on the remote, for everyone who reads it. */
   readonly publish?: boolean;
+  /** See `BranchRemoteReadOptions`: for the state in the answer only. */
+  readonly merged?: readonly MergedChange[];
 }
 
 export interface BranchPushResult {
@@ -71,7 +74,8 @@ async function push(
   request: BranchPushRequest,
 ): Promise<BranchPushResult> {
   const { root } = target;
-  const state = () => readTargetRemoteState(engine, target);
+  const state = () =>
+    readTargetRemoteState(engine, target, { commits: false, merged: request.merged });
   const { branch, commit } = await pinCommit(engine, target, remote);
   if (branch !== request.branch || commit !== request.head) {
     throw new BranchRemoteError('PUSH_STALE', 'The branch has changed. Check it and push again.', {

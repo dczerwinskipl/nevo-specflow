@@ -1,4 +1,5 @@
 import { AccentBlock, ProgressDistribution, Skeleton, Typography, cn } from '@nevo/ui';
+import { useRef } from 'react';
 import type {
   ChangeRequest,
   ChangeRequestCheck,
@@ -10,6 +11,10 @@ import { useNow } from '../../../shared/operations/panel/relativeTime';
 import { ciResult, duration, endedText, openText } from './changeRequestView';
 import { resultParts } from './checkRows';
 import { ExternalLink } from './ExternalLink';
+import type { Outgoing } from './merge/MergeDialog';
+import { PullRequestMerge, type PullRequestRead } from './merge/PullRequestMerge';
+import { NextAfterMerge } from './NextAfterMerge';
+import type { AfterMerge } from './useCiPage';
 
 const accents = {
   running: 'border-action-primary',
@@ -17,17 +22,28 @@ const accents = {
   passed: 'border-status-success',
   waiting: 'border-border-strong',
   'not-started': 'border-border-strong',
+  none: 'border-border-strong',
 } as const;
 
-/** What the chosen pull request came to: the result of CI, or how it ended. */
+/** What the chosen pull request came to: the result of CI and whether it can be merged, or how it ended. */
 export function CiResult({
+  specId,
   provider,
   changeRequest,
   checks,
   loading,
   integration,
   stale,
+  mergeNote,
+  read,
+  can,
+  outgoing,
+  next,
+  onUpdateBranch,
+  onCreate,
+  onOpenRepository,
 }: {
+  readonly specId: string;
   readonly provider: HostingProvider;
   readonly changeRequest: ChangeRequest;
   readonly checks: readonly ChangeRequestCheck[] | undefined;
@@ -36,10 +52,21 @@ export function CiResult({
   readonly integration: string | undefined;
   /** What is shown is old: how long something has been running is not known. */
   readonly stale: boolean;
+  /** Said under a merge line that has nothing else to say. */
+  readonly mergeNote: string | undefined;
+  readonly read: PullRequestRead;
+  readonly can: { readonly push: boolean; readonly merge: boolean };
+  readonly outgoing: Outgoing | undefined;
+  readonly next: AfterMerge | undefined;
+  readonly onUpdateBranch: () => void;
+  /** Create the next one, where the Repository page does it. */
+  readonly onCreate: () => void;
+  readonly onOpenRepository: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const say = useMessage();
   const now = useNow();
+  const heading = useRef<HTMLHeadingElement>(null);
   const { state, ci, url } = changeRequest;
   const open = state === 'open';
   const title = open
@@ -70,7 +97,14 @@ export function CiResult({
   return (
     <AccentBlock bleed="narrow" className={cn(accent)} data-ci-result={ci?.result ?? 'unknown'}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <Typography as="h2" variant="section-title" className="text-content-primary">
+        {/* Takes the focus when a merge ends what it was on. */}
+        <Typography
+          ref={heading}
+          tabIndex={-1}
+          as="h2"
+          variant="section-title"
+          className="text-content-primary outline-none"
+        >
           {say(title)}
         </Typography>
         <ExternalLink href={url}>{t(`git.changeRequests.openOn.${provider.id}`)}</ExternalLink>
@@ -87,6 +121,29 @@ export function CiResult({
             {[counts, time].filter(Boolean).join(' · ')}
           </p>
         </>
+      ) : null}
+      <PullRequestMerge
+        key={changeRequest.number}
+        specId={specId}
+        provider={provider}
+        changeRequest={changeRequest}
+        read={read}
+        can={can}
+        stale={stale}
+        outgoing={outgoing}
+        note={mergeNote}
+        onUpdateBranch={changeRequest.base === integration ? onUpdateBranch : undefined}
+        resultRef={heading}
+      />
+      {next && !stale ? (
+        <NextAfterMerge
+          specId={specId}
+          provider={provider}
+          next={next}
+          onUpdateBranch={onUpdateBranch}
+          onCreate={onCreate}
+          onOpenRepository={onOpenRepository}
+        />
       ) : null}
     </AccentBlock>
   );

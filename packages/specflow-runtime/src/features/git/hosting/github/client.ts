@@ -17,32 +17,37 @@ export interface GitHubAnswer<T> {
   readonly errors: AnswerErrors;
 }
 
-/** The GraphQL address of a host: GitHub.com, GHE.com with its own domain, or an own server. */
-export function gitHubApi(host: string): string {
-  if (host === 'github.com') {
-    return 'https://api.github.com/graphql';
+/** The addresses of a host: GitHub.com, GHE.com with its own domain, or an own server. */
+export function gitHubApi(host: string): { readonly graphql: string; readonly rest: string } {
+  if (host === 'github.com' || host.endsWith('.ghe.com')) {
+    return { graphql: `https://api.${host}/graphql`, rest: `https://api.${host}` };
   }
 
-  return host.endsWith('.ghe.com') ? `https://api.${host}/graphql` : `https://${host}/api/graphql`;
+  return { graphql: `https://${host}/api/graphql`, rest: `https://${host}/api/v3` };
+}
+
+interface Exchange {
+  readonly response: Response;
+  readonly answer: ReturnType<typeof parse>;
+  readonly errors: AnswerErrors;
 }
 
 /**
- * Sends one query. The token goes to the API address of `repository.host` and nowhere else: a
- * redirect is a failure and is not followed. A failure is only a kind, never a text of GitHub or of
- * an exception (an invalid header is quoted in one).
+ * One request and its answer. The token goes to the API address of `repository.host` and nowhere
+ * else: a redirect is a failure and is not followed. A failure is only a kind, never a text of GitHub
+ * or of an exception (an invalid header is quoted in one).
  */
-export async function askGitHub<T extends TSchema>(
-  { repository, token }: HostingRequest,
-  query: string,
-  variables: Readonly<Record<string, string | number | null>>,
-  schema: T,
-  now: () => number = Date.now,
-): Promise<HostingResult<GitHubAnswer<Static<T>>>> {
+async function exchange(
+  token: string,
+  url: string,
+  { method, body }: { readonly method: 'GET' | 'POST' | 'PUT'; readonly body?: object },
+  now: () => number,
+): Promise<HostingResult<Exchange>> {
   let response: Response;
   let text: string | undefined;
   try {
-    response = await fetch(gitHubApi(repository.host), {
-      method: 'POST',
+    response = await fetch(url, {
+      method,
       redirect: 'manual',
       signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: {
@@ -51,7 +56,7 @@ export async function askGitHub<T extends TSchema>(
         'Content-Type': 'application/json',
         'User-Agent': 'nevo-specflow',
       },
-      body: JSON.stringify({ query, variables }),
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
     text = await boundedText(response);
   } catch (error) {
@@ -66,6 +71,28 @@ export async function askGitHub<T extends TSchema>(
     return failed({ kind: 'rate-limited', retryAt: retryAt(response.headers, now()) });
   }
 
+  return { ok: true, value: { response, answer, errors } };
+}
+
+/** Sends one query or mutation. */
+export async function askGitHub<T extends TSchema>(
+  { repository, token }: HostingRequest,
+  query: string,
+  variables: Readonly<Record<string, string | number | null>>,
+  schema: T,
+  now: () => number = Date.now,
+): Promise<HostingResult<GitHubAnswer<Static<T>>>> {
+  const sent = await exchange(
+    token,
+    gitHubApi(repository.host).graphql,
+    { method: 'POST', body: { query, variables } },
+    now,
+  );
+  if (!sent.ok) {
+    return sent;
+  }
+
+  const { response, answer, errors } = sent.value;
   if (response.status !== 200) {
     return failed({ kind: kindOfStatus(response.status) });
   }
@@ -76,6 +103,47 @@ export async function askGitHub<T extends TSchema>(
   }
 
   return failed({ kind: errors.some(({ type }) => type === 'FORBIDDEN') ? 'forbidden' : 'other' });
+}
+
+/** What GitHub answered over REST: its status and the parsed body. */
+export interface GitHubReply {
+  readonly status: number;
+  readonly body: unknown;
+}
+
+/**
+ * Sends one REST request to `path` below the repository, once. `no-answer`: a write may have happened.
+ * A failure is certain: GitHub refused the login, said to wait, or has the repository elsewhere.
+ */
+export async function sendToGitHub(
+  { repository, token }: HostingRequest,
+  path: string,
+  content: { readonly method: 'GET' | 'POST' | 'PUT'; readonly body?: object },
+  now: () => number,
+): Promise<HostingResult<GitHubReply | 'no-answer'>> {
+  const url = `${gitHubApi(repository.host).rest}/repos/${repository.path}/${path}`;
+  const sent = await exchange(token, url, content, now);
+  if (!sent.ok) {
+    return sent.failure.kind === 'rate-limited' ? sent : { ok: true, value: 'no-answer' };
+  }
+
+  const { response, answer } = sent.value;
+  const { status } = response;
+  if (status === 401) {
+    return failed({ kind: 'auth' });
+  }
+
+  // With 404 GitHub hides that the login may not write: what it is about could be read.
+  if (status === 403 || status === 404) {
+    return failed({ kind: 'forbidden' });
+  }
+
+  // The old address of a renamed repository. The redirect is not followed: the token is for this one.
+  if (status >= 300 && status < 400 && content.method !== 'GET') {
+    return failed({ kind: 'moved' });
+  }
+
+  return { ok: true, value: status >= 500 ? 'no-answer' : { status, body: answer } };
 }
 
 const failed = (failure: HostingReadFailure) => ({ ok: false, failure }) as const;

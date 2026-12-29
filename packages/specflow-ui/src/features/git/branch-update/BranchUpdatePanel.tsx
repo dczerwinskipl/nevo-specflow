@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
   BranchUpdatePreview,
   BranchUpdateStatusView,
   ContinueReadiness,
+  TakenBackChoice,
 } from '@nevo/specflow-contracts/specs';
 import { InlineNote } from '@nevo/ui';
 import { useQuery } from '@tanstack/react-query';
@@ -17,7 +18,8 @@ import { useAgentCatalogue } from '../../sessions';
 import { useCheckoutGitState } from '../read-model';
 import { branchUpdateRefusal, type BranchUpdateAbortReport } from './api';
 import { shortSha } from '../changes/identity/identity';
-import { BlockerLines, BranchStatus, type BranchComparisons } from './BranchStatus';
+import { BlockerLines } from './BlockerLines';
+import { BranchStatus, type BranchComparisons } from './BranchStatus';
 import type { OpenBranchCommitChanges } from './CommitHistory';
 import { EndedNote } from './StatusResults';
 import type {
@@ -104,7 +106,7 @@ function previewView(preview: BranchUpdatePreview): BranchStatusView {
   return {
     kind: 'behind',
     bothSides: preview.relation.bothSides.count,
-    blockers: preview.blockers,
+    held: preview,
     startPoint: preview.startPoint?.status === 'available',
   };
 }
@@ -148,6 +150,8 @@ export interface BranchUpdateRemote extends BranchStatusRemote {
   readonly onReview: () => void;
   /** That fetch, while it runs ("Fetching from origin…"): the update waits for it. */
   readonly refreshing?: string | undefined;
+  /** The screen's own fetch runs: a branch that is up to date may be behind after it. */
+  readonly fetchingOnOpen: boolean;
   /** Why that fetch failed, said above what a dialog asks. */
   readonly fetchNotice?: ReactNode;
   /** A dialog opened or closed: nothing is fetched on its own under an open one. */
@@ -171,6 +175,8 @@ export function BranchUpdatePanel({
   onOpenDocuments,
   onOpenComparison,
   remote,
+  updateRequested = false,
+  onUpdateAnswered,
 }: {
   /** The section's heading: Update branch is centred beside it and the lines under it. */
   readonly heading?: ReactNode;
@@ -187,6 +193,10 @@ export function BranchUpdatePanel({
    */
   readonly onOpenComparison?: OpenBranchCommitChanges | undefined;
   readonly remote?: BranchUpdateRemote | undefined;
+  /** Another page asked for Update branch: its dialog opens once the branch is read and behind. */
+  readonly updateRequested?: boolean;
+  /** That request was answered, with the dialog or because there is nothing to update. */
+  readonly onUpdateAnswered?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const now = useNow();
@@ -474,14 +484,53 @@ export function BranchUpdatePanel({
     setDialog(next);
   };
 
-  const update = (base: 'git' | 'start-point', consent?: StartPointConsent) => {
+  // What an open dialog asked about is gone with an update that another window started, and once
+  // nothing is left to update. While this page's own runs, its dialog stays until that answers.
+  const nothingToUpdate = preview?.relation?.upToDate === true && !commands.update.isPending;
+  const closeDialog = useEffectEvent((found: string | undefined) => {
+    if (dialog !== undefined && found !== updateId.current) {
+      setDialog(undefined);
+    }
+  });
+  useEffect(() => {
+    if (operationId !== undefined || nothingToUpdate) {
+      closeDialog(operationId);
+    }
+  }, [operationId, nothingToUpdate]);
+
+  // What else stands in the way (a blocker, no permission, an open update) the section says itself.
+  const answer =
+    !updateRequested || view.kind === 'loading'
+      ? undefined
+      : view.kind === 'behind' && view.held.blockers.length === 0 && data?.canUpdate !== false
+        ? 'open'
+        : view.kind === 'up-to-date' && (remote === undefined || remote.fetchingOnOpen)
+          ? undefined
+          : 'nothing';
+  const answerRequest = useEffectEvent((found: 'open' | 'nothing') => {
+    onUpdateAnswered?.();
+    if (found === 'open') {
+      openDialog('preview');
+    }
+  });
+  useEffect(() => {
+    if (answer) {
+      answerRequest(answer);
+    }
+  }, [answer]);
+
+  const update = (
+    base: 'git' | 'start-point',
+    { consent, takenBack }: { consent?: StartPointConsent; takenBack?: TakenBackChoice } = {},
+  ) => {
     if (!preview || (base === 'start-point' && consent === undefined)) {
       return;
     }
 
-    const confirmations = preview.consequences.some(
-      (consequence) => consequence.requiresConfirmation,
-    );
+    const consequences =
+      (takenBack === 'remove' ? preview.merged?.takenBack?.remove.consequences : undefined) ??
+      preview.consequences;
+    const confirmations = consequences.some((consequence) => consequence.requiresConfirmation);
     commands.update.mutate(
       {
         operationId: updateId.current ?? newId(),
@@ -490,6 +539,7 @@ export function BranchUpdatePanel({
         previewFingerprint: consent?.previewFingerprint ?? preview.fingerprint,
         ...(confirmations || base === 'start-point' ? { confirmConsequences: true } : {}),
         ...(consent ? { confirmStartPointIntegrated: consent.startCommit } : {}),
+        ...(takenBack ? { takenBack } : {}),
       },
       {
         onSuccess: (result) => {
@@ -691,7 +741,7 @@ export function BranchUpdatePanel({
   // In a dialog, under what could not be read again: the reasons are lines of that status.
   const unread = remote?.fetchNotice !== undefined && remote.refreshing === undefined;
   const heldBy = preview ? (
-    <BlockerLines blockers={preview.blockers} actions={actions} plain={unread} />
+    <BlockerLines held={preview} integration={integration} actions={actions} plain={unread} />
   ) : null;
   const endedShown = ended !== undefined && data?.kind !== 'operation' ? ended : undefined;
   // What was just answered comes under the heading, before the branch as it is now.
@@ -741,7 +791,7 @@ export function BranchUpdatePanel({
           notice={remote?.fetchNotice}
           blockers={heldBy}
           onCancel={() => setDialog(undefined)}
-          onConfirm={() => update('git')}
+          onConfirm={(takenBack) => update('git', takenBack ? { takenBack } : {})}
           onRefresh={refreshPreview}
         />
       ) : null}
@@ -757,7 +807,7 @@ export function BranchUpdatePanel({
           notice={remote?.fetchNotice}
           blockers={heldBy}
           onCancel={() => setDialog(undefined)}
-          onConfirm={(consent) => update('start-point', consent)}
+          onConfirm={(consent) => update('start-point', { consent })}
           onRefresh={refreshPreview}
         />
       ) : null}

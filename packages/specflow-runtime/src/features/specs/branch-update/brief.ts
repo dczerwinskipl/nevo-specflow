@@ -34,6 +34,30 @@ export interface ResolverBriefContext {
 
 const bytes = (text: string): number => Buffer.byteLength(text, 'utf8');
 
+const TAKEN_BACK = {
+  keep: ' It took some of that work back since: the owner decided to keep it on this branch.',
+  remove:
+    ' It took some of that work back since: the owner decided to remove it from this branch too.',
+} as const;
+
+/** What both sides are compared with. */
+function baseLine({ base, bridge, merged }: BranchUpdateOperationView, target: string): string {
+  const last = merged?.changes.at(-1);
+  if (last !== undefined) {
+    return (
+      `- \`${target}\` already contains the work of this branch up to ` +
+      `${last.headCommit.slice(0, 12)}, merged there as ${last.mergeCommit.slice(0, 12)}. ` +
+      `Do not add it a second time.${merged?.takenBack ? TAKEN_BACK[merged.takenBack] : ''}`
+    );
+  }
+
+  return base === 'git' || bridge === undefined
+    ? "- Base: Git's merge base of H and T."
+    : `- Base: the start point ${bridge.startCommit.slice(0, 12)}. The owner asserted that ` +
+        `\`${target}\` already contains the work before it, so the merge compares ` +
+        'from there; a file of that earlier work takes the integration branch version.';
+}
+
 /**
  * The message of a resolver Turn (Resolve with agent, #264, ADR 0038 D8): written by SpecFlow, never
  * by the agent's Session configuration. It names the update (H, T, the base mode and what comes in),
@@ -46,8 +70,8 @@ export function resolverBrief(
   note?: string,
   context: ResolverBriefContext = { incoming: [], incomingTotal: 0 },
 ): string {
-  const { conflicts, integration, branch, head, bridge } = operation;
-  const merged = integrationName(integration);
+  const { conflicts, integration, branch, head } = operation;
+  const target = integrationName(integration);
   const named: string[] = [];
   let used = 0;
   for (const entry of conflicts.slice(0, RESOLVER_BRIEF_PATHS)) {
@@ -65,24 +89,20 @@ export function resolverBrief(
   const lines = [
     '# Resolve the conflicts of a branch update',
     '',
-    `SpecFlow is merging \`${merged}\` at ${integration.commit.slice(0, 12)} (T) into ` +
+    `SpecFlow is merging \`${target}\` at ${integration.commit.slice(0, 12)} (T) into ` +
       `\`${branch}\` at ${head.slice(0, 12)} (H). Git stopped with ${String(conflicts.length)} ` +
       `conflicted ${conflicts.length === 1 ? 'path' : 'paths'}. Resolve them in this checkout.`,
     '',
     '## The update',
     '',
-    bridge === undefined
-      ? "- Base: Git's merge base of H and T."
-      : `- Base: the start point ${bridge.startCommit.slice(0, 12)}. The owner asserted that ` +
-        `\`${merged}\` already contains the work before it, so the merge compares ` +
-        'from there; a file of that earlier work takes the integration branch version.',
+    baseLine(operation, target),
     ...(context.specDirectory !== undefined
       ? [
           `- The Specification: \`${context.specDirectory}/\` (its overview and decision documents ` +
             'say what this branch is for).',
         ]
       : []),
-    `- Incoming from \`${merged}\`` +
+    `- Incoming from \`${target}\`` +
       (context.incomingTotal > 0
         ? ` (${String(context.incomingTotal)} ${context.incomingTotal === 1 ? 'commit' : 'commits'}, newest first):`
         : ':'),

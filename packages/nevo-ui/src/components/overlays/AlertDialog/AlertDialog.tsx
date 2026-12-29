@@ -92,7 +92,7 @@ export const AlertDialogFooter = forwardRef<HTMLDivElement, HTMLAttributes<HTMLD
       <div
         ref={ref}
         className={cn(
-          'mt-1 flex flex-col-reverse gap-2 *:min-w-0 *:w-full sm:flex-row sm:flex-wrap sm:justify-end sm:*:w-auto',
+          'mt-2 flex flex-col-reverse gap-2 *:min-w-0 *:w-full sm:flex-row sm:flex-wrap sm:justify-end sm:*:w-auto',
           className,
         )}
         {...designSlot('AlertDialog', 'footer')}

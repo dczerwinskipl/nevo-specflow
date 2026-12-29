@@ -275,6 +275,8 @@ export {
   type BranchUpdateStatus,
   type ConflictEntry,
   type ConflictKind,
+  type MergedChange,
+  type MergedFacts,
   type ContinueReadiness,
   type ContinueRequest,
   type ResolverAgentInput,
@@ -282,6 +284,7 @@ export {
 } from './specs/branch-update';
 export {
   BranchRemoteError,
+  fetchMergedHeads,
   fetchProjectRemote,
   pullBranch,
   pullIntegrationBranch,
@@ -289,6 +292,7 @@ export {
   readBranchRemoteState,
   readProjectIntegrationBranch,
   type BranchPullResult,
+  type BranchPushRequest,
   type BranchPushResult,
   type BranchRemoteErrorCode,
   type BranchRemoteErrorDetails,
@@ -301,8 +305,17 @@ export {
   changesOnlyRecords,
   namesRecords,
   listChangeRequestBranches,
+  NewChangeRequestError,
+  publishChangeRequestBranch,
   readChangeRequestBranch,
+  readCommitsBehind,
+  readChangeRequestDraft,
+  readNewChangeRequest,
   readProjectHosting,
+  type ChangeRequestDraft,
+  type ChangeRequestPublication,
+  type ChangeRequestPush,
+  type NewChangeRequest,
   type ProjectHosting,
 } from './specs/change-requests';
 export type { GitHostingSettings } from './version-control/hosting/settings';

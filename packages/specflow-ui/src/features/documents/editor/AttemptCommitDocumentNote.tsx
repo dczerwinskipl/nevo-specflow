@@ -4,6 +4,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { InlineNote } from '@nevo/ui';
 import { useAppServices } from '../../../app/useAppServices';
 import { FailedAttemptCommit, PendingAttemptCommit, RetryAttemptCommit } from '../../git';
+import { readCheckoutAgain } from '../../git/read-model';
 import { specificationActionsKey } from '../../tasks/read-model';
 import { readOnlyLine } from '../catalogue/documentTypePolicy';
 import { documentTreeKeys } from '../read-model/queries';
@@ -42,6 +43,7 @@ export function AttemptCommitDocumentNote({
         cache.invalidateQueries({ queryKey: documentTreeKeys.tree(specId), exact: true }),
         cache.invalidateQueries({ queryKey: specificationActionsKey(specId), exact: true }),
         cache.invalidateQueries({ queryKey: ['workflow', 'history', hold.subject.specId] }),
+        readCheckoutAgain(cache, specId),
       ]),
   });
   const step = hold.stepTitle || hold.step;

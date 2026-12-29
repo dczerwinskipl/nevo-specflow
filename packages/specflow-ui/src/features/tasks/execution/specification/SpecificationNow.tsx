@@ -10,7 +10,7 @@ import type {
 import type { NoteAction } from '../../../../app/navigation/noteAction';
 import { useSpecificationWorkspace, type TaskProgressData } from '../../../specs/read-model';
 import { TextAction } from '../../../../shared/actions';
-import { PullRequestInNow } from '../../../git';
+import { CloseAfterIntegration, PullRequestInNow } from '../../../git';
 import { useCheckoutGitState } from '../../../git/read-model';
 import {
   leftToOwnerOf,
@@ -282,11 +282,17 @@ function SpecificationNowBlock({
   const heldBy = holdingUnknownWork(activeWorks)?.taskTitle;
 
   // The pull request matters here once the work itself is finished; before that it is the Repository
-  // block's alone.
-  const pullRequest =
-    progress && allTasksDone(progress) && !abandonment && workspace.data?.hasCheckout ? (
-      <PullRequestInNow specId={specId} />
-    ) : undefined;
+  // block's alone. An ended workflow is finished also when it made no Tasks, or all were cancelled.
+  const isWorkDone = terminal ? !abandonment : progress !== undefined && allTasksDone(progress);
+  const hasChanges = isWorkDone && workspace.data?.hasCheckout === true;
+  const pullRequest = hasChanges ? (
+    <PullRequestInNow specId={specId} onlyOpen={terminal} />
+  ) : undefined;
+  const closeButton = (variant: 'primary' | 'secondary') => (
+    <Button variant={variant} onClick={() => workflow.openExit('close')}>
+      {t('workflowExecution.close.action')}
+    </Button>
+  );
 
   const waitingContent = (ownRow: ReactNode | undefined) => (
     <>
@@ -381,7 +387,7 @@ function SpecificationNowBlock({
   // where the work is and what to do next.
   const summary =
     terminalText || (pullRequest && position.kind !== 'waiting') ? (
-      <div className="grid gap-1 empty:hidden">
+      <div className="grid gap-2 empty:hidden">
         {terminalText ? (
           <Typography as="p" variant="body-sm" className="text-content-secondary">
             {terminalText}
@@ -455,10 +461,17 @@ function SpecificationNowBlock({
               <Typography as="p" variant="body-sm" className="text-content-muted">
                 {t('workflowExecution.close.noRepository')}
               </Typography>
+            ) : hasChanges ? (
+              <CloseAfterIntegration
+                specId={specId}
+                checkout={
+                  git.isPending ? 'reading' : git.state?.operation ? 'operation' : undefined
+                }
+              >
+                {closeButton}
+              </CloseAfterIntegration>
             ) : (
-              <Button onClick={() => workflow.openExit('close')}>
-                {t('workflowExecution.close.action')}
-              </Button>
+              closeButton('primary')
             )
           ) : undefined
         }

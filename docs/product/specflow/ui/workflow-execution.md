@@ -579,8 +579,9 @@ Task history opens beside the page as the workspace's Secondary.
 
 ## Close
 
-**Close specification** is in the Overview header overflow and, once the workflow ended, the Now
-block's main action (in the demo, which has no repository, it is unavailable with that reason). It
+**Close specification** is in the Overview header overflow and, once the workflow ended, an action of
+the Now block: the main one, unless the branch [has changes left to
+integrate](specification-overview.md#actions-of-finished-work) (in the demo, which has no repository, it is unavailable with that reason). It
 opens the Close dialog. Exactly one outcome is shown at a time (`closeDialogOutcome`). The dialog says
 only what the person needs to act.
 

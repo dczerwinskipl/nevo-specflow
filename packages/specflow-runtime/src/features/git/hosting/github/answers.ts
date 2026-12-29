@@ -237,8 +237,9 @@ export const SquashAnswerSchema = Type.Object({
           author: Maybe(Type.Object({ login: Type.String() })),
           isCrossRepository: Type.Boolean(),
           headRefName: Type.String(),
+          headRefOid: Type.String(),
           baseRefName: Type.String(),
-          commits: Maybe(SquashCommitsSchema),
+          commits: SquashCommitsSchema,
         }),
       ),
       /** The merged ones of the same branch, newest first. */

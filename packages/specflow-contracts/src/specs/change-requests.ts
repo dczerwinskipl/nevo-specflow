@@ -656,6 +656,8 @@ export const SquashMessageSchema = Type.Union([
       message: Type.Optional(
         Type.Object(
           {
+            /** The newest commit the text is about, to compare with the one a merge names. */
+            headCommit: Type.String(),
             /** The title of the change request with its number. */
             commitTitle: Type.String(),
             /** Its description, then `Co-authored-by` lines. `''`: the commit has only its title. */

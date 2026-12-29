@@ -91701,7 +91701,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "The title and the body a squash of the pull request has, for a merge request to send back as the user saw them. `commitTitle` is its title with its number. `commitBody` is its description without the comments of a template, then `Co-authored-by` lines for the authors of the commits since the last merged pull request of the branch, other than who opened it; empty when there is neither. `authorsIncomplete` when the host did not give all of these commits: the text can be used, and somebody may be missing. It is read anew each time and never repeated, so `message` is absent with a `failure`. Access, failures and refusals are the ones of the read of one pull request.",
+        "description": "The title and the body a squash of the pull request has, for a merge request to send back as the user saw them. `commitTitle` is its title with its number. `commitBody` is its description without the comments of a template, then `Co-authored-by` lines for the authors of the commits since the last merged pull request of the branch, other than who opened it; empty when there is neither. `headCommit` is the newest commit the text is about. `authorsIncomplete` when the host did not give all of these commits: the text can be used, and somebody may be missing. It is read anew each time and never repeated, so `message` is absent with a `failure`. Access, failures and refusals are the ones of the read of one pull request.",
         "parameters": [
           {
             "schema": {
@@ -91976,10 +91976,14 @@
                         "message": {
                           "type": "object",
                           "required": [
+                            "headCommit",
                             "commitTitle",
                             "commitBody"
                           ],
                           "properties": {
+                            "headCommit": {
+                              "type": "string"
+                            },
                             "commitTitle": {
                               "type": "string"
                             },

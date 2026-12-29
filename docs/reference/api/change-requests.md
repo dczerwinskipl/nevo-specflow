@@ -158,12 +158,15 @@ about to merge and send it back with the [merge](#merging):
   "provider": { "id": "github", "name": "GitHub", "term": "pull-request" },
   "readAt": "2026-12-29T12:00:00.000Z",
   "message": {
+    "headCommit": "3f0c…",
     "commitTitle": "feat: Orders (#12)",
     "commitBody": "Orders can be paid later.\n\nCloses #9\n\nCo-authored-by: Ann <ann@example.com>"
   }
 }
 ```
 
+- `headCommit` is the newest commit the text is about. When it is not the `headCommit` of the merge, read
+  the text again: a new commit can have another author.
 - `commitTitle` is the title of the pull request with its number.
 - `commitBody` is the description with `\n` as line breaks, without control characters and without HTML
   comments that begin a line. Pictures, lists, `Closes #9` and comments in code stay.
@@ -174,7 +177,8 @@ about to merge and send it back with the [merge](#merging):
 - Title, an empty line and body have at most 65,000 bytes in UTF-8. A longer description is cut and ends
   with "…"; the trailers after it stay.
 - `authorsIncomplete: true` says that the host did not give all of these commits, so a co-author can be
-  missing. GitHub gives no more than the newest 250. The text can be used all the same.
+  missing. GitHub gives no more than the newest 250. The text can be used all the same. It is not said
+  when one of the commits read was merged before: the others are then taken for older.
 
 The answer is not kept and not repeated, because the next commit can have another author. With a `failure`
 there is no `message`. Access, `status`, `failure` and 404 are the ones of the read of one pull request.
@@ -357,4 +361,5 @@ Between two stages of a workflow nothing may be queued or running for a moment, 
 `expected`. The same time is enough for `not-started`.
 
 GitHub gives an account 5,000 points an hour. Each of these reads costs one, and the text of a squash
-commit up to three; the list of Specifications costs more only with many branches.
+commit two for each 100 commits of the pull request, at most six; the list of
+Specifications costs more only with many branches.

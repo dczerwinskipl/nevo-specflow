@@ -59,7 +59,7 @@ export const TEMPLATE_QUERY = `query($owner: String!, $name: String!) {
 export const SQUASH_QUERY = `query($owner: String!, $name: String!, $number: Int!, $branch: String!, $before: String) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      title body author { login } isCrossRepository headRefName baseRefName
+      title body author { login } isCrossRepository headRefName headRefOid baseRefName
       commits(last: ${String(PAGE)}, before: $before) {
         totalCount
         pageInfo { hasPreviousPage startCursor }

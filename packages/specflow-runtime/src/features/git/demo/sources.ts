@@ -56,6 +56,7 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
 
         return (
           found && {
+            headCommit: found.change.headCommit,
             commitTitle: `${found.change.title} (${found.change.reference})`,
             commitBody:
               '## Summary\n\nWhat the plan asks for, with its tests.\n\nCloses #12\n\nCo-authored-by: Ann <ann@example.com>',

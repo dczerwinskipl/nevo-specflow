@@ -7,9 +7,9 @@ const ROUTE = '/api/specs/5d4a0e96-0e87-4a99-9b7c-5fbec16dc005/change-requests';
 const COMMIT = 'a'.repeat(40);
 
 // The global endpoint policy (`server/endpoint-policy.ts`) is registered before the product routes:
-// the routes that write to the Git host share its budget and have no limiter of their own.
+// the routes that ask or write to the Git host share its budget and have no limiter of their own.
 it.each([
-  ['the form of a new pull request', 'GET', `${ROUTE}/new`, undefined],
+  ['the form of a new pull request', 'GET', `${ROUTE}/new`, undefined, 'ENGINE_UNAVAILABLE'],
   [
     'a new pull request',
     'POST',
@@ -22,8 +22,16 @@ it.each([
       description: '',
       draft: false,
     },
+    'ENGINE_UNAVAILABLE',
   ],
-  ['the end of a draft', 'POST', `${ROUTE}/7/ready`, undefined],
+  [
+    'the text of a squash commit',
+    'GET',
+    `${ROUTE}/7/squash-message`,
+    undefined,
+    'BRANCH_UPDATE_UNAVAILABLE',
+  ],
+  ['the end of a draft', 'POST', `${ROUTE}/7/ready`, undefined, 'ENGINE_UNAVAILABLE'],
   [
     'a merge',
     'POST',
@@ -36,10 +44,11 @@ it.each([
       commitTitle: 'A page (#7)',
       commitBody: '',
     },
+    'ENGINE_UNAVAILABLE',
   ],
 ] as const)(
   'answers %s within the budget, then 429 before the handler',
-  async (_name, method, url, payload) => {
+  async (_name, method, url, payload, code = 'ENGINE_UNAVAILABLE') => {
     const config = passwordConfig();
     const app = await createRuntimeApp(
       {
@@ -51,8 +60,8 @@ it.each([
     );
     const send = () => app.inject({ method, url, ...(payload ? { payload } : {}) });
     try {
-      // The handler itself answers this in the demo, which has no Engine.
-      expect((await send()).json()).toMatchObject({ code: 'ENGINE_UNAVAILABLE' });
+      // The handler itself answers this in the demo, which has no Engine and not this Specification.
+      expect((await send()).json()).toMatchObject({ code });
       const denied = await send();
       // Not the handler: the only code that asks the host does not run.
       expect(denied.statusCode).toBe(429);

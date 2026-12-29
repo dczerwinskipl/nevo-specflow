@@ -16,7 +16,7 @@ import {
   type ChecksPage,
   type PullRequest,
 } from './answers';
-import { askGitHub } from './client';
+import { askGitHub, withoutPullRequest } from './client';
 import { changeRequestOf, checksOf } from './mapping';
 import { hasNoChecks, mergeFactsOf } from './merge';
 import { mergeNow, readMergeResult, requestMerge } from './merging';
@@ -83,7 +83,11 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
       }
 
       const pull = data.repository.pullRequest;
-      if (pull === null || pull.isCrossRepository || pull.headRefName !== branch) {
+      if (pull === null) {
+        return withoutPullRequest(errors);
+      }
+
+      if (pull.isCrossRepository || pull.headRefName !== branch) {
         return { ok: true, value: undefined };
       }
 

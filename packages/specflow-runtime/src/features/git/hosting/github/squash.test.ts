@@ -52,6 +52,7 @@ describe('the co-authors of a squash commit', () => {
 });
 
 describe('the text of a squash commit', () => {
+  const HEAD = 'a'.repeat(40);
   const NOW = Date.parse('2026-12-29T12:00:00Z');
   const request = {
     repository: { host: 'github.com', path: 'team/app' },
@@ -65,7 +66,7 @@ describe('the text of a squash commit', () => {
     pageInfo: { hasPreviousPage: startCursor !== undefined, startCursor: startCursor ?? null },
     nodes,
   });
-  const pull = (commits: object | null, merged: readonly object[] = [], fields: object = {}) => ({
+  const pull = (commits: object, merged: readonly object[] = [], fields: object = {}) => ({
     data: {
       repository: {
         pullRequest: {
@@ -74,6 +75,7 @@ describe('the text of a squash commit', () => {
           author: { login: 'demo-dev' },
           isCrossRepository: false,
           headRefName: 'feature/a',
+          headRefOid: HEAD,
           baseRefName: 'main',
           commits,
           ...fields,
@@ -90,6 +92,7 @@ describe('the text of a squash commit', () => {
   });
   const read = () => gitHubProvider(() => NOW).squashMessage(request, 540, 'feature/a');
   const text = (...authors: readonly string[]) => ({
+    headCommit: HEAD,
     commitTitle: 'feat: add a page (#540)',
     commitBody: `Why\n\n${authors
       .map((name) => `Co-authored-by: ${name} <${name.toLowerCase()}@example.com>`)
@@ -122,15 +125,39 @@ describe('the text of a squash commit', () => {
     answers(pull(page([commit('1', [], person('Me', 'demo-dev'))], 1), [], { body: null }));
     expect(await read()).toEqual({
       ok: true,
-      value: { commitTitle: 'feat: add a page (#540)', commitBody: '' },
+      value: { headCommit: HEAD, commitTitle: 'feat: add a page (#540)', commitBody: '' },
     });
   });
 
   it('knows only a pull request of the branch', async () => {
-    answers(pull(null, [], { headRefName: 'feature/b' }));
+    answers(pull(page([], 0), [], { headRefName: 'feature/b' }));
     expect(await read()).toEqual({ ok: true, value: undefined });
     answers({}, { status: 502 });
     expect(await read()).toEqual({ ok: false, failure: { kind: 'unreachable' } });
+  });
+
+  it('is a failure when GitHub does not give the pull request, and not that there is none', async () => {
+    const none = (type: string) =>
+      answers({
+        data: { repository: { pullRequest: null, merged: { nodes: [] } } },
+        errors: [{ type, path: ['repository', 'pullRequest'], message: 'A text of GitHub' }],
+      });
+    none('NOT_FOUND');
+    expect(await read()).toEqual({ ok: true, value: undefined });
+    none('FORBIDDEN');
+    expect(await read()).toEqual({ ok: false, failure: { kind: 'forbidden' } });
+    none('INTERNAL');
+    expect(await read()).toEqual({ ok: false, failure: { kind: 'other' } });
+  });
+
+  it('reads the commits before a merged one too, which can be of a branch merged in later', async () => {
+    // Ann's commit is older than what was merged (2), and came into the branch with 4.
+    const old = commit('9', ['0'], person('Ann'));
+    answers(
+      pull(page([bob, commit('4', ['2', '9'], person('Cid'))], 3, 'before-2'), [merged('2')]),
+    );
+    answers(pull(page([old], 3)));
+    expect(await read()).toEqual({ ok: true, value: text('Ann', 'Cid') });
   });
 
   it('reads every page of the commits', async () => {
@@ -166,15 +193,6 @@ describe('the text of a squash commit', () => {
       answers(pull(page([bob, cid], 3, 'before-2')));
       answers({}, { status: 502 });
       expect(await read()).toEqual({ ok: true, value: incomplete('Bob', 'Cid') });
-      answers(pull(null, [], { author: null }));
-      expect(await read()).toEqual({
-        ok: true,
-        value: {
-          commitTitle: 'feat: add a page (#540)',
-          commitBody: 'Why',
-          authorsIncomplete: true,
-        },
-      });
     });
 
     it('when GitHub says to wait, with the time it named', async () => {

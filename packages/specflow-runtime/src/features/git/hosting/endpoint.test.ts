@@ -239,8 +239,13 @@ describe('the text of a squash commit', () => {
           author: null,
           isCrossRepository: false,
           headRefName,
+          headRefOid: HEAD,
           baseRefName: 'main',
-          commits: null,
+          commits: {
+            totalCount: 1,
+            pageInfo: { hasPreviousPage: false, startCursor: null },
+            nodes: [null],
+          },
         },
         merged: null,
       },
@@ -256,6 +261,7 @@ describe('the text of a squash commit', () => {
       provider: { id: 'github', name: 'GitHub', term: 'pull-request' },
       readAt: expect.any(String) as string,
       message: {
+        headCommit: HEAD,
         commitTitle: 'feat: add a page (#540)',
         commitBody: 'Why',
         authorsIncomplete: true,

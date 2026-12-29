@@ -64,7 +64,7 @@ const failing = (failure: { kind: 'unreachable' | 'auth' | 'rate-limited'; retry
 describe('the text of a squash commit', () => {
   it('is read each time, and an older one does not stand in for a failure', async () => {
     const { reads, target, squashMessage } = setUp();
-    const value = { commitTitle: 'A title (#1)', commitBody: '' };
+    const value = { headCommit: 'a'.repeat(40), commitTitle: 'A title (#1)', commitBody: '' };
     squashMessage.mockResolvedValueOnce({ ok: true, value });
     expect(await reads.squashMessage(target, 1, 'a')).toEqual({
       value,
@@ -76,7 +76,12 @@ describe('the text of a squash commit', () => {
 
   it('is given when the host says to wait, and then nothing is sent', async () => {
     const { reads, target, squashMessage, list, pass } = setUp();
-    const value = { commitTitle: 'A title (#1)', commitBody: '', authorsIncomplete: true } as const;
+    const value = {
+      headCommit: 'a'.repeat(40),
+      commitTitle: 'A title (#1)',
+      commitBody: '',
+      authorsIncomplete: true,
+    } as const;
     squashMessage.mockResolvedValueOnce({ ok: true, value, retryAt: START + 60_000 });
     expect(await reads.squashMessage(target, 1, 'a')).toMatchObject({ value });
     expect(await reads.ofBranch(target, 'a')).toEqual({

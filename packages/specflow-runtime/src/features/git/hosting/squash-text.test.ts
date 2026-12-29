@@ -37,6 +37,8 @@ describe('the text of a squash commit', () => {
     ['a\n\n<!-- only the template -->', 'a'],
     ['<!-- x --> text\n<!-- y -->z', 'text\nz'],
     ['~~~\ncode\n~~~\n<!-- y -->\nz', '~~~\ncode\n~~~\nz'],
+    ['- ```html\n  <!-- x -->\n  ```\n<!-- y -->\nz', '- ```html\n  <!-- x -->\n  ```\nz'],
+    ['- ```html\n  code\n<!-- y -->\nz', '- ```html\n  code\nz'],
     ['```code``` in a line\n<!-- y -->\nz', '```code``` in a line\nz'],
   ])('has no comments that begin a line: %j', (description, expected) => {
     expect(body(description)).toBe(expected);
@@ -44,6 +46,9 @@ describe('the text of a squash commit', () => {
 
   it.each([
     'a <!-- x --> b',
+    '- ```html\n  <!-- shown -->\n\n  <!-- shown -->\n  ```',
+    '1. ```html\n   <!-- shown -->\n   ```',
+    '2) ~~~\n   <!-- x\n   ~~~\n\nA paragraph\n\n- ~~~\n  -->\n  ~~~',
     'a <!-- begins here\n\nand is shown, with --> this',
     '<!-- not closed\ntext',
     '\\<!-- shown -->',
@@ -55,6 +60,31 @@ describe('the text of a squash commit', () => {
     '```\n<!-- never closed fence -->',
   ])('keeps what can be a text: %j', (description) => {
     expect(body(description)).toBe(description);
+  });
+
+  it.each([
+    ['Text\n\n<!-- a --> <!-- b', 'Text\n\n<!-- b'],
+    ['<!-- a --> <!-- b\nmore\ntext', '<!-- b\nmore\ntext'],
+    ['<!-- a\nb --> <!-- c\nmore', '<!-- c\nmore'],
+  ])('keeps a comment that does not end after one that does: %j', (description, expected) => {
+    expect(body(description)).toBe(expected);
+  });
+
+  it('is there for every order of comments, fences and lines', () => {
+    const parts = ['<!--', '-->', '```', '\n', '- ', 'x '];
+    let texts = [''];
+    for (let length = 1; length <= 6; length += 1) {
+      texts = texts.flatMap((text) => parts.map((part) => text + part));
+      for (const text of texts) {
+        const written = body(text);
+        // Only a whole comment is ever taken out.
+        if (!/<!--[^]*-->/u.test(text) && written !== text.trim()) {
+          expect.fail(JSON.stringify([text, written]));
+        }
+      }
+    }
+
+    expect(texts).toHaveLength(6 ** 6);
   });
 
   it('reads a description that is full of beginnings in no time', () => {

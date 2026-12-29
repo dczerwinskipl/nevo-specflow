@@ -3,7 +3,7 @@ import { ENGINE_EMAIL } from '@nevo/specflow-engine';
 import type { HostedSquashMessage, HostingRequest, HostingResult } from '../port';
 import { squashBody, squashTitle, type CommitPerson } from '../squash-text';
 import { SquashAnswerSchema, type SquashCommits } from './answers';
-import { askGitHub } from './client';
+import { askGitHub, withoutPullRequest } from './client';
 import { SQUASH_QUERY } from './queries';
 
 /** GitHub gives the newest 250 commits of a pull request and then says that there are no others. */
@@ -39,7 +39,11 @@ export async function readSquashMessage(
   }
 
   const pull = found.pullRequest;
-  if (!pull || pull.isCrossRepository || pull.headRefName !== branch) {
+  if (!pull) {
+    return withoutPullRequest(answer.value.errors);
+  }
+
+  if (pull.isCrossRepository || pull.headRefName !== branch) {
     return { ok: true, value: undefined };
   }
 
@@ -50,9 +54,10 @@ export async function readSquashMessage(
         : [],
     ),
   );
-  const pages: NonNullable<SquashCommits['nodes']>[] = [pull.commits?.nodes ?? []];
-  let previous = pull.commits?.pageInfo;
+  const pages: NonNullable<SquashCommits['nodes']>[] = [pull.commits.nodes ?? []];
+  let previous: SquashCommits['pageInfo'] | undefined = pull.commits.pageInfo;
   let retryAt: number | undefined;
+  // Also after a merged commit was found: a branch that was merged in later can bring older ones.
   while (previous?.hasPreviousPage && previous.startCursor && pages.length < PAGES_MAX) {
     const next = await ask(previous.startCursor);
     const commits = next.ok ? next.value.data.repository?.pullRequest?.commits : undefined;
@@ -63,16 +68,18 @@ export async function readSquashMessage(
 
   const nodes = pages.flat();
   const commits = nodes.flatMap((node) => (node ? [node] : []));
-  // What is missing before a merged commit is on the base branch already.
+  // Where a merged commit was found, the ones GitHub does not give are taken for merged too. That is
+  // wrong only for a branch with older commits that was merged in after it.
   const isComplete =
     commits.length === nodes.length &&
-    (commits.length >= (pull.commits?.totalCount ?? Infinity) ||
+    (commits.length >= pull.commits.totalCount ||
       commits.some(({ commit }) => merged.has(commit.oid)));
   const commitTitle = squashTitle({ title: pull.title, reference: `#${String(number)}` });
 
   return {
     ok: true,
     value: {
+      headCommit: pull.headRefOid,
       commitTitle,
       commitBody: squashBody({
         title: commitTitle,

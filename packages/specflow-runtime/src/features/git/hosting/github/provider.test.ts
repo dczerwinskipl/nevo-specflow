@@ -97,6 +97,11 @@ describe('a pull request', () => {
     });
   });
 
+  it('is a failure when GitHub says that it could not give it', async () => {
+    answers(details(null, [{ type: 'INTERNAL', path: ['repository', 'pullRequest', 'commits'] }]));
+    expect(await failureOf()).toEqual({ kind: 'other' });
+  });
+
   it('is not found when there is none, when a fork or another branch brings it, or without the repository', async () => {
     answers(details(null, [{ type: 'NOT_FOUND', path: ['repository', 'pullRequest'] }]));
     expect(await provider.read(request, 540, 'feature/a')).toEqual({ ok: true, value: undefined });

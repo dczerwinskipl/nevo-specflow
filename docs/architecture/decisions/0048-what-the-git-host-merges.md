@@ -170,7 +170,8 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
     into the same base do not count, because their authors are on the base branch already. Left out are who
     opened the pull request, because GitHub makes them the author of the commit, and the address the Engine
     commits with. When GitHub does not give all commits, the text has the authors it gave and says that
-    somebody can be missing. That does not stop the squash, because GitHub allows it too.
+    somebody can be missing. That does not stop the squash, because GitHub allows it too. It is not said
+    when a commit merged before is among the given ones: the others are then taken for older and merged.
 19. **The text is read when the user is about to merge, and SpecFlow writes that.** It has a read of its
     own, because the commits it needs would make every other read of the pull request slower. The text is
     not compared with the pull request at the merge, as decision 12 does with the commit: a description
@@ -242,7 +243,10 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
 - GitHub names the author of a commit only when it knows the address. Somebody who commits with another
   one gets a `Co-authored-by` line for that address, also in their own pull request.
 - GitHub gives the newest 250 commits of a pull request. When none of them was merged before and there are
-  more, the authors of the older ones can be missing in the text (`authorsIncomplete`).
+  more, the authors of the older ones can be missing in the text (`authorsIncomplete`). When one was
+  merged before, nothing is said. The authors of a side branch with older commits, merged into the branch
+  after that, can then be missing without a word. To say it always would be a false alarm on every long
+  branch with more than 250 commits.
 - A description that makes the commit longer than 65,000 bytes is cut, with "…" at its end. The trailers
   after it stay.
 - A request to merge can last two minutes. When the connection of the browser ends before, the merge goes

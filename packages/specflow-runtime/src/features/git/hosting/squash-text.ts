@@ -8,7 +8,8 @@ const NAME_MAX = 200;
 const EMAIL_MAX = 254;
 /** Own trailers that are longer are a text like any other. */
 const TRAILERS_MAX = 10_000;
-const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/u;
+/** It can begin on the line of a list item: its text then goes on under the marker's end. */
+const FENCE = /^( {0,3}(?:[-+*]|\d{1,9}[.)]) {1,4})? {0,3}(`{3,}(?=[^`]*$)|~{3,})/u;
 const FENCE_END = /^ {0,3}(`+|~+)[ \t]*$/u;
 const COMMENT = /^ {0,3}<!--/u;
 const TRAILER = /^[a-z][a-z0-9-]*: \S/iu;
@@ -81,23 +82,31 @@ function withoutComments(text: string): string {
   const lines = text.split('\n');
   const lastEnd = lines.findLastIndex((line) => line.includes('-->'));
   const kept: string[] = [];
-  let fence: string | undefined;
+  let fence: { readonly marks: string; readonly indent: number } | undefined;
   let isAfterComment = false;
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]!;
-    if (fence !== undefined) {
-      const end = FENCE_END.exec(line)?.[1];
-      fence = end?.startsWith(fence) ? undefined : fence;
+    // A line that begins before the text of the list item ends the item, and its fence with it.
+    if (fence !== undefined && (line.trim() === '' || line.search(/[^ ]/u) >= fence.indent)) {
+      const end = FENCE_END.exec(line.slice(fence.indent))?.[1];
+      fence = end?.startsWith(fence.marks) ? undefined : fence;
       kept.push(line);
       continue;
     }
 
-    fence = FENCE.exec(line)?.[1];
+    const [, item = '', marks] = FENCE.exec(line) ?? [];
+    fence = marks === undefined ? undefined : { marks, indent: item.length };
     // One that does not end would hide the rest of the description, which nobody means.
     if (index <= lastEnd && COMMENT.test(line)) {
       let last = index;
-      while (!lines[last]!.includes('-->')) {
+      while (last < lines.length && !lines[last]!.includes('-->')) {
         last += 1;
+      }
+
+      // The last end was of a comment before this one in the same line.
+      if (last === lines.length) {
+        kept.push(line);
+        continue;
       }
 
       const rest = lines[last]!.slice(lines[last]!.indexOf('-->') + 3).trimStart();

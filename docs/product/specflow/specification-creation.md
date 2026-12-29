@@ -126,7 +126,7 @@ object. The starting-branch picker gives the full option width to the branch nam
 workspace metadata and then the short cause when unavailable. Available branches appear first;
 unavailable branches are grouped under a separate **Unavailable** section (collapsed by default in
 long lists, yet still findable through search). Long branch names wrap in full. Selection uses the
-shared Select/Combobox background and left accent; it takes no column or checkmark gutter. This does
+shared Select/Combobox subtle background and right check icon in a reserved trailing gutter. This does
 not change the workspace cards.
 An unusable branch stays visible but cannot be chosen by pointer or keyboard; this never depends on
 whether the person reads its explanation. The cause identifies a blocking availability state, not

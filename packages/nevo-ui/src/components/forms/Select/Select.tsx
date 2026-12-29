@@ -33,7 +33,6 @@ import {
   optionItemClassName,
   dropdownOptionLabelClassName,
   optionMetaClassName,
-  optionSelectionAccentClassName,
 } from '../shared/optionRecipes';
 import { isAriaInvalid } from '../shared/textControlState';
 
@@ -166,6 +165,14 @@ export function Select({
             setPlaceholder,
           }}
         >
+          {props.name ? (
+            <input
+              type="hidden"
+              name={props.name}
+              value={currentValue ?? ''}
+              disabled={field.disabled}
+            />
+          ) : null}
           {children}
         </MobileSelectContext.Provider>
       </SelectContext.Provider>
@@ -176,12 +183,17 @@ export function Select({
     <SelectContext.Provider value={{ disabled: field.disabled, invalid: resolvedInvalid }}>
       <ScopedSelectRoot
         defaultOpen={defaultOpen}
-        defaultValue={defaultValue}
         disabled={field.disabled}
         onOpenChange={onOpenChange}
-        onValueChange={onValueChange}
+        onValueChange={(next) => {
+          if (controlledValue === undefined) {
+            setUncontrolledValue(next);
+          }
+
+          onValueChange?.(next);
+        }}
         open={controlledOpen}
-        value={controlledValue}
+        {...(currentValue !== undefined ? { value: currentValue } : {})}
         {...props}
       >
         {children}
@@ -586,7 +598,7 @@ export const SelectItem = forwardRef<ComponentRef<typeof SelectPrimitive.Item>, 
           disabled={disabled}
           className={cn(
             selectItemClassName({ keepsReasonReadable, unavailable }),
-            'min-h-target-touch w-full justify-center px-3 text-left focus:outline-solid focus:outline-1 focus:-outline-offset-1 focus:outline-focus-ring',
+            'min-h-target-touch w-full justify-center pl-3 pr-9 text-left focus:outline-solid focus:outline-1 focus:-outline-offset-1 focus:outline-focus-ring',
             selected && 'bg-surface-selected',
             className,
           )}
@@ -603,9 +615,14 @@ export const SelectItem = forwardRef<ComponentRef<typeof SelectPrimitive.Item>, 
           {selected ? (
             <span
               aria-hidden="true"
-              className={optionSelectionAccentClassName}
+              className={cn(
+                'absolute right-3 flex items-center text-action-primary',
+                hasDescription ? 'top-2.5 h-[1lh]' : 'top-1/2 -translate-y-1/2',
+              )}
               {...designSlot('SelectItem', 'indicator')}
-            />
+            >
+              <Icon name="check" size="sm" />
+            </span>
           ) : null}
         </button>
       );
@@ -646,9 +663,14 @@ export const SelectItem = forwardRef<ComponentRef<typeof SelectPrimitive.Item>, 
         <SelectPrimitive.ItemIndicator asChild>
           <span
             aria-hidden="true"
-            className={optionSelectionAccentClassName}
+            className={cn(
+              'absolute right-2.5 flex items-center text-action-primary',
+              hasDescription ? 'top-1.5 h-[1lh]' : 'top-1/2 -translate-y-1/2',
+            )}
             {...designSlot('SelectItem', 'indicator')}
-          />
+          >
+            <Icon name="check" size="sm" />
+          </span>
         </SelectPrimitive.ItemIndicator>
       </SelectPrimitive.Item>
     );

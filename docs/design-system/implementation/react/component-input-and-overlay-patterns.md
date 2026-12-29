@@ -303,8 +303,9 @@ Nothing converts automatically; existing `Select` consumers stay as they are. AP
   `noResults`, `loading`) in the product.
 - The trigger reuses the `TextInput` control recipe, so it is visually the same 36px control; the
   value is one line with an ellipsis. Options share the `SelectItem` anatomy through
-  `forms/shared/optionRecipes.ts` (wrapping label, then metadata and description; selected background
-  and left accent with no reserved selection column). Both Select and Combobox option labels wrap
+  `forms/shared/optionRecipes.ts` (wrapping label, then metadata and description; subtle selected
+  background and a right check icon inside a reserved trailing gutter so text never shifts). Both
+  Select and Combobox option labels wrap
   so the distinguishing tail of long values such as branch names is never cut. The list is at
   least as wide as the input, grows to fit long values, flips above near the viewport bottom and never
   exceeds `100vw - 1rem`.
@@ -333,8 +334,8 @@ children, filter, `loading` and `labels` (plus `labels.remove(name)`), and `valu
 </MultiSelect>
 ```
 
-- Chosen options are shown in the field, wrap to more lines and have a remove button. In the list they have
-  a check mark in place of the left accent, and choosing one again removes it. The list stays open.
+- Chosen options are shown in the field, wrap to more lines and have a remove button. In the list they use
+  the same subtle selected background and right check icon as single pickers, and choosing one again removes it. The list stays open.
 - The `placeholder` is the same with and without chosen options, so the field still reads as a field. Name what
   is chosen ("Choose permissions…"), not an action ("Add…"), and leave it out when nothing is left to choose.
 - Keyboard: as `Combobox`; Enter also takes the only match of the typed text, and

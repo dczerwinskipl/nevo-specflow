@@ -39,7 +39,6 @@ import {
   optionItemClassName,
   dropdownOptionLabelClassName,
   optionMetaClassName,
-  optionSelectionAccentClassName,
 } from '../shared/optionRecipes';
 import { isAriaInvalid } from '../shared/textControlState';
 import { textInputControlClassName } from '../TextInput/TextInput';
@@ -264,6 +263,9 @@ export function Combobox({
               <Icon name="chevron-down" size="sm" />
             </span>
           </button>
+          {name ? (
+            <input type="hidden" name={name} value={currentValue ?? ''} disabled={field.disabled} />
+          ) : null}
         </div>
         <PickerSheet
           open={mobileOpen}
@@ -327,9 +329,7 @@ export function Combobox({
       aria-labelledby={field.ariaLabelledBy}
       className={cn('relative flex w-full min-w-0 flex-col', className)}
       defaultFilter={defaultFilter}
-      {...(value !== undefined
-        ? { selectedKey: value }
-        : { defaultSelectedKey: defaultValue ?? null })}
+      selectedKey={currentValue}
       {...(inputValue !== undefined ? { inputValue } : {})}
       formValue="key"
       isDisabled={field.disabled}
@@ -337,7 +337,14 @@ export function Combobox({
       menuTrigger={menuTrigger}
       name={name}
       onInputChange={onInputChange}
-      onSelectionChange={(key: Key | null) => onValueChange?.(key === null ? null : String(key))}
+      onSelectionChange={(key: Key | null) => {
+        const next = key === null ? null : String(key);
+        if (value === undefined) {
+          setUncontrolledValue(next);
+        }
+
+        onValueChange?.(next);
+      }}
     >
       <div className="relative w-full min-w-0">
         <ComboboxInput
@@ -417,7 +424,7 @@ export function ComboboxPopover({
               )
             }
           >
-            {toDesktopComboboxChildren(children)}
+            {children}
           </AriaListBox>
         </AriaPopover>
       </DismissableLayer>
@@ -520,9 +527,8 @@ export function ComboboxItem({
         data-unavailable={unavailable ? '' : undefined}
         className={cn(
           optionItemClassName({ keepsReasonReadable, unavailable }),
-          'min-h-target-touch w-full justify-center px-3 text-left focus:outline-solid focus:outline-1 focus:-outline-offset-1 focus:outline-focus-ring',
+          'min-h-target-touch w-full justify-center pl-3 pr-9 text-left focus:outline-solid focus:outline-1 focus:-outline-offset-1 focus:outline-focus-ring',
           isSelected && 'bg-surface-selected',
-          mobile.mode === 'multiple' && 'pr-9',
           className,
         )}
         onFocus={() => setIsFocused(true)}
@@ -562,20 +568,17 @@ export function ComboboxItem({
             </span>
           ) : null}
         </span>
-        {isSelected && mobile.mode === 'multiple' ? (
+        {isSelected ? (
           <span
             aria-hidden="true"
-            className="absolute right-control-padding-compact top-2.5 flex h-[1lh] items-center text-body-sm text-action-primary"
+            className={cn(
+              'absolute right-3 flex items-center text-body-sm text-action-primary',
+              hasDescription ? 'top-2.5 h-[1lh]' : 'top-1/2 -translate-y-1/2',
+            )}
+            data-selection-indicator=""
           >
             <Icon name="check" size="sm" />
           </span>
-        ) : null}
-        {isSelected && mobile.mode !== 'multiple' ? (
-          <span
-            aria-hidden="true"
-            className={optionSelectionAccentClassName}
-            data-selection-accent=""
-          />
         ) : null}
       </button>
     );
@@ -583,19 +586,13 @@ export function ComboboxItem({
 
   return (
     <AriaListBoxItem
-      className={({ selectionMode }) =>
-        cn(
-          optionItemClassName({ keepsReasonReadable, unavailable }),
-          selectionMode === 'multiple' && 'pr-9',
-          className,
-        )
-      }
+      className={cn(optionItemClassName({ keepsReasonReadable, unavailable }), className)}
       data-unavailable={unavailable ? '' : undefined}
       id={value}
       isDisabled={unavailable}
       textValue={textValue ?? (typeof children === 'string' ? children : undefined)}
     >
-      {({ isSelected, selectionMode }) => (
+      {({ isSelected }) => (
         <>
           <span className="flex w-full min-w-0 flex-col items-start gap-0.5">
             <span className={cn('flex w-full min-w-0', keepsReasonReadable && 'opacity-50')}>
@@ -627,37 +624,22 @@ export function ComboboxItem({
               </span>
             ) : null}
           </span>
-          {isSelected && selectionMode === 'multiple' ? (
+          {isSelected ? (
             <span
               aria-hidden="true"
-              className="absolute right-control-padding-compact top-1.5 flex h-[1lh] items-center text-body-sm text-action-primary"
+              className={cn(
+                'absolute right-2.5 flex items-center text-body-sm text-action-primary',
+                hasDescription ? 'top-1.5 h-[1lh]' : 'top-1/2 -translate-y-1/2',
+              )}
+              data-selection-indicator=""
             >
               <Icon name="check" size="sm" />
             </span>
-          ) : null}
-          {isSelected && selectionMode !== 'multiple' ? (
-            <span
-              aria-hidden="true"
-              className={optionSelectionAccentClassName}
-              data-selection-accent=""
-            />
           ) : null}
         </>
       )}
     </AriaListBoxItem>
   );
-}
-
-function toDesktopComboboxChildren(children: ReactNode): ReactNode {
-  return Children.map(children, (child) => {
-    if (isValidElement(child) && child.type === ComboboxGroup) {
-      const { children: groupChildren } = child.props as ComboboxGroupProps;
-
-      return groupChildren;
-    }
-
-    return child;
-  });
 }
 
 export interface ComboboxGroupProps {

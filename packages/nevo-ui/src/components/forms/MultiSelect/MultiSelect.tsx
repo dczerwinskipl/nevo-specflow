@@ -220,6 +220,11 @@ export function MultiSelect({
             <Icon name="chevron-down" size="sm" />
           </span>
         </div>
+        {name
+          ? value.map((item) => (
+              <input key={item} type="hidden" name={name} value={item} disabled={field.disabled} />
+            ))
+          : null}
         <PickerSheet
           open={mobileOpen}
           onOpenChange={(next) => {

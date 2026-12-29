@@ -1233,11 +1233,8 @@ export const MobileNavigation: Story = {
 
     await userEvent.click(specsLink);
     await waitFor(
-      () =>
-        !canvasElement.ownerDocument.querySelector(
-          '.drawer-panel[data-side="left"][data-state="open"]',
-        ),
-      'Selecting a route should close compact navigation.',
+      () => !canvasElement.ownerDocument.querySelector('.drawer-panel[data-side="left"]'),
+      'Selecting a route should unmount compact navigation.',
     );
     await userEvent.click(
       await canvas.findByRole('link', {
@@ -1271,6 +1268,10 @@ export const MobileNavigation: Story = {
 
     await userEvent.click(list);
     await canvas.findByRole('radio', { name: 'Current' });
+    await waitFor(
+      () => !canvasElement.ownerDocument.querySelector('.drawer-panel[data-side="left"]'),
+      'Returning to the list should unmount compact navigation.',
+    );
   },
 };
 

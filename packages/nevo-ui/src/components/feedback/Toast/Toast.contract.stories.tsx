@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { page } from 'vitest/browser';
 import { AppShell } from '../../../app/shell/AppShell';
 import { AppWorkspace, WorkspaceHeader } from '../../../app/workspace/AppWorkspace';
 import { Button } from '../../actions/Button';
@@ -121,6 +120,7 @@ async function waitFor(predicate: () => boolean, message: string, timeoutMs = 20
 export const DesktopPlacementsClearShellControls: Story = {
   render: () => <ContractShell placements={allPlacements} />,
   play: async ({ canvas }) => {
+    const { page } = await import('vitest/browser');
     await page.viewport(1280, 800);
     await waitFor(() => window.innerWidth === 1280, 'Viewport must reach 1280 px.');
     await canvas.findAllByRole('button', { name: 'Dismiss notification' });
@@ -170,6 +170,7 @@ export const DesktopPlacementsClearShellControls: Story = {
 export const Mobile320ClearsFloatingNavAndBottomBar: Story = {
   render: () => <ContractShell placements={['top-center', 'bottom-end']} withFloatingHeader />,
   play: async ({ canvas }) => {
+    const { page } = await import('vitest/browser');
     await page.viewport(320, 640);
     await waitFor(() => window.innerWidth === 320, 'Viewport must reach 320 px.');
     await canvas.findAllByRole('button', { name: 'Dismiss notification' });

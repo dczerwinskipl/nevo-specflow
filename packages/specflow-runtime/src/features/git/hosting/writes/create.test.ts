@@ -155,6 +155,35 @@ it('names each stage it comes to, the push only when there is one', async () => 
   expect(open.stages()).toEqual([]);
 });
 
+it('takes only an open one into the same base for the one that is there', async () => {
+  const others = [
+    { ...change(9), base: 'release/1' },
+    change(8, 'closed'),
+    change(6, 'merged'),
+  ] as const;
+  // The host allows one for each base.
+  const { create, send } = setUp([has(...others)], { pushed: true });
+  expect(await create()).toMatchObject({ result: 'created', changeRequest: shown(7) });
+  expect(send).toHaveBeenCalledOnce();
+
+  // It says itself that there is one: not which, and the look after it must not name another.
+  const exists: ChangeRequestHost['create'] = () =>
+    Promise.resolve({ ok: true, value: { outcome: 'done', value: 'exists' } });
+  expect(await setUp([has(...others)], { sent: exists }).create()).toEqual({
+    result: 'exists',
+    pushed: false,
+  });
+  expect(
+    await setUp([has(...others), has(...others, change(5))], { sent: exists }).create(),
+  ).toMatchObject({ result: 'exists', changeRequest: shown(5) });
+
+  // Nor after a lost answer, also when they came during the push.
+  const during = setUp([has(), has(...others), has(...others)], { pushed: true, sent: lost });
+  expect(await during.create()).toEqual({ result: 'unknown', pushed: true });
+  const later = setUp([has(), has({ ...change(9), base: 'release/1' })], { sent: lost });
+  expect(await later.create()).toEqual({ result: 'unknown', pushed: false });
+});
+
 it('sends nothing after a look that failed, and says what a push has sent already', async () => {
   const first = setUp([{ ...has(change(3)), failure }]);
   expect(await first.create()).toEqual({

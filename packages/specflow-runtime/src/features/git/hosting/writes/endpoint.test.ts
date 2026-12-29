@@ -1,3 +1,5 @@
+import type { AddressInfo } from 'node:net';
+
 import { BranchUpdateError, type SpecFlowEngine } from '@nevo/specflow-engine';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -29,7 +31,14 @@ const body = {
   draft: false,
 };
 const decision = { headCommit: HEAD, base: 'main', via: 'merge', method: 'rebase' };
-const open = { number: 7, state: 'open', reference: '#7' } as HostedChangeRequest;
+const open = {
+  number: 7,
+  state: 'open',
+  reference: '#7',
+  title: 'feat: a page',
+  url: 'https://github.com/team/app/pull/7',
+  base: 'main',
+} as HostedChangeRequest;
 
 afterEach(() => {
   vi.resetAllMocks();
@@ -87,6 +96,7 @@ function setUp(granted: readonly string[] = DEVELOPER) {
   const app = gitAppFor(granted, { engine, changeRequests: source }, foreign);
 
   return {
+    app,
     host,
     source,
     foreign,
@@ -222,6 +232,60 @@ describe('creating', () => {
     ]);
     expect(host.create).not.toHaveBeenCalled();
   });
+});
+
+it('goes on without its client, and no other request pushes or creates meanwhile', async () => {
+  const { app, host, source, create, stage } = setUp();
+  const push = Promise.withResolvers<{ readonly pushed: boolean }>();
+  source.publish.mockReturnValueOnce(push.promise);
+  host.create.mockResolvedValueOnce({ ok: true, value: { outcome: 'done', value: open } });
+  try {
+    await app.listen({ host: '127.0.0.1', port: 0 });
+    const { port } = app.server.address() as AddressInfo;
+    const gone = new Promise<void>((resolve) => {
+      app.server.once('connection', (socket) => socket.once('close', () => resolve()));
+    });
+    const client = new AbortController();
+    const left = fetch(`http://127.0.0.1:${String(port)}${ROUTE}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: client.signal,
+    }).catch((error: unknown) => (error as Error).name);
+    await vi.waitFor(() => {
+      expect(source.publish).toHaveBeenCalledOnce();
+    });
+    client.abort();
+    expect(await left).toBe('AbortError');
+    await gone;
+
+    // The same request again, and one of another window.
+    for (const operationId of [OPERATION, '00000000-0000-4000-8000-00000000000b']) {
+      const second = await create({ ...body, operationId });
+      expect([second.statusCode, second.json<{ code: string }>().code]).toEqual([
+        409,
+        'CHANGE_REQUEST_BUSY',
+      ]);
+    }
+
+    expect((await stage()).json()).toMatchObject({ stage: 'checking' });
+    push.resolve({ pushed: true });
+    await vi.waitFor(async () => {
+      expect((await stage()).json()).toMatchObject({ stage: 'unknown' });
+    });
+    expect(source.publish).toHaveBeenCalledOnce();
+    expect(host.create).toHaveBeenCalledOnce();
+
+    // Whoever asks after it gets the one that was created.
+    host.ofBranch.mockResolvedValue({ value: { changes: [open], fork: false }, readAt });
+    expect((await create()).json()).toMatchObject({
+      result: 'exists',
+      changeRequest: { number: 7 },
+    });
+    expect(host.create).toHaveBeenCalledOnce();
+  } finally {
+    await app.close();
+  }
 });
 
 describe('the stage of a creation', () => {

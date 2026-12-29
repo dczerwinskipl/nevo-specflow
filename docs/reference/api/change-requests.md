@@ -251,14 +251,14 @@ pushed after that is in the pull request.
 | `result`      | Meaning                                                                                                                                                 |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `created`     | `changeRequest` has its `number`, `reference`, `title` and `url`                                                                                        |
-| `exists`      | One of the branch is open already, and none was created. `changeRequest` when it could be read                                                          |
+| `exists`      | One of the branch into `base` is open already, and none was created. `changeRequest` when it could be read                                              |
 | `not-created` | For the `reason`: `host-failure` (with `failure`), `drafts-not-supported`, `nothing-new`, `base-not-found`, `branch-not-found`, `not-open` or `refused` |
 | `unknown`     | The host was asked and did not answer, so it can exist                                                                                                  |
 
 `pushed` says whether commits were sent. They stay on the remote whatever the result is. SpecFlow
 repeats no step, and the same request can be sent again after every result: an open pull request is
-found first, and the host refuses a second one of a branch. After `branch-not-found` SpecFlow fetches, so
-the next form offers to push the branch again.
+found first, and the host refuses a second one of a branch into the same base. One into another base does
+not count. After `branch-not-found` SpecFlow fetches, so the next form offers to push the branch again.
 
 A refusal is a 409 unless the table says otherwise, and then no pull request was asked for. Commits
 pushed before it stay on the remote:

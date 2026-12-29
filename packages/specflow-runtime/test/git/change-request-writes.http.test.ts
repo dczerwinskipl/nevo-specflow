@@ -285,6 +285,14 @@ it('creates one pull request, whatever fails on the way, and merges it', async (
     status: 200,
     body: { result: 'exists', pushed: false, changeRequest },
   });
+  // So does a Runtime that was started again and knows nothing of the first request.
+  const restarted = gitAppFor(['spec.push-branch', 'repository.view'], { engine });
+  const again = await restarted.inject({
+    method: 'POST',
+    url: route,
+    payload: { operationId: randomUUID(), ...request },
+  });
+  expect(again.json()).toEqual({ result: 'exists', pushed: false, changeRequest });
   expect(host.open).toHaveLength(1);
   expect(host.sent).toHaveLength(2);
   expect(host.sent[1]).toEqual({

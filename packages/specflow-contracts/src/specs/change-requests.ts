@@ -531,7 +531,7 @@ export const CreateChangeRequestResultSchema = Type.Union([
     },
     closed,
   ),
-  /** One of the branch is open already, so none was created. */
+  /** One of the branch into `base` is open already, so none was created. */
   Type.Object(
     {
       result: Type.Literal('exists'),

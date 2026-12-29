@@ -52,8 +52,8 @@ const whileCreating = oneAtATime(() => new CreationRefusedError('CHANGE_REQUEST_
 /**
  * Pushes the branch when it is needed and creates the change request. No step is repeated: whatever
  * failed, the user can send the request again, and an open one is found before anything is sent. The
- * host refuses a second open one of a branch as well. Rejects with the refusal of the push. `enter` is
- * told each stage it comes to.
+ * host refuses a second open one of a branch into the same base as well. Rejects with the refusal of
+ * the push. `enter` is told each stage it comes to.
  */
 export async function createChangeRequest(
   source: ChangeRequestSource,
@@ -82,6 +82,10 @@ async function create(
 
     return failure ?? value ?? { kind: 'other' };
   };
+
+  /** One into another base is not what was asked for. */
+  const openOf = ({ changes }: HostedBranch) =>
+    changes.find((change) => change.state === 'open' && change.base === base);
 
   const failed = (failure: HostingFailure, pushed: boolean) =>
     ({ result: 'not-created', pushed, reason: 'host-failure', failure }) as const;
@@ -141,6 +145,7 @@ async function create(
   }
 
   enter('creating');
+  let latest = before;
   if (pushed) {
     // A push can take minutes, and it can start something that opens one.
     const after = await look();
@@ -157,6 +162,8 @@ async function create(
     if (after.head !== undefined && after.head !== head && after.head !== before.head) {
       return refuseOther(after);
     }
+
+    latest = after;
   }
 
   const sent = await host.create(input);
@@ -190,11 +197,13 @@ async function create(
   }
 
   // It may exist: only one that was not there before is it.
-  const known = new Set(before.changes.map(({ number }) => number));
+  const known = new Set(latest.changes.map(({ number }) => number));
   for (const wait of [0, lookAgainMs]) {
     await delay(wait);
     const now = await look();
-    const created = 'changes' in now && now.changes.find(({ number }) => !known.has(number));
+    const created =
+      'changes' in now &&
+      now.changes.find((change) => change.base === base && !known.has(change.number));
     if (created) {
       return { result: 'created', pushed, changeRequest: referenceOf(created) };
     }
@@ -202,6 +211,3 @@ async function create(
 
   return { result: 'unknown', pushed };
 }
-
-const openOf = ({ changes }: HostedBranch): HostedChangeRequest | undefined =>
-  changes.find(({ state }) => state === 'open');

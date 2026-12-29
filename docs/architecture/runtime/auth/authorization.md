@@ -219,8 +219,9 @@ Denying a pending permission, cancelling and reconciling need only `session.mana
 without write authority can always stop or refuse writable work. `session.view-provider-limits`
 gates provider account-limit telemetry: stored limit readings are hidden without it, and an explicit
 telemetry refresh that includes the `limits` group requires it in addition to `session.manage`.
-Without a Session (the agent picker, `GET /api/session-providers/limits`) it is resolved at the
-scope of the start the limits are read for: `{projectId}`, or `{projectId, specId}` for a
+Without a Session (the agent picker, `GET /api/session-providers/limits`, and the check of a limit,
+`POST /api/session-providers/{providerId}/limits/check` and `/allow`, which are refused without it) it
+is resolved at the scope of the start the limits are read for: `{projectId}`, or `{projectId, specId}` for a
 Specification's Session.
 
 Directional coverage then gives, for the capabilities the assigned role carries:

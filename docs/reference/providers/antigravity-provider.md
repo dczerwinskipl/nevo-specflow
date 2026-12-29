@@ -203,6 +203,9 @@ each read.
   bucket of another `window`, or without a remaining fraction, is skipped (unknown now, not zero). A
   `reset_time` at the Unix epoch (`1970-01-01T00:00:00Z`, what the CLI reports for a window that has
   not started) means the reset is unknown: `resetsAt` is omitted.
+- **No bought credits.** The answer names none, and SpecFlow runs `agy` with credits turned off
+  (`useG1Credits: false`), so a [check of a limit](../api/session-telemetry.md#check-of-a-limit) says
+  that there is no extra usage. Only room in a bucket (a reset, another plan) counts.
 - **Window update, not a snapshot.** The answer updates only the windows it reports; a bucket it
   omits keeps its last observation and turns stale, exactly as a Claude `get_usage` read (a missing
   bucket is unknown, not gone).

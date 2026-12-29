@@ -206,13 +206,24 @@ launch, workMode?, context?}`; `source` is `current` (the run's latest agent att
      as an ordinary provider error; the notice in the conversation keeps the error it repeats, and is
      replaced by it, never by its text.
    - Known limitation: the whole provider is held, also by the limit of one model.
-   - Known limitation: bought usage (credits beyond the plan) does not end the hold yet (#501). It
-     would be further evidence for the provider's driver, with a preference whether it counts.
+   - The owner can have the limit checked at any time (`POST /api/session-providers/{id}/limits/check`):
+     the provider's limits are read now, without a Turn. Room in the limit ends the hold as any reading
+     does; no answer, or a limit that is still used up, changes nothing (#501).
+   - Bought usage (extra usage, credits) never counts by itself, because it costs money. The check only
+     says whether the provider reports it as on, as off, or not at all. Unless it is reported as off, the
+     owner may allow starts in spite of the limit until its reset (`.../limits/allow`, which checks once
+     more first). That is a permission, not evidence that the provider works: the reading stays as it is.
+     It ends the hold and lets the agent be the default again, so automation goes on by itself, and every
+     other check of a start stays. The account's next stop by a limit takes it back and holds starts
+     again, so nothing repeats a start on a permission that did not help.
    - A stop without a reported reset is only a past event and blocks nothing, so no provider is locked
      for good.
    - Known limitation: Codex does not report a reset with the Turn it stops, so its stop blocks nothing.
      Only its limits reading, once it shows a used-up limit, keeps it from being the default; until then
-     Codex may still be proposed and stop again.
+     Codex may still be proposed and stop again. The check and the permission work on that reading.
+   - Known limitation: Claude goes on into extra usage by itself while it is on in the Claude account.
+     Such a Turn does not stop, so SpecFlow neither sees it nor asks before it; the permission is about
+     starts after a stop or a used-up reading.
    - The answer is data (`recommendation` on the agent option: `state`, `reason`, `cause`, `excluded`,
      `insteadOfSession`); clients word it. A start sends `asRecommended` while the owner changed
      nothing; when the default is another one by then, it is refused with `recommendation-changed` and

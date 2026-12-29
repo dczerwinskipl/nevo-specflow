@@ -158,7 +158,10 @@ has no effect for a program is not on its page.
 
 An agent whose account limit is used up, or holds a start, is not called ready. Its page, the list and
 the roles say so in the attention tone and in the words of the start dialog, with the reset when that is
-known. A used-up limit does not block a start, so the text never says that it does. A reader who may not
+known. A used-up limit does not block a start, so the text never says that it does. In both states the
+limits have one more row, **After buying usage**, with the check of the limit the start screen has
+([full session](full-session.md)), or "Starts allowed until 6:04 PM" once the owner allowed them. It is
+the way on for automation that waits for a used-up limit. A reader who may not
 see the limits sees the state without them. While the limits are being read the state is **Checking…**,
 and when they cannot be read the state says that; neither is green.
 

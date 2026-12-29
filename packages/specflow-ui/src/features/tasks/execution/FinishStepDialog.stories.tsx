@@ -436,5 +436,9 @@ export const ShortenedFeedbackKeepsRetryAndLiveGitWarning: Story = {
     );
     await expect(page.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     await expect(dialog.querySelector('[data-finish-uncommitted]')).not.toBeNull();
+    await expect(page.getByRole('button', { name: 'Finish step' })).toBeDisabled();
+    await expect(dialog).toHaveTextContent(
+      'Resolve or retry the pending artifact operation first.',
+    );
   },
 };

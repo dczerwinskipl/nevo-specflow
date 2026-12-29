@@ -3376,7 +3376,8 @@
         "feedback": "Ten wynik wymaga informacji zwrotnej.",
         "gates": "Nie wszystko, co potrzebne dla tego wyniku, jest jeszcze gotowe.",
         "unavailable": "Tego wyniku nie można jeszcze wybrać; szczegóły powyżej.",
-        "artifactBusy": "Poczekaj na zakończenie operacji na artefakcie."
+        "artifactBusy": "Poczekaj na zakończenie operacji na artefakcie.",
+        "artifactUnresolved": "Najpierw rozstrzygnij lub ponów nierozstrzygniętą operację artefaktu."
       },
       "title": "Zakończ: {{step}}",
       "description": "Próba {{attempt}}",

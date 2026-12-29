@@ -252,15 +252,23 @@ export function FinishStepDialog({
   const missingOutcome = undecided[0]?.id;
   const artifactBusy =
     (artifactCreation?.importing ?? false) || (artifactCreation?.savingFeedback ?? false);
+  const artifactUnresolved =
+    (artifactCreation?.importCanRetry ?? false) ||
+    (artifactCreation?.saveFeedbackCanRetry ?? false);
   const blocked =
     !selected ||
     feedbackMissing ||
     feedbackTooLong ||
     artifactBusy ||
+    artifactUnresolved ||
     (unavailable !== undefined && unavailable !== 'findings-open' && !closedHere && !gatesMetHere);
   const blockedReason = (() => {
     if (artifactBusy) {
       return t('workflowExecution.finish.blocked.artifactBusy');
+    }
+
+    if (artifactUnresolved) {
+      return t('workflowExecution.finish.blocked.artifactUnresolved');
     }
 
     if (!selected) {

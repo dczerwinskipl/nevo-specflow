@@ -418,7 +418,9 @@ export function WorkflowNow({
       !selected ||
       finishFor !== attemptKey ||
       artifactCreation.importing ||
-      artifactCreation.savingFeedback
+      artifactCreation.savingFeedback ||
+      artifactCreation.importCanRetry ||
+      artifactCreation.saveFeedbackCanRetry
     ) {
       return;
     }

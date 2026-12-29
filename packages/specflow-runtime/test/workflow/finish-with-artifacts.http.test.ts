@@ -125,10 +125,15 @@ it.each([false, true])(
     expect(imported.documents[0]?.path).toBe('review-notes.md');
     if (gitEnabled) {
       expect(['pending', 'committed']).toContain(imported.commit.state);
+      const flushBeforeReplay = await post('document-commits/flush', { waitMs: 5000 });
+      expect(flushBeforeReplay.statusCode, flushBeforeReplay.body).toBe(200);
     } else {
       expect(imported.commit.state).toBe('not-applicable');
     }
 
+    const commitsBeforeReplay = Number(
+      execFileSync('git', ['rev-list', '--count', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
+    );
     const replayImport = await post('documents', {
       operationId: importOpId,
       documents: [{ path: 'review-notes.md', content: '# Review notes\n\nAll checks passed.\n' }],
@@ -137,6 +142,17 @@ it.each([false, true])(
     expect(replayImport.json<DocumentOperationResult>().documents[0]?.id).toBe(
       imported.documents[0]?.id,
     );
+    if (gitEnabled) {
+      const flushAfterReplay = await post('document-commits/flush', { waitMs: 5000 });
+      expect(flushAfterReplay.statusCode, flushAfterReplay.body).toBe(200);
+      const commitsAfterReplay = Number(
+        execFileSync('git', ['rev-list', '--count', 'HEAD'], {
+          cwd: root,
+          encoding: 'utf8',
+        }).trim(),
+      );
+      expect(commitsAfterReplay).toBe(commitsBeforeReplay);
+    }
 
     // 2. Specification: save oversized feedback as an artifact and finish the step
     const longFeedback = 'Detailed review feedback line.\n'.repeat(800);

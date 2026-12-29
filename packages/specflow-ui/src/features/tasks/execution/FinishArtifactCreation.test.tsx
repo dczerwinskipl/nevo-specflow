@@ -539,4 +539,73 @@ describe('useFinishArtifactCreation', () => {
     expect(result.current.importError).toBeTruthy();
     expect(onImported).not.toHaveBeenCalled();
   });
+
+  it('locks import synchronously during file.text() so retryImport cannot race with re-selection', async () => {
+    const operationIds: string[] = [];
+    let failFirst = true;
+    const addDocuments = vi.fn((_specId: string, input: CreateDocumentsInput) => {
+      operationIds.push(input.operationId);
+      if (failFirst) {
+        failFirst = false;
+
+        return Promise.reject(new HttpClientError('Response lost', { kind: 'network' }));
+      }
+
+      return Promise.resolve(
+        opResult(input.operationId, [
+          { id: 'doc-1', path: input.documents[0]!.path, revision: '1' },
+        ]),
+      );
+    });
+
+    const { result } = renderHook(
+      () =>
+        useFinishArtifactCreation({
+          specId: 'spec-1',
+          stepId: 'review',
+          attemptKey: 'review#1',
+          onImported: vi.fn(),
+          onFeedbackSaved: vi.fn(),
+        }),
+      {
+        wrapper: createWrapper({
+          documentTree: vi.fn(() => Promise.resolve(documentTreeFixture({ documents: [] }))),
+          addDocuments,
+        }),
+      },
+    );
+
+    await act(async () => {
+      await result.current.importFiles([new File(['# Notes'], 'notes.md')]);
+    });
+    expect(result.current.importCanRetry).toBe(true);
+
+    let resolveText: (value: string) => void = () => undefined;
+    const delayedFile = new File(['# Notes'], 'notes.md');
+    Object.defineProperty(delayedFile, 'text', {
+      value: () =>
+        new Promise<string>((resolve) => {
+          resolveText = resolve;
+        }),
+    });
+
+    let reselectPromise!: Promise<void>;
+    act(() => {
+      reselectPromise = result.current.importFiles([delayedFile]);
+    });
+    expect(result.current.importing).toBe(true);
+
+    // Calling retryImport while file.text() is still resolving must be ignored synchronously.
+    await act(async () => {
+      await result.current.retryImport();
+    });
+    expect(addDocuments).toHaveBeenCalledTimes(1);
+
+    resolveText('# Notes');
+    await act(async () => {
+      await reselectPromise;
+    });
+    expect(addDocuments).toHaveBeenCalledTimes(2);
+    expect(operationIds[1]).toBe(operationIds[0]);
+  });
 });

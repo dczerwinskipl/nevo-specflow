@@ -12,6 +12,7 @@ import {
   useDocumentsApi,
   writeRetention,
 } from '../../documents';
+import { readCheckoutAgain } from '../../git/read-model';
 
 export interface FinishArtifactCreation {
   readonly importing: boolean;
@@ -106,12 +107,16 @@ export function useFinishArtifactCreation({
 
   const importAttempt = useRef<RequestAttempt<CreateDocumentsInput> | null>(null);
   const feedbackAttempt = useRef<RequestAttempt<CreateDocumentsInput> | null>(null);
+  const importInFlightRef = useRef(false);
+  const feedbackInFlightRef = useRef(false);
   const activeAttemptRef = useRef(attemptKey);
   activeAttemptRef.current = attemptKey;
 
   useEffect(() => {
     importAttempt.current = null;
     feedbackAttempt.current = null;
+    importInFlightRef.current = false;
+    feedbackInFlightRef.current = false;
     setImporting(false);
     setImportError(undefined);
     setImportCanRetry(false);
@@ -154,7 +159,11 @@ export function useFinishArtifactCreation({
   );
 
   const refresh = useCallback(
-    () => queryClient.invalidateQueries({ queryKey: ['specifications', specId] }),
+    () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['specifications', specId] }),
+        readCheckoutAgain(queryClient, specId),
+      ]),
     [queryClient, specId],
   );
 
@@ -210,49 +219,50 @@ export function useFinishArtifactCreation({
   };
 
   const importFiles = async (files: readonly File[]) => {
-    if (importing || files.length === 0) {
+    if (importInFlightRef.current || files.length === 0) {
       return;
     }
 
     const requestAttemptKey = activeAttemptRef.current;
-    // If an unconfirmed import attempt is still retained, re-selecting the exact same files
-    // (matching both name and content) replays that retained operationId instead of re-planning
-    // against the server tree (which could treat an already-written file as a collision).
-    // If a file's content changed locally, do not silently import the stale version or drop the
-    // unresolved operationId.
-    const retainedDocs = importAttempt.current?.input.documents;
-    if (retainedDocs) {
-      const fileTexts = await Promise.all(files.map((file) => file.text()));
-      if (activeAttemptRef.current !== requestAttemptKey) {
-        return;
-      }
-
-      const sameSelection =
-        files.length === retainedDocs.length &&
-        retainedDocs.every((doc, index) => {
-          const base = doc.path.split('/').pop();
-          const nameMatches = doc.path === files[index]!.name || base === files[index]!.name;
-          const contentMatches = 'content' in doc && doc.content === fileTexts[index];
-
-          return nameMatches && contentMatches;
-        });
-      if (sameSelection) {
-        await sendImport(retainedDocs, requestAttemptKey);
-
-        return;
-      }
-
-      setImportCanRetry(true);
-      setImportError(t('workflowExecution.finish.importUnconfirmed'));
-
-      return;
-    }
-
+    importInFlightRef.current = true;
     setImporting(true);
-    setImportError(undefined);
-    setImportCanRetry(false);
-    setImportSkipped(undefined);
     try {
+      // If an unconfirmed import attempt is still retained, re-selecting the exact same files
+      // (matching both name and content) replays that retained operationId instead of re-planning
+      // against the server tree (which could treat an already-written file as a collision).
+      // If a file's content changed locally, do not silently import the stale version or drop the
+      // unresolved operationId.
+      const retainedDocs = importAttempt.current?.input.documents;
+      if (retainedDocs) {
+        const fileTexts = await Promise.all(files.map((file) => file.text()));
+        if (activeAttemptRef.current !== requestAttemptKey) {
+          return;
+        }
+
+        const sameSelection =
+          files.length === retainedDocs.length &&
+          retainedDocs.every((doc, index) => {
+            const base = doc.path.split('/').pop();
+            const nameMatches = doc.path === files[index]!.name || base === files[index]!.name;
+            const contentMatches = 'content' in doc && doc.content === fileTexts[index];
+
+            return nameMatches && contentMatches;
+          });
+        if (sameSelection) {
+          await sendImport(retainedDocs, requestAttemptKey);
+
+          return;
+        }
+
+        setImportCanRetry(true);
+        setImportError(t('workflowExecution.finish.importUnconfirmed'));
+
+        return;
+      }
+
+      setImportError(undefined);
+      setImportCanRetry(false);
+      setImportSkipped(undefined);
       const tree = await readTree();
       if (activeAttemptRef.current !== requestAttemptKey) {
         return;
@@ -273,8 +283,6 @@ export function useFinishArtifactCreation({
       }
 
       if (plan.accepted.length === 0) {
-        setImporting(false);
-
         return;
       }
 
@@ -289,16 +297,30 @@ export function useFinishArtifactCreation({
           reason: documentMutationError(failure, t),
         }),
       );
-      setImporting(false);
+    } finally {
+      if (activeAttemptRef.current === requestAttemptKey) {
+        importInFlightRef.current = false;
+        setImporting(false);
+      }
     }
   };
 
   const retryImport = async () => {
-    if (importing || !importAttempt.current) {
+    if (importInFlightRef.current || !importAttempt.current) {
       return;
     }
 
-    await sendImport(importAttempt.current.input.documents, activeAttemptRef.current);
+    const requestAttemptKey = activeAttemptRef.current;
+    importInFlightRef.current = true;
+    setImporting(true);
+    try {
+      await sendImport(importAttempt.current.input.documents, requestAttemptKey);
+    } finally {
+      if (activeAttemptRef.current === requestAttemptKey) {
+        importInFlightRef.current = false;
+        setImporting(false);
+      }
+    }
   };
 
   const sendFeedback = async (
@@ -351,28 +373,29 @@ export function useFinishArtifactCreation({
   };
 
   const saveFeedbackAsArtifact = async (content: string) => {
-    if (savingFeedback) {
+    if (feedbackInFlightRef.current) {
       return;
     }
 
     const requestAttemptKey = activeAttemptRef.current;
-    // If an unconfirmed save exists, keep its retained operationId and target path even if the
-    // feedback text changed after the failure, so the unresolved operation is settled first.
-    if (feedbackAttempt.current) {
-      const docs = feedbackAttempt.current.input.documents;
-      const retainedContent =
-        docs[0] && 'content' in docs[0] && typeof docs[0].content === 'string'
-          ? docs[0].content
-          : content;
-      await sendFeedback(docs, retainedContent, requestAttemptKey);
-
-      return;
-    }
-
+    feedbackInFlightRef.current = true;
     setSavingFeedback(true);
-    setSaveFeedbackError(undefined);
-    setSaveFeedbackCanRetry(false);
     try {
+      // If an unconfirmed save exists, keep its retained operationId and target path even if the
+      // feedback text changed after the failure, so the unresolved operation is settled first.
+      if (feedbackAttempt.current) {
+        const docs = feedbackAttempt.current.input.documents;
+        const retainedContent =
+          docs[0] && 'content' in docs[0] && typeof docs[0].content === 'string'
+            ? docs[0].content
+            : content;
+        await sendFeedback(docs, retainedContent, requestAttemptKey);
+
+        return;
+      }
+
+      setSaveFeedbackError(undefined);
+      setSaveFeedbackCanRetry(false);
       const tree = await readTree();
       if (activeAttemptRef.current !== requestAttemptKey) {
         return;
@@ -390,22 +413,32 @@ export function useFinishArtifactCreation({
           reason: documentMutationError(failure, t),
         }),
       );
-      setSavingFeedback(false);
+    } finally {
+      if (activeAttemptRef.current === requestAttemptKey) {
+        feedbackInFlightRef.current = false;
+        setSavingFeedback(false);
+      }
     }
   };
 
   const retrySaveFeedback = async () => {
-    if (savingFeedback || !feedbackAttempt.current) {
+    if (feedbackInFlightRef.current || !feedbackAttempt.current) {
       return;
     }
 
-    const first = feedbackAttempt.current.input.documents[0];
-    const savedContent = first && 'content' in first ? first.content : '';
-    await sendFeedback(
-      feedbackAttempt.current.input.documents,
-      savedContent,
-      activeAttemptRef.current,
-    );
+    const requestAttemptKey = activeAttemptRef.current;
+    feedbackInFlightRef.current = true;
+    setSavingFeedback(true);
+    try {
+      const first = feedbackAttempt.current.input.documents[0];
+      const savedContent = first && 'content' in first ? first.content : '';
+      await sendFeedback(feedbackAttempt.current.input.documents, savedContent, requestAttemptKey);
+    } finally {
+      if (activeAttemptRef.current === requestAttemptKey) {
+        feedbackInFlightRef.current = false;
+        setSavingFeedback(false);
+      }
+    }
   };
 
   return {

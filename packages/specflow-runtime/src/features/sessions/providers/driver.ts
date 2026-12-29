@@ -148,6 +148,9 @@ export interface ProviderOperation {
   /** Keys whose answers crossed the native transport, possibly an entire question group. */
   respond(key: string, response: RespondInteraction): Promise<{ deliveredKeys: readonly string[] }>;
 }
+/** What an agent is told that tries to finish a step in a Turn that only plans (`plansOnly`). */
+export const PLAN_FINISH_REFUSED =
+  'This Turn is in Plan mode, so it cannot finish a step. Give the plan in your answer; the owner must switch the mode before the step can be finished.';
 export interface SessionDriver {
   readonly telemetryGroups?: readonly TelemetryGroup[];
   readonly telemetry?: ProviderTelemetry;
@@ -162,6 +165,11 @@ export interface SessionDriver {
   supportsTurnInput?: boolean;
   /** The driver turns `Invocation.permissions` into its provider's native allowlist. */
   supportsPermissionAllowlist?: boolean;
+  /**
+   * Whether a write Turn with this selection only plans: it may not finish its workflow step. The
+   * agent broker refuses the finish, whatever command sent it and whoever approved that command.
+   */
+  plansOnly?(selection: Invocation['selection']): boolean;
   /**
    * The driver runs invocations in the verified workspace its execution context names
    * (a Specification's worktree), not only in the Runtime's own checkout.

@@ -518,6 +518,7 @@ export function createAntigravityDriver(
     supportsManagedWrites: options.managedWrites === true,
     supportsSessionWorkspaces: true,
     supportsPermissionAllowlist: true,
+    plansOnly: (selection) => antigravityMode(selection).modeId === 'plan',
     describe: () => structuredClone(descriptor),
     contextScope: () => scope,
     refresh,

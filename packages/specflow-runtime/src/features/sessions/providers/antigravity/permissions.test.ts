@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtemp, mkdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PLAN_FINISH_REFUSED } from '../driver';
 import { prepareAntigravityPermission } from './permissions';
 
 const directories: string[] = [];
@@ -123,6 +124,32 @@ describe('native Antigravity hook policy', () => {
       kind: 'permission',
       action: { command: 'git status' },
     });
+  });
+
+  it.each<[string, boolean]>([
+    ['nevo-specflow workflow finish S --step a --attempt 1 --feedback "100% done"', true],
+    ['cd D:\\w; nevo-specflow workflow finish S', true],
+    ['& "C:\\Program Files\\nodejs\\nevo-specflow.cmd" workflow finish S', true],
+    ['node packages/specflow/dist/bin.js workflow finish S', true],
+    ['powershell -c "nevo-specflow workflow  finish S"', true],
+    ["nevo-specflow 'workflow' 'finish' S", true],
+    ['nevo-specflow workflow findings list S', false],
+    ['nevo-specflow docs find workflow finish', false],
+    ['git commit -m "finish"', false],
+  ])('refuses the finish of a step in Plan without a question: %s', async (command, refused) => {
+    const f = await fixture();
+    const call = f.hook('run_command', {
+      CommandLine: command,
+      Cwd: f.workspace,
+      WaitMsBeforeAsync: 1000,
+      toolSummary: 'Run',
+    });
+    const planned = await prepareAntigravityPermission(call, { ...f.context, planning: true });
+    expect(planned.interaction === undefined).toBe(refused);
+    expect(planned.decision).toEqual(
+      refused ? { decision: 'deny', reason: PLAN_FINISH_REFUSED } : { decision: 'allow' },
+    );
+    expect((await prepareAntigravityPermission(call, f.context)).interaction).toBeDefined();
   });
 
   it.each([{ writable: true }, { writable: false }, { writable: true, unrestricted: true }])(

@@ -159,6 +159,14 @@ describe('Antigravity driver discovery and admission', () => {
       ],
     });
     expect(test.probe).toHaveBeenCalledOnce();
+    const planning = ['accept-edits', 'plan', undefined].map((providerModeId) =>
+      test.driver.plansOnly!({
+        providerId: 'antigravity',
+        mode: 'workspace-write',
+        ...(providerModeId ? { providerModeId } : {}),
+      }),
+    );
+    expect(planning).toEqual([false, true, false]);
     await test.driver.validate({
       providerId: 'antigravity',
       mode: 'workspace-write',

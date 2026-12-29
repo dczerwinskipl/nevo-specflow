@@ -42,7 +42,8 @@ D23, superseding the rule of this PR that refused an owner message during an ope
 owner decisions of 2026-12-02 (the agent profile as a mandatory reference and the layers of what an
 agent works with, D13; one meaning for owner messages, D23), and the owner decision of 2026-12-26 (an
 agent asks to change its own Task, D24), and the owner decision of the same day that every agent may
-search the web and read public pages (D20). D15 is amended by
+search the web and read public pages (D20), and the owner decision of 2026-12-29 on what a Turn that only
+plans may do (D20). D15 is amended by
 [ADR 0035](0035-held-suspension-of-an-agent-attempt.md) for escalating finishes with uncommitted
 work only.
 Builds on [ADR 0023](0023-neutral-workflow-coordinator-and-manual-execution.md) (executors
@@ -579,6 +580,12 @@ project (`sessions.web.enabled`) and the role (`webAccess`) can each switch it o
 Session of that role; a role whose definition cannot be read has no web. The brief names the web among
 what runs without the owner only where the Turn has it, and by what the provider offers. The rules are in
 [execution authorities](../ai/provider-boundary.md#execution-authorities).
+
+**Amended** (owner decision 2026-12-29): a write Turn that only plans (Antigravity's Plan, the one Plan mode
+with write authority) gets only the reads of its allowlist without a question; every other command is the
+owner's to approve, once each. Such a Turn cannot finish its step: the broker refuses the finish, whoever
+approved the command. An instruction to the agent is no replacement for either rule. No sandbox is added:
+what an approved command does stays with the trust model below.
 
 An agent attempt Turn starts with the archetype's per-provider `permissions.allow`, else the
 provider's default (every product CLI command of the command table). Rules are opaque provider

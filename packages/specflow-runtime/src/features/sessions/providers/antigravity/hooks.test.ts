@@ -13,6 +13,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DriverFact } from '../../persistence/protocol';
+import { defaultAgentAllowlist } from '@nevo/specflow-contracts/runtime';
+import { PLAN_FINISH_REFUSED } from '../driver';
 import { createAntigravityQuestionBridge } from './question-bridge';
 import { runAntigravityHook } from './hook-client';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -533,6 +535,70 @@ describe('controlled native hook HTTP/helper boundary', () => {
       decision: 'allow',
     });
     await expect(pending).resolves.toEqual({ decision: 'auto_approve' });
+  });
+
+  it('in Plan runs only the reads of the allowlist, asks about its other commands and refuses the finish', async () => {
+    const f = await fixture(true, false, false, {
+      allowlist: defaultAgentAllowlist('antigravity'),
+      commandShell: process.platform === 'win32' ? 'powershell' : 'posix',
+      productCli: () =>
+        Promise.resolve({
+          trusted: true as const,
+          identity: { real: '/usr/local/bin/nevo-specflow', size: 1, mtimeMs: 1, sha256: 'abc' },
+        }),
+    });
+    let step = 0;
+    const run = (commandLine: string) => {
+      const call = f.body(++step);
+      call.toolCall.args.CommandLine = commandLine;
+
+      return f.post('pre-tool-use', call);
+    };
+
+    const save =
+      'nevo-specflow specs documents save S doc --expected-revision r --content "changed"';
+    const finish = 'nevo-specflow workflow finish S --step a --attempt 1';
+    const scratch = `cd ${f.workspace}; nevo-specflow docs find git > .nevo/local/scratch/out.txt`;
+    await mkdir(join(f.workspace, '.nevo', 'local', 'scratch'), { recursive: true });
+    // Outside Plan the allowlist covers all of them.
+    for (const command of [save, finish, scratch]) {
+      await expect(run(command)).resolves.toEqual({ decision: 'auto_approve' });
+    }
+
+    Object.assign(f.context, { planning: true });
+    for (const command of [
+      'nevo-specflow workflow brief',
+      'nevo-specflow workflow actions S; nevo-specflow docs find git 2>&1',
+    ]) {
+      await expect(run(command)).resolves.toEqual({ decision: 'auto_approve' });
+    }
+
+    expect(f.facts).toEqual([]);
+
+    const answers = ['deny', 'allow'] as const;
+    for (const [index, command] of [
+      save,
+      save,
+      scratch,
+      `nevo-specflow workflow brief; ${save}`,
+    ].entries()) {
+      const native = run(command);
+      const asked = await vi.waitFor(() => {
+        const interactions = f.facts.filter((entry) => entry.kind === 'interaction');
+        expect(interactions).toHaveLength(index + 1);
+
+        return interactions.at(-1)!;
+      });
+      const decision = answers[index % 2]!;
+      await f.bridge.respond(asked.key, { requestId: randomUUID(), kind: 'permission', decision });
+      await expect(native).resolves.toEqual({
+        decision: decision === 'allow' ? 'auto_approve' : 'deny',
+      });
+    }
+
+    const asked = f.facts.length;
+    await expect(run(finish)).resolves.toEqual({ decision: 'deny', reason: PLAN_FINISH_REFUSED });
+    expect(f.facts).toHaveLength(asked);
   });
 
   it('expires a disconnected permission without replaying its answer', async () => {

@@ -110,7 +110,7 @@ describe('tileAvailability', () => {
   it('main follows the primary workspace', () => {
     expect(tileAvailability(options('primary-detached')).main).toEqual({
       ok: false,
-      reason: 'W bieżącym katalogu nie wybrano gałęzi (odłączony stan).',
+      reason: 'W bieżącym katalogu nie wybrano brancha (detached HEAD).',
     });
     expect(tileAvailability(options('none-available')).main.reason).toBe(
       'Bieżący katalog jest niedostępny.',
@@ -248,11 +248,11 @@ describe('buildCreateRequest', () => {
     const pending = choice({ tile: 'new', base: { on: true, ref: '' } });
     expect(buildCreateTarget(pending, options())).toEqual({ kind: 'new-worktree' });
     expect(problems(pending, options())).toEqual([
-      'Wybierz gałąź początkową albo użyj „Przywróć domyślne”.',
+      'Wybierz branch początkowy albo użyj „Przywróć domyślne”.',
     ]);
     expect(
       problems(choice({ tile: 'new', target: { on: true, workspaceId: '' } }), options()),
-    ).toEqual(['Wybierz cel scalenia albo użyj „Przywróć domyślne”.']);
+    ).toEqual(["Wybierz cel merge'a albo użyj „Przywróć domyślne”."]);
   });
   it('changing tiles keeps remembered values and a round trip restores the same request', () => {
     const configured = choice({
@@ -271,11 +271,11 @@ describe('buildCreateRequest', () => {
 describe('branchNameError', () => {
   it.each(['', '   '])('asks for a name when %j', (name) =>
     expect(branchNameError(name, options())).toBe(
-      'Wpisz nazwę gałęzi albo użyj „Przywróć domyślne”.',
+      'Wpisz nazwę brancha albo użyj „Przywróć domyślne”.',
     ),
   );
   const characters =
-    'Nazwa gałęzi zawiera niedozwolone znaki. Zacznij od litery lub cyfry i użyj tylko liter, cyfr oraz „.”, „-”, „_” i „/”.';
+    'Nazwa brancha zawiera niedozwolone znaki. Zacznij od litery lub cyfry i użyj tylko liter, cyfr oraz „.”, „-”, „_” i „/”.';
   it.each(['bad name', 'a~b', 'a^b', 'a:b', 'a?b', 'a*b', 'a[b', 'a\b', 'tab	name'])(
     'names the characters when %j has an illegal one',
     (name) => expect(branchNameError(name, options())).toBe(characters),
@@ -291,11 +291,11 @@ describe('branchNameError', () => {
   );
   it('rejects an over-long name with its own message', () =>
     expect(branchNameError('x'.repeat(241), options())).toBe(
-      'Nazwa gałęzi jest zbyt długa. Użyj co najwyżej 240 znaków.',
+      'Nazwa brancha jest zbyt długa. Użyj co najwyżej 240 znaków.',
     ));
   it('rejects a collision with a local branch or a workspace branch', () => {
     expect(branchNameError('feature/platform', options())).toBe(
-      'Gałąź o tej nazwie już istnieje. Wpisz inną nazwę.',
+      'Branch o tej nazwie już istnieje. Wpisz inną nazwę.',
     );
     expect(branchNameError('release/1.4', options())).toContain('już istnieje');
   });
@@ -398,8 +398,8 @@ describe('revalidate keeps values and flags them', () => {
     const stale = options('platform-dirty');
     stale.baseRefs = stale.baseRefs.filter((b) => b.ref !== 'refs/heads/feature/platform');
     const errors = revalidate(remembered, stale);
-    expect(errors.base).toContain('nie jest już dostępna');
-    expect(errors.target).toContain('nie może już być celem scalenia');
+    expect(errors.base).toContain('nie jest już dostępny');
+    expect(errors.target).toContain("nie może już być celem merge'a");
     const gone = options();
     gone.workspaces = gone.workspaces.filter((w) => w.workspaceId !== ids.platform);
     expect(revalidate(remembered, gone).existing).toBe(
@@ -419,7 +419,7 @@ describe('revalidate keeps values and flags them', () => {
     stale.baseRefs = stale.baseRefs.filter((b) => b.ref !== 'refs/heads/feature/platform');
     expect(problems(remembered, stale)).toEqual([]);
     expect(problems({ ...remembered, tile: 'new' }, stale)).toEqual([
-      'Ta gałąź nie jest już dostępna. Wybierz inną albo użyj „Przywróć domyślne”.',
+      'Ten branch nie jest już dostępny. Wybierz inny albo użyj „Przywróć domyślne”.',
     ]);
   });
   it('a selected tile that became unavailable blocks Create without a silent jump', () => {
@@ -719,7 +719,7 @@ describe('integration target request semantics (explicit pin vs follow the proje
     const pending = newTile({ target: { on: true, workspaceId: '' } });
     expect(buildCreateTarget(pending, options())).toEqual({ kind: 'new-worktree' });
     expect(problems(pending, options())).toEqual([
-      'Wybierz cel scalenia albo użyj „Przywróć domyślne”.',
+      "Wybierz cel merge'a albo użyj „Przywróć domyślne”.",
     ]);
   });
   it('the prefilled default target (primary) is not a pin request; another workspace is', () => {
@@ -775,7 +775,7 @@ describe('integration target request semantics (explicit pin vs follow the proje
   it('an unavailable remembered pick blocks instead of silently falling back', () => {
     const stale = newTile({ target: { on: true, workspaceId: ids.payments } });
     expect(problems(stale, options())).toEqual([
-      'To środowisko pracy nie może już być celem scalenia. Wybierz inny albo użyj „Przywróć domyślne”.',
+      "To środowisko pracy nie może już być celem merge'a. Wybierz inne albo użyj „Przywróć domyślne”.",
     ]);
   });
 });
@@ -922,7 +922,7 @@ describe('protected branches (Git enabled, commits present)', () => {
     const value = options('protected-primary');
     const main = tileAvailability(value).main;
     expect(main.ok).toBe(false);
-    expect(main.reason).toContain('Gałąź main jest chroniona');
+    expect(main.reason).toContain('Branch main jest chroniony');
     expect(main.reason).toContain('nowym środowisku pracy');
     expect(rawTileAvailability(value).main.protected).toBe(true);
     expect(defaultTile(value)).toBe('new');
@@ -937,7 +937,7 @@ describe('protected branches (Git enabled, commits present)', () => {
   it('linked workspaces that are all protected give the existing tile its own reason', () => {
     const value = options('protected-all-linked');
     expect(tileAvailability(value).existing.ok).toBe(false);
-    expect(tileAvailability(value).existing.reason).toContain('chronionych gałęziach');
+    expect(tileAvailability(value).existing.reason).toContain('chronionych branchach');
     expect(rawTileAvailability(value).existing.protected).toBe(true);
     expect(tileAvailability(value).new.ok).toBe(true);
   });
@@ -966,7 +966,7 @@ describe('protected branches (Git enabled, commits present)', () => {
       const value = options('new-branch-protected');
       expect(tileAvailability(value).new.ok).toBe(true);
       expect(problems(choice(), value, 'Płatności')[0]).toContain(
-        'Wygenerowana gałąź release/platnosci jest chroniona',
+        'Wygenerowany branch release/platnosci jest chroniony',
       );
       expect(
         problems(
@@ -979,15 +979,15 @@ describe('protected branches (Git enabled, commits present)', () => {
     it('flags a typed name that is protected, at the field, before submit', () => {
       const value = options('new-branch-protected');
       const typed = choice({ branch: { on: true, name: 'release/own', edited: true } });
-      expect(branchNameError('release/own', value)).toContain('Ta gałąź jest chroniona');
-      expect(revalidate(typed, value).branch).toContain('Ta gałąź jest chroniona');
-      expect(problems(typed, value, 'Płatności')[0]).toContain('Ta gałąź jest chroniona');
+      expect(branchNameError('release/own', value)).toContain('Ten branch jest chroniony');
+      expect(revalidate(typed, value).branch).toContain('Ten branch jest chroniony');
+      expect(problems(typed, value, 'Płatności')[0]).toContain('Ten branch jest chroniony');
     });
     it('checks the slug-based name against the patterns even without the Runtime verdict', () => {
       const value = options('commits');
       value.commits = { protectedBranches: ['feature/pay*'] };
       expect(problems(choice(), value, 'Payments')[0]).toContain(
-        'Wygenerowana gałąź feature/payments jest chroniona',
+        'Wygenerowany branch feature/payments jest chroniony',
       );
       expect(problems(choice(), value, 'Orders')).toEqual([]);
     });

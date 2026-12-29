@@ -126,16 +126,16 @@ export const PullAndMergeReplacedHere: Story = {
   args: { remote: 'diverged', scenario: 'upstream-replaced', locale: 'pl' },
   globals: { viewport: { value: 'mobile1', isRotated: false } },
   play: async ({ canvasElement }) => {
-    const open = await within(canvasElement).findByRole('button', { name: 'Pobierz i połącz' });
+    const open = await within(canvasElement).findByRole('button', { name: 'Pull i merge' });
     await waitFor(() => expect(open).toBeEnabled());
     await userEvent.click(open);
     const dialog = within(await within(document.body).findByRole('dialog'));
     await waitFor(() =>
       expect(
-        dialog.getByText('Mogą wrócić zmiany, które wcześniej usunięto z tej gałęzi.'),
+        dialog.getByText('Mogą wrócić zmiany, które wcześniej usunięto z tego brancha.'),
       ).toBeVisible(),
     );
-    await expect(dialog.getByRole('button', { name: 'Pobierz i połącz' })).toBeEnabled();
+    await expect(dialog.getByRole('button', { name: 'Pull i merge' })).toBeEnabled();
   },
 };
 

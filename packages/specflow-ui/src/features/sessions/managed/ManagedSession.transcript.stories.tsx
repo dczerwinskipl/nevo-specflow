@@ -221,7 +221,7 @@ const interruptionPlay: Story['play'] = async ({ canvasElement }) => {
   await expect(canvas.getAllByText(/SpecFlow stopped the Claude process/)).toHaveLength(1);
   // The real state, when the Runtime reports it: what is left, not "may have been made".
   await expect(
-    within(outcome).getByText('W przestrzeni roboczej są teraz 3 niezatwierdzone pliki.'),
+    within(outcome).getByText('W przestrzeni roboczej są teraz 3 niezacommitowane pliki.'),
   ).toBeVisible();
   await userEvent.click(
     within(outcome).getByRole('button', { name: 'Przejrzyj zmiany w przestrzeni roboczej' }),

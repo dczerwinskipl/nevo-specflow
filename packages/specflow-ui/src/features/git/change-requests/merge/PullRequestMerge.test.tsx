@@ -277,13 +277,41 @@ describe('the text of a squash commit', () => {
     expect(shownText().commitTitle).toBe(commitTitle);
   });
 
-  it('says only inside that co-authors can be missing', async () => {
-    await openMerge('passed', 'text-authors-incomplete');
+  const note = () => document.querySelector('[data-authors-incomplete]')?.textContent;
+  const said = () => inDialog().getByRole('status').textContent;
+  const INCOMPLETE = 'The list of co-authors may be incomplete.';
+
+  it('says that co-authors can be missing, with the description closed and open', async () => {
+    const { resolve } = holdText();
+    await openMerge('methods', 'text-loading');
+    expect(note()).toBeUndefined();
+    resolve(squashMessage(undefined, { authorsIncomplete: true }));
     await waitFor(() => expect(confirm().disabled).toBe(false));
-    expect(inDialog().queryByText('Some co-authors could not be read.')).toBeNull();
+    expect(note()).toBe(INCOMPLETE);
+    // Without opening anything, also for who hears it.
+    expect(said()).toBe(`Ready to mergeInto main as one commit: ${INCOMPLETE}`);
     await showText();
-    expect(inDialog().getByText('Some co-authors could not be read.')).toBeTruthy();
-    expect(shownText().commitBody).not.toContain('could not be read');
+    expect(note()).toBe(INCOMPLETE);
+    expect(shownText().commitBody).not.toContain(INCOMPLETE);
+
+    pressInDialog('Change');
+    choose('Rebase');
+    expect(note()).toBeUndefined();
+    expect(said()).not.toContain(INCOMPLETE);
+  });
+
+  it('says so too when the commit has only a title', async () => {
+    await openMerge('passed', 'text-none-authors-incomplete');
+    await waitFor(() => expect(note()).toBe(INCOMPLETE));
+    expect(said()).toContain(INCOMPLETE);
+    expect(inDialog().queryByText('Commit description')).toBeNull();
+  });
+
+  it('says nothing of co-authors when all were read', async () => {
+    await openMerge('passed');
+    await waitFor(() => expect(confirm().disabled).toBe(false));
+    expect(note()).toBeUndefined();
+    expect(said()).toBe('Ready to mergeInto main as one commit:');
   });
 
   it('keeps the focus in the dialog, and a second click away from Merge, on "Check again"', async () => {

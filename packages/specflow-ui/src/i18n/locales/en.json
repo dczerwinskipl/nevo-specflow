@@ -5577,7 +5577,7 @@
         },
         "description": "Commit description",
         "descriptionUnread": "The commit description could not be read",
-        "authorsIncomplete": "Some co-authors could not be read.",
+        "authorsIncomplete": "The list of co-authors may be incomplete.",
         "method": "Method: {{method}}",
         "methodLabel": "Merge method",
         "change": "Change",

@@ -50,9 +50,6 @@ function CommitDescription({ text }: { readonly text: SquashText | undefined }) 
           >
             {text.commitBody}
           </div>
-          {text.authorsIncomplete ? (
-            <p>{t('git.changeRequests.mergeDialog.authorsIncomplete')}</p>
-          ) : null}
         </Row>
       ) : (
         // As tall as the row that takes its place.
@@ -79,12 +76,20 @@ function CommitText({
   readonly text: SquashText | undefined;
   readonly squash: boolean;
 }) {
+  const { t } = useTranslation();
+
   return (
     <div className="grid min-w-0 gap-2">
       <p className="text-content-primary wrap-anywhere" data-commit-title="">
         {title}
       </p>
       {squash ? <CommitDescription text={text} /> : null}
+      {squash && text?.authorsIncomplete ? (
+        // Announced with the status, which says it too.
+        <p aria-hidden="true" className="text-content-muted" data-authors-incomplete="">
+          {t('git.changeRequests.mergeDialog.authorsIncomplete')}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -360,7 +365,17 @@ export function MergeDialog({
         state === 'ready'
           ? t('git.changeRequests.headline.ready')
           : say(withoutCiTitle(current, shown.ci)),
-      detail: t(`git.changeRequests.mergeDialog.lands.${how}`, { base, count }),
+      detail: (
+        <>
+          {t(`git.changeRequests.mergeDialog.lands.${how}`, { base, count })}
+          {isSquash && text?.authorsIncomplete ? (
+            <span className="sr-only">
+              {' '}
+              {t('git.changeRequests.mergeDialog.authorsIncomplete')}
+            </span>
+          ) : null}
+        </>
+      ),
       ...(how === 'queue'
         ? {}
         : {

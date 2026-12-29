@@ -5577,7 +5577,7 @@
         },
         "description": "Opis commita",
         "descriptionUnread": "Nie udało się odczytać opisu commita",
-        "authorsIncomplete": "Nie wszyscy współautorzy zostali odczytani.",
+        "authorsIncomplete": "Lista współautorów może być niepełna.",
         "method": "Metoda: {{method}}",
         "methodLabel": "Metoda merge",
         "change": "Zmień",

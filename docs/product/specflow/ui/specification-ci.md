@@ -127,10 +127,11 @@ SpecFlow never merges what the host blocks, and does not turn on auto-merge.
 
 Under the title of a squash commit one row, "Commit description" with **Show**, has the rest of the
 commit: the whole body as plain text with its line breaks, at most twelve lines high with a scroll of its
-own. A commit with only a title has no such row. When not every co-author could be read, a line under the
-opened text says so; the merge does not wait for that. The title and the body come from one read
-(`message` in the [API](../../../reference/api/change-requests.md#the-text-of-a-squash-commit)), made at
-each opening of the dialog and not repeated while it is open, and the request sends them as they are
+own. A commit with only a title has no such row. When a co-author can be missing in it, a muted line under
+the row, or under the title of a commit without one, says "The list of co-authors may be incomplete." It
+is announced with the status, and the merge does not wait for it. The title and the body come from one
+read (`message` in the [API](../../../reference/api/change-requests.md#the-text-of-a-squash-commit)), made
+at each opening of the dialog and not repeated while it is open, and the request sends them as they are
 shown. Until they are read the row says "Loading…" and the button waits, not in blue. When the text is of
 other commits than the dialog shows, because somebody pushed, the dialog reads the pull request and the
 text again in the same waiting state, and closes when the pull request cannot be merged now. If they still

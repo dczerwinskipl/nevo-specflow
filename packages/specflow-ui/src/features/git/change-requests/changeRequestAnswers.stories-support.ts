@@ -102,6 +102,7 @@ export const changeRequestAnswers = {
   /** The pull request has no description, and its commits one author. */
   'text-none': says({ commitBody: '' }),
   'text-authors-incomplete': says({ authorsIncomplete: true }),
+  'text-none-authors-incomplete': says({ commitBody: '', authorsIncomplete: true }),
   'text-unread': { squashMessage: rejects(refusedAs('server')) },
   'text-forbidden': { squashMessage: rejects(refusedAs('forbidden')) },
   'text-not-found': { squashMessage: rejects(refusedAs('not-found')) },

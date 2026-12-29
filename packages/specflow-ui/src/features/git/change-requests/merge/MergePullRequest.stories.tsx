@@ -78,9 +78,17 @@ const openText: Play = async (context) => {
 
 export const CommitText: Story = { ...asked('passed'), play: openText };
 export const CommitAuthorsIncomplete: Story = {
+  ...visual,
+  ...asked('passed', { answer: 'text-authors-incomplete' }),
+  globals: phone,
+};
+export const CommitAuthorsIncompleteOpen: Story = {
   ...asked('passed', { answer: 'text-authors-incomplete' }),
   play: openText,
 };
+export const TitleOnlyAuthorsIncomplete: Story = asked('passed', {
+  answer: 'text-none-authors-incomplete',
+});
 export const LongCommitText: Story = {
   ...visual,
   ...asked('passed', { answer: 'text-long' }),

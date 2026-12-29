@@ -3,6 +3,13 @@ import { expect, waitFor } from 'storybook/test';
 import { RoutedApplication } from '../SpecFlowShell.stories';
 import { settleViewport } from '../../test-support/viewportSettle.stories-support';
 
+const routerHolder: {
+  current: {
+    navigate: (opts: { to: '/settings' }) => Promise<void>;
+    history: { back: () => void };
+  } | null;
+} = { current: null };
+
 const meta = {
   title: 'SpecFlow/Navigation/ScrollRestoration',
   component: RoutedApplication,
@@ -48,7 +55,7 @@ async function exerciseTasksAndTaskScroll(
   tasksScroller.scrollTop = 320;
   tasksScroller.dispatchEvent(new Event('scroll', { bubbles: false }));
   tasksScroller.dispatchEvent(new Event('wheel', { bubbles: true }));
-  await new Promise((resolve) => setTimeout(resolve, 60));
+  await new Promise((resolve) => setTimeout(resolve, 150));
 
   const taskLinks = await waitFor(async () => {
     const links = canvasElement.querySelectorAll<HTMLAnchorElement>('a[href*="/tasks/"]');
@@ -66,39 +73,33 @@ async function exerciseTasksAndTaskScroll(
   });
   await expect(taskScroller.scrollTop).toBe(0);
 
-  // Scroll Task, navigate to Settings (when visible), then return via Back: Task position restores.
+  // Scroll Task, navigate to Settings, then return via router history back: Task position restores.
   makeScrollable(taskScroller, 1600);
   taskScroller.scrollTop = 210;
   taskScroller.dispatchEvent(new Event('scroll', { bubbles: false }));
   taskScroller.dispatchEvent(new Event('wheel', { bubbles: true }));
-  await new Promise((resolve) => setTimeout(resolve, 60));
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  const savedTaskScroll = taskScroller.scrollTop;
+  await expect(savedTaskScroll).toBeGreaterThan(0);
 
-  const settingsLink = canvasElement.querySelector<HTMLAnchorElement>('a[href*="/settings"]');
-  if (settingsLink) {
-    settingsLink.click();
-    await waitFor(async () => {
-      await expect(findScroller(canvasElement, 'specification-task')).toBeNull();
-    });
+  await expect(routerHolder.current).not.toBeNull();
+  await routerHolder.current!.navigate({ to: '/settings' });
+  await waitFor(async () => {
+    await expect(findScroller(canvasElement, 'specification-task')).toBeNull();
+  });
 
-    const backFromSettings = await waitFor(async () => {
-      const candidate = canvasElement.querySelector<HTMLElement>('button[aria-label*="Back"]');
-      await expect(candidate).not.toBeNull();
+  routerHolder.current!.history.back();
 
-      return candidate!;
-    });
-    backFromSettings.click();
+  const restoredTask = await waitFor(async () => {
+    const el = findScroller(canvasElement, 'specification-task');
+    await expect(el).not.toBeNull();
 
-    const restoredTask = await waitFor(async () => {
-      const el = findScroller(canvasElement, 'specification-task');
-      await expect(el).not.toBeNull();
-
-      return el!;
-    });
-    makeScrollable(restoredTask, 1600);
-    await waitFor(async () => {
-      await expect(restoredTask.scrollTop).toBe(210);
-    });
-  }
+    return el!;
+  });
+  makeScrollable(restoredTask, 1600);
+  await waitFor(async () => {
+    await expect(restoredTask.scrollTop).toBe(savedTaskScroll);
+  });
 
   // Return to Tasks list via the Task page's own Back / Breadcrumb link (calls onBack -> history.back()).
   const backToTasks = await waitFor(async () => {
@@ -145,6 +146,9 @@ export const DesktopTasksListAndTaskRestoreOnBack: Story = {
   args: {
     path: '/specs/api-integration/tasks?collection=current',
     integrationDto: true,
+    onRouterReady: (router) => {
+      routerHolder.current = router;
+    },
   },
   play: async ({ canvasElement }) => {
     await exerciseTasksAndTaskScroll(canvasElement, { width: 1280, height: 800 });
@@ -155,6 +159,9 @@ export const MobileTasksListAndTaskRestoreOnBack: Story = {
   args: {
     path: '/specs/api-integration/tasks?collection=current',
     integrationDto: true,
+    onRouterReady: (router) => {
+      routerHolder.current = router;
+    },
   },
   play: async ({ canvasElement }) => {
     await exerciseTasksAndTaskScroll(canvasElement, { width: 390, height: 844 });
@@ -164,6 +171,9 @@ export const MobileTasksListAndTaskRestoreOnBack: Story = {
 export const OverviewRestoreAndSpecSwitch: Story = {
   args: {
     path: '/specs/admission?collection=current',
+    onRouterReady: (router) => {
+      routerHolder.current = router;
+    },
   },
   play: async ({ canvasElement }) => {
     await settleViewport(1280, 800);
@@ -179,9 +189,9 @@ export const OverviewRestoreAndSpecSwitch: Story = {
     overviewScroller.scrollTop = 280;
     overviewScroller.dispatchEvent(new Event('scroll', { bubbles: false }));
     overviewScroller.dispatchEvent(new Event('wheel', { bubbles: true }));
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    await new Promise((resolve) => setTimeout(resolve, 150));
 
-    // Navigate to Tasks list, then return via Overview breadcrumb/sidebar? Breadcrumb Overview link:
+    // Navigate to Tasks list, then return via router history back: Overview scroll restores.
     const tasksNav = canvasElement.querySelector<HTMLAnchorElement>(
       'a[href*="/specs/admission/tasks"]',
     );
@@ -192,21 +202,47 @@ export const OverviewRestoreAndSpecSwitch: Story = {
       await expect(findScroller(canvasElement, 'specification-tasks')).not.toBeNull();
     });
 
-    const backToOverview = canvasElement.querySelector<HTMLAnchorElement>(
-      'nav[aria-label="Breadcrumb"] a[href*="/specs/admission"]',
-    );
-    if (backToOverview) {
-      backToOverview.click();
-      const restoredOverview = await waitFor(async () => {
-        const el = findScroller(canvasElement, 'specification-overview');
-        await expect(el).not.toBeNull();
+    await expect(routerHolder.current).not.toBeNull();
+    routerHolder.current!.history.back();
 
-        return el!;
-      });
-      makeScrollable(restoredOverview, 1800);
-      await waitFor(async () => {
-        await expect(restoredOverview.scrollTop).toBe(280);
-      });
-    }
+    const restoredOverview = await waitFor(async () => {
+      const el = findScroller(canvasElement, 'specification-overview');
+      await expect(el).not.toBeNull();
+
+      return el!;
+    });
+    makeScrollable(restoredOverview, 1800);
+    await waitFor(async () => {
+      await expect(restoredOverview.scrollTop).toBe(280);
+    });
+
+    // Switch to another specification and verify its Overview starts at scrollTop = 0.
+    const switcher = await waitFor(async () => {
+      const btn = canvasElement.querySelector<HTMLButtonElement>('aside button[aria-expanded]');
+      await expect(btn).not.toBeNull();
+
+      return btn!;
+    });
+    switcher.click();
+
+    const otherSpec = await waitFor(async () => {
+      const option = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(
+        (el) => !el.getAttribute('aria-selected') || el.getAttribute('aria-selected') === 'false',
+      );
+      await expect(option).toBeDefined();
+
+      return option!;
+    });
+    otherSpec.click();
+
+    const switchedOverview = await waitFor(async () => {
+      const el = findScroller(canvasElement, 'specification-overview');
+      await expect(el).not.toBeNull();
+
+      return el!;
+    });
+    await waitFor(async () => {
+      await expect(switchedOverview.scrollTop).toBe(0);
+    });
   },
 };

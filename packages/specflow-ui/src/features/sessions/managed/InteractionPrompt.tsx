@@ -180,7 +180,7 @@ export function InteractionPrompt({
                   </span>
                 ) : null}
               </div>
-              <p className="truncate text-body-sm text-content-secondary">{previewText}</p>
+              <p className="line-clamp-2 text-body-sm text-content-secondary">{previewText}</p>
             </div>
           </div>
           <Button
@@ -207,7 +207,7 @@ export function InteractionPrompt({
             <DrawerHeader>
               <DrawerTitle>{t('managedSession.responseRequired')}</DrawerTitle>
             </DrawerHeader>
-            <DrawerBody className="grid gap-3">{bodyContent}</DrawerBody>
+            <DrawerBody className="grid gap-4">{bodyContent}</DrawerBody>
             <DrawerFooter>{footerActions}</DrawerFooter>
           </DrawerContent>
         </Drawer>

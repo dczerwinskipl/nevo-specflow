@@ -53,7 +53,8 @@ function ChoiceRow({
     <div
       data-selected={selected ? '' : undefined}
       className={cn(
-        'flex min-h-target-touch w-full items-start gap-3 rounded-control px-3 py-2 text-left transition-colors',
+        'flex min-h-target-touch w-full gap-3 rounded-control px-3 text-left transition-colors',
+        description ? 'items-start py-2.5' : 'items-center py-2',
         blocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:bg-surface-hover',
         selected && 'bg-surface-selected',
       )}
@@ -156,7 +157,10 @@ export function ChoiceList(props: ChoiceListProps) {
                   disabled={itemDisabled}
                   aria-disabled={itemAriaDisabled || undefined}
                   aria-describedby={descriptionId}
-                  className={cn('mt-0.5', itemAriaDisabled && 'cursor-not-allowed')}
+                  className={cn(
+                    option.description && 'mt-0.5',
+                    itemAriaDisabled && 'cursor-not-allowed',
+                  )}
                   onCheckedChange={(nextChecked) => {
                     if (itemAriaDisabled) {
                       return;
@@ -206,7 +210,7 @@ export function ChoiceList(props: ChoiceListProps) {
                 value={option.value}
                 disabled={itemDisabled}
                 aria-describedby={descriptionId}
-                className="mt-0.5"
+                className={option.description ? 'mt-0.5' : undefined}
               />
             }
           />

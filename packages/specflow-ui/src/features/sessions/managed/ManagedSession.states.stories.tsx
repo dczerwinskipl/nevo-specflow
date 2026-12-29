@@ -240,9 +240,10 @@ export const WaitingForQuestion: Story = {
     // viewports it lives inside the bottom sheet opened by the banner's Answer button.
     await userEvent.click(canvas.getByRole('button', { name: 'Odpowiedz' }));
     const sheet = await within(document.body).findByRole('dialog');
-    await expect(
-      within(sheet).getByLabelText('Komentarz lub własna odpowiedź (opcjonalnie)'),
-    ).toHaveAttribute('spellcheck', 'false');
+    await expect(within(sheet).getByLabelText('Dodatkowy komentarz (opcjonalnie)')).toHaveAttribute(
+      'spellcheck',
+      'false',
+    );
     await userEvent.click(within(sheet).getByRole('button', { name: 'Zamknij' }));
     await settleViewport(320, 568);
     await verifyNoHeaderOverlapsInteractionPrompt(canvasElement);

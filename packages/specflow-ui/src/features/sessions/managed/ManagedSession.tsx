@@ -1475,20 +1475,24 @@ function ManagedSessionConversation({
                               // sent to the agent then (the notice above says to check it first).
                               placeholder={
                                 attemptBlocked ??
-                                t(
-                                  agentWorking && !unknownTurn
-                                    ? 'managedSession.composerPlaceholderWorking'
-                                    : answerExpected
-                                      ? 'managedSession.composerPlaceholderAnswer'
-                                      : 'managedSession.composerPlaceholder',
-                                  { agent: agentName },
-                                )
+                                (snapshot.interaction
+                                  ? t('managedSession.composerPlaceholderInteraction')
+                                  : t(
+                                      agentWorking && !unknownTurn
+                                        ? 'managedSession.composerPlaceholderWorking'
+                                        : answerExpected
+                                          ? 'managedSession.composerPlaceholderAnswer'
+                                          : 'managedSession.composerPlaceholder',
+                                      { agent: agentName },
+                                    ))
                               }
                               className="placeholder:text-content-muted"
                               value={state.draft}
                               onChange={(event) => feed.setDraft(event.target.value)}
                               disabled={
-                                // The next message can be written while one is being sent.
+                                // The next message can be written while one is being sent, unless
+                                // an agent interaction awaits an explicit answer above.
+                                Boolean(snapshot.interaction) ||
                                 (!!state.pending && !state.sending) ||
                                 snapshot.session.readiness === 'unavailable'
                               }

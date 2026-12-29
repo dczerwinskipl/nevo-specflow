@@ -103,7 +103,7 @@ describe('single-select question', () => {
 
   it('preserves typed text when selecting an option and sends both together', () => {
     const onRespond = renderPrompt(question({ allowText: true }));
-    const textarea = screen.getByLabelText<HTMLTextAreaElement>(/answer/i);
+    const textarea = screen.getByLabelText<HTMLTextAreaElement>(/comment|answer/i);
     fireEvent.change(textarea, { target: { value: 'Keep this comment' } });
     fireEvent.click(screen.getByRole('radio', { name: 'Alpha' }));
     expect(textarea.value).toBe('Keep this comment');
@@ -157,7 +157,7 @@ describe('multi-select question', () => {
   it('includes optional text with the selected options, and accepts text alone', () => {
     const onRespond = renderPrompt(question({ maxSelections: 3, allowText: true }));
     const respond = screen.getByRole('button', { name: 'Respond' });
-    fireEvent.change(screen.getByLabelText(/answer/i), { target: { value: 'Also docs' } });
+    fireEvent.change(screen.getByLabelText(/comment|answer/i), { target: { value: 'Also docs' } });
     expect(respond).toHaveProperty('disabled', false);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Beta' }));
     fireEvent.click(respond);
@@ -169,7 +169,7 @@ describe('multi-select question', () => {
 
   it('keeps Respond disabled for blank text and while busy', () => {
     renderPrompt(question({ maxSelections: 2, allowText: true }));
-    fireEvent.change(screen.getByLabelText(/answer/i), { target: { value: '   ' } });
+    fireEvent.change(screen.getByLabelText(/comment|answer/i), { target: { value: '   ' } });
     expect(screen.getByRole('button', { name: 'Respond' })).toHaveProperty('disabled', true);
     cleanup();
     renderPrompt(question({ maxSelections: 2 }), true);
@@ -238,7 +238,7 @@ describe('mobile banner and bottom sheet', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Answer' }));
     expect(screen.getByRole('dialog')).toBeTruthy();
-    const textarea = screen.getByLabelText<HTMLTextAreaElement>(/answer/i);
+    const textarea = screen.getByLabelText<HTMLTextAreaElement>(/comment|answer/i);
     expect(document.activeElement).not.toBe(textarea);
     expect(textarea.value).toBe('Saved note');
     expect(

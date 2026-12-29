@@ -498,4 +498,45 @@ describe('useFinishArtifactCreation', () => {
     expect(paths).toEqual([paths[0], paths[0]]);
     expect(onFeedbackSaved).toHaveBeenCalledWith(paths[0], initialContent);
   });
+
+  it('does not silently replay stale content when a re-selected file has modified content', async () => {
+    const addDocuments = vi.fn((_specId: string, _input: CreateDocumentsInput) =>
+      Promise.reject(new HttpClientError('Response lost', { kind: 'network' })),
+    );
+    const onImported = vi.fn();
+
+    const { result } = renderHook(
+      () =>
+        useFinishArtifactCreation({
+          specId: 'spec-1',
+          stepId: 'review',
+          attemptKey: 'review#1',
+          onImported,
+          onFeedbackSaved: vi.fn(),
+        }),
+      {
+        wrapper: createWrapper({
+          documentTree: vi.fn(() => Promise.resolve(documentTreeFixture({ documents: [] }))),
+          addDocuments,
+        }),
+      },
+    );
+
+    await act(async () => {
+      await result.current.importFiles([new File(['# Original'], 'notes.md')]);
+    });
+    expect(result.current.importCanRetry).toBe(true);
+    expect(addDocuments).toHaveBeenCalledTimes(1);
+
+    // Selecting a file with the same name but updated content must NOT silently replay the
+    // stale first attempt and must keep the unresolved operation recoverable.
+    await act(async () => {
+      await result.current.importFiles([new File(['# Modified locally'], 'notes.md')]);
+    });
+
+    expect(addDocuments).toHaveBeenCalledTimes(1);
+    expect(result.current.importCanRetry).toBe(true);
+    expect(result.current.importError).toBeTruthy();
+    expect(onImported).not.toHaveBeenCalled();
+  });
 });

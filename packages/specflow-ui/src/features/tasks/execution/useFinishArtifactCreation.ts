@@ -215,17 +215,26 @@ export function useFinishArtifactCreation({
     }
 
     const requestAttemptKey = activeAttemptRef.current;
-    // If an unconfirmed import attempt is still retained, re-selecting the same files replays
-    // that retained operationId instead of re-planning against the server tree (which could treat
-    // an already-written file as a collision and hide the unresolved operation).
+    // If an unconfirmed import attempt is still retained, re-selecting the exact same files
+    // (matching both name and content) replays that retained operationId instead of re-planning
+    // against the server tree (which could treat an already-written file as a collision).
+    // If a file's content changed locally, do not silently import the stale version or drop the
+    // unresolved operationId.
     const retainedDocs = importAttempt.current?.input.documents;
     if (retainedDocs) {
+      const fileTexts = await Promise.all(files.map((file) => file.text()));
+      if (activeAttemptRef.current !== requestAttemptKey) {
+        return;
+      }
+
       const sameSelection =
         files.length === retainedDocs.length &&
         retainedDocs.every((doc, index) => {
           const base = doc.path.split('/').pop();
+          const nameMatches = doc.path === files[index]!.name || base === files[index]!.name;
+          const contentMatches = 'content' in doc && doc.content === fileTexts[index];
 
-          return doc.path === files[index]!.name || base === files[index]!.name;
+          return nameMatches && contentMatches;
         });
       if (sameSelection) {
         await sendImport(retainedDocs, requestAttemptKey);
@@ -234,6 +243,7 @@ export function useFinishArtifactCreation({
       }
 
       setImportCanRetry(true);
+      setImportError(t('workflowExecution.finish.importUnconfirmed'));
 
       return;
     }

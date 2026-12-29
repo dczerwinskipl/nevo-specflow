@@ -6,6 +6,7 @@ import type {
   HostingProvider,
   HostRefusal,
   MergeMethod,
+  SquashMessage,
 } from '@nevo/specflow-contracts/specs';
 
 /** A repository on a Git host. `path` is one text: GitLab allows any number of groups. */
@@ -47,7 +48,8 @@ export interface HostingReadFailure {
 }
 
 export type HostingResult<T> =
-  | { readonly ok: true; readonly value: T }
+  /** `retryAt`: it answered, but said to send nothing more before that (as in `HostingReadFailure`). */
+  | { readonly ok: true; readonly value: T; readonly retryAt?: number }
   | { readonly ok: false; readonly failure: HostingReadFailure };
 
 export interface HostingRequest {
@@ -102,9 +104,15 @@ export interface MergeInput {
   readonly via: 'merge' | 'queue';
   /** With `via: merge`. */
   readonly method?: MergeMethod;
-  /** The first line of a squash commit; absent: the host makes one. */
+  /** With `squash`: the first line of the commit and, after an empty line, the rest; `''` for none. */
   readonly commitTitle?: string;
+  readonly commitBody?: string;
 }
+
+/** Commits that could not be read only leave names out (`authorsIncomplete`); they are no failure. */
+export type HostedSquashMessage = NonNullable<
+  Extract<SquashMessage, { readonly status: 'available' }>['message']
+>;
 
 /** How far a merge is that the host took on. */
 export type HostedMerge =
@@ -155,6 +163,12 @@ export interface GitHostingProvider extends RecognisedHost {
     number: number,
     branch: string,
   ): Promise<HostingResult<HostedDetails | undefined>>;
+  /** The text of the commit a squash of one makes now; `undefined` as with `read`. */
+  squashMessage(
+    request: HostingRequest,
+    number: number,
+    branch: string,
+  ): Promise<HostingResult<HostedSquashMessage | undefined>>;
   /** The text the repository starts a description with; `undefined`: it has none. */
   template(request: HostingRequest): Promise<HostingResult<string | undefined>>;
   /** `exists`: the host has an open one of the branch into `base` and makes no second one. */

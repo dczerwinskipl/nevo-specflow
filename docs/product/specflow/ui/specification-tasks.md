@@ -35,7 +35,9 @@ projection allows it. Beside it, whoever may change it has the button of
 [automation](specification-overview.md#automation), named after its state ("Automate tasks…",
 "Automation is on…"); it opens the panel. A chosen Task that could start says
 "Queued for automation". The page follows each start and end of a step like the Overview; while
-automation is on, the visible page also reads the Tasks again every 10 s. No
+automation is on, the visible page also reads the Tasks again every 10 s. Returning to the Tasks
+page or a Full Task page from another screen restores its scroll position; opening a different Task
+starts at the top. No
 checkboxes and no bulk actions (plan 06 F12 is deferred).
 
 Each group sits under the shared group header of every grouped list, the same as on the

@@ -398,8 +398,15 @@ export const NarrowDescriptionAndMetadata: Story = {
     const previous = { width: window.innerWidth, height: window.innerHeight };
     try {
       await page.viewport(320, 640);
-      await until(() => window.innerWidth === 320);
-      const input = canvas.getByRole('combobox', { name: 'Starting branch' });
+      const input = await until(() => {
+        if (window.innerWidth !== 320) {
+          return null;
+        }
+
+        const el = canvas.getByRole('combobox', { name: 'Starting branch' });
+
+        return el.tagName === 'BUTTON' ? el : null;
+      });
       assert(input.getBoundingClientRect().width <= 288, 'The source control must stay narrow.');
       input.focus();
       await userEvent.keyboard('{ArrowDown}');

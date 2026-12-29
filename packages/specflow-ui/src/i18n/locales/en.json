@@ -23,7 +23,9 @@
     "options": {
       "show": "Show options",
       "noResults": "No results",
-      "loading": "Loading"
+      "loading": "Loading",
+      "search": "Search…",
+      "unavailableGroup": "Unavailable"
     },
     "selected": "Selected",
     "clearSearch": "Clear search",
@@ -989,8 +991,7 @@
         "not-regular-file": "Settings are not a file",
         "invalid-yaml": "Invalid YAML",
         "runtime-missing": "Missing runtime section"
-      },
-      "baseConfigUnavailable": "Unavailable"
+      }
     },
     "project": {
       "goalLabel": "Goal (optional)",
@@ -1984,6 +1985,15 @@
       "info": "SpecFlow note."
     },
     "responseRequired": "Response required",
+    "agentQuestion": "Agent question",
+    "answerAgent": "Answer",
+    "expandQuestion": "Expand",
+    "addCommentPlaceholder": "Add a comment…",
+    "answerPlaceholder": "Type your answer…",
+    "reviewPermission": "Review",
+    "draftSaved": "Draft saved",
+    "sendErrorDraftKept": "Could not send your response. Your draft was kept — try again.",
+    "customAnswerOptional": "Additional comment (optional)",
     "selectionCount": "Selected {{count}} of at most {{max}}.",
     "commandDirectory": "Directory relative to the workspace: {{cwd}}",
     "hostExecutionScope": "One-time permission to run this command with your account permissions. It may change files outside the workspace.",
@@ -2428,6 +2438,7 @@
       "noChangesLeft": "The workspace has no uncommitted changes now."
     },
     "composerPlaceholder": "Message {{agent}}…",
+    "composerPlaceholderInteraction": "Answer the agent's question above first",
     "composerPlaceholderWorking": "Add an instruction for {{agent}}…",
     "composerPlaceholderAnswer": "Reply to the agent…",
     "continueAttempt": "Resume with a message",
@@ -5623,9 +5634,11 @@
           "rebase_few": "Into {{base}} as {{count}} commits:",
           "rebase_many": "Into {{base}} as {{count}} commits:",
           "rebase_other": "Into {{base}} as {{count}} commits:",
-          "queue": "Into {{base}} through the queue:",
-          "untitled": "Into {{base}} as one commit. {{provider}} gives it a title."
+          "queue": "Into {{base}} through the queue."
         },
+        "description": "Commit description",
+        "descriptionUnread": "The commit description could not be read",
+        "authorsIncomplete": "The list of co-authors may be incomplete.",
         "method": "Method: {{method}}",
         "methodLabel": "Merge method",
         "change": "Change",

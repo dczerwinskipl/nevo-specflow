@@ -191,13 +191,14 @@ export const MergeStateSchema = Type.Object(
     /** The newest commit: what a decision to merge is about. */
     headCommit: Type.String(),
     base: Type.String(),
-    /** The methods the host allows here. Empty with `via: queue`: the queue chooses. */
+    /**
+     * The methods the host allows here. Empty with `via: queue`: the queue chooses. The text of a squash
+     * commit has a read of its own, `SquashMessage`.
+     */
     methods: Type.Array(
       Type.Object(
         {
           method: closedUnion(MERGE_METHODS),
-          /** With `squash`: the first line of the commit the host would make. */
-          commitTitle: Type.Optional(Type.String()),
         },
         closed,
       ),
@@ -541,6 +542,16 @@ const decided = {
   withoutCi: Type.Optional(closedUnion(['unfinished', 'failed', 'unknown'] as const)),
 };
 
+/**
+ * The most a squash commit may have in UTF-8, its title, an empty line and its body together. GitHub
+ * cuts a longer one at 65,536 without a word, so it would not be what the user saw.
+ */
+export const SQUASH_MESSAGE_MAX_BYTES = 65_000;
+/** No control characters; line breaks are `\n`. */
+const COMMIT_TITLE =
+  '^[^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u001f\\u007f-\\u009f]*$';
+const COMMIT_BODY = '^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f]*$';
+
 /** The merge as the user saw and confirmed it. */
 export const MergeChangeRequestRequestSchema = Type.Union([
   Type.Object(
@@ -548,10 +559,10 @@ export const MergeChangeRequestRequestSchema = Type.Union([
       ...decided,
       via: Type.Literal('merge'),
       method: Type.Literal('squash'),
-      /** `methods[].commitTitle` as shown; absent: the host makes one. */
-      commitTitle: Type.Optional(
-        Type.String({ minLength: 1, maxLength: 1024, pattern: ONE_LINE_WITH_TEXT }),
-      ),
+      /** `SquashMessage.message` as shown: the commit gets exactly this title and body. */
+      commitTitle: Type.String({ minLength: 1, maxLength: 1024, pattern: COMMIT_TITLE }),
+      /** `''`: only the title. Title and body are limited together, `SQUASH_MESSAGE_MAX_BYTES`. */
+      commitBody: Type.String({ pattern: COMMIT_BODY }),
     },
     closed,
   ),
@@ -634,6 +645,37 @@ export const ChangeRequestDetailsSchema = Type.Union([
   ),
 ]);
 export type ChangeRequestDetails = Static<typeof ChangeRequestDetailsSchema>;
+
+/** The text of the commit a squash of one change request makes, read when the user is about to merge. */
+export const SquashMessageSchema = Type.Union([
+  Unavailable,
+  Type.Object(
+    {
+      ...read,
+      /** Absent with a `failure`: an older text could lack somebody's name. */
+      message: Type.Optional(
+        Type.Object(
+          {
+            /** The newest commit the text is about, to compare with the one a merge names. */
+            headCommit: Type.String(),
+            /** The title of the change request with its number. */
+            commitTitle: Type.String(),
+            /** Its description, then `Co-authored-by` lines. `''`: the commit has only its title. */
+            commitBody: Type.String(),
+            /**
+             * Somebody can be missing: not all commits could be read, or there was no room for
+             * more. It does not stop a squash.
+             */
+            authorsIncomplete: Type.Optional(Type.Literal(true)),
+          },
+          closed,
+        ),
+      ),
+    },
+    closed,
+  ),
+]);
+export type SquashMessage = Static<typeof SquashMessageSchema>;
 
 /**
  * The one a Specification is about, of the change requests of its branch, newest first: the open one,

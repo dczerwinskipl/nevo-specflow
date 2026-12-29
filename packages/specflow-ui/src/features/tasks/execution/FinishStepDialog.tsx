@@ -560,6 +560,7 @@ export function FinishStepDialog({
                     showOptions: t('common.options.show'),
                     noResults: t('common.options.noResults'),
                     loading: t('common.options.loading'),
+                    searchPlaceholder: t('common.options.search'),
                   }}
                   onValueChange={(value) => {
                     // Both selection and Escape commit the controlled lookup text.

@@ -131,7 +131,7 @@ function gitHub(origin: string, branch: string) {
       git(
         clone,
         ...['-c', 'user.name=Host', '-c', 'user.email=host@example.org'],
-        ...['commit', '-q', '-m', body.commit_title as string],
+        ...['commit', '-q', '-m', body.commit_title as string, '-m', body.commit_message as string],
       );
       git(clone, 'push', '-q', 'origin', 'main');
       Object.assign(open[0]!, {
@@ -309,7 +309,9 @@ it('creates one pull request, whatever fails on the way, and merges it', async (
           base: 'main',
           via: 'merge',
           method,
-          ...(method === 'squash' ? { commitTitle: 'Team calendar (#7)' } : {}),
+          ...(method === 'squash'
+            ? { commitTitle: 'Team calendar (#7)', commitBody: 'Why\n\nCloses #12' }
+            : {}),
           ...(withoutCi !== undefined ? { withoutCi } : {}),
         },
       })
@@ -332,7 +334,9 @@ it('creates one pull request, whatever fails on the way, and merges it', async (
   expect(await merge('squash', 'unfinished')).toEqual({ result: 'merged' });
   expect(await merge('squash')).toEqual({ result: 'merged' });
   expect(host.sent).toHaveLength(3);
-  expect(git(origin, 'log', '-1', '--format=%s', 'main')).toBe('Team calendar (#7)');
+  expect(git(origin, 'log', '-1', '--format=%B', 'main').trim()).toBe(
+    'Team calendar (#7)\n\nWhy\n\nCloses #12',
+  );
 
   // The merge is fetched, and one answer says what is next. The branch stays everywhere.
   expect((await app.inject(route)).json()).toMatchObject({

@@ -1,7 +1,11 @@
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { AutomationSchema } from '@nevo/specflow-contracts/automation';
+import {
+  AutomationSchema,
+  SetAutomationRequestSchema,
+  type AutomationUnreadable,
+} from '@nevo/specflow-contracts/automation';
 import { SpecIdSchema, TaskIdSchema } from '@nevo/specflow-contracts/documents';
 import { SessionSelectionSchema } from '@nevo/specflow-contracts/workflow';
 import { Type, type Static } from 'typebox';
@@ -38,8 +42,8 @@ const PendingStartSchema = Type.Object(
 );
 export type PendingStart = Static<typeof PendingStartSchema>;
 
-const { state, pausedBy, standing, needsYou, queued, missing, progress } =
-  AutomationSchema.properties;
+const { state } = SetAutomationRequestSchema.properties;
+const { pausedBy, standing, needsYou, queued, missing, progress } = AutomationSchema.properties;
 
 /**
  * Automation of one Specification as this Runtime keeps it. The next decision always comes from the
@@ -89,9 +93,15 @@ const StoredAutomationSchema = Type.Object(
 );
 export type StoredAutomation = Static<typeof StoredAutomationSchema>;
 
+/** What a file says that holds no record of this version: nothing, and nothing starts from it. */
+export const DAMAGED = 'damaged' satisfies AutomationUnreadable;
+
+/** `undefined`: automation was never switched on. */
+export type AutomationRecordRead = StoredAutomation | typeof DAMAGED | undefined;
+
 export interface AutomationStore {
-  /** `undefined` without a record; an unreadable one too (automation is off then). */
-  read(specId: string): Promise<StoredAutomation | undefined>;
+  /** Rejects when the file cannot be read: it may hold a good record, so nobody may replace it then. */
+  read(specId: string): Promise<AutomationRecordRead>;
   /** Replaces the record atomically. */
   write(record: StoredAutomation): Promise<void>;
   /** The Specifications that have a record. */
@@ -103,10 +113,25 @@ export const AUTOMATION_RELATIVE_DIR = join('runtime', 'automation');
 
 const FILE_SUFFIX = '.json';
 
+/** For who only shows the record or asks what it says: that it cannot be read now is an answer too. */
+export async function readForDisplay(
+  store: Pick<AutomationStore, 'read'>,
+  specId: string,
+  onFailure: (error: unknown) => void = () => undefined,
+): Promise<AutomationRecordRead | 'read-failed'> {
+  try {
+    return await store.read(specId);
+  } catch (error) {
+    onFailure(error);
+
+    return 'read-failed';
+  }
+}
+
 /** One JSON file per Specification (its id pattern makes a safe file name). */
 export function createFileAutomationStore(
   directory: () => string,
-  onUnreadable: (specId: string) => void = () => undefined,
+  onDamaged: (specId: string) => void = () => undefined,
 ): AutomationStore {
   const pathOf = (specId: string) => {
     if (!Value.Check(SpecIdSchema, specId)) {
@@ -116,15 +141,15 @@ export function createFileAutomationStore(
     return join(directory(), `${specId}${FILE_SUFFIX}`);
   };
 
-  const parsed = (specId: string, text: string): StoredAutomation | undefined => {
+  const parsed = (specId: string, text: string): StoredAutomation | typeof DAMAGED => {
     try {
       const value: unknown = JSON.parse(text);
 
       return Value.Check(StoredAutomationSchema, value) && value.specId === specId
         ? value
-        : undefined;
+        : DAMAGED;
     } catch {
-      return undefined;
+      return DAMAGED;
     }
   };
 
@@ -136,8 +161,8 @@ export function createFileAutomationStore(
       }
 
       const record = parsed(specId, text);
-      if (!record) {
-        onUnreadable(specId);
+      if (record === DAMAGED) {
+        onDamaged(specId);
       }
 
       return record;

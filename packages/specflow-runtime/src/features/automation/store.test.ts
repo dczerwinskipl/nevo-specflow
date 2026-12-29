@@ -1,11 +1,17 @@
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
 import { readAutomation } from './feature';
-import { AUTOMATION_RELATIVE_DIR, createFileAutomationStore, type StoredAutomation } from './store';
+import {
+  AUTOMATION_RELATIVE_DIR,
+  DAMAGED,
+  createFileAutomationStore,
+  readForDisplay,
+  type StoredAutomation,
+} from './store';
 
 let directory = '';
 beforeEach(async () => {
@@ -47,18 +53,32 @@ it('keeps one record per Specification', async () => {
 });
 
 it.each([
+  ['an empty file', ''],
   ['half a record', '{"version":1,'],
+  ['a record without its choice', JSON.stringify({ ...record, scope: undefined })],
   ['another version', JSON.stringify({ ...record, version: 2 })],
   ["another Specification's record", JSON.stringify({ ...record, specId: 'spec-2' })],
-])('reads %s as none, and says so', async (_name, text) => {
-  const unreadable: string[] = [];
+])('reads %s as damaged, and says so', async (_name, text) => {
+  const damaged: string[] = [];
   const store = createFileAutomationStore(
     () => directory,
-    (specId) => unreadable.push(specId),
+    (specId) => damaged.push(specId),
   );
   await writeFile(join(directory, 'spec-1.json'), text);
-  expect(await store.read('spec-1')).toBeUndefined();
-  expect(unreadable).toEqual(['spec-1']);
+  expect(await store.read('spec-1')).toBe(DAMAGED);
+  expect(damaged).toEqual(['spec-1']);
+});
+
+it('says apart from that when the file cannot be opened, and rejects for who may write it', async () => {
+  const store = createFileAutomationStore(() => directory);
+  // Anything but a file fails to open for good, on every system.
+  await mkdir(join(directory, 'spec-1.json'));
+  await expect(store.read('spec-1')).rejects.toMatchObject({ code: 'EISDIR' });
+  const failures: unknown[] = [];
+  expect(await readForDisplay(store, 'spec-1', (error) => failures.push(error))).toBe(
+    'read-failed',
+  );
+  expect(failures).toHaveLength(1);
 });
 
 it('refuses an id that is no file name', async () => {
@@ -70,4 +90,13 @@ it('gives the state and the Tasks of a Specification from the state directory al
   expect(await readAutomation(directory, 'spec-1')).toEqual({ state: 'off', tasks: [] });
   await store.write(record);
   expect(await readAutomation(directory, 'spec-1')).toEqual({ state: 'on', tasks: ['a'] });
+
+  // Neither is automation the owner switched off.
+  const unreadable = { state: 'unreadable', tasks: [] };
+  const file = join(directory, AUTOMATION_RELATIVE_DIR, 'spec-1.json');
+  await writeFile(file, '');
+  expect(await readAutomation(directory, 'spec-1')).toEqual(unreadable);
+  await rm(file);
+  await mkdir(file);
+  expect(await readAutomation(directory, 'spec-1')).toEqual(unreadable);
 });

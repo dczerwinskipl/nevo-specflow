@@ -212,10 +212,10 @@ export function createStarter({
         hold(agents.turnAdmitted(turnId));
         // No agent ran for the start before, so the two count as one.
         if (!again) {
-          await update(
-            specId,
-            (stored) => stored && { ...stored, decisionStarts: (stored.decisionStarts ?? 0) + 1 },
-          );
+          await update(specId, (stored) => ({
+            ...stored,
+            decisionStarts: (stored.decisionStarts ?? 0) + 1,
+          }));
         }
 
         return { kind: 'started' };
@@ -264,7 +264,7 @@ export function createStarter({
 
     const withdraw = () =>
       update(record.specId, (stored) => {
-        if (stored?.pending?.requestId !== pending.requestId) {
+        if (stored.pending?.requestId !== pending.requestId) {
           return undefined;
         }
 

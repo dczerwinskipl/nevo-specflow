@@ -11,6 +11,7 @@ const MARKS: Readonly<Record<AutomationLook, NowMark>> = {
   stopped: { icon: Zap, className: nowToneText.neutral },
   pausing: { icon: 'circle-pause', className: nowToneText.neutral },
   paused: { icon: 'circle-pause', className: nowToneText.neutral },
+  unreadable: { icon: Zap, className: nowToneText.neutral },
   finished: { icon: 'circle-check', className: nowToneText.success },
   'cannot-go-on': { icon: Zap, className: nowToneText.attention },
 };

@@ -1181,6 +1181,7 @@ describe('decision requests (#328 S2)', () => {
     ['on', undefined, { kind: 'automation' }],
     ['paused', undefined, { kind: 'owner', reason: 'automation-paused' }],
     ['off', undefined, { kind: 'owner', reason: 'automation-off' }],
+    ['unreadable', undefined, { kind: 'owner', reason: 'automation-unreadable' }],
     ['on', 'working', { kind: 'session', state: 'working', ...session }],
     ['paused', 'asks', { kind: 'session', state: 'asks', ...session }],
     ['on', 'ended', { kind: 'owner', reason: 'not-carried-out', sessionId: 's' }],

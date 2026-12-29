@@ -6,7 +6,7 @@ import type { SessionEvents } from '../sessions';
 import { handleSessionEvents } from './handlers';
 import { createAutomationLoop } from './loop';
 import { createStartQueue } from './start-queue';
-import { files, noDecisions, untilCleanup, world } from './world.test-support';
+import { files, noDecisions, record, untilCleanup, world } from './world.test-support';
 
 const soon = () => new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -81,7 +81,7 @@ function setup(specIds: readonly string[]) {
     attempts: (specId: string) => of(specId).attempts,
     set: (specId: string) =>
       loop.set(specId, { state: 'on', tasks: ['a'], expectedRevision: 0 }, 'someone'),
-    standing: async (specId: string) => (await files().read(specId))?.standing,
+    standing: async (specId: string) => (await record(specId)).standing,
     /** The agent that has the checkout finishes and gives it back. */
     endTurn() {
       const specId = holder!;

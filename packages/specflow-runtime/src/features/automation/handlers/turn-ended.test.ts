@@ -4,7 +4,7 @@ import { createEventBus, type EventFailure } from '../../../events';
 import type { RequestAuthorization } from '../../auth';
 import type { SessionEvents } from '../../sessions';
 import { createAutomationLoop } from '../loop';
-import { files, noDecisions, Refusal, untilCleanup, world } from '../world.test-support';
+import { files, noDecisions, record, Refusal, untilCleanup, world } from '../world.test-support';
 import { handleSessionEvents } from './index';
 
 const FIRST = 'spec-1';
@@ -89,7 +89,7 @@ it('starts the next step of the Specification first, then what waits for its pla
   await f.switchOn(SECOND);
   expect(steps(f.first)).toEqual(['one']);
   expect(steps(f.second)).toEqual([]);
-  expect((await files().read(SECOND))?.standing).toMatchObject({ cause: 'agent-limit' });
+  expect((await record(SECOND)).standing).toMatchObject({ cause: 'agent-limit' });
 
   // Both want the free place: the Specification whose Turn ended goes on.
   f.first.finish();
@@ -105,7 +105,7 @@ it('starts the next step of the Specification first, then what waits for its pla
   f.first.finish();
   f.turnEnded(FIRST);
   await vi.waitFor(() => expect(steps(f.second)).toEqual(['only']));
-  expect((await files().read(FIRST))?.state).toBe('off');
+  expect((await record(FIRST)).state).toBe('off');
   expect(f.failures).toEqual([]);
 });
 

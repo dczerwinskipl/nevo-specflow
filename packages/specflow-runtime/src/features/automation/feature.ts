@@ -19,20 +19,25 @@ import type { ProjectIdSource } from '../specs';
 import { automationEndpoint } from './endpoint';
 import { handleSessionEvents } from './handlers';
 import { createAutomationLoop, type AutomationLoop } from './loop';
-import { AUTOMATION_RELATIVE_DIR, createFileAutomationStore } from './store';
+import { AUTOMATION_RELATIVE_DIR, createFileAutomationStore, readForDisplay } from './store';
 import { engineAutomationViews, type AutomationViews } from './view';
 
 /** What automation of a Specification does and with which Tasks. */
 export interface AutomationNow {
+  /** `unreadable`: nobody can tell, and it starts nothing. */
   readonly state: AutomationState;
   readonly tasks: readonly string[];
 }
 
 /** Automation of a Specification on this machine, from its record alone (the CLI too). */
 export async function readAutomation(stateRoot: string, specId: string): Promise<AutomationNow> {
-  const store = createFileAutomationStore(() => join(stateRoot, AUTOMATION_RELATIVE_DIR));
-
-  const record = await store.read(specId);
+  const record = await readForDisplay(
+    createFileAutomationStore(() => join(stateRoot, AUTOMATION_RELATIVE_DIR)),
+    specId,
+  );
+  if (typeof record === 'string') {
+    return { state: 'unreadable', tasks: [] };
+  }
 
   return { state: record?.state ?? 'off', tasks: record?.scope.tasks ?? [] };
 }
@@ -95,7 +100,7 @@ export function createAutomationFeature(options?: AutomationFeatureOptions): Run
 
       const views = options.views ?? engineAutomationViews(options.openWorkflow);
       const store = createFileAutomationStore(directory, (specId) =>
-        app.log.warn({ specId }, 'The automation record cannot be read; automation is off'),
+        app.log.warn({ specId }, 'The automation record is damaged; automation starts nothing'),
       );
       onFailure = (error) => app.log.warn({ err: error }, 'Automation could not look again');
       const { check, startAgentStepExecution, turnAdmitted, turnActivity, startedBy } =

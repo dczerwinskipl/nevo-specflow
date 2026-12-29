@@ -52,7 +52,8 @@ first start, whose entry step the list does not name), and a chevron. An In prog
 where its started work is in place of its kind (owner, 2026-12-11), in the same line: with an open
 attempt (the workspace's `activeWorks`) "step · ‹the attempt's state›" with that state's NOW mark
 ("Implementation · Agent working" with the spinner; "Review · Ready for your confirmation" with the
-review mark in the attention tone); with none and its next step ready (`facts.position` `ready`)
+review mark in the attention tone; a result the owner answered, "Confirmation saved" or "Rejection
+saved", in the neutral tone); with none and its next step ready (`facts.position` `ready`)
 "Review · Ready to continue" with the start mark of Next (the state alone when the step's title is
 not known). The group says the state, so
 the row never repeats it; under the line, at most two lines of support (pretty wrapping):

@@ -154,6 +154,9 @@ dashboard configuration). The Overview renders what the reads deliver.
   answer (the Session mark), ready for your confirmation (the review mark) and stopped, needs
   your decision (the pause mark) are in the attention tone with "asked / stopped … ago" (a result waiting for your confirmation
   says no time, so its row stays one line on a phone, owner 2026-12-11);
+  a result the owner answered while another agent works ([saved answers](workflow-execution.md#saved-answers)) is
+  In progress and neutral, "Confirmation saved" or "Rejection saved", without a time, and "Decide again" in the
+  attention tone when the answer could not be applied;
   an unknown outcome is in the attention tone too ("Agent status unknown (i) ·
   started … ago"), never "stopped" and never red (owner, 2026-12-25), with one line that says what to
   do: "Check whether the agent has finished.", or "The agent may still be working. Check again in a
@@ -187,7 +190,7 @@ dashboard configuration). The Overview renders what the reads deliver.
 
   **Row commands** are the existing operations, by the attempt's state: working — Open session, Stop
   agent (in the row's ⋯ menu); stopping — Open session; waiting for your answer — Open session
-  (the question, permission or change of the Task is there), Stop agent (⋯) while a Turn runs; ready for your confirmation — Review result (opens the standalone Review result panel with summary, artifacts, changes, and Confirm/Reject); waiting after the Turn ended without a result — **Answer in the session**, with Resume
+  (the question, permission or change of the Task is there), Stop agent (⋯) while a Turn runs; ready for your confirmation, and Decide again — Review result (opens the standalone Review result panel with summary, artifacts, changes, and Confirm/Reject); an answer saved — none (it is applied by itself, and the row opens the Task, where Withdraw is); waiting after the Turn ended without a result — **Answer in the session**, with Resume
   without an answer, Switch agent… and Take over… in the ⋯; stopped — Resume agent (continues the current attempt and opens its Session), or
   Switch agent… while its provider is held or the limit
   that stopped it still reads 100%, which opens the Switch agent dialog here; Switch agent… or

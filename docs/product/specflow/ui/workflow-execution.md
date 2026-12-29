@@ -1396,7 +1396,7 @@ its divider; row 1 is always there.
 | Handed off to another person                                        | done · …                                                                                                                                   | "Handed off to Review", their name, opens nothing                           |
 | Handed off, then returned by the owner before the next step started | blocking · … · "Handed off to Review"                                                                                                      | "Returned to Implementation", opens nothing                                 |
 | Returned by the owner during the attempt                            | blocking · "Implementation · Attempt 2 ended" · "Returned to Implementation"                                                               | none                                                                        |
-| Result waiting for the owner's confirmation                         | waiting · "Implementation · Proposed: Done" · "Waiting for your confirmation"                                                              | none (Confirm and Reject are the Composer notice's and Now's)               |
+| Result waiting for the owner's confirmation                         | waiting · "Implementation · Proposed: Done" · "Not confirmed yet"                                                                          | none (Confirm and Reject are the Composer notice's and Now's)               |
 | Result rejected                                                     | blocking · "Implementation · Result rejected" · "Proposed: Done"                                                                           | none                                                                        |
 | Completed or abandoned the workflow                                 | done (`ended` when abandoned) · … · "Task workflow completed" (or Specification, or abandoned)                                             | "Specification", opens it; ⋯ keeps only Open the Task                       |
 | The attempt goes on in another Session                              | continues · "Implementation · attempt 2"                                                                                                   | "Goes on in another session", its agent, opens that Session; no commit row  |
@@ -1457,7 +1457,10 @@ workflow took the result:
   not saved" and **Open the Task** (Retry commit is in its Now block). Row 3 opens the result's
   preview (below), where the owner reads what Confirm applies before deciding; a viewer gets the
   rows and the ⋯. The Now block keeps Confirm and Reject too: the Session adds a path, it does not
-  move it.
+  move it. Once the owner answered and the answer is [saved](#saved-answers), row 3 is "Confirmation saved: Done"
+  (or "Rejection saved: Done") with what it waits for and **Withdraw**; an answer that could not be applied is
+  "Decide again: Done" with the reason above the usual lines. The result's preview says the same under the step's
+  name, with Withdraw in place of "Your decision" and the two buttons.
 - **The step is done and the workflow moved on**: row 1 "Implementation · Done" (the step and the
   result as the workflow definition names them; a result that returns the work has the `blocking` mark), row 2 the
   commit, row 3 "Next: Review" (it opens the step's preview, below) and who does it: the role
@@ -1528,12 +1531,12 @@ subject's projection (the Now block's read), and only:
   tab or a window losing focus reads nothing;
 - when a Turn starts or ends in the Session, and after any command of the tab;
 - by polling only what finishes by itself, as the Now block polls (every 4 seconds): this attempt's
-  own commit, the commit of its result waiting for confirmation, and a commit a next step's start
-  waits for. No poll runs while the tab is hidden, and nothing else is polled.
+  own commit, the commit of its result waiting for confirmation, the owner's saved answer to it, and a
+  commit a next step's start waits for. No poll runs while the tab is hidden, and nothing else is polled.
 
 | State                                                                                  | Read again                                                   |
 | -------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| The result is being saved                                                              | every 4 s, and when the owner comes back                     |
+| The result is being saved, or the owner's answer to it waits to be applied             | every 4 s, and when the owner comes back                     |
 | This Session's agent stopped                                                           | when the owner comes back, on a Turn or a command of the tab |
 | A result waits for Confirm, or the next step waits to be started                       | when the owner comes back, on a Turn or a command of the tab |
 | The step goes on in another Session, the workflow moved past this Session, or it ended | when the owner comes back, never on a timer                  |
@@ -1700,12 +1703,26 @@ Confirm and Reject in its notice, with a preview of the result
   leaves no uncommitted agent work. A required field **What should change (required)** ("The next
   attempt reads it first, whether you start it yourself or run it with an agent"). **Cancel** and
   **Reject** (disabled until the field has text).
-- **While another agent works in the checkout** both are taken as usual and saved; they are applied after
-  that agent ([ADR 0049](../../../architecture/decisions/0049-saved-answer-to-an-agents-result.md)). The row,
-  the workflow inspector and the Session's notice then read "Your answer is saved" in the neutral tone,
-  without Confirm, Reject and what Confirm applies, and the result is not under "Waiting for you". Its
-  withdrawal and the reason of an answer that could not be applied have no place in the UI yet: the CLI
-  shows them (`workflow actions`).
+- <a id="saved-answers"></a>**While another agent works in the checkout** both are taken as usual, without a
+  warning before the click, and saved; they are applied after that agent
+  ([ADR 0049](../../../architecture/decisions/0049-saved-answer-to-an-agents-result.md)). The row then reads
+  **Confirmation saved** or **Rejection saved** in the neutral tone, with one line in place of its facts and one
+  button, **Withdraw** (secondary). What Confirm applies is not shown, and the result is not under "Needs you".
+  - The line says what the answer waits for: "Waiting for another agent to finish", "Waiting for the Git operation
+    to end" with **Open repository**, "Waiting for another agent's commit", or "Will be applied in a moment". When
+    Git took no commit at the last try, it is "Git cannot commit now" and the (i) says what to check: another Git
+    program, or a leftover `.git/index.lock`.
+  - The note about the commit of another attempt shows once that commit failed, or has not finished for 75 seconds,
+    so **Retry commit** stays reachable while the answer waits for it.
+  - **Withdraw** ("Withdrawing…" until the block has been read again) returns Confirm and Reject. What a withdrawn
+    Reject said is in the Reject dialog again, wherever it is opened during the visit; a reload of the page forgets
+    it. When the answer was applied a moment before, a toast says so: "Too late to withdraw. The result is already
+    confirmed." (or "rejected"). Withdraw stays while the outcome of the other agent is unknown.
+  - An answer that could not be applied comes back: **Decide again** in the attention tone with the reason, Confirm
+    and Reject (with the feedback of the Reject already written). When the subject changed, the reason is "What you
+    confirmed has changed. Review the result again"; otherwise "The confirmation could not be applied" (or "The
+    rejection") with the cause behind the (i).
+  - The block, the Session's notice and the result's panel read again every 4 seconds while an answer is saved.
 
 ### Suspension waiting for the owner
 
@@ -2059,7 +2076,7 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   attempt is marked "Result rejected" (circle-alert, attention). Each agent entry is
   marked by how the attempt ended, with the marks of the Now block's Last hand-off: completed
   (circle-check, success; the line names the result, "Breakdown approved", or "Completed"),
-  waiting for your confirmation (clock, info), changes requested (a result that returns the work), result rejected and a commit that
+  not confirmed yet (clock, info; the history does not say whether an answer is saved), changes requested (a result that returns the work), result rejected and a commit that
   failed ("Finished, but not committed") (circle-alert, attention), running (spinner), taken over
   or returned (undo, neutral), abandoned (close, neutral). Then the step as its title, the outcome
   line and the lines above. Three levels: the entry by default; the rows open to the files and

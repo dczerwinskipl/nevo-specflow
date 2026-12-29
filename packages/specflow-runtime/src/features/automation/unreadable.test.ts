@@ -110,17 +110,23 @@ describe('a damaged record', () => {
     const conflict = { code: 'WORKFLOW_STATE_CONFLICT' };
     await expect(loop.set(SPEC, on(1, ['a', 'b']), 'late')).rejects.toMatchObject(conflict);
 
-    const [first, second] = await Promise.allSettled([
-      loop.set(SPEC, on(0), 'first'),
-      loop.set(SPEC, on(0, ['b']), 'second'),
+    // Both read the file before one of them is applied, so either can be the first.
+    const changes = await Promise.allSettled([
+      loop.set(SPEC, on(0), 'one'),
+      loop.set(SPEC, on(0, ['b']), 'other'),
     ]);
-    expect(first).toMatchObject({ status: 'fulfilled' });
-    expect(second).toMatchObject({ status: 'rejected', reason: conflict });
+    const applied = changes.flatMap((change) =>
+      change.status === 'fulfilled' ? [change.value.principal] : [],
+    );
+    expect(applied).toHaveLength(1);
+    expect(changes.filter(({ status }) => status === 'rejected')).toMatchObject([
+      { reason: conflict },
+    ]);
 
     // A page that still shows the lost record has a revision the new one must not come to again.
     await expect(loop.set(SPEC, on(1, ['a', 'b']), 'late')).rejects.toMatchObject(conflict);
     const { revision, principal } = await record();
-    expect(principal).toBe('first');
+    expect([principal]).toEqual(applied);
     await pause(loop);
     expect((await record()).revision).toBe(revision + 1);
   });

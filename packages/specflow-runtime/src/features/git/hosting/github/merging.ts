@@ -21,7 +21,7 @@ export async function requestMerge(
   input: MergeInput,
   now: () => number,
 ): Promise<Merging> {
-  const { number, headCommit, via, method, commitTitle } = input;
+  const { number, headCommit, via, method } = input;
   const sent = await sendToGitHub(
     request,
     `pulls/${String(number)}/merge-async`,
@@ -34,7 +34,7 @@ export async function requestMerge(
           : {
               merge_action: 'direct_merge',
               merge_method: method,
-              ...(commitTitle !== undefined ? { commit_title: commitTitle } : {}),
+              ...textOf(input),
             }),
       },
     },
@@ -50,6 +50,12 @@ export async function requestMerge(
 
   return mergeOf(sent.value);
 }
+
+/** An empty message makes a commit with only its title; without one GitHub writes a text of its own. */
+const textOf = ({ commitTitle, commitBody }: MergeInput) => ({
+  ...(commitTitle !== undefined ? { commit_title: commitTitle } : {}),
+  ...(commitBody !== undefined ? { commit_message: commitBody } : {}),
+});
 
 /** A merge of it was asked for before: the same one, for example after a lost answer, or another. */
 function pendingMerge({ body }: GitHubReply, { headCommit, via, method }: MergeInput): Merging {
@@ -127,9 +133,10 @@ function mergeOf(reply: GitHubReply | 'no-answer'): Merging {
  */
 export async function mergeNow(
   request: HostingRequest,
-  { number, headCommit, via, method, commitTitle }: MergeInput,
+  input: MergeInput,
   now: () => number,
 ): Promise<Merging> {
+  const { number, headCommit, via, method } = input;
   if (via === 'queue') {
     return refused;
   }
@@ -142,7 +149,7 @@ export async function mergeNow(
       body: {
         sha: headCommit,
         merge_method: method,
-        ...(commitTitle !== undefined ? { commit_title: commitTitle } : {}),
+        ...textOf(input),
       },
     },
     now,

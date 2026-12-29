@@ -87,7 +87,6 @@ export const PullRequestSchema = Type.Object({
   mergeQueueEntry: Maybe(Type.Object({ position: MaybeCount })),
   autoMergeRequest: Maybe(Type.Object({})),
   stack: Maybe(Type.Object({})),
-  squashTitle: MaybeText,
   latestOpinionatedReviews: Maybe(Nodes(Type.Object({ state: Type.String() }))),
   reviewThreads: Maybe(Nodes(Type.Object({ isResolved: Type.Boolean() }))),
   earlier: Maybe(Nodes(Type.Object({ commit: Type.Object({ statusCheckRollup: RollupSchema }) }))),
@@ -203,6 +202,59 @@ export const ErrorsSchema = Type.Array(
   }),
 );
 export type AnswerErrors = Static<typeof ErrorsSchema>;
+
+/** Commits of a pull request with everybody who wrote them, the oldest first. */
+const SquashCommitsSchema = Type.Object({
+  totalCount: Type.Integer(),
+  pageInfo: Type.Object({ hasPreviousPage: Type.Boolean(), startCursor: MaybeText }),
+  ...Nodes(
+    Type.Object({
+      commit: Type.Object({
+        oid: Type.String(),
+        parents: Nodes(Type.Object({ oid: Type.String() })),
+        /** The author, then the ones of `Co-authored-by`. */
+        authors: Nodes(
+          Type.Object({
+            name: MaybeText,
+            email: MaybeText,
+            user: Maybe(Type.Object({ login: Type.String() })),
+          }),
+        ),
+      }),
+    }),
+  ).properties,
+});
+export type SquashCommits = Static<typeof SquashCommitsSchema>;
+
+/** What the text of a squash commit is made of. */
+export const SquashAnswerSchema = Type.Object({
+  repository: Maybe(
+    Type.Object({
+      pullRequest: Maybe(
+        Type.Object({
+          title: Type.String(),
+          body: MaybeText,
+          author: Maybe(Type.Object({ login: Type.String() })),
+          isCrossRepository: Type.Boolean(),
+          headRefName: Type.String(),
+          headRefOid: Type.String(),
+          baseRefName: Type.String(),
+          commits: SquashCommitsSchema,
+        }),
+      ),
+      /** The merged ones of the same branch, newest first. */
+      merged: Maybe(
+        Nodes(
+          Type.Object({
+            headRefOid: Type.String(),
+            baseRefName: Type.String(),
+            isCrossRepository: Type.Boolean(),
+          }),
+        ),
+      ),
+    }),
+  ),
+});
 
 export const TemplateAnswerSchema = Type.Object({
   repository: Maybe(

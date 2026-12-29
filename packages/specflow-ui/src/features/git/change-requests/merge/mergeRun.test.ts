@@ -55,6 +55,20 @@ const progressAt = (at: number, failed?: 'host' | 'specflow') => {
 };
 
 describe('a merge that was asked for', () => {
+  it('is forgotten when an older version kept it without the text of the commit', () => {
+    const kept = (changes: object) => {
+      const run = { request: { ...request, ...changes }, startedAt: NOW, until: NOW };
+      localStorage.setItem('nevo-specflow.merge-runs', JSON.stringify({ 'nevo-6/82': run }));
+
+      return current()?.run.request;
+    };
+
+    const squash = { method: 'squash', commitTitle: 'feat: form (#82)' };
+    expect(kept(squash)).toBeUndefined();
+    expect(kept({ ...squash, commitBody: '' })).toMatchObject(squash);
+    expect(kept({})).toEqual(request);
+  });
+
   it('is known at once, and stays merged until the pull request shows it', async () => {
     await act(() => start('merged-other-commit'));
     const merged = { kind: 'merged', commit: expect.stringMatching(/^1a2b3c4/) as unknown };

@@ -41,6 +41,7 @@ function setUp(granted: readonly string[] = DEVELOPER) {
     repository: { host: 'github.com', path: 'team/app' },
     lastOfBranch: vi.fn(),
     details: vi.fn<ChangeRequestHost['details']>(),
+    squashMessage: vi.fn(),
     current: vi.fn(),
     ofBranch: vi.fn<ChangeRequestHost['ofBranch']>(() =>
       Promise.resolve({ value: { changes: [], fork: false }, readAt }),
@@ -319,6 +320,29 @@ describe('merging', () => {
     expect((await first).statusCode).toBe(404);
   });
 
+  it('gives the host the text as it is, and none that the host would cut', async () => {
+    const { host, merge } = setUp(MERGER);
+    host.details.mockResolvedValue({ value: { change: { ...merged, state: 'closed' } }, readAt });
+    const text = (commitBody: string) => ({
+      ...decision,
+      method: 'squash',
+      commitTitle: 'feat: a page (#7)',
+      commitBody,
+    });
+
+    expect((await merge(text('\tWhy\n\nCloses #12'))).statusCode).toBe(200);
+    // The first ones have two bytes each.
+    for (const long of ['ż'.repeat(33_000), 'x'.repeat(70_000)]) {
+      const refused = await merge(text(long));
+      expect([refused.statusCode, refused.json<{ code: string }>().code]).toEqual([
+        400,
+        'COMMIT_MESSAGE_TOO_LONG',
+      ]);
+    }
+
+    expect(host.details).toHaveBeenCalledOnce();
+  });
+
   it.each([
     { bypassRules: true },
     { method: 'octopus' },
@@ -326,6 +350,10 @@ describe('merging', () => {
     { via: 'queue' },
     { withoutCi: 'passed' },
     { headCommit: 'main' },
+    { method: 'squash', commitTitle: 'without a body' },
+    { method: 'squash', commitBody: 'without a title' },
+    { method: 'squash', commitTitle: 'a\u0007', commitBody: '' },
+    { method: 'squash', commitTitle: 'a', commitBody: 'one\r\ntwo' },
   ])('refuses a request with %j', async (fields) => {
     const { source, merge } = setUp(MERGER);
     expect((await merge({ ...decision, ...fields })).statusCode).toBe(400);

@@ -13,6 +13,7 @@ import type {
   MergeState,
   NewChangeRequest,
   SpecChangeRequests,
+  SquashMessage,
 } from '@nevo/specflow-contracts/specs';
 import { ApiError } from '../../../api';
 import type { ChangeRequestsApi } from '../read-model';
@@ -82,6 +83,49 @@ export const changeRequest = (
 });
 
 const FORM = 'feat(booking): reservation form with an availability check';
+/** The description of the pull request, as the commit gets it. */
+const COMMIT_BODY = `## Summary
+
+Reservation form with a check of the chosen hour before it is saved.
+
+Closes #41
+
+Co-authored-by: Anna Nowak <anna.nowak@example.com>`;
+/** Text that is not Markdown here, a line without a space, and more than fits. */
+export const LONG_COMMIT_BODY = [
+  '## Summary',
+  '',
+  'The form asks for a day, an hour and the number of guests. Before it saves the reservation, it asks the calendar again whether the hour is still free, because somebody else can take it meanwhile.',
+  '',
+  '## Changes',
+  '',
+  ...[
+    'Reservation form with the day, the hour and the number of guests',
+    'Availability check before saving',
+    'Message when the hour is taken, with the three nearest free ones',
+    'Time zone of the guest beside the one of the reception desk',
+    'Reminder a day before the visit',
+  ].map((line) => `- ${line}`),
+  '',
+  'https://calendar.example.com/reservations/2026/12/29/check-availability?room=conference-room-on-the-second-floor&guests=12',
+  '',
+  '<b>Not bold</b> and **not bold** either.',
+  '',
+  '## Verification',
+  '',
+  '- [x] Unit tests of the availability check',
+  '- [x] Two reservations of the same hour at the same time',
+  '- [ ] Reminder in another time zone',
+  '',
+  'Closes #41',
+  '',
+  'Co-authored-by: Anna Nowak <anna.nowak@example.com>',
+  'Co-authored-by: Jan Kowalski <jan.kowalski@example.com>',
+].join('\n');
+
+const HEAD = 'a1'.repeat(20);
+/** The newest commit after somebody pushed; the reads tell of it once a text of it was read. */
+export const PUSHED = 'b2'.repeat(20);
 
 /** What the Runtime found about the merge into `main`. */
 export const mergeOf = (
@@ -91,9 +135,9 @@ export const mergeOf = (
 ): MergeState => ({
   state,
   blockers: [...blockers],
-  headCommit: 'a1'.repeat(20),
+  headCommit: HEAD,
   base: 'main',
-  methods: [{ method: 'squash', commitTitle: `${FORM} (#82)` }],
+  methods: [{ method: 'squash' }],
   defaultMethod: 'squash',
   commits: 5,
   via: 'merge',
@@ -371,35 +415,19 @@ export const changeRequestScenarios = {
   methods: mergeScenario(
     'ready',
     mergeOf('ready', [], {
-      methods: [
-        { method: 'squash', commitTitle: `${FORM} (#82)` },
-        { method: 'merge' },
-        { method: 'rebase' },
-      ],
+      methods: [{ method: 'squash' }, { method: 'merge' }, { method: 'rebase' }],
     }),
   ),
   'merge-commit': mergeScenario(
     'ready',
     mergeOf('ready', [], { methods: [{ method: 'merge' }], defaultMethod: 'merge' }),
   ),
-  /** The host does not say what the commit will be called. */
-  'squash-untitled': mergeScenario(
-    'ready',
-    mergeOf('ready', [], { methods: [{ method: 'squash' }] }),
-  ),
   'ready-queue': mergeScenario('ready', mergeOf('ready', [], { via: 'queue', methods: [] })),
-  'ready-long-title': mergeScenario(
-    'ready',
-    mergeOf('ready', [], {
-      methods: [
-        {
-          method: 'squash',
-          commitTitle:
-            'feat(booking): reservation form with an availability check, a reminder in the time zone of the guest and a summary for the reception desk (#82)',
-        },
-      ],
-    }),
-  ),
+  'passed-pushed': mergeScenario('ready', mergeOf('ready', [], { headCommit: PUSHED, commits: 6 })),
+  'ready-long-title': mergeScenario('ready', mergeOf('ready'), {
+    title:
+      'feat(booking): reservation form with an availability check, a reminder in the time zone of the guest and a summary for the reception desk',
+  }),
   'ready-other-base': mergeScenario('ready', mergeOf('ready', [], { base: 'release/1.4' }), {
     base: 'release/1.4',
   }),
@@ -661,6 +689,7 @@ export function fakeChangeRequestsApi(
       details: () => Promise.resolve(UNAVAILABLE),
       current: () => Promise.resolve(UNAVAILABLE),
       form: () => Promise.resolve(UNAVAILABLE),
+      squashMessage: () => Promise.resolve(UNAVAILABLE),
       create: unused,
       markReady: unused,
       merge: unused,
@@ -697,12 +726,26 @@ export function fakeChangeRequestsApi(
 
       return Promise.resolve(answers(listBefore ?? later).list);
     },
-    details: (_specId, number) =>
-      told.details === 'pending'
+    details: async (_specId, number) => {
+      if (told === changeRequestScenarios['passed-pushed']) {
+        await writes.readPushed?.();
+      }
+
+      return told.details === 'pending'
         ? new Promise(() => undefined)
         : told.details === 'failed'
           ? Promise.reject(new Error('The Runtime does not answer.'))
-          : Promise.resolve(answers(told).details(number)),
+          : answers(told).details(number);
+    },
+    squashMessage: async (_specId, number) => {
+      const answer = await (writes.squashMessage?.() ??
+        squashMessage(told.changeRequests.find((one) => one.number === number)));
+      if (answer.status === 'available' && answer.message?.headCommit === PUSHED) {
+        told = changeRequestScenarios[writes.pushed ?? 'passed-pushed'];
+      }
+
+      return answer;
+    },
     current: () => Promise.resolve({ ...answers(told).read, specifications: [...listed] }),
     form: () => (writes.form ? writes.form() : Promise.resolve(formOf(told))),
     create: (_specId, input) => written(writes.create?.(input)),
@@ -712,12 +755,38 @@ export function fakeChangeRequestsApi(
 }
 
 export interface ChangeRequestWrites {
+  /** The text of a squash commit; absent: the title of the pull request and a short text. */
+  readonly squashMessage?: () => ReturnType<ChangeRequestsApi['squashMessage']>;
+  /** What the reads tell once the text is of the pushed commit; absent: it can still be merged. */
+  readonly pushed?: ChangeRequestScenario;
+  /** Holds the read of the pull request after the push. */
+  readonly readPushed?: () => Promise<void>;
   readonly form?: () => ReturnType<ChangeRequestsApi['form']>;
   readonly create?: (input: CreateChangeRequestRequest) => ReturnType<ChangeRequestsApi['create']>;
   readonly ready?: () => ReturnType<ChangeRequestsApi['markReady']>;
   readonly merge?: (input: MergeChangeRequestRequest) => ReturnType<ChangeRequestsApi['merge']>;
   readonly then?: ChangeRequestScenario;
 }
+
+type SquashAnswer = Extract<SquashMessage, { status: 'available' }>;
+
+/** What the Runtime writes into the squash commit of a pull request. */
+export const squashMessage = (
+  pullRequest: Pick<ChangeRequest, 'title' | 'reference' | 'merge'> = {
+    title: FORM,
+    reference: '#82',
+  },
+  text: Partial<NonNullable<SquashAnswer['message']>> = {},
+): SquashAnswer => ({
+  status: 'available',
+  provider: github,
+  message: {
+    headCommit: pullRequest.merge?.headCommit ?? HEAD,
+    commitTitle: `${pullRequest.title} (${pullRequest.reference})`,
+    commitBody: COMMIT_BODY,
+    ...text,
+  },
+});
 
 type FormAnswer = Extract<NewChangeRequest, { status: 'available' }>;
 

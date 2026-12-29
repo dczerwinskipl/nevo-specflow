@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { httpsLink, plainLine, plainText } from './untrusted';
+import { httpsLink, plainLine, plainMessage, plainText } from './untrusted';
 
 describe('texts written outside SpecFlow', () => {
   it('have no control characters, no turned direction and a bounded length', () => {
     expect(plainLine('a\u001b[31mred\u0000\n\tb \u202Etxt.exe', 100)).toBe('a [31mred  b  txt.exe');
     expect(plainText('one\r\ntwo\u0007', 100)).toBe('one\ntwo');
     expect(plainLine('x'.repeat(50), 10)).toBe(`${'x'.repeat(9)}…`);
+    expect(plainMessage('\ta\r\n\tb\u001b\uD800')).toBe('\ta\n\tb \uFFFD');
     // A character of two code units is not cut in half.
     expect(plainLine('😀😀😀', 2)).toBe('😀…');
   });

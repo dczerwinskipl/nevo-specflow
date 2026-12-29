@@ -22,7 +22,6 @@ const changeFragment = (stacks: boolean) => `fragment Change on PullRequest {
   mergeCommit { oid }
   mergeable mergeStateStatus reviewDecision
   isMergeQueueEnabled mergeQueueEntry { position } autoMergeRequest { enabledAt }${stacks ? ' stack { __typename }' : ''}
-  squashTitle: viewerMergeHeadlineText(mergeType: SQUASH)
   latestOpinionatedReviews(first: ${String(PAGE)}, writersOnly: true) { nodes { state } }
   reviewThreads(first: ${String(PAGE)}) { nodes { isResolved } }
   earlier: commits(last: 10) { nodes { commit { statusCheckRollup { state } } } }
@@ -54,6 +53,27 @@ const changeFragment = (stacks: boolean) => `fragment Change on PullRequest {
 
 export const TEMPLATE_QUERY = `query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) { pullRequestTemplates { filename body } }
+}`;
+
+/** What the text of a squash commit is made of, with a page of the commits: the newest, or before `$before`. */
+export const SQUASH_QUERY = `query($owner: String!, $name: String!, $number: Int!, $branch: String!, $before: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      title body author { login } isCrossRepository headRefName headRefOid baseRefName
+      commits(last: ${String(PAGE)}, before: $before) {
+        totalCount
+        pageInfo { hasPreviousPage startCursor }
+        nodes { commit {
+          oid
+          parents(first: 10) { nodes { oid } }
+          authors(first: ${String(PAGE)}) { nodes { name email user { login } } }
+        } }
+      }
+    }
+    merged: pullRequests(headRefName: $branch, states: MERGED, first: 20, orderBy: { field: CREATED_AT, direction: DESC }) {
+      nodes { headRefOid baseRefName isCrossRepository }
+    }
+  }
 }`;
 
 export const DRAFT_QUERY = `query($owner: String!, $name: String!, $number: Int!) {

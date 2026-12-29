@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import { outsideOfRead } from './ask-once';
+
 /** Work of one kind that may overlap: how often it started and how long any of it ran. */
 export class WorkTally {
   #count = 0;
@@ -119,7 +121,7 @@ export function runClientRead<T>(read: ClientRead, work: () => T): T {
  * with the client that happened to start it.
  */
 export function runSharedWork<T>(work: () => T): T {
-  return scope.run(undefined, work);
+  return scope.run(undefined, () => outsideOfRead(work));
 }
 
 export function currentClientRead(): ClientRead | undefined {

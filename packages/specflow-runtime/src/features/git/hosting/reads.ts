@@ -8,6 +8,7 @@ import type {
   HostedChangeRequest,
   HostedDetails,
   HostedRepository,
+  HostedSquashMessage,
   HostingRequest,
   HostingResult,
 } from './port';
@@ -84,6 +85,12 @@ export interface HostingReads {
     target: HostingTarget,
     branches: readonly string[],
   ): Promise<HostingRead<ReadonlyMap<string, HostedChangeRequest>>>;
+  /** Not given again: a later commit can have another author. `readAt` as with `details`. */
+  squashMessage(
+    target: HostingTarget,
+    number: number,
+    branch: string,
+  ): Promise<HostingRead<HostedSquashMessage | undefined>>;
   /** `readAt` without a `value`: the repository has no template. */
   template(target: HostingTarget): Promise<HostingRead<string | undefined>>;
   /** Sends one request whose answer is not kept. */
@@ -241,6 +248,10 @@ export function createHostingReads({
 
     const result = await load({ repository, token: found.token });
     if (result.ok) {
+      if (result.retryAt !== undefined) {
+        limitedUntil.set(host, result.retryAt);
+      }
+
       return result;
     }
 
@@ -325,6 +336,19 @@ export function createHostingReads({
             }
           : result;
       });
+    },
+    squashMessage: async (target, number, branch) => {
+      const { answer } = await send(target, {}, (request) =>
+        target.provider.squashMessage(request, number, branch),
+      );
+      // Somebody pushed: who compares the two heads and reads the details gets the new one.
+      const details = entries.get(keyOf(target, ['details', number, branch]));
+      const known = details?.last as HostingRead<HostedDetails | undefined> | undefined;
+      if (details && answer.value && known?.value?.change.headCommit !== answer.value.headCommit) {
+        expireEntry(details);
+      }
+
+      return answer;
     },
     template: (target) =>
       read(target, ['template'], OVERVIEW_MIN_AGE_MS, (request) =>

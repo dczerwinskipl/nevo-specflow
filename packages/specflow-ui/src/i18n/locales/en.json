@@ -5589,9 +5589,11 @@
           "rebase_few": "Into {{base}} as {{count}} commits:",
           "rebase_many": "Into {{base}} as {{count}} commits:",
           "rebase_other": "Into {{base}} as {{count}} commits:",
-          "queue": "Into {{base}} through the queue:",
-          "untitled": "Into {{base}} as one commit. {{provider}} gives it a title."
+          "queue": "Into {{base}} through the queue."
         },
+        "description": "Commit description",
+        "descriptionUnread": "The commit description could not be read",
+        "authorsIncomplete": "The list of co-authors may be incomplete.",
         "method": "Method: {{method}}",
         "methodLabel": "Merge method",
         "change": "Change",

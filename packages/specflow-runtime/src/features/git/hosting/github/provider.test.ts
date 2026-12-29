@@ -97,6 +97,11 @@ describe('a pull request', () => {
     });
   });
 
+  it('is a failure when GitHub says that it could not give it', async () => {
+    answers(details(null, [{ type: 'INTERNAL', path: ['repository', 'pullRequest', 'commits'] }]));
+    expect(await failureOf()).toEqual({ kind: 'other' });
+  });
+
   it('is not found when there is none, when a fork or another branch brings it, or without the repository', async () => {
     answers(details(null, [{ type: 'NOT_FOUND', path: ['repository', 'pullRequest'] }]));
     expect(await provider.read(request, 540, 'feature/a')).toEqual({ ok: true, value: undefined });
@@ -331,10 +336,8 @@ describe('the merge', () => {
       ...fields,
     });
 
-  it('is ready with the title of the commit GitHub would make', async () => {
-    const { change } = await read(
-      pull(passed, { squashTitle: 'feat: add\n a page (#540)', baseRef: base.ruleset('build') }),
-    );
+  it('is ready with what a decision to merge needs', async () => {
+    const { change } = await read(pull(passed, { baseRef: base.ruleset('build') }));
 
     expect(change).toMatchObject({
       headline: 'ready',
@@ -343,7 +346,7 @@ describe('the merge', () => {
         blockers: [],
         headCommit: HEAD,
         base: 'main',
-        methods: [{ method: 'squash', commitTitle: 'feat: add a page (#540)' }],
+        methods: [{ method: 'squash' }],
         defaultMethod: 'squash',
         commits: 5,
         via: 'merge',

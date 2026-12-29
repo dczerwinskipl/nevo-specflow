@@ -1,3 +1,4 @@
+import { forgetGitAnswers } from '../../git/ask-once';
 import type { GitCommandResult } from '../../git/process';
 import {
   onGitProcessEnd,
@@ -55,7 +56,7 @@ export async function runRemoteGit(
     return { exitCode: -1, stdout: '', stderr: NOT_STARTED, timedOut: false };
   }
 
-  return new Promise((resolve) => {
+  return new Promise<RemoteGitResult>((resolve) => {
     const child = spawnLocalGit(cwd, args, { ...options, env });
     const output = { stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) };
     const timers: NodeJS.Timeout[] = [];
@@ -98,5 +99,5 @@ export async function runRemoteGit(
       }
     });
     onGitProcessEnd(child, OUTPUT_GRACE_MS, (code) => settle(code ?? -1));
-  });
+  }).finally(forgetGitAnswers);
 }

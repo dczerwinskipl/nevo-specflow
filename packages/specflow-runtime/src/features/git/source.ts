@@ -15,6 +15,7 @@ import {
   readCommitPatches,
   readRangeChanges,
   readRangePatches,
+  runBranchRead,
   type AgentAttemptDependencies,
   type CheckoutGitDependencies,
   type CommitReadAccess,
@@ -79,12 +80,16 @@ export function createEngineCheckoutGitSource(
 ): CheckoutGitSource {
   return {
     async state(specId) {
-      const { workflow, journal } = await openAttempts();
-      const state = await readCheckoutGitState(
-        engine,
-        { workflow, journal, ...(agent ? { agent } : {}) },
-        specId,
-      );
+      // One read: whoever opens the workflow in it, the definitions are loaded once.
+      const state = await runBranchRead(async () => {
+        const { workflow, journal } = await openAttempts();
+
+        return readCheckoutGitState(
+          engine,
+          { workflow, journal, ...(agent ? { agent } : {}) },
+          specId,
+        );
+      });
 
       return state.git === 'off'
         ? state

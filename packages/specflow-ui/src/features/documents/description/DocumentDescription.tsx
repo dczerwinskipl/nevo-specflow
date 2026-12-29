@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Typography } from '@nevo/ui';
 import { DisclosureToggle } from '../../../shared/actions';
+import { useClampOverflow } from '../../../shared/text-measure/useClampOverflow';
 import { useTranslation } from 'react-i18next';
 
 export function descriptionScrollOwner(node: HTMLElement): HTMLElement {
@@ -48,20 +49,7 @@ export function DocumentDescription({
   const control = useRef<HTMLButtonElement>(null);
   const introRef = useRef<HTMLElement>(null);
   // The intro runs past its three lines: the rest is reachable even without a document.
-  const [overflowing, setOverflowing] = useState(false);
-  useLayoutEffect(() => {
-    const node = introRef.current;
-    if (!node) {
-      return;
-    }
-
-    const measure = () => setOverflowing(node.scrollHeight > node.clientHeight + 1);
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    observer?.observe(node);
-    measure();
-
-    return () => observer?.disconnect();
-  }, [intro]);
+  const overflowing = useClampOverflow(introRef, intro);
   const saved = useRef<{ owner: HTMLElement; top: number } | null>(null);
   const restore = useRef(false);
   useLayoutEffect(() => {

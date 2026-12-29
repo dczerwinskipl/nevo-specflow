@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { mkdir, mkdtemp, realpath, rm, symlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 
-import { commandPathsInsideWorkspace } from './command-paths';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { commandPathsInsideWorkspace, isWorkspaceRoot } from './command-paths';
 
 /** A file system where `links` maps a real-path prefix to its target and `missing` does not exist. */
 function files(links: Record<string, string> = {}, missing: string[] = []) {
@@ -177,5 +181,43 @@ describe('commandPathsInsideWorkspace', () => {
         inputs: ['..\\outside.md'],
       }),
     ).toBe(false);
+  });
+});
+
+describe('isWorkspaceRoot', () => {
+  let root = '';
+  beforeAll(async () => {
+    root = await realpath(await mkdtemp(join(tmpdir(), 'nevo-root-')));
+    await mkdir(join(root, 'work', 'docs'), { recursive: true });
+    await symlink(join(root, 'work'), join(root, 'link'), 'junction');
+    await symlink(join(root, 'work', 'docs'), join(root, 'work', 'inner'), 'junction');
+  });
+  afterAll(() => rm(root, { recursive: true, force: true }));
+
+  it('takes the root alone, by its real path', async () => {
+    const work = join(root, 'work');
+    for (const folder of [work, join(root, 'link'), join(work, 'docs', '..')]) {
+      expect(await isWorkspaceRoot(folder, work, 'posix'), folder).toBe(true);
+    }
+
+    for (const folder of [
+      join(work, 'docs'),
+      join(work, 'inner'),
+      join(work, 'missing'),
+      dirname(work),
+      '.',
+      'work',
+      '',
+    ]) {
+      expect(await isWorkspaceRoot(folder, work, 'posix'), folder).toBe(false);
+    }
+  });
+
+  it.runIf(process.platform === 'win32')('reads a drive path of Git Bash there alone', async () => {
+    const work = join(root, 'work');
+    const bash = `/${work[0]!.toLowerCase()}${work.slice(2).replaceAll('\\', '/')}`;
+    expect(await isWorkspaceRoot(bash, work, 'posix')).toBe(true);
+    expect(await isWorkspaceRoot(`${bash}/docs`, work, 'posix')).toBe(false);
+    expect(await isWorkspaceRoot(bash, work, 'powershell')).toBe(false);
   });
 });

@@ -126,11 +126,14 @@ run Claude's read-only commands and ask about the rest, and only what Claude its
 the host. Measured with 2.1.312 and these arguments, twelve typical commands asked 0 times in
 `auto`, 4 in `acceptEdits`, 5 in `manual` (12 in `auto` with the former `ask: [Bash]`). Of
 those requests the host approves a command made only of allowlisted
-`nevo-specflow` calls (joined by `&&`, `;`, `|` or new lines, optionally after `cd <absolute folder
-in the worktree>`, literal quoted words, output redirections only into `.nevo/local/scratch/` or
+`nevo-specflow` calls (joined by `&&`, `;`, `|` or new lines, optionally after `cd <absolute path
+of the worktree>`, literal quoted words, output redirections only into `.nevo/local/scratch/` or
 `/dev/null`, `--…-file` values and input files inside the worktree, relative paths only after that
 absolute `cd`, quoted here-documents); the command is parsed, not pattern-matched, and anything outside that subset goes to
-the owner (ADR 0026, D20). Edit and Write inside the worktree never reach the host in `acceptEdits`
+the owner (ADR 0026, D20). The request does not name the folder a command starts in. It is the root of the worktree,
+because the Turn's settings carry `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1`: measured with 2.1.355 on
+Windows (2026-12-29), a command after `cd sub && …` started in the root again, and without the setting in
+`sub`. Edit and Write inside the worktree never reach the host in `acceptEdits`
 or `auto`: Claude's own check allows them (dogfood rounds 2 and 3: 0 of 472 owner prompts were file
 edits); Claude refuses file tools outside the worktree itself. SpecFlow installs no permission
 hook (`disableAllHooks: true`) but the callback for [web pages](#the-web) in `dontAsk`. A Bash command above

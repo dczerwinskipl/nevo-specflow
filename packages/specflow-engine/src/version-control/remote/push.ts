@@ -85,5 +85,5 @@ export async function pushCommit(
 ): Promise<RemotePushResult> {
   const args = pushArguments(remote.name, input);
 
-  return pushResultOf(await runRemoteGit(root, args, PUSH_TIMEOUT_MS), input);
+  return pushResultOf(await runRemoteGit(root, args, PUSH_TIMEOUT_MS, { hooks: 'run' }), input);
 }

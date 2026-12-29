@@ -4568,9 +4568,10 @@
       "file": "docs/engineering/shared/specflow-git-recovery.md",
       "read_when": [
         "changing journal stages, CAS or filesystem effects",
-        "reviewing SIGKILL, concurrency or Windows Git failures"
+        "reviewing SIGKILL, concurrency or Windows Git failures",
+        "adding a Git command, or deciding which hooks and programs of the configuration it may start"
       ],
-      "summary": "Implementation rules for durable Create/Close intent, physical Git proof, cooperative claims and safe recovery.",
+      "summary": "Implementation rules for durable Create/Close intent, physical Git proof, cooperative claims and safe recovery, and which programs a Git command of SpecFlow may start.",
       "related": [
         "architecture.runtime.specflow-lifecycle",
         "architecture.runtime.specflow-project-home",

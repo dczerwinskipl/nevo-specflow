@@ -5,6 +5,7 @@ import type { EventEmitter } from 'node:events';
 
 import { resolveGitExecutable } from './executable';
 import { GitOutputDecoder } from './output-decoder';
+import { assertSameRepository } from './repository-pin';
 
 const gitProcessChannel = channel('nevo.specflow.engine.git-process');
 
@@ -62,7 +63,23 @@ export interface GitProcessInput {
   readonly env?: Partial<Readonly<Record<GitProcessEnvName, string>>>;
   /** Written to the process's stdin, then closed (absent: no stdin). */
   readonly stdin?: string | Uint8Array;
+  /** The repository's hooks run, because the user relies on them for this command (absent: none runs). */
+  readonly hooks?: 'run';
 }
+
+/**
+ * Settings of the user that start a program no Engine command needs, switched off for each of them; a
+ * command's own `-c` comes later and wins. Empty is "off" for every Git version (an old one takes
+ * `false` for a program's name).
+ *
+ * Settings that do start a program the user needs stay as they are: content filters (Git LFS,
+ * git-crypt), merge drivers, and what reaches a remote (SSH, credential helpers). External diff and
+ * textconv programs have no such setting: a command that could start one takes `--no-ext-diff` and
+ * `--no-textconv`.
+ */
+const NO_PROGRAMS = ['-c', 'core.fsmonitor=', '-c', 'log.showSignature=false'] as const;
+/** Nothing can lie under a file, so no hook is ever found there. */
+const NO_HOOKS = ['-c', `core.hooksPath=${process.execPath}/no-hooks`] as const;
 
 const withheld = new Set<string>();
 
@@ -77,12 +94,17 @@ export function withholdFromGit(names: Iterable<string>): void {
   }
 }
 
-/** Sanitizes Git discovery/config overrides for every Engine process, and keeps back secrets. */
+/**
+ * Sanitizes Git discovery/config overrides for every Engine process, keeps back secrets, and starts no
+ * program the configuration names unless the command needs it. Throws for a checkout whose repository
+ * was replaced ({@link assertSameRepository}).
+ */
 export function spawnLocalGit(
   cwd: string,
   args: readonly string[],
   input: GitProcessInput = {},
 ): ChildProcessByStdio<Writable | null, Readable, Readable> {
+  assertSameRepository(cwd);
   const env = { ...process.env };
   for (const name of Object.keys(env)) {
     if (name.toUpperCase().startsWith('GIT_') || withheld.has(name.toUpperCase())) {
@@ -91,7 +113,8 @@ export function spawnLocalGit(
   }
 
   Object.assign(env, input.env ?? {});
-  const child = spawn(currentGitExecutable(), [...args], {
+  const settings = input.hooks === 'run' ? NO_PROGRAMS : [...NO_PROGRAMS, ...NO_HOOKS];
+  const child = spawn(currentGitExecutable(), [...settings, ...args], {
     cwd,
     env,
     shell: false,

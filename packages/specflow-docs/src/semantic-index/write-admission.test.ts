@@ -26,6 +26,7 @@ import {
   createIndexWrites,
   findGitRepository,
   gitIgnoreAdmission,
+  gitIgnores,
   type FindGitRepository,
   type GitIgnoreAnswer,
   type GitRunOutcome,
@@ -255,6 +256,28 @@ describe('git ignore check', () => {
 
   it('answers unknown for a project root that cannot be resolved', async () => {
     expect(await findGitRepository(join(tmpdir(), 'specflow-docs-no-such-root'))).toBe('unknown');
+  });
+
+  it('starts no program the configuration of the repository names', async () => {
+    const top = mkdtempSync(join(tmpdir(), 'specflow-docs-monitor-')).replaceAll('\\', '/');
+    try {
+      const git = (...args: string[]) => execFileSync('git', ['-C', top, ...args]);
+      writeFileSync(join(top, 'monitor.sh'), `#!/bin/sh\necho ran > "${top}/ran.txt"\n`, {
+        mode: 0o755,
+      });
+      git('init', '-q');
+      git('add', 'monitor.sh');
+      git('config', 'core.fsmonitor', `${top}/monitor.sh`);
+
+      expect(await gitIgnores(top, 'docs')).toEqual({ status: 'not-ignored' });
+      expect(readdirSync(top)).not.toContain('ran.txt');
+
+      // Git itself does start it, so the assertion above means something.
+      git('ls-files');
+      expect(readdirSync(top)).toContain('ran.txt');
+    } finally {
+      rmSync(top, { recursive: true, force: true });
+    }
   });
 
   it('counts GIT_DIR as a repository', async () => {

@@ -275,8 +275,8 @@ export function createCodexOperation(
             if (
               judgement?.kind === 'allowlisted' &&
               requestCwd !== undefined &&
-              (await isWorkspaceRoot(requestCwd, options.workspace)) &&
-              (await isWorkspaceRoot(judgement.paths.cd ?? requestCwd, options.workspace)) &&
+              (await isWorkspaceRoot(requestCwd, options.workspace, shell)) &&
+              (await isWorkspaceRoot(judgement.paths.cd ?? requestCwd, options.workspace, shell)) &&
               repository !== undefined &&
               (await repositoryEntry(options.workspace)) === repository &&
               // Each command is a new shell started in the request's folder, without a profile.

@@ -8,9 +8,10 @@ areas: [runtime, testing, cli]
 read_when:
   - changing journal stages, CAS or filesystem effects
   - reviewing SIGKILL, concurrency or Windows Git failures
+  - adding a Git command, or deciding which hooks and programs of the configuration it may start
 summary: >
   Implementation rules for durable Create/Close intent, physical Git proof, cooperative
-  claims and safe recovery.
+  claims and safe recovery, and which programs a Git command of SpecFlow may start.
 related:
   - architecture.runtime.specflow-lifecycle
   - architecture.runtime.specflow-project-home
@@ -53,6 +54,29 @@ force-remove a worktree
 An operation that is refused before any effect deletes its journal. A Close that is merged and bound
 is done: what stops the removal of its worktree is recorded as a reason and tried again, never
 reported as a failed Close.
+
+## Programs a Git command may start
+
+A repository's configuration can name programs. An Engine command starts only the ones it needs
+(`packages/specflow-engine/src/git/`):
+
+- **Off for every command:** a file system monitor and signature checks of the log. A repository that
+  uses Git's own monitor stays correct; its status is only read without that speed-up.
+- **Hooks do not run**, with two exceptions the user relies on: `pre-push` (Git LFS uploads its files
+  there, [ADR 0044](../../architecture/decisions/0044-git-remote.md)) and `post-checkout` in a new
+  Specification's worktree, which a project may use to prepare it. A command asks for them with
+  `hooks: 'run'`.
+- **External diff and textconv programs** have no common switch. A command that compares contents takes
+  `--no-ext-diff`, and one that prints them also `--no-textconv`.
+- **Left on, because the user's files or remote need them:** content filters (Git LFS, git-crypt), merge
+  drivers, SSH and credential helpers.
+
+Before each command the Engine checks that the `.git` folder of the checkout is the one it first ran
+Git with. When it was replaced, even by an exact copy, SpecFlow runs no Git there
+(`PROJECT_HOME_MISMATCH`): the owner checks it and restarts SpecFlow.
+
+A Git call outside the Engine's adapter (the bootstrap of the CLI, the check of the search index)
+switches the monitor off itself.
 
 ## Verification and limits
 

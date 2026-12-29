@@ -4,7 +4,7 @@ import { Button, Icon, InlineNote, Typography } from '@nevo/ui';
 import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import { DisclosureToggle, TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
-import { CommitPanel, GitOperationText, failedDecisionCommit } from '../../../git';
+import { CommitPanel, GitOperationText, uncommittedDecision } from '../../../git';
 import { gitOperationHolding, isCommitAsked, useCheckoutGitState } from '../../../git/read-model';
 import {
   AutomationRow,
@@ -152,7 +152,7 @@ export function SpecificationWorkGroups({
       ? git.state.files.length
       : undefined;
   const decisionCommit =
-    blockerFiles !== undefined && git.state ? failedDecisionCommit(t, git.state) : undefined;
+    blockerFiles !== undefined && git.state ? uncommittedDecision(t, git.state) : undefined;
 
   // Why Next's agent starts wait, said once above its rows (owner, 2026-12-11).
   const heldReason = unknown
@@ -580,9 +580,10 @@ export function SpecificationWorkGroups({
         <InlineNote
           tone="attention"
           icon={productIcons.uncommittedFiles}
+          className="py-1.5"
           data-now-checkout-blocker=""
         >
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-3.5">
             <span>
               {decisionCommit?.text ?? t('workflowExecution.nowGrammar.checkoutBlocker')}
               {' · '}
@@ -597,6 +598,8 @@ export function SpecificationWorkGroups({
             <Button
               size="sm"
               variant={primary === 'blocker' ? 'primary' : 'secondary'}
+              // One line of text tall in the row, so the text stays beside its icon.
+              className="-my-1.5"
               disabled={stale}
               onClick={() => setCommitting(true)}
             >

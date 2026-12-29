@@ -5745,7 +5745,14 @@
         "confirm": "The commit of your confirmation failed",
         "reject": "The commit of your rejection failed",
         "several": "The commit of your decisions failed",
-        "hint": "SpecFlow tries again every minute. You can also make the commit yourself."
+        "hint": "SpecFlow tries again every minute. You can also make the commit yourself.",
+        "blockedHint": "Git could not make the commit. Check .git/index.lock: if it is still there and no Git program is running, delete it. SpecFlow tries again every minute."
+      },
+      "decisionHeld": {
+        "confirm": "Your confirmation needs a commit",
+        "reject": "Your rejection needs a commit",
+        "several": "Your decisions need a commit",
+        "hint": "Some of these files also hold other uncommitted changes, so SpecFlow left them out of its commit. Commit them yourself."
       },
       "attemptOpen": "The agent’s files are committed when the step ends",
       "otherAttemptPending": "SpecFlow is committing another agent’s work",

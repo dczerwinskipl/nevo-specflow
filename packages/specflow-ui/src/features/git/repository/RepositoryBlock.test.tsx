@@ -85,11 +85,11 @@ describe('RepositoryBlock', () => {
   const attempt = (of: 'commit-pending' | 'commit-failed') => [
     { attemptId: 'attempt-1', step: 'implement', attempt: 2, state: of, paths: ['src/a.ts'] },
   ];
-  const decided = (decision: 'confirm' | 'reject') => ({
+  const decided = (decision: 'confirm' | 'reject', code = 'COMMIT_BLOCKED') => ({
     step: 'implement',
     attempt: 1,
     decision,
-    code: 'COMMIT_BLOCKED',
+    code,
   });
   const ATTENTION = 'attention';
   const INFO = 'info';
@@ -213,6 +213,36 @@ describe('RepositoryBlock', () => {
       'filled',
     ],
     [
+      'the commit of a decision left files of it out',
+      {
+        uncommittedDecisions: [decided('confirm', 'COMMIT_HELD')],
+        waits: { runWithAgent: 'uncommitted-files', close: 'uncommitted-files' },
+      },
+      'Your confirmation needs a commit',
+      ATTENTION,
+      'filled',
+    ],
+    [
+      'one of several decisions was left out',
+      {
+        uncommittedDecisions: [decided('confirm'), decided('reject', 'COMMIT_HELD')],
+        waits: { runWithAgent: 'uncommitted-files', close: 'uncommitted-files' },
+      },
+      'Your decisions need a commit',
+      ATTENTION,
+      'filled',
+    ],
+    [
+      'Git keeps refusing the automatic commit of a decision',
+      {
+        uncommittedDecisions: [decided('reject')],
+        waits: { commit: 'document-save-pending' },
+      },
+      'The commit of your rejection failed',
+      ATTENTION,
+      'waits',
+    ],
+    [
       'an agent works meanwhile',
       { uncommittedDecisions: [decided('confirm')], waits: everything('agent-working') },
       'Commit waits for the agent',
@@ -234,19 +264,28 @@ describe('RepositoryBlock', () => {
     expect(commit.className.split(' ').includes('bg-action-primary')).toBe(action === 'filled');
   });
 
-  it('says why the commit of a decision failed and that it is tried again, behind the (i)', async () => {
+  it.each([
+    [
+      'COMMIT_BLOCKED',
+      'Git could not make the commit. Check .git/index.lock: if it is still there and no Git program is running, delete it. SpecFlow tries again every minute.',
+    ],
+    [
+      'COMMIT_HELD',
+      'Some of these files also hold other uncommitted changes, so SpecFlow left them out of its commit. Commit them yourself.',
+    ],
+    [
+      'POST_ACTION_FAILED',
+      'Cause: Git could not complete it. SpecFlow tries again every minute. You can also make the commit yourself.',
+    ],
+  ])('says why a decision has no commit and what to do, behind the (i): %s', async (code, why) => {
     renderBlock({
       ...state([{ path: 'specs/active/sso/.execution/a.yaml', status: 'M', kind: 'saved' }]),
-      uncommittedDecisions: [decided('confirm')],
+      uncommittedDecisions: [decided('confirm', code)],
       waits: { runWithAgent: 'uncommitted-files' },
     } as CheckoutGitState);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Why' }));
-    expect(
-      await screen.findByText(
-        'Cause: Git cannot do this in the checkout now. SpecFlow tries again every minute. You can also make the commit yourself.',
-      ),
-    ).toBeTruthy();
+    expect(await screen.findByText(why)).toBeTruthy();
   });
 
   it('does not say whose the files are while an agent works, not even when they cannot be told apart', async () => {

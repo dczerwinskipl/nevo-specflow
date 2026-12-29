@@ -16,7 +16,7 @@ import { isReplacedRepository } from '../../../api';
 import { TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
 import { WorkspaceSection } from '../../../shared/workspace-section';
-import { failedDecisionCommit } from '../commit/decisionCommit';
+import { uncommittedDecision } from '../commit/decisionCommit';
 import {
   checkoutWaitOf,
   gitOperationHolding,
@@ -65,6 +65,11 @@ export function checkoutNote(t: TFunction, state: On): CheckoutNote | undefined 
     return { text: t('git.repository.incomplete'), tone: 'attention' };
   }
 
+  const decision = uncommittedDecision(t, state);
+  if (decision) {
+    return { ...decision, tone: 'attention' };
+  }
+
   switch (wait) {
     case 'attempt-commit-pending': {
       const pending = state.attempts.find((attempt) => attempt.state === 'commit-pending');
@@ -93,12 +98,7 @@ export function checkoutNote(t: TFunction, state: On): CheckoutNote | undefined 
         : { text: t('git.repository.otherSpecificationFiles'), tone: 'info' };
     case 'attempt-commit-failed':
       return { text: t('git.repository.waitsConfirm'), tone: 'attention' };
-    case 'uncommitted-files': {
-      const decision = failedDecisionCommit(t, state);
-      if (decision) {
-        return { ...decision, tone: 'attention' };
-      }
-
+    case 'uncommitted-files':
       return {
         text: t(
           state.waits.runWithAgent
@@ -107,7 +107,6 @@ export function checkoutNote(t: TFunction, state: On): CheckoutNote | undefined 
         ),
         tone: 'attention',
       };
-    }
 
     default:
       return undefined;

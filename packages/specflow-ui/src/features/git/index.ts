@@ -15,7 +15,7 @@ export {
   useStalled,
 } from './commit/AttemptCommit';
 /** The commit of the owner's Confirm or Reject that failed. */
-export { failedDecisionCommit } from './commit/decisionCommit';
+export { uncommittedDecision } from './commit/decisionCommit';
 /** The integration branch on the remote, fetched before a dialog reads it. */
 export { useFreshIntegration, type IntegrationPull } from './remote/useFreshIntegration';
 /** The pull request of a Specification in a list of Specifications. */

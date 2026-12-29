@@ -5745,7 +5745,14 @@
         "confirm": "Commit Twojego potwierdzenia się nie powiódł",
         "reject": "Commit Twojego odrzucenia się nie powiódł",
         "several": "Commit Twoich decyzji się nie powiódł",
-        "hint": "SpecFlow ponawia commit co minutę. Możesz też zrobić go samodzielnie."
+        "hint": "SpecFlow ponawia commit co minutę. Możesz też zrobić go samodzielnie.",
+        "blockedHint": "Git nie mógł zapisać commita. Sprawdź .git/index.lock: jeśli ten plik został, a żaden program Git nie działa, usuń go. SpecFlow ponawia commit co minutę."
+      },
+      "decisionHeld": {
+        "confirm": "Twoje potwierdzenie wymaga commita",
+        "reject": "Twoje odrzucenie wymaga commita",
+        "several": "Twoje decyzje wymagają commita",
+        "hint": "Niektóre z tych plików zawierają też inne zmiany bez commita, dlatego SpecFlow ich nie zapisał. Zrób commit samodzielnie."
       },
       "attemptOpen": "Pliki agenta trafią do commita po zakończeniu kroku",
       "otherAttemptPending": "SpecFlow zapisuje w commicie pracę innego agenta",

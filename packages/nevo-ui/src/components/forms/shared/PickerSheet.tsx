@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import {
   Drawer,
   DrawerBody,
+  DrawerClose,
   DrawerContent,
   DrawerFooter,
   DrawerHeader,
@@ -163,18 +164,25 @@ export function PickerSheet({
       <DrawerContent
         side="bottom"
         size={size}
-        closeLabel={closeLabel}
+        showClose={false}
         onOpenAutoFocus={(event) => {
           // Never auto-focus the search input on open so the on-screen keyboard stays closed.
           event.preventDefault();
         }}
       >
-        <DrawerHeader
-          className={
-            search ? 'flex flex-col items-stretch justify-start gap-2.5 py-3 pr-5' : 'py-3'
-          }
-        >
-          <DrawerTitle className="flex min-h-8 items-center pr-9">{title}</DrawerTitle>
+        <DrawerHeader className="flex flex-col items-stretch justify-start gap-2.5 px-5 py-3">
+          <div className="flex items-center justify-between gap-3">
+            <DrawerTitle className="min-w-0 flex-1">{title}</DrawerTitle>
+            <DrawerClose asChild>
+              <IconButton
+                icon="close"
+                size="sm"
+                variant="ghost"
+                aria-label={closeLabel}
+                className="-mr-1.5 shrink-0"
+              />
+            </DrawerClose>
+          </div>
           {search ? (
             <div className="relative flex w-full items-center">
               <Icon

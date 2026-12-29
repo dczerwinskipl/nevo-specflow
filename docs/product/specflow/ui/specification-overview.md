@@ -254,6 +254,8 @@ dashboard configuration). The Overview renders what the reads deliver.
   checkout are read: the line and Close come from one answer and show together.
   After a change of the checkout, such as the end of a Git operation, Close is not primary until the
   list is read again or that read fails.
+  A push that can never send the branch (it is protected, or the push address is another one) has no line
+  either: the list does not say it, and Close is primary.
 
   **Last completed** closes Now: the newest completed result of the Specification or one of its
   Tasks (the workspace's `recentResults`): the Task's title (a link to the Task), then "step ·

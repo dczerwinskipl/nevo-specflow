@@ -82,15 +82,18 @@ export function leftToIntegrate({
  */
 export function useLeftToIntegrate(specId: string, operation: CheckoutOperation): LeftToIntegrate {
   const client = useQueryClient();
-  const { data, isLoading, isFetched, isFetching } = useChangeRequests(specId);
+  const { data, isLoading, isFetched, isFetching, isError } = useChangeRequests(specId);
   const current = useCurrentPullRequest(specId, { enabled: true });
 
   return leftToIntegrate({
     // Not when it is read again after a read that failed.
     isReading: isLoading && !isFetched,
-    // A read that nothing asked for, such as on a return to the window, does not make it outdated.
+    // A read that nothing asked for, such as on a return to the window, does not make it outdated. A
+    // read that failed marks the list the same way.
     isOutdated:
-      isFetching && client.getQueryState(changeRequestKeys.list(specId))?.isInvalidated === true,
+      isFetching &&
+      !isError &&
+      client.getQueryState(changeRequestKeys.list(specId))?.isInvalidated === true,
     list: data,
     current,
     operation,

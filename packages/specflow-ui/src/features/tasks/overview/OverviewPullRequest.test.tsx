@@ -324,6 +324,31 @@ describe('the pull request on the Overview', () => {
     expect(actions()).toEqual(['*Close specification']);
   });
 
+  it('keeps Close the main action while the list is read again after a failed read', async () => {
+    vi.useFakeTimers();
+    const source = overviewPullRequestSource({ phase: 'closing', pullRequest: 'merged' });
+    const api = source.changeRequests!;
+    const list = vi
+      .fn<ChangeRequestsApi['list']>(() => new Promise(() => undefined))
+      .mockImplementationOnce((...args) => api.list(...args))
+      .mockRejectedValueOnce(new Error('offline'));
+    render(<RoutedSpecificationApp source={{ ...source, changeRequests: { ...api, list } }} />);
+    const comeBack = async () => {
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      fireEvent.blur(window);
+      fireEvent.focus(window);
+      await act(() => vi.advanceTimersByTimeAsync(100));
+    };
+
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(actions()).toEqual(['*Close specification']);
+    await comeBack();
+    expect(list).toHaveBeenCalledTimes(2);
+    await comeBack();
+    expect(list).toHaveBeenCalledTimes(3);
+    expect(actions()).toEqual(['*Close specification']);
+  });
+
   it('opens the dialog of a new one on the Repository page', async () => {
     show({ phase: 'closing', pullRequest: 'first-available' });
     fireEvent.click(await screen.findByRole('button', { name: 'Create pull request' }));

@@ -573,6 +573,69 @@ it('applies an answer once, also when its branch is left before its commit was s
   expect(dirty()).toEqual([]);
 }, 600_000);
 
+it('writes an applied answer once: undone in Git, it is not applied again', async () => {
+  await autoCommitDocuments(false);
+  await confirmedByOwner(ONE_STEP, '        to: { terminal: completed }\n');
+  const lock = join(root, '.git', 'index.lock');
+  /** The Reject is applied, and Git refused its commit twice. */
+  const refusedTwice = async (title: string) => {
+    const spec = await finished(title);
+    const waiting = git(root, 'rev-parse', 'HEAD');
+    const agent = await whileAgentWorks((answering) =>
+      rejectAgentResult(answering, rejection(spec.subject)),
+    );
+    await writeFile(lock, '');
+    for (let run = 0; run < 2; run += 1) {
+      expect((await applySavedAnswers(agent)).answers).toMatchObject([
+        { outcome: { kind: 'applied', uncommitted: { code: 'COMMIT_BLOCKED' } } },
+      ]);
+    }
+
+    await rm(lock);
+
+    return { spec, agent, waiting };
+  };
+
+  const leftAlone = async ({ spec, agent }: Awaited<ReturnType<typeof refusedTwice>>) => {
+    const head = git(root, 'rev-parse', 'HEAD');
+    expect(await positionOf(spec)).toMatchObject({ kind: 'awaiting-confirmation' });
+    expect((await applySavedAnswers(agent)).answers).toMatchObject([
+      { subject: spec.subject, outcome: { kind: 'withdrawn' } },
+    ]);
+    expect((await applySavedAnswers(agent)).answers).toEqual([]);
+    expect(await positionOf(spec)).toMatchObject({ kind: 'awaiting-confirmation' });
+    expect(dirty()).toEqual([]);
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+  };
+
+  const stashed = await refusedTwice('Stashed');
+  git(root, 'stash', 'push', '--include-untracked');
+  await leftAlone(stashed);
+  // The decision is back as an uncommitted save of SpecFlow, which the owner commits like any other.
+  git(root, 'stash', 'pop');
+  expect(await positionOf(stashed.spec)).toMatchObject({ kind: 'ready' });
+  expect((await applySavedAnswers(stashed.agent)).answers).toEqual([]);
+  const { files } = await gitStateOf(stashed.spec);
+  expect(files.map(({ path }) => path)).toEqual(dirty());
+  expect(files.every(({ kind }) => kind === 'saved')).toBe(true);
+  await commitOf(stashed.spec);
+  expect(dirty()).toEqual([]);
+
+  const switched = await refusedTwice('Switched');
+  const branch = git(root, 'branch', '--show-current');
+  git(root, 'add', '-A');
+  commitStaged(root, 'by hand');
+  git(root, 'checkout', '-b', 'still-waiting', switched.waiting);
+  await leftAlone(switched);
+  // The result waits here, and the owner can answer it.
+  await rejectAgentResult(switched.agent, rejection(switched.spec.subject));
+  expect(await positionOf(switched.spec)).toMatchObject({ kind: 'ready' });
+  git(root, 'add', '-A');
+  commitStaged(root, 'by hand here too');
+  git(root, 'checkout', branch);
+  expect(await positionOf(switched.spec)).toMatchObject({ kind: 'ready' });
+}, 600_000);
+
 it('tells the owner at once when the commit of an answer leaves files of it out', async () => {
   await autoCommitDocuments(false);
   const REVIEW = { step: 'breakdown-review', attempt: 1 } as const;

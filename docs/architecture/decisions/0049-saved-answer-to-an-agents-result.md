@@ -124,7 +124,12 @@ It is looked at again about once a minute:
 Outside automatic commits the files also ask for the owner's commit (`waits.runWithAgent`), as other files that keep an
 agent from starting do. The state is derived from the uncommitted files each time: a commit made anywhere, in a terminal
 too, ends it at once, and it survives a restart. Such an answer refuses no start by itself; the start judges the files. It
-leaves the journal once nothing of it is uncommitted, or its run is gone from the checkout.
+leaves the journal once nothing of it is uncommitted.
+
+**An applied answer is never applied again.** When the run in the checkout does not record it any more (the owner stashed
+or discarded the change, or changed to a branch where the result still waits), the answer leaves the journal and nothing
+is written: the result waits for the owner there. A change that comes back later, by `git stash pop` for example, is an
+uncommitted save of SpecFlow like any other, and the owner commits it.
 
 **Four states, from one projection.** The position stays `awaiting-confirmation` until the answer is applied, so a
 saved answer never counts as a finished step.

@@ -323,7 +323,7 @@ type SectionOutcome<TResult> =
       readonly operationIds: readonly string[];
     }
   | { readonly kind: 'saved'; readonly saved: SavedAnswerResult }
-  /** `saved-answer`: it was withdrawn, or needs another look. */
+  /** `saved-answer`: it was withdrawn, needs another look, or was applied and undone in Git. */
   | { readonly kind: 'gone' };
 
 /** The agent Turn that holds the Specification's checkout, as the refusal of a write names it. */
@@ -409,6 +409,15 @@ async function decideInSection<TResult>(
     if (
       source === 'saved-answer' &&
       (saved === undefined || saved.state === 'needs-review' || saved.requestId !== input.requestId)
+    ) {
+      return { kind: 'gone' };
+    }
+
+    // Its change is made once: when Git took it away again (a stash, another branch), it stays away.
+    if (
+      source === 'saved-answer' &&
+      saved?.state === 'applied' &&
+      !isDecidedBy(found.record, journal, saved)
     ) {
       return { kind: 'gone' };
     }
@@ -819,7 +828,8 @@ async function planReject(
 
 /**
  * Applies the answer the journal holds, as the owner's own Confirm or Reject would now: with the same
- * request id, so an answer the run records already is a replay. `undefined`: it was withdrawn meanwhile.
+ * request id, so an answer the run records already is a replay. `undefined`: nothing was written, because it
+ * was withdrawn meanwhile, or was applied before and the run does not record it any more.
  */
 export async function applyAnswer(
   dependencies: AgentAttemptDependencies,

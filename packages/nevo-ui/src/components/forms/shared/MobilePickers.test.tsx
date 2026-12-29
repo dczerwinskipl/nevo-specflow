@@ -104,6 +104,116 @@ describe('mobile pickers form submission, groups, and presentation switching', (
     vi.unstubAllGlobals();
   });
 
+  it('preserves uncontrolled Select and Combobox selection when switching from desktop to mobile', () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe = vi.fn();
+        unobserve = vi.fn();
+        disconnect = vi.fn();
+      },
+    );
+    function Harness() {
+      const [presentation, setPresentation] = useState<'mobile' | 'desktop'>('desktop');
+
+      return (
+        <div>
+          <button type="button" onClick={() => setPresentation('mobile')}>
+            ToMobile
+          </button>
+          <Select presentation={presentation} defaultValue="alpha">
+            <SelectTrigger aria-label="Environment">
+              <SelectValue placeholder="Choose" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="alpha">Alpha</SelectItem>
+              <SelectItem value="beta">Beta</SelectItem>
+            </SelectContent>
+          </Select>
+          <Combobox presentation={presentation} defaultValue="main" aria-label="Branch">
+            <ComboboxItem value="main">main</ComboboxItem>
+            <ComboboxItem value="dev">dev</ComboboxItem>
+          </Combobox>
+        </div>
+      );
+    }
+
+    render(<Harness />);
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Environment' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Beta' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show options' }));
+    fireEvent.click(screen.getByRole('option', { name: 'dev' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'ToMobile' }));
+    expect(screen.getByRole('combobox', { name: 'Environment' }).textContent).toContain('Beta');
+    expect(screen.getByRole('combobox', { name: 'Branch' }).textContent).toContain('dev');
+    vi.unstubAllGlobals();
+  });
+
+  it('enforces native required validation on mobile Select, Combobox, and MultiSelect', () => {
+    const { rerender } = render(
+      <form data-testid="req-form">
+        <Select presentation="mobile" name="env" required>
+          <SelectTrigger aria-label="Environment">
+            <SelectValue placeholder="Choose" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="alpha">Alpha</SelectItem>
+          </SelectContent>
+        </Select>
+        <Combobox presentation="mobile" name="branch" required aria-label="Branch">
+          <ComboboxItem value="main">main</ComboboxItem>
+        </Combobox>
+        <MultiSelect
+          presentation="mobile"
+          name="langs"
+          required
+          value={[]}
+          onValueChange={() => {}}
+        >
+          <ComboboxItem value="pl">Polish</ComboboxItem>
+        </MultiSelect>
+      </form>,
+    );
+
+    const form = screen.getByTestId<HTMLFormElement>('req-form');
+    expect(form.checkValidity()).toBe(false);
+
+    rerender(
+      <form data-testid="req-form">
+        <Select presentation="mobile" name="env" required value="alpha" onValueChange={() => {}}>
+          <SelectTrigger aria-label="Environment">
+            <SelectValue placeholder="Choose" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="alpha">Alpha</SelectItem>
+          </SelectContent>
+        </Select>
+        <Combobox
+          presentation="mobile"
+          name="branch"
+          required
+          value="main"
+          onValueChange={() => {}}
+          aria-label="Branch"
+        >
+          <ComboboxItem value="main">main</ComboboxItem>
+        </Combobox>
+        <MultiSelect
+          presentation="mobile"
+          name="langs"
+          required
+          value={['pl']}
+          onValueChange={() => {}}
+        >
+          <ComboboxItem value="pl">Polish</ComboboxItem>
+        </MultiSelect>
+      </form>,
+    );
+    expect(form.checkValidity()).toBe(true);
+  });
+
   it('preserves ComboboxGroup headings on desktop', () => {
     render(
       <Combobox presentation="desktop" aria-label="Branch">

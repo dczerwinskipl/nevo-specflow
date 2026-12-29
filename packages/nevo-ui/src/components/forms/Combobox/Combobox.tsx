@@ -139,6 +139,7 @@ export interface ComboboxProps {
   className?: string;
   id?: string;
   name?: string;
+  required?: boolean;
   children: ReactNode;
 }
 
@@ -167,6 +168,7 @@ export function Combobox({
   onValueChange,
   placeholder,
   presentation: requestedPresentation = 'auto',
+  required,
   value,
 }: ComboboxProps) {
   const presentation = usePickerPresentation(requestedPresentation);
@@ -263,8 +265,19 @@ export function Combobox({
               <Icon name="chevron-down" size="sm" />
             </span>
           </button>
-          {name ? (
-            <input type="hidden" name={name} value={currentValue ?? ''} disabled={field.disabled} />
+          {name || required ? (
+            <input
+              tabIndex={-1}
+              aria-hidden="true"
+              name={name}
+              required={required}
+              disabled={field.disabled}
+              value={currentValue ?? ''}
+              onChange={() => {
+                /* Controlled by Combobox picker state. */
+              }}
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-px w-full opacity-0"
+            />
           ) : null}
         </div>
         <PickerSheet
@@ -334,6 +347,7 @@ export function Combobox({
       formValue="key"
       isDisabled={field.disabled}
       isInvalid={resolvedInvalid}
+      isRequired={required}
       menuTrigger={menuTrigger}
       name={name}
       onInputChange={onInputChange}

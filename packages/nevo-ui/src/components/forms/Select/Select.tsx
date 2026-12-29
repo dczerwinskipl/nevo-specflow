@@ -165,15 +165,25 @@ export function Select({
             setPlaceholder,
           }}
         >
-          {props.name ? (
-            <input
-              type="hidden"
-              name={props.name}
-              value={currentValue ?? ''}
-              disabled={field.disabled}
-            />
-          ) : null}
-          {children}
+          {props.name || props.required ? (
+            <div className="relative w-full min-w-0">
+              {children}
+              <input
+                tabIndex={-1}
+                aria-hidden="true"
+                name={props.name}
+                required={props.required}
+                disabled={field.disabled}
+                value={currentValue ?? ''}
+                onChange={() => {
+                  /* Controlled by Select picker state. */
+                }}
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-px w-full opacity-0"
+              />
+            </div>
+          ) : (
+            children
+          )}
         </MobileSelectContext.Provider>
       </SelectContext.Provider>
     );

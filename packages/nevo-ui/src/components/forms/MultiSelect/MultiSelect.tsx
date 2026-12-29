@@ -77,7 +77,7 @@ function extractMultiSelectItems(children: ReactNode): { value: string; textValu
 
 export interface MultiSelectProps extends Pick<
   ComboboxProps,
-  'className' | 'disabled' | 'filter' | 'id' | 'invalid' | 'loading' | 'name'
+  'className' | 'disabled' | 'filter' | 'id' | 'invalid' | 'loading' | 'name' | 'required'
 > {
   /** The chosen `ComboboxItem` values, in the order they are shown. */
   value: readonly string[];
@@ -116,6 +116,7 @@ export function MultiSelect({
   onValueChange,
   placeholder,
   presentation: requestedPresentation = 'auto',
+  required,
   value,
 }: MultiSelectProps) {
   const presentation = usePickerPresentation(requestedPresentation);
@@ -167,7 +168,7 @@ export function MultiSelect({
     };
 
     return (
-      <div className={cn('w-full min-w-0', className)}>
+      <div className={cn('relative w-full min-w-0', className)}>
         <div
           data-disabled={field.disabled ? '' : undefined}
           data-invalid={isAriaInvalid(field.ariaInvalid) ? '' : undefined}
@@ -225,6 +226,19 @@ export function MultiSelect({
               <input key={item} type="hidden" name={name} value={item} disabled={field.disabled} />
             ))
           : null}
+        {required ? (
+          <input
+            tabIndex={-1}
+            aria-hidden="true"
+            required
+            disabled={field.disabled}
+            value={value.length > 0 ? value.join(',') : ''}
+            onChange={() => {
+              /* Controlled by MultiSelect picker state. */
+            }}
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-px w-full opacity-0"
+          />
+        ) : null}
         <PickerSheet
           open={mobileOpen}
           onOpenChange={(next) => {

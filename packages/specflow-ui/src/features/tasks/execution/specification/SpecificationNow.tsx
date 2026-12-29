@@ -42,6 +42,7 @@ import { PhaseBar } from '../now/PhaseBar';
 import { useDecisionsInNow } from '../now/useDecisionsInNow';
 import { phaseBarOf } from '../now/phases';
 import { SpecificationWorkGroups } from '../now/SpecificationWorkGroups';
+import { isCheckoutInUse } from '../agent/agentAttempt';
 import { useCheckoutFollowsWork } from './useCheckoutFollowsWork';
 import {
   SPECIFICATION_NOW_HEADING,
@@ -203,9 +204,7 @@ function SpecificationNowBlock({
   // Another subject's agent attempt holds the checkout (working, or its outcome unknown): the start
   // command refuses every agent start (`checkout-busy`) until it is settled.
   const startHeld = projection.checkoutHold !== undefined;
-  const ownTurn = projection.agentAttempt?.turn.state;
-  const checkoutInUse =
-    startHeld || ownTurn === 'working' || ownTurn === 'stopping' || ownTurn === 'unknown';
+  const checkoutInUse = isCheckoutInUse(projection);
   useCheckoutFollowsWork(specId, activeWorks, projection.attemptCommit, checkoutInUse);
   const { position } = projection;
   const terminal = position.kind === 'terminal';

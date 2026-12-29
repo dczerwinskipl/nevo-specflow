@@ -453,6 +453,7 @@ describe('SpecificationWorkGroups', () => {
     ['a suspension waits for a decision', 'held-suspension', false],
     ['the commit of a save failed', 'document-commit-failed', false],
     ['an open attempt left its work', 'attempt-open', false],
+    ['another specification commits them', 'other-specification', false],
     ['the commit of an attempt failed', 'attempt-commit-failed', true],
     ['files were changed by hand', 'uncommitted-files', true],
   ])('asks for a commit only where it is the owner’s: %s', (_name, reason, asked) => {
@@ -461,6 +462,25 @@ describe('SpecificationWorkGroups', () => {
 
     expect(screen.queryByText(/2 uncommitted files/) !== null).toBe(asked);
     expect(screen.queryByRole('button', { name: 'Commit changes…' }) !== null).toBe(asked);
+  });
+
+  it('says once that other agents wait for the work of a stopped one, which Resume agent leads out of', () => {
+    const waiting = 'Other agents wait until the stopped agent’s work is committed.';
+    git.state = { waits: { runWithAgent: 'attempt-open' }, files: [{}, {}], attempts: [] };
+    const stopped = [work('T-1', 'stopped')];
+    renderGroups({
+      activeWorks: stopped,
+      next: { rows: [fresh('T-3'), fresh('T-4')], count: 2 },
+    });
+
+    expect(within(group('Next')!).getAllByText(waiting)).toHaveLength(1);
+    expect(disabled(screen.getAllByRole('button', { name: 'Run with agent…' })[0]!)).toBe(false);
+    // The primary and its split half.
+    expect(filled().map((button) => button.textContent)).toEqual(['Resume agent', '']);
+
+    cleanup();
+    renderGroups({ activeWorks: stopped });
+    expect(screen.queryByText(waiting)).toBeNull();
   });
 
   it('says an unfinished Git operation once above everything it holds, and asks for no commit', () => {

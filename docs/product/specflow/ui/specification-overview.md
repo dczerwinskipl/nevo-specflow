@@ -147,7 +147,11 @@ dashboard configuration). The Overview renders what the reads deliver.
     agent stays visible but disabled, and one line above the rows says why: "Start available after
     the current execution finishes." While that agent's status is unknown there may be nothing to
     wait for, so the line says that the start is available once the status is known. The starts also
-    wait while a start of automation is under way (`starting`). No other concurrency rule is derived.
+    wait while a start of automation is under way (`starting`). When the uncommitted work of a stopped
+    agent is in the way (`git.waits.runWithAgent`: `attempt-open`), the same neutral line says "Other agents
+    wait until the stopped agent’s work is committed." and Run with agent stays enabled: Resume agent
+    is the page's primary, and the start dialog names the files and lets the owner commit them. No other
+    concurrency rule is derived.
 
   An open attempt's state words and marks: working is the in-progress spinner in the active (info)
   tone ("Agent working · 6 min"); stopping keeps the motion in the neutral tone; waiting for your
@@ -253,7 +257,8 @@ dashboard configuration). The Overview renders what the reads deliver.
 
   The Tasks list behind Next is the Tasks page's read: on mount, on focus, and again whenever the
   workspace's Task groups (each Task's group, status and attention mark) or its open attempts'
-  states change; it is never polled. The checkout is read again when an open attempt changes, beside
+  states change; it is never polled. The checkout is read again when an open attempt changes (on the Task page when an
+  agent begins or ends its work there, or its commit does), beside
   its own refresh every 20 s. A Task whose attempt ends with its next step ready leaves In
   progress and appears in Next in the same refresh.
 
@@ -561,14 +566,20 @@ commit, and here it is secondary while Now has Commit changes… for the same fi
 | An agent works in the checkout                | "Commit waits for the agent"; whose the files are is not said until its Turn ends  | Disabled  |
 | It is not known whether an agent still works  | The same, with an (i)                                                              | Disabled  |
 | SpecFlow commits an attempt's work            | "Attempt 2’s work is being committed. Commit waits for it."                        | Disabled  |
+| The same, for another specification's attempt | "SpecFlow is committing another agent’s work"                                      | Disabled² |
 | SpecFlow commits its own saves                | "SpecFlow is committing these files"                                               | Disabled  |
 | The commit of a save failed                   | "A document commit failed. Retry it in Documents."                                 | Disabled  |
 | An agent's suspension waits                   | "An agent’s suspension waits for your decision"                                    | Disabled¹ |
-| An open attempt left its work (stopped agent) | "Committed when the step ends"                                                     | Secondary |
+| An open attempt left its work (stopped agent) | "The agent’s files are committed when the step ends"                               | Secondary |
+| Another specification has to commit them³     | "Commit required in another specification"                                         | Disabled² |
 | The commit of an attempt failed               | "Commit required to confirm or reject"                                             | Filled    |
 | Changed by hand, or SpecFlow's own saves      | "Commit required to run with an agent and to close", or "Commit required to close" | Filled    |
 
 ¹ Secondary when other files can be committed beside those of the suspension.
+
+² Secondary when this specification has files of its own to commit.
+
+³ Specifications that share the checkout: the commit of its attempt failed, or it saved files and has not committed them.
 
 ## One or two columns
 

@@ -446,9 +446,15 @@ export function SpecificationWorkGroups({
   const automationRow = automation ? (
     <AutomationRow automation={automation} primary={primary === 'automation'} stale={stale} />
   ) : null;
-  // Why the starts wait is said only where a row offers one.
+  // Why the starts wait is said only where a row offers one. The work of a stopped agent holds no
+  // button: resuming that agent comes first, and the start dialog names its files.
+  const waitsForWork =
+    !startsHeld &&
+    git.state?.waits.runWithAgent === 'attempt-open' &&
+    [...leftToOwner, ...nexts].some(({ row, queued: isQueued }) => !isQueued && !row.humanOnly);
   const startsWait =
-    heldReason !== undefined && (leftToOwner.length > 0 || nexts.some((row) => !row.queued));
+    waitsForWork ||
+    (heldReason !== undefined && (leftToOwner.length > 0 || nexts.some((row) => !row.queued)));
   // The step's own block says the operation itself; here only for what these rows cannot do.
   const saysOperation =
     operation !== undefined &&
@@ -469,7 +475,7 @@ export function SpecificationWorkGroups({
       <span className="flex h-[1lh] shrink-0 items-center">
         <Icon name="info" size="sm" aria-hidden="true" />
       </span>
-      {heldReason}
+      {heldReason ?? t('workflowExecution.nowGrammar.startsWaitForWork')}
     </Typography>
   );
   const startRow = ({
@@ -504,7 +510,7 @@ export function SpecificationWorkGroups({
               target={target}
               hasAgentOption={offersAgent(row.nextExecution.agent) && !target.gitOperation}
               primaryVariant={primary === key ? 'primary' : 'secondary'}
-              primaryDescribedBy={startsHeld ? NEXT_HELD_ID : undefined}
+              primaryDescribedBy={startsHeld || waitsForWork ? NEXT_HELD_ID : undefined}
               agentDisabled={startsHeld || starting || opening || stale}
               manualDisabled={
                 stale ||

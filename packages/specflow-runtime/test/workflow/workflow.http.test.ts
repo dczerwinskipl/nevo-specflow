@@ -17,7 +17,9 @@ import {
   createSpecificationForTesting,
   createTask,
   markWorkspaceExecutionDispatched,
+  openAgentAttempts,
   openWorkflow,
+  readCheckoutGitState,
   setTaskStatus,
   settleWorkspaceExecution,
   type SpecFlowEngine,
@@ -26,6 +28,7 @@ import type { FastifyInstance } from 'fastify';
 import { Value } from 'typebox/value';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import type { RuntimeConfig } from '../../src/config/types';
 import { authCookieNames } from '../../src/features/auth/authentication/http/cookies';
 import { InMemoryAuthenticationStore } from '../../src/features/auth/authentication/store/in-memory-store';
 import { createRuntimeApp } from '../../src/server/app';
@@ -93,7 +96,7 @@ async function project() {
   return { engine, specId: spec.specId };
 }
 
-async function listen(engine: SpecFlowEngine) {
+async function listen(engine: SpecFlowEngine, config: Partial<RuntimeConfig> = {}) {
   const store = new InMemoryAuthenticationStore();
   const session = store.createSession({
     userId: 'demo-user',
@@ -103,6 +106,7 @@ async function listen(engine: SpecFlowEngine) {
     {
       ...passwordConfig(),
       authorization: { assignments: [{ userId: 'demo-user', role: 'developer', scope: {} }] },
+      ...config,
     },
     { auth: { store }, specs: { engine } },
   );
@@ -202,5 +206,29 @@ describe('workflow action routes through the real Engine', () => {
       outcome: 'completed',
     });
     expect((await http.post(`${task}/start`, { expectedWorkflowRevision })).statusCode).toBe(200);
+  }, 180_000);
+
+  it('reads in the Git state that nobody can tell the outcome of an agent whose Session is gone', async () => {
+    const { engine, specId } = await project();
+    const http = await listen(engine, {
+      sessions: { enabled: true, providers: { mock: { enabled: true } } },
+    });
+    const intent = {
+      operationId: randomUUID(),
+      ownerId: randomUUID(),
+      binding: 'a'.repeat(64),
+      attempt: { attemptId: randomUUID() },
+    };
+    await admitWorkspaceExecution(engine, intent);
+    await markWorkspaceExecutionDispatched(engine, intent);
+
+    // The claim alone reads as an agent at work.
+    const { workflow, journal } = await openAgentAttempts(engine);
+    expect(await readCheckoutGitState(engine, { workflow, journal }, specId)).toMatchObject({
+      waits: { commit: 'agent-working' },
+    });
+    expect((await http.get(`/api/specs/${specId}/git`)).json()).toMatchObject({
+      waits: { commit: 'agent-outcome-unknown' },
+    });
   }, 180_000);
 });

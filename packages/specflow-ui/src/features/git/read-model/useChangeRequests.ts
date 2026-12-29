@@ -5,7 +5,7 @@ import {
   type QueryClient,
   type QueryKey,
 } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type {
   ChangeRequest,
   ChangeRequestDetails,
@@ -203,42 +203,51 @@ export function useNewChangeRequest(specId: string, { enabled }: { readonly enab
   });
 }
 
+/** What a squash commit says, as it was read and shown. */
+export type SquashText = NonNullable<Extract<SquashMessage, { status: 'available' }>['message']>;
+
 /**
  * The text of a squash commit, for the dialog that asks for the merge: read once for each `opening`,
- * and then only on request, as the user confirms what it shows. A text of other commits than
- * `headCommit` is not shown: the pull request is read again, then its text.
+ * and then only on request, as the user confirms what it shows. For a text of other commits the pull
+ * request is read again, then its text. A read nobody waits for any more is cancelled.
  */
 export function useSquashMessage(
   specId: string,
   number: number,
-  headCommit: string | undefined,
   {
     opening,
     enabled,
-    onOtherHead,
+    isUsable,
+    renew,
   }: {
     readonly opening: number;
     readonly enabled: boolean;
+    /** Whether the text is of the commits that are to be merged. */
+    readonly isUsable: (text: SquashText) => boolean;
     /** Reads the pull request again. Answers why the host did not say; no Runtime: rejects. */
-    readonly onOtherHead: () => Promise<HostingFailure | undefined>;
+    readonly renew: (signal: AbortSignal) => Promise<HostingFailure | undefined>;
   },
 ) {
   const { changeRequestsApi } = useAppServices();
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!enabled) {
+      void queryClient.cancelQueries({
+        queryKey: changeRequestKeys.squashMessage(specId, number, opening),
+      });
+    }
+  }, [enabled, queryClient, specId, number, opening]);
 
   return useQuery<SquashMessage>({
     queryKey: changeRequestKeys.squashMessage(specId, number, opening),
     queryFn: async ({ signal }) => {
       const answer = await changeRequestsApi.squashMessage(specId, number, signal);
-      if (
-        answer.status !== 'available' ||
-        !answer.message ||
-        answer.message.headCommit === headCommit
-      ) {
+      if (answer.status !== 'available' || !answer.message || isUsable(answer.message)) {
         return answer;
       }
 
       signal.throwIfAborted();
-      const failure = await onOtherHead();
+      const failure = await renew(signal);
 
       return failure
         ? { status: 'available', provider: answer.provider, failure }

@@ -149,6 +149,7 @@ describe('the text of a squash commit', () => {
     const { resolve, squashMessages } = holdText();
     await openMerge('methods', 'text-loading');
     resolve(squashMessage(undefined, { commitBody: 'Closes #41' }));
+    await waitFor(() => expect(confirm().disabled).toBe(false));
     pressInDialog('Change');
     choose('Rebase');
     expect(inDialog().queryByText('Commit description')).toBeNull();
@@ -201,15 +202,53 @@ describe('the text of a squash commit', () => {
   });
 
   it('is not sent with other commits than its own', async () => {
-    // The host still tells of the old ones, also when it is asked again.
-    vi.spyOn(changeRequestAnswers['text-long'], 'squashMessage').mockResolvedValue(
-      squashMessage(undefined, { headCommit: 'c3'.repeat(20) }),
-    );
-    await openMerge('passed', 'text-long');
-    expect(await inDialog().findByText('The commit description could not be read')).toBeTruthy();
+    await openMerge('passed', 'text-of-others');
+    expect(await inDialog().findByText('Pull request has new commits')).toBeTruthy();
     expect(inDialog().getByRole('button', { name: 'Check again' })).toBeTruthy();
     expect(inDialog().queryByRole('button', { name: 'Merge' })).toBeNull();
   });
+
+  it('closes the dialog after a push that needs a review, and leads the focus to the page', async () => {
+    render(<ChangeRequestPage page="ci" scenario="passed" answer="text-pushed-blocked" />);
+    await press('Merge');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByText('Waiting for review')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Merge' })).toBeNull();
+    const result = screen.getByRole('heading', { name: 'CI passed' });
+    await waitFor(() => expect(document.activeElement).toBe(result));
+  });
+
+  it.each(['another method', 'a closed dialog', 'a merge'])(
+    'does not change the dialog after a push that was read too late: %s',
+    async (then) => {
+      const held = Promise.withResolvers<void>();
+      const reads = vi
+        .spyOn(changeRequestAnswers['text-pushed'], 'readPushed')
+        .mockReturnValue(held.promise);
+      const texts = vi.spyOn(changeRequestAnswers['text-pushed'], 'squashMessage');
+      await openMerge('methods', 'text-pushed');
+      await waitFor(() => expect(reads).toHaveBeenCalled());
+      if (then === 'a closed dialog') {
+        pressInDialog('Cancel');
+      } else {
+        pressInDialog('Change');
+        choose('Rebase');
+        if (then === 'a merge') {
+          fireEvent.click(confirm());
+        }
+      }
+
+      held.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(texts).toHaveBeenCalledOnce();
+      if (then === 'another method') {
+        expect(inDialog().getByText('Into main as 5 commits:')).toBeTruthy();
+        expect(confirm().disabled).toBe(false);
+      } else {
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      }
+    },
+  );
 
   it('has no row when the commit has only a title', async () => {
     const merge = vi.spyOn(changeRequestAnswers['text-none'], 'merge');
@@ -245,6 +284,42 @@ describe('the text of a squash commit', () => {
     await showText();
     expect(inDialog().getByText('Some co-authors could not be read.')).toBeTruthy();
     expect(shownText().commitBody).not.toContain('could not be read');
+  });
+
+  it('keeps the focus in the dialog, and a second click away from Merge, on "Check again"', async () => {
+    const read = vi.spyOn(changeRequestAnswers['text-host-silent'], 'squashMessage');
+    await openMerge('passed', 'text-host-silent');
+    const status = inDialog().getByRole('status');
+    await waitFor(() =>
+      expect(status.textContent).toContain('The commit description could not be read'),
+    );
+    const again = inDialog().getByRole('button', { name: 'Check again' });
+    again.focus();
+    read.mockResolvedValue(squashMessage() as never);
+    fireEvent.click(again);
+    expect(document.activeElement).toBe(screen.getByRole('dialog'));
+
+    // The text is there at once; the button in the same place still waits.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(confirm()).not.toBe(again);
+    expect(confirm().disabled).toBe(true);
+    await waitFor(() => expect(confirm().disabled).toBe(false));
+    // One live region, so that each status is announced.
+    expect(inDialog().getByRole('status')).toBe(status);
+    expect(document.activeElement).toBe(screen.getByRole('dialog'));
+  });
+
+  it.each<[ChangeRequestAnswer, string]>([
+    ['text-forbidden', 'You do not have permission to view this resource.'],
+    ['text-not-found', 'This branch has no #82.'],
+    ['text-pushed-host-silent', 'GitHub does not answer.'],
+    ['text-pushed-unread', 'SpecFlow does not answer.'],
+  ])('says why it cannot be read: %s', async (answer, reason) => {
+    await openMerge('passed', answer);
+    expect(await inDialog().findByText(reason)).toBeTruthy();
+    expect(inDialog().getByText('The commit description could not be read')).toBeTruthy();
+    expect(inDialog().getByRole('button', { name: 'Check again' })).toBeTruthy();
   });
 
   it.each<[ChangeRequestAnswer, string]>([

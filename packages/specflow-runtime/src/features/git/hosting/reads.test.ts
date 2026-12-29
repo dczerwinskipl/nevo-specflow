@@ -93,6 +93,26 @@ describe('the text of a squash commit', () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 
+  it('does not let a read of the details that runs meanwhile stand for the new commit', async () => {
+    const { reads, target, read, squashMessage } = setUp();
+    const newer = { ...change('a'), headCommit: 'c'.repeat(40) };
+    const sent = Promise.withResolvers<Awaited<ReturnType<GitHostingProvider['read']>>>();
+    read.mockReturnValueOnce(sent.promise);
+    read.mockResolvedValueOnce({ ok: true, value: { change: newer } });
+    const running = reads.details(target, 1, 'a');
+    squashMessage.mockResolvedValueOnce({
+      ok: true,
+      value: { headCommit: newer.headCommit, commitTitle: 'A title (#1)', commitBody: '' },
+    });
+    await reads.squashMessage(target, 1, 'a');
+    expect(await reads.details(target, 1, 'a')).toMatchObject({ value: { change: newer } });
+
+    sent.resolve({ ok: true, value: { change: change('a') } });
+    expect(await running).toMatchObject({ value: { change: change('a') } });
+    expect(await reads.details(target, 1, 'a')).toMatchObject({ value: { change: newer } });
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
   it('is given when the host says to wait, and then nothing is sent', async () => {
     const { reads, target, squashMessage, list, pass } = setUp();
     const value = {

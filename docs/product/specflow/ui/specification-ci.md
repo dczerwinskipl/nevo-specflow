@@ -133,9 +133,10 @@ opened text says so; the merge does not wait for that. The title and the body co
 each opening of the dialog and not repeated while it is open, and the request sends them as they are
 shown. Until they are read the row says "Loading…" and the button waits, not in blue. When the text is of
 other commits than the dialog shows, because somebody pushed, the dialog reads the pull request and the
-text again in the same waiting state, and closes when the pull request cannot be merged now. When they
-cannot be read, the dialog says "The commit description could not be read" with the reason and **Check
-again**. Another method, where the host allows one, needs no text and can be chosen then.
+text again in the same waiting state, and closes when the pull request cannot be merged now. If they still
+differ after that, it says "Pull request has new commits" with **Check again**. When they cannot be read,
+the dialog says "The commit description could not be read" with the reason and **Check again**. Another
+method, where the host allows one, needs no text and can be chosen then.
 
 A merge can take two minutes. The dialog can be closed meanwhile: the line on the page then says that
 it runs, and the browser remembers it for 15 minutes, also through a reload (`merge/mergeRun.ts`).

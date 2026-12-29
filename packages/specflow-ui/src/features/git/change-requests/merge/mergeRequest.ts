@@ -3,17 +3,17 @@ import type {
   MergeChangeRequestRequest,
   MergeMethod,
   MergeState,
-  SquashMessage,
 } from '@nevo/specflow-contracts/specs';
+import type { SquashText } from '../../read-model';
 
 /** Whether the host would merge it now, so that the user can confirm it. */
 export const isOffered = ({ state, merge }: ChangeRequest): boolean =>
   state === 'open' && (merge?.state === 'ready' || merge?.state === 'allowed-without-ci');
 
-/** What a squash commit says, as it was read and shown. */
-export type SquashText = NonNullable<Extract<SquashMessage, { status: 'available' }>['message']>;
-
-/** The merge as the dialog showed it: the Runtime refuses it when anything of it changed. */
+/**
+ * The merge as the dialog showed it: the Runtime refuses it when anything of it changed. A squash has
+ * none without a `text` of the very commits it merges: a newer one can have another author.
+ */
 export function mergeRequestOf(
   { state, ci, headCommit, base, via }: MergeState,
   method: MergeMethod | undefined,
@@ -32,13 +32,7 @@ export function mergeRequestOf(
     return method && { ...decided, via, method };
   }
 
-  return (
-    text && {
-      ...decided,
-      via,
-      method,
-      commitTitle: text.commitTitle,
-      commitBody: text.commitBody,
-    }
-  );
+  return text?.headCommit === headCommit
+    ? { ...decided, via, method, commitTitle: text.commitTitle, commitBody: text.commitBody }
+    : undefined;
 }

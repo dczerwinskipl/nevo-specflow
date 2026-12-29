@@ -98,6 +98,9 @@ export const CommitTextNotReadable: Story = {
   globals: phone,
 };
 export const CommitTextNotReadableWithMethods: Story = asked('methods', { answer: 'text-unread' });
+export const CommitTextOfOtherCommits: Story = asked('passed', { answer: 'text-of-others' });
+/** The dialog closes by itself. */
+export const PushedAndBlocked: Story = asked('passed', { answer: 'text-pushed-blocked' });
 export const LongTitle: Story = { ...asked('ready-long-title'), globals: phone };
 export const Queue: Story = asked('ready-queue');
 export const AnotherBase: Story = asked('ready-other-base');

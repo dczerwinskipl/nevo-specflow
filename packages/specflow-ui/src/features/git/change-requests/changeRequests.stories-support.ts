@@ -726,17 +726,22 @@ export function fakeChangeRequestsApi(
 
       return Promise.resolve(answers(listBefore ?? later).list);
     },
-    details: (_specId, number) =>
-      told.details === 'pending'
+    details: async (_specId, number) => {
+      if (told === changeRequestScenarios['passed-pushed']) {
+        await writes.readPushed?.();
+      }
+
+      return told.details === 'pending'
         ? new Promise(() => undefined)
         : told.details === 'failed'
           ? Promise.reject(new Error('The Runtime does not answer.'))
-          : Promise.resolve(answers(told).details(number)),
+          : answers(told).details(number);
+    },
     squashMessage: async (_specId, number) => {
       const answer = await (writes.squashMessage?.() ??
         squashMessage(told.changeRequests.find((one) => one.number === number)));
       if (answer.status === 'available' && answer.message?.headCommit === PUSHED) {
-        told = changeRequestScenarios['passed-pushed'];
+        told = changeRequestScenarios[writes.pushed ?? 'passed-pushed'];
       }
 
       return answer;
@@ -752,6 +757,10 @@ export function fakeChangeRequestsApi(
 export interface ChangeRequestWrites {
   /** The text of a squash commit; absent: the title of the pull request and a short text. */
   readonly squashMessage?: () => ReturnType<ChangeRequestsApi['squashMessage']>;
+  /** What the reads tell once the text is of the pushed commit; absent: it can still be merged. */
+  readonly pushed?: ChangeRequestScenario;
+  /** Holds the read of the pull request after the push. */
+  readonly readPushed?: () => Promise<void>;
   readonly form?: () => ReturnType<ChangeRequestsApi['form']>;
   readonly create?: (input: CreateChangeRequestRequest) => ReturnType<ChangeRequestsApi['create']>;
   readonly ready?: () => ReturnType<ChangeRequestsApi['markReady']>;

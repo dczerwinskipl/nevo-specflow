@@ -246,6 +246,7 @@ describe('whether the outcome of an agent is known', () => {
               ),
           },
         } as unknown as AgentAttemptDependencies),
+      applySavedAnswers: () => Promise.resolve(),
       sessions: () => ({
         turnEnding: () =>
           given.failing === 'turnEnding'

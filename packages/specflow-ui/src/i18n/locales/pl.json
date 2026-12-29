@@ -2370,6 +2370,7 @@
       "claude-policy-check-failed": "SpecFlow nie mógł sprawdzić ustawień Claude na tym komputerze. Spróbuj ponownie; jeśli to się powtarza, uruchom Runtime ponownie.",
       "project-busy": "Agent nie wystartował: w tym momencie inna operacja SpecFlow zmieniała projekt. Nic nie zostało zapisane. Spróbuj ponownie.",
       "git-operation-in-progress": "Agent nie wystartował: trwała operacja Git.",
+      "saved-answer": "Agent nie wystartował: zapisana odpowiedź nie została jeszcze zastosowana.",
       "execution-workspace-unavailable": "Agent nie wystartował: obszar roboczy, dla którego go uruchomiono, był niedostępny (przeniesiony, usunięty albo nie jest już powiązany z tą specyfikacją). Nic nie zostało zapisane. Sprawdź obszar roboczy, a potem spróbuj ponownie.",
       "checkout-write-locked-no-readonly": "Inny agent wciąż zapisuje w tym checkoucie, a ten dostawca nie obsługuje trybu tylko do odczytu. Poczekaj, aż ta praca się zakończy, a potem wyślij wiadomość ponownie.",
       "native-resume-refused": "Dostawca odmówił wznowienia tej rozmowy: mogło jej już nie być albo nie da się jej teraz wznowić. Zmień agenta, wznów agenta ponownie albo przejmij krok.",
@@ -3264,6 +3265,7 @@
           "working": "Agent pracuje",
           "waiting-for-owner": "Czeka na Twoją odpowiedź",
           "awaiting-confirmation": "Gotowe do Twojego potwierdzenia",
+          "answer-saved": "Twoja odpowiedź jest zapisana",
           "stopped": "Agent zatrzymany",
           "stopping": "Zatrzymywanie agenta",
           "outcome-unknown": "Stan agenta nieznany",
@@ -3870,6 +3872,7 @@
       "tasksUndecided": "Następny krok tylko czeka na zadania, a te są nierozstrzygnięte: {{tasks}}. Zatwierdź lub wznów każde z nich albo je anuluj, a potem spróbuj ponownie.",
       "notesOpen": "Specyfikacja nie może się zakończyć, dopóki są otwarte, nierozliczone notatki.",
       "confirmationChanged": "To, co zastosowałoby potwierdzenie, zmieniło się od otwarcia tego widoku. Przeczytaj podsumowanie jeszcze raz i potwierdź.",
+      "answerSaved": "Najpierw zostanie zastosowana Twoja zapisana odpowiedź na wynik agenta.",
       "attemptCommitRequired": "Praca agenta w tej specyfikacji nie jest jeszcze zacommitowana, więc w jej przepływie nic nie może się zmienić. Ponów jej commit (powyżej), a potem spróbuj ponownie.",
       "agentUnavailable": "Agent nie może teraz kontynuować. Odśwież stronę, aby zobaczyć dlaczego.",
       "lockRecovery": "Proces SpecFlow, którego zatrzymania SpecFlow nie może potwierdzić, nadal trzyma blokadę projektu. Zatrzymaj wszystkie procesy SpecFlow tego projektu, a potem uruchom nevo-specflow specs documents recover --confirmed-stopped.",
@@ -4006,6 +4009,7 @@
       "provider-error": "Dostawca zgłosił błąd.",
       "failed": "Tura nie powiodła się.",
       "git-operation-in-progress": "Agent nie wystartował: trwała operacja Git.",
+      "saved-answer": "Agent nie wystartował: zapisana odpowiedź nie została jeszcze zastosowana.",
       "no-result": "Zakończono bez wyniku.",
       "native-resume-refused": "Dostawca odmówił wznowienia rozmowy.",
       "named": {
@@ -4045,14 +4049,6 @@
       },
       "next": {
         "agentFinished": "Agent zakończył pracę",
-        "alsoApproves_one": "Zatwierdzi również {{count}} zadanie.",
-        "alsoApproves_few": "Zatwierdzi również {{count}} zadania.",
-        "alsoApproves_many": "Zatwierdzi również {{count}} zadań.",
-        "alsoApproves_other": "Zatwierdzi również {{count}} zadania.",
-        "alsoRecords_one": "Zapisze też decyzję o {{count}} zadaniu.",
-        "alsoRecords_few": "Zapisze też decyzje o {{count}} zadaniach.",
-        "alsoRecords_many": "Zapisze też decyzje o {{count}} zadaniach.",
-        "alsoRecords_other": "Zapisze też decyzje o {{count}} zadania.",
         "saving": "Zapisywanie wyniku",
         "saveFailed": "Nie zapisano wyniku",
         "confirmLabel": "Wynik do potwierdzenia:",
@@ -4067,11 +4063,13 @@
         "stale": {
           "laterAttempt": "Trwa późniejsza próba kroku {{step}} (próba {{attempt}}).",
           "laterAttemptConfirm": "Późniejsza próba kroku {{step}} (próba {{attempt}}) czeka na potwierdzenie.",
+          "laterAttemptAnswered": "Twoja odpowiedź na późniejszą próbę kroku {{step}} (próba {{attempt}}) jest zapisana.",
           "returned": "Krok {{step}} został zwrócony i zostanie wykonany ponownie.",
           "again": "Krok {{step}} zostanie wykonany ponownie w nowej próbie.",
           "at": "Workflow poszedł dalej — teraz: {{step}}.",
           "next": "Workflow poszedł dalej — następny krok: {{step}}.",
           "confirm": "Workflow poszedł dalej — {{step}} czeka na potwierdzenie.",
+          "answered": "Workflow poszedł dalej — Twoja odpowiedź na wynik kroku {{step}} jest zapisana.",
           "blocked": "Workflow poszedł dalej i nie może jeszcze iść naprzód.",
           "completed": "Workflow poszedł dalej i jest ukończony.",
           "abandoned": "Workflow poszedł dalej i został porzucony."
@@ -4127,9 +4125,45 @@
         "showFewerArtifacts": "Pokaż mniej",
         "reviewFullResult": "Pełny podgląd wyniku",
         "decision": "Twoja decyzja",
-        "rejectLeads": "Odrzucenie cofa {{step}} do startu z Twoim komentarzem.",
-        "rejectLeadsDrafts": "Odrzucenie cofa {{step}} do startu z Twoim komentarzem; robocze szkice agenta zostają."
+        "rejectLeads": "Po odrzuceniu krok {{step}} wróci do startu z Twoim komentarzem.",
+        "rejectLeadsDrafts": "Po odrzuceniu krok {{step}} wróci do startu z Twoim komentarzem. Zadania robocze i dokumenty agenta zostaną."
       }
+    },
+    "answer": {
+      "saved": {
+        "confirm": "Potwierdzenie zapisane",
+        "reject": "Odrzucenie zapisane"
+      },
+      "waits": {
+        "agent": "Zostanie zastosowane automatycznie po zakończeniu pracy innego agenta.",
+        "gitOperation": "Zostanie zastosowane automatycznie po zakończeniu operacji Git.",
+        "commit": "Zostanie zastosowane automatycznie po commicie innego agenta.",
+        "git": "Zostanie zastosowane, gdy Git będzie mógł zapisać commit. Sprawdź .git/index.lock.",
+        "next": "Za chwilę zostanie zastosowane automatycznie."
+      },
+      "gitHint": "Inny program Git może blokować repozytorium. Jeśli żaden nie działa, usuń ten plik.",
+      "withdraw": "Wycofaj",
+      "withdrawing": "Wycofywanie…",
+      "tooLate": {
+        "confirm": "Za późno na wycofanie. Wynik jest już potwierdzony.",
+        "reject": "Za późno na wycofanie. Wynik jest już odrzucony."
+      },
+      "notWithdrawn": {
+        "gitOperation": "Nie wycofano. Najpierw dokończ albo przerwij operację Git.",
+        "unreadable": "Nie wycofano. SpecFlow nie może odczytać stanu tego kroku."
+      },
+      "again": "Zdecyduj ponownie",
+      "changed": "Zmieniło się to, co potwierdzasz.",
+      "seeCurrent": "Zobacz aktualną treść",
+      "yourFeedback": "Twój komentarz",
+      "failed": {
+        "confirm": "Nie udało się zastosować potwierdzenia",
+        "reject": "Nie udało się zastosować odrzucenia"
+      },
+      "commitBlocked": "Git nie może teraz zapisać commita w tym repozytorium, na przykład dlatego, że żaden branch nie jest wybrany.",
+      "documentCommit": "Najpierw trzeba dokończyć commit dokumentów w Repozytorium.",
+      "why": "Dlaczego",
+      "held": "Odpowiedź na ten wynik jest już zapisana. Wycofaj ją, aby wysłać tę. Twój tekst zostanie."
     },
     "confirmation": {
       "line": "Czeka na Twoje potwierdzenie · agent skończył {{at}}",
@@ -4147,33 +4181,36 @@
         "held-again": "zostało ponownie wstrzymane po tym wyniku",
         "missing": "nie daje się odczytać"
       },
-      "applies": "Potwierdzenie {{what}}.",
-      "movesTo": "przechodzi do: {{step}}",
+      "applies": "{{what}}.",
+      "appliesGoesTo": "Po potwierdzeniu {{what}}.",
+      "movesTo": "przejdziesz do kroku {{step}}",
       "ends": {
-        "completed": "kończy przepływ pracy",
-        "abandoned": "kończy przepływ pracy jako porzucony"
+        "completed": "zakończysz przepływ pracy",
+        "abandoned": "zakończysz przepływ pracy jako porzucony"
       },
-      "approvesDrafts_one": "zatwierdza zadanie robocze {{first}}",
-      "approvesDrafts_few": "zatwierdza {{count}} zadania robocze ({{first}} do {{last}})",
-      "approvesDrafts_many": "zatwierdza {{count}} zadań roboczych ({{first}} do {{last}})",
-      "approvesDrafts_other": "zatwierdza {{count}} zadania robocze ({{first}} do {{last}})",
-      "recordsDecisions_one": "zapisuje decyzję agenta o {{count}} zadaniu",
-      "recordsDecisions_few": "zapisuje decyzje agenta o {{count}} zadaniach",
-      "recordsDecisions_many": "zapisuje decyzje agenta o {{count}} zadaniach",
-      "recordsDecisions_other": "zapisuje decyzje agenta o {{count}} zadania",
+      "approvesDrafts_one": "zatwierdzisz {{count}} zadanie",
+      "approvesDrafts_few": "zatwierdzisz {{count}} zadania",
+      "approvesDrafts_many": "zatwierdzisz {{count}} zadań",
+      "approvesDrafts_other": "zatwierdzisz {{count}} zadania",
+      "recordsDecisions_one": "zapiszesz decyzję agenta o {{count}} zadaniu",
+      "recordsDecisions_few": "zapiszesz decyzje agenta o {{count}} zadaniach",
+      "recordsDecisions_many": "zapiszesz decyzje agenta o {{count}} zadaniach",
+      "recordsDecisions_other": "zapiszesz decyzje agenta o {{count}} zadania",
+      "draftsToApprove": "Zadania do zatwierdzenia",
+      "decisionsToRecord": "Decyzje agenta o zadaniach",
       "confirm": "Potwierdź",
       "confirming": "Potwierdzanie…",
       "reject": "Odrzuć",
+      "rejecting": "Odrzucanie…",
       "rejectTitle": "Odrzuć wynik agenta",
       "notDelivered_one": "Nie dostarczono agentowi, zanim skończył:",
       "notDelivered_few": "Nie dostarczono agentowi, zanim skończył ({{count}}):",
       "notDelivered_many": "Nie dostarczono agentowi, zanim skończył ({{count}}):",
       "notDelivered_other": "Nie dostarczono agentowi, zanim skończył ({{count}}):",
       "sendBack": "Odeślij agentowi przez Odrzuć",
-      "rejectDescription": "Krok {{step}} wraca do stanu gotowego do startu, a Twoja informacja zwrotna staje się jego przekazaniem. Propozycja agenta „{{result}}” nie jest stosowana.",
-      "rejectDescriptionDrafts": "Krok {{step}} wraca do stanu gotowego do startu, a Twoja informacja zwrotna staje się jego przekazaniem. Propozycja agenta „{{result}}” nie jest stosowana; zadania robocze i dokumenty, które agent napisał, zostają bez zmian.",
+      "rejectDescription": "Krok {{step}} wróci do startu z Twoim komentarzem.",
+      "rejectDescriptionDrafts": "Krok {{step}} wróci do startu z Twoim komentarzem. Zadania robocze i dokumenty agenta zostaną.",
       "feedbackLabel": "Co należy zmienić (wymagane)",
-      "feedbackHint": "Następna próba przeczyta to jako pierwsze, niezależnie od tego, czy uruchomisz ją sam, czy z agentem.",
       "resultHeading": "Wynik agenta",
       "summary": "Podsumowanie"
     },
@@ -4283,7 +4320,7 @@
         "active": "Agent nad tym pracuje",
         "handedToAgent": "Przekazane agentowi",
         "completed": "Ukończone",
-        "awaitingConfirmation": "Czeka na Twoje potwierdzenie",
+        "awaitingConfirmation": "Jeszcze niepotwierdzony",
         "rejected": "Wynik odrzucony",
         "commitFailed": "Ukończone, ale bez commita",
         "interrupted": "Przerwane przez Ciebie"
@@ -4414,6 +4451,7 @@
           "youChecking": "Twoja kolej w kroku {{step}}: sprawdź uwagi, a potem zakończ krok.",
           "youCheckingNone": "Twoja kolej w kroku {{step}}: zakończ krok. Żadna uwaga go nie wstrzymuje.",
           "confirm": "Wynik kroku {{step}} czeka na Twoje potwierdzenie. To, co mówi o uwagach, liczy się dopiero po potwierdzeniu.",
+          "answered": "Twoja odpowiedź na wynik kroku {{step}} jest zapisana. To, co wynik mówi o uwagach, zacznie obowiązywać po jej zastosowaniu.",
           "ready": "Następny krok, {{step}}, jeszcze się nie zaczął. Rozpocznij go, aby kontynuować.",
           "blocked": "Następny krok nie może się jeszcze zacząć.",
           "tasks": "Przepływ czeka na zadania.",
@@ -4465,6 +4503,10 @@
           "you": "naprawiona przez Ciebie",
           "agent": "naprawiona przez agenta",
           "person": "naprawiona przez: {{actor}}"
+        },
+        "pendingRaisedAnswered": {
+          "confirm": "Zacznie się liczyć po zastosowaniu potwierdzenia.",
+          "reject": "Nie będzie się liczyć: wynik został przez Ciebie odrzucony."
         }
       },
       "pending": {
@@ -4474,6 +4516,14 @@
         "verified": "Jeśli potwierdzisz wynik, zostanie zamknięta jako zweryfikowana",
         "rejected": "Jeśli potwierdzisz wynik, zostanie zamknięta jako bezzasadna",
         "risk-accepted": "Jeśli potwierdzisz wynik, zostanie zamknięta z zaakceptowanym ryzykiem"
+      },
+      "pendingAnswered": {
+        "addressed": "Po zastosowaniu potwierdzenia będzie do weryfikacji",
+        "disputed": "Po zastosowaniu potwierdzenia będzie zakwestionowana",
+        "still-open": "Po zastosowaniu potwierdzenia pozostanie otwarta",
+        "verified": "Po zastosowaniu potwierdzenia zostanie zamknięta jako zweryfikowana",
+        "rejected": "Po zastosowaniu potwierdzenia zostanie zamknięta jako bezzasadna",
+        "risk-accepted": "Po zastosowaniu potwierdzenia zostanie zamknięta z zaakceptowanym ryzykiem"
       },
       "closed": {
         "verified": "Zweryfikowana",
@@ -4672,10 +4722,10 @@
       "startHeldUnknown": "Start będzie możliwy, gdy stan agenta będzie znany.",
       "startsWaitForWork": "Inni agenci czekają, aż niedokończona praca trafi do commita.",
       "checkoutBlocker": "Agenci czekają na czysty checkout",
-      "checkoutFiles_one": "{{count}} plik bez commitu",
-      "checkoutFiles_few": "{{count}} pliki bez commitu",
-      "checkoutFiles_many": "{{count}} plików bez commitu",
-      "checkoutFiles_other": "{{count}} pliku bez commitu",
+      "checkoutFiles_one": "{{count}} plik bez commita",
+      "checkoutFiles_few": "{{count}} pliki bez commita",
+      "checkoutFiles_many": "{{count}} plików bez commita",
+      "checkoutFiles_other": "{{count}} pliku bez commita",
       "commitChanges": "Zrób commit zmian…",
       "lastCompleted": "Ostatnio ukończone",
       "earlierResults_one": "{{count}} wcześniejszy wynik",
@@ -5707,6 +5757,19 @@
       "commitAfterAgent": "Commit czeka na agenta",
       "savePending": "SpecFlow zapisuje te pliki w commicie",
       "saveFailed": "Commit dokumentu się nie powiódł. Ponów go w Dokumentach.",
+      "decisionFailed": {
+        "confirm": "Commit Twojego potwierdzenia się nie powiódł",
+        "reject": "Commit Twojego odrzucenia się nie powiódł",
+        "several": "Commit Twoich decyzji się nie powiódł",
+        "hint": "SpecFlow ponawia commit co minutę. Możesz też zrobić go samodzielnie.",
+        "blockedHint": "Git nie mógł zapisać commita. Sprawdź .git/index.lock: jeśli ten plik został, a żaden program Git nie działa, usuń go. SpecFlow ponawia commit co minutę."
+      },
+      "decisionHeld": {
+        "confirm": "Twoje potwierdzenie wymaga commita",
+        "reject": "Twoje odrzucenie wymaga commita",
+        "several": "Twoje decyzje wymagają commita",
+        "hint": "Niektóre z tych plików zawierają też inne zmiany bez commita, dlatego SpecFlow ich nie zapisał. Zrób commit samodzielnie."
+      },
       "attemptOpen": "Pliki agenta trafią do commita po zakończeniu kroku",
       "otherAttemptPending": "SpecFlow zapisuje w commicie pracę innego agenta",
       "otherSpecification": "Potrzebny commit w innej specyfikacji",
@@ -6493,6 +6556,7 @@
         "inPlace": "Bez cofania",
         "return": "Cofnij do wcześniejszego kroku",
         "returnConfirmation": "Najpierw potwierdź albo odrzuć wynik kroku {{step}}.",
+        "returnAnswered": "Najpierw musi zostać zastosowana Twoja odpowiedź na wynik kroku {{step}}.",
         "returnAgentAttempt": "Najpierw przejmij pracę agenta w kroku {{step}}.",
         "returnAgentWorking": "Cofnięcie będzie możliwe, gdy agent skończy pracę.",
         "stepLabel": "Wybierz krok",
@@ -6535,7 +6599,7 @@
           "notCarriedOut": "Zdecydowano · agent jej nie wykonał",
           "chooseAgent": "Zdecydowano · wybierz agenta",
           "held": "Zdecydowano · uruchomisz agenta, gdy obecny skończy pracę",
-          "awaitingConfirmation": "Zdecydowano · po potwierdzeniu wyniku kroku {{step}}",
+          "awaitingConfirmation": "Zdecydowano · po rozstrzygnięciu wyniku kroku {{step}}",
           "personWorking": "Zdecydowano · po zakończeniu kroku {{step}}",
           "noStep": "Zdecydowano · żaden agent nie może tego wykonać",
           "givenBack": "Agent oddał decyzję · {{reason}}",
@@ -7093,6 +7157,7 @@
       "agent-asks": "ruszy dalej, gdy odpowiesz",
       "decision-request": "nic się nie zacznie, dopóki nie podejmiesz decyzji",
       "awaiting-confirmation": "ruszy dalej, gdy potwierdzisz lub odrzucisz wynik",
+      "answer-saved": "ruszy dalej po zastosowaniu Twojej zapisanej odpowiedzi",
       "held-suspension": "agent prosi o zawieszenie swojego kroku",
       "attempt-commit-pending": "trwa commit ukończonego kroku",
       "checkout-busy": "czeka, aż checkout będzie wolny",

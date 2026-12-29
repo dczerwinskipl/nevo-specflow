@@ -20,6 +20,7 @@ import {
   startSpecificationExecution,
   startTaskExecution,
   takeOverAgentAttempt,
+  withdrawSavedAnswer,
   type FinishStepInput,
   type TaskDecision,
   type TaskProposal,
@@ -62,6 +63,7 @@ import {
   returnLines,
   startLines,
   takeOverLines,
+  withdrawLines,
 } from './present';
 
 export interface WorkflowCommandContext extends ExecutionOutput {
@@ -626,7 +628,7 @@ carried out (for example a file Git cannot secure exactly) waits for the owner i
     workflow
       .command('confirm')
       .description(
-        "Confirm an agent's result that waits for you: its transition and effects apply as yours, then the owner's commit; a held suspension commits the agent's work as work in progress and suspends the step",
+        "Confirm an agent's result that waits for you: its transition and effects apply as yours, then the owner's commit; a held suspension commits the agent's work as work in progress and suspends the step. While another agent works in the checkout, your answer is saved and applied after it",
       )
       .requiredOption('--step <step-id>', 'The step the agent finished (see "workflow actions")')
       .requiredOption('--attempt <number>', 'The attempt whose result waits', parsePositiveInt)
@@ -677,7 +679,7 @@ carried out (for example a file Git cannot secure exactly) waits for the owner i
     workflow
       .command('reject')
       .description(
-        "Reject an agent's result that waits for you: the step is ready again with your feedback; a held suspension's attempt continues with it instead",
+        "Reject an agent's result that waits for you: the step is ready again with your feedback; a held suspension's attempt continues with it instead. While another agent works in the checkout, your answer is saved and applied after it",
       )
       .requiredOption('--step <step-id>', 'The step the agent finished (see "workflow actions")')
       .requiredOption('--attempt <number>', 'The attempt whose result waits', parsePositiveInt)
@@ -711,6 +713,40 @@ carried out (for example a file Git cannot secure exactly) waits for the owner i
           actor: owner(),
         });
         emit(options, result, rejectLines(result));
+      });
+    },
+  );
+
+  common(
+    workflow
+      .command('withdraw-answer')
+      .description(
+        "Take back your Confirm or Reject of an agent's result while it is saved: given while another agent works in the checkout, it is applied after that agent; the result waits for you again",
+      )
+      .requiredOption('--step <step-id>', 'The step the agent finished (see "workflow actions")')
+      .requiredOption(
+        '--attempt <number>',
+        'The attempt whose result you answered',
+        parsePositiveInt,
+      )
+      .requiredOption(
+        '--request-id <uuid>',
+        'The answer to take back, as "workflow actions" shows it',
+      ),
+  ).action(
+    async (
+      specId: string,
+      options: CommonOptions & { step: string; attempt: number; requestId: string },
+    ) => {
+      await run(options, 'change', async ({ engine }) => {
+        const result = await withdrawSavedAnswer(await openAgentAttempts(engine), {
+          subject: subjectOf(specId, options),
+          step: options.step,
+          attempt: options.attempt,
+          requestId: options.requestId,
+          actor: owner(),
+        });
+        emit(options, result, withdrawLines(result));
       });
     },
   );

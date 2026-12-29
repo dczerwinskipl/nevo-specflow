@@ -629,7 +629,7 @@ describe('a suspension with uncommitted work (#328 S3a)', () => {
 
     const confirmed = await confirm(fixture);
 
-    expect(confirmed.postActions).toMatchObject([{ status: 'failed' }]);
+    expect(confirmed).toMatchObject({ postActions: [{ status: 'failed' }] });
     expect(journalOf(fixture)?.suspension?.state).toBe('confirmed');
     // The suspension is decided; the commit's own wait takes over its paths.
     expect((await holdsOf(fixture)).holds.map((hold) => hold.wait.reason)).toEqual([

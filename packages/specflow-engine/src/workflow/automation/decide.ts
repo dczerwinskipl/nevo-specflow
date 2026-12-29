@@ -14,6 +14,7 @@ import {
   type WorkflowRun,
   type WorkflowSubject,
 } from '../state/model';
+import { answerOf, awaitedAttemptOf } from '../operations/result-answers';
 import { isTaskClosed } from '../tasks/tasks';
 import { openAgentAttemptsOf, type AutomationReading, type OpenAgentAttempt } from './read';
 import { isNotCarriedOut, requestScopeOf } from './requests';
@@ -33,6 +34,7 @@ export type AutomationCause =
   | 'decision-not-carried-out'
   | 'notes-unreadable'
   | 'awaiting-confirmation'
+  | 'answer-saved'
   | 'tasks-need-you'
   | 'context-awaited'
   | 'findings-repeat'
@@ -144,8 +146,16 @@ export function decideAutomation(input: AutomationInput): AutomationDecision {
   const requests = requestHolds(reading, (taskId) => tasks.has(taskId) || broken.has(taskId));
   const dependencies = (taskId: string) => tasks.get(taskId)?.dependsOn ?? [];
   const holds = new Map<string, Hold>();
+  // Held until their saved answer was applied; nobody has to do anything.
+  const answered = new Map<string, string>();
   for (const taskId of chosen) {
     const task = tasks.get(taskId);
+    const saved = task?.run && savedAnswerOf(reading, task.run);
+    if (saved && !requests.tasks.has(taskId)) {
+      answered.set(taskId, saved);
+      continue;
+    }
+
     const hold =
       requests.tasks.get(taskId) ??
       (task === undefined ? { cause: 'task-broken' as const } : taskHold(input, task));
@@ -156,7 +166,7 @@ export function decideAutomation(input: AutomationInput): AutomationDecision {
 
   // A request holds the dependents also when its own Task completed or was not chosen.
   const needsYou: AutomationNeed[] = [...holds].map(([taskId, hold]) => ({ taskId, ...hold }));
-  const held = new Set([...holds.keys(), ...(input.passedOver ?? [])]);
+  const held = new Set([...holds.keys(), ...answered.keys(), ...(input.passedOver ?? [])]);
   for (const [taskId, hold] of requests.tasks) {
     if (
       !holds.has(taskId) &&
@@ -225,10 +235,27 @@ export function decideAutomation(input: AutomationInput): AutomationDecision {
       return { kind: 'waiting', cause: 'tasks-need-you' };
     }
 
+    const [saved] = answered.values();
+    if (saved !== undefined) {
+      return { kind: 'waiting', cause: 'answer-saved', source: saved };
+    }
+
     return missing.length > 0
       ? { kind: 'cannot-go-on' }
       : { kind: 'waiting', cause: 'context-awaited' };
   }
+}
+
+/** The result (`step#attempt`) whose answer the owner saved, while it is not applied. */
+function savedAnswerOf(
+  { answers }: Pick<AutomationReading, 'answers'>,
+  run: WorkflowRun,
+): string | undefined {
+  const record = awaitedAttemptOf(run);
+
+  return record && answerOf(answers, record)?.state === 'saved'
+    ? `${record.step}#${record.attempt}`
+    : undefined;
 }
 
 /** Every Task a Task depends on, directly or not. */
@@ -291,12 +318,13 @@ function wholeHold(
     return requests;
   }
 
-  const position = reading.inspection.specification?.record.run.position;
+  const run = reading.inspection.specification?.record.run;
+  const position = run?.position;
 
   return position?.state === 'awaiting-confirmation'
     ? {
         kind: 'waiting',
-        cause: 'awaiting-confirmation',
+        cause: savedAnswerOf(reading, run!) ? 'answer-saved' : 'awaiting-confirmation',
         source: `${position.step}#${position.attempt}`,
       }
     : undefined;

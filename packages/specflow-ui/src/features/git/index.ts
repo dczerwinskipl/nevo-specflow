@@ -7,12 +7,15 @@ export { GitOperationLine, UnlessGitOperation } from './repository/UnlessGitOper
 export { GitOperationText } from './read-model';
 /** The commit of a finished agent attempt while it is not made: its texts, cause and retry. */
 export {
+  COMMIT_STALLED_MS,
   FailedAttemptCommit,
   PendingAttemptCommit,
   RetryAttemptCommit,
   commitReason,
   useStalled,
 } from './commit/AttemptCommit';
+/** The commit of the owner's Confirm or Reject that failed. */
+export { uncommittedDecision } from './commit/decisionCommit';
 /** The integration branch on the remote, fetched before a dialog reads it. */
 export { useFreshIntegration, type IntegrationPull } from './remote/useFreshIntegration';
 /** The pull request of a Specification in a list of Specifications. */

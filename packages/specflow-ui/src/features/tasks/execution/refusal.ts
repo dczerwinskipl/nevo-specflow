@@ -33,8 +33,20 @@ export class OutcomeStillUnknown extends Error {
 }
 
 /**
+ * A withdrawal was refused because the workflow does not read. Nothing was withdrawn, although the API
+ * classes that code as an unknown outcome; `message` is the Engine's: what does not read, and what to do.
+ */
+export class AnswerNotWithdrawn extends Error {
+  constructor(cause: unknown) {
+    super(workflowRefusalOf(cause).detail ?? '', { cause });
+    this.name = 'AnswerNotWithdrawn';
+  }
+}
+
+/**
  * A refused workflow command as the UI renders it: the stable `code`, the gates or exit blockers the
- * refusal names, and whether the request may have been applied. The server `message` is never shown.
+ * refusal names, and whether the request may have been applied. The server `message` is shown only as
+ * `detail`, where the code alone does not say what to do.
  */
 export interface WorkflowRefusal {
   readonly code?: string;
@@ -86,10 +98,14 @@ export interface WorkflowRefusal {
    * during a rebase). Whether an operation is unfinished only the Git state tells.
    */
   readonly commitBlocked?: true;
+  /** `WORKFLOW_ATTEMPT_MISMATCH` of a withdrawal that came too late: how the result was decided. */
+  readonly resultDecision?: 'confirm' | 'reject';
   /** The answer was lost: the request may have been applied. */
   readonly outcomeUnknown: boolean;
   /** Check outcome found no proof (`OutcomeStillUnknown`): nothing was lost, and it can be asked again. */
   readonly stillUnknown?: boolean;
+  /** The withdrawal of an answer was refused because the workflow does not read (`AnswerNotWithdrawn`). */
+  readonly notWithdrawn?: true;
   /** The server's actionable explanation when the refusal's code alone is generic (`WORKFLOW_INPUT_INVALID`). */
   readonly detail?: string;
 }
@@ -185,12 +201,16 @@ export function workflowRefusalOf(error: unknown): WorkflowRefusal {
     ...(details?.attribution ? { attribution: details.attribution } : {}),
     ...(gitOperation ? { gitOperation } : {}),
     ...(COMMIT_BLOCKERS.includes(details?.commit?.blockedBy) ? { commitBlocked: true } : {}),
+    ...(details?.resultDecision ? { resultDecision: details.resultDecision } : {}),
     draftConflicts: details?.draftConflicts ?? [],
     openTasks: details?.openTasks ?? [],
     undecidedTasks: details?.undecidedTasks ?? [],
     outcomeUnknown: isApiError(error) && error.outcome === 'unknown',
     ...(error instanceof OutcomeStillUnknown ? { stillUnknown: true } : {}),
     ...(detail !== undefined ? { detail } : {}),
+    ...(error instanceof AnswerNotWithdrawn
+      ? { notWithdrawn: true, ...(error.message ? { detail: error.message } : {}) }
+      : {}),
   };
 }
 
@@ -205,6 +225,10 @@ export function refusedTasks(refusal: WorkflowRefusal) {
 export function workflowRefusalKey(refusal: WorkflowRefusal) {
   if (refusal.stillUnknown) {
     return 'workflowExecution.refusal.outcomeStillUnknown';
+  }
+
+  if (refusal.notWithdrawn) {
+    return 'workflowExecution.answer.notWithdrawn.unreadable';
   }
 
   if (refusal.outcomeUnknown) {
@@ -228,6 +252,8 @@ export function workflowRefusalKey(refusal: WorkflowRefusal) {
       return 'workflowExecution.refusal.stateChanged';
     case 'WORKFLOW_CONFIRMATION_CHANGED':
       return 'workflowExecution.refusal.confirmationChanged';
+    case 'WORKFLOW_ANSWER_SAVED':
+      return 'workflowExecution.refusal.answerSaved';
     case 'WORKFLOW_ATTEMPT_COMMIT_REQUIRED':
       return 'workflowExecution.refusal.attemptCommitRequired';
     case 'WORKFLOW_SUSPENSION_HELD':

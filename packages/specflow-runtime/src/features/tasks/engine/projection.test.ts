@@ -121,6 +121,7 @@ function basis(tasks: unknown[]): InspectionBasis {
     broken: [],
     progress: { completed: 0, total: tasks.length, cancelled: 0, ended: 0, onHold: 0 },
     preparation: 'prepared',
+    answers: new Map(),
   };
 
   return {

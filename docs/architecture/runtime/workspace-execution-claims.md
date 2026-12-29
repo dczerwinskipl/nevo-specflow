@@ -300,10 +300,12 @@ execution explains all three before the start (`checkout-busy`, `agent-limit`, `
 failures prove that no claim was published and are refused the same way: `CONTROL_LOCK_BUSY`
 (thrown before the admission's lock section runs) as `TURN_CONFLICT` with `reason: project-busy`,
 and `EXECUTION_CONFLICT` (workspace unavailable, incarnation or Specification binding changed,
-checked before publication) with `reason: execution-workspace-unavailable`. Every other Engine
+checked before publication) with `reason: execution-workspace-unavailable`. The workflow's checks before
+publication are refused so too: a saved answer (`saved-answer`) and a record that does not read
+(`WORKFLOW_STATE_CORRUPT`, `workflow-record-unreadable`, with a notice in the Turn). Every other Engine
 error maps to `SESSION_RECOVERY_REQUIRED`, which keeps the Engine's code and message as the error's
-`cause` for the Runtime's log (never in the client's error details); only admission maps these
-two, never dispatch, abandon or settlement.
+`cause` for the Runtime's log (never in the client's error details); only admission maps
+these, never dispatch, abandon or settlement.
 Admission also refuses with `SESSION_RECOVERY_REQUIRED` when the Turn's workspace root or identity
 hash is not the Engine's workspace, or when the claim is already past `admitted`.
 

@@ -57,6 +57,7 @@ function renderNow(ui: ReactNode, start: WorkflowExecutionApi['start'] = vi.fn(n
       dropSecuredWork: vi.fn(never),
       history: vi.fn(never),
       rejectResult: vi.fn(never),
+      withdrawAnswer: vi.fn(never),
       closePreview: vi.fn(never),
       closeOccupancy: vi.fn(never),
       close: vi.fn(never),

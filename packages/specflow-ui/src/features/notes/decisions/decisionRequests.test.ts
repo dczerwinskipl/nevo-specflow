@@ -100,7 +100,18 @@ describe('decision requests', () => {
     } as unknown as WorkflowActionProjection;
     expect(checkoutBusyOf(redactedHold)).toEqual({});
     expect(returnBlockOf(ended)).toEqual({ kind: 'agent-attempt', step: 'Implement' });
-    expect(returnBlockOf(confirming)).toEqual({ kind: 'confirmation', step: 'Implement' });
+    expect(returnBlockOf(confirming)).toEqual({
+      kind: 'confirmation',
+      step: 'Implement',
+      answered: false,
+    });
+    // The owner answered it already (ADR 0049): nothing to confirm or reject first.
+    expect(
+      returnBlockOf({
+        ...confirming,
+        position: { ...confirming.position, answer: { state: 'saved' } },
+      } as WorkflowActionProjection),
+    ).toEqual({ kind: 'confirmation', step: 'Implement', answered: true });
     expect(returnBlockOf(held)).toEqual({ kind: 'agent-working' });
   });
 });

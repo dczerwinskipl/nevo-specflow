@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAppServices } from '../../../app/useAppServices';
 import { liveReadNetwork } from '../../../shared/http/liveReads';
+import { readWorkflowActions } from './readWorkflowActions';
 
 /** The Specification's workflow action projection, under the Specification scope. */
 export const specificationActionsKey = (specId: string) =>
@@ -23,7 +24,10 @@ export function useSpecificationActions(
 
   return useQuery({
     queryKey,
-    queryFn: ({ signal }) => taskAuthoringApi.specificationActions(specId, signal),
+    queryFn: ({ signal }) =>
+      readWorkflowActions(queryClient, queryKey, specId, () =>
+        taskAuthoringApi.specificationActions(specId, signal),
+      ),
     enabled,
     refetchOnWindowFocus,
     // The Overview reads it again every 10 s: offline, its Now says the read failed.

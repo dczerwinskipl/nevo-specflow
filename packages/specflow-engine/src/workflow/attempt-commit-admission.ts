@@ -1,5 +1,6 @@
 import type { SpecFlowEngine } from '../application';
 import { resolveSpecification } from '../specs/discovery';
+import { UNREADABLE_ATTEMPT_ADVICE } from '../specs/documents/attempt-commit-hold';
 import {
   attemptCommitState,
   attemptHoldRemedy,
@@ -36,8 +37,7 @@ export function unreadableAttemptJournals(): WorkflowError {
   return new WorkflowError(
     'WORKFLOW_STATE_CORRUPT',
     "An agent attempt's record cannot be read, so SpecFlow cannot tell whether the commit of its " +
-      "work still waits. Repair or remove the unreadable record under the project's local state, " +
-      'then try again.',
+      `work still waits. ${UNREADABLE_ATTEMPT_ADVICE}`,
   );
 }
 

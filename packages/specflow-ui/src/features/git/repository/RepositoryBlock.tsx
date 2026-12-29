@@ -16,6 +16,7 @@ import { isReplacedRepository } from '../../../api';
 import { TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
 import { WorkspaceSection } from '../../../shared/workspace-section';
+import { uncommittedDecision } from '../commit/decisionCommit';
 import {
   checkoutWaitOf,
   gitOperationHolding,
@@ -64,6 +65,11 @@ export function checkoutNote(t: TFunction, state: On): CheckoutNote | undefined 
     return { text: t('git.repository.incomplete'), tone: 'attention' };
   }
 
+  const decision = uncommittedDecision(t, state);
+  if (decision) {
+    return { ...decision, tone: 'attention' };
+  }
+
   switch (wait) {
     case 'attempt-commit-pending': {
       const pending = state.attempts.find((attempt) => attempt.state === 'commit-pending');
@@ -101,6 +107,7 @@ export function checkoutNote(t: TFunction, state: On): CheckoutNote | undefined 
         ),
         tone: 'attention',
       };
+
     default:
       return undefined;
   }
@@ -124,6 +131,43 @@ export function kindsOf(t: TFunction, state: On): readonly string[] {
     .map(([kind, key]) => [key, count(kind)] as const)
     .filter(([, n]) => n > 0)
     .map(([key, n]) => t(key, { count: n }));
+}
+
+/** The (i) after a note. */
+function NoteHint({ text, label }: { readonly text: string; readonly label: string }) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <IconButton
+          icon="info"
+          size="xs"
+          variant="ghost"
+          aria-label={label}
+          className="-my-1 ml-0.5 align-middle"
+        />
+      </PopoverTrigger>
+      <PopoverContent align="start" collisionPadding={16} aria-label={label} className="w-72 p-3">
+        <Typography as="p" variant="body-sm" className="text-content-secondary">
+          {text}
+        </Typography>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** The (i) stays beside the last word: it never wraps to a line of its own. */
+function TextWithHint({ text, children }: { readonly text: string; readonly children: ReactNode }) {
+  const last = text.lastIndexOf(' ') + 1;
+
+  return (
+    <>
+      {text.slice(0, last)}
+      <span className="whitespace-nowrap">
+        {text.slice(last)}
+        {children}
+      </span>
+    </>
+  );
 }
 
 /** A label and its value (Branch, Base): the value right after its label's column, never far away. */
@@ -240,7 +284,7 @@ export function RepositoryBlock({
                     ))}
                   </Typography>
                 ) : null}
-                {note?.hint ? (
+                {note?.hint && note.tone === 'info' ? (
                   <Typography
                     as="p"
                     variant="body-sm"
@@ -248,31 +292,17 @@ export function RepositoryBlock({
                     data-repository-note="info"
                   >
                     <span>{note.text}</span>
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <IconButton
-                          icon="info"
-                          size="xs"
-                          variant="ghost"
-                          aria-label={t('git.repository.aboutCommitHeld')}
-                          className="-my-1 ml-0.5"
-                        />
-                      </PopoverTrigger>
-                      <PopoverContent
-                        align="start"
-                        collisionPadding={16}
-                        aria-label={t('git.repository.aboutCommitHeld')}
-                        className="w-72 p-3"
-                      >
-                        <Typography as="p" variant="body-sm" className="text-content-secondary">
-                          {note.hint}
-                        </Typography>
-                      </PopoverContent>
-                    </Popover>
+                    <NoteHint text={note.hint} label={t('git.repository.aboutCommitHeld')} />
                   </Typography>
                 ) : note ? (
                   <InlineNote tone={note.tone} data-repository-note={note.tone}>
-                    {note.text}
+                    {note.hint ? (
+                      <TextWithHint text={note.text}>
+                        <NoteHint text={note.hint} label={t('workflowExecution.answer.why')} />
+                      </TextWithHint>
+                    ) : (
+                      note.text
+                    )}
                   </InlineNote>
                 ) : null}
               </div>

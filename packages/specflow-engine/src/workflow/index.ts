@@ -118,6 +118,7 @@ export {
   SPECIFICATION_BUSY_CAUSES,
   WORKFLOW_ERROR_CODES,
   GitOperationInProgressError,
+  ResultDecidedError,
   SpecificationBusyError,
   WorkflowError,
   type SpecificationBusy,
@@ -199,6 +200,13 @@ export {
   type FindingList,
 } from './operations/decide-finding';
 export type { FindingDecision, FindingDecisionState } from './state/finding-decision';
+export {
+  ANSWER_WAITS,
+  type AnswerWait,
+  type ResultAnswer,
+  type SavedAnswer,
+} from './state/result-answer';
+export type { ResultAnswers } from './operations/result-answers';
 export { judgingResults, transitionVerdict } from './definitions/finish-result';
 export { finishStep, type FinishStepInput, type FinishStepResult } from './operations/finish';
 export {
@@ -244,6 +252,15 @@ export {
   type ConfirmAgentResultResult,
   type RejectAgentResultInput,
   type RejectAgentResultResult,
+  type SavedAnswerResult,
+  COMMIT_QUEUED,
+  applySavedAnswers,
+  withdrawSavedAnswer,
+  type AnsweredAttempt,
+  type AnswerOutcome,
+  type SavedAnswersRun,
+  type WithdrawAnswerInput,
+  type WithdrawAnswerResult,
   finalizeAgentAttempt,
   openAgentAttempts,
   type AgentDeclaredChanges,

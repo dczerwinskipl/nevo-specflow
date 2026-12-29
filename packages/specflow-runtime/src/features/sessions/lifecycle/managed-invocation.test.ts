@@ -210,6 +210,27 @@ it('preserves the Engine receipt when canonical persistence fails, without redis
   expect(f.start).toHaveBeenCalledTimes(1);
   expect(f.persist).toHaveBeenCalledWith(expect.objectContaining({ kind: 'lost' }));
 });
+it('says in the conversation which record kept the agent from starting', async () => {
+  const f = fixture();
+  f.options.effects.admit = () =>
+    Promise.reject(
+      new SessionError('TURN_CONFLICT', 'SpecFlow cannot read x.json.', {
+        reason: 'workflow-record-unreadable',
+      }),
+    );
+  await createManagedInvocation(f.options).done;
+  expect(f.persist).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      kind: 'text',
+      text: 'SpecFlow cannot read x.json.',
+      notice: 'error',
+    }),
+  );
+  expect(f.finalize).toHaveBeenCalledWith(
+    expect.objectContaining({ outcome: 'failed' }),
+    'not-dispatched',
+  );
+});
 it('does not launch when admission conflicts with another writer', async () => {
   const f = fixture();
   f.options.effects.admit = () =>

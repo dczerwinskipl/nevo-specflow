@@ -2,6 +2,12 @@ import type { CheckoutWriteLock, TurnOutcome } from '@nevo/specflow-contracts/se
 import { createHash } from 'node:crypto';
 import type { Invocation } from '../providers/driver';
 
+/**
+ * The reason of a Turn refused because a record of the workflow does not read. Clients have no words for
+ * it: a notice in the Turn names the record.
+ */
+export const WORKFLOW_RECORD_UNREADABLE = 'workflow-record-unreadable';
+
 export interface SessionEffectIdentity {
   invocationId: string;
   sessionId: string;

@@ -289,13 +289,7 @@ export function StepContinueNotice({
           result: t('workflowExecution.attemptHistory.event.suspension-held'),
           // Row 1 says a suspension is proposed: the line names only what it proposes.
           lines: [suspension.result],
-          // Secondary left, primary right.
-          actions: canManage ? (
-            <>
-              {suspension.reject}
-              {suspension.confirm}
-            </>
-          ) : undefined,
+          actions: canManage ? suspension.actions : undefined,
           alert: suspension.failed ? (
             <WorkflowRefusalAlert error={suspension.failed} specId={specId} />
           ) : undefined,

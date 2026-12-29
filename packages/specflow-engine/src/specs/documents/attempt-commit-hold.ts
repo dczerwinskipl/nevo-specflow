@@ -79,13 +79,20 @@ export function attemptCommitHeld(
   return undefined;
 }
 
+/**
+ * What the owner does about an attempt's record that does not read. The read may have failed for a moment
+ * only (a file another program holds), and a healthy record is all that decides the attempt's result.
+ */
+export const UNREADABLE_ATTEMPT_ADVICE =
+  'Try again first. If it stays, repair the file. Moving it out of its folder lets agents start again, ' +
+  'but the result it belongs to, and an answer saved for it, can no longer be decided; keep the file.';
+
 /** The refusal (`COMMIT_BLOCKED`) while the holds cannot be read: what an attempt holds is unknown. */
 export function attemptHoldsUnreadable(): DocumentError {
   return documentChangeError(
     'commit-blocked',
     "An agent attempt's record cannot be read, so SpecFlow cannot tell which files the commit " +
-      "of its work still takes. Repair or remove the unreadable record under the project's local " +
-      'state, then try again.',
+      `of its work still takes. ${UNREADABLE_ATTEMPT_ADVICE}`,
     { blockedBy: 'attempt-record-unreadable' },
   );
 }

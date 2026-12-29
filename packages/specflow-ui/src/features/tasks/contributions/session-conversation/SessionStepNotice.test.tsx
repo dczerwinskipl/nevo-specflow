@@ -12,11 +12,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   AgentOption,
   AgentStepExecutionResult,
+  ResultAnswer,
   WorkflowActionProjection,
 } from '@nevo/specflow-contracts/workflow';
 import { createSpecFlowQueryClient } from '../../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import { createSpecFlowAppServices } from '../../../../services';
+import { NotificationProvider } from '../../../../shared/notifications/notifications';
 import { storyCommitChangesApi } from '../../../git/changes/ChangesViewer.stories-support';
 import { TestServicesRouterContext } from '../../../../../test-support/app/TestServicesRouterContext';
 import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
@@ -146,6 +148,7 @@ function renderNotice(
     readonly checkAgentExecution?: WorkflowExecutionApi['checkAgentExecution'];
     readonly confirmResult?: WorkflowExecutionApi['confirmResult'];
     readonly rejectResult?: WorkflowExecutionApi['rejectResult'];
+    readonly withdrawAnswer?: WorkflowExecutionApi['withdrawAnswer'];
     /** The workspace's width: 1400 splits (the preview is a tab), 600 stacks (a screen). */
     readonly width?: number;
     readonly history?: WorkflowExecutionApi['history'];
@@ -212,6 +215,7 @@ function renderNotice(
       ...(options.checkAgentExecution ? { checkAgentExecution: options.checkAgentExecution } : {}),
       ...(options.confirmResult ? { confirmResult: options.confirmResult } : {}),
       ...(options.rejectResult ? { rejectResult: options.rejectResult } : {}),
+      ...(options.withdrawAnswer ? { withdrawAnswer: options.withdrawAnswer } : {}),
       history:
         options.history ??
         (confirming ? () => Promise.resolve(resultAttemptHistory()) : historyOf(implementDone())),
@@ -242,34 +246,36 @@ function renderNotice(
     <QueryClientProvider client={client}>
       <TestServicesRouterContext services={services} history={history}>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
-          <AppShell navigation={<div>Navigation</div>}>
-            <AppWorkspaceProvider>
-              <AppWorkspace split="dynamic">
-                <AppWorkspace.Primary header={<WorkspaceHeader title="Session" />}>
-                  <TabProbe />
-                  <div data-testid="notice">
-                    {/* The transcript's entries at the end of each finishing Turn, then the
+          <NotificationProvider>
+            <AppShell navigation={<div>Navigation</div>}>
+              <AppWorkspaceProvider>
+                <AppWorkspace split="dynamic">
+                  <AppWorkspace.Primary header={<WorkspaceHeader title="Session" />}>
+                    <TabProbe />
+                    <div data-testid="notice">
+                      {/* The transcript's entries at the end of each finishing Turn, then the
                         notice above the Composer, as the Session places them. */}
-                    {attempts.flatMap((item) =>
-                      item.finishedTurnId === undefined
-                        ? []
-                        : [
-                            <div key={item.attemptId} data-testid="history">
-                              <SessionStepHistoryEntry
-                                {...context(runningTurnId)}
-                                attemptId={item.attemptId}
-                              />
-                            </div>,
-                          ],
-                    )}
-                    <div data-testid="composer">
-                      <SessionStepNotice {...context(runningTurnId)} />
+                      {attempts.flatMap((item) =>
+                        item.finishedTurnId === undefined
+                          ? []
+                          : [
+                              <div key={item.attemptId} data-testid="history">
+                                <SessionStepHistoryEntry
+                                  {...context(runningTurnId)}
+                                  attemptId={item.attemptId}
+                                />
+                              </div>,
+                            ],
+                      )}
+                      <div data-testid="composer">
+                        <SessionStepNotice {...context(runningTurnId)} />
+                      </div>
                     </div>
-                  </div>
-                </AppWorkspace.Primary>
-              </AppWorkspace>
-            </AppWorkspaceProvider>
-          </AppShell>
+                  </AppWorkspace.Primary>
+                </AppWorkspace>
+              </AppWorkspaceProvider>
+            </AppShell>
+          </NotificationProvider>
         </LocalizationProvider>
       </TestServicesRouterContext>
     </QueryClientProvider>
@@ -710,7 +716,7 @@ describe('Continue refused', () => {
       screen
         .getAllByRole('button', { name: /^(Reject|Confirm and suspend)$/ })
         .map((b) => b.textContent),
-    ).toEqual(['Reject', 'Confirm and suspend']);
+    ).toEqual(['Confirm and suspend', 'Reject']);
   });
 
   it('gives a viewer the reason and the ⋯, with no band for actions', async () => {
@@ -1010,6 +1016,30 @@ function awaitingAcceptance(hold?: {
   };
 }
 
+/** The result of `awaitingAcceptance`, answered by the owner (ADR 0049). */
+const APPLIED_AFTER_AGENT = 'It will be applied automatically when the other agent finishes.';
+
+function answeredResult(answer: Partial<ResultAnswer>): WorkflowActionProjection {
+  const base = awaitingAcceptance();
+
+  return {
+    ...base,
+    position: {
+      ...base.position,
+      answer: {
+        state: 'saved',
+        decision: 'confirm',
+        requestId: 'request',
+        savedAt: '2026-12-29T10:00:00.000Z',
+        ...answer,
+      },
+    } as WorkflowActionProjection['position'],
+    ...(answer.state === 'needs-review'
+      ? {}
+      : { actions: { withdrawAnswer: { step: 'implement', attempt: 2, requestId: 'request' } } }),
+  };
+}
+
 /** The finished projection whose hand-off came from `from` (its actor, step and attempt). */
 function handedOffFrom(from: {
   readonly step: string;
@@ -1290,10 +1320,10 @@ describe('after this Session’s attempt ended', () => {
 
     expect(await screen.findByTitle('Implementation · The agent finished')).toBeTruthy();
     expect(container.textContent).toContain('Result to confirm:');
-    expect(screen.getByText('Confirming moves to Review.')).toBeTruthy();
+    expect(screen.getByText('After confirming, you will move on to Review.')).toBeTruthy();
     expect(container.textContent).not.toMatch(/complete/i);
     // The result's name opens its preview; Confirm and Reject are inline beside it.
-    expect(buttons()).toEqual(['More actions', 'Done', 'Reject', 'Confirm']);
+    expect(buttons()).toEqual(['More actions', 'Done', 'Confirm', 'Reject']);
     expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
   });
 
@@ -1343,6 +1373,143 @@ describe('after this Session’s attempt ended', () => {
     );
   });
 
+  it('says that the answer is saved and what it waits for, with only Withdraw, and reads on', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const { container, taskActions } = renderNotice(answeredResult({ waitsFor: 'agent-turn' }));
+
+    expect(await screen.findByText(APPLIED_AFTER_AGENT)).toBeTruthy();
+    expect(container.textContent).toContain('Confirmation saved:');
+    expect(container.textContent).not.toContain('Result to confirm:');
+    // Neither clock is the one that waits for the owner.
+    expect(container.querySelector('[data-step-notice] .text-status-info')).toBeNull();
+    expect(screen.queryByText('After confirming, you will move on to Review.')).toBeNull();
+    expect(buttons()).toEqual(['More actions', 'Done', 'Withdraw']);
+    const reads = taskActions.mock.calls.length;
+    act(() => {
+      vi.advanceTimersByTime(POLL_MS);
+    });
+    await waitFor(() => expect(taskActions.mock.calls.length).toBe(reads + 1));
+  });
+
+  it('asks to decide again with the reason, and offers both decisions', async () => {
+    renderNotice(
+      answeredResult({
+        state: 'needs-review',
+        reason: { code: 'WORKFLOW_CONFIRMATION_CHANGED', message: 'Changed.' },
+      }),
+    );
+
+    expect(
+      await screen.findByText('What you confirmed has changed.', { exact: false }),
+    ).toBeTruthy();
+    expect(screen.getByText('Decide again:').className).toContain('text-status-attention');
+    // It waits for the owner again, so the projection offers what it offered before.
+    expect(buttons()).toEqual([
+      'More actions',
+      'Done',
+      'See the current content',
+      'Confirm',
+      'Reject',
+    ]);
+
+    // The way beside the reason opens what is decided now, with the same decision in the same order.
+    fireEvent.click(screen.getByRole('button', { name: 'See the current content' }));
+    const heading = await screen.findByRole('heading', { name: 'Implementation', level: 2 });
+    const panel = heading.closest<HTMLElement>('[data-result-preview]')!;
+    expect(
+      within(panel.querySelector<HTMLElement>('[data-result-actions]')!)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Confirm', 'Reject']);
+    // What Confirm applies leads, before the agent's result.
+    expect(
+      within(panel)
+        .getAllByRole('heading', { level: 3 })
+        .map((title) => title.textContent),
+    ).toEqual(['Your decision', "The agent's result", 'Summary', expect.any(String)]);
+  });
+
+  it('says why the answer came back also when the result can only be rejected', async () => {
+    const answered = answeredResult({
+      state: 'needs-review',
+      reason: { code: 'COMMIT_BLOCKED', message: 'HEAD is detached.' },
+    });
+    renderNotice({
+      ...answered,
+      actions: {
+        ...answered.actions,
+        confirm: {
+          ...answered.actions.confirm!,
+          unavailable: { reason: 'task-decisions-conflict', conflictingDecisions: [] },
+        },
+      },
+    });
+
+    expect(await screen.findByText(/^The confirmation could not be applied/)).toBeTruthy();
+    expect(buttons()).toEqual(['More actions', 'Done', 'Why', 'Open repository', 'Reject']);
+  });
+
+  it('gives the focus of Withdraw to the row, and in the preview to its heading', async () => {
+    const withdrawAnswer = vi.fn(() => Promise.resolve({} as never));
+    renderNotice(answeredResult({ waitsFor: 'agent-turn' }), { withdrawAnswer });
+
+    const inRow = await screen.findByRole('button', { name: 'Withdraw' });
+    inRow.focus();
+    fireEvent.click(inRow);
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe('Confirmation saved: Done'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    const heading = await screen.findByRole('heading', { name: 'Implementation', level: 2 });
+    const inPanel = within(heading.closest<HTMLElement>('[data-result-preview]')!).getByRole(
+      'button',
+      { name: 'Withdraw' },
+    );
+    inPanel.focus();
+    fireEvent.click(inPanel);
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+
+  it('leaves the focus where the owner went while the answer was withdrawn', async () => {
+    let done: () => void = () => undefined;
+    const withdrawAnswer = vi.fn(
+      () => new Promise<never>((resolve) => (done = () => resolve({} as never))),
+    );
+    renderNotice(answeredResult({ waitsFor: 'agent-turn' }), { withdrawAnswer });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Withdraw' }));
+    await waitFor(() => expect(withdrawAnswer).toHaveBeenCalled());
+    const elsewhere = screen.getByRole('button', { name: 'More actions' });
+    elsewhere.focus();
+    act(() => done());
+    await screen.findByRole('button', { name: 'Withdraw' });
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it('follows the saved answer in the result’s preview, with Withdraw in place of the decision', async () => {
+    renderNotice(
+      answeredResult({
+        decision: 'reject',
+        waitsFor: 'agent-turn',
+        feedback: 'Cover the expired token.\nAnd the clock skew.',
+      }),
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Done' }));
+
+    const preview = await screen.findByRole('heading', { name: 'Implementation', level: 2 });
+    const panel = within(preview.closest<HTMLElement>('[data-result-preview]')!);
+    expect(panel.getByText(`Rejection saved · ${APPLIED_AFTER_AGENT}`)).toBeTruthy();
+    expect(panel.getByRole('region', { name: 'Your comment' }).textContent).toContain(
+      'Cover the expired token.\nAnd the clock skew.',
+    );
+    expect(panel.queryByText(/awaiting your decision/)).toBeNull();
+    expect(panel.queryByText('Your decision')).toBeNull();
+    expect(panel.getByRole('button', { name: 'Withdraw' })).toBeTruthy();
+    expect(panel.queryByRole('button', { name: 'Confirm' })).toBeNull();
+  });
+
   it('offers no decision while the agent’s work is saved, and leads to the step once it failed', async () => {
     renderNotice(awaitingAcceptance({ reason: 'attempt-commit-pending' }));
 
@@ -1359,7 +1526,7 @@ describe('after this Session’s attempt ended', () => {
   it('gives a viewer the way to the step, never the decision', async () => {
     renderNotice(awaitingAcceptance(), { canManage: false });
 
-    expect(await screen.findByText('Confirming moves to Review.')).toBeTruthy();
+    expect(await screen.findByText('After confirming, you will move on to Review.')).toBeTruthy();
     // A viewer gets the rows and the ways on in the ⋯, no decision.
     expect(buttons()).toEqual(['More actions', 'Done']);
     expect(recordMenu(screen.getByRole('region', { name: 'Implementation' }))).toEqual([
@@ -1382,9 +1549,11 @@ describe('after this Session’s attempt ended', () => {
     expect(await within(screenOf).findByText('Work committed · 3f9c2a1')).toBeTruthy();
     expect(within(screenOf).getByText('token-exchange.ts')).toBeTruthy();
     expect(within(screenOf).queryByRole('button', { name: /^token-exchange\.ts/ })).toBeNull();
-    expect(within(screenOf).getByText('Confirming moves to Review.')).toBeTruthy();
+    expect(
+      within(screenOf).getByText('After confirming, you will move on to Review.'),
+    ).toBeTruthy();
     expect(screenOf.querySelector('[data-result-reject-leads]')?.textContent).toBe(
-      'Rejecting returns Implementation to ready to start with your feedback.',
+      'If you reject, Implementation goes back to the start with your feedback.',
     );
     expect(within(screenOf).getByRole('region', { name: 'Summary' })).toBeTruthy();
     expect(within(screenOf).queryByRole('button', { name: /View feedback/i })).toBeNull();
@@ -1407,7 +1576,7 @@ describe('after this Session’s attempt ended', () => {
     );
   });
 
-  it('says in one more line what else Confirm does, only when it does more', async () => {
+  it('says all that Confirm does in one sentence', async () => {
     const base = awaitingAcceptance();
     const waiting = base.position.kind === 'awaiting-confirmation' ? base.position : undefined;
     const { composer } = renderNotice({
@@ -1421,29 +1590,55 @@ describe('after this Session’s attempt ended', () => {
       },
     });
 
-    expect(await within(composer()).findByText('Confirming moves to Review.')).toBeTruthy();
     expect(
-      within(composer()).getByText(
-        'It also approves 3 tasks. It also records a decision on 1 task.',
+      await within(composer()).findByText(
+        'You will approve 3 tasks, record the agent’s decision on 1 task, and move on to Review.',
       ),
     ).toBeTruthy();
   });
 
-  it('says in the preview that Reject keeps the drafts Confirm would approve', async () => {
+  it('names in the preview the Tasks Confirm decides on, and says that Reject keeps the drafts', async () => {
     const base = awaitingAcceptance();
     const waiting = base.position.kind === 'awaiting-confirmation' ? base.position : undefined;
     renderNotice({
       ...base,
-      position: { ...waiting!, confirms: { approvesDrafts: ['t-05', 't-06'] } },
+      position: {
+        ...waiting!,
+        confirms: {
+          approvesDrafts: ['t-05', 't-06'],
+          taskDecisions: [{ taskId: 't-02', status: 'cancelled', reason: 'Covered by t-05.' }],
+        },
+      },
     });
 
     fireEvent.click(await screen.findByRole('button', { name: 'Done' }));
 
     await waitFor(() =>
       expect(document.querySelector('[data-result-reject-leads]')?.textContent).toMatch(
-        /; agent drafts stay\.$/,
+        /draft tasks and documents stay\.$/,
       ),
     );
+    const listed = (name: string) =>
+      within(screen.getByRole('region', { name }))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent);
+    expect(listed('Tasks to approve')).toEqual([
+      expect.stringMatching(/^t-05/),
+      expect.stringMatching(/^t-06/),
+    ]);
+    expect(listed('The agent’s decisions on tasks')).toEqual([
+      't-02 · Cancelled: Covered by t-05.',
+    ]);
+    // The current text of a draft opens over the result, where the decision is one Back away.
+    fireEvent.click(
+      (
+        await within(screen.getByRole('region', { name: 'Tasks to approve' })).findAllByRole(
+          'button',
+          { name: /^backend\.md/ },
+        )
+      )[0]!,
+    );
+    expect(await screen.findByText('The token exchange runs in the Runtime.')).toBeTruthy();
   });
 
   it('takes Show the step to the Now block itself', async () => {
@@ -2274,11 +2469,7 @@ describe('a record’s facts as they change', () => {
 
   it.each([
     ['rejected', 'Implementation · Result rejected', 'Proposed: Done'],
-    [
-      'still waiting for the owner',
-      'Implementation · Proposed: Done',
-      'Waiting for your confirmation',
-    ],
+    ['still waiting for the owner', 'Implementation · Proposed: Done', 'Not confirmed yet'],
   ] as const)(
     'says a result %s was not taken, and hands nothing off',
     async (decided, title, secondary) => {

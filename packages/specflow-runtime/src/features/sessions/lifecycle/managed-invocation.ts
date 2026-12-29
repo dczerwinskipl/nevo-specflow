@@ -1,5 +1,5 @@
 import { AGENT_GIT_ENVIRONMENT } from './agent-git-environment';
-import type { TurnStop } from '@nevo/specflow-contracts/sessions';
+import type { NoticeSeverity, TurnStop } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../persistence/protocol';
 import type { Invocation, SessionDriver, ProviderOperation, EmitFact } from '../providers/driver';
 import { validateDriverFact } from '../providers/facts';
@@ -7,7 +7,11 @@ import { SessionError } from '../errors';
 import { stoppedOutcome } from '../providers/stop';
 import { planPermissionAllowlist } from './permission-allowlist';
 import { failureDetails, type SessionLog } from './log';
-import type { SessionEffects, SessionEffectClaim } from './effects';
+import {
+  WORKFLOW_RECORD_UNREADABLE,
+  type SessionEffectClaim,
+  type SessionEffects,
+} from './effects';
 import {
   redactFact,
   type InvocationCapabilities,
@@ -92,6 +96,12 @@ export function createManagedInvocation(options: {
     }
 
     await options.persist(fact);
+  };
+
+  /** What SpecFlow itself says about the Turn. */
+  const notify = async (key: string, title: string, text: string, notice: NoticeSeverity) => {
+    await emit({ kind: 'work-open', key, workKind: 'commentary', title });
+    await emit({ kind: 'text', key, channel: 'commentary', text, notice });
   };
 
   // The claim is marked dispatched only once the provider process's native-stop evidence is
@@ -246,20 +256,7 @@ export function createManagedInvocation(options: {
         options.permissions?.allow ?? [],
       );
       if (allowlist.notice !== undefined) {
-        const key = 'permission-allowlist';
-        await emit({
-          kind: 'work-open',
-          key,
-          workKind: 'commentary',
-          title: 'Permission allowlist',
-        });
-        await emit({
-          kind: 'text',
-          key,
-          channel: 'commentary',
-          text: allowlist.notice,
-          notice: 'warning',
-        });
+        await notify('permission-allowlist', 'Permission allowlist', allowlist.notice, 'warning');
       }
 
       driverInvoked = true;
@@ -368,6 +365,11 @@ export function createManagedInvocation(options: {
         error.code === 'TURN_CONFLICT' &&
         !claim
       ) {
+        const reason = error.details?.reason;
+        if (reason === WORKFLOW_RECORD_UNREADABLE && !options.signal.aborted) {
+          await notify(reason, 'Agent not started', error.message, 'error');
+        }
+
         await options.finalize(
           options.signal.aborted
             ? { kind: 'outcome', ...stoppedOutcome(options.signal.reason) }
@@ -378,7 +380,7 @@ export function createManagedInvocation(options: {
                 error: {
                   code: 'TURN_CONFLICT',
                   message: error.message,
-                  ...(error.details?.reason ? { reason: error.details.reason } : {}),
+                  ...(reason ? { reason } : {}),
                 },
               },
           'not-dispatched',

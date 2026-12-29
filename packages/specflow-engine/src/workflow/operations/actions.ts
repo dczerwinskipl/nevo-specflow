@@ -100,6 +100,8 @@ import {
   type StepDescription,
   type TransitionDescription,
 } from './step-context';
+import type { ResultAnswer } from '../state/result-answer';
+import { answerOf, readResultAnswers, type ResultAnswers } from './result-answers';
 import { effectiveTaskTypesOf, isAwaited, unresolvedContext } from './task-policy';
 import {
   createTaskAvailability,
@@ -712,6 +714,11 @@ export type ActionPosition =
        * Runtime adds them from the attempt's journal.
        */
       readonly notDelivered?: readonly string[];
+      /**
+       * The owner answered and the answer is not applied (ADR 0049): `saved`, it waits; `needs-review`,
+       * the owner has to look again. Absent: the result waits for the owner's decision.
+       */
+      readonly answer?: ResultAnswer;
     }
   /** The subject has not started or is ready, but its next step cannot start. */
   | {
@@ -883,6 +890,13 @@ export interface WorkflowActions {
     readonly step: string;
     readonly attempt: number;
     readonly unavailable?: AttemptCommitWait;
+  };
+  /** In place of `confirm` and `reject` while the owner's answer is saved: take it back. */
+  readonly withdrawAnswer?: {
+    readonly step: string;
+    readonly attempt: number;
+    /** The answer (`answer.requestId` of the position), which the withdrawal names. */
+    readonly requestId: string;
   };
   /**
    * Hand to agent: the active attempt is the owner's and the step's executors include an agent. It
@@ -1066,7 +1080,7 @@ export type ActionDependencies = Pick<
 > & {
   readonly specificationExit?: SpecificationExitPort;
   /** Whether an agent attempt of the Specification waits for its commit; absent: none waits. */
-  readonly holds?: Pick<ExecutionHolds, 'attemptCommit' | 'heldSuspensions'>;
+  readonly holds?: Pick<ExecutionHolds, 'attemptCommit' | 'heldSuspensions' | 'resultAnswer'>;
 };
 
 /**
@@ -1237,6 +1251,8 @@ export function withAttemptCommitWait<P extends ActionProjection>(
     ...(actions.finish ? { finish: held(actions.finish) } : {}),
     ...(actions.confirm ? { confirm: held(actions.confirm) } : {}),
     ...(actions.reject ? { reject: held(actions.reject) } : {}),
+    // It writes only the attempt's journal: a saved answer can be taken back meanwhile.
+    ...(actions.withdrawAnswer ? { withdrawAnswer: actions.withdrawAnswer } : {}),
     ...(actions.return ? { return: held(actions.return) } : {}),
     ...(actions.handToAgent
       ? { handToAgent: { ...actions.handToAgent, agent: heldOption(actions.handToAgent.agent) } }
@@ -1341,6 +1357,7 @@ function readActions(
       snapshot,
       await read.completionNotes(),
       held.map((hold) => hold.wait),
+      await read.answers(),
     );
     const settled = (projection: ActionProjection): ActionProjection =>
       extend(
@@ -1812,6 +1829,7 @@ interface RunInput {
   /** The document files of a draft a Confirm approves (`confirmsDigest`). */
   readonly references: Pick<TaskReferences, 'taskDocumentRevisions'>;
   readonly gates: GateReading;
+  readonly answers: () => Promise<ResultAnswers>;
 }
 
 /**
@@ -2180,7 +2198,8 @@ async function runProjection(
  * agent's proposal (its result with where it goes and the exit gates it needs now, its feedback and
  * artifacts) and what Confirm applies besides moving on: the drafts `approve-draft-tasks` approves
  * (the Specification's drafts as they are now) and the agent's Task decisions. The owner's actions
- * are Confirm and Reject; nothing else moves the run (no start, finish or return).
+ * are Confirm and Reject; nothing else moves the run (no start, finish or return). While the owner's
+ * answer is saved they can only withdraw it (ADR 0049).
  */
 async function awaitingProjection(
   input: RunInput,
@@ -2212,6 +2231,7 @@ async function awaitingProjection(
     input.references,
   );
   const ref = { step: record.step, attempt: record.attempt };
+  const answer = answerOf(await input.answers(), record);
   const { conflicts } = pendingTaskDecisions(input.tasks.tasks, confirms.taskDecisions);
   const undecided = await undecidedAtConfirm(
     input,
@@ -2246,24 +2266,33 @@ async function awaitingProjection(
           : {}),
       },
       confirmsDigest: confirmsDigestOf(confirms),
+      ...(answer ? { answer } : {}),
     },
     // While an attempt commit waits, both are `unavailable` (`withAttemptCommitWait`).
-    actions: {
-      confirm: {
-        ...ref,
-        ...(conflicts.length > 0
-          ? {
-              unavailable: {
-                reason: 'task-decisions-conflict' as const,
-                conflictingDecisions: conflicts,
-              },
-            }
-          : undecided.length > 0
-            ? { unavailable: { reason: 'tasks-undecided' as const, undecidedTasks: undecided } }
-            : {}),
-      },
-      reject: ref,
-    },
+    actions:
+      answer?.state === 'saved'
+        ? { withdrawAnswer: { ...ref, requestId: answer.requestId } }
+        : {
+            confirm: {
+              ...ref,
+              ...(conflicts.length > 0
+                ? {
+                    unavailable: {
+                      reason: 'task-decisions-conflict' as const,
+                      conflictingDecisions: conflicts,
+                    },
+                  }
+                : undecided.length > 0
+                  ? {
+                      unavailable: {
+                        reason: 'tasks-undecided' as const,
+                        undecidedTasks: undecided,
+                      },
+                    }
+                  : {}),
+            },
+            reject: ref,
+          },
   };
 }
 
@@ -2355,11 +2384,11 @@ async function specificationProjection(
   snapshot: ExecutionSnapshot,
   subject: Extract<WorkflowSubject, { kind: 'specification' }>,
   derived: readonly AttentionItem[],
-  read: Pick<TaskProjectionRead, 'decisions'>,
+  read: Pick<TaskProjectionRead, 'decisions' | 'answers'>,
 ): Promise<ActionProjection> {
   return withDecisionFacts(
     {
-      ...(await specificationPosition(dependencies, snapshot, subject)),
+      ...(await specificationPosition(dependencies, snapshot, subject, read)),
       ...ownAttention(derived, subject),
     },
     await read.decisions(),
@@ -2370,6 +2399,7 @@ async function specificationPosition(
   dependencies: ActionDependencies,
   snapshot: ExecutionSnapshot,
   subject: Extract<WorkflowSubject, { kind: 'specification' }>,
+  read: Pick<TaskProjectionRead, 'answers'>,
 ): Promise<ActionProjection> {
   const { catalogue } = dependencies;
   const specification: SpecificationLevelActions = {
@@ -2441,6 +2471,7 @@ async function specificationPosition(
         snapshot,
         references: dependencies.references,
         gates,
+        answers: read.answers,
       }),
     )),
     specification,
@@ -2482,6 +2513,8 @@ export interface TaskProjectionRead {
   /** The notes the attention judges (`specificationCompletionNotes`), read once. */
   readonly completionNotes: () => Promise<CompletionNotes | undefined>;
   readonly decisions: () => Promise<DecisionFacts | undefined>;
+  /** The owner's answers to the results that wait for them (`readResultAnswers`), read once. */
+  readonly answers: () => Promise<ResultAnswers>;
 }
 
 export function taskProjectionRead(
@@ -2492,11 +2525,13 @@ export function taskProjectionRead(
   let allowedTypes: Promise<TaskTypes> | undefined;
   let completion: Promise<CompletionNotes | undefined> | undefined;
   let decisions: Promise<DecisionFacts | undefined> | undefined;
+  let answers: Promise<ResultAnswers> | undefined;
   const completionNotes = () =>
     (completion ??= specificationCompletionNotes(dependencies, snapshot));
 
   return {
     completionNotes,
+    answers: () => (answers ??= readResultAnswers(dependencies.holds, snapshot)),
     decisions: () =>
       (decisions ??= completionNotes().then((notes) =>
         presentedDecisionFacts(dependencies, snapshot, notes?.entries ?? []),
@@ -2627,6 +2662,7 @@ async function taskProjectionOf(
     snapshot,
     references: dependencies.references,
     gates,
+    answers: read.answers,
   });
 
   return {

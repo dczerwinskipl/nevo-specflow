@@ -15,7 +15,7 @@ import { nextWorkOf } from '../execution/now/nowModel';
 import { TaskNow } from '../execution/TaskNow';
 import { TaskRow } from '../list/TaskRow';
 import { taskListViewOf } from '../list/taskListModel';
-import { activeWorkStateOf } from '../list/activeWorkState';
+import { activeWorkOf } from '../list/activeWorkState';
 import { TasksPage } from '../list/TasksPage';
 import { controlCenterTaskList, controlCenterWorkspace } from './controlCenter.stories-support';
 
@@ -140,7 +140,7 @@ describe('Cross-view Task state presentation consistency', () => {
         : []),
       stoppedWork,
     ];
-    const workStateOf = activeWorkStateOf(activeWorks);
+    const workOf = activeWorkOf(activeWorks);
     const view = taskListViewOf(response);
     const nextWork = nextWorkOf(response, []);
     const queryClient = createSpecFlowQueryClient();
@@ -259,7 +259,7 @@ describe('Cross-view Task state presentation consistency', () => {
                   row={view.groups[0]!.rows[0]!}
                   fullTaskHref="/specs/sso/tasks/T-02"
                   onOpen={vi.fn()}
-                  workStateOf={workStateOf}
+                  workOf={workOf}
                 />
               </ul>
             </div>
@@ -270,7 +270,7 @@ describe('Cross-view Task state presentation consistency', () => {
                 fullTaskHref={(id) => `/specs/sso/tasks/${id}`}
                 onOpenTask={vi.fn()}
                 onClearFilter={vi.fn()}
-                workStateOf={workStateOf}
+                workOf={workOf}
               />
             </div>
           </LocalizationProvider>

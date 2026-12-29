@@ -10,7 +10,7 @@ import { usePolling } from '../execution/agent/usePolling';
 import { openRequestOf } from '../execution/automation/automationModel';
 import { useAutomationControls } from '../execution/automation/useAutomationControls';
 import { taskKeys } from '../queries';
-import { activeWorkStateOf } from './activeWorkState';
+import { activeWorkOf } from './activeWorkState';
 import { TasksPage } from './TasksPage';
 import { useTaskListState } from './useTaskListState';
 
@@ -91,7 +91,7 @@ export function TasksScreen({
         onClearFilter={onClearFilter}
         specificationTitle={data.title}
         stepTitleOf={taskStepTitlesOf(specification?.taskTypes)}
-        workStateOf={activeWorkStateOf(data.activeWorks)}
+        workOf={activeWorkOf(data.activeWorks)}
         choiceScope={specId}
         queued={automation.queued}
         {...(automation.open

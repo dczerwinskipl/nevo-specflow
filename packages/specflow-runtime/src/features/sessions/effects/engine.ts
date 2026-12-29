@@ -25,6 +25,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import {
   engineCode,
   isProjectBusy,
+  WORKFLOW_RECORD_UNREADABLE,
   type SessionEffects,
   type SessionEffectIdentity,
 } from '../lifecycle/effects';
@@ -117,6 +118,9 @@ const waitsForCommits = (error: unknown): boolean =>
   codeOf(error) === 'RESOURCE_CONFLICT' &&
   (error as { readonly holder?: { readonly kind: string } }).holder?.kind === 'document-change';
 
+/** Whether an answer the owner saved has to be applied before an agent starts (ADR 0049). */
+const waitsForAnswers = (error: unknown): boolean => codeOf(error) === 'WORKFLOW_ANSWER_SAVED';
+
 /** Whether another operation held the control lock: thrown before the refused section ran. */
 const lockWasHeld = (error: unknown): boolean =>
   codeOf(error) === 'CONTROL_LOCK_BUSY' || codeOf(error) === 'CONTROL_LOCK_RECOVERY_REQUIRED';
@@ -128,9 +132,10 @@ const ADMISSION_WAIT_MS = 15_000;
 const LOCK_PAUSE_MS = 250;
 
 /**
- * Asks for the claim again while something that passes by itself refuses it: the control lock is held, or
- * commits wait, which `commit` makes once. One limit for all of it. Nothing of the provider runs yet, so
- * the stopped Turn (`signal`) just ends with the last refusal.
+ * Asks for the claim again while something that passes by itself refuses it: the control lock is held,
+ * commits wait, which `commit` makes once, or saved answers do, which `applyAnswers` applies once. One
+ * limit for all of it. Nothing of the provider runs yet, so the stopped Turn (`signal`) just ends with
+ * the last refusal.
  */
 async function admittedInTime<T>(
   claim: () => Promise<T>,
@@ -138,6 +143,7 @@ async function admittedInTime<T>(
     readonly waitCapMs: number;
     sleep(ms: number): Promise<void>;
   }) => Promise<unknown>,
+  applyAnswers: () => Promise<void>,
   { waitMs, signal }: { readonly waitMs: number; readonly signal: AbortSignal | undefined },
 ): Promise<T> {
   const until = performance.now() + waitMs;
@@ -147,12 +153,14 @@ async function admittedInTime<T>(
   };
 
   let committed = false;
+  let answered = false;
   for (;;) {
     try {
       return await claim();
     } catch (error) {
       const commits = waitsForCommits(error) && !committed;
-      if ((!commits && !lockWasHeld(error)) || left() <= 0) {
+      const answers = waitsForAnswers(error) && !answered;
+      if ((!commits && !answers && !lockWasHeld(error)) || left() <= 0) {
         throw error;
       }
 
@@ -160,6 +168,16 @@ async function admittedInTime<T>(
         if (commits) {
           committed = true;
           await commit({ waitCapMs: left(), sleep: pause });
+        } else if (answers) {
+          answered = true;
+          // It never rejects, and goes on by itself when the Turn was stopped or ran out of its time.
+          const waited = new AbortController();
+          await Promise.race([
+            applyAnswers(),
+            delay(left(), undefined, {
+              signal: signal ? AbortSignal.any([signal, waited.signal]) : waited.signal,
+            }),
+          ]).finally(() => waited.abort());
         } else {
           await pause(Math.min(LOCK_PAUSE_MS, left()));
         }
@@ -176,9 +194,9 @@ async function admittedInTime<T>(
 
 /**
  * An admission failure that proves no claim was recorded, as a refusal with its reason: the project
- * control lock stayed busy (thrown before the admission's section runs), or the claimed workspace or
- * the Specification's binding to it is not what the Turn was started for (checked before the claim
- * is published). The Turn then ends as never started instead of with an unknown outcome.
+ * control lock stayed busy (thrown before the admission's section runs), or a check made before the
+ * claim is published refused: a saved answer comes first, a record of the workflow does not read, or the
+ * claimed workspace or the Specification's binding to it is not what the Turn was started for. The Turn then ends as never started instead of with an unknown outcome.
  */
 function notAdmitted(error: unknown): SessionError | undefined {
   if (error instanceof BranchUpdateError) {
@@ -187,6 +205,25 @@ function notAdmitted(error: unknown): SessionError | undefined {
       'TURN_CONFLICT',
       'The branch update no longer waits for this Session to resolve its conflicts.',
       { reason: 'branch-update-not-resolvable' },
+      { cause: error },
+    );
+  }
+
+  if (waitsForAnswers(error)) {
+    return new SessionError(
+      'TURN_CONFLICT',
+      (error as Error).message,
+      { reason: 'saved-answer' },
+      { cause: error },
+    );
+  }
+
+  if (codeOf(error) === 'WORKFLOW_STATE_CORRUPT') {
+    // The workflow's checks of an admission all come before the claim is published.
+    return new SessionError(
+      'TURN_CONFLICT',
+      (error as Error).message,
+      { reason: WORKFLOW_RECORD_UNREADABLE },
       { cause: error },
     );
   }
@@ -229,6 +266,8 @@ export function createEngineSessionEffects(
   options: {
     readonly settleAgentAttempt?: AgentAttemptSettlement;
     readonly agentTurns?: AgentTurnAdmission;
+    /** Applies the owner's saved answers in a checkout (ADR 0049); it never rejects. */
+    readonly applySavedAnswers?: (workspaceId: string) => Promise<void>;
     /** What follows the settled claim of a Turn without an attempt; called again at its recovery. */
     readonly turnSettled?: SettledTurn;
     /** The project's limit of agents writing at once (`sessions.maxConcurrentAgents`). */
@@ -271,7 +310,13 @@ export function createEngineSessionEffects(
 
   type Target = Parameters<typeof settleWorkspaceExecution>[3];
 
-  /** Settles a claim, then commits what the owner decided in that checkout while the agent worked. */
+  const workspaceOf = (target: Target): string =>
+    target?.workspaceId ?? engine.workspace.workspaceId;
+
+  /**
+   * Settles a claim, then commits what the owner decided in that checkout while the agent worked and
+   * applies the answers they saved there, before the Turn ends for everybody else.
+   */
   async function settleWith(
     request: WorkspaceExecutionIntent,
     receipt: WorkspaceExecutionReceipt,
@@ -279,7 +324,7 @@ export function createEngineSessionEffects(
   ): Promise<void> {
     await settled(request, receipt, target);
     try {
-      await commitLeftDecisions(engine, target?.workspaceId ?? engine.workspace.workspaceId);
+      await commitLeftDecisions(engine, workspaceOf(target));
     } catch (error) {
       // The decisions are recorded and hold nobody: they go with the owner's next commit.
       options.log?.warn(
@@ -287,6 +332,8 @@ export function createEngineSessionEffects(
         'What the owner decided while an agent worked was not committed yet',
       );
     }
+
+    await options.applySavedAnswers?.(workspaceOf(target));
   }
 
   /** The settlement of a claim with a native-stop receipt: the attempt's finalize, or the bare one. */
@@ -468,13 +515,12 @@ export function createEngineSessionEffects(
             flushDocumentCommits(
               engine,
               {
-                workspaceId:
-                  ('workspaceId' in target ? target.workspaceId : undefined) ??
-                  engine.workspace.workspaceId,
+                workspaceId: workspaceOf(target),
                 root: identity.workspace,
               },
               within,
             ),
+          async () => options.applySavedAnswers?.(workspaceOf(target)),
           { waitMs: options.admissionWaitMs ?? ADMISSION_WAIT_MS, signal },
         ).catch((error: unknown) => {
           throw notAdmitted(error) ?? error;

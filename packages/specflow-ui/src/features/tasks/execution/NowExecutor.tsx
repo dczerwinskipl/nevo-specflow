@@ -22,6 +22,7 @@ export function NowExecutor({
   state,
   title,
   asks,
+  line,
   turnEnd,
   at,
   sessionId,
@@ -43,6 +44,8 @@ export function NowExecutor({
   readonly title?: string | undefined;
   /** What a waiting agent asks for, in the row's line ("asks to change its Task"). */
   readonly asks?: string | undefined;
+  /** One line in place of `tool · time`: what the owner's saved answer waits for, for example. */
+  readonly line?: ReactNode;
   /** How the Turn of an agent that waits for an answer ended: the row then says when, not "asked". */
   readonly turnEnd?: AgentTurnEnd | undefined;
   /** When that state began (its time: how long it runs, or when it asked, finished, stopped). */
@@ -129,6 +132,7 @@ export function NowExecutor({
         }}
         ownTitle={title}
         asks={asks}
+        line={line}
         hint={hint}
         detail={
           detail && gone ? (

@@ -481,6 +481,8 @@ export function createAgentStepEngine(
     readonly engine: SpecFlowEngine;
     readonly openWorkflow: () => Promise<WorkflowDependencies>;
     readonly openAttempts: () => Promise<AgentAttemptDependencies>;
+    /** Applies the owner's saved answers in a checkout: none is left when an attempt starts there. */
+    readonly applySavedAnswers: (workspaceId: string) => Promise<void>;
     /** The Sessions' record of a Turn's end, for the brief of a continuation (ADR 0036). */
     readonly turnEnding?: TurnEndingReader;
     /** What tells whether the outcome of a claimed Turn is known; absent: only the claim does. */
@@ -747,6 +749,7 @@ export function createAgentStepEngine(
     },
     operation: async (work) => inOperation(await dependencies.openAttempts(), work),
     async start(input) {
+      await dependencies.applySavedAnswers(input.workspaceId);
       const workflow = await dependencies.openWorkflow();
       const attempts = await dependencies.openAttempts();
 

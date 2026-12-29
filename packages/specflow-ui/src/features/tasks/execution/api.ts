@@ -36,6 +36,8 @@ import type {
   StopAgentStepExecutionRequest,
   TakeOverAgentStepExecutionRequest,
   TakeOverAgentStepExecutionResult,
+  WithdrawAnswerRequest,
+  WithdrawAnswerResult,
   WorkflowHistory,
   StopAgentStepExecutionResult,
   WorkSecureOption,
@@ -149,7 +151,10 @@ export interface WorkflowExecutionApi {
     subject: WorkflowSubjectRef,
     input: AnswerFindingRequest,
   ): Promise<AnswerFindingResult>;
-  /** Confirm the agent's result that waits for the owner (`POST .../workflow/confirmation/confirm`). */
+  /**
+   * Confirm the agent's result that waits for the owner (`POST .../workflow/confirmation/confirm`).
+   * While an agent works in the checkout this and Reject are saved and applied after it (ADR 0049).
+   */
   confirmResult(
     subject: WorkflowSubjectRef,
     input: ConfirmWorkflowRequest,
@@ -159,6 +164,11 @@ export interface WorkflowExecutionApi {
     subject: WorkflowSubjectRef,
     input: RejectWorkflowRequest,
   ): Promise<RejectWorkflowResult>;
+  /** Take a saved Confirm or Reject back (`POST .../workflow/confirmation/withdraw`). */
+  withdrawAnswer(
+    subject: WorkflowSubjectRef,
+    input: WithdrawAnswerRequest,
+  ): Promise<WithdrawAnswerResult>;
   /** Take over the agent's attempt once its process is proven ended (`POST .../workflow/agent-execution/take-over`). */
   takeOverAgentExecution(
     subject: WorkflowSubjectRef,
@@ -372,6 +382,10 @@ export function createRuntimeWorkflowExecutionApi(transport: ApiTransport): Work
     rejectResult: (subject, input) =>
       transport.post(`${workflowBase(subject)}/confirmation/reject`, input, {
         operation: 'workflow.reject',
+      }),
+    withdrawAnswer: (subject, input) =>
+      transport.post(`${workflowBase(subject)}/confirmation/withdraw`, input, {
+        operation: 'workflow.withdraw-answer',
       }),
     takeOverAgentExecution: (subject, input) =>
       transport.post(`${workflowBase(subject)}/agent-execution/take-over`, input, {

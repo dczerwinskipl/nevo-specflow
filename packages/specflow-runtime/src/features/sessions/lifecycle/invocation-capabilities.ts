@@ -16,6 +16,8 @@ export interface InvocationCapabilityBinding {
   readonly model?: string;
   /** The agent attempt the Turn belongs to (agent step execution): its scope is the attempt's. */
   readonly attemptId?: string;
+  /** The Turn only plans (`SessionDriver.plansOnly`): it may not finish its step. */
+  readonly planning?: true;
 }
 
 /**

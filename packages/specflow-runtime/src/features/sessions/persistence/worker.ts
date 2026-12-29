@@ -675,7 +675,7 @@ export async function runSessionWorker(): Promise<void> {
 
     if (c.op === 'provider-limits-read') {
       return c.accounts.map(({ providerId, account }) =>
-        account === undefined ? undefined : telemetry.accountLimits(providerId, account),
+        account === undefined ? undefined : telemetry.storedAccountLimits(providerId, account),
       );
     }
 
@@ -689,6 +689,16 @@ export async function runSessionWorker(): Promise<void> {
           c.endedLimitStops,
         ),
       );
+    }
+
+    if (c.op === 'provider-limits-allow') {
+      return transaction(() =>
+        telemetry.accountLimitAllowed(c.providerId, c.account, c.at, c.until),
+      );
+    }
+
+    if (c.op === 'provider-limits-withdraw') {
+      return transaction(() => telemetry.withdrawLimitPermission(c.providerId, c.at));
     }
 
     if (c.op === 'provider-limits-failed') {
@@ -1016,7 +1026,7 @@ export async function runSessionWorker(): Promise<void> {
     }
 
     if (c.op === 'limit-stops') {
-      return recordedLimitStops({ all }, { now: c.now, accounts: c.accounts });
+      return recordedLimitStops({ all }, c);
     }
 
     if (c.op === 'brief-deliveries') {

@@ -1,0 +1,46 @@
+import { useChangeRequests } from '../../read-model';
+import { useRemoteState } from '../../remote/queries';
+import { CreatePullRequestDialog, type UncommittedFiles } from './CreatePullRequestDialog';
+import type { CreatePullRequest as Creation } from './useCreatePullRequest';
+
+/**
+ * The dialog on the Repository page. It stands apart from the section with its button, which can go
+ * while the dialog is open: the host may stop answering, or the branch may need something first.
+ */
+export function CreatePullRequest({
+  specId,
+  creation,
+  uncommitted,
+}: {
+  readonly specId: string;
+  readonly creation: Creation;
+  readonly uncommitted: UncommittedFiles | undefined;
+}) {
+  const { data: list } = useChangeRequests(specId);
+  const remote = useRemoteState(specId)?.remote.name ?? 'origin';
+  const provider = list?.provider;
+
+  return provider ? (
+    <CreatePullRequestDialog
+      creation={creation}
+      provider={provider}
+      open={
+        list.status === 'available'
+          ? list.changeRequests.find(({ state }) => state === 'open')
+          : undefined
+      }
+      remote={remote}
+      uncommitted={uncommitted}
+      onCloseAutoFocus={(event) => {
+        const row =
+          creation.created === undefined
+            ? undefined
+            : document.querySelector<HTMLElement>(`[data-pull-request="${creation.created}"]`);
+        if (row) {
+          event.preventDefault();
+          row.focus();
+        }
+      }}
+    />
+  ) : null;
+}

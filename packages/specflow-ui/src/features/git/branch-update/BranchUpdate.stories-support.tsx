@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { HttpClientError } from '@nevo/http-client';
 import type {
@@ -38,7 +38,7 @@ import { BranchUpdatePanel } from './BranchUpdatePanel';
 import { CommitHistoryPanel } from './CommitHistoryPanel';
 import type { OpenBranchCommitChanges } from './CommitHistory';
 import { useMergeWorkingTree } from './queries';
-import type { BranchRemoteApi } from '../read-model';
+import { branchUpdateKeys, type BranchRemoteApi } from '../read-model';
 import { useRepositoryRemote } from '../remote/useRepositoryRemote';
 import {
   AGENT_TURN,
@@ -79,7 +79,7 @@ const REPO: RepoContext = {
 };
 
 /** The branch of the same name on the remote, as Pull and merge merges it. */
-const UPSTREAM: BranchUpdateOperation['integration'] = {
+export const UPSTREAM: BranchUpdateOperation['integration'] = {
   branch: BRANCH,
   source: 'upstream',
   remote: 'origin',
@@ -143,6 +143,63 @@ export function previewOf(overrides: Partial<BranchUpdatePreview> = {}): BranchU
     ...overrides,
   };
 }
+
+type Blocker = BranchUpdatePreview['blockers'][number];
+/** The Engine's own words must not show. */
+const held = (kind: Blocker['kind'], details: Partial<Blocker> = {}): Blocker => ({
+  kind,
+  summary: 'ENGINE SUMMARY.',
+  reason: 'ENGINE REASON.',
+  remedy: 'ENGINE REMEDY.',
+  ...details,
+});
+const RECORDS_CHANGED = held('spec-records-changed', {
+  paths: [
+    'specs/nevo-6-calendar-and-reservations/spec.md',
+    'specs/nevo-6-calendar-and-reservations/state.json',
+  ],
+});
+
+type Merged = NonNullable<BranchUpdatePreview['merged']>;
+type TakenBack = NonNullable<Merged['takenBack']>;
+
+/** The branch when `main` has its merged pull requests and it does not have them back yet. */
+const afterMerge = (
+  takenBack?: TakenBack,
+  rewritten?: NonNullable<BranchUpdatePreview['merged']>['rewritten'],
+): BranchUpdatePreview =>
+  previewOf({
+    relation: {
+      ahead: 12,
+      behind: 1,
+      upToDate: false,
+      mergeBase: MERGE_BASE,
+      bothSides: { count: 0, paths: [] },
+    },
+    merged: {
+      references: takenBack?.references ?? ['#82'],
+      ...(takenBack ? { takenBack } : {}),
+      ...(rewritten ? { rewritten } : {}),
+    },
+  });
+
+const REWRITTEN = {
+  count: 2,
+  paths: ['src/booking/Calendar.tsx', 'src/booking/calendar.css'],
+};
+
+const takenBackOf = (overrides: Partial<TakenBack> = {}): TakenBack => ({
+  references: ['#82'],
+  count: 3,
+  paths: [
+    'src/booking/ReservationForm.tsx',
+    'src/booking/availability.ts',
+    'src/booking/availability.test.ts',
+  ],
+  canKeep: true,
+  remove: { bothSides: { count: 0, paths: [] }, consequences: [] },
+  ...overrides,
+});
 
 export function operationOf(overrides: Partial<BranchUpdateOperation> = {}): BranchUpdateOperation {
   return {
@@ -354,6 +411,59 @@ export const branchUpdateScenarios = {
       }),
     ),
   behind: () => statusOf(previewOf()),
+  /** After the branch's pull request was merged on the host. */
+  'behind-merged': () => statusOf(afterMerge()),
+  /** Whether it was merged before could not be checked. */
+  'merged-unknown': () => statusOf(previewOf({ mergedUnknown: true })),
+  /** `main` has other text by now where the merged work was. */
+  rewritten: () => statusOf(afterMerge(undefined, REWRITTEN)),
+  /** Both: some of it is gone, some was changed. */
+  'taken-back-rewritten': () => statusOf(afterMerge(takenBackOf(), REWRITTEN)),
+  /** One merge was read, whether another is there could not be checked. */
+  'taken-back-unknown': () =>
+    statusOf({ ...afterMerge(takenBackOf(), REWRITTEN), mergedUnknown: true }),
+  /** The remote's branch, once diverged, has commits that a rebase replaced here. */
+  'upstream-replaced': () => statusOf(previewOf({ replacedHere: true })),
+  /** More files than a dialog has room for. */
+  'taken-back-long': () =>
+    statusOf(
+      afterMerge(
+        takenBackOf({
+          count: 260,
+          paths: Array.from(
+            { length: 200 },
+            (_, index) => `src/booking/reservations/steps/step-${index + 1}/ReservationStep.tsx`,
+          ),
+        }),
+      ),
+    ),
+  /** `main` no longer has a part of the merged work, for example after a revert. */
+  'taken-back': () => statusOf(afterMerge(takenBackOf())),
+  'taken-back-several': () =>
+    statusOf(afterMerge(takenBackOf({ references: ['#80', '#82'], count: 203 }))),
+  /** `main` changed the same places since, so only removing them is offered. */
+  'taken-back-only-remove': () => statusOf(afterMerge(takenBackOf({ canKeep: false }))),
+  /** Removing them also changes Project Home. */
+  'taken-back-warning': () =>
+    statusOf(
+      afterMerge(
+        takenBackOf({
+          remove: {
+            bothSides: { count: 0, paths: [] },
+            consequences: [
+              {
+                kind: 'project-home',
+                requiresConfirmation: true,
+                summary: 'Project Home changes',
+                paths: ['.nevo/config.yaml'],
+                count: 1,
+                definitionsChanged: false,
+              },
+            ],
+          },
+        }),
+      ),
+    ),
   /** The caller may read the branch but not change it (no `spec.update-branch`). */
   'read-only': () => ({ ...statusOf(previewOf()), canUpdate: false }),
   'behind-advanced': () =>
@@ -393,6 +503,35 @@ export const branchUpdateScenarios = {
             remedy: 'Retry or recover it in Documents.',
             count: 1,
           },
+        ],
+      }),
+    ),
+  /** `main` has the Specification's own records: changed there, or not known to be its own merge. */
+  'records-changed': () => statusOf(previewOf({ blockers: [RECORDS_CHANGED] })),
+  'records-unknown': () =>
+    statusOf(previewOf({ blockers: [RECORDS_CHANGED], mergedUnknown: true })),
+  /** Every reason the update can wait for that has no action here. */
+  'behind-held': () =>
+    statusOf(
+      previewOf({
+        blockers: [
+          held('attempt-waiting', {
+            attempts: [
+              {
+                attemptId: 'attempt-1',
+                specId: SPEC_ID,
+                step: 'implement',
+                attempt: 1,
+                stepTitle: 'Implementacja',
+                code: 'commit-failed',
+                paths: ['src/booking/slots.ts'],
+              },
+            ],
+          }),
+          held('attempt-records-unreadable'),
+          held('branch-protected', { branch: BRANCH }),
+          held('operation-in-progress'),
+          held('branch-detached'),
         ],
       }),
     ),
@@ -575,9 +714,16 @@ export function fakeBranchUpdateApi(
     readonly calls?: BranchUpdateCall[];
     /**
      * Receives `endTurn` (the resolver's Turn ends, as after Stop agent) and `stage` (a file is
-     * staged outside SpecFlow: in the editor, by the agent).
+     * staged outside SpecFlow: in the editor, by the agent), and `moveTo` (the branch is in
+     * another state from the next read on).
      */
-    readonly control?: { endTurn?: () => void; stage?: (path: string) => void };
+    readonly control?: {
+      endTurn?: () => void;
+      stage?: (path: string) => void;
+      moveTo?: (next: BranchUpdateStatusView) => void;
+    };
+    /** An update merges without a conflict. */
+    readonly merges?: boolean;
     /** The branch's own commits (`main..HEAD`), when not the default fixture. */
     readonly commits?: readonly BranchCommit[];
   } = {},
@@ -606,6 +752,10 @@ export function fakeBranchUpdateApi(
   };
 
   if (options.control) {
+    options.control.moveTo = (next) => {
+      status = next;
+    };
+
     options.control.endTurn = () => {
       readiness = { ...(readiness ?? readinessOf(CONFLICTS, [])), turnRunning: false };
       status = openOf(open(), readiness);
@@ -649,7 +799,10 @@ export function fakeBranchUpdateApi(
           ? {
               ...status,
               preview: {
-                ...previewOf({ integration: UPSTREAM }),
+                ...previewOf({
+                  integration: UPSTREAM,
+                  ...(status.preview.replacedHere ? { replacedHere: true as const } : {}),
+                }),
                 relation: {
                   ahead: 5,
                   behind: 2,
@@ -661,6 +814,12 @@ export function fakeBranchUpdateApi(
             }
           : status,
       ),
+    stage: (_specId, operationId) =>
+      Promise.resolve(
+        status.kind === 'operation' && status.operation.operationId === operationId
+          ? { operationId, stage: status.operation.stage, running: false }
+          : { operationId, running: false },
+      ),
     update: async (_specId, input) => {
       record('update', input);
 
@@ -668,7 +827,18 @@ export function fakeBranchUpdateApi(
         operationId: input.operationId,
         base: input.base,
         ...(input.from === 'upstream' ? { integration: UPSTREAM } : {}),
+        ...(options.merges ? { stage: 'completed', outcome: 'merged', conflicts: [] } : {}),
       });
+      if (options.merges) {
+        const merged = branchUpdateScenarios['up-to-date']();
+        status =
+          merged.kind === 'preview'
+            ? { ...merged, preview: { ...merged.preview, fingerprint: fingerprint('8') } }
+            : merged;
+
+        return Promise.resolve({ kind: 'operation', operation });
+      }
+
       readiness = readinessOf(CONFLICTS, []);
       status = openOf(operation, readiness);
 
@@ -993,23 +1163,48 @@ export function RepositoryScreenFixture({
   );
 }
 
+/** The branch moved: a preview has another fingerprint, whatever else it says. */
+const readAgain = (status: BranchUpdateStatusView): BranchUpdateStatusView =>
+  status.kind === 'preview'
+    ? { ...status, preview: { ...status.preview, fingerprint: fingerprint('7') } }
+    : status;
+
 /** One scenario of the branch update on the Repository screen, in English or Polish. */
 export function BranchUpdateFixture({
   scenario,
   locale = 'en',
   historyOpen = false,
+  later,
 }: {
   readonly scenario: BranchUpdateScenario;
+  /** What the window finds when it gets the focus back: a new preview, also of the same scenario. */
+  readonly later?: BranchUpdateScenario;
   readonly locale?: 'en' | 'pl';
   readonly historyOpen?: boolean;
 }) {
   const [queryClient] = useState(() => createSpecFlowQueryClient());
+  const [control] = useState<{ moveTo?: (next: BranchUpdateStatusView) => void }>({});
+  useEffect(() => {
+    if (!later) {
+      return undefined;
+    }
+
+    // The branch moved meanwhile, and what the screen shows is old enough to be read again.
+    const onFocus = () => {
+      control.moveTo?.(readAgain(branchUpdateScenarios[later]()));
+      void queryClient.invalidateQueries({ queryKey: branchUpdateKeys.all(SPEC_ID) });
+    };
+
+    window.addEventListener('visibilitychange', onFocus);
+
+    return () => window.removeEventListener('visibilitychange', onFocus);
+  }, [later, control, queryClient]);
   const services = useMemo(() => {
     const base = branchUpdateServices(
-      fakeBranchUpdateApi(
-        branchUpdateScenarios[scenario](),
-        scenario === 'long-names' ? { commits: LONG_COMMITS } : {},
-      ),
+      fakeBranchUpdateApi(branchUpdateScenarios[scenario](), {
+        ...(scenario === 'long-names' ? { commits: LONG_COMMITS } : {}),
+        control,
+      }),
       scenario === 'agent-limit'
         ? limitStoppedSession(LIMIT_RESETS_AT)
         : scenario === 'resolving'
@@ -1024,7 +1219,7 @@ export function BranchUpdateFixture({
           runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' as const }) },
         }
       : base;
-  }, [scenario, historyOpen]);
+  }, [scenario, historyOpen, control]);
 
   return (
     <QueryClientProvider client={queryClient}>

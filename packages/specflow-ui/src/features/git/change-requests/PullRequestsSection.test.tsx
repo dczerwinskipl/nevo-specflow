@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
@@ -16,6 +16,8 @@ import {
 import { PullRequestsSection } from './PullRequestsSection';
 import { hasPullRequestNews, usePullRequests } from './usePullRequests';
 
+const onCreate = vi.fn();
+
 beforeEach(stubLayoutApis);
 afterEach(cleanup);
 
@@ -23,7 +25,12 @@ function Section() {
   const pullRequests = usePullRequests('nevo-6');
 
   return pullRequests ? (
-    <PullRequestsSection specId="nevo-6" collection="current" pullRequests={pullRequests} />
+    <PullRequestsSection
+      specId="nevo-6"
+      collection="current"
+      pullRequests={pullRequests}
+      onCreate={onCreate}
+    />
   ) : null;
 }
 
@@ -64,11 +71,31 @@ describe('pull requests of the Repository page', () => {
   it.each([
     ['draft', /Draft, CI passed$/],
     ['no-checks', /availability check$/],
+    ['passed', /Ready to merge$/],
+    ['review', /Waiting for review$/],
+    ['conflict', /Conflict with main$/],
+    ['behind', /Branch behind main$/],
+    ['queued', /In the merge queue$/],
     ['closed', /Closed today$/],
     ['other-base', /Merged into release\/1\.4$/],
   ] as const)('%s', async (scenario, text) => {
     show(scenario);
     expect(await rows()).toEqual(expect.arrayContaining([expect.stringMatching(text)]));
+  });
+
+  it.each([
+    ['update-first', 'Update the branch before a new pull request.'],
+    ['first-after-agent', 'New pull request after the agent finishes.'],
+  ] as const)('says what a new one waits for: %s', async (scenario, text) => {
+    show(scenario);
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('has the action where one can be created', async () => {
+    show('next-available');
+    fireEvent.click(await screen.findByRole('button', { name: 'Create pull request' }));
+    expect(onCreate).toHaveBeenCalledOnce();
   });
 
   it('uses the words of the provider', async () => {

@@ -413,7 +413,8 @@ export function createAntigravityDriver(
           // A bucket the answer omits (or cannot be read) is unknown, not gone: the answer
           // updates only the windows it reports and is never a full snapshot of the account.
           windowUpdate: true,
-          value: { windows },
+          // SpecFlow runs `agy` with its credits switched off, so bought ones are never used.
+          value: { windows, extraUsage: 'off' },
         },
       ];
     } catch (error) {
@@ -518,6 +519,7 @@ export function createAntigravityDriver(
     supportsManagedWrites: options.managedWrites === true,
     supportsSessionWorkspaces: true,
     supportsPermissionAllowlist: true,
+    plansOnly: (selection) => antigravityMode(selection).modeId === 'plan',
     describe: () => structuredClone(descriptor),
     contextScope: () => scope,
     refresh,
@@ -704,6 +706,7 @@ export function createAntigravityDriver(
                         ...(invocation.selection.mode === 'unrestricted'
                           ? { unrestricted: true }
                           : {}),
+                        planning: antigravityMode(invocation.selection).modeId === 'plan',
                         // Every command requires an explicit, one-shot host grant unless allowed
                         // by the invocation's verified product CLI allowlist (D20) or running in
                         // the explicit unrestricted profile.
@@ -758,6 +761,7 @@ export function createAntigravityDriver(
                 )?.[1],
                 platform: process.platform,
                 workspace,
+                shell: process.platform === 'win32' ? 'powershell' : 'posix',
               });
               const owner = await launch({
                 invocationId: invocation.invocationId,

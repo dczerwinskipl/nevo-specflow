@@ -4,7 +4,7 @@ import { rpcObject } from './rpc';
 import type { CodexPeer } from './connection';
 import { codexMode, codexSandbox, type CodexMode } from './modes';
 
-/** Exercise only a trusted fixed program in owned scratch, never the project.
+/** Exercise only a trusted fixed program in owned scratch, never in a folder where work is done.
  * A denied write alone is insufficient: the program must run, and the writer
  * control must positively create the expected file using the requested boundary. */
 export async function probeCodexBoundary(

@@ -5,6 +5,7 @@ import { useProviderLimitsState, type ProviderLimitsSource } from '../../limits/
 import type { LimitsReading } from '../../limits/limitWindows';
 import { usePickerLayoutAnchor } from '../../limits/usePickerLayoutAnchor';
 import { PickerLimitsFeedback } from '../../limits/PickerLimitsFeedback';
+import { LimitCheck } from '../../limits/LimitCheck';
 
 type ConfigurationFieldsProps = Omit<
   ComponentProps<typeof AgentPicker>,
@@ -41,7 +42,20 @@ function ConfigurationWithLimits({
       rootRef={root}
       readings={state.readings}
       limitsPending={state.status === 'pending'}
-      feedback={<PickerLimitsFeedback state={state} />}
+      feedback={
+        <>
+          <PickerLimitsFeedback state={state} />
+          {/* A limit held starts until a time the caller may see: only they may check it. */}
+          {fields.catalogue.providers
+            .filter(({ held }) => held?.until !== undefined)
+            .map(({ id, title }) => (
+              // Its result stays with it, apart from what follows the picker.
+              <div key={id} className="pb-2">
+                <LimitCheck providerId={id} name={title} limits={limits} amongAgents />
+              </div>
+            ))}
+        </>
+      }
     />
   );
 }

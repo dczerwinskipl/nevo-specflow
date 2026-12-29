@@ -4,6 +4,7 @@ import {
   ChangeRequestDetailsSchema,
   ChangeRequestOverviewSchema,
   SpecChangeRequestsSchema,
+  SquashMessageSchema,
   type ChangeRequestDetails,
   type ChangeRequestOverview,
 } from '@nevo/specflow-contracts/specs';
@@ -69,6 +70,9 @@ describe('the pull requests of the demo', () => {
 
       const one = await read<ChangeRequestDetails>(`${list}/${changeRequest.number}`);
       expect(Value.Check(ChangeRequestDetailsSchema, one)).toBe(true);
+      const text = await read(`${list}/${changeRequest.number}/squash-message`);
+      expect(Value.Check(SquashMessageSchema, text)).toBe(true);
+      expect(text).toHaveProperty('message.commitTitle');
     }
 
     expect(network).not.toHaveBeenCalled();
@@ -91,6 +95,11 @@ describe('the pull requests of the demo', () => {
 
     const status = await read('/api/specs/admission/branch-update');
     expect(Value.Check(BranchUpdateStatusSchema, status)).toBe(true);
+    const operationId = '00000000-0000-4000-8000-000000000001';
+    expect(await read(`/api/specs/admission/branch-update/${operationId}/stage`)).toEqual({
+      operationId,
+      running: false,
+    });
     const commits = await read('/api/specs/admission/branch/commits?range=branch');
     expect(Value.Check(BranchCommitPageSchema, commits)).toBe(true);
     // The demo has no files behind a commit or a comparison.

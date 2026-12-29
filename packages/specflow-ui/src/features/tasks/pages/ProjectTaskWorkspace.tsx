@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { WorkspaceVisitScroll } from '../../../app/navigation/WorkspaceVisitScroll';
 import {
   Alert,
   AppContent,
@@ -55,6 +56,12 @@ export interface ProjectTaskWorkspaceProps {
   readonly onOpenWorkflow?: () => void;
   /** Opens a hand-off's feedback in the shared Feedback view ("View feedback"). */
   readonly onOpenFeedback: (ref: FeedbackRef) => void;
+  /** Opens the full Review result panel for a pending confirmation. */
+  readonly onReviewResult?: (ref: {
+    readonly step: string;
+    readonly attempt: number;
+    readonly result: string;
+  }) => void;
   /** Opens the Task's review findings beside it ("View findings"). */
   readonly onOpenFindings: (named?: NamedFindings) => void;
   /** Opens a committed attempt's changes from Now ("View changes"): it replaces the Secondary. */
@@ -99,6 +106,7 @@ function Workspace({
   onOpenHistory,
   onOpenWorkflow,
   onOpenFeedback,
+  onReviewResult,
   onOpenFindings,
   onViewChanges,
 }: ProjectTaskWorkspaceProps) {
@@ -178,6 +186,11 @@ function Workspace({
         >
           <AppContent className="w-full">
             <AppWorkspaceBody scroll="area" padding="page">
+              <WorkspaceVisitScroll
+                key={`${specId}:${task.id}`}
+                id="specification-task"
+                resetWhenUnremembered
+              />
               <AppContentContainer align="start" size="full">
                 {stale ? (
                   <Alert
@@ -214,6 +227,7 @@ function Workspace({
                     onOpenHistory={onOpenHistory}
                     {...(onOpenWorkflow ? { onOpenWorkflow } : {})}
                     onOpenFeedback={onOpenFeedback}
+                    {...(onReviewResult ? { onReviewResult } : {})}
                     onOpenFindings={onOpenFindings}
                     {...(onViewChanges ? { onViewChanges } : {})}
                     onReload={() => void reload()}

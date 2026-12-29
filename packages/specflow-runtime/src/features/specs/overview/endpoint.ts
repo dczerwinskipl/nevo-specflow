@@ -2,12 +2,6 @@ import { Type } from 'typebox';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import type { FastifyPluginCallback } from 'fastify';
 import {
-  GitCapabilityError,
-  ProjectHomeError,
-  SpecificationError,
-  WorkspaceRegistryError,
-} from '@nevo/specflow-engine';
-import {
   AuthenticationRequiredErrorResponseSchema,
   AuthorizationForbiddenErrorResponseSchema,
 } from '@nevo/specflow-contracts/authorization';
@@ -23,7 +17,7 @@ import {
 import { requireCapabilityInAnyScope } from '../../auth';
 import type { ProjectIdSource } from '../scope';
 import type { SpecsOverviewRepository } from './repository/read-repository';
-import { SpecsReadError, type SpecsReadErrorCode } from '../read/error';
+import { isSpecsSourceError, SpecsReadError, type SpecsReadErrorCode } from '../read/error';
 import { getArchiveOverview } from './archive/get-overview';
 import { getCurrentOverview } from './current/get-overview';
 import type { OverviewRowAttentionSources } from './current/row-attention';
@@ -107,14 +101,5 @@ function readErrorCode(error: unknown): SpecsReadErrorCode | undefined {
     return error.code;
   }
 
-  if (
-    error instanceof SpecificationError ||
-    error instanceof WorkspaceRegistryError ||
-    error instanceof ProjectHomeError ||
-    error instanceof GitCapabilityError
-  ) {
-    return 'SPEC_SOURCE_UNAVAILABLE';
-  }
-
-  return undefined;
+  return isSpecsSourceError(error) ? 'SPEC_SOURCE_UNAVAILABLE' : undefined;
 }

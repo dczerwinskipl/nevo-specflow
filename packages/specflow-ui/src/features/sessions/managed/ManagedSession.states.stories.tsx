@@ -232,13 +232,15 @@ export const WaitingForQuestion: Story = {
     // Item 1 regression: at 390px, the large auto-stitching answer must never end up rendered
     // behind the pending-interaction card/composer overlay.
     await verifyNoEntryOverlapsComposer(canvasElement);
+    // Status-line/InteractionPrompt overlap regression (owner audit, 320-390px): checked while
+    // the inline question replaces the composer.
+    await verifyNoHeaderOverlapsInteractionPrompt(canvasElement);
     // Item 6 regression: the structured interaction-response field is not free prose, so native
     // spellcheck stays off (no red squiggly underlines on a structured response field).
-    await expect(canvas.getByLabelText('Twoja odpowiedź')).toHaveAttribute('spellcheck', 'false');
-    // Status-line/InteractionPrompt overlap regression (owner audit, 320-390px): the exact state
-    // and widths the audit reproduced live — two "Wymagana odpowiedź" headings rendering on top of
-    // each other. Checked at both widths the audit specifically measured.
-    await verifyNoHeaderOverlapsInteractionPrompt(canvasElement);
+    await expect(canvas.getByLabelText('Dodatkowy komentarz (opcjonalnie)')).toHaveAttribute(
+      'spellcheck',
+      'false',
+    );
     await settleViewport(320, 568);
     await verifyNoHeaderOverlapsInteractionPrompt(canvasElement);
   },

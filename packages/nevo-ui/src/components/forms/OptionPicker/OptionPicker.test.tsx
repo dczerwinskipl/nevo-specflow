@@ -25,6 +25,36 @@ describe('OptionPicker', () => {
     expect(markup).toContain('<input');
     expect(markup).toContain('aria-label="Show options"');
   });
+
+  it('orders available options first and groups unavailable options', () => {
+    const mixed = [
+      { value: 'u1', textValue: 'Blocked 1', label: 'Blocked 1', unavailable: true },
+      { value: 'a1', textValue: 'Ready 1', label: 'Ready 1' },
+      { value: 'u2', textValue: 'Blocked 2', label: 'Blocked 2', unavailable: true },
+      { value: 'a2', textValue: 'Ready 2', label: 'Ready 2' },
+    ];
+    const markup = renderToStaticMarkup(
+      <OptionPicker
+        items={mixed}
+        value=""
+        labels={{ ...labels, unavailableGroup: 'Niedostępne' }}
+        onValueChange={() => undefined}
+      />,
+    );
+    expect(markup).not.toContain('<input');
+
+    const mobileMarkup = renderToStaticMarkup(
+      <OptionPicker
+        items={[...mixed, ...items(6)]}
+        value=""
+        presentation="mobile"
+        labels={{ ...labels, unavailableGroup: 'Unavailable' }}
+        onValueChange={() => undefined}
+      />,
+    );
+    expect(mobileMarkup).not.toContain('<input');
+    expect(mobileMarkup).toContain('aria-haspopup="listbox"');
+  });
 });
 
 it('renders the closed selected label in truncating mode while both option lists use wrapping mode', () => {

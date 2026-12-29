@@ -35,6 +35,9 @@ const ABSOLUTE_PATH = /^(?:[/\\~]|[A-Za-z]:)/;
 /** An absolute folder in POSIX (`/x`), Windows (`C:\x`, `C:/x`) or Git Bash (`/c/x`) form. */
 const ABSOLUTE_FOLDER = /^(?:\/|[A-Za-z]:[\\/])/;
 
+/** PowerShell expands these in the path of `cd` and of a redirection even when it is quoted. */
+const POWERSHELL_WILDCARD = /[[\]*?]/;
+
 export type AgentPermissionRuleCheck =
   | { readonly kind: 'ok' }
   /** Refused at archetype load: it would allow more than scoped reads and the product CLI. */
@@ -125,6 +128,24 @@ export function checkAgentPermissionRule(rule: string): AgentPermissionRuleCheck
   }
 
   return { kind: 'unrecognised', reason: `The tool ${name} is not one the Runtime allows.` };
+}
+
+/**
+ * The rules that allow only reads: the read tools and the CLI commands `AGENT_COMMANDS` places as
+ * reads. What a Turn that only plans may run without the owner's answer.
+ */
+export function readOnlyAgentPermissionRules(rules: readonly string[]): readonly string[] {
+  return rules.filter((rule) => {
+    const specifier = bashSpecifier(rule);
+    if (specifier === undefined) {
+      return checkAgentPermissionRule(rule).kind === 'ok';
+    }
+
+    const entry = agentCliRuleKey(specifier);
+    const placement = entry && AGENT_COMMANDS[entry.key]?.placement;
+
+    return placement === 'read' || placement === 'brokered-read';
+  });
 }
 
 export interface AgentPermissionAllowlist {
@@ -256,7 +277,8 @@ export function judgeAgentCliCommand(
         simple.next === undefined ||
         target === undefined ||
         target.startsWith('-') ||
-        !ABSOLUTE_FOLDER.test(target)
+        !ABSOLUTE_FOLDER.test(target) ||
+        (options?.shell === 'powershell' && POWERSHELL_WILDCARD.test(target))
       ) {
         return {
           kind: 'not-allowlisted',
@@ -286,6 +308,10 @@ export function judgeAgentCliCommand(
       if (redirection.kind === 'file' && redirection.target !== '/dev/null') {
         if (redirection.target === '') {
           return { kind: 'not-allowlisted', reason: 'A redirection has no target.' };
+        }
+
+        if (options?.shell === 'powershell' && POWERSHELL_WILDCARD.test(redirection.target)) {
+          return { kind: 'not-allowlisted', reason: 'A redirection target has a wildcard.' };
         }
 
         (redirection.operator === '<' ? inputs : outputs).push(redirection.target);

@@ -3,6 +3,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { validateDriverFact } from '../facts';
 import { validateAntigravityToolArguments } from './tool-arguments';
 import type { DriverFact } from '../../persistence/protocol';
+import { PLAN_FINISH_REFUSED } from '../driver';
 import { prepareMcpQuestion, McpQuestionEndpoint } from '../../interactions/mcp/questions';
 import { artifactServerName, artifactTool, artifactToolNames } from '../../turn-artifacts/tools';
 import { DiscoveryEndpoint, discoveryTool, parseDiscoveryRequest } from './discovery/contract';
@@ -40,6 +41,11 @@ export interface AntigravityPermissionContext {
   workspace: string;
   writable: boolean;
   unrestricted?: boolean;
+  /**
+   * A Plan Turn: file changes and the finish of a step are refused, and only the reads of the allowlist
+   * run without the owner. A command the owner approves can still change files.
+   */
+  planning?: boolean;
   commandsAllowed?: boolean;
   discoveryEnabled?: boolean;
   /** The Turn has artifacts: exactly their tools are allowed, and the pictures they returned. */
@@ -72,6 +78,21 @@ const webTools = ['search_web', 'read_url_content'] as const;
 const WEB_OFF = 'The web is switched off for this Turn in SpecFlow. Go on without it.';
 const SEARCH_ONLY =
   'SpecFlow opens no web pages in Antigravity, because it cannot check where they lead. Use search_web.';
+
+/**
+ * In `--mode plan` the CLI asks a person before each file change and, with nobody to ask, refuses it
+ * after the hook allowed it. The hook would keep the file reserved for a change that never comes.
+ */
+const PLAN_ONLY =
+  'File changes are off in Plan mode. Write the plan in your answer instead of a file.';
+
+/**
+ * A command that runs `workflow finish`, under any path of the CLI. It only spares the owner a question
+ * about a command that cannot succeed: the agent broker refuses the finish of a Plan Turn however it
+ * is written.
+ */
+const FINISHES_STEP =
+  /(?:nevo-specflow|bin\.js)(?:\.\w+)?["']?\s+["']?workflow["']?\s+["']?finish(?![\w-])/iu;
 
 type Permission = Extract<DriverFact, { kind: 'interaction' }>['interaction'] & {
   kind: 'permission';
@@ -320,12 +341,33 @@ export async function prepareAntigravityPermission(
     };
   }
 
+  const name = typeof tool.name === 'string' ? tool.name : '';
+  const file = Object.hasOwn(antigravityFileTools, name) ? antigravityFileTools[name] : undefined;
+  if (file?.writable && context.planning) {
+    return {
+      step,
+      decision: { decision: 'deny', reason: PLAN_ONLY },
+      revalidate: () => Promise.resolve(),
+    };
+  }
+
+  if (
+    tool.name === 'run_command' &&
+    context.planning &&
+    typeof args.CommandLine === 'string' &&
+    FINISHES_STEP.test(args.CommandLine)
+  ) {
+    return {
+      step,
+      decision: { decision: 'deny', reason: PLAN_FINISH_REFUSED },
+      revalidate: () => Promise.resolve(),
+    };
+  }
+
   let target: unknown;
   let directory = false;
   let writable = false;
   let interaction: Permission | undefined;
-  const name = typeof tool.name === 'string' ? tool.name : '';
-  const file = Object.hasOwn(antigravityFileTools, name) ? antigravityFileTools[name] : undefined;
   if (file && (!file.writable || context.writable)) {
     validateAntigravityToolArguments(name, args);
     target = args[file.path];

@@ -60,6 +60,31 @@ describe('what the Runtime knows of a provider for the default of a start', () =
     expect([...limits.unexplained]).toEqual(['p']);
   });
 
+  it('does not know whether an agent the owner allowed works beyond its used up plan', async () => {
+    const of = async (used: string) =>
+      (
+        await readProviderLimits(
+          {
+            telemetry: {
+              providerLimits: () =>
+                Promise.resolve([
+                  {
+                    providerId: 'p',
+                    limits: reading(used, '2026-12-24T11:58:00.000Z'),
+                    allowed: { at: STOPPED, until: RESETS },
+                  },
+                ]),
+            },
+            limitStops: () => Promise.resolve([]),
+          },
+          { now: NOW, visible: true },
+        )
+      )('p');
+
+    expect(await of('100')).toEqual({ limit: { state: 'unknown' } });
+    expect(await of('95')).toEqual({ limit: { state: 'near' } });
+  });
+
   it('knows no limits when they cannot be read', async () => {
     const failing = () => Promise.reject(new Error('busy'));
     const read = await readProviderLimits(

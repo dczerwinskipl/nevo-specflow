@@ -192,6 +192,7 @@ export function WorkView({ specId, data, archived = false, stale = false }: Work
         onOpenHistory={runtime.openHistory}
         onOpenWorkflow={runtime.openWorkflow}
         onOpenFeedback={runtime.openFeedback}
+        {...(runtime.openReviewResult ? { onReviewResult: runtime.openReviewResult } : {})}
         onOpenFindings={(named) => runtime.openFindings(undefined, named)}
         onOpenRepository={runtime.openRepository}
         onViewChanges={runtime.openCommitChanges}

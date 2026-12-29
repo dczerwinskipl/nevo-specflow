@@ -1050,6 +1050,8 @@ describe('Claude bidirectional operation', () => {
           `cd ${away} && nevo-specflow tasks list S`,
           'cd .. && nevo-specflow tasks list S',
           'cd specs && nevo-specflow tasks list S',
+          // A folder of the worktree that is not its root.
+          `cd "${root}/specs" && nevo-specflow tasks list S`,
           'cd -P && nevo-specflow tasks list S > .nevo/local/scratch/x',
           'cd -- && nevo-specflow tasks list S',
           `cd "${root}" && nevo-specflow tasks list S > ../../escape.json`,

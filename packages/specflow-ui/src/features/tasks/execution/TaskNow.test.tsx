@@ -8,6 +8,7 @@ import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { createSpecFlowAppServices } from '../../../services';
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
+import { checkoutGitKey } from '../../git/read-model';
 import { fakeTaskAuthoringApi } from '../authoring/authoring.test-support';
 import {
   HOLD_REASON,
@@ -26,6 +27,7 @@ const never = () => new Promise<never>(() => undefined);
 function renderTaskNow(
   scenario: TaskWorkflowScenario,
   props: Partial<Pick<TaskNowProps, 'primary' | 'onOpenDocument' | 'onOpenWorkflow'>> = {},
+  client = createSpecFlowQueryClient(),
 ) {
   stubLayoutApis();
   const services = createSpecFlowAppServices({
@@ -65,26 +67,34 @@ function renderTaskNow(
       resumeClose: vi.fn(never),
     },
   });
-  const ui: ReactNode = (
+  const ui = (projection = taskWorkflowProjection(scenario)): ReactNode => (
     <TaskNow
       specId={SPEC}
       taskId={TASK}
       typeTitle="UI"
       resource={taskResourceFor(scenario)}
-      projection={taskWorkflowProjection(scenario)}
+      projection={projection}
       onOpenDocument={props.onOpenDocument ?? vi.fn()}
       {...(props.primary ? { primary: props.primary } : {})}
       {...(props.onOpenWorkflow ? { onOpenWorkflow: props.onOpenWorkflow } : {})}
     />
   );
 
-  return render(
-    <QueryClientProvider client={createSpecFlowQueryClient()}>
+  const page = (projection?: TaskNowProps['projection']) => (
+    <QueryClientProvider client={client}>
       <TestServicesRouterContext services={services}>
-        <LocalizationProvider instance={createSpecFlowI18n('en')}>{ui}</LocalizationProvider>
+        <LocalizationProvider instance={createSpecFlowI18n('en')}>
+          {ui(projection)}
+        </LocalizationProvider>
       </TestServicesRouterContext>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(page());
+
+  return {
+    ...view,
+    show: (projection: TaskNowProps['projection']) => view.rerender(page(projection)),
+  };
 }
 
 /** The compact Task NOW is named by its step (owner, 2026-12-11). */
@@ -169,6 +179,18 @@ describe('the Task Now block', () => {
     expect(block.textContent).not.toContain('Then:');
     // Restart (Return to the step itself) is the inspector's, not a ⋯ item.
     expect(within(block).queryByRole('button', { name: 'Workflow operations' })).toBeNull();
+  });
+
+  it('reads the checkout again as soon as an agent let go of it', () => {
+    const client = createSpecFlowQueryClient();
+    const again = vi.spyOn(client, 'invalidateQueries');
+    const free = taskWorkflowProjection('rework');
+    const { show } = renderTaskNow('rework', {}, client);
+    show({ ...free, checkoutHold: { kind: 'agent-working', redacted: true } });
+    again.mockClear();
+    show(free);
+
+    expect(again).toHaveBeenCalledWith({ queryKey: checkoutGitKey(SPEC) });
   });
 
   it('on hold leads with the hold and its reason, the position secondary, Resume the one action', () => {

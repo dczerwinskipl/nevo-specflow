@@ -16,6 +16,7 @@ import {
   type ActionPage,
   type ProviderDescriptor,
   type ProviderCatalogueContext,
+  type ProviderLimitCheck,
   type ProviderLimits,
   type ProviderLimitsQuery,
   type CreateSessionResult,
@@ -52,6 +53,9 @@ import {
  */
 export const providerCatalogueTimeoutMs = PROVIDER_DISCOVERY_BUDGET_MS + 10_000;
 
+/** A check waits for the provider's own answer, which may take longer than an ordinary command. */
+const providerLimitCheckTimeoutMs = 30_000;
+
 /**
  * A telemetry read: the snapshot with its entity tag, or `not-modified` when the snapshot the
  * caller revalidated (`etag`) is still current.
@@ -76,6 +80,24 @@ export interface ManagedSessionsApi {
    * `{}` for a standalone start. Values the caller may not see come back as `NOT_AUTHORIZED`.
    */
   providerLimits(query: ProviderLimitsQuery, signal?: AbortSignal): Promise<ProviderLimits>;
+  /**
+   * `POST /api/session-providers/:id/limits/check` and `/allow`: asks the provider for its limits
+   * again, or allows starts in spite of a used-up one.
+   */
+  checkProviderLimit(
+    providerId: string,
+    action: 'check' | 'allow',
+    query: ProviderLimitsQuery,
+  ): Promise<ProviderLimitCheck>;
+  /**
+   * `POST /api/session-providers/:id/limits/withdraw` (204, no body): takes back the permission given
+   * at `allowedAt`. One that is gone already changes nothing, and a newer one stays.
+   */
+  withdrawProviderLimitPermission(
+    providerId: string,
+    allowedAt: string,
+    query: ProviderLimitsQuery,
+  ): Promise<void>;
   create(input: CreateSession): Promise<CreateSessionResult>;
   snapshot(sessionId: string, signal?: AbortSignal): Promise<SessionSnapshot>;
   history(sessionId: string, before: string, signal?: AbortSignal): Promise<HistoryPage>;
@@ -212,6 +234,23 @@ export function createManagedSessionsApi(http: HttpRequestClient): ManagedSessio
         params: query,
         isValid: sessionValidators.providerLimits,
       }),
+    checkProviderLimit: (providerId, action, query) =>
+      read.post(
+        `/api/session-providers/${encodeURIComponent(providerId)}/limits/${action}`,
+        undefined,
+        {
+          params: query,
+          timeoutMs: providerLimitCheckTimeoutMs,
+          isValid: sessionValidators.providerLimitCheck,
+        },
+      ),
+    async withdrawProviderLimitPermission(providerId, allowedAt, query) {
+      await read.post(
+        `/api/session-providers/${encodeURIComponent(providerId)}/limits/withdraw`,
+        { allowedAt },
+        { params: query },
+      );
+    },
     create: (input) =>
       read.post('/api/sessions', input, { isValid: sessionValidators.createResult }),
     snapshot: (id, signal) => read.get(path(id), { signal, isValid: sessionValidators.snapshot }),

@@ -10,6 +10,7 @@ import type { SessionAssociationsApi } from '../../associations/api';
 import { invalidateSpecificationSessions } from '../../associations/queries';
 import { createSessionRequest } from '../../managed/creation/request';
 import type { ContextFact, ContextSpecification } from '../../managed/context/sessionContextTypes';
+import { providerLimitsSource } from '../../limits/useProviderLimits';
 import { startCatalogueFromProviders } from '../catalogue/fromProviderDescriptors';
 import { holdRefetchInterval, useHoldEnd } from '../catalogue/useHoldEnd';
 import { providerDefaultEffort, type AgentChoice } from '../choice/agentChoice';
@@ -153,13 +154,7 @@ export function useManagedStartSource(
     [items],
   );
   // The same start's account limits, read by the picker while it is shown.
-  const limits = useMemo(
-    () => ({
-      queryKey: [{ specId }],
-      read: (signal?: AbortSignal) => api.providerLimits({ specId }, signal),
-    }),
-    [api, specId],
-  );
+  const limits = useMemo(() => providerLimitsSource(api, specId), [api, specId]);
   // Only a read the user asked for ("Check again") is shown as running; a background refetch is not.
   const [rechecks, setRechecks] = useState(0);
   const { refetch } = providers;

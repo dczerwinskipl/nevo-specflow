@@ -32,7 +32,7 @@ describe('no start is made twice', () => {
       w.state.onSend = undefined;
     } else {
       // Recorded and its agent started, and nothing after that was written.
-      const written = (await files().read(SPEC))!;
+      const written = await record();
       await loop.look(SPEC);
       await files().write({
         ...written,

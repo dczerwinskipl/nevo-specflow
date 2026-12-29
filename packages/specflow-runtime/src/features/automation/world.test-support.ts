@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -17,7 +17,7 @@ import { afterEach, beforeEach, expect, vi } from 'vitest';
 import type { RequestAuthorization } from '../auth';
 import type { AutomationAgents, AutomationLoopDependencies } from './dependencies';
 import { createAutomationLoop, type AutomationLoop } from './loop';
-import { createFileAutomationStore, type AutomationStore } from './store';
+import { createFileAutomationStore, type AutomationStore, type StoredAutomation } from './store';
 import type { AutomationView } from './view';
 
 export const SPEC = 'spec-1';
@@ -122,7 +122,7 @@ export function world(steps: string[] = ['one', 'two'], specId = SPEC) {
     /** Its checkout is in the middle of it. */
     gitOperation: undefined as UnfinishedGitOperation | undefined,
     /** Runs when the workflow is read. */
-    onRead: undefined as (() => void) | undefined,
+    onRead: undefined as (() => void | Promise<void>) | undefined,
     changes: 'some',
   };
   const count = { views: 0, checks: 0, rechecks: 0 };
@@ -369,11 +369,14 @@ export function world(steps: string[] = ['one', 'two'], specId = SPEC) {
       return untilCleanup(
         createAutomationLoop({
           store,
-          views: () => {
+          views: async () => {
             count.views += 1;
-            state.onRead?.();
+            await state.onRead?.();
+            if (state.unreadable) {
+              throw state.unreadable;
+            }
 
-            return state.unreadable ? Promise.reject(state.unreadable) : Promise.resolve(view());
+            return view();
           },
           changesDigest: () => Promise.resolve(state.changes),
           gitOperation: () => Promise.resolve(state.gitOperation),
@@ -412,7 +415,13 @@ export const files = () => {
   return createFileAutomationStore(() => own);
 };
 
-export const record = async () => (await files().read(SPEC))!;
+export const record = async (specId = SPEC) => (await files().read(specId)) as StoredAutomation;
+/** Puts `text` in place of the record. */
+export const damage = (text = '{"version":1,') => writeFile(join(directory, `${SPEC}.json`), text);
+const copy = () => join(directory, `${SPEC}.json.damaged`);
+export const damagedCopy = () => readFile(copy(), 'utf8');
+/** Something else stands where the copy would go. */
+export const blockDamagedCopy = () => mkdir(copy());
 export const switchOn = async (loop: AutomationLoop, expectedRevision = 0) => {
   await loop.set(SPEC, { state: 'on', tasks: ['a'], expectedRevision }, 'someone');
   await loop.look(SPEC);

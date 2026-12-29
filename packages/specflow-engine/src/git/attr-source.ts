@@ -1,3 +1,4 @@
+import { runSharedWork } from './client-read';
 import { executeGit } from './process';
 import { gitExecutableIdentity } from './process-shared';
 
@@ -17,7 +18,7 @@ export function supportsAttrSource(cwd: string): Promise<boolean> {
   const identity = gitExecutableIdentity();
   let probe = probes.get(identity);
   if (probe === undefined) {
-    probe = executeGit(cwd, ['--attr-source=HEAD', 'version']).then(
+    probe = runSharedWork(() => executeGit(cwd, ['--attr-source=HEAD', 'version'])).then(
       (result) => result.exitCode === 0,
     );
     probes.set(identity, probe);

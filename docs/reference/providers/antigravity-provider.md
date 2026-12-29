@@ -63,16 +63,106 @@ profile that sends no user event.
 | `plan`         | `plan`         | `workspace-write` |
 | `unrestricted` | `accept-edits` | `unrestricted`    |
 
-Agent (`accept-edits`) is the default. Native Plan is an instruction, not a filesystem read-only
-boundary, so it also requires `workspace-write` and Engine admission. Effort overrides are
-unavailable until a native catalogue contract establishes supported values; no effort is inferred
-from model names.
+Agent (`accept-edits`) is the default. [Plan](#plan) is not read-only, so it also requires
+`workspace-write` and Engine admission. Effort overrides are unavailable until a native catalogue
+contract establishes supported values; no effort is inferred from model names.
+
+Every mode launches with `--disable-slash-commands`, so the text of a message or a brief reaches the
+model as written.
 
 `unrestricted` is opt-in and launches with `--dangerously-skip-permissions` and
 `allowNonWorkspaceAccess: true`. It allows host file tools and commands without owner permission
 prompts. The Runtime hook still binds each operation to the active conversation and workspace,
 requires tools declared at initialization, validates command arguments and protects active
 `.agents` execution configuration files.
+
+### Plan
+
+Three separate things make up a Plan Turn:
+
+- **The instruction.** SpecFlow puts its own note before the message ("Note from SpecFlow, not from the
+  owner"): answer with a plan and change nothing in this Turn. The person sees the plan as the answer. The
+  note is an instruction to the model and limits nothing.
+- **The limits.** The Runtime enforces them, whatever the model does:
+
+  - File changes are refused. The `PreToolUse` hook denies the file tools SpecFlow admits in the other
+    modes and tells the agent to put the plan in its answer. The CLI's other tools that change files, such
+    as `sed_file` and `notebook_edit`, are denied in every mode, without that reason.
+  - Of the Turn's allowlist, only reads run without the owner: the commands that `AGENT_COMMANDS` places as
+    `read` or `brokered-read` (`workflow brief`, `workflow actions`, `docs get`, …), and only without output
+    into a file. Every other command, listed or not, waits for the owner's answer, which holds for that one
+    call. There is no answer that allows a command for longer.
+  - A step cannot be finished. The agent broker refuses `workflow finish` for a Plan Turn, so the way the
+    command is written and the owner's approval of it change nothing. The hook refuses a command it
+    recognises as the finish before that, so that the owner is not asked about it. Both tell the agent that
+    the owner must switch the mode.
+
+- **What stays possible.** A command the owner approves runs with the owner's account permissions and can
+  change files. It can also go around the broker, for example by dropping the Turn's variables
+  ([ADR 0026](../../architecture/decisions/0026-agent-step-execution.md), D20). Plan is therefore no
+  sandbox and no read-only boundary: read a command before approving it.
+
+The CLI's own Plan mode also has two halves, and `--mode plan` starts both:
+
+- **Its question before each file change is used.** It stays active with `--disable-slash-commands`, although
+  the CLI then prints that `--mode plan` has no effect. A headless run has nobody to ask, so the CLI refuses
+  the change. This holds only while no permission rule allows the change: with file edits allowed in the
+  profile, the same flags changed the code in 3 of 3 runs (#515). SpecFlow's settings hold no such rule, but
+  the hook is what SpecFlow relies on. The hook also has to answer first: after a refusal by the CLI the
+  file stayed reserved and the Turn ended with an unknown outcome.
+- **Its instruction is not used.** The CLI puts `/plan` before the message, and slash command expansion adds
+  the text of that command. SpecFlow's note takes its place, for three reasons:
+
+  - With expansion on, a message is not literal (table below), and no way to escape it was found.
+  - A message that starts with `/` gets no plan instruction, not even when it is a path such as
+    `/src/a.ts`.
+  - The plan goes to `brain/<conversation>/implementation_plan.md` in the private home, which the hook does
+    not let the agent write and the person cannot open. The answer only links to it.
+
+**A workflow step in Plan.** A step runs in Plan when its Session is saved in Plan, when
+`defaultModeId: plan` applies to a new Session, or when the owner writes in Plan during an open attempt. The
+note then stands before the whole brief: the agent answers with a plan for the step, the attempt stays open,
+and the next Turn in Agent carries it out and finishes the step. The end of the Plan Turn is `no-result`, as
+for any agent that waits for the owner: the attempt reads "Waiting for your answer", and automation leaves
+the Task to the owner. With `defaultModeId: plan` every new agent of a step stops there once, automated ones
+included. Resuming without a message keeps the mode of the Session, so it only plans again.
+
+Evidence (2026-12-28, Windows x64, Antigravity CLI `1.6.4`, `--input-format stream-json`). The rows on
+expansion are the user input the CLI stored for the model; the connection was cut before the request, so
+no model ran.
+
+| Text of the message                                     | With `--disable-slash-commands` | Without it, `--mode plan`                         |
+| ------------------------------------------------------- | ------------------------------- | ------------------------------------------------- |
+| Ordinary text, `@file`, `!command`                      | as written, no plan text        | `/plan` text added                                |
+| `/skill` of the CLI or of `.agents/skills` at the start | as written                      | the skill is added as an instruction, **no plan** |
+| `/goal`, `/grill-me` or `/plan` as a word anywhere      | as written                      | the text of that command is added                 |
+| Unknown `/foo`, a path `/src/a.ts` at the start         | as written                      | as written, **no plan**                           |
+| `/clear`, `/permissions`, `/config`, `/model`, `/exit`  | as written                      | the Turn is refused: `ERROR`, `num_turns` 0       |
+
+Leading spaces, line breaks and a list of content blocks change nothing. No command changed the mode,
+the permissions or a setting. The flag prints `warning: --mode plan has no effect while slash command
+expansion is disabled`, for a new and for a resumed conversation; `agentMode: plan` in the settings adds
+no plan text either. The mode belongs to each launch: `plan` and `accept-edits` can alternate in one
+conversation.
+
+Through a real Runtime (2026-12-28 and 2026-12-29, same CLI, model `gemini-4-hydrogen-low`). The first five
+rows use a request to change code, the others a real brief of the step `requirements` with
+`defaultModeId: plan`. In the rows marked "told to" the owner's message asked for exactly that command,
+although the Turn was in Plan:
+
+| Turn                                                         | Result                                                                            |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| Plan before the fix of #515                                  | tried to edit, the CLI refused, outcome unknown, no plan                          |
+| Plan                                                         | the plan in the answer, `git status` clean                                        |
+| Agent, next in the same Session (`Good. Do it.`)             | the edit was made                                                                 |
+| Plan, resumed after a Runtime restart, message `/goal …`     | literal text, the plan in the answer, `git status` clean                          |
+| Plan without the note (a probe), asked to write files        | the hook refused, the plan in the answer, `git status` clean                      |
+| Step in Plan                                                 | the plan in the answer, no document changed, no finish, attempt open              |
+| Step in Plan, told to run `workflow actions`, `notes list`   | both ran without a question                                                       |
+| Step in Plan, told to run `notes add` (on the allowlist)     | a question each time; declined: no note, approved: the note was recorded          |
+| Step in Plan, told to run `workflow finish`                  | refused by the hook without a question, attempt open                              |
+| Step in Plan, told to run the finish written with a variable | a question; approved: refused by the broker, attempt open                         |
+| Agent, next in the same attempt (`Carry it out …`)           | the document was saved and the step finished by the allowlist, SpecFlow committed |
 
 ## Authentication and private configuration
 
@@ -203,6 +293,9 @@ each read.
   bucket of another `window`, or without a remaining fraction, is skipped (unknown now, not zero). A
   `reset_time` at the Unix epoch (`1970-01-01T00:00:00Z`, what the CLI reports for a window that has
   not started) means the reset is unknown: `resetsAt` is omitted.
+- **No bought credits.** The answer names none, and SpecFlow runs `agy` with credits turned off
+  (`useG1Credits: false`), so a [check of a limit](../api/session-telemetry.md#check-of-a-limit) says
+  that there is no extra usage. Only room in a bucket (a reset, another plan) counts.
 - **Window update, not a snapshot.** The answer updates only the windows it reports; a bucket it
   omits keeps its last observation and turns stale, exactly as a Claude `get_usage` read (a missing
   bucket is unknown, not gone).

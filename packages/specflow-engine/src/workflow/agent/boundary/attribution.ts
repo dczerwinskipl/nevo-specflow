@@ -41,6 +41,11 @@ export interface EngineWriteFact {
   /** The post-image's sha256; `null` when the write removed the path. */
   readonly sha256: string | null;
   readonly source: 'ledger' | 'journal';
+  /**
+   * Of a `journal` write: `pending` while the writer or the queue works on it, `failed` once its
+   * commit waits for a person.
+   */
+  readonly change?: 'pending' | 'failed';
   readonly operationIds: readonly string[];
   readonly operationCount: number;
   readonly executions: readonly { readonly operationId: string; readonly executionId: string }[];

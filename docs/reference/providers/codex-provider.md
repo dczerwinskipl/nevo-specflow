@@ -73,8 +73,10 @@ rejected before dispatch.
 so the process can access host files and run commands with the Runtime account's permissions. It
 still requires the Runtime's managed write admission and verified workspace.
 
-Each mode is admitted only after an unpaid fixed-program probe in a separate owned scratch workspace
-outside the project: the read-only control must fail to write inside its workspace, and the writer
+Each mode is admitted only after an unpaid fixed-program probe in a separate owned scratch workspace,
+a folder of its own in the temporary root of the Runtime's Session store, like every other temporary
+folder of a provider process. It is not in the private native home: that path contains two hashes, and
+Windows cannot create a temporary folder below a path so long. The read-only control must fail to write inside its workspace, and the writer
 must write inside it and fail to write to an owned sibling outside both implicit and explicit write
 roots. A setup failure, missing program execution or successful forbidden write refuses the mode.
 Discovery never submits inference or edits user files.
@@ -84,7 +86,9 @@ Discovery never submits inference or edits user files.
 - Private native home outside the project (physical-path and Windows short-name containment
   checked), projected environment, strict config, disabled hooks, plugins, network of commands,
   extensions, bundled skills and JavaScript code mode, and the unelevated Windows sandbox. The
-  native tool-host backend stays enabled because built-in patch tools require it.
+  native tool-host backend stays enabled because built-in patch tools require it. The path of the
+  user's home can have about 70 characters before Codex itself fails in this folder (checked with
+  `codex-cli 0.167.0-alpha.3.2`: 70 works, 80 does not).
 - Only the process of a Turn has an MCP server: SpecFlow's artifact tools, on a private loopback
   port with a random bearer credential in its environment. The app-server calls them outside the
   command sandbox, so they work in Plan and without network. Codex is configured not to ask before
@@ -92,6 +96,11 @@ Discovery never submits inference or edits user files.
   Codex reports another server or tool. Discovery and limit reads run with no server.
 - User config, hooks and installed skills are not copied; the native materialized `.system` skill
   cache is permitted only as a physical cache.
+- A project's own `.codex` folder has no effect on the configuration: the workspace is an untrusted
+  project. Codex reports such a folder with one `configWarning` after `initialize` (`summary`,
+  `details: null`, no `path` or `range`; `codex-cli 0.167.0-alpha.3.2`), which every process accepts.
+  Initialization then reads the configuration layers (`config/read`) and refuses the process unless
+  every project layer is disabled. A `configWarning` with details or a place in a file is refused.
 - Initialization must report the expected private home. Effective thread and Turn settings must
   preserve the selected workspace, sandbox, approval reviewer, native mode and model.
 - Separate Specification Git worktrees (`supportsSessionWorkspaces: true`) are supported: each
@@ -220,13 +229,51 @@ a malformed terminal result, and the size and capacity bounds.
 
 ## Approvals and questions
 
-- Shell escalation approvals are always denied: the native approval can lift the sandbox and does
-  not prove the effect stays workspace-bound. Approved host execution for Codex would need a
-  separate protocol contract.
+- A command outside the sandbox is approved only when it is made of the Turn's allowlisted product
+  commands ([below](#product-commands-outside-the-sandbox)). Every other one is declined, without a
+  question to the owner: the native approval lifts the sandbox and does not prove that the effect stays
+  in the workspace. Approved host execution for Codex would need a separate protocol contract.
 - Patch permission can approve one fully observed bounded patch within the project. Session grants
   and persistent policy amendments are never forwarded; unsupported requests are refused.
 - Grouped answers cross the transport once all are available. Withdrawal expires every question in
   the group, including admitted answers not yet delivered.
+
+### Product commands outside the sandbox
+
+A command in the sandbox cannot reach SpecFlow: connecting to the
+[agent broker](../../architecture/runtime/agent-step-execution.md)'s named pipe is refused with `EPERM`,
+and so is starting `git`, which the reading commands do. In a Turn with an allowlist in
+`workspace-write` the agent therefore runs `nevo-specflow` with `sandbox_permissions:
+"require_escalated"`. Codex does not do that by itself; the Turn's `additionalContext` tells the agent, in
+every such Turn, because the mode can change during a Session. SpecFlow answers `accept`, for that one
+call, when all of this holds:
+
+- The request names the shell, and it is PowerShell. Codex writes the whole argument vector into
+  `command`: `"C:\\Windows\\…\\powershell.exe" -NoProfile -Command '<script>'`. The agent can choose
+  another shell per call (`shell`), so each request is read for itself. `cmd.exe` and `bash` are declined.
+- The shell's folder is an entry of the Turn's `PATH`, which has no entry inside the workspace.
+- It runs without a profile, which could change `PATH` after the check. `allow_login_shell=false` makes
+  Codex start every shell of this mode that way, so commands of the agent get no profile either.
+- It runs in the root of the worktree: the request's `cwd`, which must be there, and the folder of a
+  leading `cd` are that root by their real paths. A folder inside the worktree is declined. An agent can make
+  a repository there whose Git configuration names a program, and the approved command would start it
+  outside the sandbox. The root's `.git` must be the one from before the Turn: Codex refuses to write into
+  it, but lets a command rename it and put another there. The check runs at the approval, so a process the
+  agent left running could still replace it before Git starts.
+- `<script>` passes the [shared judgement](../../architecture/runtime/agent-step-execution.md) for
+  PowerShell, its files lie inside the worktree, and `nevo-specflow` is the installed one, as
+  the `.ps1` that PowerShell takes (or an `.exe`; a lone `.cmd` is not trusted). A relative file path
+  needs no leading `cd` here: each command is a new shell in the request's `cwd`.
+- It is a new command (`kind`) on this computer (`environmentId`), and asks for no additional permission and
+  no network.
+
+When `nevo-specflow` or PowerShell cannot be used like this, the step does not start in this mode and
+the refusal says why; `nevo-specflow` is judged there for the checkout the Turn will run in. A PowerShell execution policy that forbids scripts is not detected: it stops
+every command npm or pnpm installed, `nevo-specflow` included.
+
+Evidence (2026-12-28, Windows 11 x64, `codex-cli 0.167.0-alpha.3.2`, Windows PowerShell 5.1, a real
+Turn): Codex took Windows PowerShell where PowerShell 7 was not installed, and `cmd` or `bash` when
+the agent named them. A path to another `powershell.exe` in `shell` was replaced by the system's.
 
 ## Settlement
 
@@ -258,6 +305,11 @@ During a Turn, native `account/rateLimits/updated` notifications are sparse roll
 bucket: they update only the windows they report, of the bucket named by `limitId` (the
 `rateLimitsByLimitId` key of the read). An update without a `limitId` or with an invalid window
 cannot be attributed and is ignored; it never fails the Turn.
+The answer of `account/rateLimits/read` also tells whether the account has usage beyond the plan
+(`rateLimits.credits`: `hasCredits` or `unlimited`, unless `spendControlReached`). A
+[check of the limit](../api/session-telemetry.md#check-of-a-limit) tells it to the owner and it is
+never stored; without `credits`, or while `ordinaryUsageAllowed` is true, nothing is said about it. The
+answer after a purchase was not observed.
 Native input already includes cached input and output includes reasoning (`totalTokens` = input +
 output); cache writes are not mapped. Occupancy is the last request's `totalTokens`, never the
 thread total.

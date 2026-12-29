@@ -18,7 +18,7 @@ export {
   type ResolvedSessionsConfiguration,
   type SessionsFeatureConfig,
 } from './configuration';
-export type { SessionDriver } from './providers/driver';
+export { PLAN_FINISH_REFUSED, type SessionDriver } from './providers/driver';
 export { launchOwnedProcess, projectProviderEnvironment } from './providers/process';
 export { SessionError } from './errors';
 export { isPublicAddress } from './web-access/address';

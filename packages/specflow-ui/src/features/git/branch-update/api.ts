@@ -1,17 +1,20 @@
 import { isHttpClientError } from '@nevo/http-client';
+import type { TFunction } from 'i18next';
 import type {
   BranchCommitPage,
   BranchUpdateAbortReport,
   BranchUpdateErrorBody,
   BranchUpdateFrom,
   BranchUpdateOperation,
+  BranchUpdateProgress,
   BranchUpdateResolverRequest,
   BranchUpdateResolverResult,
   BranchUpdateResultView,
   BranchUpdateStatusView,
   ContinueReadiness,
+  TakenBackChoice,
 } from '@nevo/specflow-contracts/specs';
-import { isApiError, type ApiTransport } from '../../../api';
+import { isApiError, isReplacedRepository, type ApiTransport } from '../../../api';
 
 export type { BranchCommitPage, BranchUpdateAbortReport, BranchUpdateResolverResult };
 export type BranchUpdateResult = BranchUpdateResultView;
@@ -43,8 +46,11 @@ export interface BranchUpdateApi {
       readonly previewFingerprint: string;
       readonly confirmConsequences?: boolean;
       readonly confirmStartPointIntegrated?: string;
+      readonly takenBack?: TakenBackChoice;
     },
   ): Promise<BranchUpdateResult>;
+  /** Where one update is, without reading the branch. Absent `stage`: it is not reserved (yet). */
+  stage(specId: string, operationId: string, signal?: AbortSignal): Promise<BranchUpdateProgress>;
   readiness(
     specId: string,
     operationId: string,
@@ -100,6 +106,8 @@ export function createRuntimeBranchUpdateApi(transport: ApiTransport): BranchUpd
     status: (specId, signal, from) =>
       transport.get(base(specId) + (from ? `?from=${from}` : ''), { signal }),
     update: (specId, input) => transport.post(base(specId), input, command),
+    stage: (specId, operationId, signal) =>
+      transport.get(`${operation(specId, operationId)}/stage`, { signal }),
     readiness: (specId, operationId, choice, signal) => {
       const query = [
         ...choice.include.map((path) => `include=${encodeURIComponent(path)}`),
@@ -143,4 +151,18 @@ export function branchUpdateRefusal(error: unknown): BranchUpdateErrorBody | und
   return typeof data === 'object' && data !== null && 'code' in data
     ? (data as BranchUpdateErrorBody)
     : undefined;
+}
+
+/**
+ * What a refusal without a state of its own says: the Runtime's sentence, except for a cause the
+ * whole app has its own words for. Undefined when the Runtime did not say why.
+ */
+export function branchUpdateRefusalText(error: unknown, t: TFunction): string | undefined {
+  if (isReplacedRepository(error)) {
+    return t('unreadable.replaced.description');
+  }
+
+  const body = branchUpdateRefusal(error);
+
+  return body?.message ?? body?.error;
 }

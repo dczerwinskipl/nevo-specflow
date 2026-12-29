@@ -148,6 +148,9 @@ export interface ProviderOperation {
   /** Keys whose answers crossed the native transport, possibly an entire question group. */
   respond(key: string, response: RespondInteraction): Promise<{ deliveredKeys: readonly string[] }>;
 }
+/** What an agent is told that tries to finish a step in a Turn that only plans (`plansOnly`). */
+export const PLAN_FINISH_REFUSED =
+  'This Turn is in Plan mode, so it cannot finish a step. Give the plan in your answer; the owner must switch the mode before the step can be finished.';
 export interface SessionDriver {
   readonly telemetryGroups?: readonly TelemetryGroup[];
   readonly telemetry?: ProviderTelemetry;
@@ -163,6 +166,11 @@ export interface SessionDriver {
   /** The driver turns `Invocation.permissions` into its provider's native allowlist. */
   supportsPermissionAllowlist?: boolean;
   /**
+   * Whether a write Turn with this selection only plans: it may not finish its workflow step. The
+   * agent broker refuses the finish, whatever command sent it and whoever approved that command.
+   */
+  plansOnly?(selection: Invocation['selection']): boolean;
+  /**
    * The driver runs invocations in the verified workspace its execution context names
    * (a Specification's worktree), not only in the Runtime's own checkout.
    */
@@ -173,16 +181,24 @@ export interface SessionDriver {
   contextScope?(): string;
   /**
    * Whether `windows`, read from the account after the provider ended a Turn on the limit `limitId`
-   * (its own name, from the `outcome` fact), show that this limit is over. Asked when a reading is
-   * stored; a `true` ends the stop for good. Which reading is evidence for which limit is known only
-   * here. Absent: no reading ends a stop before its reset.
+   * (its own name, from the `outcome` fact), show that this limit is over; `undefined` when they do
+   * not carry it. Asked when a reading is stored; a `true` ends the stop for good. Which reading is
+   * evidence for which limit is known only here. Absent: no reading ends a stop before its reset.
    */
-  limitHasRoom?(limitId: string, windows: readonly TelemetryLimitWindow[]): boolean;
+  limitHasRoom?(limitId: string, windows: readonly TelemetryLimitWindow[]): boolean | undefined;
   /**
    * Ends the driver's own background work (a discovery the Runtime started at start or behind a
    * read): aborts it and resolves once its provider processes have settled. Later reads start none.
    */
   close?(): Promise<void>;
-  validate(selection: Invocation['selection'], signal?: AbortSignal): void | Promise<void>;
+  /**
+   * `productCommandsIn`: the checkout of a Turn whose agent has to run SpecFlow's own commands
+   * (`Invocation.permissions`); a driver that already knows it could not refuses here, before the start.
+   */
+  validate(
+    selection: Invocation['selection'],
+    signal?: AbortSignal,
+    options?: { readonly productCommandsIn?: string },
+  ): void | Promise<void>;
   start(invocation: Invocation, emit: EmitFact, signal: AbortSignal): ProviderOperation;
 }

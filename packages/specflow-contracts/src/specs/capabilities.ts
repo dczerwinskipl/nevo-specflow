@@ -14,5 +14,7 @@ export const SpecCapabilities = defineResource({
     UpdateBranch: 'update-branch',
     /** Push the Specification's branch to the project's Git remote: publishing cannot be undone. */
     PushBranch: 'push-branch',
+    /** Merge a pull request of the branch on the Git host: it changes the integration branch for all. */
+    MergeChangeRequest: 'merge-change-request',
   },
 });

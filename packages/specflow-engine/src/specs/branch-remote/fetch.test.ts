@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { SpecFlowEngine } from '../../application';
+import { ClientRead, currentClientRead, runClientRead } from '../../git/client-read';
 import { openVersionControl, type VersionControl } from '../../version-control';
 import type { RemoteFetchResult } from '../../version-control/remote/port';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
@@ -77,6 +78,26 @@ describe('fetchProjectRemote', () => {
     finish({ ok: true });
     await both;
 
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes on for the others when the client that started it leaves', async () => {
+    let finish: () => void = () => undefined;
+    fetch.mockImplementation(async () => {
+      await new Promise<void>((resolve) => (finish = resolve));
+      currentClientRead()?.throwIfLeft();
+
+      return { ok: true };
+    });
+    const read = new ClientRead();
+    const first = runClientRead(read, () => fetchProjectRemote(engine));
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    const second = fetchProjectRemote(engine);
+    read.leave();
+    finish();
+
+    const fetched = { fetch: { at: expect.any(String) as string } };
+    expect(await Promise.all([first, second])).toMatchObject([fetched, fetched]);
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 

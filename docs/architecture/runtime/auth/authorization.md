@@ -82,12 +82,17 @@ Authorization has five distinct concepts:
 The current feature-owned resources are:
 
 - `spec`: `spec.view`, `spec.create`, `spec.manage`, `spec.close-worktree`,
-  `spec.close-specification`, `spec.start-session`, `spec.update-branch` (the branch update of a
+  `spec.close-specification`, `spec.start-session`, `spec.push-branch`, `spec.merge-change-request`,
+  `spec.update-branch` (the branch update of a
   Specification from its integration branch, its conflict resolution with an agent, Continue,
   Abort and Recover; granted wherever `spec.manage` is). The update's reads need `spec.view`; a
   change needs `spec.update-branch` on every Specification of the checkout, and so does pulling the
   branch from the project's Git remote. Pushing it there needs `spec.push-branch` on every
-  Specification of the checkout, also granted wherever `spec.manage` is; pulling the local
+  Specification of the checkout, also granted wherever `spec.manage` is, and so do creating a pull
+  request of the branch and marking a draft as ready. Merging a pull request needs
+  `spec.merge-change-request` on every Specification of the checkout, because it changes the
+  integration branch for everybody ([ADR 0048](../../decisions/0048-what-the-git-host-merges.md)); all
+  three also need `repository.view`. Pulling the local
   integration branch needs `project-git.integrate`. Resolve with agent also
   needs what a write Turn needs (`session.execute-write`, never Specification-scoped, with
   `spec.start-session` and `session.create` for a new Session or `session.manage` on a chosen one),
@@ -219,8 +224,10 @@ Denying a pending permission, cancelling and reconciling need only `session.mana
 without write authority can always stop or refuse writable work. `session.view-provider-limits`
 gates provider account-limit telemetry: stored limit readings are hidden without it, and an explicit
 telemetry refresh that includes the `limits` group requires it in addition to `session.manage`.
-Without a Session (the agent picker, `GET /api/session-providers/limits`) it is resolved at the
-scope of the start the limits are read for: `{projectId}`, or `{projectId, specId}` for a
+Without a Session (the agent picker, `GET /api/session-providers/limits`, and the check of a limit,
+`POST /api/session-providers/{providerId}/limits/check`, `/allow` and `/withdraw`, which are refused without
+it) it
+is resolved at the scope of the start the limits are read for: `{projectId}`, or `{projectId, specId}` for a
 Specification's Session.
 
 Directional coverage then gives, for the capabilities the assigned role carries:

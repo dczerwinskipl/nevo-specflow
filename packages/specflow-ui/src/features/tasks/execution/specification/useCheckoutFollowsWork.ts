@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
-import { checkoutGitKey } from '../../../git/read-model';
+import { readCheckoutAgain } from '../../../git/read-model';
 
 /**
  * Reads the state of the checkout again when an open attempt of the Specification changes, its own
@@ -27,7 +27,7 @@ export function useCheckoutFollowsWork(
   useEffect(() => {
     if (seen.current !== digest) {
       seen.current = digest;
-      void queryClient.invalidateQueries({ queryKey: checkoutGitKey(specId) });
+      void readCheckoutAgain(queryClient, specId);
     }
   }, [digest, queryClient, specId]);
 }

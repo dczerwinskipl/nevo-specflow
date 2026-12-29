@@ -1,3 +1,4 @@
+import { forgetGitAnswers } from './ask-once';
 import { GitCapabilityError } from './errors';
 import {
   BoundedGitOutput,
@@ -49,7 +50,7 @@ export async function executeGitMutation(
   const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
   const graceMs = options.terminationGraceMs ?? TERMINATION_GRACE_MS;
 
-  return new Promise((resolve, reject) => {
+  return new Promise<GitCommandResult>((resolve, reject) => {
     const child = spawnLocalGit(cwd, args, options);
     const output = new BoundedGitOutput(MAX_OUTPUT_BYTES);
     let uncertain = false;
@@ -159,5 +160,5 @@ export async function executeGitMutation(
         settle({ exitCode: code ?? -1, ...output.finish() });
       }
     });
-  });
+  }).finally(forgetGitAnswers);
 }

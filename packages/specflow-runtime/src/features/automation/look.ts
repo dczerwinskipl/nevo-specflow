@@ -21,7 +21,7 @@ import {
 } from './standing';
 import type { StartJudgement } from './start';
 import type { Starter } from './starter';
-import type { StoredAutomation } from './store';
+import { DAMAGED, type StoredAutomation } from './store';
 import { turnsOf } from './turns';
 import { readOutsideGitOperation, type AutomationView } from './view';
 
@@ -79,7 +79,7 @@ export function createLook({
     lastTry: boolean,
   ): Promise<Look> {
     let record = await store.read(specId);
-    if (!record || record.state === 'off') {
+    if (record === undefined || record === DAMAGED || record.state === 'off') {
       return 'done';
     }
 

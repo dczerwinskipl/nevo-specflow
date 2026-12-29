@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Button } from '@nevo/ui';
 import type { TaskResourceFacts } from '@nevo/specflow-contracts/tasks';
-import type { RecentResult } from '@nevo/specflow-contracts/specs/workspace';
+import type { ActiveWork, RecentResult } from '@nevo/specflow-contracts/specs/workspace';
 import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { useTaskDocumentOperations } from '../authoring/useTaskDocumentOperations';
 import { RefusalAlert } from '../authoring/RefusalAlert';
@@ -15,14 +15,18 @@ import type { NamedFindings } from './findings/findingsModel';
 import { useRefreshFailed } from '../../specs/read-model';
 import { useTaskActions } from '../authoring/useTaskAuthoring';
 import { taskAuthoringKeys } from '../authoring/queries';
+import { isCheckoutInUse } from './agent/agentAttempt';
 import { useWorkflowHistory } from './agent/useWorkflowHistory';
 import { historyResultsOf } from './now/lastCompleted';
 import { NowLastCompleted } from './now/NowLastCompleted';
 import { NowStaleProvider } from './now/nowStale';
+import { useCheckoutFollowsWork } from './specification/useCheckoutFollowsWork';
 import { attemptChangesIn, type OpenCommitChanges } from './changes/commitChanges';
 
 /** The Task Now block's heading: a link to the Task's decision lands on it (`#` anchor). */
 export const TASK_NOW_HEADING = 'task-workflow-heading';
+
+const NO_WORKS: readonly ActiveWork[] = [];
 
 /** The Task's lifecycle primary (Approve or Resume), when the projection allows one. */
 export interface LifecyclePrimary {
@@ -47,6 +51,12 @@ export interface TaskNowProps {
   readonly onOpenWorkflow?: () => void;
   /** Opens a hand-off's feedback in the shared Feedback view ("View feedback"). */
   readonly onOpenFeedback?: (ref: FeedbackRef) => void;
+  /** Opens the full Review result panel for a pending confirmation. */
+  readonly onReviewResult?: (ref: {
+    readonly step: string;
+    readonly attempt: number;
+    readonly result: string;
+  }) => void;
   /** Opens the Task's review findings ("View findings"). */
   readonly onOpenFindings?: (named?: NamedFindings) => void;
   /** Opens the Specification's Notes page on its open notes (an unmet `notes` gate's fix). */
@@ -94,6 +104,7 @@ export function TaskNow({
   onOpenHistory,
   onOpenWorkflow,
   onOpenFeedback,
+  onReviewResult,
   onOpenFindings,
   onOpenNotes,
   onViewChanges,
@@ -110,6 +121,8 @@ export function TaskNow({
     dataUpdatedAt: read.dataUpdatedAt,
     errorUpdateCount: read.errorUpdateCount,
   });
+  // The attempts of the other Tasks change the checkout only while the projection says it is in use.
+  useCheckoutFollowsWork(specId, NO_WORKS, projection.attemptCommit, isCheckoutInUse(projection));
   // Last completed (B1): the Task's history under the record rule the workspace applies; a result
   // that waits for the owner is the step's own row, never a completed one.
   const history = useWorkflowHistory({ specId, taskId });
@@ -182,6 +195,7 @@ export function TaskNow({
             dependencies: () => goToHeading('task-dependencies-heading'),
             ...(onOpenHistory ? { attempt: onOpenHistory } : {}),
             ...(onOpenFeedback ? { feedback: onOpenFeedback } : {}),
+            ...(onReviewResult ? { reviewResult: onReviewResult } : {}),
             ...(onOpenFindings ? { findings: onOpenFindings } : {}),
             ...(onViewChanges ? { changes: onViewChanges } : {}),
             // The agent's paths are checkout-relative; the Task's documents are its folder's.
@@ -193,6 +207,8 @@ export function TaskNow({
 
               return document !== undefined;
             },
+            canOpenDocument: (path) =>
+              resource.documents.some((item) => path.endsWith(`/${item.path}`)),
           }}
           primaryAction={
             primary ? (

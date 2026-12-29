@@ -7,6 +7,7 @@ read_when:
   - adding a long-lived Runtime capability or resource
   - introducing HTTP, realtime, MCP, provider-process, or persistence infrastructure
   - changing startup, shutdown, cancellation, or restart recovery
+  - adding a GET route, work that several requests share, or looking into a slow request
   - deciding whether a concern belongs to Runtime or a transport adapter
 summary: >
   Nevo SpecFlow Runtime is the composition and lifecycle owner for long-lived local
@@ -192,6 +193,34 @@ long-lived resource has one explicit owner responsible for:
 - cleanup after success, failure, partial startup, or shutdown.
 
 Two subsystems MUST NOT independently own the same resource.
+
+## A read ends with its client, an operation does not
+
+A GET has one owner: the client that waits for it. When its connection (with HTTP/2, its stream)
+closes before the answer is complete, the request starts no other Git process and stops waiting for
+the project control lock. A Git process that runs gets a second to end by itself and is ended after
+that. A lock the request already holds is released the usual way. A request of any other method is an operation: it runs to its end whether or not its
+client waits.
+
+`server/client-reads.ts` opens the scope for every GET, and the Engine's Git readers follow it
+(`git/client-read.ts`), so a route does nothing for it. Three rules follow:
+
+- A GET MUST NOT change a repository or a record. Nothing would finish such a change.
+- Work whose result others get too runs in `runSharedWork`: a request several clients wait for, a
+  value kept in memory, a background job or a timer. It does not end with the client that started it,
+  so an abandoned read is never remembered as an answer or as a failure, and a failure of the work is
+  logged. These are the requests to the Git host, the fetches of the remote, the check of what the
+  installed Git supports, the background jobs of the documentation index and the timers of the
+  account limits and of an open Session's telemetry.
+- Reading files is not interrupted. Such a read ends at its next Git process or lock.
+
+What fails in an abandoned read is not logged. The Runtime writes one `Slow request` line
+(level `warn`) for a GET that takes longer than 3 seconds, while it still runs and again when it is
+answered, and for one whose client left after more than a second. The line has the pattern of the
+route, times and counts: Git processes, waiting for the lock and for the Git host, what else ran when
+the request arrived, and how busy the Runtime's thread was. It MUST NOT hold an identifier, an address, a
+path, a branch name, a Git argument or any part of an answer. The same outcome of one route is
+written once in 10 seconds, with the number of the lines left out.
 
 ## Startup
 

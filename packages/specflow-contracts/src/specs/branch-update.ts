@@ -23,6 +23,12 @@ export const BranchUpdateOperationParamsSchema = Type.Object(
   closed,
 );
 
+/** As {@link BranchUpdateOperationParamsSchema}, also for the Specifications of the demo. */
+export const BranchUpdateStageParamsSchema = Type.Object(
+  { specId: SpecIdSchema, operationId: CloseUuidSchema },
+  closed,
+);
+
 export const BranchUpdateStageSchema = Type.Union([
   Type.Literal('reserved'),
   Type.Literal('merge-initiated'),
@@ -126,6 +132,41 @@ export const BranchUpdateHolderSchema = Type.Union([
   ),
 ]);
 
+/** What the owner decides about merged work the integration branch no longer has. */
+export const TakenBackChoiceSchema = Type.Union([Type.Literal('keep'), Type.Literal('remove')]);
+export type TakenBackChoice = Static<typeof TakenBackChoiceSchema>;
+
+const OutcomeSchema = Type.Union([
+  Type.Literal('merged'),
+  Type.Literal('concluded-outside'),
+  Type.Literal('aborted'),
+  Type.Literal('aborted-outside'),
+  Type.Literal('not-started'),
+  Type.Literal('released'),
+]);
+
+/** Where one update is: what its progress shows while the request that runs it is in flight. */
+export const BranchUpdateProgressSchema = Type.Object(
+  {
+    operationId: CloseUuidSchema,
+    /**
+     * Absent: the update is not reserved. The Engine still checks the branch, refused the request,
+     * found the branch up to date, or never got it; or the update ended more than 7 days ago.
+     */
+    stage: Type.Optional(BranchUpdateStageSchema),
+    /**
+     * This Runtime is changing Git for the update now. `false` with a stage that Git is changed in
+     * (`reserved`, `merge-initiated`, `merged-clean`, `staging`, `commit-initiated`,
+     * `abort-initiated`): the process that ran it stopped, or it is another one.
+     */
+    running: Type.Boolean(),
+    /** How it ended, with `completed` and `aborted`. */
+    outcome: Type.Optional(OutcomeSchema),
+  },
+  closed,
+);
+export type BranchUpdateProgress = Static<typeof BranchUpdateProgressSchema>;
+
 /** An update as the owner sees it. */
 export const BranchUpdateOperationSchema = Type.Object(
   {
@@ -139,18 +180,19 @@ export const BranchUpdateOperationSchema = Type.Object(
     integration: IntegrationSchema,
     base: BranchUpdateBaseSchema,
     bridge: Type.Optional(Type.Object({ commit: Sha, startCommit: Sha }, closed)),
+    /** The merged change requests it took into account (ADR 0048), and what the owner decided. */
+    merged: Type.Optional(
+      Type.Object(
+        {
+          changes: Type.Array(Type.Object({ headCommit: Sha, mergeCommit: Sha }, closed)),
+          takenBack: Type.Optional(TakenBackChoiceSchema),
+        },
+        closed,
+      ),
+    ),
     conflicts: Type.Array(BranchUpdateConflictSchema),
     resolvers: Type.Array(ResolverRecordSchema),
-    outcome: Type.Optional(
-      Type.Union([
-        Type.Literal('merged'),
-        Type.Literal('concluded-outside'),
-        Type.Literal('aborted'),
-        Type.Literal('aborted-outside'),
-        Type.Literal('not-started'),
-        Type.Literal('released'),
-      ]),
-    ),
+    outcome: Type.Optional(OutcomeSchema),
     sha: Type.Optional(Sha),
     /** Open kebab-case: why recovery is required, or why a stage was left. */
     reason: Type.Optional(Type.String()),
@@ -417,6 +459,47 @@ export const BranchUpdateStartPointSchema = Type.Union([
   ),
 ]);
 
+const Reference = Type.String({ minLength: 1, maxLength: 64 });
+/** The merged change requests of the branch that an update takes into account (ADR 0048). */
+export const BranchUpdateMergedSchema = Type.Object(
+  {
+    /** `#82`, oldest first. */
+    references: Type.Array(Reference, { minItems: 1 }),
+    /**
+     * Files in which the integration branch has other text in the place of their work: edited since,
+     * or taken back and written anew in one commit, which look the same. Nothing is asked about them.
+     */
+    rewritten: Type.Optional(
+      Type.Object(
+        { count: Type.Integer({ minimum: 1 }), paths: Type.Array(Path, { maxItems: 200 }) },
+        closed,
+      ),
+    ),
+    /**
+     * The integration branch no longer has all of their work, for example after a revert: the update
+     * needs `takenBack`. The rest of the preview is the one of `keep`, or of `remove` when the work
+     * cannot be kept.
+     */
+    takenBack: Type.Optional(
+      Type.Object(
+        {
+          references: Type.Array(Reference, { minItems: 1 }),
+          count: Type.Integer({ minimum: 1 }),
+          paths: Type.Array(Path, { maxItems: 200 }),
+          /** `false`: the integration branch changed the same places since. */
+          canKeep: Type.Boolean(),
+          remove: Type.Object(
+            { bothSides: BothSidesSchema, consequences: Type.Array(BranchUpdateConsequenceSchema) },
+            closed,
+          ),
+        },
+        closed,
+      ),
+    ),
+  },
+  closed,
+);
+
 export const BranchUpdatePreviewSchema = Type.Object(
   {
     specId: Type.String(),
@@ -448,7 +531,21 @@ export const BranchUpdatePreviewSchema = Type.Object(
         closed,
       ),
     ),
+    /** Absent with `merged`. */
     startPoint: Type.Optional(BranchUpdateStartPointSchema),
+    merged: Type.Optional(BranchUpdateMergedSchema),
+    /**
+     * It is not known which work of the branch was merged: the Git host was not read since the Runtime
+     * started and does not answer, the commits it merged are not here, or a rebase replaced them. The
+     * update works from Git alone and can lose work that was reverted after a merge. It is not blocked.
+     * With `merged`: that holds only for pull requests which `merged` does not name.
+     */
+    mergedUnknown: Type.Optional(Type.Literal(true)),
+    /**
+     * With `from: upstream`: this branch was at the remote's commit before, and a rebase, an amended
+     * commit or a reset took it off. The merge can bring back work that was left out then.
+     */
+    replacedHere: Type.Optional(Type.Literal(true)),
     blockers: Type.Array(BranchUpdateBlockerSchema),
     consequences: Type.Array(BranchUpdateConsequenceSchema),
     /** Send it back with the update: a change since makes the update refuse `BRANCH_UPDATE_STALE`. */
@@ -523,6 +620,8 @@ export const BranchUpdateRequestSchema = Type.Object(
     confirmConsequences: Type.Optional(Type.Boolean()),
     /** `start-point`: the start commit the owner confirms the integration branch contains. */
     confirmStartPointIntegrated: Type.Optional(Sha),
+    /** Needed when the preview has `merged.takenBack`, and refused otherwise. */
+    takenBack: Type.Optional(TakenBackChoiceSchema),
   },
   closed,
 );

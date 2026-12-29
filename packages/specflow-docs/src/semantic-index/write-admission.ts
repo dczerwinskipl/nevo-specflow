@@ -54,7 +54,9 @@ const GIT_TIMEOUT_MS = 10_000;
 
 const runGit: RunGit = (args) =>
   new Promise((resolve) => {
-    execFile('git', args, { windowsHide: true, timeout: GIT_TIMEOUT_MS }, (error) => {
+    // No program the repository's configuration names is started for this question.
+    const command = ['-c', 'core.fsmonitor=', ...args];
+    execFile('git', command, { windowsHide: true, timeout: GIT_TIMEOUT_MS }, (error) => {
       if (error === null) {
         resolve({ status: 'exited', code: 0 });
       } else if (error.killed) {

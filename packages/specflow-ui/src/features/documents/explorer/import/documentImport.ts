@@ -41,7 +41,12 @@ export interface ImportPlan {
 export async function planImport(
   files: readonly File[],
   folder: string,
-  tree: Pick<DocumentTree, 'documents' | 'folders' | 'dangling' | 'capabilities'>,
+  tree: {
+    readonly documents: readonly { readonly path: string }[];
+    readonly folders: readonly { readonly path: string }[];
+    readonly dangling: readonly { readonly path: string }[];
+    readonly capabilities: Pick<DocumentTree['capabilities'], 'formats'>;
+  },
 ): Promise<ImportPlan> {
   const accepted: PlannedDocument[] = [];
   const skipped: SkippedFile[] = [];

@@ -6,7 +6,6 @@ import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { pushedLocations } from '../../../../test-support/app/pushedLocations';
 import { taskResourceFixture } from '../../../../test-support/tasks/resource';
-import { agentAttemptProjection } from '../execution/agent/agentAttempt.stories-support';
 import type { TaskAuthoringApi } from './api';
 import { contextView as contextViewOf } from './context/contextModel';
 import { TaskAuthoringView } from './TaskAuthoringView';
@@ -21,20 +20,13 @@ vi.mock('@nevo/ui', async (importOriginal) => ({
   }),
 }));
 
-const commitHeld = vi.hoisted(() => vi.fn());
 vi.mock('../../git/repository/CheckoutRepository', () => ({
-  CheckoutRepository: (props: {
-    readonly commitHeld?: string;
-    readonly onOpenRepository?: () => void;
-  }) => {
-    commitHeld(props.commitHeld);
-
-    return props.onOpenRepository ? (
+  CheckoutRepository: (props: { readonly onOpenRepository?: () => void }) =>
+    props.onOpenRepository ? (
       <button type="button" onClick={props.onOpenRepository}>
         Open repository
       </button>
-    ) : null;
-  },
+    ) : null,
 }));
 
 /** The page of a Task that can start, with the given projection. */
@@ -93,22 +85,6 @@ function renderTask(
 
 describe('TaskAuthoringView layout', () => {
   afterEach(cleanup);
-
-  it('holds the commit while the outcome of an agent in the checkout is unknown', () => {
-    const { agentAttempt: _, ...ready } = agentAttemptProjection('unrecorded');
-    const held = (projection: WorkflowActionProjection) => {
-      renderTask(fakeTaskAuthoringApi(), projection);
-      cleanup();
-
-      return commitHeld.mock.lastCall?.[0] as string | undefined;
-    };
-
-    expect(held(agentAttemptProjection('unknown'))).toContain('Commit waits for the agent');
-    expect(
-      held({ ...ready, checkoutHold: { kind: 'agent-outcome-unknown', redacted: true } }),
-    ).toContain('Commit waits for the agent');
-    expect(held(agentAttemptProjection('unrecorded'))).toBeUndefined();
-  });
 
   it('links the Repository block to the Repository screen only while a merge is unfinished', async () => {
     const { history } = pushedLocations();

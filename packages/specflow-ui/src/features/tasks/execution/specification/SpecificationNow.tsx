@@ -10,7 +10,7 @@ import type {
 import type { NoteAction } from '../../../../app/navigation/noteAction';
 import { useSpecificationWorkspace, type TaskProgressData } from '../../../specs/read-model';
 import { TextAction } from '../../../../shared/actions';
-import { PullRequestInNow } from '../../../git';
+import { CloseAfterIntegration, LeftToIntegrateLine, PullRequestInNow } from '../../../git';
 import { useCheckoutGitState } from '../../../git/read-model';
 import {
   leftToOwnerOf,
@@ -42,6 +42,7 @@ import { PhaseBar } from '../now/PhaseBar';
 import { useDecisionsInNow } from '../now/useDecisionsInNow';
 import { phaseBarOf } from '../now/phases';
 import { SpecificationWorkGroups } from '../now/SpecificationWorkGroups';
+import { isCheckoutInUse } from '../agent/agentAttempt';
 import { useCheckoutFollowsWork } from './useCheckoutFollowsWork';
 import {
   SPECIFICATION_NOW_HEADING,
@@ -88,6 +89,15 @@ export interface SpecificationNowProps {
   readonly onOpenWorkflow?: () => void;
   /** Opens the shared Feedback view at an attempt: the Specification's, or a Task's (`taskId`). */
   readonly onOpenFeedback: (ref: FeedbackRef, taskId?: string) => void;
+  /** Opens the standalone Review result panel from Specification Overview. */
+  readonly onReviewResult?: (target: {
+    readonly taskId?: string | undefined;
+    readonly sessionId?: string | undefined;
+    readonly stepId?: string | undefined;
+    readonly attempt?: number | undefined;
+    readonly result: string;
+    readonly onSubjectScreen?: boolean | undefined;
+  }) => void;
   /** Opens the Specification's own review findings ("View findings"). */
   readonly onOpenFindings: (named?: NamedFindings) => void;
   /** Opens the Notes page on the open notes (an unmet `notes` gate's fix), or on one of them. */
@@ -182,6 +192,7 @@ function SpecificationNowBlock({
   onOpenHistory,
   onOpenWorkflow,
   onOpenFeedback,
+  onReviewResult,
   onOpenFindings,
   onOpenNotes,
   noteHref,
@@ -203,9 +214,7 @@ function SpecificationNowBlock({
   // Another subject's agent attempt holds the checkout (working, or its outcome unknown): the start
   // command refuses every agent start (`checkout-busy`) until it is settled.
   const startHeld = projection.checkoutHold !== undefined;
-  const ownTurn = projection.agentAttempt?.turn.state;
-  const checkoutInUse =
-    startHeld || ownTurn === 'working' || ownTurn === 'stopping' || ownTurn === 'unknown';
+  const checkoutInUse = isCheckoutInUse(projection);
   useCheckoutFollowsWork(specId, activeWorks, projection.attemptCommit, checkoutInUse);
   const { position } = projection;
   const terminal = position.kind === 'terminal';
@@ -283,11 +292,20 @@ function SpecificationNowBlock({
   const heldBy = holdingUnknownWork(activeWorks)?.taskTitle;
 
   // The pull request matters here once the work itself is finished; before that it is the Repository
-  // block's alone.
-  const pullRequest =
-    progress && allTasksDone(progress) && !abandonment && workspace.data?.hasCheckout ? (
-      <PullRequestInNow specId={specId} />
-    ) : undefined;
+  // block's alone. An ended workflow is finished also when it made no Tasks, or all were cancelled.
+  const isWorkDone = terminal ? !abandonment : progress !== undefined && allTasksDone(progress);
+  const hasChanges = isWorkDone && workspace.data?.hasCheckout === true;
+  const operation = git.isPending && !git.isFetched ? 'reading' : git.state?.operation;
+  const pullRequest = !hasChanges ? undefined : terminal ? (
+    <LeftToIntegrateLine specId={specId} operation={operation} />
+  ) : (
+    <PullRequestInNow specId={specId} />
+  );
+  const closeButton = (variant: 'primary' | 'secondary') => (
+    <Button variant={variant} onClick={() => workflow.openExit('close')}>
+      {t('workflowExecution.close.action')}
+    </Button>
+  );
 
   const waitingContent = (ownRow: ReactNode | undefined) => (
     <>
@@ -326,10 +344,21 @@ function SpecificationNowBlock({
         ownRow={ownRow}
         fullTaskHref={fullTaskHref}
         onOpenTask={onOpenTask}
+        {...(onReviewResult
+          ? {
+              onReviewResult: (work) =>
+                onReviewResult({
+                  taskId: work.taskId,
+                  stepId: work.step.id,
+                  attempt: work.attempt,
+                  ...(work.sessionId ? { sessionId: work.sessionId } : {}),
+                  result: work.taskTitle,
+                }),
+            }
+          : {})}
         {...(onOpenReadyTasks ? { onOpenReadyTasks } : {})}
         startHeld={startHeld}
         holdUnknown={projection.checkoutHold?.kind === 'agent-outcome-unknown'}
-        checkoutInUse={checkoutInUse}
         automation={automation.row}
         automationStarting={automation.automation?.starting === true}
         queued={automation.queued}
@@ -371,10 +400,21 @@ function SpecificationNowBlock({
           projection.agentAttempt !== undefined ||
           position.kind === 'awaiting-confirmation'
         }
-        checkoutInUse={checkoutInUse}
         readAt={workspace.dataUpdatedAt}
         fullTaskHref={fullTaskHref}
         onOpenTask={onOpenTask}
+        {...(onReviewResult
+          ? {
+              onReviewResult: (work) =>
+                onReviewResult({
+                  taskId: work.taskId,
+                  stepId: work.step.id,
+                  attempt: work.attempt,
+                  ...(work.sessionId ? { sessionId: work.sessionId } : {}),
+                  result: work.taskTitle,
+                }),
+            }
+          : {})}
         automation={rowElsewhere}
       />
     ) : undefined;
@@ -384,7 +424,7 @@ function SpecificationNowBlock({
   // where the work is and what to do next.
   const summary =
     terminalText || (pullRequest && position.kind !== 'waiting') ? (
-      <div className="grid gap-1 empty:hidden">
+      <div className="grid gap-2 empty:hidden">
         {terminalText ? (
           <Typography as="p" variant="body-sm" className="text-content-secondary">
             {terminalText}
@@ -449,6 +489,17 @@ function SpecificationNowBlock({
           tasks: () => workflow.openTasks(),
           attempt: onOpenHistory,
           feedback: (ref) => onOpenFeedback(ref),
+          ...(onReviewResult
+            ? {
+                reviewResult: (ref) =>
+                  onReviewResult({
+                    stepId: ref.step,
+                    attempt: ref.attempt,
+                    result: ref.result,
+                    onSubjectScreen: true,
+                  }),
+              }
+            : {}),
           findings: onOpenFindings,
           ...(onViewChanges ? { changes: onViewChanges } : {}),
         }}
@@ -458,10 +509,12 @@ function SpecificationNowBlock({
               <Typography as="p" variant="body-sm" className="text-content-muted">
                 {t('workflowExecution.close.noRepository')}
               </Typography>
+            ) : hasChanges ? (
+              <CloseAfterIntegration specId={specId} operation={operation}>
+                {closeButton}
+              </CloseAfterIntegration>
             ) : (
-              <Button onClick={() => workflow.openExit('close')}>
-                {t('workflowExecution.close.action')}
-              </Button>
+              closeButton('primary')
             )
           ) : undefined
         }

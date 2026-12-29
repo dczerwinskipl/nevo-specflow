@@ -1,7 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import { useAppServices } from '../../../../app/useAppServices';
-import { holdRefetchInterval, startCatalogueFromProviders, useHoldEnd } from '../../../sessions';
+import {
+  holdRefetchInterval,
+  providerLimitsSource,
+  startCatalogueFromProviders,
+  useHoldEnd,
+} from '../../../sessions';
 import type { AgentCatalogue } from '../../../sessions';
 
 export const createAgentsKey = ['create', 'agent-providers'] as const;
@@ -65,10 +70,7 @@ export function useCreateAgents(
         catalogue: startCatalogueFromProviders(effectiveProviders),
         providers: effectiveProviders,
         // A standalone start's limits (no Specification yet), read while the picker is shown.
-        limits: {
-          queryKey: [{}],
-          read: (signal) => managedSessionsApi.providerLimits({}, signal),
-        },
+        limits: providerLimitsSource(managedSessionsApi, undefined, () => providers.refetch()),
       }
     : providers.isError
       ? { status: 'error' }

@@ -12,12 +12,10 @@ export const dropdownOptionLabelClassName =
   'min-w-0 w-full whitespace-normal wrap-anywhere text-current';
 export const dropdownOptionDescriptionClassName =
   'min-w-0 w-full whitespace-normal wrap-anywhere text-content-secondary';
-export const optionSelectionAccentClassName =
-  'pointer-events-none absolute inset-y-1 left-0 w-0.5 rounded-full bg-action-primary';
 export const optionMetaClassName =
   'min-w-0 max-w-full self-start whitespace-normal wrap-anywhere text-content-secondary';
 
-/** Kept separate from menu rows: dropdown selection is a background and a non-layout left accent. */
+/** Kept separate from menu rows: dropdown selection uses a subtle background and a right check icon in a reserved `pr-9` gutter so text never shifts. */
 export function optionItemClassName({
   keepsReasonReadable,
   unavailable,
@@ -26,7 +24,7 @@ export function optionItemClassName({
   unavailable: boolean;
 }) {
   return cn(
-    'relative flex min-h-control-height-compact w-full select-none flex-col items-start gap-0.5 rounded-control px-control-padding-compact py-1.5 text-left text-body-sm text-content-secondary outline-none',
+    'relative flex min-h-control-height-compact w-full select-none flex-col items-start gap-0.5 rounded-control pl-control-padding-compact pr-9 py-1.5 text-left text-body-sm text-content-secondary outline-none',
     'data-[design-prop-state=highlighted]:bg-surface-hover data-[design-prop-state=highlighted]:text-content-primary',
     'data-[highlighted]:bg-surface-hover data-[highlighted]:text-content-primary data-[focused]:bg-surface-hover data-[focused]:text-content-primary data-[hovered]:bg-surface-hover data-[hovered]:text-content-primary',
     'data-[highlighted]:outline-solid data-[highlighted]:outline-1 data-[highlighted]:-outline-offset-1 data-[highlighted]:outline-focus-ring data-[focused]:outline-solid data-[focused]:outline-1 data-[focused]:-outline-offset-1 data-[focused]:outline-focus-ring',

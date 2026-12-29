@@ -242,7 +242,7 @@ export function createDecisionSessions({
       modelId: model,
       ...(effort !== undefined ? { effort } : {}),
     };
-    await sessions.validate(selection, { specId });
+    await sessions.validate(selection, { specId, productCommands: true });
     await commitsMade(specId);
     const role = await roleThatAsked(entry, specId, roleOfSession);
 
@@ -424,6 +424,7 @@ function decisionToCarryOut(
       switch (carrier.reason) {
         case 'automation-off':
         case 'automation-paused':
+        case 'automation-unreadable':
         case 'not-carried-out':
         case 'no-agent':
           if (startedBy === 'owner') {

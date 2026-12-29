@@ -97,6 +97,7 @@ async function engineWritesOf(engine: SpecFlowEngine, workspaceId: string): Prom
           write: {
             sha256: path.post?.sha256 ?? null,
             source: 'journal',
+            change: DOCUMENT_CHANGE_STAGE_FACTS[journal.stage].pending ? 'pending' : 'failed',
             operationIds: [journal.operationId],
             operationCount: 1,
             executions:

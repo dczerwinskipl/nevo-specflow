@@ -354,7 +354,11 @@ export interface JournalFileStat {
 }
 
 export interface TolerantJournalReader<TRow> {
-  /** Reads one file; MUST NOT throw for a bad file (return the unreadable row instead). */
+  /**
+   * Reads one file; for what the file holds it MUST NOT throw (return the unreadable row instead). It
+   * throws only when the file could not be read: one that is gone by then is absent, every other one
+   * is `unreadable` until the next read ({@link readTolerantRow}).
+   */
   readonly readRow: (
     path: string,
     operationId: string,
@@ -363,6 +367,24 @@ export interface TolerantJournalReader<TRow> {
   ) => Promise<TRow>;
   /** The row of a file that cannot be read: only its id and time are known. */
   readonly unreadable: (operationId: string, updatedAt: Date) => TRow;
+}
+
+/**
+ * The row of a file seen by its stat, and whether it may be kept for that stat. Another process settles
+ * (moves) or removes records at any time, also between the stat and the read: that is no row, not an
+ * unreadable one. A failed read says nothing of the file, so its row is never kept.
+ */
+async function readTolerantRow<TRow>(
+  reader: TolerantJournalReader<TRow>,
+  ...[path, operationId, stat, updatedAt]: Parameters<TolerantJournalReader<TRow>['readRow']>
+): Promise<{ readonly row: TRow; readonly keep: boolean } | undefined> {
+  try {
+    return { row: await reader.readRow(path, operationId, stat, updatedAt), keep: true };
+  } catch (error) {
+    return isMissing(error)
+      ? undefined
+      : { row: reader.unreadable(operationId, updatedAt), keep: false };
+  }
 }
 
 interface Memo<TRow> {
@@ -448,14 +470,22 @@ export async function listJournalRowsTolerant<TRow>(
       continue;
     }
 
-    const row = await reader.readRow(path, operationId, stat, updatedAt);
-    next.set(name, {
-      mtimeMs: stat.mtimeMs,
-      ctimeMs: stat.ctimeMs,
-      size: stat.size,
-      ino: stat.ino,
-      row,
-    });
+    const read = await readTolerantRow(reader, path, operationId, stat, updatedAt);
+    if (read === undefined) {
+      continue;
+    }
+
+    const { row } = read;
+    if (read.keep) {
+      next.set(name, {
+        mtimeMs: stat.mtimeMs,
+        ctimeMs: stat.ctimeMs,
+        size: stat.size,
+        ino: stat.ino,
+        row,
+      });
+    }
+
     rows.push(row);
   }
 
@@ -466,7 +496,7 @@ export async function listJournalRowsTolerant<TRow>(
 
 /**
  * The tolerant row of ONE operation (same read as the list, never takes the lock and never spawns
- * Git); `undefined` when no journal file exists or the id is not an operation id.
+ * Git); `undefined` when no journal file exists (any more) or the id is not an operation id.
  */
 export async function readJournalRowTolerant<TRow>(
   context: ResolvedProjectHome,
@@ -490,5 +520,5 @@ export async function readJournalRowTolerant<TRow>(
     return reader.unreadable(operationId, new Date(0));
   }
 
-  return reader.readRow(path, operationId, stat, new Date(stat.mtimeMs));
+  return (await readTolerantRow(reader, path, operationId, stat, new Date(stat.mtimeMs)))?.row;
 }

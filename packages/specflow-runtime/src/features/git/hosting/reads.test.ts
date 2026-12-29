@@ -1,6 +1,7 @@
+import { ClientRead, currentClientRead, runClientRead } from '@nevo/specflow-engine';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { GitHostingProvider, HostedChangeRequest } from './port';
+import type { GitHostingProvider, HostedChangeRequest, HostedList } from './port';
 import { createHostingReads, type HostingReadsOptions } from './reads';
 import { HOSTING_PROVIDERS } from './registry';
 
@@ -19,17 +20,31 @@ const change = (branch: string, number = 1): HostedChangeRequest => ({
   baseCommit: 'b'.repeat(40),
 });
 
+const listed = (
+  ...branches: readonly (readonly [string, readonly HostedChangeRequest[]])[]
+): HostedList => ({
+  fork: false,
+  moved: false,
+  branches: new Map(branches),
+  heads: new Map(),
+});
+
 function setUp(options: HostingReadsOptions = {}) {
   let time = START;
   const list = vi.fn<GitHostingProvider['list']>((_, branches) =>
-    Promise.resolve({ ok: true, value: new Map(branches.map((name) => [name, [change(name)]])) }),
+    Promise.resolve({
+      ok: true,
+      value: listed(...branches.map((name) => [name, [change(name)]] as const)),
+    }),
   );
   const read = vi.fn<GitHostingProvider['read']>(() =>
     Promise.resolve({ ok: true, value: undefined }),
   );
-  const provider: GitHostingProvider = { ...HOSTING_PROVIDERS[0]!, list, read };
+  const squashMessage = vi.fn<GitHostingProvider['squashMessage']>();
+  const provider: GitHostingProvider = { ...HOSTING_PROVIDERS[0]!, list, read, squashMessage };
 
   return {
+    squashMessage,
     list,
     read,
     target: { provider, repository: { host: 'github.com', path: 'team/app' }, settings: {} },
@@ -47,7 +62,135 @@ function setUp(options: HostingReadsOptions = {}) {
 const failing = (failure: { kind: 'unreachable' | 'auth' | 'rate-limited'; retryAt?: number }) =>
   ({ ok: false, failure }) as const;
 
+describe('the text of a squash commit', () => {
+  it('is read each time, and an older one does not stand in for a failure', async () => {
+    const { reads, target, squashMessage } = setUp();
+    const value = { headCommit: 'a'.repeat(40), commitTitle: 'A title (#1)', commitBody: '' };
+    squashMessage.mockResolvedValueOnce({ ok: true, value });
+    expect(await reads.squashMessage(target, 1, 'a')).toEqual({
+      value,
+      readAt: '2026-12-26T12:00:00.000Z',
+    });
+    squashMessage.mockResolvedValueOnce(failing({ kind: 'unreachable' }));
+    expect(await reads.squashMessage(target, 1, 'a')).toEqual({ failure: { kind: 'unreachable' } });
+  });
+
+  it('ends the short time of details with another commit', async () => {
+    const { reads, target, read, squashMessage } = setUp();
+    const text = (headCommit: string) => ({
+      ok: true as const,
+      value: { headCommit, commitTitle: 'A title (#1)', commitBody: '' },
+    });
+    read.mockResolvedValue({ ok: true, value: { change: change('a') } });
+    await reads.details(target, 1, 'a');
+    squashMessage.mockResolvedValueOnce(text('a'.repeat(40)));
+    await reads.squashMessage(target, 1, 'a');
+    await reads.details(target, 1, 'a');
+    expect(read).toHaveBeenCalledOnce();
+
+    squashMessage.mockResolvedValueOnce(text('c'.repeat(40)));
+    await reads.squashMessage(target, 1, 'a');
+    await reads.details(target, 1, 'a');
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not let a read of the details that runs meanwhile stand for the new commit', async () => {
+    const { reads, target, read, squashMessage } = setUp();
+    const newer = { ...change('a'), headCommit: 'c'.repeat(40) };
+    const sent = Promise.withResolvers<Awaited<ReturnType<GitHostingProvider['read']>>>();
+    read.mockReturnValueOnce(sent.promise);
+    read.mockResolvedValueOnce({ ok: true, value: { change: newer } });
+    const running = reads.details(target, 1, 'a');
+    squashMessage.mockResolvedValueOnce({
+      ok: true,
+      value: { headCommit: newer.headCommit, commitTitle: 'A title (#1)', commitBody: '' },
+    });
+    await reads.squashMessage(target, 1, 'a');
+    expect(await reads.details(target, 1, 'a')).toMatchObject({ value: { change: newer } });
+
+    sent.resolve({ ok: true, value: { change: change('a') } });
+    expect(await running).toMatchObject({ value: { change: change('a') } });
+    expect(await reads.details(target, 1, 'a')).toMatchObject({ value: { change: newer } });
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('is read to its end when the client leaves, and what it tells is kept', async () => {
+    const { reads, target, read, squashMessage } = setUp({
+      credential: async () => {
+        await new Promise((resolve) => setImmediate(resolve));
+        currentClientRead()?.throwIfLeft();
+
+        return { kind: 'program', token: 'token' };
+      },
+    });
+    const details = { ok: true as const, value: { change: change('a') } };
+    read.mockResolvedValue(details);
+    await reads.details(target, 1, 'a');
+    const left = async (answer: Awaited<ReturnType<GitHostingProvider['squashMessage']>>) => {
+      squashMessage.mockResolvedValueOnce(answer);
+      const client = new ClientRead();
+      const reading = runClientRead(client, () => reads.squashMessage(target, 1, 'a'));
+      client.leave();
+      await reading;
+      expect(client.host).toMatchObject({ count: 1, running: 0 });
+      await reads.details(target, 1, 'a');
+    };
+
+    const text = (headCommit: string) => ({ headCommit, commitTitle: 'A title', commitBody: '' });
+
+    // The details stay after a failure and after a text of the commit they have.
+    await left(failing({ kind: 'unreachable' }));
+    await left({ ok: true, value: text('a'.repeat(40)) });
+    expect(read).toHaveBeenCalledOnce();
+
+    await left({ ok: true, value: text('c'.repeat(40)) });
+    expect(read).toHaveBeenCalledTimes(2);
+
+    await left(failing({ kind: 'rate-limited', retryAt: START + 60_000 }));
+    expect(await reads.ofBranch(target, 'a')).toMatchObject({ failure: { kind: 'rate-limited' } });
+  });
+
+  it('is given when the host says to wait, and then nothing is sent', async () => {
+    const { reads, target, squashMessage, list, pass } = setUp();
+    const value = {
+      headCommit: 'a'.repeat(40),
+      commitTitle: 'A title (#1)',
+      commitBody: '',
+      authorsIncomplete: true,
+    } as const;
+    squashMessage.mockResolvedValueOnce({ ok: true, value, retryAt: START + 60_000 });
+    expect(await reads.squashMessage(target, 1, 'a')).toMatchObject({ value });
+    expect(await reads.ofBranch(target, 'a')).toEqual({
+      failure: { kind: 'rate-limited', retryAt: '2026-12-26T12:01:00.000Z' },
+    });
+    expect(list).not.toHaveBeenCalled();
+    pass(61);
+    expect(await reads.ofBranch(target, 'a')).toHaveProperty('value');
+  });
+});
+
 describe('reads of the Git host', () => {
+  it('sends a request to its end for the others when the client that asked first leaves', async () => {
+    const { reads, target, list } = setUp({
+      credential: async () => {
+        await new Promise((resolve) => setImmediate(resolve));
+        currentClientRead()?.throwIfLeft();
+
+        return { kind: 'program', token: 'token' };
+      },
+    });
+    const read = new ClientRead();
+    const first = runClientRead(read, () => reads.ofBranch(target, 'feat/a'));
+    const second = reads.ofBranch(target, 'feat/a');
+    read.leave();
+
+    expect(await second).toMatchObject({ value: { changes: [{ number: 1 }] } });
+    expect(await first).toEqual(await second);
+    expect(await reads.ofBranch(target, 'feat/a')).toEqual(await second);
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(read.host).toMatchObject({ count: 1, running: 0 });
+  });
+
   it('are shared while they run and given again for 15 seconds', async () => {
     const { reads, target, list, pass } = setUp();
 
@@ -55,7 +198,10 @@ describe('reads of the Git host', () => {
     pass(14);
     const later = await reads.ofBranch(target, 'a');
     expect(both).toEqual([later, later]);
-    expect(later).toEqual({ value: [change('a')], readAt: '2026-12-26T12:00:00.000Z' });
+    expect(later).toEqual({
+      value: { changes: [change('a')], fork: false },
+      readAt: '2026-12-26T12:00:00.000Z',
+    });
     expect(list).toHaveBeenCalledOnce();
 
     pass(1);
@@ -88,11 +234,11 @@ describe('reads of the Git host', () => {
       ({ ...change(branch, number), state: 'merged' }) as const;
     list.mockResolvedValue({
       ok: true,
-      value: new Map([
+      value: listed(
         ['a', [merged('a', 9), change('a', 7), merged('a', 5)]],
         ['b', [merged('b', 8), merged('b', 6)]],
         ['c', []],
-      ]),
+      ),
     });
 
     const { value } = await reads.current(target, ['a', 'b', 'c']);
@@ -109,7 +255,7 @@ describe('reads of the Git host', () => {
     list.mockResolvedValueOnce(failing({ kind: 'unreachable' }));
 
     expect(await reads.ofBranch(target, 'a')).toEqual({
-      value: [change('a')],
+      value: { changes: [change('a')], fork: false },
       readAt: '2026-12-26T12:00:00.000Z',
       failure: { kind: 'unreachable' },
     });
@@ -118,9 +264,43 @@ describe('reads of the Git host', () => {
     expect(list).toHaveBeenCalledTimes(2);
     pass(1);
     expect(await reads.ofBranch(target, 'a')).toEqual({
-      value: [change('a')],
+      value: { changes: [change('a')], fork: false },
       readAt: '2026-12-26T12:00:23.000Z',
     });
+  });
+
+  it('are sent at once for a decision, and after they expired, keeping what is known', async () => {
+    const { reads, target, list } = setUp();
+    expect(reads.lastOfBranch(target, 'a')).toBeUndefined();
+    const first = await reads.ofBranch(target, 'a');
+    await reads.ofBranch(target, 'a', { fresh: true });
+    expect(list).toHaveBeenCalledTimes(2);
+
+    reads.expire();
+    expect(reads.lastOfBranch(target, 'a')).toEqual({ ...first, expired: true });
+    list.mockResolvedValueOnce(failing({ kind: 'unreachable' }));
+    expect(await reads.ofBranch(target, 'a')).toEqual({
+      ...first,
+      failure: { kind: 'unreachable' },
+    });
+    expect(list).toHaveBeenCalledTimes(3);
+    expect(reads.lastOfBranch(target, 'a')).not.toHaveProperty('expired');
+  });
+
+  it('that were sent before they expired replace no later answer', async () => {
+    const { reads, target, list } = setUp();
+    const late = Promise.withResolvers<Awaited<ReturnType<GitHostingProvider['list']>>>();
+    list.mockReturnValueOnce(late.promise);
+    const before = reads.ofBranch(target, 'a');
+    await vi.waitFor(() => expect(list).toHaveBeenCalledOnce());
+
+    const after = await reads.ofBranch(target, 'a', { fresh: true });
+    late.resolve({ ok: true, value: listed(['a', []]) });
+
+    expect((await before).value?.changes).toEqual([]);
+    expect(reads.lastOfBranch(target, 'a')).toEqual(after);
+    expect(await reads.ofBranch(target, 'a')).toEqual(after);
+    expect(list).toHaveBeenCalledTimes(2);
   });
 
   it('send nothing to a host that said to wait, whatever is asked', async () => {
@@ -131,7 +311,7 @@ describe('reads of the Git host', () => {
     expect(await reads.ofBranch(target, 'a')).toEqual({ failure });
     pass(59);
     expect(await reads.ofBranch(target, 'a')).toEqual({ failure });
-    expect(await reads.details(target, 1)).toEqual({ failure });
+    expect(await reads.details(target, 1, 'a')).toEqual({ failure });
     expect(list).toHaveBeenCalledOnce();
     expect(read).not.toHaveBeenCalled();
 
@@ -165,12 +345,12 @@ describe('reads of the Git host', () => {
   it('tell "there is none" from "nothing was read"', async () => {
     const { reads, target } = setUp();
 
-    expect(await reads.details(target, 7)).toEqual({ readAt: '2026-12-26T12:00:00.000Z' });
+    expect(await reads.details(target, 7, 'a')).toEqual({ readAt: '2026-12-26T12:00:00.000Z' });
   });
 
   it('fail for a branch the host could not read, which the overview leaves out', async () => {
     const { reads, target, list } = setUp();
-    list.mockResolvedValue({ ok: true, value: new Map([['b', [change('b')]]]) });
+    list.mockResolvedValue({ ok: true, value: listed(['b', [change('b')]]) });
 
     expect(await reads.ofBranch(target, 'a')).toEqual({ failure: { kind: 'other' } });
     const { value } = await reads.current(target, ['a', 'b']);

@@ -1,6 +1,8 @@
 import type { SpecFlowEngine } from '../../application';
 import { sha256Hex } from '../../hash';
+import { resourcesForBranchUpdate } from '../../specs/branch-update/model';
 import { unfinishedGitOperationOf } from '../../specs/coordination/git-operation';
+import { isCheckoutInOperation, readExecutionClaimOn } from '../../specs/coordination/resources';
 import {
   GIT_OPERATION_IN_PROGRESS,
   type UnfinishedGitOperation,
@@ -51,7 +53,8 @@ import { attemptWorkPaths, attemptWorkState } from './attempt-work';
  *   of an attempt the owner took over, or of an open agent attempt (no outcome yet) one of whose
  *   Turns settled (`attemptId`). SpecFlow's own records (the manifest, the execution state, the
  *   Task index and each Task's `task.yaml`) are never an attempt's work: they keep their kind
- *   (`attemptWorkPaths`); a Task's documents and content are.
+ *   (`attemptWorkPaths`); a Task's documents and content are. What the attempt of another
+ *   Specification of the checkout holds is an attempt's work too, without its `attemptId`.
  */
 export type CheckoutFileKind = 'saved' | 'outside' | 'attempt';
 
@@ -70,10 +73,21 @@ export interface CheckoutFile {
   readonly group?: string;
   /**
    * Why the owner cannot commit it here, when they cannot: `other-owner` (another Specification's
-   * or the definitions' saved file), `oversize` (too large to verify), `folder` (a nested
-   * repository), `attempt-commit-pending` (the attempt's own commit is about to run).
+   * or the definitions' saved file, or the work another Specification's attempt holds), `oversize` (too large to verify), `folder` (a nested
+   * repository), `attempt-commit-pending` (the attempt's own commit is about to run),
+   * `held-suspension` (the owner decides on its agent's suspension first), `document-save-pending`
+   * (SpecFlow is still saving and committing it), `document-commit-failed` (that commit failed: it is
+   * retried in Documents).
    */
-  readonly locked?: 'other-owner' | 'oversize' | 'folder' | 'symlink' | 'attempt-commit-pending';
+  readonly locked?:
+    | 'other-owner'
+    | 'oversize'
+    | 'folder'
+    | 'symlink'
+    | 'attempt-commit-pending'
+    | 'held-suspension'
+    | 'document-save-pending'
+    | 'document-commit-failed';
 }
 
 /** A finished, taken-over or open agent attempt with uncommitted work in the checkout. */
@@ -93,32 +107,54 @@ export interface CheckoutAttempt {
   readonly paths: readonly string[];
 }
 
+/** An agent whose Turn holds the checkout, or one SpecFlow cannot tell the outcome of. */
+export type CheckoutAgent = 'agent-working' | 'agent-outcome-unknown';
+
 /**
  * Why an action waits, the first that applies: an unfinished Git operation
- * (`unfinishedGitOperationOf`); an agent attempt's commit that failed or has not run; a suspension
- * that waits for the owner; uncommitted files the action does not accept.
+ * (`unfinishedGitOperationOf`); an agent at work in the checkout; an agent attempt's commit that
+ * failed or has not run; a suspension that waits for the owner; a document commit that failed, or
+ * files SpecFlow is still saving; the work of open attempts, which SpecFlow commits when their step
+ * ends; another Specification's files, its failed attempt commit's included, which the owner commits
+ * there; uncommitted files the action does not accept. An attempt commit that has not run may be
+ * another Specification's.
  */
 export type CheckoutWaitReason =
-  typeof GIT_OPERATION_IN_PROGRESS | 'attempt-commit' | 'held-suspension' | 'uncommitted-files';
+  | typeof GIT_OPERATION_IN_PROGRESS
+  | CheckoutAgent
+  | 'attempt-commit-failed'
+  | 'attempt-commit-pending'
+  | 'held-suspension'
+  | 'document-commit-failed'
+  | 'document-save-pending'
+  | 'attempt-open'
+  | 'other-specification'
+  | 'uncommitted-files';
 
 /** Which actions wait now, each with its reason; an action without one does not wait. */
 export interface CheckoutWaits {
   /**
-   * An agent that can write is not started: the Git operation, a waiting attempt commit, a held
-   * suspension, or the clean-baseline admission of an agent Turn refuses it.
+   * An agent that can write is not started: the Git operation, another agent, a waiting attempt
+   * commit, a held suspension, or the clean-baseline admission of an agent Turn refuses it.
    */
   readonly runWithAgent?: CheckoutWaitReason;
   /**
-   * Git refuses every commit here, Commit & switch and Commit & suspend included. What keeps single
-   * files out of a commit is said by them (`locked`) and by `incomplete`.
+   * The owner can commit nothing here: Git refuses every commit (Commit & switch and Commit & suspend
+   * included), an agent holds the checkout, an attempt's own commit is about to run, a document
+   * commit failed, or every file waits for SpecFlow or a decision. What keeps single files out of a
+   * commit is said by them (`locked`) and by `incomplete`.
    */
   readonly commit?: CheckoutWaitReason;
   /**
    * The workflow admission refuses a write: the Git operation while SpecFlow commits it (with
-   * automatic commits off Confirm saves, and only its commit waits), or a waiting attempt commit.
+   * automatic commits off Confirm saves, and only its commit waits), an agent, or a waiting attempt
+   * commit.
    */
   readonly confirm?: CheckoutWaitReason;
-  /** Close's preflight refuses the Git operation or a dirty path (not its own execution state). */
+  /**
+   * Close's preflight refuses the Git operation, an agent, or a dirty path (not its own execution
+   * state, nor a save still in the queue: Close waits for that one itself).
+   */
   readonly close?: CheckoutWaitReason;
 }
 
@@ -127,9 +163,19 @@ export type CheckoutGitState =
   | {
       readonly git: 'on';
       readonly branch: string;
+      /** The commit of HEAD; absent before the first one. */
+      readonly head?: string;
+      /**
+       * What works in the checkout now, so that nothing can be pushed from it: an operation of
+       * SpecFlow (a branch update, a Close) or an agent.
+       */
+      readonly holder?: 'operation' | 'agent';
       /** The branch Close integrates into, when the project names one. */
       readonly base?: string;
-      /** The identity of what the owner looked at: a commit of another state is stale. */
+      /**
+       * The identity of the files the owner looked at: a commit of another state is stale. `head` and
+       * `holder` are not in it, so neither makes a commit stale.
+       */
       readonly revision: string;
       readonly files: readonly CheckoutFile[];
       /** More files are uncommitted than SpecFlow can tell apart: nothing can be committed here. */
@@ -149,6 +195,18 @@ export interface CheckoutGitFacts {
   /** The ledger entries of the Specification, by path. */
   readonly ledger: ReadonlyMap<string, ScopeEntry>;
   readonly holds: readonly AttemptCommitPathHold[];
+}
+
+/** What the read asks beside the Engine's own records. */
+export interface CheckoutGitDependencies extends Pick<
+  AgentAttemptDependencies,
+  'workflow' | 'journal'
+> {
+  /**
+   * The agent holding the checkout. The Runtime answers it, because only the Session tells that a
+   * Turn whose claim still reads as running has an unknown outcome; absent, the claim decides.
+   */
+  readonly agent?: (workspaceId: string, specId: string) => Promise<CheckoutAgent | undefined>;
 }
 
 function letterOf(fact: DirtyPathFact): CheckoutFile['status'] {
@@ -249,7 +307,7 @@ async function agentAttemptsWithWork(
  */
 export async function readCheckoutGitFacts(
   engine: SpecFlowEngine,
-  dependencies: Pick<AgentAttemptDependencies, 'workflow' | 'journal'>,
+  dependencies: CheckoutGitDependencies,
   specId: string,
 ): Promise<CheckoutGitFacts | { readonly git: 'off' }> {
   const policy = (await readProjectGitPolicy(engine.context)).policy;
@@ -263,16 +321,22 @@ export async function readCheckoutGitFacts(
   }
 
   const { workspaceId, workspaceRoot } = found;
+  // In the order the work moves: an agent records what it leaves before it lets go of the checkout,
+  // and its commit ends before Git has nothing uncommitted. Whatever ended before one read is seen by
+  // the next, so the answer never shows the files without who takes them.
+  const agent = await (dependencies.agent ?? claimingAgentOf(engine))(workspaceId, specId);
+  const [holdsRead, withWork] = await Promise.all([
+    readAttemptCommitHolds(engine, workspaceId),
+    agentAttemptsWithWork(dependencies, specId),
+  ]);
   const operation = await unfinishedGitOperationOf(engine.context, {
     workspaceId,
     root: workspaceRoot,
   });
-  const [facts, holdsRead, listing, branch, withWork] = await Promise.all([
+  const [facts, listing, { branch, head }] = await Promise.all([
     engineAttributionFacts(engine, workspaceId),
-    readAttemptCommitHolds(engine, workspaceId),
     listLedgerRecords(engine.context, { workspaceId }),
-    operation?.branch ?? openVersionControl(engine).commits.currentBranch(workspaceRoot),
-    agentAttemptsWithWork(dependencies, specId),
+    checkedOut(engine, workspaceRoot, operation),
   ]);
   const records: readonly LedgerRecord[] = listing.records;
   const mine = records.filter(
@@ -285,10 +349,20 @@ export async function readCheckoutGitFacts(
       .filter((record) => !mine.includes(record))
       .flatMap((record) => record.entries.map((entry) => entry.path)),
   );
+  const definitions = new Set(
+    records
+      .filter((record) => record.owner.kind === 'definitions')
+      .flatMap((record) => record.entries.map((entry) => entry.path)),
+  );
   const groups = groupsOf(entries);
-  const holds = holdsRead.readable
-    ? holdsRead.holds.filter((hold) => hold.wait.subject.specId === specId)
-    : [];
+  const checkoutHolds = holdsRead.readable ? holdsRead.holds : [];
+  const holds = checkoutHolds.filter((hold) => hold.wait.subject.specId === specId);
+  // What the attempts of the checkout's other Specifications hold: never committed from here.
+  const othersHold = new Map(
+    checkoutHolds
+      .filter((hold) => hold.wait.subject.specId !== specId)
+      .flatMap((hold) => hold.paths.map((path) => [path, hold.wait.reason] as const)),
+  );
   const dirtyFacts = facts?.paths ?? [];
   const dirty = new Map(dirtyFacts.map((fact) => [fact.path, fact]));
 
@@ -351,13 +425,15 @@ export async function readCheckoutGitFacts(
     }
   }
 
-  const pendingAttempts = new Set(
-    attempts.filter((entry) => entry.state === 'commit-pending').map((entry) => entry.attemptId),
-  );
+  const attemptStates = new Map(attempts.map((entry) => [entry.attemptId, entry.state]));
   const files: CheckoutFile[] = dirtyFacts.map((fact) => {
     const attemptId = attemptOf.get(fact.path);
     const kind: CheckoutFileKind =
-      attemptId !== undefined ? 'attempt' : isEngineAttributed(fact) ? 'saved' : 'outside';
+      attemptId !== undefined || othersHold.has(fact.path)
+        ? 'attempt'
+        : isEngineAttributed(fact)
+          ? 'saved'
+          : 'outside';
     const locked: CheckoutFile['locked'] =
       fact.area.kind === 'nested-repository'
         ? 'folder'
@@ -365,11 +441,13 @@ export async function readCheckoutGitFacts(
           ? 'symlink'
           : fact.oversize === true
             ? 'oversize'
-            : others.has(fact.path) && !ledger.has(fact.path)
+            : othersHold.has(fact.path) || (others.has(fact.path) && !ledger.has(fact.path))
               ? 'other-owner'
-              : attemptId !== undefined && pendingAttempts.has(attemptId)
+              : attemptId !== undefined && attemptStates.get(attemptId) === 'commit-pending'
                 ? 'attempt-commit-pending'
-                : undefined;
+                : attemptId !== undefined && attemptStates.get(attemptId) === 'suspension-held'
+                  ? 'held-suspension'
+                  : documentLockOf(fact);
     const group = groups.get(fact.path);
 
     return {
@@ -388,8 +466,28 @@ export async function readCheckoutGitFacts(
     await readWorkspaceRegistry(engine.context),
     specId,
   );
+  // The agent the waits name, never one read later.
+  const holder = agent
+    ? 'agent'
+    : (await isCheckoutInOperation(
+          engine.context,
+          resourcesForBranchUpdate({
+            workspaceId,
+            branch,
+            occupants: [specId, ...siblings.map((sibling) => sibling.specId)],
+          }),
+        ))
+      ? 'operation'
+      : undefined;
   const waits = waitsOf({
     operation,
+    agent,
+    files,
+    openAttempts: new Set(
+      attempts.filter((entry) => entry.state === 'open').flatMap((entry) => entry.paths),
+    ),
+    elsewhere: committedElsewhere(files, othersHold, definitions),
+    directory,
     autoCommit: effectiveAutoCommit(policy, 'documents').auto,
     facts,
     holds: holdsRead,
@@ -404,6 +502,8 @@ export async function readCheckoutGitFacts(
   const state: CheckoutGitFacts['state'] = {
     git: 'on',
     branch,
+    ...(head !== undefined ? { head } : {}),
+    ...(holder !== undefined ? { holder } : {}),
     ...(policy.integrationTargetBranch ? { base: policy.integrationTargetBranch } : {}),
     revision: sha256Hex(
       JSON.stringify([
@@ -423,6 +523,44 @@ export async function readCheckoutGitFacts(
   return { state, workspaceId, dirty, ledger, holds };
 }
 
+/** What the owner's commit leaves to SpecFlow's own commit of a saved document. */
+function documentLockOf({
+  engine,
+}: DirtyPathFact): 'document-save-pending' | 'document-commit-failed' | undefined {
+  const change = engine?.find((write) => write.latest)?.change;
+
+  return change && (change === 'pending' ? 'document-save-pending' : 'document-commit-failed');
+}
+
+/** The agent of an unsettled execution claim on the checkout, by the claim alone. */
+const claimingAgentOf =
+  (engine: SpecFlowEngine) =>
+  async (workspaceId: string): Promise<CheckoutAgent | undefined> => {
+    const claim = await readExecutionClaimOn(engine.context, ['checkout-scoped:' + workspaceId]);
+
+    return claim && (claim.phase === 'unknown' ? 'agent-outcome-unknown' : 'agent-working');
+  };
+
+/** The branch and its commit, from one Git process. A rebase detaches HEAD, so it names its branch. */
+async function checkedOut(
+  engine: SpecFlowEngine,
+  root: string,
+  operation: UnfinishedGitOperation | undefined,
+): Promise<{ readonly branch: string; readonly head?: string }> {
+  const read = await executeGit(root, ['rev-parse', 'HEAD', '--symbolic-full-name', 'HEAD']);
+  const [head, ref = ''] = read.exitCode === 0 ? read.stdout.trim().split('\n') : [];
+  const attached = /^refs\/heads\/(.+)$/u.exec(ref)?.[1];
+
+  return {
+    branch:
+      operation?.branch ??
+      attached ??
+      // Before the first commit; it refuses a detached HEAD.
+      (await openVersionControl(engine).commits.currentBranch(root)),
+    ...(head ? { head } : {}),
+  };
+}
+
 async function isSymbolicLink(absolute: string): Promise<boolean> {
   try {
     return (await lstat(absolute)).isSymbolicLink();
@@ -433,18 +571,29 @@ async function isSymbolicLink(absolute: string): Promise<boolean> {
 
 /**
  * Which actions wait and why, judged by the very rules that admit them, never re-derived: an
- * unfinished Git operation first, whatever the files (`unfinishedGitOperationOf`); Run with agent by the
+ * unfinished Git operation first, whatever the files (`unfinishedGitOperationOf`); then an agent's
+ * claim on the checkout, which refuses every start, commit and workflow write; Run with agent by the
  * clean-baseline admission of an agent Turn (`assertCleanBaseline`) and the workflow write admission
  * of a waiting attempt commit (`specificationWaitOf`); Close by its clean-tree check
  * (`isAcceptedDirtyPath`: the Specification's own and its siblings' execution state are accepted, an
- * attempt's held path never); Confirm and Reject by the workflow write admission. A rule that cannot
- * judge (records unreadable) waits.
+ * attempt's held path never; a save still in the queue is committed by Close before it looks);
+ * Confirm and Reject by the workflow write admission. A rule that cannot judge (records unreadable)
+ * waits. Files only the work of open attempts are named so (`attempt-open`): SpecFlow commits them
+ * when the step ends, so they are no request to the owner, who still may commit them.
  *
  * Display only: files a start cut short restored from secured work still read as waiting here, although
  * the next start accepts them. Telling them apart would need more Git calls on a page read.
  */
 function waitsOf(input: {
   readonly operation: UnfinishedGitOperation | undefined;
+  readonly agent: CheckoutAgent | undefined;
+  readonly files: readonly CheckoutFile[];
+  /** The uncommitted paths of open attempts. */
+  readonly openAttempts: ReadonlySet<string>;
+  /** What belongs to the checkout's other Specifications. */
+  readonly elsewhere: CommittedElsewhere;
+  /** The Specification's folder, checkout-relative. */
+  readonly directory: string;
   /** SpecFlow commits its saves itself: a workflow write is refused where Git takes no commit. */
   readonly autoCommit: boolean;
   readonly facts: AttributionFacts | undefined;
@@ -452,51 +601,191 @@ function waitsOf(input: {
   readonly specId: string;
   readonly check: CleanTreeCheck;
 }): CheckoutWaits {
-  let attemptWaits: boolean;
+  let attempt: 'attempt-commit-failed' | 'attempt-commit-pending' | undefined;
   let held: boolean;
   try {
-    attemptWaits = specificationWaitOf(input.holds, input.specId) !== undefined;
+    attempt = attemptCommitOf(input.holds, input.specId);
     // A held suspension in the checkout waits for the owner's decision (#328): no agent runs and
     // the checkout does not close; its own Confirm is what decides it.
     held = heldSuspensionsOf(input.holds).length > 0;
   } catch {
-    attemptWaits = true;
+    attempt = 'attempt-commit-failed';
     held = true;
   }
 
-  let baselineRefused = false;
-  if (input.facts !== undefined) {
-    try {
-      assertCleanBaseline(input.facts);
-    } catch (error) {
-      if (!(error instanceof AttributionRefusalError)) {
-        throw error;
-      }
-
-      baselineRefused = true;
-    }
-  }
-
-  const unaccepted =
-    input.facts === undefined ||
-    input.facts.incomplete ||
-    input.facts.paths.some((fact) => !isAcceptedDirtyPath(fact.path, input.check));
-
+  const { facts, files, elsewhere } = input;
   const operation = input.operation && GIT_OPERATION_IN_PROGRESS;
-  const attempts = attemptWaits ? 'attempt-commit' : held ? 'held-suspension' : undefined;
+  const holding = operation ?? input.agent;
+  const waiting = holding ?? attempt ?? (held ? 'held-suspension' : undefined);
+  const documents = documentsHolding(files, input.directory);
+  /**
+   * Whose the files in the way are, by what is left in the way without some of them (`clears`); no
+   * commit is asked for while the owner can make none here. What another Specification's owner has
+   * to commit is named before the commit that is about to run.
+   */
+  const inTheWay = (clears: (paths: ReadonlySet<string>) => boolean): CheckoutWaitReason => {
+    if (clears(input.openAttempts)) {
+      return 'attempt-open';
+    }
+
+    if (documents !== undefined) {
+      return documents;
+    }
+
+    const notHere = new Set([...input.openAttempts, ...elsewhere.pending, ...elsewhere.owner]);
+    if (!clears(notHere)) {
+      return 'uncommitted-files';
+    }
+
+    return clears(new Set([...input.openAttempts, ...elsewhere.pending]))
+      ? 'attempt-commit-pending'
+      : 'other-specification';
+  };
+
   const runWithAgent =
-    operation ?? attempts ?? (baselineRefused ? ('uncommitted-files' as const) : undefined);
-  const close = operation ?? attempts ?? (unaccepted ? ('uncommitted-files' as const) : undefined);
-  const confirm =
-    (input.autoCommit ? operation : undefined) ??
-    (attemptWaits ? ('attempt-commit' as const) : undefined);
+    waiting ??
+    (facts !== undefined && !isCleanBaseline(facts)
+      ? inTheWay((paths) => isCleanBaseline(without(facts, paths)))
+      : undefined);
+  const saving = new Set(
+    files.filter((file) => file.locked === 'document-save-pending').map((file) => file.path),
+  );
+  const unaccepted = (facts?.paths ?? []).filter(
+    (fact) => !saving.has(fact.path) && !isAcceptedDirtyPath(fact.path, input.check),
+  );
+  const close =
+    waiting ??
+    (facts === undefined || facts.incomplete || unaccepted.length > 0
+      ? inTheWay(
+          (paths) => unaccepted.length > 0 && unaccepted.every((fact) => paths.has(fact.path)),
+        )
+      : undefined);
+  const commit =
+    holding ??
+    (attempt === 'attempt-commit-pending' ? attempt : undefined) ??
+    documents ??
+    nothingToCommit(files, elsewhere, held);
+  const confirm = (input.autoCommit ? operation : undefined) ?? input.agent ?? attempt;
 
   return {
     ...(runWithAgent ? { runWithAgent } : {}),
-    ...(operation ? { commit: operation } : {}),
+    ...(commit ? { commit } : {}),
     ...(confirm ? { confirm } : {}),
     ...(close ? { close } : {}),
   };
+}
+
+/** Whether the admission of an agent Turn accepts the checkout as its baseline. */
+function isCleanBaseline(facts: AttributionFacts): boolean {
+  try {
+    assertCleanBaseline(facts);
+
+    return true;
+  } catch (error) {
+    if (!(error instanceof AttributionRefusalError)) {
+      throw error;
+    }
+
+    return false;
+  }
+}
+
+const without = (facts: AttributionFacts, paths: ReadonlySet<string>): AttributionFacts => ({
+  ...facts,
+  paths: facts.paths.filter((fact) => !paths.has(fact.path)),
+});
+
+/** The files another Specification of the checkout commits: by its attempt's own commit, or its owner. */
+interface CommittedElsewhere {
+  /** Its attempt's commit is about to run. */
+  readonly pending: ReadonlySet<string>;
+  /** The owner commits them, or retries their commit, there. */
+  readonly owner: ReadonlySet<string>;
+}
+
+function committedElsewhere(
+  files: readonly CheckoutFile[],
+  othersHold: ReadonlyMap<string, AttemptCommitPathHold['wait']['reason']>,
+  definitions: ReadonlySet<string>,
+): CommittedElsewhere {
+  // The Specification's own failed document commit is named before (`documentsHolding`).
+  const paths = files
+    .filter(
+      ({ locked, path }) =>
+        (locked === 'other-owner' && (othersHold.has(path) || !definitions.has(path))) ||
+        locked === 'document-commit-failed',
+    )
+    .map(({ path }) => path);
+  const isPending = (path: string) => othersHold.get(path) === 'attempt-commit-pending';
+
+  return {
+    pending: new Set(paths.filter(isPending)),
+    owner: new Set(paths.filter((path) => !isPending(path))),
+  };
+}
+
+/** Why the owner can choose no file, when every one waits for SpecFlow, a decision or elsewhere. */
+function nothingToCommit(
+  files: readonly CheckoutFile[],
+  { pending, owner }: CommittedElsewhere,
+  held: boolean,
+): CheckoutWaitReason | undefined {
+  const waits = files.every(
+    ({ locked, path }) =>
+      locked === 'held-suspension' ||
+      locked === 'document-save-pending' ||
+      pending.has(path) ||
+      owner.has(path),
+  );
+  if (files.length === 0 || !waits) {
+    return undefined;
+  }
+
+  return held
+    ? 'held-suspension'
+    : owner.size > 0
+      ? 'other-specification'
+      : 'attempt-commit-pending';
+}
+
+/** The attempt commit that holds the Specification's workflow; a failed one, which needs the owner, first. */
+function attemptCommitOf(
+  holds: AttemptCommitHolds,
+  specId: string,
+): 'attempt-commit-failed' | 'attempt-commit-pending' | undefined {
+  // The admission's own answer decides whether one waits (and whether the holds can be read).
+  if (specificationWaitOf(holds, specId) === undefined) {
+    return undefined;
+  }
+
+  return holds.readable &&
+    holds.holds.some(
+      ({ wait }) => wait.subject.specId === specId && wait.reason === 'attempt-commit-failed',
+    )
+    ? 'attempt-commit-failed'
+    : 'attempt-commit-pending';
+}
+
+/**
+ * What SpecFlow's own document commits leave the owner to commit: nothing after one of the
+ * Specification's failed (the owner's commit waits until it is retried or abandoned), nor while
+ * every uncommitted file is still in the queue.
+ */
+function documentsHolding(
+  files: readonly CheckoutFile[],
+  directory: string,
+): 'document-commit-failed' | 'document-save-pending' | undefined {
+  if (
+    files.some(
+      ({ locked, path }) => locked === 'document-commit-failed' && path.startsWith(directory + '/'),
+    )
+  ) {
+    return 'document-commit-failed';
+  }
+
+  return files.length > 0 && files.every(({ locked }) => locked === 'document-save-pending')
+    ? 'document-save-pending'
+    : undefined;
 }
 
 /**
@@ -505,7 +794,7 @@ function waitsOf(input: {
  */
 export async function readCheckoutGitState(
   engine: SpecFlowEngine,
-  dependencies: Pick<AgentAttemptDependencies, 'workflow' | 'journal'>,
+  dependencies: CheckoutGitDependencies,
   specId: string,
 ): Promise<CheckoutGitState> {
   const facts = await runReadRequest(() => readCheckoutGitFacts(engine, dependencies, specId));

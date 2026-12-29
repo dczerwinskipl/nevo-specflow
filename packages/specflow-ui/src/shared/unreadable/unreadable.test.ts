@@ -36,6 +36,11 @@ describe('why a read failed', () => {
       }),
       'recovery',
     ],
+    [
+      'a Git repository that was replaced',
+      http(503, { error: 'PROJECT_HOME_MISMATCH', code: 'PROJECT_HOME_MISMATCH' }),
+      'replaced',
+    ],
     ['no answer', new HttpClientError('offline', { kind: 'network' }), 'unreachable'],
     ['an unexpected server error', http(500), 'failed'],
     ['not an HTTP failure', new Error('boom'), 'failed'],
@@ -48,6 +53,7 @@ describe('why a read failed', () => {
       'busy',
       'recovery',
       'source',
+      'replaced',
       'unreachable',
       'failed',
     ] as UnreadableCause[]) {

@@ -24,7 +24,7 @@ import { newId } from '../../../shared/ids/newId';
 import { productIcons } from '../../../shared/product-icons';
 import { TreeSearchField } from '../../../shared/document-tree';
 import { CommitFileTree } from './CommitFileTree';
-import { useCheckoutGitState } from '../read-model';
+import { readAfterOperation, readCheckoutAgain, useCheckoutGitState } from '../read-model';
 import {
   buildCommitTree,
   filesUnder,
@@ -109,7 +109,7 @@ function CommitPanelContent({
   const { t } = useTranslation();
   const { checkoutGitApi } = useAppServices();
   const queryClient = useQueryClient();
-  const { state } = useCheckoutGitState(specId);
+  const { state, isAwaited } = useCheckoutGitState(specId);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const files = useMemo(() => state?.files ?? [], [state]);
@@ -143,17 +143,21 @@ function CommitPanelContent({
         revision: state!.revision,
         ...(text.trim() ? { message: text } : {}),
       }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['git', 'state', specId] });
-      // The Now, the Tasks and the history: a released attempt continues.
-      await queryClient.invalidateQueries({ queryKey: ['workflow'] });
-      await queryClient.invalidateQueries({ queryKey: ['specifications', specId] });
+    onSuccess: () => {
+      readAfterOperation(queryClient, specId, () =>
+        Promise.all([
+          readCheckoutAgain(queryClient, specId),
+          // The Now, the Tasks and the history: a released attempt continues.
+          queryClient.invalidateQueries({ queryKey: ['workflow'] }),
+          queryClient.invalidateQueries({ queryKey: ['specifications', specId] }),
+        ]),
+      );
       onClose();
     },
-    onError: async () => {
+    onError: () => {
       // A refusal took nothing: the next try is another request.
       setOperationId(newId());
-      await queryClient.invalidateQueries({ queryKey: ['git', 'state', specId] });
+      readAfterOperation(queryClient, specId, () => readCheckoutAgain(queryClient, specId));
     },
   });
   const busy = commit.isPending;
@@ -329,8 +333,9 @@ function CommitPanelContent({
           </span>
           <Button
             className="max-lg:w-full"
+            {...(isAwaited ? { variant: 'secondary' as const } : {})}
             onClick={() => commit.mutate()}
-            disabled={busy || !state || picked.length === 0}
+            disabled={busy || isAwaited || !state || picked.length === 0}
             aria-busy={busy}
           >
             {busy

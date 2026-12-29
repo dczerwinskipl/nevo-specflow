@@ -474,7 +474,7 @@ it('is given back by the agent the owner starts, then carried out by the one aut
     async () => {
       expect(failures).toEqual([]);
       // The whole standing: a stopped one says why.
-      expect((await store.read(specId))?.standing).not.toMatchObject({ kind: 'stopped' });
+      expect(await store.read(specId)).not.toMatchObject({ standing: { kind: 'stopped' } });
       expect(invocations).toHaveLength(2);
     },
     { timeout: 240_000, interval: 250 },
@@ -512,9 +512,11 @@ it('is given back by the agent the owner starts, then carried out by the one aut
   endStep();
   await vi.waitFor(
     async () =>
-      expect((await store.read(specId))?.standing).toMatchObject({
-        kind: 'stopped',
-        cause: 'agent-no-result',
+      expect(await store.read(specId)).toMatchObject({
+        standing: {
+          kind: 'stopped',
+          cause: 'agent-no-result',
+        },
       }),
     { timeout: 240_000, interval: 250 },
   );

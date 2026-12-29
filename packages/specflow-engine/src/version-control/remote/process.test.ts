@@ -4,7 +4,9 @@ import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { spawnLocalGit, terminateGitProcessTree } from '../../git/process-shared';
+import { ProjectHomeError } from '../../project/home/error';
 import { runRemoteGit } from './process';
+import { readSshEnvironment } from './ssh';
 
 vi.mock('../../git/process-shared', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../git/process-shared')>()),
@@ -12,9 +14,7 @@ vi.mock('../../git/process-shared', async (importOriginal) => ({
   terminateGitProcessTree: vi.fn(),
 }));
 
-vi.mock('./ssh', () => ({
-  readSshEnvironment: () => Promise.resolve({ GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' }),
-}));
+vi.mock('./ssh', () => ({ readSshEnvironment: vi.fn() }));
 
 function fakeGit() {
   const child = Object.assign(new EventEmitter(), {
@@ -31,6 +31,7 @@ const started = () => vi.waitFor(() => expect(spawnLocalGit).toHaveBeenCalled())
 
 beforeEach(() => {
   vi.mocked(spawnLocalGit).mockReset();
+  vi.mocked(readSshEnvironment).mockResolvedValue({ GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' });
   vi.useFakeTimers();
 });
 afterEach(() => {
@@ -39,6 +40,16 @@ afterEach(() => {
 });
 
 describe('runRemoteGit', () => {
+  it('tells a replaced repository apart from a Git that could not start', async () => {
+    const replaced = new ProjectHomeError('PROJECT_HOME_MISMATCH', 'Restart SpecFlow.');
+    vi.mocked(readSshEnvironment).mockRejectedValueOnce(replaced);
+    await expect(runRemoteGit('/repo', ['fetch'], 1000)).rejects.toBe(replaced);
+
+    vi.mocked(readSshEnvironment).mockRejectedValueOnce(new Error('x'));
+    expect(await runRemoteGit('/repo', ['fetch'], 1000)).toMatchObject({ exitCode: -1 });
+    expect(spawnLocalGit).not.toHaveBeenCalled();
+  });
+
   it('switches every prompt off and gives Git no stdin', async () => {
     const child = fakeGit();
     const result = runRemoteGit('/repo', ['fetch'], 1000);

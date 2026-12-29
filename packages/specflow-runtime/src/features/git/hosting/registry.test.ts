@@ -1,7 +1,8 @@
 import type { ProjectHosting } from '@nevo/specflow-engine';
 import { describe, expect, it } from 'vitest';
 
-import type { GitHostingProvider } from './port';
+import { mergeStateOf } from './merge-rule';
+import type { GitHostingProvider, HostedChangeRequest } from './port';
 import { createHostingReads } from './reads';
 import { chooseHosting, HOSTING_PROVIDERS } from './registry';
 
@@ -93,7 +94,12 @@ const gitLab: GitHostingProvider = {
   list: ({ repository }, branches) =>
     Promise.resolve({
       ok: true,
-      value: new Map(branches.map((branch) => [branch, [mergeRequest(repository, branch)]])),
+      value: {
+        fork: false,
+        moved: false,
+        heads: new Map(),
+        branches: new Map(branches.map((branch) => [branch, [mergeRequest(repository, branch)]])),
+      },
     }),
   read: ({ repository }) =>
     Promise.resolve({
@@ -106,13 +112,25 @@ const gitLab: GitHostingProvider = {
         ],
       },
     }),
+  squashMessage: () => Promise.resolve({ ok: true, value: undefined }),
+  template: () => Promise.resolve({ ok: true, value: undefined }),
+  create: ({ repository }, { branch }) =>
+    Promise.resolve({
+      ok: true,
+      value: { outcome: 'done', value: mergeRequest(repository, branch) },
+    }),
+  markReady: () => Promise.resolve({ ok: true, value: { outcome: 'done', value: 'ready' } }),
+  // GitLab answers when it is merged.
+  merge: () =>
+    Promise.resolve({ ok: true, value: { outcome: 'done', value: { state: 'merged' } } }),
+  mergeResult: () => Promise.resolve({ ok: true, value: { outcome: 'unknown' } }),
 };
 
 function mergeRequest(
   { host, path }: { readonly host: string; readonly path: string },
   branch: string,
-) {
-  return {
+): HostedChangeRequest {
+  const change = {
     number: 12,
     reference: '!12',
     title: 'Add a page',
@@ -124,7 +142,28 @@ function mergeRequest(
     branch,
     headCommit: 'a'.repeat(40),
     baseCommit: 'b'.repeat(40),
+    ci: { result: 'passed', required: true, passed: 1, total: 1 },
   } as const;
+  // `detailed_merge_status: not_approved`, in a project with a merge train.
+  const merge = mergeStateOf(
+    change,
+    {
+      headCommit: change.headCommit,
+      methods: [],
+      commits: 2,
+      via: 'queue',
+      verdict: 'refused',
+      stacked: false,
+      auto: false,
+      conflict: false,
+      changesRequested: false,
+      review: { given: 0, required: 1 },
+      unresolved: 0,
+    },
+    [],
+  );
+
+  return { ...change, ...(merge ? { merge } : {}) };
 }
 
 it('a provider for GitLab fits the port', async () => {
@@ -143,8 +182,12 @@ it('a provider for GitLab fits the port', async () => {
   });
   const target = { ...choice, settings: {} };
 
-  expect((await reads.ofBranch(target, 'feature/a')).value).toMatchObject([
-    { reference: '!12', url: 'https://gitlab.com/group/team/app/-/merge_requests/12' },
+  expect((await reads.ofBranch(target, 'feature/a')).value?.changes).toMatchObject([
+    {
+      reference: '!12',
+      url: 'https://gitlab.com/group/team/app/-/merge_requests/12',
+      merge: { state: 'blocked', blockers: [{ kind: 'review' }], via: 'queue' },
+    },
   ]);
-  expect((await reads.details(target, 12)).value?.checks).toHaveLength(2);
+  expect((await reads.details(target, 12, 'feature/a')).value?.checks).toHaveLength(2);
 });

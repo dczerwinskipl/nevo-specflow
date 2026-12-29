@@ -60,7 +60,11 @@ import {
 import { createArtifacts, createArtifactsFeature } from '../features/artifacts';
 import { createWorkstationPagePictures } from '../features/page-pictures';
 import { createPhotos } from '../features/photos';
-import { createGitFeature } from '../features/git';
+import {
+  createEngineChangeRequestSource,
+  createGitFeature,
+  createMergedChanges,
+} from '../features/git';
 import { createAgentNotesFeature, engineOperationCommit } from '../features/notes';
 import {
   createWorkflowFeature,
@@ -113,12 +117,13 @@ import {
 } from '../features/operations';
 import { createEventBus } from '../events';
 import type { RuntimeFeature } from '../features/runtime-feature';
+import { registerClientReads } from './client-reads';
 import { registerRuntimeErrorHandler } from './error-handler';
 import { registerEndpointPolicy } from './endpoint-policy';
 import { registerOpenApi, registerOpenApiRoute } from './openapi';
 import { registerSharedContracts } from './shared-contracts';
 import { buildReferencedSchemaSerializer } from './serializer';
-import { serializeRuntimeRequest } from './logging';
+import { serializeRuntimeRequest, writeUnlessAbandoned } from './logging';
 import { isRequestAtPublicOrigin } from './origin';
 import { registerRuntimeWebApp, type RuntimeWebApp } from './web-app';
 import { specFlowRoleCapabilities } from './roles';
@@ -181,6 +186,7 @@ export const RUNTIME_FASTIFY_OPTIONS = {
     serializers: {
       req: serializeRuntimeRequest,
     },
+    hooks: { logMethod: writeUnlessAbandoned },
   },
   ajv: {
     customOptions: {
@@ -211,6 +217,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
   // Only the built UI is compressed. API, including SSE, keeps its existing behavior.
   await app.register(compress, { global: false, encodings: ['br', 'gzip'] });
   registerRuntimeErrorHandler(app);
+  registerClientReads(app);
   await registerEndpointPolicy(app, config.server.rateLimit);
   // Before any route: OpenAPI generation captures only routes registered after it.
   await registerOpenApi(app, {
@@ -541,6 +548,10 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
   const principals: {
     authorize?: (principal: string) => RequestAuthorization | undefined;
   } = {};
+  // One reader of the Git host: its answers and its rate limit are shared by every feature.
+  const changeRequests =
+    demo?.git.changeRequests ??
+    (engine ? createEngineChangeRequestSource(engine, environment) : undefined);
   const specsFeature = createSpecsFeature({
     ...(config.specs ? { config: config.specs } : {}),
     dependencies: {
@@ -586,6 +597,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       sessions: sessionReferences,
       projectId,
       ...(demo ? { branchReads: demo.branchReads } : {}),
+      ...(changeRequests ? { mergedChanges: createMergedChanges(changeRequests).read } : {}),
       // Branch update's Resolve with agent runs a Turn in a Session of the Specification (#264).
       ...(mode === 'project' && engine
         ? { branchUpdateSessions: () => sessionsFeature.runtime?.coordinator }
@@ -651,10 +663,14 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
     // The owner's Git state and commit of a checkout; the demo answers what it can from memory.
     createGitFeature({
       ...(demo
-        ? { source: demo.git.checkout, changeRequests: demo.git.changeRequests }
+        ? { source: demo.git.checkout }
         : engine
-          ? { engine }
+          ? {
+              engine,
+              ...(agentExecution ? { checkoutAgent: agentExecution.checkoutAgent } : {}),
+            }
           : {}),
+      ...(changeRequests ? { changeRequests } : {}),
       projectId,
       environment,
     }),
@@ -702,8 +718,9 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       ...(artifacts && !demo ? { artifacts } : {}),
       identity: (sessionId) => associations.identity(sessionId),
     }),
-    // Without an Engine the agent step execution routes answer 503, like the workflow routes.
-    agentExecution ?? createUnavailableAgentStepExecutionFeature(),
+    // Without an Engine the agent step execution routes answer 503, like the workflow routes; the
+    // demo runs no agent, so its list of their secured work is empty.
+    agentExecution ?? createUnavailableAgentStepExecutionFeature({ demo: demo !== undefined }),
     decisionSessions ?? createUnavailableDecisionSessionsFeature(),
     createSessionAssociationsFeature({
       associations,

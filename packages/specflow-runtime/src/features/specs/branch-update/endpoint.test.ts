@@ -10,12 +10,14 @@ import {
   continueBranchUpdate,
   readBranchCommits,
   readBranchUpdateOccupants,
+  readBranchUpdateProgress,
   readBranchUpdateStatus,
   SpecificationError,
+  updateBranch,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 import Fastify from 'fastify';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RUNTIME_FASTIFY_OPTIONS } from '../../../server/app';
 import { specFlowRoleCapabilities } from '../../../server/roles';
@@ -28,6 +30,7 @@ import {
 } from '../../auth/authorization/request-authorization';
 import type { SessionCoordinator } from '../../sessions';
 import { specsBranchUpdateEndpoint } from './endpoint';
+import type { MergedChangesOf } from './reads';
 import type { BranchUpdateResolver } from './resolver';
 
 // The Runtime's validator options and serializer factory. Fastify's default serializer resolves
@@ -40,7 +43,9 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   continueBranchUpdate: vi.fn(),
   readBranchCommits: vi.fn(),
   readBranchUpdateOccupants: vi.fn(),
+  readBranchUpdateProgress: vi.fn(),
   readBranchUpdateStatus: vi.fn(),
+  updateBranch: vi.fn(),
   resumeBranchUpdates: vi.fn(() => Promise.resolve([])),
 }));
 
@@ -50,6 +55,12 @@ const OPERATION = '00000000-0000-4000-8000-000000000002';
 const OTHER_SPEC = '00000000-0000-4000-8000-000000000003';
 const SESSION = 'session-1';
 const REQUEST = '00000000-0000-4000-8000-000000000004';
+const MERGED = {
+  reference: '#1',
+  headCommit: 'c'.repeat(40),
+  mergeCommit: 'd'.repeat(40),
+  base: 'main',
+};
 const occupant = (specId: string) => ({ specId, directory: 'specs/active/' + specId });
 const engine = { context: { project: { projectId: PROJECT } } } as unknown as SpecFlowEngine;
 
@@ -96,6 +107,12 @@ const coordinator = {
   },
 } as unknown as SessionCoordinator;
 
+const mergedChanges = vi.fn<MergedChangesOf>();
+
+beforeEach(() => {
+  mergedChanges.mockReset().mockResolvedValue([MERGED]);
+});
+
 function appWithEngine(
   require: RequestAuthorization['require'],
   resolver: BranchUpdateResolver = resolverMock().resolver,
@@ -118,6 +135,7 @@ function appWithEngine(
     engine,
     resolver,
     sessions: () => coordinator,
+    mergedChanges,
   });
 
   return app;
@@ -159,8 +177,70 @@ describe('branch update routes', () => {
     }
   });
 
+  it('answers the stage of one update with spec.view, apart from the status', async () => {
+    const { checks, require } = authz();
+    const progress = { operationId: OPERATION, stage: 'merge-initiated', running: true } as const;
+    vi.mocked(readBranchUpdateProgress).mockResolvedValue(progress);
+    const app = appWithEngine(require);
+    try {
+      const url = `/api/specs/${SPEC}/branch-update/${OPERATION}/stage`;
+      const read = await app.inject({ method: 'GET', url });
+      expect([read.statusCode, read.json()]).toEqual([200, progress]);
+      expect(read.headers['cache-control']).toBe('no-store');
+      expect(checks.map((check) => [check.capability, check.scope])).toEqual([
+        ['spec.view', { projectId: PROJECT, specId: SPEC }],
+      ]);
+      expect(readBranchUpdateStatus).not.toHaveBeenCalled();
+      expect(mergedChanges).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('update with what the host says was merged, never with what the caller says', async () => {
+    vi.mocked(readBranchUpdateOccupants).mockResolvedValue([occupant(SPEC)]);
+    vi.mocked(updateBranch).mockResolvedValue({ kind: 'up-to-date' });
+    const app = appWithEngine(authz().require);
+    const update = async (fields: object) => {
+      const { statusCode } = await app.inject({
+        method: 'POST',
+        url: `/api/specs/${SPEC}/branch-update`,
+        payload: { operationId: OPERATION, previewFingerprint: 'f'.repeat(64), ...fields },
+      });
+
+      return [statusCode, vi.mocked(updateBranch).mock.lastCall?.[1]];
+    };
+
+    try {
+      expect(await update({ takenBack: 'keep' })).toEqual([
+        200,
+        expect.objectContaining({ takenBack: 'keep', merged: [MERGED] }),
+      ]);
+      expect(mergedChanges).toHaveBeenLastCalledWith(SPEC, { fresh: true });
+      expect(await update({ from: 'upstream' })).toEqual([
+        200,
+        expect.objectContaining({ from: 'upstream', merged: [] }),
+      ]);
+      expect((await update({ takenBack: 'drop' }))[0]).toBe(400);
+      expect((await update({ merged: [MERGED] }))[0]).toBe(400);
+      expect(updateBranch).toHaveBeenCalledTimes(2);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('tell a reader whether they may change the branch', async () => {
     const { require } = authz();
+    const merged = {
+      references: ['#1'],
+      takenBack: {
+        references: ['#1'],
+        count: 1,
+        paths: ['app.txt'],
+        canKeep: true,
+        remove: { bothSides: { count: 0, paths: [] }, consequences: [] },
+      },
+    };
     vi.mocked(readBranchUpdateStatus).mockResolvedValue({
       kind: 'preview',
       preview: {
@@ -176,7 +256,7 @@ describe('branch update routes', () => {
           upToDate: false,
           bothSides: { count: 0, paths: [] },
         },
-        startPoint: { status: 'unavailable', reason: 'not-created-checkout' },
+        merged,
         blockers: [],
         consequences: [],
         fingerprint: 'f'.repeat(64),
@@ -190,7 +270,11 @@ describe('branch update routes', () => {
     });
     try {
       const read = await app.inject({ method: 'GET', url: `/api/specs/${SPEC}/branch-update` });
-      expect(read.json()).toMatchObject({ canUpdate: false, canCompare: false });
+      expect(read.json()).toMatchObject({
+        canUpdate: false,
+        canCompare: false,
+        preview: { merged },
+      });
       expect(asked).toMatchObject([
         { capability: 'spec.update-branch', scope: { projectId: PROJECT, specId: SPEC } },
         { capability: 'repository.view', scope: { projectId: PROJECT } },
@@ -198,10 +282,15 @@ describe('branch update routes', () => {
 
       const url = `/api/specs/${SPEC}/branch-update?from=upstream`;
       expect((await app.inject({ method: 'GET', url })).statusCode).toBe(200);
-      expect(vi.mocked(readBranchUpdateStatus).mock.calls).toEqual([
+      const { calls } = vi.mocked(readBranchUpdateStatus).mock;
+      expect(calls.map((call) => call.slice(0, 3))).toEqual([
         [engine, SPEC, undefined],
         [engine, SPEC, 'upstream'],
       ]);
+      // Only the Engine knows whether an update is open: then the host is not asked.
+      expect(mergedChanges).not.toHaveBeenCalled();
+      expect(await Promise.all(calls.map(async (call) => call[3]?.()))).toEqual([[MERGED], []]);
+      expect(mergedChanges).toHaveBeenCalledExactlyOnceWith(SPEC, { fresh: false });
     } finally {
       await app.close();
     }

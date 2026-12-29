@@ -10,6 +10,7 @@ import {
   type CreateEmbeddingProvider,
   type DocsConfiguration,
 } from '@nevo/specflow-docs';
+import { ClientRead, currentClientRead, runClientRead } from '@nevo/specflow-engine';
 import type { FastifyBaseLogger } from 'fastify';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
@@ -81,7 +82,7 @@ const deferred = () => {
 
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-const silent = { warn: vi.fn(), debug: vi.fn() } as unknown as FastifyBaseLogger;
+const silent = { warn: vi.fn(), error: vi.fn(), debug: vi.fn() } as unknown as FastifyBaseLogger;
 
 /** Workspaces by id; the background refresh's document requests wait for `gate`. */
 function harness(
@@ -512,6 +513,30 @@ describe('workspace documentation instances', () => {
       h.open();
       await h.corpora.close();
     }
+  });
+
+  it('disposes an instance for everybody, not for the client whose request did it', async () => {
+    const root = checkout('broken');
+    const h = harness(new Map([['broken', linked(root)]]), root);
+    const scopes = new Map<string, ClientRead | undefined>();
+    const warn = vi.mocked(silent.warn).mockImplementation((_facts: unknown, message?: string) => {
+      scopes.set(message!, currentClientRead());
+    });
+    vi.mocked(openDocsSearch).mockImplementationOnce(() => {
+      throw new Error('cannot open the index');
+    });
+    const read = new ClientRead();
+    try {
+      expect(await runClientRead(read, () => h.docs.tree('broken'))).toEqual({
+        kind: 'docs-unavailable',
+      });
+    } finally {
+      await h.corpora.close();
+      warn.mockReset();
+    }
+
+    expect(scopes.has('A documentation instance was not disposed cleanly.')).toBe(true);
+    expect(scopes.get('A documentation instance was not disposed cleanly.')).toBeUndefined();
   });
 
   it('runs the start refresh in an instance that release stops, and opens nothing after close', async () => {

@@ -1,6 +1,10 @@
 import { posix } from 'node:path';
 
-import type { ChangeRequestCheck, FailureNote } from '@nevo/specflow-contracts/specs';
+import type {
+  ChangeRequestCheck,
+  ChangeRequestReference,
+  FailureNote,
+} from '@nevo/specflow-contracts/specs';
 
 import type { HostedChangeRequest, HostedCheck, HostedRepository } from '../port';
 import { httpsLink, plainLine, plainText } from '../untrusted';
@@ -24,18 +28,26 @@ const NOTHING_SAID = [
   /^command \(.*exited \(\d+\)$/isu,
 ];
 
+/** Made here from what is configured, not taken from an answer. */
+export const referenceOf = (
+  number: number,
+  title: string,
+  { host, path }: HostedRepository,
+): ChangeRequestReference => ({
+  number,
+  reference: `#${String(number)}`,
+  title: plainLine(title, TITLE_MAX),
+  url: `https://${host}/${path}/pull/${String(number)}`,
+});
+
 export function changeRequestOf(
   pull: PullRequest,
-  { host, path }: HostedRepository,
+  repository: HostedRepository,
 ): HostedChangeRequest {
   const endedAt = pull.state === 'OPEN' ? undefined : timeOf(pull.closedAt);
 
   return {
-    number: pull.number,
-    reference: `#${String(pull.number)}`,
-    title: plainLine(pull.title, TITLE_MAX),
-    // Made here from what is configured, not taken from the answer.
-    url: `https://${host}/${path}/pull/${String(pull.number)}`,
+    ...referenceOf(pull.number, pull.title, repository),
     state: pull.state === 'OPEN' ? 'open' : pull.state === 'MERGED' ? 'merged' : 'closed',
     draft: pull.isDraft,
     base: plainLine(pull.baseRefName, NAME_MAX),
@@ -43,7 +55,9 @@ export function changeRequestOf(
     ...(endedAt !== undefined ? { endedAt } : {}),
     branch: pull.headRefName,
     headCommit: pull.headRefOid,
+    headRef: `refs/pull/${String(pull.number)}/head`,
     baseCommit: pull.baseRefOid,
+    ...(pull.state === 'MERGED' && pull.mergeCommit ? { mergeCommit: pull.mergeCommit.oid } : {}),
   };
 }
 

@@ -51,7 +51,7 @@ export const checkoutGitRoutes: FastifyPluginCallback<CheckoutGitRoutesOptions> 
         tags: ['Documents'],
         summary: 'Read the Git state of the Specification checkout',
         description:
-          'Read the branch and every uncommitted file of the Specification checkout under spec.view, each with its kind (saved in SpecFlow, changed outside SpecFlow, an agent attempt work), its status letter and the group it is committed with, the attempts whose work it is and which actions wait for a commit (Run with agent, Close, Confirm). `git: off` while Git is disabled. Checkout-relative paths only. Reads Git; never writes.',
+          'Read the branch and every uncommitted file of the Specification checkout under spec.view, each with its kind (saved in SpecFlow, changed outside SpecFlow, an agent attempt work), its status letter and the group it is committed with, the attempts whose work it is and which actions wait (Run with agent, Commit, Confirm, Close), each with its reason: a Git operation, an agent at work or of unknown outcome, an attempt commit, a held suspension, a document commit, the work of an open attempt or uncommitted files. `git: off` while Git is disabled. Checkout-relative paths only. Reads Git; never writes.',
         params: SpecParamsSchema,
         response: { 200: CheckoutGitStateSchema, ...documentWriteErrorResponses },
       },

@@ -9,9 +9,8 @@ import { TextAction } from '../../../../../shared/actions';
 import { ITEMS_SHOWN, type BlockerTask } from '../BlockerGroups';
 import { PathList } from './PathList';
 import { pullAction } from './RepositoryActions';
-import { Row, Rows } from './Row';
+import { Row, Rows, type DialogStatus } from '../../../../../shared/dialog-status';
 import { SecuredWorkDeleted } from './SecuredWork';
-import type { DialogStatus } from './StatusFact';
 import { WorktreeFileLists } from './WorktreeFileLists';
 
 const CODE = <span className="font-mono" />;

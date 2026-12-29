@@ -283,7 +283,7 @@ export function MergeInProgress({
   );
   const resolveWithAgent = (lead: boolean) => (
     <Button
-      variant={lead ? 'primary' : 'secondary'}
+      variant={lead && merge.busy !== true ? 'primary' : 'secondary'}
       leadingIcon={productIcons.agent}
       disabled={merge.busy === true}
       onClick={actions.onResolveWithAgent}
@@ -311,7 +311,11 @@ export function MergeInProgress({
     ) : (
       <Actions>
         {resolveWithAgent(true)}
-        <Button variant="secondary" onClick={actions.onResolveLocally}>
+        <Button
+          variant="secondary"
+          disabled={merge.busy === true}
+          onClick={actions.onResolveLocally}
+        >
           {t('git.branchUpdate.resolveLocally')}
         </Button>
         {abort}
@@ -319,6 +323,7 @@ export function MergeInProgress({
     );
   } else if (merge.mode === 'resolving') {
     const stopping = merge.stop === 'stopping';
+    const waits = stopping || merge.busy === true;
     body = (
       <>
         {merge.stop === 'failed' ? (
@@ -335,7 +340,11 @@ export function MergeInProgress({
         ) : null}
         {merge.stop === 'failed' ? (
           <Actions>
-            <Button variant="secondary" onClick={actions.onStopAgent}>
+            <Button
+              variant="secondary"
+              disabled={merge.busy === true}
+              onClick={actions.onStopAgent}
+            >
               {t('git.branchUpdate.stopAgain')}
             </Button>
             {merge.resolver ? (
@@ -355,12 +364,12 @@ export function MergeInProgress({
                 : `${t('git.branchUpdate.continueNeedsAgent')} ${t('git.branchUpdate.onlyYou')}`
             }
           >
-            <Button variant="secondary" disabled={stopping} onClick={actions.onStopAgent}>
+            <Button variant="secondary" disabled={waits} onClick={actions.onStopAgent}>
               {t('git.branchUpdate.stopAgent')}
             </Button>
             <Button
-              variant={stopping ? 'secondary' : 'destructive'}
-              disabled={stopping}
+              variant={waits ? 'secondary' : 'destructive'}
+              disabled={waits}
               onClick={actions.onStopAndAbort}
             >
               {t('git.branchUpdate.stopAndAbort')}

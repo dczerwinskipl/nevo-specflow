@@ -41,7 +41,7 @@ interface VerificationScope {
    */
   ended?: true;
 }
-const scope = new AsyncLocalStorage<VerificationScope>();
+const scope = new AsyncLocalStorage<VerificationScope | undefined>();
 
 /** Prefix of the memo keys that hold Project Home answers (`home.ts`), as opposed to a checkout's. */
 export const HOME_VERIFICATION_KEY = 'home:';
@@ -54,6 +54,11 @@ export function runReadRequest<T>(work: () => Promise<T>): Promise<T> {
   }
 
   return scope.run({ memo: new Map() }, work);
+}
+
+/** Runs work that belongs to no request, although one started it: it verifies by itself, in full. */
+export function outsideOfRequest<T>(work: () => T): T {
+  return scope.run(undefined, work);
 }
 
 /**

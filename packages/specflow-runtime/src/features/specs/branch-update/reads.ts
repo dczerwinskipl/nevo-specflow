@@ -1,6 +1,9 @@
 import {
   readBranchCommits,
+  readBranchUpdateProgress,
   readBranchUpdateStatus,
+  runBranchRead,
+  type MergedFacts,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 
@@ -11,13 +14,24 @@ type Read<T extends (engine: SpecFlowEngine, ...rest: never[]) => unknown> = T e
   ? (...rest: Rest) => Result
   : never;
 
-/** What the Repository screen reads of a branch: its status and its commits. */
+/**
+ * What the host says was merged from a Specification's branch; `fresh`: asked now, for the update
+ * itself. Never rejects.
+ */
+export type MergedChangesOf = (
+  specId: string,
+  options?: { readonly fresh?: boolean },
+) => Promise<MergedFacts>;
+
+/** What the Repository screen reads of a branch: its status, one update's stage and its commits. */
 export interface BranchReads {
   readonly status: Read<typeof readBranchUpdateStatus>;
+  readonly progress: Read<typeof readBranchUpdateProgress>;
   readonly commits: Read<typeof readBranchCommits>;
 }
 
 export const engineBranchReads = (engine: SpecFlowEngine): BranchReads => ({
-  status: (...input) => readBranchUpdateStatus(engine, ...input),
-  commits: (...input) => readBranchCommits(engine, ...input),
+  status: (...input) => runBranchRead(() => readBranchUpdateStatus(engine, ...input)),
+  progress: (...input) => readBranchUpdateProgress(engine, ...input),
+  commits: (...input) => runBranchRead(() => readBranchCommits(engine, ...input)),
 });

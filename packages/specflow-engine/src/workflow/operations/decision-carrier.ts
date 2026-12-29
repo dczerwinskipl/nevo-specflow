@@ -14,7 +14,8 @@ export interface DecisionTry {
 
 /** What only the Runtime knows about carrying decisions out. */
 export interface DecisionAutomation {
-  readonly state: 'on' | 'paused' | 'off';
+  /** `unreadable`: what automation saved cannot be read, so it starts nothing. */
+  readonly state: 'on' | 'paused' | 'off' | 'unreadable';
   /** The Tasks automation runs while it is on; the owner may start another one themselves. */
   readonly tasks?: readonly string[];
   /** By decision (`decide` event id). */
@@ -82,10 +83,7 @@ export function decisionCarrierOf(
   }
 
   if (automation.state !== 'on') {
-    return {
-      kind: 'owner',
-      reason: automation.state === 'paused' ? 'automation-paused' : 'automation-off',
-    };
+    return { kind: 'owner', reason: `automation-${automation.state}` };
   }
 
   return hasAgent ? { kind: 'automation' } : { kind: 'owner', reason: 'no-agent' };

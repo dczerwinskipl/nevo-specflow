@@ -5,6 +5,7 @@ import { createManagedInvocation } from './managed-invocation';
 import { createMockDriver } from '../providers/mock';
 import type { Invocation, ProviderOperation, SessionDriver } from '../providers/driver';
 import type { DriverFact } from '../persistence/protocol';
+import type { InvocationCapabilityBinding } from './invocation-capabilities';
 import type { SessionEffectClaim, SessionEffectIdentity, SessionEffects } from './effects';
 import { SessionError } from '../errors';
 
@@ -403,6 +404,17 @@ it('gives a Specification Turn its capability: active once dispatched, revoked b
     channel: 'tool-output',
     text: 'NEVO_AGENT_CAPABILITY=[redacted]',
   });
+});
+
+it.each([true, false])('tells the broker that a Turn only plans (%s)', async (plans) => {
+  const f = fixture();
+  inSpecification(f);
+  f.options.driver.plansOnly = () => plans;
+  const mint = vi.fn((_binding: InvocationCapabilityBinding) =>
+    Promise.reject(new SessionError('PROVIDER_UNAVAILABLE', 'Enough for this test.')),
+  );
+  await createManagedInvocation({ ...f.options, capabilities: { mint } }).done;
+  expect(mint.mock.calls[0]![0].planning).toBe(plans ? true : undefined);
 });
 
 it('abandons the claim as never dispatched when no capability may be minted', async () => {

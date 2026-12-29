@@ -58,15 +58,19 @@ export async function readProviderLimits(
     });
   }
 
-  const readings = new Map(items.map((item) => [item.providerId, item.limits]));
+  const accounts = new Map(items.map((item) => [item.providerId, item]));
   const stopped = stops.map((stop) => ({ provider: stop.providerId, until: stop.resetsAt }));
 
   return Object.assign(
     (provider: string): ProviderLimitFacts => {
       const stop = stopped.find((entry) => entry.provider === provider);
+      const account = accounts.get(provider);
+      const limit = providerLimitState(account?.limits, now);
 
       return {
-        limit: providerLimitState(readings.get(provider), now),
+        // The owner allowed starts although the plan is used up: whether the agent can work beyond
+        // it is not known until it is tried.
+        limit: limit.state === 'used-up' && account?.allowed ? { state: 'unknown' } : limit,
         ...(stop ? { blocked: { until: stop.until } } : {}),
       };
     },

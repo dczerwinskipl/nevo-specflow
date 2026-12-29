@@ -143,8 +143,8 @@ export function createProgram(io: ProgramIO): Command {
       stdout: io.stdout,
       stderr: io.stderr,
       checkWriteCommand: 'nevo-specflow docs check --write',
-      // Inside an agent Turn `docs search` reads the existing index only: no catch-up marker, no
-      // detached process.
+      // Inside an agent Turn `docs search` updates the index only while it answers: no catch-up
+      // marker, no detached process.
       ...(catchUp ? { backgroundIndex: catchUp } : {}),
     }),
   );

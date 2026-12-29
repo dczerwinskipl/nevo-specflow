@@ -122,7 +122,10 @@ export {
   type BranchPatternProblem,
 } from './version-control/commits/branch-patterns';
 
+export { ClientRead, currentClientRead, runClientRead, runSharedWork } from './git/client-read';
+export { ENGINE_EMAIL } from './version-control/commits/git-adapter';
 export { GitCapabilityError, type GitCapabilityErrorCode } from './git/errors';
+export { runningGitProcesses } from './git/process-shared';
 export { inspectLocalBranches, type LocalBranches } from './version-control/git/branches';
 
 export {
@@ -234,6 +237,8 @@ export {
   type ManualCommitRecoverMode,
   type ManualCommitScope,
 } from './specs/manual-commit';
+export { forgetGitAnswers } from './git/ask-once';
+export { runBranchRead } from './specs/branch-read';
 export { integrationName } from './specs/integration-branch';
 export {
   BranchUpdateError,
@@ -247,6 +252,7 @@ export {
   readUpdateCommits,
   readBranchUpdateOccupants,
   type BranchUpdateOccupant,
+  readBranchUpdateProgress,
   readBranchUpdateStatus,
   readBranchUpdateTurn,
   readContinueReadiness,
@@ -267,6 +273,7 @@ export {
   type BranchUpdateFrom,
   type BranchUpdateOperationView,
   type BranchUpdatePreview,
+  type BranchUpdateProgress,
   type BranchUpdateReadOptions,
   type BranchUpdateRequest,
   type BranchUpdateResult,
@@ -275,6 +282,8 @@ export {
   type BranchUpdateStatus,
   type ConflictEntry,
   type ConflictKind,
+  type MergedChange,
+  type MergedFacts,
   type ContinueReadiness,
   type ContinueRequest,
   type ResolverAgentInput,
@@ -282,6 +291,7 @@ export {
 } from './specs/branch-update';
 export {
   BranchRemoteError,
+  fetchMergedHeads,
   fetchProjectRemote,
   pullBranch,
   pullIntegrationBranch,
@@ -289,6 +299,7 @@ export {
   readBranchRemoteState,
   readProjectIntegrationBranch,
   type BranchPullResult,
+  type BranchPushRequest,
   type BranchPushResult,
   type BranchRemoteErrorCode,
   type BranchRemoteErrorDetails,
@@ -301,8 +312,17 @@ export {
   changesOnlyRecords,
   namesRecords,
   listChangeRequestBranches,
+  NewChangeRequestError,
+  publishChangeRequestBranch,
   readChangeRequestBranch,
+  readCommitsBehind,
+  readChangeRequestDraft,
+  readNewChangeRequest,
   readProjectHosting,
+  type ChangeRequestDraft,
+  type ChangeRequestPublication,
+  type ChangeRequestPush,
+  type NewChangeRequest,
   type ProjectHosting,
 } from './specs/change-requests';
 export type { GitHostingSettings } from './version-control/hosting/settings';

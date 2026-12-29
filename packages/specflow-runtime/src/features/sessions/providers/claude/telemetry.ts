@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { TelemetryLimitWindow } from '@nevo/specflow-contracts/sessions';
 import { createInvocationScope, launchOwnedProcess, type ProviderEnvironment } from '../process';
+import type { AccountLimitsReading } from '../../persistence/protocol';
 import { validateDriverFact } from '../facts';
 import { nativeDecimal } from '../decimal';
 import { SessionError } from '../../errors';
@@ -74,8 +75,11 @@ export function claudeUsageWindows(payload: unknown): TelemetryLimitWindow[] {
     }
 
     const native = raw as Record<string, unknown>;
-    // `utilization_precise` is undocumented; the documented `utilization` (0-100) is its rounding.
-    const used = percent(native.utilization_precise) ?? percent(native.utilization);
+    // `utilization` alone says whether the limit is reached. Agent SDK 0.3.358 (`sdk.d.ts`,
+    // `SDKControlGetUsageResponse`) on `utilization_precise`: "To tell whether the limit is reached,
+    // use utilization: a blocked account can read just under 100 here."
+    const rounded = percent(native.utilization);
+    const used = rounded === '100' ? rounded : (percent(native.utilization_precise) ?? rounded);
     if (used === undefined) {
       continue; // Unknown now: no reading of this window, never zero.
     }
@@ -111,6 +115,22 @@ export function claudeUsageWindows(payload: unknown): TelemetryLimitWindow[] {
 }
 
 /**
+ * Whether Claude says that extra usage (bought beyond the plan) would be used now: `extra_usage` of
+ * the same answer. `is_enabled` is false while the account has it off or has no credits left; a
+ * reached spend limit stops it as well. `undefined`: the answer does not say.
+ */
+export function claudeExtraUsage(payload: unknown): AccountLimitsReading['extraUsage'] {
+  const { is_enabled: enabled, spend_limit_reached: spent } =
+    (payload as { rate_limits?: { extra_usage?: Record<string, unknown> | null } | null })
+      .rate_limits?.extra_usage ?? {};
+  if (typeof enabled !== 'boolean') {
+    return undefined;
+  }
+
+  return enabled && spent !== true ? 'on' : 'off';
+}
+
+/**
  * Reads the plan limits with Claude Code's experimental `get_usage` control request (the Agent
  * SDK's `usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`): a separate stream-json
  * process, initialized without a prompt, asked once with `skip_behaviors` (no scan of local
@@ -130,7 +150,7 @@ export async function readClaudeLimits(
     onIgnored?: (kind: string) => void;
   },
   launch: typeof launchOwnedProcess = launchOwnedProcess,
-): Promise<TelemetryLimitWindow[]> {
+): Promise<AccountLimitsReading> {
   const invocationId = randomUUID();
   const scope = await createInvocationScope(options.temporaryRoot, invocationId);
   const owner = await launch({
@@ -144,7 +164,7 @@ export async function readClaudeLimits(
   const usage = randomUUID();
   const answerOf = claudeAnswers(options.onIgnored);
   let waitingFor = initialize;
-  let result: TelemetryLimitWindow[] | undefined;
+  let result: AccountLimitsReading | undefined;
   let failure: Error | undefined;
   try {
     await owner.write(
@@ -187,7 +207,9 @@ export async function readClaudeLimits(
           : new SessionError('PROVIDER_UNAVAILABLE', 'Claude could not read its plan usage.');
       }
 
-      result = claudeUsageWindows(response.response);
+      const windows = claudeUsageWindows(response.response);
+      const extraUsage = claudeExtraUsage(response.response);
+      result = { windows, ...(extraUsage ? { extraUsage } : {}) };
       break;
     }
 
@@ -216,7 +238,7 @@ export async function readClaudeLimits(
     throw failure;
   }
 
-  if (!result?.length) {
+  if (!result?.windows.length) {
     // No reading now (rate_limits null, or no window with a value): not a failed read.
     throw new ProviderObservationUnavailable();
   }

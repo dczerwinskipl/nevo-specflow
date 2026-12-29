@@ -185,6 +185,34 @@ describe('automation on a page', () => {
     expect(box(panel, /^Remember the last/)).toBe('false');
   });
 
+  it('switches automation on again over settings that could not be read', async () => {
+    const api = renderPage('automationOffIdle', {
+      state: 'unreadable',
+      unreadable: 'damaged',
+      tasks: [],
+    });
+    fireEvent.click(await button('Choose tasks…'));
+    const panel = await screen.findByRole('dialog');
+    fireEvent.click(await within(panel).findByRole('checkbox', { name: /^Sign-in button/ }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Switch automation on' }));
+
+    await screen.findByText('Automation is on');
+    expect(api.sent).toEqual([{ state: 'on', tasks: ['T-03'], expectedRevision: 0 }]);
+  });
+
+  it('offers no change of settings that may be good, and reads them again by itself', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const api = renderPage('automationOn', { state: 'unreadable', unreadable: 'read-failed' });
+    const title = 'Automation is not running: its settings could not be read';
+    await screen.findByText(title);
+    expect(screen.queryAllByRole('button')).toEqual([]);
+
+    const on = await automationApiOf('automationOn', {}).state('spec-1');
+    vi.spyOn(api, 'state').mockResolvedValue(on);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    await screen.findByText('Automation is on');
+  });
+
   it('leads to a chosen Task that cannot start, which stays chosen', async () => {
     facts.cannotStart = true;
     renderPage('automationOffIdle', { state: 'off', tasks: [] });

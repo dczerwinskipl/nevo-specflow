@@ -103,6 +103,8 @@ export function createDemoBranchReads(
         },
       };
     },
+    // The demo updates no branch.
+    progress: ({ operationId }) => Promise.resolve({ operationId, running: false }),
     async commits({ specId, range }) {
       await Promise.resolve();
       const { head, integration, commits } = branchOf(specId);

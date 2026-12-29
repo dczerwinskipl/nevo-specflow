@@ -34,6 +34,7 @@ import { reasonFragment } from '../catalogue/documentTypePolicy';
 import { TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
 import { UnlessGitOperation } from '../../git';
+import { readAfterOperation, readCheckoutAgain, useAwaitedRead } from '../../git/read-model';
 import { specificationActionsKey } from '../../tasks/read-model';
 import type { DocumentCommitsApi } from '../api';
 import { documentTreeKeys } from '../read-model/queries';
@@ -200,11 +201,16 @@ function FailedCommitAlert({
     },
     onSuccess: () => setConfirming(undefined),
     onSettled: () =>
-      Promise.all([
-        cache.invalidateQueries({ queryKey: documentTreeKeys.tree(specId), exact: true }),
-        cache.invalidateQueries({ queryKey: specificationActionsKey(specId), exact: true }),
-      ]),
+      readAfterOperation(cache, specId, () =>
+        Promise.all([
+          cache.invalidateQueries({ queryKey: documentTreeKeys.tree(specId), exact: true }),
+          cache.invalidateQueries({ queryKey: specificationActionsKey(specId), exact: true }),
+          readCheckoutAgain(cache, specId),
+        ]),
+      ),
   });
+  // This commit was read before the last action ended: another one waits for the read that is on.
+  const waiting = useAwaitedRead(specId, documentTreeKeys.tree(specId))?.state === 'reading';
   const text = useMessage();
   const { primary, menu, operatorTakeover } = commitCommands(status);
   // The caller may run none of the actions: the body says who can, not what to press.
@@ -238,7 +244,7 @@ function FailedCommitAlert({
       size="sm"
       variant="secondary"
       leadingIcon={ICONS[primary.id]}
-      disabled={act.isPending}
+      disabled={act.isPending || waiting}
       aria-busy={act.isPending ? true : undefined}
       onClick={() => run(primary)}
     >
@@ -261,7 +267,7 @@ function FailedCommitAlert({
                 size="sm"
                 variant="ghost"
                 aria-label={t('documents.commitRecovery.more')}
-                disabled={act.isPending}
+                disabled={act.isPending || waiting}
               />
             </MenuTrigger>
             {/* The shared row menu: icons, a separator between groups, the destructive item last
@@ -341,6 +347,7 @@ function FailedCommitAlert({
         commit={commit}
         shared={sharedOperations(status)}
         busy={act.isPending}
+        waiting={waiting}
         error={act.isError ? <ActionError error={act.error} commit={commit} /> : null}
         onCancel={() => {
           act.reset();
@@ -383,6 +390,7 @@ function AbandonCommitDialog({
   commit,
   shared,
   busy,
+  waiting,
   error,
   onCancel,
   onConfirm,
@@ -391,6 +399,7 @@ function AbandonCommitDialog({
   readonly commit: FailedCommit;
   readonly shared: number;
   readonly busy: boolean;
+  readonly waiting: boolean;
   readonly error: ReactNode;
   readonly onCancel: () => void;
   readonly onConfirm: () => void;
@@ -430,7 +439,7 @@ function AbandonCommitDialog({
           </AlertDialogCancel>
           <Button
             variant="destructive"
-            disabled={busy}
+            disabled={busy || waiting}
             aria-busy={busy ? true : undefined}
             onClick={onConfirm}
           >

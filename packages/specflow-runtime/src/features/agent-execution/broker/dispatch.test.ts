@@ -6,6 +6,7 @@ import { DocumentError, deriveAgentScope, type OwnedExecution } from '@nevo/spec
 
 import { createCapabilityRegistry, type CapabilityBinding } from '../capability/registry';
 import { createBrokerDispatcher, type BrokerDocuments, type BrokerWorkflow } from './dispatch';
+import { PLAN_FINISH_REFUSED } from '../../sessions';
 import { brokerOperationId } from './operation-id';
 import { schemaProblems } from './request-errors';
 
@@ -445,7 +446,7 @@ describe('agent broker dispatch', () => {
       taskScopeEditable: false,
     });
 
-    function attemptFixture(refuseDraft?: Error, scope = drafting) {
+    function attemptFixture(refuseDraft?: Error, scope = drafting, planning = false) {
       const registry = createCapabilityRegistry();
       const save = vi.fn((_spec: string, documentId: string, input: { operationId: string }) =>
         Promise.resolve({
@@ -516,6 +517,7 @@ describe('agent broker dispatch', () => {
           class: 'agent',
           details: { provider: 'claude', model: 'm1', sessionId: 'session-b' },
         },
+        ...(planning ? { planning: true as const } : {}),
       });
       handle.activate();
       const request = (operation: object) =>
@@ -595,6 +597,26 @@ describe('agent broker dispatch', () => {
         error: { code: 'WORKFLOW_EXECUTOR_NOT_ALLOWED', message: /leave it as it is/ },
       });
       expect(f.save).not.toHaveBeenCalled();
+    });
+
+    it('refuses the finish of a Turn that only plans, and still runs its other writes', async () => {
+      const f = attemptFixture(undefined, drafting, true);
+      const finish = { name: 'workflow.finish', specId: 'S1', step: 'breakdown', stepAttempt: 2 };
+      expect(await f.dispatcher.handle(f.request(finish))).toEqual({
+        ok: false,
+        error: {
+          code: 'AGENT_SCOPE_REFUSED',
+          message: PLAN_FINISH_REFUSED,
+          details: { reason: 'plan-mode', operation: 'workflow.finish' },
+        },
+      });
+      expect(f.propose).not.toHaveBeenCalled();
+      // The owner approved the command that sent it.
+      expect(await f.dispatcher.handle(f.request(draftSave))).toMatchObject({ ok: true });
+
+      const working = attemptFixture();
+      await working.dispatcher.handle(working.request(finish));
+      expect(working.propose).toHaveBeenCalled();
     });
 
     it('removes a draft Task of the step', async () => {

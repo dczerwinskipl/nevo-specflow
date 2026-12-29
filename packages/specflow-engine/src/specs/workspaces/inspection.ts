@@ -7,6 +7,7 @@ import { executeGit } from '../../git/process';
 import { discoverSpecifications } from '../discovery';
 import { createLocalGitClient } from '../../version-control/git/client';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
+import { ProjectHomeError } from '../../project/home/error';
 import { runReadRequest } from '../../project/request-verification-memo';
 import {
   inspectRegisteredWorkspace,
@@ -103,7 +104,10 @@ async function verifyForRead(
   try {
     return await inspectRegisteredWorkspace(engine.context, registry, workspaceId);
   } catch (error) {
-    if (error instanceof WorkspaceRegistryError && error.code === 'REGISTRY_WORKSPACE_MISMATCH') {
+    if (
+      (error instanceof WorkspaceRegistryError && error.code === 'REGISTRY_WORKSPACE_MISMATCH') ||
+      (error instanceof ProjectHomeError && error.code === 'PROJECT_HOME_MISMATCH')
+    ) {
       return {
         status: 'mismatch',
         workspace: registry.workspaces.find((item) => item.workspaceId === workspaceId)!,

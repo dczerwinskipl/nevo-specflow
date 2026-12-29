@@ -24,6 +24,7 @@ export async function limitStopsWithRoom(
     op: 'limit-stops',
     now: Date.now(),
     accounts: [],
+    withAllowed: true,
   });
 
   return stops

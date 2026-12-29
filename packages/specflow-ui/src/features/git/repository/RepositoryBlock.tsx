@@ -12,42 +12,98 @@ import {
 import type { TFunction } from 'i18next';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { isReplacedRepository } from '../../../api';
 import { TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
 import { WorkspaceSection } from '../../../shared/workspace-section';
 import {
+  checkoutWaitOf,
   gitOperationHolding,
   gitOperationKey,
-  isCommitRunning,
+  isCommitAsked,
   useCheckoutGitState,
 } from '../read-model';
 
 type On = Extract<CheckoutGitState, { git: 'on' }>;
 
+/** What the block says under the files, beside their count. */
+interface CheckoutNote {
+  readonly text: string;
+  /** More about it, behind an (i). */
+  readonly hint?: string;
+  /** `attention` only where the owner has something to do. */
+  readonly tone: 'info' | 'attention';
+}
+
 /**
- * The one line that says what is blocked, only when something is (owner review 2026-11-30): what
- * waits is derived from the kinds of files (SpecFlow's saves never hold Run with agent).
+ * The one line about what waits, only when something does (owner review 2026-11-30): the reason the
+ * Engine names (`checkoutWaitOf`), never derived here. It asks for a commit only where the owner's
+ * commit is what ends the wait.
  */
-export function blockerLine(t: TFunction, state: On): string | undefined {
+export function checkoutNote(t: TFunction, state: On): CheckoutNote | undefined {
   const operation = gitOperationHolding(state, 'commit');
   if (operation) {
-    return t(gitOperationKey(operation));
+    return { text: t(gitOperationKey(operation)), tone: 'attention' };
   }
 
-  // SpecFlow commits an attempt's work itself: no commit is asked of the owner meanwhile.
-  if ((state.files.length === 0 && !state.waits.confirm) || isCommitRunning(state)) {
-    return undefined;
+  const wait = checkoutWaitOf(state);
+  if (wait === 'agent-working') {
+    return { text: t('git.repository.commitAfterAgent'), tone: 'info' };
   }
 
-  if (state.waits.confirm) {
-    return t('git.repository.waitsConfirm');
+  if (wait === 'agent-outcome-unknown') {
+    return {
+      text: t('git.repository.commitAfterAgent'),
+      hint: t('git.repository.agentUnknownHint'),
+      tone: 'info',
+    };
   }
 
-  if (state.waits.runWithAgent) {
-    return t('git.repository.waitsRunAndClose');
+  // Nothing here can commit them, whoever they wait for.
+  if (state.incomplete) {
+    return { text: t('git.repository.incomplete'), tone: 'attention' };
   }
 
-  return state.waits.close ? t('git.repository.waitsClose') : undefined;
+  switch (wait) {
+    case 'attempt-commit-pending': {
+      const pending = state.attempts.find((attempt) => attempt.state === 'commit-pending');
+
+      // Another Specification's attempt is not among them: its number would read as this one's.
+      return {
+        text: pending
+          ? t('git.repository.attemptPending', { attempt: pending.attempt })
+          : t('git.repository.otherAttemptPending'),
+        tone: 'info',
+      };
+    }
+
+    case 'document-save-pending':
+      return { text: t('git.repository.savePending'), tone: 'info' };
+    case 'document-commit-failed':
+      return { text: t('git.repository.saveFailed'), tone: 'attention' };
+    case 'held-suspension':
+      return { text: t('workflowExecution.agent.blocker.heldSuspension.title'), tone: 'info' };
+    case 'attempt-open':
+      return { text: t('git.repository.attemptOpen'), tone: 'info' };
+    case 'other-specification':
+      // Only while something waits for them; else they just cannot be committed here.
+      return state.waits.runWithAgent || state.waits.close
+        ? { text: t('git.repository.otherSpecification'), tone: 'attention' }
+        : { text: t('git.repository.otherSpecificationFiles'), tone: 'info' };
+    case 'attempt-commit-failed':
+      return { text: t('git.repository.waitsConfirm'), tone: 'attention' };
+    case 'uncommitted-files':
+      return {
+        text: t(
+          state.waits.runWithAgent
+            ? 'git.repository.waitsRunAndClose'
+            : 'git.repository.waitsClose',
+        ),
+        tone: 'attention',
+      };
+    default:
+      return undefined;
+  }
 }
 
 /**
@@ -84,9 +140,11 @@ function Fact({ label, value }: { readonly label: string; readonly value: string
  * The Repository block of the Overview and the Task page (ADR 0029, owner review 2026-11-30): a
  * compact summary of the Specification's checkout, whatever the number of files. It informs; the
  * Commit panel acts. Status, Branch, Base and the pull request when one is known; when files are
- * uncommitted their count, whose they are by kind (`kindsOf`), one line of what is blocked (only
- * when something is) and Commit. While a Git operation holds commits there is no Commit: the
- * Repository screen says how it ends. Nothing when Git is off or the Runtime has no checkout.
+ * uncommitted their count, whose they are by kind (`kindsOf`; not while an agent works, whose files
+ * are told apart when its Turn ends), one line of what waits (`checkoutNote`, only when something
+ * does) and Commit: disabled while a commit of the owner waits, filled only while one is asked for.
+ * While a Git operation holds commits there is no Commit: the Repository screen says how it ends.
+ * Nothing when Git is off or the Runtime has no checkout.
  */
 export function RepositoryBlock({
   specId,
@@ -94,8 +152,6 @@ export function RepositoryBlock({
   pullRequest,
   headingTag = 'h3',
   commitEmphasis = 'primary',
-  commitHeld: heldReason,
-  commitHeldHint,
   onOpenRepository,
 }: {
   readonly specId: string;
@@ -110,26 +166,19 @@ export function RepositoryBlock({
    * checkout (the checkout blocker), so the page has one filled Commit.
    */
   readonly commitEmphasis?: 'primary' | 'secondary';
-  /**
-   * Why Commit waits: the commit of an interrupted attempt's work in progress is pending or failed,
-   * and a commit here would take its files from it (O5, ADR 0036), or an agent may still work in the
-   * checkout. Commit stays in view, disabled, with this reason above it (explain before action), and
-   * nothing else asks for a commit.
-   */
-  readonly commitHeld?: string | undefined;
-  /** More about it, behind an (i). */
-  readonly commitHeldHint?: string | undefined;
 }) {
   const { t } = useTranslation();
-  const { hidden, state, refetch } = useCheckoutGitState(specId);
+  const { hidden, state, isAwaited, error, refetch } = useCheckoutGitState(specId);
   if (hidden) {
     return null;
   }
 
   const count = state?.files.length ?? 0;
   const operation = gitOperationHolding(state, 'commit');
-  const commitHeld = operation ? undefined : heldReason;
-  const blocker = state && !commitHeld ? blockerLine(t, state) : undefined;
+  const note = state && checkoutNote(t, state);
+  const commitWaits = state?.waits.commit !== undefined;
+  const agentHolds =
+    state?.waits.commit === 'agent-working' || state?.waits.commit === 'agent-outcome-unknown';
 
   return (
     <WorkspaceSection aria-labelledby={`repository-${specId}`} data-git-repository="">
@@ -172,7 +221,7 @@ export function RepositoryBlock({
                 <Typography as="p" variant="body-sm" className="font-medium text-content-primary">
                   {t('git.repository.uncommitted', { count })}
                 </Typography>
-                {count > 0 ? (
+                {count > 0 && !agentHolds ? (
                   <Typography
                     as="p"
                     variant="body-sm"
@@ -191,14 +240,14 @@ export function RepositoryBlock({
                     ))}
                   </Typography>
                 ) : null}
-                {commitHeld && commitHeldHint && count > 0 ? (
+                {note?.hint ? (
                   <Typography
                     as="p"
                     variant="body-sm"
                     className="flex items-center text-content-secondary"
-                    data-repository-commit-held=""
+                    data-repository-note="info"
                   >
-                    <span>{commitHeld}</span>
+                    <span>{note.text}</span>
                     <Popover>
                       <PopoverTrigger asChild>
                         <IconButton
@@ -216,31 +265,25 @@ export function RepositoryBlock({
                         className="w-72 p-3"
                       >
                         <Typography as="p" variant="body-sm" className="text-content-secondary">
-                          {commitHeldHint}
+                          {note.hint}
                         </Typography>
                       </PopoverContent>
                     </Popover>
                   </Typography>
-                ) : commitHeld && count > 0 ? (
-                  <InlineNote tone="info" data-repository-commit-held="">
-                    {commitHeld}
-                  </InlineNote>
-                ) : null}
-                {state.incomplete || blocker ? (
-                  // The standard warning, only while an action is really blocked.
-                  <InlineNote tone="attention" data-repository-blocker="">
-                    {state.incomplete ? t('git.repository.incomplete') : blocker}
+                ) : note ? (
+                  <InlineNote tone={note.tone} data-repository-note={note.tone}>
+                    {note.text}
                   </InlineNote>
                 ) : null}
               </div>
               {!state.incomplete && !operation && count > 0 ? (
                 <Button
                   size="sm"
-                  // A disabled action is never the page's primary.
-                  variant={commitHeld === undefined ? commitEmphasis : 'secondary'}
+                  // Primary only while a commit is asked for: never while it waits.
+                  variant={isCommitAsked(state) && !isAwaited ? commitEmphasis : 'secondary'}
                   leadingIcon={productIcons.commit}
                   onClick={onCommit}
-                  disabled={commitHeld !== undefined}
+                  disabled={commitWaits || isAwaited}
                 >
                   {t('git.repository.commit')}
                 </Button>
@@ -250,7 +293,9 @@ export function RepositoryBlock({
         </>
       ) : (
         <Typography as="p" variant="body-sm" className="text-content-secondary">
-          {t('git.repository.failed')}{' '}
+          {isReplacedRepository(error)
+            ? t('unreadable.replaced.description')
+            : t('git.repository.failed')}{' '}
           <TextAction onClick={() => void refetch()}>{t('common.retry')}</TextAction>
         </Typography>
       )}

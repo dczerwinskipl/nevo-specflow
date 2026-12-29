@@ -140,7 +140,10 @@ const TEXTS: Readonly<Record<KnownCode, Text>> = {
   PROJECT_HOME_NOT_FOUND: PROJECT,
   PROJECT_HOME_AMBIGUOUS: PROJECT,
   PROJECT_HOME_INVALID: PROJECT,
-  PROJECT_HOME_MISMATCH: PROJECT,
+  PROJECT_HOME_MISMATCH: [
+    'unavailable',
+    'The Git repository of the project was replaced. Check it, then restart SpecFlow.',
+  ],
 
   REGISTRY_NOT_FOUND: REGISTRY,
   REGISTRY_RECOVERY_REQUIRED: REGISTRY,

@@ -1,89 +1,13 @@
 import { useContext, useState, type ReactNode } from 'react';
-import { Button, InlineNote, Spinner } from '@nevo/ui';
-import type { BranchUpdateBlocker } from '@nevo/specflow-contracts/specs';
+import { Button, InlineNote, Spinner, cn } from '@nevo/ui';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DisclosureToggle, TextAction } from '../../../shared/actions';
-import { gitOperationKey } from '../read-model';
+import { BlockerLines } from './BlockerLines';
 import { MergeInProgress } from './MergeInProgress';
 import { Actions, CommitLines, ReadOnly } from './StatusParts';
 import { Refused } from './StatusResults';
 import type { BranchStatusActions, BranchStatusRemote, BranchStatusView } from './statusView';
-
-/**
- * Why the update is held: one status, its first reason; the others are lines under its text. Each
- * is said in the screen's own words where it has them, else in the Engine's.
- */
-export function BlockerLines({
-  blockers,
-  actions,
-  plain = false,
-}: {
-  readonly blockers: readonly BranchUpdateBlocker[];
-  /** The status stands above already: every reason is a line under it. */
-  readonly plain?: boolean;
-  readonly actions: Pick<
-    BranchStatusActions,
-    'onViewChanges' | 'onOpenSession' | 'onOpenDocuments' | 'gitOperation'
-  >;
-}) {
-  const { t } = useTranslation();
-
-  return (
-    <div className="grid gap-1.5" data-branch-update-blockers="">
-      {blockers.map((blocker, index) => (
-        <InlineNote
-          key={`${blocker.kind}-${String(index)}`}
-          tone="attention"
-          {...(plain ? { icon: null } : index > 0 ? { icon: null, className: 'pl-5.5' } : {})}
-        >
-          {blocker.kind === 'uncommitted-changes' ? (
-            <>
-              {t('git.branchUpdate.blockerUncommitted', { count: blocker.paths?.length ?? 1 })}
-              {actions.onViewChanges ? (
-                <>
-                  {' '}
-                  <TextAction onClick={actions.onViewChanges}>
-                    {t('git.branchUpdate.openChanges')}
-                  </TextAction>
-                </>
-              ) : null}
-            </>
-          ) : blocker.kind === 'agent-turn' ? (
-            <>
-              {t('git.branchUpdate.blockerAgent')}{' '}
-              {blocker.holder?.kind === 'external' ? (
-                <TextAction
-                  onClick={() =>
-                    blocker.holder?.kind === 'external'
-                      ? actions.onOpenSession(blocker.holder.ownerId)
-                      : undefined
-                  }
-                >
-                  {t('git.branchUpdate.openSession')}
-                </TextAction>
-              ) : null}
-            </>
-          ) : blocker.kind === 'document-commits-failed' ? (
-            <>
-              {t('git.branchUpdate.blockerDocumentsFailed', { count: blocker.count ?? 1 })}{' '}
-              <TextAction onClick={actions.onOpenDocuments}>
-                {t('git.branchUpdate.openDocuments')}
-              </TextAction>
-            </>
-          ) : blocker.kind === 'git-operation-in-progress' ? (
-            `${t(gitOperationKey(actions.gitOperation))} · ${t('git.panel.startedInGit')}`
-          ) : (
-            <span className="grid gap-0.5">
-              <span className="font-medium text-content-primary">{blocker.summary}</span>
-              <span>{blocker.remedy}</span>
-            </span>
-          )}
-        </InlineNote>
-      ))}
-    </div>
-  );
-}
 
 function Counts({ ahead, behind }: { readonly ahead: number; readonly behind: number }) {
   const { t } = useTranslation();
@@ -104,28 +28,51 @@ function Counts({ ahead, behind }: { readonly ahead: number; readonly behind: nu
   );
 }
 
+function Checking({ className }: { readonly className?: string }) {
+  const { t } = useTranslation();
+
+  return (
+    <div className={cn('flex items-center gap-2 text-body-sm text-content-secondary', className)}>
+      <Spinner size="sm" />
+      {t('git.branchUpdate.checking')}
+    </div>
+  );
+}
+
+/** The section's text actions, in one wrapping row. */
+const LINKS = 'flex flex-wrap items-center gap-x-5 gap-y-2 text-body-sm';
+
 /** Behind: what is incoming and Advanced, each its own disclosure. */
 function BehindDetails({
   view,
   integration,
   actions,
+  links,
 }: {
   readonly view: Extract<BranchStatusView, { kind: 'behind' }>;
   readonly integration: string;
   readonly actions: BranchStatusActions;
+  /** The comparisons, in one group with the incoming commits. */
+  readonly links: ReactNode;
 }) {
   const readOnly = useContext(ReadOnly);
   const { t } = useTranslation();
   const [incoming, setIncoming] = useState(false);
   const [advanced, setAdvanced] = useState(false);
-  const blocked = view.blockers.length > 0;
+  const blocked = view.held.blockers.length > 0;
 
   return (
     <>
-      {blocked ? <BlockerLines blockers={view.blockers} actions={actions} /> : null}
-      <div className="grid gap-1.5">
-        <div>
+      {blocked ? (
+        <BlockerLines held={view.held} integration={integration} actions={actions} />
+      ) : null}
+      {/* The branch's own links stand apart from what holds the update. */}
+      <div className={blocked ? 'mt-2 grid gap-2' : 'grid gap-2'}>
+        <div className={LINKS} data-branch-comparisons="">
+          {links}
           <DisclosureToggle
+            // As high as a line: the hit area alone is taller.
+            className="-my-1"
             expanded={incoming}
             onClick={() => {
               if (!incoming) {
@@ -160,7 +107,7 @@ function BehindDetails({
                 <Button
                   size="sm"
                   variant="secondary"
-                  disabled={blocked}
+                  disabled={blocked || view.waiting}
                   onClick={actions.onStartPoint}
                 >
                   {t('git.branchUpdate.startPointAction')}
@@ -272,10 +219,7 @@ function BranchStatusBody({
     return (
       <>
         {heading}
-        <div className="flex items-center gap-2 text-body-sm text-content-secondary">
-          <Spinner size="sm" />
-          {t('git.branchUpdate.checking')}
-        </div>
+        <Checking />
       </>
     );
   }
@@ -304,7 +248,7 @@ function BranchStatusBody({
     );
   }
 
-  const blocked = view.kind === 'behind' && view.blockers.length > 0;
+  const held = view.kind === 'behind' && (view.held.blockers.length > 0 || view.waiting);
   const merging = view.kind === 'merge' || view.kind === 'recovery' || view.kind === 'working';
   const line = merging
     ? t('git.branchUpdate.merging', { integration })
@@ -317,15 +261,36 @@ function BranchStatusBody({
           ? `${t('git.branchUpdate.upToDate', { integration })} · ${t('git.branchUpdate.comparedLocalShort', { integration })}`
           : t('git.branchUpdate.comparedLocalShort', { integration });
 
+  // Two separate diffs from the merge base, never one (#428 B4): reads, kept read-only too.
+  const links = (
+    <>
+      {comparisons?.onViewBranchChanges ? (
+        <TextAction chevron="navigate" onClick={comparisons.onViewBranchChanges}>
+          {t('git.branchUpdate.viewBranchChanges')}
+        </TextAction>
+      ) : null}
+      {comparisons?.onViewIncomingChanges ? (
+        <TextAction chevron="navigate" onClick={comparisons.onViewIncomingChanges}>
+          {t('git.branchUpdate.viewIncomingChanges')}
+        </TextAction>
+      ) : null}
+    </>
+  );
+
   return (
-    <div className="grid gap-3" data-branch-status={view.kind}>
+    <div className="grid gap-2" data-branch-status={view.kind}>
       <div className="grid min-w-0 gap-2">
         <div className="@container min-w-0">
           <div className={TEXT_AND_ACTION}>
             <div className="grid min-w-0 gap-2">
               {heading}
-              <div className="grid min-w-0 gap-2">
-                {counts ? <Counts ahead={counts.ahead} behind={counts.behind} /> : null}
+              <div className="grid min-w-0 gap-1">
+                {view.kind === 'read-again' ? (
+                  // In the place of the counts and as high: nothing moves when they come.
+                  <Checking className="min-h-6" />
+                ) : counts ? (
+                  <Counts ahead={counts.ahead} behind={counts.behind} />
+                ) : null}
                 {remote && !merging ? (
                   remote.comparison({ name: integration, local })
                 ) : (
@@ -339,9 +304,9 @@ function BranchStatusBody({
             ) : null}
             {view.kind === 'behind' && !readOnly ? (
               <Button
-                className="mt-4 justify-self-start @xl:col-start-2 @xl:row-start-1 @xl:mt-0"
-                variant={blocked || secondary ? 'secondary' : 'primary'}
-                disabled={blocked}
+                className="mt-3 mb-1 justify-self-start @xl:col-start-2 @xl:row-start-1 @xl:my-0"
+                variant={held || secondary ? 'secondary' : 'primary'}
+                disabled={held}
                 onClick={actions.onUpdate}
               >
                 {t('git.branchUpdate.update')}
@@ -349,22 +314,9 @@ function BranchStatusBody({
             ) : null}
           </div>
         </div>
-        {comparisons?.onViewBranchChanges || comparisons?.onViewIncomingChanges ? (
-          // Two separate diffs from the merge base, never one (#428 B4): reads, kept read-only too.
-          <div
-            className="flex flex-wrap items-center gap-x-5 gap-y-2 text-body-sm"
-            data-branch-comparisons=""
-          >
-            {comparisons.onViewBranchChanges ? (
-              <TextAction chevron="navigate" onClick={comparisons.onViewBranchChanges}>
-                {t('git.branchUpdate.viewBranchChanges')}
-              </TextAction>
-            ) : null}
-            {comparisons.onViewIncomingChanges ? (
-              <TextAction chevron="navigate" onClick={comparisons.onViewIncomingChanges}>
-                {t('git.branchUpdate.viewIncomingChanges')}
-              </TextAction>
-            ) : null}
+        {view.kind !== 'behind' && comparisons?.onViewBranchChanges ? (
+          <div className={LINKS} data-branch-comparisons="">
+            {links}
           </div>
         ) : null}
       </div>
@@ -374,7 +326,7 @@ function BranchStatusBody({
         </p>
       ) : null}
       {view.kind === 'behind' ? (
-        <BehindDetails view={view} integration={integration} actions={actions} />
+        <BehindDetails view={view} integration={integration} actions={actions} links={links} />
       ) : null}
       {view.kind === 'working' ? (
         <p className="flex items-center gap-2 text-body-sm text-content-secondary">

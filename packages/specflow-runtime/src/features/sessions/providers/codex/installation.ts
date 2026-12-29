@@ -69,6 +69,9 @@ export function codexArguments(
             'sandbox_workspace_write.exclude_tmpdir_env_var=true',
             'sandbox_workspace_write.exclude_slash_tmp=true',
           ]),
+      // SpecFlow approves commands outside the sandbox in this mode alone; no shell profile may
+      // change what they run (`powershellScript`).
+      ...(mode.mode === 'workspace-write' ? ['allow_login_shell=false'] : []),
       // Override the whole table: CLI dotted-key parsing does not preserve dots
       // inside quoted Windows paths (for example .codex/worktrees or .nevo).
       'projects={' + JSON.stringify(workspace) + '={trust_level="untrusted"}}',

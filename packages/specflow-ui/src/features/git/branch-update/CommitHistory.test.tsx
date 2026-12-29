@@ -2,8 +2,10 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { HttpClientError } from '@nevo/http-client';
 import type { BranchCommitPage } from '@nevo/specflow-contracts/specs';
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
+import { ApiError } from '../../../api';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import type { BranchCommit, BranchUpdateApi } from './api';
@@ -77,6 +79,26 @@ function renderHistory(
 const stale = () => refusal(409, { error: 'Stale', code: 'BRANCH_UPDATE_STALE' });
 
 describe('commit history', () => {
+  it('says in its own words that the repository was replaced', async () => {
+    const replaced = new ApiError({
+      kind: 'unavailable',
+      operation: 'specs.branchCommits',
+      outcome: 'not-applied',
+      retryable: false,
+      status: 503,
+      code: 'PROJECT_HOME_MISMATCH',
+      cause: new HttpClientError('Unavailable', {
+        kind: 'http',
+        status: 503,
+        data: { code: 'PROJECT_HOME_MISMATCH', message: 'From the Runtime.' },
+      }),
+    });
+    renderHistory(() => Promise.reject(replaced));
+
+    expect((await screen.findByRole('alert')).textContent).toContain('then restart SpecFlow');
+    expect(screen.queryByText(/From the Runtime/)).toBeNull();
+  });
+
   it("reads an attempt commit as the agent's, named from its model alone", async () => {
     const attempt: BranchCommit = {
       ...commit(1, '2026-12-16T10:00:00Z'),

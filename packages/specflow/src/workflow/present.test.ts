@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   abandonKeepsLines,
+  securedWorkLines,
   abandonLines,
   proposalLines,
   actionLines,
@@ -1087,10 +1088,9 @@ describe('abandonKeepsLines', () => {
 
   it('lists the kept work with what it means for the Close', () => {
     expect(
-      abandonKeepsLines([
-        item,
-        { ...item, attemptId: 'a2', disposition: 'discard', attempt: 1, count: 1 },
-      ]),
+      abandonKeepsLines({
+        items: [item, { ...item, attemptId: 'a2', disposition: 'discard', attempt: 1, count: 1 }],
+      }),
     ).toEqual([
       'Kept agent work of 2 attempts (abandon never deletes it):',
       '- t-04: Implement attempt 2 (3 files), set aside',
@@ -1098,6 +1098,15 @@ describe('abandonKeepsLines', () => {
       'Set-aside work keeps the Specification from closing until it is restored or dropped ("workflow work restore" or "work drop").',
       'Discarded work is deleted for good when the Specification closes.',
     ]);
-    expect(abandonKeepsLines([])).toEqual(['Kept agent work: none.']);
+    expect(abandonKeepsLines({ items: [] })).toEqual(['Kept agent work: none.']);
+  });
+
+  it('says that some of the work cannot be read, with and without readable work', () => {
+    const line =
+      'Some set-aside or discarded work cannot be read. It is kept, and may keep the Specification from closing.';
+    expect(abandonKeepsLines({ items: [], unreadable: true })).toEqual([line]);
+    expect(abandonKeepsLines({ items: [item], unreadable: true }).at(-1)).toBe(line);
+    expect(securedWorkLines({ items: [], unreadable: true })).toEqual([line]);
+    expect(securedWorkLines({ items: [] })).toEqual(['No set-aside or discarded work.']);
   });
 });

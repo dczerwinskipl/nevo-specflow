@@ -33,6 +33,7 @@ export function specFlowRoleCapabilities(): Readonly<
     SpecCapabilities.capabilities.StartSession,
     SpecCapabilities.capabilities.UpdateBranch,
     SpecCapabilities.capabilities.PushBranch,
+    SpecCapabilities.capabilities.MergeChangeRequest,
     SessionCapabilities.capabilities.Create,
     SessionCapabilities.capabilities.Manage,
     SessionCapabilities.capabilities.Delete,

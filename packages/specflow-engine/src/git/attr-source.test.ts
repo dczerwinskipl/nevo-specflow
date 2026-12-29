@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ClientRead, currentClientRead, runClientRead } from './client-read';
 import { GitCapabilityError } from './errors';
 
 const executeGit = vi.hoisted(() => vi.fn());
@@ -39,5 +40,22 @@ describe('supportsAttrSource', () => {
     executeGit.mockResolvedValue(result(0));
     expect(await supportsAttrSource('/repo')).toBe(true);
     expect(executeGit).toHaveBeenCalledTimes(2);
+  });
+
+  it('answers everybody although the client that started the probe left', async () => {
+    identity.value = 'git-shared';
+    executeGit.mockImplementation(async () => {
+      await Promise.resolve();
+      currentClientRead()?.throwIfLeft();
+
+      return result(0);
+    });
+    const read = new ClientRead();
+    const first = runClientRead(read, () => supportsAttrSource('/repo'));
+    const second = supportsAttrSource('/repo');
+    read.leave();
+
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+    expect(executeGit).toHaveBeenCalledTimes(1);
   });
 });

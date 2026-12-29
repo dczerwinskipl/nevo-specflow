@@ -225,13 +225,21 @@ export const CloseWorktreePreviewQuerySchema = Type.Object(
   { additionalProperties: false },
 );
 /**
- * `integrateToTargetBranch` previews a Specification Close's archive-only choice.
+ * `integrateToTargetBranch` previews a Specification Close's archive-only choice, as text like
+ * every query value (see {@link CloseWorktreePreviewQuerySchema}).
  * Specification Close never accepts `finishAfterExternalMerge` (owner decision 2026-11-20, same as
  * {@link CloseSpecificationRequestSchema}): this schema has no such field, so a preview request
  * that sends it is rejected here, at the schema boundary, rather than silently ignored.
  */
 export const CloseSpecificationPreviewQuerySchema = Type.Object(
-  { integrateToTargetBranch: Type.Optional(Type.Boolean()) },
+  {
+    integrateToTargetBranch: Type.Optional(
+      Type.Union([Type.Literal('true'), Type.Literal('false')], {
+        description:
+          "The literal query value 'false' previews archiving without integration, 'true' asks for the integration; omitted leaves it to the project.",
+      }),
+    ),
+  },
   { additionalProperties: false },
 );
 /**

@@ -2,7 +2,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BranchRemoteErrorBody } from '@nevo/specflow-contracts/specs';
+import type { BranchRemoteErrorBody, BranchUpdateBlocker } from '@nevo/specflow-contracts/specs';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
@@ -38,6 +38,14 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
+
+const UNCOMMITTED: BranchUpdateBlocker = {
+  kind: 'uncommitted-changes',
+  summary: '1 uncommitted file',
+  reason: 'The merge needs a clean checkout.',
+  remedy: 'Commit or stash it.',
+  paths: ['a.ts'],
+};
 
 const SEEN = { branch: REMOTE_BRANCH, head: REMOTE_HEAD };
 
@@ -359,8 +367,69 @@ describe('Pull and merge', () => {
     return within(await screen.findByRole('dialog'));
   };
 
+  it('is offered when the owner is back at once from clearing the files that held it', async () => {
+    const update = fakeBranchUpdateApi(branchUpdateScenarios.behind());
+    let held = true;
+    renderScreen(
+      remoteOf('diverged'),
+      {},
+      {
+        update: {
+          status: async (specId, signal, from) => {
+            const status = await update.status(specId, signal, from);
+
+            return held && from === 'upstream' && status.kind === 'preview'
+              ? { ...status, preview: { ...status.preview, blockers: [UNCOMMITTED] } }
+              : status;
+          },
+        },
+      },
+    );
+    const open = await screen.findByRole('button', { name: 'Pull and merge' });
+    expect(await screen.findByText(/uncommitted file/u)).toBeTruthy();
+    expect(open).toHaveProperty('disabled', true);
+
+    // Seconds after the last read. No commit was made, so the checkout says nothing new.
+    fireEvent.blur(window);
+    held = false;
+    fireEvent.focus(window);
+
+    await waitFor(() => expect(open).toHaveProperty('disabled', false));
+  });
+
   const confirmOf = (dialog: Awaited<ReturnType<typeof openDialog>>) =>
     dialog.getByRole('button', { name: 'Pull and merge' });
+
+  it('keeps its dialog when the owner leaves and comes back while it merges', async () => {
+    const update = fakeBranchUpdateApi(branchUpdateScenarios.behind());
+    let merging = false;
+    renderScreen(
+      remoteOf('diverged'),
+      {},
+      {
+        update: {
+          status: (specId, signal, from) =>
+            merging
+              ? Promise.resolve(branchUpdateScenarios.updating())
+              : update.status(specId, signal, from),
+          update: () => {
+            merging = true;
+
+            return new Promise(() => undefined);
+          },
+        },
+      },
+    );
+    const dialog = await openDialog();
+    await waitFor(() => expect(confirmOf(dialog)).toHaveProperty('disabled', false));
+    fireEvent.click(confirmOf(dialog));
+    await waitFor(() => expect(merging).toBe(true));
+    fireEvent.blur(window);
+    fireEvent.focus(window);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
 
   it('fetches again on focus once the merge is done, not under the open dialog', async () => {
     const update = fakeBranchUpdateApi(branchUpdateScenarios.behind());

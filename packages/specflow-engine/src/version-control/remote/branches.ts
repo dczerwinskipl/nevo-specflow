@@ -38,14 +38,26 @@ export async function readProjectRemote(
   return { name: remote.name, ...(host !== undefined ? { host } : {}) };
 }
 
-/** The repository {@link readProjectRemote} points at; `undefined` also for a local path. */
+/**
+ * The repository {@link readProjectRemote} points at (absent also for a local path), and the commit
+ * of the integration branch there as the last fetch left it.
+ */
 export async function readProjectRemoteRepository(
   root: string,
   integration: string | undefined,
-): Promise<RemoteRepository | undefined> {
+): Promise<{ readonly repository?: RemoteRepository; readonly integrationCommit?: string }> {
   const remote = await projectRemoteUrl(root, integration);
+  const repository = remote && remoteRepositoryOf(remote.url);
+  if (repository === undefined) {
+    return {};
+  }
 
-  return remote && remoteRepositoryOf(remote.url);
+  const integrationCommit =
+    integration === undefined
+      ? undefined
+      : await refCommit(root, remoteBranchRef(remote!.name, integration));
+
+  return { repository, ...(integrationCommit !== undefined ? { integrationCommit } : {}) };
 }
 
 /** Internal: the URL may hold credentials, so it never leaves this module. */

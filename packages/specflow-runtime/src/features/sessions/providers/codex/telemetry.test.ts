@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { codexLimitUpdate, codexLimitWindows, readCodexLimits } from './telemetry';
+import { codexExtraUsage, codexLimitUpdate, codexLimitWindows, readCodexLimits } from './telemetry';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { disabledCodexFeatures } from './installation';
+import { projectFolder } from './project-folder.fixture';
 
 describe('Codex native account telemetry normalization', () => {
   it('performs initialization and account reads without sending any thread or turn command', async () => {
@@ -48,12 +49,17 @@ describe('Codex native account telemetry normalization', () => {
                   ...disabledCodexFeatures.map((name) => ({ name, enabled: false })),
                 ],
               },
+              'config/read': { layers: projectFolder.layers },
               'mcpServerStatus/list': { data: [] },
               'account/read': { account: { type: 'chatgpt' } },
               'account/rateLimits/read': { rateLimits: { primary: { usedPercent: 12 } } },
             };
             expect(Object.hasOwn(responses, message.method)).toBe(true);
             replies.push(JSON.stringify({ id: message.id, result: responses[message.method] }));
+            if (message.method === 'initialize') {
+              replies.push(JSON.stringify(projectFolder.notice));
+            }
+
             wake?.();
 
             return Promise.resolve();
@@ -84,7 +90,7 @@ describe('Codex native account telemetry normalization', () => {
           },
         }),
       );
-      expect(result[0]).toMatchObject({ used: '12', unit: 'percent' });
+      expect(result.windows[0]).toMatchObject({ used: '12', unit: 'percent' });
       expect(methods).not.toContain('thread/start');
       expect(methods).not.toContain('thread/resume');
       expect(methods).not.toContain('turn/start');
@@ -92,6 +98,22 @@ describe('Codex native account telemetry normalization', () => {
     } finally {
       await rm(root, { recursive: true, force: true });
     }
+  });
+  it.each([
+    ['no credits', { hasCredits: false, unlimited: false }, {}, 'off'],
+    ['credits', { hasCredits: true, unlimited: false }, {}, 'on'],
+    ['unlimited credits', { hasCredits: false, unlimited: true }, {}, 'on'],
+    ['credits behind a reached spend control', { hasCredits: true }, { spend: true }, 'off'],
+    ['credits it does not report', null, {}, undefined],
+    ['ordinary usage still allowed', { hasCredits: false }, { ordinary: true }, undefined],
+  ])('reads whether bought usage is there: %s', (_what, credits, more, extraUsage) => {
+    const { spend = false, ordinary = false } = more as { spend?: boolean; ordinary?: boolean };
+    expect(
+      codexExtraUsage({
+        ordinaryUsageAllowed: ordinary,
+        rateLimits: { limitId: 'codex', credits, spendControlReached: spend },
+      }),
+    ).toBe(extraUsage);
   });
   it('maps a sparse native update onto the windows of the same bucket the read reports', () => {
     const read = codexLimitWindows({

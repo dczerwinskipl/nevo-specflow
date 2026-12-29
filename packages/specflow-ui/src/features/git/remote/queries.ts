@@ -6,8 +6,14 @@ import type {
   RepositoryRemoteState,
 } from '@nevo/specflow-contracts/specs';
 import { useAppServices } from '../../../app/useAppServices';
-import { branchUpdateKeys, invalidateAfterBranchUpdate } from '../branch-update/queries';
-import { followBranchPush, useRemoteFetch } from '../read-model';
+import { readAfterBranchUpdate } from '../branch-update/queries';
+import {
+  branchUpdateKeys,
+  followBranchPush,
+  readAfterOperation,
+  readCheckoutAgain,
+  useRemoteFetch,
+} from '../read-model';
 import type { RemoteState } from './remoteView';
 
 /** How often a visible screen follows a push another window or agent started. */
@@ -50,7 +56,7 @@ export function useFetchFromRemote(
 ) {
   const { branchRemoteApi } = useAppServices();
   const queryClient = useQueryClient();
-  const refresh = () => queryClient.invalidateQueries({ queryKey: branchUpdateKeys.all(specId) });
+  const refresh = () => readCheckoutAgain(queryClient, specId);
   const allowed = state?.can.fetch === true;
 
   const own = useRemoteFetch(specId, {
@@ -70,7 +76,11 @@ export function useFetchFromRemote(
       return refresh();
     },
   });
-  const fetch = useMutation({ mutationFn: () => branchRemoteApi.fetch({}), onSettled: refresh });
+  const fetch = useMutation({
+    mutationFn: () => branchRemoteApi.fetch({}),
+    // One that failed changed nothing either.
+    onSettled: () => readAfterOperation(queryClient, specId, refresh, 'fetch'),
+  });
 
   return {
     allowed,
@@ -81,7 +91,7 @@ export function useFetchFromRemote(
   };
 }
 
-/** Sends the branch as the screen shows it; pending until the branch is read again. */
+/** Sends the branch as the screen shows it; the branch is read again after the answer. */
 export function useBranchPush(specId: string) {
   const { branchRemoteApi } = useAppServices();
   const queryClient = useQueryClient();
@@ -89,7 +99,13 @@ export function useBranchPush(specId: string) {
   return useMutation({
     mutationFn: (input: BranchPushRequest) => branchRemoteApi.push(specId, input),
     onSuccess: () => followBranchPush(queryClient, specId),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: branchUpdateKeys.all(specId) }),
+    onSettled: (_result, error) =>
+      readAfterOperation(
+        queryClient,
+        specId,
+        () => readCheckoutAgain(queryClient, specId),
+        error ? undefined : 'push',
+      ),
   });
 }
 
@@ -97,16 +113,18 @@ export function useBranchPush(specId: string) {
 export function usePulls(specId: string) {
   const { branchRemoteApi } = useAppServices();
   const queryClient = useQueryClient();
-  const onSettled = () => invalidateAfterBranchUpdate(queryClient, specId);
+  const readAfter =
+    (operation: 'pull' | 'pull-integration') => (_result: unknown, error: unknown) =>
+      readAfterBranchUpdate(queryClient, specId, error ? undefined : operation);
 
   return {
     branch: useMutation({
       mutationFn: (input: BranchPullRequest) => branchRemoteApi.pull(specId, input),
-      onSettled,
+      onSettled: readAfter('pull'),
     }),
     integration: useMutation({
       mutationFn: (input: IntegrationPullRequest) => branchRemoteApi.pullIntegration(input),
-      onSettled,
+      onSettled: readAfter('pull-integration'),
     }),
   };
 }

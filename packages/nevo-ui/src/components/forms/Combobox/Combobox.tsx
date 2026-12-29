@@ -396,6 +396,34 @@ export function Combobox({
   );
 }
 
+function toDesktopComboboxChildren(children: ReactNode): ReactNode {
+  return Children.map(children, (child) => {
+    if (isValidElement(child) && child.type === ComboboxGroup) {
+      const { children: groupChildren, collapsible, label } = child.props as ComboboxGroupProps;
+      if (collapsible) {
+        return groupChildren;
+      }
+
+      return (
+        <AriaListBoxSection>
+          <AriaHeader>
+            <Typography
+              as="span"
+              className="block px-3 pb-1 pt-2 text-content-muted"
+              variant="section-label"
+            >
+              {label}
+            </Typography>
+          </AriaHeader>
+          {groupChildren}
+        </AriaListBoxSection>
+      );
+    }
+
+    return child;
+  });
+}
+
 /** The list of `Combobox` and `MultiSelect`. Internal: not exported from the package. */
 export function ComboboxPopover({
   labels,
@@ -451,7 +479,7 @@ export function ComboboxPopover({
               )
             }
           >
-            {children}
+            {toDesktopComboboxChildren(children)}
           </AriaListBox>
         </AriaPopover>
       </DismissableLayer>

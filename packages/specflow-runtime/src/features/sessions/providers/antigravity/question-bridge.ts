@@ -315,7 +315,8 @@ export async function createAntigravityQuestionBridge(
       ) {
         const { command, cwd } = permission.interaction.action;
         const shell = options.commandShell;
-        // Plan changes nothing without the owner: only reads that leave no file behind.
+        // Plan changes nothing without the owner: only reads. The one file a read may leave is
+        // the semantic index, which `docs search` may refresh.
         const rules = context.planning
           ? readOnlyAgentPermissionRules(options.allowlist)
           : options.allowlist;

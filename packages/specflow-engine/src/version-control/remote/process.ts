@@ -40,6 +40,7 @@ export async function runRemoteGit(
   cwd: string,
   args: readonly string[],
   timeoutMs: number,
+  options: Pick<GitProcessInput, 'hooks'> = {},
 ): Promise<RemoteGitResult> {
   let env: GitProcessInput['env'];
   try {
@@ -49,7 +50,7 @@ export async function runRemoteGit(
   }
 
   return new Promise((resolve) => {
-    const child = spawnLocalGit(cwd, args, { env });
+    const child = spawnLocalGit(cwd, args, { ...options, env });
     const output = { stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) };
     const timers: NodeJS.Timeout[] = [];
     let timedOut = false;

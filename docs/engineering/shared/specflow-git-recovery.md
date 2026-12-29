@@ -78,8 +78,9 @@ Before each command the Engine checks that the `.git` folder of the checkout is 
 Git with. When it was replaced, even by an exact copy, or is missing while the checkout is still
 there, SpecFlow runs no Git there (`PROJECT_HOME_MISMATCH`): the owner checks it and restarts
 SpecFlow. The same holds for a linked worktree when the `.git` folder it shares was replaced. A
-worktree that was removed and made again at the same path is not refused. The Runtime answers 503
-with this code and a message, and the UI says the same in one line.
+worktree that was removed and made again at the same path is not refused. A fresh clone in the same
+place stays refused after a restart too, because it has no marker of the Project Home. The Runtime
+answers 503 with this code and a message, and the UI says the same in one line.
 
 A Git call outside the Engine's adapter (the bootstrap of the CLI, the check of the search index)
 switches the monitor off itself.

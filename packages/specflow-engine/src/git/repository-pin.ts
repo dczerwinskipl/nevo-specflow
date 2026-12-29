@@ -71,7 +71,7 @@ function mainCheckoutOf(worktree: string): string | undefined {
  * worktree made again at the same path) but not become a folder; that it leads to this project's
  * repository is verified with the checkout, and the folder it shares is compared here. A checkout that
  * had a `.git` and has none now is refused too: Git would look for a repository in and above it.
- * Restarting SpecFlow accepts what is there.
+ * After a restart this check starts anew; Project Home still verifies its own marker in `.git`.
  */
 export function assertSameRepository(cwd: string): void {
   for (let root = resolve(cwd); ; root = dirname(root)) {

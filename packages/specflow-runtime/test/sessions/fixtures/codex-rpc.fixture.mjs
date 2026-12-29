@@ -40,6 +40,8 @@ for await (const line of createInterface({ input: process.stdin })) {
     result = { userAgent: 'controlled-codex', codexHome: home };
   } else if (method === 'configRequirements/read') {
     result = { requirements: null };
+  } else if (method === 'config/read') {
+    result = { layers: [] };
   } else if (method === 'experimentalFeature/list') {
     result = {
       data: [

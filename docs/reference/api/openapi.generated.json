@@ -88747,7 +88747,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "Looks for an open pull request of the branch, pushes the commit `head` when the remote does not have it and `push` allows it, and creates the pull request into `base`. `result`: `created`; `exists`, one is open already and none was created; `not-created` with a `reason`; or `unknown`, the host was asked and did not answer. `pushed` says that commits were sent: they stay on the remote whatever the result is. No step is repeated, and sending the request again is safe after every result: an open pull request is found first, and the host refuses a second one of the branch. Nothing is sent when the branch, its commit or its integration branch are not the ones of the request, or the host has another commit of the branch (409 `CHANGE_REQUEST_STALE`, after a fetch in the last case, `CHANGE_REQUEST_UNAVAILABLE` with `pull-first` when that brought commits to pull, or 503 `PUSH_FAILED` with `failure` when that fetch fails), when a new one makes no sense now (409 `CHANGE_REQUEST_UNAVAILABLE` with `reason`: `agent-working`, `update-first`, `pull-first`, `nothing-new`, `fork`, or why there is no host), or while another request creates one (409 `CHANGE_REQUEST_BUSY`). After a push the commit is compared once more: the host may then still name the one from before the push, any other is refused in the same way, and what was pushed stays on the remote. A push that `push` does not allow is 409 `PUSH_CONFIRMATION_REQUIRED`; a push that fails has the codes of the push (`PUSH_*`), and nothing was created then. It can take several minutes. Needs `spec.push-branch` on every Specification of the checkout, and `repository.view` at the project scope `{projectId}`.",
+        "description": "Looks for an open pull request of the branch, pushes the commit `head` when the remote does not have it and `push` allows it, and creates the pull request into `base`. `result`: `created`; `exists`, one is open already and none was created; `not-created` with a `reason`; or `unknown`, the host was asked and did not answer. `pushed` says that commits were sent: they stay on the remote whatever the result is. No step is repeated, and sending the request again is safe after every result: an open pull request is found first, and the host refuses a second one of the branch. Nothing is sent when the branch, its commit or its integration branch are not the ones of the request, or the host has another commit of the branch (409 `CHANGE_REQUEST_STALE`, after a fetch in the last case, `CHANGE_REQUEST_UNAVAILABLE` with `pull-first` when that brought commits to pull, or 503 `PUSH_FAILED` with `failure` when that fetch fails), when a new one makes no sense now (409 `CHANGE_REQUEST_UNAVAILABLE` with `reason`: `agent-working`, `update-first`, `pull-first`, `nothing-new`, `fork`, or why there is no host), or while another request creates one (409 `CHANGE_REQUEST_BUSY`). After a push the commit is compared once more: the host may then still name the one from before the push, any other is refused in the same way, and what was pushed stays on the remote. A push that `push` does not allow is 409 `PUSH_CONFIRMATION_REQUIRED`; a push that fails has the codes of the push (`PUSH_*`), and nothing was created then. It can take several minutes; `operationId` is for reading its stage meanwhile. Needs `spec.push-branch` on every Specification of the checkout, and `repository.view` at the project scope `{projectId}`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -88755,6 +88755,7 @@
               "schema": {
                 "type": "object",
                 "required": [
+                  "operationId",
                   "branch",
                   "head",
                   "base",
@@ -88763,6 +88764,10 @@
                   "draft"
                 ],
                 "properties": {
+                  "operationId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+                  },
                   "branch": {
                     "type": "string",
                     "minLength": 1,
@@ -89681,6 +89686,157 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BranchRemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/change-requests/new/{operationId}/stage": {
+      "get": {
+        "operationId": "getSpecsBySpecIdChangeRequestsNewByOperationIdStage",
+        "summary": "Read the stage of the creation of a pull request",
+        "tags": [
+          "Specifications"
+        ],
+        "description": "For the progress of a creation while its request is in flight, by the `operationId` of that request: `checking`, `pushing` (only when commits have to be sent) or `creating`. `unknown` is no failure: the Runtime runs no creation of the Specification with this id, because the request has not come yet, the creation ended, or the Runtime was restarted. How it ended is in the answer of the request. Read from memory, without a Git process and without the Git host. Needs `spec.push-branch` on every Specification of the checkout, and `repository.view` at the project scope `{projectId}`.",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            },
+            "in": "path",
+            "name": "operationId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "operationId",
+                    "stage"
+                  ],
+                  "properties": {
+                    "operationId": {
+                      "type": "string",
+                      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+                    },
+                    "stage": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "checking"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "pushing"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "creating"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "unknown"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid. A request that fails its schema validation is answered in this shape too, with `error` `Bad Request` and `code` `FST_ERR_VALIDATION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchRemoteError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
                 }
               }
             }

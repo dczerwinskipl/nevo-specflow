@@ -53,7 +53,14 @@ function setUp(
   const send = vi.fn<ChangeRequestHost['create']>(
     sent ?? (() => Promise.resolve({ ok: true, value: { outcome: 'done', value: shown(7) } })),
   );
-  const publish = vi.fn<ChangeRequestSource['publish']>(() => Promise.resolve({ pushed }));
+  const publish = vi.fn<ChangeRequestSource['publish']>((_publication, onPush) => {
+    if (pushed) {
+      onPush?.();
+    }
+
+    return Promise.resolve({ pushed });
+  });
+  const enter = vi.fn<Parameters<typeof createChangeRequest>[4]>();
   const creatable = vi.fn<ChangeRequestSource['creatable']>(() => Promise.resolve('available'));
   const fetch = vi.fn<ChangeRequestSource['fetch']>(() => Promise.resolve(undefined));
   const create = () =>
@@ -66,10 +73,11 @@ function setUp(
       } as unknown as ChangeRequestHost,
       'spec',
       input,
+      enter,
       1,
     );
 
-  return { create, look, send, publish, fetch, creatable };
+  return { create, look, send, publish, fetch, creatable, stages: () => enter.mock.calls.flat() };
 }
 
 const lost: ChangeRequestHost['create'] = () =>
@@ -80,16 +88,19 @@ it('pushes what the user saw and creates one', async () => {
 
   expect(await create()).toEqual({ result: 'created', pushed: true, changeRequest: shown(7) });
   expect(look).toHaveBeenCalledWith('feature/a', { fresh: true });
-  expect(publish).toHaveBeenCalledExactlyOnceWith({
-    specId: 'spec',
-    branch: 'feature/a',
-    head: input.head,
-    base: 'main',
-    push: 'commits',
-    merged: [
-      { reference: '#3', headCommit: 'c'.repeat(40), mergeCommit: 'd'.repeat(40), base: 'main' },
-    ],
-  });
+  expect(publish).toHaveBeenCalledExactlyOnceWith(
+    {
+      specId: 'spec',
+      branch: 'feature/a',
+      head: input.head,
+      base: 'main',
+      push: 'commits',
+      merged: [
+        { reference: '#3', headCommit: 'c'.repeat(40), mergeCommit: 'd'.repeat(40), base: 'main' },
+      ],
+    },
+    expect.any(Function),
+  );
   expect(send).toHaveBeenCalledExactlyOnceWith({
     branch: 'feature/a',
     base: 'main',
@@ -128,6 +139,20 @@ it('creates none beside an open one, also one that came during the push or that 
     result: 'exists',
     pushed: false,
   });
+});
+
+it('names each stage it comes to, the push only when there is one', async () => {
+  const withPush = setUp([has()], { pushed: true });
+  await withPush.create();
+  expect(withPush.stages()).toEqual(['pushing', 'creating']);
+
+  const without = setUp([has()]);
+  await without.create();
+  expect(without.stages()).toEqual(['creating']);
+
+  const open = setUp([has(change(3))]);
+  await open.create();
+  expect(open.stages()).toEqual([]);
 });
 
 it('sends nothing after a look that failed, and says what a push has sent already', async () => {

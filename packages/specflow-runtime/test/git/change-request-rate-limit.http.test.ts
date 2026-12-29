@@ -15,6 +15,7 @@ it.each([
     'POST',
     ROUTE,
     {
+      operationId: '5d4a0e96-0e87-4a99-9b7c-5fbec16dc006',
       branch: 'feature/a',
       head: COMMIT,
       base: 'main',

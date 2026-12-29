@@ -10,6 +10,8 @@ import { RepositoryCapabilities } from '@nevo/specflow-contracts/documents';
 import {
   BranchRemoteErrorSchema,
   BranchUpdateSpecParamsSchema,
+  ChangeRequestCreationParamsSchema,
+  ChangeRequestCreationProgressSchema,
   CreateChangeRequestRequestSchema,
   CreateChangeRequestResultSchema,
   MergeChangeRequestRequestSchema,
@@ -38,6 +40,7 @@ import type { HostedBranch, HostingRead } from '../reads';
 import type { ChangeRequestHost, ChangeRequestSource } from '../source';
 import { squashMessageBytes } from '../squash-text';
 import { createChangeRequest, CreationRefusedError } from './create';
+import { creationStages } from './creation-stages';
 import { mergeChangeRequest, MergingError } from './merge';
 import { proposedDescription, proposedTitle } from './texts';
 
@@ -107,11 +110,16 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
     }),
   ];
   const preHandler = requires('PushBranch');
+  const stages = creationStages();
 
   async function answer<T>(
     request: FastifyRequest,
     reply: FastifyReply,
-    action: (source: ChangeRequestSource, specId: string) => Promise<T | undefined>,
+    action: (
+      source: ChangeRequestSource,
+      specId: string,
+      occupants: readonly string[],
+    ) => Promise<T | undefined>,
     capability: 'PushBranch' | 'MergeChangeRequest' = 'PushBranch',
   ): Promise<void> {
     reply.header('Cache-Control', 'no-store');
@@ -123,8 +131,8 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
 
     try {
       const { specId } = request.params as { readonly specId: string };
-      await authorizeCheckout(request, engine, specId, capability);
-      const found = await action(source, specId);
+      const occupants = await authorizeCheckout(request, engine, specId, capability);
+      const found = await action(source, specId, occupants);
       await (found === undefined
         ? reply
             .code(404)
@@ -230,7 +238,7 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
         tags: ['Specifications'],
         summary: "Create a pull request of a Specification's branch",
         description:
-          'Looks for an open pull request of the branch, pushes the commit `head` when the remote does not have it and `push` allows it, and creates the pull request into `base`. `result`: `created`; `exists`, one is open already and none was created; `not-created` with a `reason`; or `unknown`, the host was asked and did not answer. `pushed` says that commits were sent: they stay on the remote whatever the result is. No step is repeated, and sending the request again is safe after every result: an open pull request is found first, and the host refuses a second one of the branch. Nothing is sent when the branch, its commit or its integration branch are not the ones of the request, or the host has another commit of the branch (409 `CHANGE_REQUEST_STALE`, after a fetch in the last case, `CHANGE_REQUEST_UNAVAILABLE` with `pull-first` when that brought commits to pull, or 503 `PUSH_FAILED` with `failure` when that fetch fails), when a new one makes no sense now (409 `CHANGE_REQUEST_UNAVAILABLE` with `reason`: `agent-working`, `update-first`, `pull-first`, `nothing-new`, `fork`, or why there is no host), or while another request creates one (409 `CHANGE_REQUEST_BUSY`). After a push the commit is compared once more: the host may then still name the one from before the push, any other is refused in the same way, and what was pushed stays on the remote. A push that `push` does not allow is 409 `PUSH_CONFIRMATION_REQUIRED`; a push that fails has the codes of the push (`PUSH_*`), and nothing was created then. It can take several minutes.' +
+          'Looks for an open pull request of the branch, pushes the commit `head` when the remote does not have it and `push` allows it, and creates the pull request into `base`. `result`: `created`; `exists`, one is open already and none was created; `not-created` with a `reason`; or `unknown`, the host was asked and did not answer. `pushed` says that commits were sent: they stay on the remote whatever the result is. No step is repeated, and sending the request again is safe after every result: an open pull request is found first, and the host refuses a second one of the branch. Nothing is sent when the branch, its commit or its integration branch are not the ones of the request, or the host has another commit of the branch (409 `CHANGE_REQUEST_STALE`, after a fetch in the last case, `CHANGE_REQUEST_UNAVAILABLE` with `pull-first` when that brought commits to pull, or 503 `PUSH_FAILED` with `failure` when that fetch fails), when a new one makes no sense now (409 `CHANGE_REQUEST_UNAVAILABLE` with `reason`: `agent-working`, `update-first`, `pull-first`, `nothing-new`, `fork`, or why there is no host), or while another request creates one (409 `CHANGE_REQUEST_BUSY`). After a push the commit is compared once more: the host may then still name the one from before the push, any other is refused in the same way, and what was pushed stays on the remote. A push that `push` does not allow is 409 `PUSH_CONFIRMATION_REQUIRED`; a push that fails has the codes of the push (`PUSH_*`), and nothing was created then. It can take several minutes; `operationId` is for reading its stage meanwhile.' +
           PUSH_ACCESS,
         params: BranchUpdateSpecParamsSchema,
         body: CreateChangeRequestRequestSchema,
@@ -238,9 +246,49 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
       },
     },
     (request, reply) =>
-      answer(request, reply, async (current, specId) =>
-        createChangeRequest(current, await readyHost(current), specId, request.body),
-      ),
+      answer(request, reply, (current, specId, occupants) => {
+        const { operationId, ...input } = request.body;
+
+        return stages.run({ specId, operationId, occupants }, async (enter) =>
+          createChangeRequest(current, await readyHost(current), specId, input, enter),
+        );
+      }),
+  );
+
+  typed.get(
+    '/api/specs/:specId/change-requests/new/:operationId/stage',
+    {
+      preHandler,
+      schema: {
+        tags: ['Specifications'],
+        summary: 'Read the stage of the creation of a pull request',
+        description:
+          'For the progress of a creation while its request is in flight, by the `operationId` of that request: `checking`, `pushing` (only when commits have to be sent) or `creating`. `unknown` is no failure: the Runtime runs no creation of the Specification with this id, because the request has not come yet, the creation ended, or the Runtime was restarted. How it ended is in the answer of the request. Read from memory, without a Git process and without the Git host.' +
+          PUSH_ACCESS,
+        params: ChangeRequestCreationParamsSchema,
+        response: {
+          200: ChangeRequestCreationProgressSchema,
+          400: errors[400],
+          401: errors[401],
+          403: errors[403],
+        },
+      },
+    },
+    async (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const { specId, operationId } = request.params;
+      const running = stages.find(specId, operationId);
+      for (const occupant of running?.occupants ?? []) {
+        // As for the creation itself, without looking up the checkout again.
+        request.authz.require({
+          resource: SpecCapabilities,
+          capability: SpecCapabilities.capabilities.PushBranch,
+          scope: specScope(projectId(), occupant),
+        });
+      }
+
+      return { operationId, stage: running?.stage ?? ('unknown' as const) };
+    },
   );
 
   typed.post(

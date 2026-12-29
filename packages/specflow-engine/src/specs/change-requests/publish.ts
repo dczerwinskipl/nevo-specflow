@@ -38,11 +38,12 @@ export class NewChangeRequestError extends Error {
 /**
  * Makes the remote have the branch as the user saw it, so that the host can show it in a new change
  * request: pushes it when that is needed and allowed. Repeating it is safe. A refused push is the
- * `BranchRemoteError` of `pushBranch`.
+ * `BranchRemoteError` of `pushBranch`. `onPush` is called just before a push starts.
  */
 export async function publishChangeRequestBranch(
   engine: SpecFlowEngine,
   { specId, branch, head, base, push, merged }: ChangeRequestPublication,
+  onPush?: () => void,
 ): Promise<{ readonly pushed: boolean }> {
   const found = await readProposedBranch(engine, specId, merged);
   if (typeof found !== 'object') {
@@ -71,6 +72,7 @@ export async function publishChangeRequestBranch(
     );
   }
 
+  onPush?.();
   const { pushed } = await pushBranch(engine, {
     specId,
     branch,

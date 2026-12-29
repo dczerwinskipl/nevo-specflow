@@ -13,6 +13,7 @@ import { mergedOf } from '../merged-changes';
 import type { HostedChangeRequest } from '../port';
 import type { HostedBranch } from '../reads';
 import type { ChangeRequestHost, ChangeRequestSource } from '../source';
+import type { CreationStage } from './creation-stages';
 import { oneAtATime } from './one-at-a-time';
 
 /** GitHub can need a moment until a new one is in its lists. */
@@ -44,22 +45,26 @@ export class CreationRefusedError extends Error {
   }
 }
 
+type Input = Omit<CreateChangeRequestRequest, 'operationId'>;
+
 const whileCreating = oneAtATime(() => new CreationRefusedError('CHANGE_REQUEST_BUSY'));
 
 /**
  * Pushes the branch when it is needed and creates the change request. No step is repeated: whatever
  * failed, the user can send the request again, and an open one is found before anything is sent. The
- * host refuses a second open one of a branch as well. Rejects with the refusal of the push.
+ * host refuses a second open one of a branch as well. Rejects with the refusal of the push. `enter` is
+ * told each stage it comes to.
  */
 export async function createChangeRequest(
   source: ChangeRequestSource,
   host: ChangeRequestHost,
   specId: string,
-  input: CreateChangeRequestRequest,
+  input: Input,
+  enter: (stage: CreationStage) => void,
   lookAgainMs = LOOK_AGAIN_MS,
 ): Promise<CreateChangeRequestResult> {
   return whileCreating(host.repository, input.branch, () =>
-    create(source, host, specId, input, lookAgainMs),
+    create(source, host, specId, input, enter, lookAgainMs),
   );
 }
 
@@ -67,7 +72,8 @@ async function create(
   source: ChangeRequestSource,
   host: ChangeRequestHost,
   specId: string,
-  { push, head, ...input }: CreateChangeRequestRequest,
+  { push, head, ...input }: Input,
+  enter: (stage: CreationStage) => void,
   lookAgainMs: number,
 ): Promise<CreateChangeRequestResult> {
   const { branch, base } = input;
@@ -118,19 +124,23 @@ async function create(
     return failed({ kind: 'moved' }, false);
   }
 
-  const { pushed } = await source.publish({
-    specId,
-    branch,
-    head,
-    base,
-    ...(push !== undefined ? { push } : {}),
-    merged: mergedOf(before),
-  });
+  const { pushed } = await source.publish(
+    {
+      specId,
+      branch,
+      head,
+      base,
+      ...(push !== undefined ? { push } : {}),
+      merged: mergedOf(before),
+    },
+    () => enter('pushing'),
+  );
   if (!pushed && before.head !== undefined && before.head !== head) {
     // Somebody pushed since the last fetch.
     return refuseOther(before);
   }
 
+  enter('creating');
   if (pushed) {
     // A push can take minutes, and it can start something that opens one.
     const after = await look();

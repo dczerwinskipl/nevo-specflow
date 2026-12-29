@@ -1,6 +1,8 @@
 import { Type, type Static } from 'typebox';
 
 import { closedUnion } from '../documents/vocabulary';
+import { SpecIdSchema } from '../identifiers';
+import { CloseUuidSchema } from './close';
 
 /**
  * The pull requests of a Specification's branch with their checks, read from the project's Git host
@@ -441,10 +443,12 @@ export type NewChangeRequest = Static<typeof NewChangeRequestSchema>;
 
 /**
  * `branch`, `head` and `base` repeat what the form showed: others now refuse the request. `push` is
- * the push the user allowed, `push.kind` of the form.
+ * the push the user allowed, `push.kind` of the form. `operationId` is a new one for each attempt; the
+ * stage of the creation is read by it.
  */
 export const CreateChangeRequestRequestSchema = Type.Object(
   {
+    operationId: CloseUuidSchema,
     ...proposed,
     push: Type.Optional(closedUnion(CHANGE_REQUEST_PUSHES)),
     /** One line with text in it. */
@@ -459,6 +463,28 @@ export const CreateChangeRequestRequestSchema = Type.Object(
   closed,
 );
 export type CreateChangeRequestRequest = Static<typeof CreateChangeRequestRequestSchema>;
+
+export const ChangeRequestCreationParamsSchema = Type.Object(
+  { specId: SpecIdSchema, operationId: CloseUuidSchema },
+  closed,
+);
+
+/** What a creation does now, in this order; `pushing` only when commits have to be sent. */
+export const CHANGE_REQUEST_CREATION_STAGES = [
+  'checking',
+  'pushing',
+  'creating',
+  /** The Runtime runs no such creation: it has not come yet, ended, or the Runtime was restarted. */
+  'unknown',
+] as const;
+export type ChangeRequestCreationStage = (typeof CHANGE_REQUEST_CREATION_STAGES)[number];
+
+/** For the progress of a creation while its request is in flight. How it ended is in its answer. */
+export const ChangeRequestCreationProgressSchema = Type.Object(
+  { operationId: CloseUuidSchema, stage: closedUnion(CHANGE_REQUEST_CREATION_STAGES) },
+  closed,
+);
+export type ChangeRequestCreationProgress = Static<typeof ChangeRequestCreationProgressSchema>;
 
 /** Enough to name a change request and to open its page. */
 export const ChangeRequestReferenceSchema = Type.Object(

@@ -54,6 +54,8 @@ Registry-only, canonical overview, workspace and document reads still start no G
 and Git-disabled reads never run these inherent fact queries either.
 The stage of one branch update (`GET /api/specs/{specId}/branch-update/{operationId}/stage`) is read
 from its journal alone: a dialog asks it while the update runs, instead of the status with its preview.
+The stage of a creation of a pull request (`GET /api/specs/{specId}/change-requests/new/{operationId}/stage`)
+is kept in memory only while its request runs; reading it uses neither Git nor the Git host.
 The queries of a request [end with its client](ownership-and-lifecycle.md#a-read-ends-with-its-client-an-operation-does-not).
 
 The reads of a branch (`branch-update`, `branch/commits`, `branch/remote`, `change-requests`, and the

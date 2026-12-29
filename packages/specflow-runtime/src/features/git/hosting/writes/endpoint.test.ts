@@ -18,7 +18,9 @@ const DEVELOPER = ['spec.push-branch', 'repository.view'];
 const HEAD = 'a'.repeat(40);
 const provider = { id: 'github', name: 'GitHub', term: 'pull-request' } as const;
 const readAt = '2026-12-26T18:00:00.000Z';
+const OPERATION = '00000000-0000-4000-8000-00000000000a';
 const body = {
+  operationId: OPERATION,
   branch: 'feature/a',
   head: HEAD,
   base: 'main',
@@ -81,11 +83,15 @@ function setUp(granted: readonly string[] = DEVELOPER) {
     fetchHeads: vi.fn<ChangeRequestSource['fetchHeads']>(),
   };
   const engine = { context: { project: { projectId: PROJECT } } } as unknown as SpecFlowEngine;
-  const app = gitAppFor(granted, { engine, changeRequests: source });
+  const foreign = new Set([FOREIGN]);
+  const app = gitAppFor(granted, { engine, changeRequests: source }, foreign);
 
   return {
     host,
     source,
+    foreign,
+    stage: (specId = SPEC, operationId = OPERATION) =>
+      app.inject(`/api/specs/${specId}/change-requests/new/${operationId}/stage`),
     form: () => app.inject(`${ROUTE}/new`),
     create: (payload: object = body) => app.inject({ method: 'POST', url: ROUTE, payload }),
     merge: (payload: object = decision) =>
@@ -97,9 +103,9 @@ function setUp(granted: readonly string[] = DEVELOPER) {
 it.each([[['repository.view']], [['spec.push-branch']]])(
   'are not for a caller with only %j',
   async (granted) => {
-    const { source, form, create, ready } = setUp(granted);
+    const { source, form, create, ready, stage } = setUp(granted);
 
-    for (const response of [await form(), await create(), await ready()]) {
+    for (const response of [await form(), await create(), await ready(), await stage()]) {
       expect(response.statusCode).toBe(403);
     }
 
@@ -184,6 +190,8 @@ describe('creating', () => {
     { title: 'x'.repeat(257) },
     { head: 'main' },
     { bypass: true },
+    { operationId: 'one' },
+    { operationId: undefined },
   ])('refuses the request with %j', async (fields) => {
     const { source, create } = setUp();
 
@@ -213,6 +221,88 @@ describe('creating', () => {
       'BRANCH_UPDATE_UNAVAILABLE',
     ]);
     expect(host.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('the stage of a creation', () => {
+  const OTHER = '00000000-0000-4000-8000-000000000003';
+
+  /** A creation that waits in its push, or before it, until it is let go. */
+  const start = (setup: ReturnType<typeof setUp>) => {
+    const push = Promise.withResolvers<void>();
+    const end = Promise.withResolvers<{ readonly pushed: boolean }>();
+    setup.source.publish.mockImplementationOnce(async (_publication, onPush) => {
+      await push.promise;
+      onPush?.();
+
+      return end.promise;
+    });
+    const answer = setup.create();
+
+    return { answer: answer.then((response) => response), push, end };
+  };
+
+  const isAt = (setup: ReturnType<typeof setUp>, stage: string) =>
+    vi.waitFor(async () => {
+      expect((await setup.stage()).json()).toEqual({ operationId: OPERATION, stage });
+    });
+
+  it('follows the creation and is unknown before and after it', async () => {
+    const setup = setUp();
+    const sent = Promise.withResolvers<Awaited<ReturnType<ChangeRequestHost['create']>>>();
+    setup.host.create.mockReturnValueOnce(sent.promise);
+    const before = await setup.stage();
+    expect([before.statusCode, before.headers['cache-control']]).toEqual([200, 'no-store']);
+    expect(before.json()).toEqual({ operationId: OPERATION, stage: 'unknown' });
+    expect(setup.source.host).not.toHaveBeenCalled();
+
+    const { answer, push, end } = start(setup);
+    await isAt(setup, 'checking');
+    push.resolve();
+    await isAt(setup, 'pushing');
+
+    // The same request again is refused and takes nothing away from the first one.
+    expect((await setup.create()).json()).toMatchObject({ code: 'CHANGE_REQUEST_BUSY' });
+    await isAt(setup, 'pushing');
+
+    end.resolve({ pushed: true });
+    await isAt(setup, 'creating');
+    // The host was asked by the creation and by the refused one, never for a stage.
+    expect(setup.source.host).toHaveBeenCalledTimes(2);
+    sent.resolve({ ok: false, failure: { kind: 'forbidden' } });
+    expect((await answer).json()).toMatchObject({ result: 'not-created' });
+    await isAt(setup, 'unknown');
+  });
+
+  it('is unknown after a refusal, also of a host that cannot be read', async () => {
+    const setup = setUp();
+    const { answer, push, end } = start(setup);
+    push.resolve();
+    await isAt(setup, 'pushing');
+    end.reject(new BranchUpdateError('BRANCH_UPDATE_UNAVAILABLE', 'No checkout.'));
+    expect((await answer).statusCode).toBe(422);
+    await isAt(setup, 'unknown');
+
+    setup.source.host.mockRejectedValueOnce(new Error('no repository'));
+    expect((await setup.create()).statusCode).toBe(500);
+    await isAt(setup, 'unknown');
+  });
+
+  it('is only of its Specification, for who may create in the whole checkout', async () => {
+    const setup = setUp();
+    occupants.mockResolvedValue([{ specId: SPEC }, { specId: OTHER }]);
+    const { answer, push, end } = start(setup);
+    await isAt(setup, 'checking');
+    expect((await setup.stage(OTHER)).json()).toEqual({ operationId: OPERATION, stage: 'unknown' });
+    expect((await setup.stage(FOREIGN)).statusCode).toBe(403);
+    expect((await setup.stage(SPEC, 'one')).statusCode).toBe(400);
+
+    setup.foreign.add(OTHER);
+    expect((await setup.stage()).statusCode).toBe(403);
+
+    push.resolve();
+    end.reject(new BranchUpdateError('BRANCH_UPDATE_UNAVAILABLE', 'No checkout.'));
+    await answer;
   });
 });
 

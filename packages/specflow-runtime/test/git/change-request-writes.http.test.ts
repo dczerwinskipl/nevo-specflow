@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -200,7 +201,8 @@ it('creates one pull request, whatever fails on the way, and merges it', async (
     return answer.status === 'available' ? answer.form : undefined;
   };
 
-  const create = async (payload: CreateChangeRequestRequest) => {
+  const create = async (input: Omit<CreateChangeRequestRequest, 'operationId'>) => {
+    const payload = { operationId: randomUUID(), ...input };
     const response = await app.inject({ method: 'POST', url: route, payload });
 
     return { status: response.statusCode, body: response.json<object>() };

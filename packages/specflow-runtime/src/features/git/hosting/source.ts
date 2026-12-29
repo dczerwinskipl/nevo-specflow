@@ -105,8 +105,14 @@ export interface ChangeRequestSource {
    * before is old after either one, unless surely nothing was sent.
    */
   push(request: BranchPushRequest): Promise<BranchPushResult>;
-  /** Pushes the branch when the new one needs it. Rejects when it is not the one the user saw. */
-  publish(publication: ChangeRequestPublication): Promise<{ readonly pushed: boolean }>;
+  /**
+   * Pushes the branch when the new one needs it, and calls `onPush` before that. Rejects when it is not
+   * the one the user saw.
+   */
+  publish(
+    publication: ChangeRequestPublication,
+    onPush?: () => void,
+  ): Promise<{ readonly pushed: boolean }>;
   /** Fetches the project's remote. A failure is recorded and is the answer, not thrown. */
   fetch(): Promise<BranchRemoteErrorDetails['failure']>;
   /** Brings the commits merged from the branch that no branch of the remote has. A failure is no error. */
@@ -195,7 +201,8 @@ export function createEngineChangeRequestSource(
     creatable: (specId, merged) => readNewChangeRequest(engine, specId, merged),
     draft: (specId, merged) => readChangeRequestDraft(engine, specId, merged),
     push: (request) => expiringAfter(pushBranch(engine, request)),
-    publish: (publication) => expiringAfter(publishChangeRequestBranch(engine, publication)),
+    publish: (publication, onPush) =>
+      expiringAfter(publishChangeRequestBranch(engine, publication, onPush)),
     fetch: async () => {
       const state = await fetchProjectRemote(engine, { fresh: true });
 

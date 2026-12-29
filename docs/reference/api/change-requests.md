@@ -53,14 +53,15 @@ text that is no id 400 `SPEC_VALIDATION_ERROR`.
 
 These are for writing to the host. They are for the user: agents have no way to them.
 
-| Route                                                     | What it does                              | Operation                                      |
-| --------------------------------------------------------- | ----------------------------------------- | ---------------------------------------------- |
-| `GET /api/specs/{specId}/change-requests/new`             | Reads what the form to create starts with | `getSpecsBySpecIdChangeRequestsNew`            |
-| `POST /api/specs/{specId}/change-requests`                | [Creates one](#creating), with a push     | `postSpecsBySpecIdChangeRequests`              |
-| `POST /api/specs/{specId}/change-requests/{number}/ready` | [Ends a draft](#ready-for-review)         | `postSpecsBySpecIdChangeRequestsByNumberReady` |
-| `POST /api/specs/{specId}/change-requests/{number}/merge` | [Merges it](#merging)                     | `postSpecsBySpecIdChangeRequestsByNumberMerge` |
+| Route                                                             | What it does                                                        | Operation                                             |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------- |
+| `GET /api/specs/{specId}/change-requests/new`                     | Reads what the form to create starts with                           | `getSpecsBySpecIdChangeRequestsNew`                   |
+| `POST /api/specs/{specId}/change-requests`                        | [Creates one](#creating), with a push                               | `postSpecsBySpecIdChangeRequests`                     |
+| `GET /api/specs/{specId}/change-requests/new/{operationId}/stage` | Reads [the stage](#the-stage-of-a-creation) of a creation that runs | `getSpecsBySpecIdChangeRequestsNewByOperationIdStage` |
+| `POST /api/specs/{specId}/change-requests/{number}/ready`         | [Ends a draft](#ready-for-review)                                   | `postSpecsBySpecIdChangeRequestsByNumberReady`        |
+| `POST /api/specs/{specId}/change-requests/{number}/merge`         | [Merges it](#merging)                                               | `postSpecsBySpecIdChangeRequestsByNumberMerge`        |
 
-The first three need `spec.push-branch` and the last one `spec.merge-change-request`, each on every
+All but the last one need `spec.push-branch` and the last one `spec.merge-change-request`, each on every
 Specification of the checkout, and all need `repository.view`. `can` in the list of a Specification
 says which of the two the caller has (`push`, `merge`).
 
@@ -241,8 +242,8 @@ request, with `feat: ` where most of the last 20 titles on the integration branc
 host would take no new pull request at the address of the remote. Both are for the user to change. They have
 nothing from Sessions, no names of people and no paths of the computer.
 
-The request to create repeats `branch`, `head` and `base`, and has the `title`, the `description` and
-`draft`. `push` is the `kind` the user saw. Without it nothing is pushed. The commit is compared with the
+The request to create repeats `branch`, `head` and `base`, and has the `title`, the `description`,
+`draft` and an `operationId`, a new UUID for each attempt. `push` is the `kind` the user saw. Without it nothing is pushed. The commit is compared with the
 one the host has just before. After a push it is compared again: the host may then still name the commit
 from before the push, and any other than these two is refused. GitHub takes no commit here, so a commit
 pushed after that is in the pull request.
@@ -269,6 +270,26 @@ pushed before it stay on the remote:
 | `CHANGE_REQUEST_BUSY`        | Another request creates one of the branch                                                                                                                                                                                                       |
 | `PUSH_CONFIRMATION_REQUIRED` | It needs a push that `push` does not allow                                                                                                                                                                                                      |
 | `PUSH_…`                     | The push failed, as in a push of the branch. 503 `PUSH_FAILED` also when the host has another commit and the remote cannot be fetched                                                                                                           |
+
+### The stage of a creation
+
+A creation can take minutes. `GET …/new/{operationId}/stage` says what it does now:
+
+```json
+{ "operationId": "7b0d…", "stage": "pushing" }
+```
+
+| `stage`    | Meaning                                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------------------------ |
+| `checking` | Reads the branch, here and on the host                                                                       |
+| `pushing`  | Sends commits. Only when that is needed                                                                      |
+| `creating` | Looks at the host once more after a push and creates the pull request                                        |
+| `unknown`  | The Runtime runs no creation of the Specification with this id: it has not come yet, ended, or was restarted |
+
+`unknown` is no failure, and a stage never says how a creation ended: its own answer does. The access is
+that of creating, also on every Specification of the checkout. The stage is kept in memory while the
+request runs, so reading it starts no Git process and asks no host. Read it every half second at most,
+and only while the request is in flight.
 
 ## Ready for review
 

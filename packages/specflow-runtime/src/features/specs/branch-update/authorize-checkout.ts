@@ -6,21 +6,24 @@ import { specScope } from '../scope';
 
 /**
  * Requires `capability` on every Specification of the checkout of `specId`: they share its branch.
- * The route has checked `specId` itself.
+ * The route has checked `specId` itself. Answers those Specifications.
  */
 export async function authorizeCheckout(
   request: FastifyRequest,
   engine: SpecFlowEngine,
   specId: string,
   capability: 'UpdateBranch' | 'PushBranch' | 'MergeChangeRequest',
-): Promise<void> {
-  for (const occupant of await readBranchUpdateOccupants(engine, specId)) {
-    if (occupant.specId !== specId) {
+): Promise<readonly string[]> {
+  const occupants = (await readBranchUpdateOccupants(engine, specId)).map((each) => each.specId);
+  for (const occupant of occupants) {
+    if (occupant !== specId) {
       request.authz.require({
         resource: SpecCapabilities,
         capability: SpecCapabilities.capabilities[capability],
-        scope: specScope(engine.context.project.projectId, occupant.specId),
+        scope: specScope(engine.context.project.projectId, occupant),
       });
     }
   }
+
+  return occupants;
 }

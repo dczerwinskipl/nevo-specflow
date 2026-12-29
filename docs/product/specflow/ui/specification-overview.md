@@ -236,21 +236,32 @@ dashboard configuration). The Overview renders what the reads deliver.
   and a primary action already. A merged or closed one is left out: Now is then about the next action alone.
   While the workflow has steps left and there is work to propose, the same line is
   "Create pull request ›" and opens [that dialog](specification-repository.md#creating-a-pull-request)
-  on the Repository page.
+  on the Repository page. What a new one waits for is not said then: Now is about the next step.
 
   <a id="actions-of-finished-work"></a>**The actions of finished work** (the workflow ended) put the
-  changes before Close:
+  changes before Close. When a new pull request has to wait, the line of the open one says for what
+  instead, in the words of the Repository page, and leads there. There is never more than one: the
+  first row that applies wins, so an agent that resolves conflicts comes before the merge it resolves, and
+  that merge before the update that started it.
 
-  | What the list of pull requests says                                                                         | Actions                                                |
-  | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-  | a new one can be created                                                                                    | **Create pull request** (primary), Close specification |
-  | one is open, the branch has to be updated or pulled first, an agent works, or a Git operation is unfinished | Close specification, not primary                       |
-  | nothing left to integrate, no Git host, no right to push, or the list could not be read                     | **Close specification** (primary)                      |
-  | not read yet                                                                                                | their place is held; Close is in the page's menu       |
+  | What the list of pull requests and the checkout say                                     | Line                                                                                                                                                                                                        | Actions                                                |
+  | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+  | a new one can be created                                                                | none                                                                                                                                                                                                        | **Create pull request** (primary), Close specification |
+  | one is open                                                                             | "Pull request #82 · CI running ›"                                                                                                                                                                           | Close specification, not primary                       |
+  | an agent works                                                                          | "New pull request after the agent finishes ›"                                                                                                                                                               | Close specification, not primary                       |
+  | not read yet                                                                            | none                                                                                                                                                                                                        | their place is held; Close is in the page's menu       |
+  | a Git operation is unfinished                                                           | "Rebase in progress ›", with the [name of the operation](workflow-execution.md#while-a-git-operation-is-unfinished); none without a Git host, without the right to push, or when the list could not be read | Close specification, not primary                       |
+  | the branch has to be updated first                                                      | "Update the branch before a new pull request ›"                                                                                                                                                             | Close specification, not primary                       |
+  | the branch has to be pulled first                                                       | "Get this branch's new commits before a new pull request ›"                                                                                                                                                 | Close specification, not primary                       |
+  | nothing left to integrate, no Git host, no right to push, or the list could not be read | none                                                                                                                                                                                                        | **Close specification** (primary)                      |
 
   Create pull request opens the same dialog. An open pull request that the list of Specifications
   already gave counts before the answer, so no action changes its colour or place while the list and the
-  checkout are read.
+  checkout are read: the line and Close come from one answer and show together.
+  After a change of the checkout, such as the end of a Git operation, Close is not primary until the
+  list is read again or that read fails.
+  A push that can never send the branch (it is protected, or the push address is another one) has no line
+  either: the list does not say it, and Close is primary.
 
   **Last completed** closes Now: the newest completed result of the Specification or one of its
   Tasks (the workspace's `recentResults`): the Task's title (a link to the Task), then "step ·

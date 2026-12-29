@@ -5,17 +5,24 @@ import { passwordConfig } from '../auth/support/config';
 
 const ROUTE = '/api/specs/5d4a0e96-0e87-4a99-9b7c-5fbec16dc005/change-requests';
 const COMMIT = 'a'.repeat(40);
+const OPERATION = '5d4a0e96-0e87-4a99-9b7c-5fbec16dc006';
 
 // The global endpoint policy (`server/endpoint-policy.ts`) is registered before the product routes:
-// the routes that ask or write to the Git host share its budget and have no limiter of their own.
+// these routes, also the one that only reads memory, share its budget and have no limiter of their own.
 it.each([
-  ['the form of a new pull request', 'GET', `${ROUTE}/new`, undefined, 'ENGINE_UNAVAILABLE'],
+  [
+    'the form of a new pull request',
+    'GET',
+    `${ROUTE}/new`,
+    undefined,
+    { code: 'ENGINE_UNAVAILABLE' },
+  ],
   [
     'a new pull request',
     'POST',
     ROUTE,
     {
-      operationId: '5d4a0e96-0e87-4a99-9b7c-5fbec16dc006',
+      operationId: OPERATION,
       branch: 'feature/a',
       head: COMMIT,
       base: 'main',
@@ -23,16 +30,23 @@ it.each([
       description: '',
       draft: false,
     },
-    'ENGINE_UNAVAILABLE',
+    { code: 'ENGINE_UNAVAILABLE' },
+  ],
+  [
+    'the stage of a creation',
+    'GET',
+    `${ROUTE}/new/${OPERATION}/stage`,
+    undefined,
+    { operationId: OPERATION, stage: 'unknown' },
   ],
   [
     'the text of a squash commit',
     'GET',
     `${ROUTE}/7/squash-message`,
     undefined,
-    'BRANCH_UPDATE_UNAVAILABLE',
+    { code: 'BRANCH_UPDATE_UNAVAILABLE' },
   ],
-  ['the end of a draft', 'POST', `${ROUTE}/7/ready`, undefined, 'ENGINE_UNAVAILABLE'],
+  ['the end of a draft', 'POST', `${ROUTE}/7/ready`, undefined, { code: 'ENGINE_UNAVAILABLE' }],
   [
     'a merge',
     'POST',
@@ -45,11 +59,11 @@ it.each([
       commitTitle: 'A page (#7)',
       commitBody: '',
     },
-    'ENGINE_UNAVAILABLE',
+    { code: 'ENGINE_UNAVAILABLE' },
   ],
 ] as const)(
   'answers %s within the budget, then 429 before the handler',
-  async (_name, method, url, payload, code = 'ENGINE_UNAVAILABLE') => {
+  async (_name, method, url, payload, answer) => {
     const config = passwordConfig();
     const app = await createRuntimeApp(
       {
@@ -62,7 +76,7 @@ it.each([
     const send = () => app.inject({ method, url, ...(payload ? { payload } : {}) });
     try {
       // The handler itself answers this in the demo, which has no Engine and not this Specification.
-      expect((await send()).json()).toMatchObject({ code });
+      expect((await send()).json()).toMatchObject(answer);
       const denied = await send();
       // Not the handler: the only code that asks the host does not run.
       expect(denied.statusCode).toBe(429);

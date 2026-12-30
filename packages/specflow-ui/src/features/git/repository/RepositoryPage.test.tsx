@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { manyPaths, pageStates, type PageStateName } from './pageStates.stories-support';
+import type { PageRead } from './pageStates.stories-support';
 import type { BranchUpdateCall } from '../branch-update/BranchUpdate.stories-support';
 import { SPEC, shaOf } from './reads.stories-support';
 import {
@@ -343,6 +344,22 @@ describe('a read that failed', () => {
       expect(document.querySelector('[data-repository-section="uncommitted"]')).toBeNull();
     },
   );
+
+  it.each([
+    ['files-failed', 'git', "Couldn't read the files."],
+    ['pulls-failed', 'pulls', "Couldn't check the pull requests."],
+  ] as const)('still says so while it is read again: %s', async (state, read, text) => {
+    const hangs = new Set<PageRead>();
+    open(state, '', 'desktop', { hangs });
+    expect(await screen.findByText(text, {}, { timeout: 3000 })).toBeTruthy();
+    const said = inOrder();
+
+    hangs.add(read);
+    fireEvent.click(refresh());
+    await waitFor(() => expect(screen.queryAllByRole('button', { name: 'Refresh' })).toEqual([]));
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(inOrder()).toBe(said);
+  });
 
   it('says the same beside the page, and reads again on request', async () => {
     const page = open('files-failed', 'show=uncommitted');

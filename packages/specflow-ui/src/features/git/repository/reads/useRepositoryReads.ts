@@ -132,6 +132,8 @@ export function useRepositoryReads(specId: string): PageReads {
     // Git named none of them, and could not say that there are none.
     (checkout?.incompleteCause !== undefined && !worktree.files && checkout.files.length === 0);
   const areFilesUnread = areFilesFailed && !unread.has('files');
+  // Without data a read that failed is pending again with its next one, and is still unread.
+  const arePullsFailed = requests.isError || (requests.isFetched && requests.data === undefined);
   const isRemoteUnread = remote.isError || (remote.isFetched && remote.data === undefined);
   const failure = status.isError && status.data === undefined ? { error: status.error } : undefined;
   const notRead: NotRead | undefined =
@@ -159,7 +161,7 @@ export function useRepositoryReads(specId: string): PageReads {
     comparison: comparison.data,
     isComparing: comparison.isLoading,
     requests: requests.data,
-    arePullsRead: !requests.isError,
+    arePullsRead: !arePullsFailed,
     incoming: incoming.data,
     own: own.data?.pages[0],
   };
@@ -171,7 +173,7 @@ export function useRepositoryReads(specId: string): PageReads {
     isOld,
     notRead,
     // Old data says so once, for all of them.
-    arePullsUnread: requests.isError && !(isOld && requests.data !== undefined),
+    arePullsUnread: arePullsFailed && !(isOld && requests.data !== undefined),
     readAt: status.dataUpdatedAt,
     readAgain: () => {
       for (const read of [git, status, remote, requests]) {

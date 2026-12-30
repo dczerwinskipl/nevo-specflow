@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
 import { useAppServices } from '../../../app/useAppServices';
@@ -41,9 +42,17 @@ export function useCheckoutGitState(
   });
   const isAwaited = useAwaitedRead(specId, checkoutGitKey(specId))?.holds === true;
   // Shown only once it answered: before that, and when no Runtime answered (no code), nothing.
-  const code = isApiError(query.error) ? query.error.code : undefined;
+  // Without data a query forgets its error when it is read again: until that read is there, nothing
+  // more is known than before.
+  const [lastError, setLastError] = useState(query.error);
+  if (query.error !== null && query.error !== lastError) {
+    setLastError(query.error);
+  }
+
+  const error = query.isPending && query.isFetched ? lastError : query.error;
+  const code = isApiError(error) ? error.code : undefined;
   const data: CheckoutGitState | undefined = query.data;
-  const unanswered = data === undefined && (query.isPending || code === undefined);
+  const unanswered = data === undefined && code === undefined;
 
   return {
     ...query,
@@ -51,7 +60,7 @@ export function useCheckoutGitState(
     isAwaited,
     hidden: unanswered || code === 'SPEC_SOURCE_UNAVAILABLE' || data?.git === 'off',
     /** The last read failed: `state` can be of before. The demo has no checkout, which is no failure. */
-    isFailed: query.isError && code !== 'SPEC_SOURCE_UNAVAILABLE',
+    isFailed: error !== null && code !== 'SPEC_SOURCE_UNAVAILABLE',
     // What was read before the repository was replaced says nothing about the one there now.
     state: data?.git === 'on' && !isReplacedRepository(query.error) ? data : undefined,
   };

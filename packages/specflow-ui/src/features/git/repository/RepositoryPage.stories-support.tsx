@@ -183,6 +183,8 @@ export interface RepositoryPageStoryProps {
   readonly history?: RouterHistory;
   /** In place of the reads that fail in this state: a test can let them answer again. */
   readonly fails?: Set<PageRead>;
+  /** Reads that have no answer yet: a test can stop them after the first one. */
+  readonly hangs?: Set<PageRead>;
   /** Files of the merge that a test writes meanwhile. */
   readonly disk?: MergeDisk;
   /** The next update stops at conflicts. */
@@ -201,14 +203,18 @@ function createApplication({
 }: RepositoryPageStoryProps) {
   const state: PageState = pageStates[name]();
   const fails = props.fails ?? new Set(state.fails);
-  /** `answer`, unless this read fails now. */
+  /** `answer`, unless this read fails or hangs now. */
   const unlessFails =
     <Input extends readonly unknown[], Answer>(
       read: PageRead,
       answer: (...input: Input) => Promise<Answer>,
     ) =>
     (...input: Input): Promise<Answer> =>
-      fails.has(read) ? Promise.reject(noAnswer()) : answer(...input);
+      props.hangs?.has(read)
+        ? never()
+        : fails.has(read)
+          ? Promise.reject(noAnswer())
+          : answer(...input);
   const { status, remote, requests, comparison, lists, holds } = state;
   const isHeld = holds?.includes('all') === true;
   const held = <T extends object>(api: T, ...reads: readonly (keyof T)[]): T =>

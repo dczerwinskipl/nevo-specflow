@@ -107,8 +107,11 @@ export function followCheckout(
   before: CheckoutGitState | undefined,
   state: CheckoutGitState,
 ): void {
-  // An unfinished operation also decides what the workflow offers.
-  if (before !== undefined && operationOf(before) !== operationOf(state)) {
+  // An unfinished operation also decides what the workflow offers. Another branch may be the one of
+  // the main folder, after the end of a Close: the workspace says whether there is still a checkout.
+  const isOtherBranch =
+    before?.git === 'on' && state.git === 'on' && before.branch !== state.branch;
+  if (isOtherBranch || (before && operationOf(before) !== operationOf(state))) {
     void client.invalidateQueries({ queryKey: ['workflow'] });
     void client.invalidateQueries({ queryKey: ['specifications', specId] });
   }

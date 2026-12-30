@@ -570,8 +570,9 @@ export const SpecificationWorkspaceResponseSchema = Type.Object({
   workspaceId: WorkspaceIdSchema,
   recommendedSessionId: Type.Optional(SessionIdSchema),
   /**
-   * Absent while Git is off (or its configuration is invalid), from a source with no checkout, and for
-   * an archived Specification in the main folder: that folder is not a checkout of its work.
+   * Absent while Git is off, from a source with no checkout, and for an archived Specification in the
+   * main folder: that folder is not a checkout of its work. While the Git configuration cannot be read
+   * it has no `integrationBranch`.
    */
   checkout: Type.Optional(WorkspaceCheckoutSchema),
   /** It is being closed through a pull request; with `closedAt` it is closed. */

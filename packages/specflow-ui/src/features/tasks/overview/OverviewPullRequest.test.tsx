@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { ApiError } from '../../../api';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { fakeChangeRequestsApi } from '../../git/change-requests/changeRequests.stories-support';
 import type { ClosingScenario } from '../../git/next-action/closing.stories-support';
@@ -715,6 +716,29 @@ describe('a Close through a pull request, on the Overview', () => {
     await waitFor(() => expect(repository()).toBeTruthy());
     expect(screen.queryByText(/^Merged PRs?$/)).toBeNull();
     expect(await pages()).toContain('Branch');
+  });
+
+  it('says that the Git state of an open one cannot be read, there and on the Branch page', async () => {
+    const props = { phase: 'working', pullRequest: 'running' } as const;
+    const { git } = overviewPullRequestSource(props);
+    const state = () =>
+      Promise.reject(
+        new ApiError({
+          kind: 'unavailable',
+          operation: 'documents.checkoutGit',
+          outcome: 'not-applied',
+          retryable: false,
+          code: 'GIT_POLICY_INVALID',
+        }),
+      );
+    show(props, { git: { ...git!, state } });
+
+    await waitFor(() => expect(repository()).toBeTruthy());
+    expect(within(repository()).getByRole('button', { name: 'Retry' })).toBeTruthy();
+    cleanup();
+
+    show(props, { git: { ...git!, state } }, `/specs/${SPEC}/repository?collection=current`);
+    expect(await screen.findByRole('heading', { name: 'Branch' })).toBeTruthy();
   });
 
   it('opens the Overview for the address of its Branch page', async () => {

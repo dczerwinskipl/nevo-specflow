@@ -397,14 +397,19 @@ export async function unmergedPaths(root: string): Promise<string[]> {
 }
 
 /**
- * The unmerged paths of the index with their conflict kind, from their index stages: 1, 2 and 3, or
- * 2 and 3 (both changed or both added) is `content` (`binary` when the working file is not text);
- * the base and one side is `delete-modify`; one stage alone is a `rename` (a path one side renamed
- * away or into, or the original of a rename on both sides).
+ * The conflicts of the merge in progress: the unmerged paths of the index, and those staged since it
+ * stopped, which Git keeps in the index too (resolve-undo). With `rerere.autoupdate` Git stages a
+ * recorded resolution itself, and nobody has seen it.
+ *
+ * Each has its kind, from the index stages: 1, 2 and 3, or 2 and 3 (both changed or both added) is
+ * `content` (`binary` when the working file is not text); the base and one side is `delete-modify`; one
+ * stage alone is a `rename` (a path one side renamed away or into, or the original of a rename on both
+ * sides).
  */
 export async function readConflicts(root: string): Promise<ConflictEntry[]> {
   const stages = new Map<string, Set<string>>();
-  for (const record of nul(await gitRead(root, ['ls-files', '--unmerged', '-z']))) {
+  const listed = await gitRead(root, ['ls-files', '--unmerged', '--resolve-undo', '-z']);
+  for (const record of nul(listed)) {
     const tab = record.indexOf('\t');
     const stage = record.slice(0, tab).split(' ')[2] ?? '';
     const path = record.slice(tab + 1);

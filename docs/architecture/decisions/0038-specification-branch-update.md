@@ -96,7 +96,8 @@ evidence and ledger heads. Any update has to keep those SHAs valid.
 4. **Conflicts stay in Git's own state.** A merge that stops leaves `MERGE_HEAD` and the unmerged
    index, so IDE merge tools work. The journal moves to `conflicts` and pins the conflict set C
    with each path's kind (`content`, `binary`, `delete-modify`, `rename` with its single source
-   when Git names one) and a fingerprint of the index entries outside C.
+   when Git names one) and a fingerprint of the index entries outside C. A file that Git resolved from
+   memory and staged (`rerere.autoupdate`) is in C too: the owner reviews it like the others.
 5. **One readiness semantics.** The Engine computes Continue's readiness once
    (`readContinueReadiness`) and the CLI and the UI show it as it is. Per conflict: `open`
    (markers left), `resolved`, `choice-required` (binary, delete/modify and rename conflicts, and

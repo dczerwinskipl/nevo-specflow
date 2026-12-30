@@ -129,20 +129,25 @@ async function judge(
     : waitFor(world, journal, { kind: 'other-changes' });
 }
 
-/** Writes when the checks fell silent, or that one runs again. A restart does not start the time anew. */
+/**
+ * Writes since when the checks are quiet, or that they are not any more. A restart does not start the
+ * time anew; a clock that was set back does, because the time would be in the future.
+ */
 async function noteQuiet(
   world: ClosingWorld,
   journal: CloseJournal,
   { ci }: ClosingRequest,
 ): Promise<CloseJournal> {
   const { quietSince, ...request } = journal.request!;
-  if (isQuiet(ci) === (quietSince !== undefined)) {
+  const isKnown = quietSince !== undefined && Date.parse(quietSince) <= world.now();
+  const since = isQuiet(ci) ? (isKnown ? quietSince : timeOf(world)) : undefined;
+  if (since === quietSince) {
     return journal;
   }
 
   return world.journal.publish(journal, {
     ...journal,
-    request: isQuiet(ci) ? { ...request, quietSince: timeOf(world) } : request,
+    request: since === undefined ? request : { ...request, quietSince: since },
   });
 }
 

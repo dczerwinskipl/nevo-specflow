@@ -80,29 +80,30 @@ The journal has the stage before the call that it announces.
 
 `standing` names it. A look that changes nothing writes nothing.
 
-| `standing.kind`                                                       | What ends it                                                                            |
-| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `ci-running`                                                          | The checks end. A host that still works out the merge says this too                     |
-| `ci-silent`                                                           | A check runs, or somebody merges the pull request. Otherwise a person has to look at it |
-| `ci-failed`, `ci-unknown`                                             | The checks pass, or the account may read them                                           |
-| `review`, `host-rules`                                                | A review, or another rule of the repository                                             |
-| `merge-by-hand`                                                       | Somebody merges it at a host SpecFlow cannot read or cannot merge at                    |
-| `merge-refused`                                                       | The next try, after 10 minutes or on resume, or a new commit                            |
-| `push-refused`, `request-refused`                                     | The next try, after 10 minutes or on resume                                             |
-| `files-changed`                                                       | The files are as they were when the Close started, or it is cancelled                   |
-| `specification-changed-in-main`                                       | Cancel, update the branch and close again                                               |
-| `other-changes`, `other-base`, `request-closed`                       | A person puts the pull request right at the host, or cancels                            |
-| `merge-not-in-main`                                                   | The next fetch has the merge. After 10 minutes the pull request counts as not merged    |
-| `not-allowed`                                                         | Somebody who has the rights resumes it                                                  |
-| `not-fetched`, `host-silent`, `signed-out`, `no-access`, `git-failed` | The remote, the host or Git answers. Nothing is asked before `retryAt`                  |
-| `main-not-level`                                                      | See [the local integration branch](#the-local-integration-branch)                       |
+| `standing.kind`                                                       | What ends it                                                                         |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `ci-running`                                                          | The checks end. A host that still works out the merge says this too                  |
+| `ci-silent`                                                           | The CI results come, or somebody merges the pull request. A person has to look at it |
+| `ci-failed`, `ci-unknown`                                             | The checks pass, or the account may read them                                        |
+| `review`, `host-rules`                                                | A review, or another rule of the repository                                          |
+| `merge-by-hand`                                                       | Somebody merges it at a host SpecFlow cannot read or cannot merge at                 |
+| `merge-refused`                                                       | The next try, after 10 minutes or on resume, or a new commit                         |
+| `push-refused`, `request-refused`                                     | The next try, after 10 minutes or on resume                                          |
+| `files-changed`                                                       | The files are as they were when the Close started, or it is cancelled                |
+| `specification-changed-in-main`                                       | Cancel, update the branch and close again                                            |
+| `other-changes`, `other-base`, `request-closed`                       | A person puts the pull request right at the host, or cancels                         |
+| `merge-not-in-main`                                                   | The next fetch has the merge. After 10 minutes the pull request counts as not merged |
+| `not-allowed`                                                         | Somebody who has the rights resumes it                                               |
+| `not-fetched`, `host-silent`, `signed-out`, `no-access`, `git-failed` | The remote, the host or Git answers. Nothing is asked before `retryAt`               |
+| `main-not-level`                                                      | See [the local integration branch](#the-local-integration-branch)                    |
 
 When the host is silent, the last known kind stays and `failedLooks` counts up to three.
 
-`ci-running` becomes `ci-silent` when for 3 minutes no check of the archive commit runs and one is still
-missing: none has started, a required one never reported, or one waits for a person. A path filter that
-leaves out `specs/**` does this. The journal has the time as `quietSince`, so a restart does not start it
-again; a check that is queued or running and a new commit do. The looks go on as before.
+`ci-running` becomes `ci-silent` when the archive commit has no CI results yet and for 3 minutes nothing is
+known to run: nothing started, a check waits for a person, or an external CI reports only `pending`. That
+CI may be building; the host does not say. A path filter that leaves out `specs/**` also does this. The
+journal has the time as `quietSince`, so a restart does not start it again; a check that is queued or
+running and a new commit do. The looks go on as before.
 
 ## The merge
 

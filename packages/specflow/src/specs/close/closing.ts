@@ -8,7 +8,7 @@ const STANDINGS: Readonly<Record<CloseStanding['kind'], string>> = {
   'push-refused': 'The archive could not be pushed.',
   'request-refused': 'The Git host did not open the pull request.',
   'ci-running': 'Its CI has not finished.',
-  'ci-silent': 'Its CI did not start, or a check waits for somebody. Look at the pull request.',
+  'ci-silent': 'It has no CI results yet. Look at the pull request.',
   'ci-failed': 'Its CI failed.',
   'ci-unknown': 'Your account of the Git host cannot read its CI.',
   review: 'It needs a review.',

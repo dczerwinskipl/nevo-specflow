@@ -264,6 +264,16 @@ describe('while the change request waits', () => {
     expect(closing.stage).toBe('merge-confirmed');
   });
 
+  it('a clock that is set back does not put off the word about missing checks', async () => {
+    const closing = await waiting();
+    closing.host.change(80, { ci: 'not-started' });
+    await closing.look({ after: 24 * 60 * MINUTE });
+    await closing.look({ after: -24 * 60 * MINUTE });
+    expect(closing.standing?.kind).toBe('ci-running');
+    await closing.look({ after: 3 * MINUTE });
+    expect(closing.standing?.kind).toBe('ci-silent');
+  });
+
   it('a commit that only took main in is accepted', async () => {
     const closing = await waiting();
     closing.moveMain();

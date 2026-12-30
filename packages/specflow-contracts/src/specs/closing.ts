@@ -49,8 +49,9 @@ export const CLOSING_STANDINGS = [
   'request-refused',
   'ci-running',
   /**
-   * For about 3 minutes no check runs and one is missing: none started, or a needed one never reported
-   * or waits for somebody. It goes on by itself when one runs, or when somebody merges.
+   * The pull request has no CI results yet, for about 3 minutes: nothing started, a check waits for a
+   * person, or an external CI reports only "pending", which it does also while it builds. It goes on by
+   * itself when the results come, or when somebody merges.
    */
   'ci-silent',
   'ci-failed',

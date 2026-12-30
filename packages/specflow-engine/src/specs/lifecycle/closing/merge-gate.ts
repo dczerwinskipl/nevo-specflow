@@ -4,7 +4,10 @@ import type { CloseStandingKind } from '../model';
 /** A host starts the checks of a commit within seconds. After this time nobody expects them any more. */
 const CI_STARTS_MS = 3 * 60_000;
 
-/** No check runs and one is still missing: none has started, or a needed one says nothing. */
+/**
+ * A result is missing and nothing is known to run: no check has started, one waits for a person, or an
+ * external CI reports only "pending", which it does also while it builds.
+ */
 export const isQuiet = (ci: ClosingRequest['ci']): boolean =>
   ci === 'not-started' || ci === 'waiting';
 

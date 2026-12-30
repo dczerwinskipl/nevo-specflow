@@ -19,7 +19,10 @@ export interface BranchState {
   readonly said?: { readonly kind: 'integrated' | 'unknown'; readonly text: Message } | undefined;
   /** The row with the files a merge would still bring. */
   readonly changes?: (BranchFiles & { readonly label: Message }) | undefined;
-  /** Merged work that the integration branch no longer has, older than `changes`. */
+  /**
+   * Merged work that the integration branch no longer has: a revert, or somebody removed it on
+   * purpose. It does not wait for anything, and it is older than `changes`.
+   */
   readonly takenBack?: (BranchFiles & { readonly label: Message }) | undefined;
   /** What the branch changed since it began, when it is not known what of it was merged. */
   readonly whole?: { readonly base: string; readonly paths?: undefined } | undefined;
@@ -124,11 +127,11 @@ export function branchState(
                     ? message('git.page.branch.takenBackAfter', {
                         target,
                         references: takenBack.references,
-                        files: filesOf(takenBack.total),
+                        count: takenBack.total,
                       })
                     : message('git.page.branch.takenBack', {
                         target,
-                        files: filesOf(takenBack.total),
+                        count: takenBack.total,
                       }),
               },
             }
@@ -137,6 +140,16 @@ export function branchState(
     }
   }
 }
+
+/** Everything the branch did was merged: nothing of it waits, also when some was removed since. */
+export const isMerged = ({ comparison }: RepositoryModel): boolean => {
+  const integration = comparison?.integration;
+
+  return (
+    integration?.state === 'integrated' ||
+    (integration?.state === 'changes' && integration.total === integration.takenBack?.total)
+  );
+};
 
 type UnknownReason = Extract<BranchComparison['integration'], { state: 'unknown' }>['reason'];
 

@@ -1,15 +1,15 @@
-import { IconButton, InlineNote } from '@nevo/ui';
+import { InlineNote } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { Details } from '../../../shared/actions';
 import type { BranchUpdateAbortReport } from './api';
 import { PathList } from './paths';
-import type { BranchStatusView, BranchUpdateEnded } from './statusView';
+import type { RefusedView } from './statusView';
 
 export function Refused({
   view,
   integration,
 }: {
-  readonly view: Extract<BranchStatusView, { kind: 'refused' }>;
+  readonly view: RefusedView;
   readonly integration: string;
 }) {
   const { t } = useTranslation();
@@ -48,7 +48,7 @@ export function Refused({
 }
 
 /** What Abort verified, and the files it left (never deleted): only what the Engine checked. */
-function Aborted({ report }: { readonly report: BranchUpdateAbortReport }) {
+export function Aborted({ report }: { readonly report: BranchUpdateAbortReport }) {
   const { t } = useTranslation();
   const sha = report.operation.head.slice(0, 7);
   const restored = report.headRestored && report.mergeStateCleared;
@@ -76,46 +76,6 @@ function Aborted({ report }: { readonly report: BranchUpdateAbortReport }) {
           <PathList paths={report.modifiedLeft} />
         </div>
       ) : null}
-    </div>
-  );
-}
-
-/**
- * How the last update ended, above the branch's status as read again: dismissible, so the section
- * goes on with Update branch when the branch is still behind.
- */
-export function EndedNote({
-  ended,
-  integration,
-  pushHint,
-  onDismiss,
-}: {
-  readonly ended: BranchUpdateEnded;
-  readonly integration: string;
-  /** Say to push with Git: only where the screen does not offer it. */
-  readonly pushHint: boolean;
-  readonly onDismiss: () => void;
-}) {
-  const { t } = useTranslation();
-
-  return (
-    <div className="flex min-w-0 items-start gap-2" data-branch-update-ended={ended.kind}>
-      <div className="grid min-w-0 flex-1 gap-1">
-        {ended.kind === 'completed' ? (
-          <InlineNote tone="success" title={t('git.branchUpdate.completed', { integration })}>
-            {pushHint ? t('git.branchUpdate.pushHint') : null}
-          </InlineNote>
-        ) : (
-          <Aborted report={ended.report} />
-        )}
-      </div>
-      <IconButton
-        icon="close"
-        size="sm"
-        variant="ghost"
-        aria-label={t('git.branchUpdate.dismiss')}
-        onClick={onDismiss}
-      />
     </div>
   );
 }

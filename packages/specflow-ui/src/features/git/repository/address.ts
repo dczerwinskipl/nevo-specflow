@@ -37,10 +37,10 @@ export interface Selection {
 
 /** {@link Selection} as the router keeps it: it reads a number in an address as a number. */
 export interface SelectionSearch {
-  readonly show?: Show;
-  readonly item?: string | number;
-  readonly file?: string;
-  readonly list?: ListName;
+  readonly show?: Show | undefined;
+  readonly item?: string | number | undefined;
+  readonly file?: string | undefined;
+  readonly list?: ListName | undefined;
 }
 
 const textOf = (value: unknown): string | undefined =>
@@ -54,7 +54,9 @@ const textOf = (value: unknown): string | undefined =>
 export const TAKEN_BACK = 'taken-back';
 
 /** A value the page does not know is left out: the page then opens as without it. */
-export function parseSelection(search: Record<string, unknown>): Selection {
+export function parseSelection(search: {
+  readonly [name in keyof SelectionSearch]?: unknown;
+}): Selection {
   const show = SHOWS.find((one) => one === search.show);
   const list = LISTS.find((one) => one === search.list);
   const item = show && textOf(search.item);
@@ -69,7 +71,7 @@ export function parseSelection(search: Record<string, unknown>): Selection {
 }
 
 /** The search of an address that leads to `selection`; every value it does not name is cleared. */
-export function selectionSearch({ show, item, file, list }: Selection) {
+export function selectionSearch({ show, item, file, list }: Selection): SelectionSearch {
   return {
     show,
     // `item=80`, not `item="80"`.

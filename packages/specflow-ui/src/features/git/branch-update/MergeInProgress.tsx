@@ -5,9 +5,9 @@ import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
 import { FullPath, PathList } from './paths';
-import { ConflictFiles, ConflictHeadline } from './ConflictFiles';
+import { ConflictFiles, ConflictHeadline, type OpenConflictFile } from './ConflictFiles';
 import { Actions, Lead } from './StatusParts';
-import type { BranchStatusActions, MergeView, ResolverView } from './statusView';
+import type { CheckoutLinks, MergeActions, MergeView, ResolverView } from './statusView';
 
 type ResolverStatus = 'working' | 'stopping' | 'stopped' | 'finished' | 'unknown';
 
@@ -136,7 +136,7 @@ function ReviewChecks({
   actions,
 }: {
   readonly merge: MergeView;
-  readonly actions: BranchStatusActions;
+  readonly actions: MergeActions & CheckoutLinks;
 }) {
   const { t } = useTranslation();
   const readiness = merge.readiness;
@@ -270,9 +270,11 @@ function ReviewChecks({
 export function MergeInProgress({
   merge,
   actions,
+  files,
 }: {
   readonly merge: MergeView;
-  readonly actions: BranchStatusActions;
+  readonly actions: MergeActions & CheckoutLinks;
+  readonly files: OpenConflictFile;
 }) {
   const { t } = useTranslation();
   const open = merge.conflicts.filter((file) => file.state === 'open').length;
@@ -413,7 +415,9 @@ export function MergeInProgress({
     <>
       <ConflictHeadline conflicts={merge.conflicts} />
       {body}
-      {merge.conflicts.length > 0 ? <ConflictFiles conflicts={merge.conflicts} /> : null}
+      {merge.conflicts.length > 0 ? (
+        <ConflictFiles conflicts={merge.conflicts} open={files} />
+      ) : null}
     </>
   );
 }

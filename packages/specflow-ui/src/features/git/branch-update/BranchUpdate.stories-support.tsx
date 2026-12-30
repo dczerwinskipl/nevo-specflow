@@ -13,8 +13,8 @@ import {
   AppContent,
   AppShell,
   AppWorkspace,
+  AppWorkspaceBody,
   AppWorkspaceProvider,
-  Typography,
   WorkspaceHeader,
 } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
@@ -31,8 +31,6 @@ import {
 } from '../../sessions/start/catalogue/providerDescriptors.stories-support';
 import { providerLimitsScenario } from '../../sessions/limits/providerLimits.stories-support';
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
-import type { RepoContext } from '../../specs/read-model';
-import { RepositoryView } from '../views/RepositoryView';
 import type {
   BranchCommit,
   BranchCommitRange,
@@ -40,12 +38,17 @@ import type {
   BranchUpdateAbortReport,
   BranchUpdateApi,
 } from './api';
-import { BranchUpdatePanel } from './BranchUpdatePanel';
 import { CommitHistoryPanel } from './CommitHistoryPanel';
-import type { OpenBranchCommitChanges } from './CommitHistory';
-import { useMergeWorkingTree } from './queries';
+import type { ResolverSessionOption } from './ResolveWithAgentDialog';
 import { branchUpdateKeys, type BranchRemoteApi } from '../read-model';
-import { useRepositoryRemote } from '../remote/useRepositoryRemote';
+import {
+  DetailBody,
+  DetailHeader,
+  RepositoryContent,
+  useRepositoryPage,
+  useRepositorySelection,
+  type Selection,
+} from '../repository';
 import {
   AGENT_TURN,
   fakeBranchRemoteApi,
@@ -75,14 +78,6 @@ const sha = (seed: string) => seed.repeat(40).slice(0, 40);
 /** The merge base of the branch and the integration branch the previews name. */
 export const MERGE_BASE = sha('3c1a2b4');
 const fingerprint = (seed: string) => seed.repeat(64).slice(0, 64);
-
-const REPO: RepoContext = {
-  branch: BRANCH,
-  baseBranch: INTEGRATION,
-  uncommittedCount: 0,
-  repositoryName: 'nevo-crm',
-  freshness: 'fresh',
-};
 
 /** The branch of the same name on the remote, as Pull and merge merges it. */
 export const UPSTREAM: BranchUpdateOperation['integration'] = {
@@ -377,7 +372,7 @@ export const statusOf = (preview: BranchUpdatePreview): BranchUpdateStatusView =
   canUpdate: true,
   canCompare: true,
 });
-const openOf = (
+export const openOf = (
   operation: BranchUpdateOperation,
   readiness?: ContinueReadiness,
   observed?: Extract<BranchUpdateStatusView, { kind: 'operation' }>['observed'],
@@ -1111,90 +1106,71 @@ export function branchUpdateServices(
   });
 }
 
-/**
- * The Repository screen as the route composes it, without the router's page frame; `historyOpen`
- * shows the commit history panel's content under it (the route shows it in its Secondary).
- */
-export function RepositoryScreenFixture({
-  historyOpen = false,
+/** The page and the choice on it, without a router: the choice is what the address would say. */
+function useRepositoryFixture({
   longNames = false,
-  onOpenComparison = () => undefined,
-}: {
-  readonly historyOpen?: boolean;
-  /** What View branch changes and View incoming changes open (the route: the Changes viewer). */
-  readonly onOpenComparison?: OpenBranchCommitChanges;
-  /** Long repository, branch and Session names (the `long-names` scenario). */
-  readonly longNames?: boolean;
-}) {
-  const { t, i18n } = useTranslation();
-  const sessionTitle = longNames
-    ? LONG_SESSION_TITLE
-    : SESSION_TITLE[i18n.language === 'pl' ? 'pl' : 'en'];
-  const repo: RepoContext = longNames
-    ? {
-        ...REPO,
-        repositoryName: 'nevo-customer-relationship-management-platform-monorepo',
-        branch: LONG_BRANCH,
-      }
-    : REPO;
-  const workingTree = useMergeWorkingTree(SPEC_ID);
-  const remote = useRepositoryRemote(SPEC_ID, {
-    onOpenSession: () => undefined,
-    onViewChanges: () => undefined,
-    onOpenDocuments: () => undefined,
-    onOpenComparison,
+  sessions,
+  operation,
+  onAnswered = () => undefined,
+}: RepositoryScreenProps = {}) {
+  const { i18n } = useTranslation();
+  const [asked, setAsked] = useState<Selection>({});
+  const page = useRepositoryPage(SPEC_ID, {
+    sessions: sessions ?? [
+      {
+        id: RESOLVER_SESSION,
+        title: longNames ? LONG_SESSION_TITLE : SESSION_TITLE[i18n.language === 'pl' ? 'pl' : 'en'],
+        providerId: 'claude',
+        modelId: 'claude-opus-4-7',
+        effort: 'high',
+      },
+    ],
+    links: {
+      onOpenSession: () => undefined,
+      onOpenDocuments: () => undefined,
+      onOpenPullRequest: () => undefined,
+    },
+    asked: { operation, onAnswered },
+    onShow: setAsked,
   });
 
+  return { page, selection: useRepositorySelection(page.model, page, asked, setAsked) };
+}
+
+const REGISTERED = { repositoryName: 'nevo-crm', checkout: { kind: 'linked' as const } };
+
+/** The Repository page as the route composes it, without the workspace around it. */
+interface RepositoryScreenProps {
+  readonly longNames?: boolean;
+  readonly sessions?: readonly ResolverSessionOption[];
+  /** What another page asked for with a link. */
+  readonly operation?: 'update' | 'create';
+  readonly onAnswered?: () => void;
+}
+
+export function RepositoryScreenFixture(props: RepositoryScreenProps) {
   return (
-    <div className="grid gap-4 px-4 py-6 sm:px-8">
-      <Typography as="h1" variant="title-lg" className="font-semibold text-content-primary">
-        {t('specification.repositoryHeading')}
-      </Typography>
-      <RepositoryView
-        showHeading={false}
-        // With a remote as the Engine's Repository screen: no repository projection.
-        {...(remote
-          ? {
-              checkout: { kind: 'linked' as const },
-              currentBranch: BRANCH,
-              integrationBranch: INTEGRATION,
-              remote: remote.label,
-              remoteSection: remote.section,
-              attention: remote.panel,
-            }
-          : { repoContext: { ...repo, syncStatus: t('git.panel.localOnly') } })}
-        onGoToChanges={() => undefined}
-        branchStatus={(heading) => (
-          <BranchUpdatePanel
-            heading={heading}
-            specId={SPEC_ID}
-            sessions={[
-              {
-                id: RESOLVER_SESSION,
-                title: sessionTitle,
-                providerId: 'claude',
-                modelId: 'claude-opus-4-7',
-                effort: 'high',
-              },
-            ]}
-            onOpenSession={() => undefined}
-            onViewChanges={() => undefined}
-            onOpenDocuments={() => undefined}
-            onOpenComparison={onOpenComparison}
-            remote={remote?.branchUpdate}
-          />
-        )}
-        {...(workingTree
-          ? { workingTree }
-          : remote
-            ? { workingTree: { state: 'clean' as const, count: 0 } }
-            : {})}
+    <AppWorkspaceProvider>
+      <RepositoryScreen {...props} />
+    </AppWorkspaceProvider>
+  );
+}
+
+function RepositoryScreen(props: RepositoryScreenProps) {
+  return (
+    <div className="max-w-md p-4">
+      <RepositoryContent
+        {...useRepositoryFixture(props)}
+        registered={
+          props.longNames
+            ? {
+                ...REGISTERED,
+                repositoryName: 'nevo-customer-relationship-management-platform-monorepo',
+              }
+            : REGISTERED
+        }
+        title="Single sign-on"
       />
-      {historyOpen ? (
-        <div className="max-w-content-standard border-t border-divider-section">
-          <CommitHistoryPanel specId={SPEC_ID} onViewChanges={() => undefined} />
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -1265,27 +1241,24 @@ export function BranchUpdateFixture({
     <QueryClientProvider client={queryClient}>
       <TestServicesRouterContext services={services}>
         <StoryLocalization locale={locale}>
-          <RepositoryScreenFixture
-            historyOpen={historyOpen}
-            longNames={scenario === 'long-names'}
-          />
+          <RepositoryScreenFixture longNames={scenario === 'long-names'} />
+          {historyOpen ? (
+            <div className="max-w-content-standard border-t border-divider-section">
+              <CommitHistoryPanel specId={SPEC_ID} onViewChanges={() => undefined} />
+            </div>
+          ) : null}
         </StoryLocalization>
       </TestServicesRouterContext>
     </QueryClientProvider>
   );
 }
 
-/**
- * The Repository page in the app's workspace (#428 B4): the screen in Primary and, with
- * `historyOpen`, the commit history in Secondary beside it, as the route's header control opens
- * it, so the page's columns follow the width Primary is left with.
- */
+/** The Repository page in the app's workspace, with the changes of what is chosen beside it. */
 export function RepositoryPageFixture({
   scenario = 'behind',
   remote,
   pushFails,
   locale = 'en',
-  historyOpen = false,
 }: {
   readonly scenario?: BranchUpdateScenario;
   /** The project has a Git remote, in this state. */
@@ -1293,7 +1266,6 @@ export function RepositoryPageFixture({
   /** The next push is refused with it. */
   readonly pushFails?: BranchRemoteErrorBody;
   readonly locale?: 'en' | 'pl';
-  readonly historyOpen?: boolean;
 }) {
   const [queryClient] = useState(() => createSpecFlowQueryClient());
   const services = useMemo(
@@ -1319,25 +1291,43 @@ export function RepositoryPageFixture({
           <div className="h-dvh">
             <AppShell navigation={<div className="p-4">SpecFlow</div>}>
               <AppWorkspaceProvider>
-                <AppWorkspace fit="available" split="dynamic">
-                  <AppWorkspace.Primary header={<WorkspaceHeader title="Single sign-on" />}>
-                    <AppContent className="h-full w-full">
-                      <RepositoryScreenFixture />
-                    </AppContent>
-                  </AppWorkspace.Primary>
-                  {historyOpen ? (
-                    <AppWorkspace.Secondary
-                      header={<WorkspaceHeader title={locale === 'pl' ? 'Historia' : 'History'} />}
-                    >
-                      <CommitHistoryPanel specId={SPEC_ID} onViewChanges={() => undefined} />
-                    </AppWorkspace.Secondary>
-                  ) : null}
-                </AppWorkspace>
+                <RepositoryWorkspace />
               </AppWorkspaceProvider>
             </AppShell>
           </div>
         </StoryLocalization>
       </TestServicesRouterContext>
     </QueryClientProvider>
+  );
+}
+
+function RepositoryWorkspace() {
+  const { page, selection } = useRepositoryFixture();
+
+  return (
+    <AppWorkspace fit="available" split="balanced" primaryMaxPx={selection.pageWidth}>
+      <AppWorkspace.Primary header={<WorkspaceHeader title="Single sign-on" />}>
+        <AppContent className="w-full">
+          <AppWorkspaceBody scroll="area">
+            <RepositoryContent
+              page={page}
+              selection={selection}
+              registered={REGISTERED}
+              title="Single sign-on"
+            />
+          </AppWorkspaceBody>
+        </AppContent>
+      </AppWorkspace.Primary>
+      {selection.isSplit ? (
+        <AppWorkspace.Secondary header={<DetailHeader specId={SPEC_ID} shown={selection.shown} />}>
+          <DetailBody
+            specId={SPEC_ID}
+            shown={selection.shown}
+            openKey={selection.openKey}
+            onMovedBranch={page.readAgain}
+          />
+        </AppWorkspace.Secondary>
+      ) : null}
+    </AppWorkspace>
   );
 }

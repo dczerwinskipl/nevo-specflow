@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClientProvider, focusManager } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   BranchUpdateErrorBody,
@@ -15,26 +14,39 @@ import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { specificationKeys } from '../../specs/read-model';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import {
-  MERGE_BASE,
   SPEC_ID,
   PROVIDERS,
+  RepositoryScreenFixture,
   branchUpdateScenarios,
   branchUpdateServices,
   fakeBranchUpdateApi,
   limitStoppedSession,
   operationOf,
-  previewOf,
-  statusOf,
   workingSession,
   readinessOf,
   type BranchUpdateCall,
 } from './BranchUpdate.stories-support';
-import { BranchUpdatePanel } from './BranchUpdatePanel';
-import { branchUpdateKeys } from '../read-model';
+import { fakeBranchRemoteApi, remoteScenarios } from '../remote/remote.stories-support';
 import { ResolveWithAgentDialog, type ResolverSessionOption } from './ResolveWithAgentDialog';
-import type { OpenBranchCommitChanges } from './CommitHistory';
 
 afterEach(cleanup);
+
+const SESSIONS: readonly ResolverSessionOption[] = [
+  {
+    id: 'recent',
+    title: 'Resolve conflicts with main',
+    providerId: 'claude',
+    modelId: 'claude-opus-4-7',
+    effort: 'high',
+  },
+  {
+    id: 'session-busy',
+    title: 'Implementation',
+    providerId: 'claude',
+    modelId: 'claude-opus-4-7',
+    status: 'active',
+  },
+];
 
 function renderPanel(
   status: BranchUpdateStatusView,
@@ -47,12 +59,7 @@ function renderPanel(
     stage?: (path: string) => void;
     moveTo?: (next: BranchUpdateStatusView) => void;
   } = {},
-  changesAvailable = true,
-  onOpenComparison?: OpenBranchCommitChanges,
-  request: Pick<
-    ComponentProps<typeof BranchUpdatePanel>,
-    'updateRequested' | 'onUpdateAnswered'
-  > = {},
+  onUpdateAnswered?: () => void,
 ) {
   stubLayoutApis();
   const calls: BranchUpdateCall[] = [];
@@ -66,29 +73,9 @@ function renderPanel(
     <QueryClientProvider client={createSpecFlowQueryClient()}>
       <TestServicesRouterContext services={services}>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
-          <BranchUpdatePanel
-            specId={SPEC_ID}
-            sessions={[
-              {
-                id: 'recent',
-                title: 'Resolve conflicts with main',
-                providerId: 'claude',
-                modelId: 'claude-opus-4-7',
-                effort: 'high',
-              },
-              {
-                id: 'session-busy',
-                title: 'Implementation',
-                providerId: 'claude',
-                modelId: 'claude-opus-4-7',
-                status: 'active',
-              },
-            ]}
-            onOpenSession={() => undefined}
-            onViewChanges={changesAvailable ? () => undefined : undefined}
-            onOpenDocuments={() => undefined}
-            onOpenComparison={onOpenComparison}
-            {...request}
+          <RepositoryScreenFixture
+            sessions={SESSIONS}
+            {...(onUpdateAnswered ? { operation: 'update', onAnswered: onUpdateAnswered } : {})}
           />
         </LocalizationProvider>
       </TestServicesRouterContext>
@@ -100,7 +87,7 @@ function renderPanel(
 
 const button = (name: string | RegExp) => screen.findByRole('button', { name });
 
-describe('BranchUpdatePanel', () => {
+describe('the branch update of the Repository page', () => {
   it('offers Continue when the owner is back at once from resolving in the editor', async () => {
     const control: { moveTo?: (next: BranchUpdateStatusView) => void } = {};
     renderPanel(
@@ -150,9 +137,7 @@ describe('BranchUpdatePanel', () => {
       undefined,
       undefined,
       undefined,
-      undefined,
-      undefined,
-      { updateRequested: true, onUpdateAnswered },
+      onUpdateAnswered,
     );
 
     await waitFor(() => expect(onUpdateAnswered).toHaveBeenCalledOnce());
@@ -160,52 +145,47 @@ describe('BranchUpdatePanel', () => {
   });
 
   describe('a request to update while the page fetches', () => {
-    /** The page's own fetch ends after the branch was read again. */
+    /** The page's own fetch ends after the branch was read once. */
     async function fetchThatFinds(found: 'behind' | 'up-to-date') {
       stubLayoutApis();
       const onUpdateAnswered = vi.fn();
-      const queryClient = createSpecFlowQueryClient();
       let status = branchUpdateScenarios['up-to-date']();
-      const services = branchUpdateServices({
-        ...fakeBranchUpdateApi(status),
-        status: () => Promise.resolve(status),
+      const read = vi.fn(() => Promise.resolve(status));
+      const fetched = Promise.withResolvers<void>();
+      const remote = fakeBranchRemoteApi(remoteScenarios['in-sync'](), {
+        fetches: [{ at: '2026-12-16T10:05:00.000Z' }],
       });
-      const i18n = createSpecFlowI18n('en');
-      const panel = (fetchingOnOpen: boolean) => (
-        <QueryClientProvider client={queryClient}>
+      const services = branchUpdateServices(
+        { ...fakeBranchUpdateApi(status), status: read },
+        undefined,
+        undefined,
+        { ...remote, fetch: (...input) => fetched.promise.then(() => remote.fetch(...input)) },
+      );
+      render(
+        <QueryClientProvider client={createSpecFlowQueryClient()}>
           <TestServicesRouterContext services={services}>
-            <LocalizationProvider instance={i18n}>
-              <BranchUpdatePanel
-                specId={SPEC_ID}
+            <LocalizationProvider instance={createSpecFlowI18n('en')}>
+              <RepositoryScreenFixture
                 sessions={[]}
-                onOpenSession={() => undefined}
-                onOpenDocuments={() => undefined}
-                remote={{
-                  fetchingOnOpen,
-                  diverged: false,
-                  comparison: () => null,
-                  onReview: () => undefined,
-                  onDialogChange: () => undefined,
-                }}
-                updateRequested
-                onUpdateAnswered={onUpdateAnswered}
+                operation="update"
+                onAnswered={onUpdateAnswered}
               />
             </LocalizationProvider>
           </TestServicesRouterContext>
-        </QueryClientProvider>
+        </QueryClientProvider>,
       );
-      const { rerender } = render(panel(true));
-      await waitFor(() => expect(document.querySelector('[data-branch-status]')).not.toBeNull());
-      await waitFor(() =>
-        expect(queryClient.getQueryData(branchUpdateKeys.status(SPEC_ID))).toBe(status),
-      );
+      await waitFor(() => expect(read).toHaveBeenCalled());
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
       expect(onUpdateAnswered).not.toHaveBeenCalled();
       expect(screen.queryByRole('dialog')).toBeNull();
 
       status = branchUpdateScenarios[found]();
-      await act(() => queryClient.invalidateQueries());
-      rerender(panel(false));
-      await waitFor(() => expect(onUpdateAnswered).toHaveBeenCalledOnce());
+      await act(() => {
+        fetched.resolve();
+
+        return fetched.promise;
+      });
+      await waitFor(() => expect(onUpdateAnswered).toHaveBeenCalled());
     }
 
     it('opens the dialog once the fetch finds new commits', async () => {
@@ -308,7 +288,6 @@ describe('BranchUpdatePanel', () => {
     async function openOver(scenario: 'behind' | 'taken-back') {
       stubLayoutApis();
       const queryClient = createSpecFlowQueryClient();
-      const onDialogChange = vi.fn();
       let status: BranchUpdateStatusView = branchUpdateScenarios[scenario]();
       let answer: ((stage: 'completed' | 'conflicts') => void) | undefined;
       let sentId = '';
@@ -327,19 +306,7 @@ describe('BranchUpdatePanel', () => {
         <QueryClientProvider client={queryClient}>
           <TestServicesRouterContext services={services}>
             <LocalizationProvider instance={createSpecFlowI18n('en')}>
-              <BranchUpdatePanel
-                specId={SPEC_ID}
-                sessions={[]}
-                onOpenSession={() => undefined}
-                onOpenDocuments={() => undefined}
-                remote={{
-                  fetchingOnOpen: false,
-                  diverged: false,
-                  comparison: () => null,
-                  onReview: () => undefined,
-                  onDialogChange,
-                }}
-              />
+              <RepositoryScreenFixture sessions={[]} />
             </LocalizationProvider>
           </TestServicesRouterContext>
         </QueryClientProvider>,
@@ -349,7 +316,6 @@ describe('BranchUpdatePanel', () => {
 
       return {
         dialog,
-        onDialogChange,
         sent: () => sentId,
         answer: (stage: 'completed' | 'conflicts') => answer?.(stage),
         /** The owner leaves the window and is back at once; the branch is `next` by then. */
@@ -362,28 +328,24 @@ describe('BranchUpdatePanel', () => {
         reads: async (next: BranchUpdateStatusView) => {
           status = next;
           await act(() => queryClient.invalidateQueries());
-          await waitFor(() =>
-            expect(document.querySelector('[data-branch-status]')?.textContent).toBeTruthy(),
-          );
+          await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
         },
       };
     }
 
     it('stays closed after an update of another window stopped and finished', async () => {
-      const { reads, onDialogChange } = await openOver('behind');
+      const { reads } = await openOver('behind');
       await reads(during('of-another-window', 'conflicts'));
       expect(screen.queryByRole('dialog')).toBeNull();
-      expect(onDialogChange).toHaveBeenLastCalledWith(false);
 
       await reads(branchUpdateScenarios['up-to-date']());
       expect(screen.queryByRole('dialog')).toBeNull();
     });
 
     it('closes when another window left nothing to update', async () => {
-      const { reads, onDialogChange } = await openOver('behind');
+      const { reads } = await openOver('behind');
       await reads(branchUpdateScenarios['up-to-date']());
       expect(screen.queryByRole('dialog')).toBeNull();
-      expect(onDialogChange).toHaveBeenLastCalledWith(false);
 
       await reads(branchUpdateScenarios.behind());
       expect(screen.queryByRole('dialog')).toBeNull();
@@ -431,8 +393,7 @@ describe('BranchUpdatePanel', () => {
       await page.reads(during(page.sent(), 'conflicts'));
       page.answer('conflicts');
       expect(await screen.findByText('6 merge conflicts')).toBeTruthy();
-      await waitFor(() => expect(page.onDialogChange).toHaveBeenLastCalledWith(false));
-      expect(screen.queryByRole('dialog')).toBeNull();
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     });
   });
 
@@ -470,12 +431,7 @@ describe('BranchUpdatePanel', () => {
       <QueryClientProvider client={createSpecFlowQueryClient()}>
         <TestServicesRouterContext services={services}>
           <LocalizationProvider instance={createSpecFlowI18n('en')}>
-            <BranchUpdatePanel
-              specId={SPEC_ID}
-              sessions={[]}
-              onOpenSession={() => undefined}
-              onOpenDocuments={() => undefined}
-            />
+            <RepositoryScreenFixture sessions={[]} />
           </LocalizationProvider>
         </TestServicesRouterContext>
       </QueryClientProvider>,
@@ -554,7 +510,7 @@ describe('BranchUpdatePanel', () => {
     await waitFor(async () => expect((await continueButton()).disabled).toBe(false));
     fireEvent.click(await continueButton());
 
-    expect(await screen.findByText('Updated with main.')).toBeTruthy();
+    expect(await screen.findByText('Merged main.')).toBeTruthy();
     expect(calls).toEqual([
       {
         name: 'continue',
@@ -648,7 +604,7 @@ describe('BranchUpdatePanel', () => {
     fireEvent.click(await screen.findByRole('checkbox', { name: 'I reviewed the resolved files' }));
     await waitFor(async () => expect((await continueButton()).disabled).toBe(false));
     fireEvent.click(await continueButton());
-    expect(await screen.findByText('Updated with main.')).toBeTruthy();
+    expect(await screen.findByText('Merged main.')).toBeTruthy();
     expect(calls.at(-1)).toMatchObject({
       name: 'continue',
       input: { acceptedAsIs: paths.slice(1) },
@@ -678,7 +634,7 @@ describe('BranchUpdatePanel', () => {
     await waitFor(async () => expect((await continueButton()).disabled).toBe(false));
     fireEvent.click(await continueButton());
 
-    expect(await screen.findByText('Updated with main.')).toBeTruthy();
+    expect(await screen.findByText('Merged main.')).toBeTruthy();
     expect(calls[0]).toMatchObject({
       name: 'continue',
       input: {
@@ -790,9 +746,9 @@ describe('BranchUpdatePanel', () => {
 
   it('binds the start-point assertion to the preview and asks for it again on every opening', async () => {
     const calls = renderPanel(branchUpdateScenarios['behind-advanced']());
-    fireEvent.click(await button('Advanced'));
+    fireEvent.click(await button('Repository details'));
     const openDialog = async () => {
-      fireEvent.click(await button('Update from start point…'));
+      fireEvent.click(await button('Update from the start point…'));
 
       return within(await screen.findByRole('dialog'));
     };
@@ -860,7 +816,7 @@ describe('BranchUpdatePanel', () => {
     await waitFor(() => expect(continueButton.disabled).toBe(false));
     fireEvent.click(continueButton);
     fireEvent.click(continueButton);
-    expect(await screen.findByText('Updated with main.')).toBeTruthy();
+    expect(await screen.findByText('Merged main.')).toBeTruthy();
     expect(calls.filter((call) => call.name === 'continue')).toHaveLength(1);
   });
 
@@ -910,38 +866,31 @@ describe('BranchUpdatePanel', () => {
     ]);
   });
 
-  it('shows the status without actions to a reader who may not change the branch', async () => {
+  it('says why a reader may not update the branch', async () => {
     renderPanel(branchUpdateScenarios['read-only']());
 
-    expect(await screen.findByText(/updating it needs the permission/u)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Update branch' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Advanced' })).toBeNull();
-  });
-
-  it('names uncommitted files with Open changes only where the Changes page is available', async () => {
-    renderPanel(branchUpdateScenarios['behind-blocked']());
-    expect(await button('Open changes')).toBeTruthy();
-    cleanup();
-
-    renderPanel(
-      branchUpdateScenarios['behind-blocked'](),
-      {},
-      false,
-      undefined,
-      undefined,
-      {},
-      false,
-    );
+    const update = await button('Update branch');
+    expect(update).toHaveProperty('disabled', true);
     expect(
-      await screen.findByText(/3 uncommitted files\. Commit or stash them first\./u),
+      screen.getByText(
+        /You don't have the right to update the branch|You can only view this page/u,
+      ),
     ).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Open changes' })).toBeNull();
+    fireEvent.click(await button('Repository details'));
+    expect(screen.queryByRole('button', { name: 'Update from the start point…' })).toBeNull();
   });
 
-  it('says the status could not be read instead of checking forever', async () => {
+  it('says that uncommitted files hold the update', async () => {
+    renderPanel(branchUpdateScenarios['behind-blocked']());
+
+    expect(await screen.findByText('Commit or stash 3 files first.')).toBeTruthy();
+    expect(await button('Update branch')).toHaveProperty('disabled', true);
+  });
+
+  it('says the branch could not be read instead of checking forever', async () => {
     renderPanel(branchUpdateScenarios.behind(), {}, true);
 
-    expect(await screen.findByText("Couldn't read the branch status.")).toBeTruthy();
+    expect(await screen.findByText("Couldn't read the repository.")).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Update branch' })).toBeNull();
   });
 
@@ -977,96 +926,6 @@ describe('BranchUpdatePanel', () => {
     // The Session's snapshot (the usage-limit outcome of another Turn) has answered by now.
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(screen.queryByText('The agent stopped.')).toBeNull();
-  });
-
-  describe('the comparisons with the integration branch (#428 B4)', () => {
-    const compare = (status: BranchUpdateStatusView) => {
-      const open = vi.fn<OpenBranchCommitChanges>();
-      renderPanel(status, {}, false, undefined, undefined, {}, true, open);
-
-      return open;
-    };
-
-    const branchChanges = 'View branch changes';
-    const incomingChanges = 'View incoming changes';
-
-    it('offers both sides when the branch is behind, each pinned to its commits', async () => {
-      const preview = previewOf();
-      const integration = preview.integration!;
-      const open = compare(statusOf(preview));
-
-      fireEvent.click(await button(branchChanges));
-      fireEvent.click(await button(incomingChanges));
-
-      expect(open.mock.calls.map(([target]) => target)).toEqual([
-        {
-          source: { kind: 'range', specId: SPEC_ID, base: MERGE_BASE, head: preview.head },
-          identity: {
-            kind: 'range',
-            direction: 'branch',
-            headRef: preview.branch,
-            integration: integration.branch,
-          },
-        },
-        {
-          source: {
-            kind: 'range',
-            specId: SPEC_ID,
-            base: MERGE_BASE,
-            head: integration.commit,
-          },
-          identity: {
-            kind: 'range',
-            direction: 'incoming',
-            headRef: integration.branch,
-            integration: integration.branch,
-          },
-        },
-      ]);
-    });
-
-    it('offers only the branch changes when the branch is ahead and up to date', async () => {
-      compare(branchUpdateScenarios['up-to-date']());
-
-      expect(await button(branchChanges)).toBeTruthy();
-      expect(screen.queryByRole('button', { name: incomingChanges })).toBeNull();
-    });
-
-    it('offers nothing to compare when the branch is even with its integration branch', async () => {
-      compare(
-        statusOf(
-          previewOf({
-            relation: {
-              ahead: 0,
-              behind: 0,
-              upToDate: true,
-              mergeBase: MERGE_BASE,
-              bothSides: { count: 0, paths: [] },
-            },
-          }),
-        ),
-      );
-
-      expect(await screen.findByText(/up to date/iu)).toBeTruthy();
-      expect(screen.queryByRole('button', { name: branchChanges })).toBeNull();
-      expect(screen.queryByRole('button', { name: incomingChanges })).toBeNull();
-    });
-
-    it('offers no comparison while an update is in progress', async () => {
-      compare(branchUpdateScenarios.conflicts());
-
-      expect(await screen.findByText('6 merge conflicts')).toBeTruthy();
-      expect(screen.queryByRole('button', { name: branchChanges })).toBeNull();
-      expect(screen.queryByRole('button', { name: incomingChanges })).toBeNull();
-    });
-
-    it('offers no comparison to a reader without repository.view', async () => {
-      compare({ ...branchUpdateScenarios.behind(), canCompare: false });
-
-      expect(await button('Update branch')).toBeTruthy();
-      expect(screen.queryByRole('button', { name: branchChanges })).toBeNull();
-      expect(screen.queryByRole('button', { name: incomingChanges })).toBeNull();
-    });
   });
 });
 

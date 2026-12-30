@@ -7,7 +7,7 @@ import { Details, TextAction } from '../../../shared/actions';
 import { gitOperationKey } from '../read-model';
 import { blockerText, type HeldUpdate } from './blockerText';
 import { PathList } from './paths';
-import type { BranchStatusActions } from './statusView';
+import type { CheckoutLinks } from './statusView';
 
 /** Why the update is held: one status, its first reason; the others are lines under its text. */
 export function BlockerLines({
@@ -21,10 +21,7 @@ export function BlockerLines({
   readonly integration: string;
   /** The status stands above already: every reason is a line under it. */
   readonly plain?: boolean;
-  readonly actions: Pick<
-    BranchStatusActions,
-    'onViewChanges' | 'onOpenSession' | 'onOpenDocuments' | 'gitOperation'
-  >;
+  readonly actions: CheckoutLinks;
 }) {
   const { t } = useTranslation();
   const say = useMessage();

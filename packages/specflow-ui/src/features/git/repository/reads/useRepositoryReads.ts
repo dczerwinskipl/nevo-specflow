@@ -1,0 +1,139 @@
+import { useMemo } from 'react';
+import {
+  useBranchCommits,
+  useBranchComparison,
+  useBranchUpdateStatus,
+  useIncomingCommits,
+} from '../../branch-update/queries';
+import {
+  branchUpdateKeys,
+  changeRequestKeys,
+  useAwaitedRead,
+  useChangeRequests,
+  useCheckoutGitState,
+  useUnreadBranch,
+  type AwaitedRead,
+} from '../../read-model';
+import { useRemoteRead } from '../../remote/queries';
+import type { ActionId } from '../model/actions';
+import type { RepositoryReads } from '../model/model';
+import type { SelectionReads } from '../model/selection';
+import { inTreeOrder, useSourceFiles } from './sourceFiles';
+
+export interface PageReads {
+  readonly reads: RepositoryReads;
+  /** The first reads that are not there yet. */
+  readonly unread: SelectionReads['unread'];
+  /** The branch could not be read even once: the page has nothing to show of it. */
+  readonly failure: { readonly error: unknown } | undefined;
+  /** A read after an operation of this page failed: what is shown is from `readAt`. */
+  readonly isOld: boolean;
+  /** The branch against its remote was never read: what it has to push and to pull is not shown. */
+  readonly isRemoteUnread: boolean;
+  readonly readAt: number;
+  readonly readAgain: () => void;
+  readonly isReading: boolean;
+  /** Of the branch against its remote: what this page did last, until it is read again. */
+  readonly afterRemote: AwaitedRead | undefined;
+  readonly afterUpdate: AwaitedRead | undefined;
+  /** Actions that wait for a read after this page's last operation. */
+  readonly waiting: ReadonlySet<ActionId>;
+}
+
+/** Everything the Repository page reads of a Specification's checkout, branch and pull requests. */
+export function useRepositoryReads(specId: string): PageReads {
+  const git = useCheckoutGitState(specId);
+  const status = useBranchUpdateStatus(specId);
+  const remote = useRemoteRead(specId);
+  const requests = useChangeRequests(specId, { follow: true });
+  const preview = status.data?.kind === 'preview' ? status.data.preview : undefined;
+  const { behind = 0, ahead = 0 } = preview?.relation ?? {};
+  const comparison = useBranchComparison(specId, {
+    head: preview?.relation ? preview.head : undefined,
+    tip: preview?.integration?.commit,
+  });
+  const incoming = useIncomingCommits(specId, behind > 0);
+  const hasNoRemote = remote.data?.remote === null;
+  const own = useBranchCommits(specId, hasNoRemote && ahead > 0);
+  const checkout = git.state;
+  const worktree = useSourceFiles(
+    specId,
+    checkout?.incompleteCause ? { kind: 'worktree', specId } : undefined,
+  );
+  const listed = worktree.files ?? checkout?.files;
+  const files = useMemo(() => listed && inTreeOrder(listed), [listed]);
+
+  const afterUpdate = useAwaitedRead(specId, branchUpdateKeys.status(specId));
+  const afterRemote = useAwaitedRead(specId, branchUpdateKeys.remote(specId));
+  const afterHost = useAwaitedRead(specId, changeRequestKeys.list(specId));
+  const isOld = useUnreadBranch(specId);
+
+  // Not `isPending`: one that failed is pending again with its next read, and what the page shows
+  // without it stays.
+  const unread = new Set<'files' | 'branch' | 'pulls' | 'comparison'>();
+  if (!git.isFetched || (checkout?.incompleteCause && !worktree.files && !worktree.isFailed)) {
+    unread.add('files');
+  }
+
+  if (status.isPending || !remote.isFetched || (hasNoRemote && ahead > 0 && !own.isFetched)) {
+    unread.add('branch');
+  }
+
+  if (!requests.isFetched) {
+    unread.add('pulls');
+  }
+
+  // Disabled, it is pending too: nothing to compare is an answer.
+  if (comparison.isLoading) {
+    unread.add('comparison');
+  }
+
+  const waiting = new Set<ActionId>();
+  if (git.isAwaited) {
+    waiting.add('commit');
+  }
+
+  if (afterRemote?.holds) {
+    waiting.add('push').add('pull');
+  }
+
+  if (afterUpdate?.holds) {
+    waiting.add('update');
+  }
+
+  if (afterHost?.holds) {
+    waiting.add('create');
+  }
+
+  const reads: RepositoryReads = {
+    specId,
+    git: checkout,
+    // Without the whole list the page has the first ones, as the checkout's state names them.
+    worktree: checkout?.incompleteCause && !worktree.files ? undefined : files,
+    status: status.data,
+    remote: remote.data,
+    comparison: comparison.data,
+    isComparing: comparison.isLoading,
+    requests: requests.data,
+    incoming: incoming.data,
+    own: own.data?.pages[0],
+  };
+
+  return {
+    reads,
+    unread,
+    failure: status.isError && status.data === undefined ? { error: status.error } : undefined,
+    isOld,
+    isRemoteUnread: remote.data === undefined && remote.isFetched,
+    readAt: status.dataUpdatedAt,
+    readAgain: () => {
+      for (const read of [git, status, remote, requests]) {
+        void read.refetch();
+      }
+    },
+    isReading: status.isFetching,
+    afterRemote,
+    afterUpdate,
+    waiting,
+  };
+}

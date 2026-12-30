@@ -1,0 +1,65 @@
+import { EmptyState, Skeleton } from '@nevo/ui';
+import { useTranslation } from 'react-i18next';
+import { productIcons } from '../../../../shared/product-icons';
+import { ExternalLink } from '../../change-requests/ExternalLink';
+import type { Shown } from '../model/selection';
+
+export function NothingYet() {
+  const { t } = useTranslation();
+
+  return (
+    <EmptyState
+      variant="pane"
+      icon={productIcons.changes}
+      title={t('git.page.nothingYet')}
+      description={t('git.page.nothingYetText')}
+    />
+  );
+}
+
+/** The shape of a diff, until it is known which one. */
+export function ShownLoading() {
+  const { t } = useTranslation();
+
+  return (
+    <div
+      className="grid content-start gap-3 p-4"
+      role="status"
+      aria-label={t('git.page.loading')}
+      data-diff-loading=""
+    >
+      <Skeleton className="h-5 w-72 max-w-full" />
+      <Skeleton className="mt-2 h-10 w-full" />
+      {['w-3/4', 'w-1/2', 'w-2/3', 'w-5/6', 'w-2/5', 'w-3/5', 'w-1/3'].map((width) => (
+        <Skeleton key={width} className={`h-4 ${width}`} />
+      ))}
+    </div>
+  );
+}
+
+export type NotThere = Extract<Shown, { kind: 'gone' | 'pull-unreadable' }>;
+
+/** What a link asked for cannot be shown: why, and what to do. */
+export function NotShown({ shown }: { readonly shown: NotThere }) {
+  const { t } = useTranslation();
+  if (shown.kind === 'pull-unreadable') {
+    return (
+      <EmptyState
+        variant="pane"
+        icon={productIcons.changes}
+        title={t('git.page.pullUnreadable')}
+        description={t('git.page.pullUnreadableText')}
+        actions={<ExternalLink href={shown.url}>{t('git.page.openPull')}</ExternalLink>}
+      />
+    );
+  }
+
+  return (
+    <EmptyState
+      variant="pane"
+      icon={shown.what === 'commit' ? productIcons.commit : productIcons.changes}
+      title={t(`git.page.gone.${shown.what}`)}
+      description={t(`git.page.gone.${shown.what}Text`)}
+    />
+  );
+}

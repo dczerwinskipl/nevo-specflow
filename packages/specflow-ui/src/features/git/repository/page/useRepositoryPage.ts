@@ -1,0 +1,130 @@
+import { useEffect, useEffectEvent, useState } from 'react';
+import type { ResolverSessionOption } from '../../branch-update/ResolveWithAgentDialog';
+import { useBranchUpdate, type BranchUpdate } from '../../branch-update/useBranchUpdate';
+import {
+  useCreatePullRequest,
+  type CreatePullRequest,
+} from '../../change-requests/create/useCreatePullRequest';
+import { useRemoteActions, type RemoteActions } from '../../remote/useRemoteActions';
+import { useUpstreamMerge, type UpstreamMerge } from '../../remote/useUpstreamMerge';
+import type { Selection } from '../address';
+import { pageActions, type ActionId, type PageActions } from '../model/actions';
+import { modelOf, type RepositoryModel } from '../model/model';
+import { useRepositoryReads, type PageReads } from '../reads/useRepositoryReads';
+import { usePageNews, type AfterOperation } from './usePageNews';
+
+/** Where the page leads to. */
+export interface RepositoryLinks {
+  readonly onOpenSession: (sessionId: string) => void;
+  readonly onOpenDocuments: () => void;
+  readonly onOpenPullRequest: (number: number) => void;
+}
+
+/** An operation another page asked for; answered once, whether or not it could start. */
+export interface AskedOperation {
+  readonly operation: 'update' | 'create' | undefined;
+  readonly onAnswered: () => void;
+}
+
+export interface RepositoryPageState extends PageReads {
+  readonly specId: string;
+  readonly model: RepositoryModel;
+  readonly actions: PageActions;
+  readonly after: AfterOperation;
+  readonly remote: RemoteActions | undefined;
+  readonly upstream: UpstreamMerge;
+  readonly update: BranchUpdate;
+  readonly creation: CreatePullRequest;
+  readonly links: RepositoryLinks;
+  readonly isCommitting: boolean;
+  readonly setCommitting: (isCommitting: boolean) => void;
+  /** What the heading's button of each section does. */
+  readonly run: Readonly<Record<ActionId, () => void>>;
+}
+
+/** One owner of everything the Repository page reads and does. */
+export function useRepositoryPage(
+  specId: string,
+  {
+    sessions,
+    links,
+    asked,
+    onShow,
+  }: {
+    readonly sessions: readonly ResolverSessionOption[];
+    readonly links: RepositoryLinks;
+    readonly asked: AskedOperation;
+    readonly onShow: (selection: Selection) => void;
+  },
+): RepositoryPageState {
+  const read = useRepositoryReads(specId);
+  const model = modelOf(read.reads);
+  const [isUpdateAsked, setUpdateAsked] = useState(false);
+  const [isCommitting, setCommitting] = useState(false);
+  const upstream = useUpstreamMerge(specId);
+  const remote = useRemoteActions(specId, { isPaused: isUpdateAsked || upstream.isOpen });
+  const update = useBranchUpdate(specId, {
+    sessions,
+    links: { ...links, onViewChanges: () => onShow({ show: 'uncommitted' }) },
+    canStillFindMore: read.reads.remote === undefined || remote?.fetch.isRefreshing === true,
+    onAsk: () => remote?.fetch.run?.(),
+    onDialogChange: setUpdateAsked,
+    updateRequested: asked.operation === 'update',
+    onUpdateAnswered: asked.onAnswered,
+  });
+  const creation = useCreatePullRequest(specId, { onOpenPullRequest: links.onOpenPullRequest });
+  const isCreateAsked = asked.operation === 'create';
+  const create = useEffectEvent(() => {
+    creation.open();
+    asked.onAnswered();
+  });
+  useEffect(() => {
+    if (isCreateAsked) {
+      create();
+    }
+  }, [isCreateAsked]);
+
+  return {
+    ...read,
+    specId,
+    model,
+    actions: pageActions(
+      model,
+      read.reads,
+      {
+        running:
+          remote?.running ??
+          (upstream.isRunning
+            ? 'pull'
+            : update.isRunning || update.view?.kind === 'working'
+              ? 'update'
+              : undefined),
+        waiting: read.waiting,
+        isOld: read.isOld,
+      },
+      upstream.preview?.blockers,
+    ),
+    after: usePageNews(model, read, remote, update),
+    remote,
+    upstream,
+    update,
+    creation,
+    links,
+    isCommitting,
+    setCommitting,
+    run: {
+      commit: () => setCommitting(true),
+      push: () => remote?.push(),
+      pull: () => {
+        if (upstream.isDiverged) {
+          remote?.fetch.run?.();
+          upstream.ask();
+        } else {
+          remote?.pull();
+        }
+      },
+      update: update.onUpdate,
+      create: creation.open,
+    },
+  };
+}

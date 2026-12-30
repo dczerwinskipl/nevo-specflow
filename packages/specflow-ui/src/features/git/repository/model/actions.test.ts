@@ -194,11 +194,11 @@ describe('what the page can change', () => {
       commit: 'Commit będzie możliwy po zakończeniu pusha.',
       update: 'Aktualizacja będzie możliwa po zakończeniu pusha.',
     });
-    expect(decided(waiting, { awaited: 'reading' })).toMatchObject({
+    expect(decided(waiting, { waiting: new Set(['push', 'update'] as const) })).toMatchObject({
       push: 'held',
       update: 'held',
     });
-    expect(decided(waiting, { awaited: 'failed' }).update).toBe(
+    expect(decided(waiting, { isOld: true }).update).toBe(
       'Aktualizacja będzie możliwa po odświeżeniu danych.',
     );
     expect(decided(waiting, { running: 'update' })).toMatchObject({

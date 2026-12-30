@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Badge, Icon } from '@nevo/ui';
+import { Badge, Icon, cn } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { DisclosureToggle } from '../../../shared/actions';
 import { FullPath } from './paths';
@@ -30,11 +30,23 @@ function KindBadge({ kind }: { readonly kind: ConflictKind }) {
   );
 }
 
+/** How a file of the list opens its content with the conflict markers. */
+export interface OpenConflictFile {
+  readonly selected: string | undefined;
+  readonly onOpen: (path: string) => void;
+}
+
 /**
  * The conflict set C, pinned at `conflicts`, under its status and actions: closed when long, so
  * hundreds of files never push the actions away; scrolls inside when open.
  */
-export function ConflictFiles({ conflicts }: { readonly conflicts: readonly ConflictFile[] }) {
+export function ConflictFiles({
+  conflicts,
+  open: opening,
+}: {
+  readonly conflicts: readonly ConflictFile[];
+  readonly open: OpenConflictFile;
+}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(conflicts.length <= LIST_OPEN);
 
@@ -53,7 +65,17 @@ export function ConflictFiles({ conflicts }: { readonly conflicts: readonly Conf
           {conflicts.map((file) => (
             <li key={file.path} className="flex min-w-0 items-center gap-2">
               <div className="grid min-w-0 flex-1">
-                <FullPath path={file.path} />
+                <button
+                  type="button"
+                  aria-current={opening.selected === file.path || undefined}
+                  className={cn(
+                    '-mx-2 min-w-0 cursor-pointer rounded-control-inline px-2 py-1 text-left hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus-ring pointer-coarse:min-h-11',
+                    opening.selected === file.path && 'bg-surface-selected',
+                  )}
+                  onClick={() => opening.onOpen(file.path)}
+                >
+                  <FullPath path={file.path} />
+                </button>
                 {file.from ? (
                   // Wrapped, never cut: on touch there is no tooltip to read the rest.
                   <span className="text-content-muted [overflow-wrap:anywhere]">

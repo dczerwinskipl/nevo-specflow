@@ -5,7 +5,8 @@ import { isUntouched, openPullOf, type RepositoryModel } from './model';
 export type PageNews =
   | { readonly kind: 'pushed'; readonly count: number }
   | { readonly kind: 'pulled' }
-  | { readonly kind: 'updated' };
+  /** `target`: what was merged. */
+  | { readonly kind: 'updated'; readonly target: string };
 
 export interface InOrder {
   /** An operation of this page ended well: its check is green. */
@@ -22,7 +23,7 @@ export function inOrder(
     saysNothingYet,
   }: {
     readonly news?: PageNews | undefined;
-    /** The last fetch succeeded: without it nobody knows what the integration branch has. */
+    /** The last fetch succeeded, or there is nowhere to fetch from: else nobody knows what the target has. */
     readonly isFetched: boolean;
     /** The page says elsewhere that nothing was changed yet. */
     readonly saysNothingYet: boolean;
@@ -41,7 +42,7 @@ export function inOrder(
               model.remote && openPullOf(model)
                 ? 'git.page.inOrder.updatedPushNext'
                 : 'git.page.inOrder.updated',
-              { target },
+              { target: news.target },
             );
 
     return { isNews: true, lines: [line] };

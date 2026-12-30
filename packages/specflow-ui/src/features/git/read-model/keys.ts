@@ -32,7 +32,11 @@ export const branchUpdateKeys = {
   /** The commits of a range that say where it begins. */
   rangeBase: (specId: string, range: string, head: string) =>
     ['git', 'branch-update', specId, 'range-base', range, head] as const,
-  comparison: (specId: string) => ['git', 'branch-update', specId, 'comparison'] as const,
+  /** One commit, wherever the branch or what it is compared with has it. */
+  commit: (specId: string, sha: string) => ['git', 'branch-update', specId, 'commit', sha] as const,
+  /** Of these commits alone: another head or tip is another comparison. */
+  comparison: (specId: string, head: string, tip: string) =>
+    ['git', 'branch-update', specId, 'comparison', head, tip] as const,
   /** Outside `all`: the invalidation after a command never reads it again. */
   progress: (specId: string, operationId: string) =>
     ['git', 'branch-update-progress', specId, operationId] as const,

@@ -12,7 +12,7 @@ import {
   shaOf,
   statusOf,
 } from '../reads.stories-support';
-import { branchState, laterChanges } from './integration';
+import { branchState, isMerged, laterChanges } from './integration';
 import { modelOf, type RepositoryReads } from './model';
 
 const pl = createSpecFlowI18n('pl');
@@ -58,7 +58,7 @@ describe('the branch against the integration branch', () => {
     );
 
     expect(state).toMatchObject({
-      history: '149 commitów w historii brancha, 149 weszło przez #80',
+      history: '149 commitów, 149 z nich weszło przez #80',
       said: 'Wszystkie zmiany są w main',
       changes: undefined,
     });
@@ -72,7 +72,7 @@ describe('the branch against the integration branch', () => {
     });
 
     expect(state).toMatchObject({
-      history: '149 commitów w historii brancha, 148 weszło przez #80',
+      history: '149 commitów, 148 z nich weszło przez #80',
       changes: 'Niezintegrowane zmiany: 3 pliki',
     });
     expect(JSON.stringify(state)).not.toMatch(/których nie ma|w tych commitach/u);
@@ -99,7 +99,30 @@ describe('the branch against the integration branch', () => {
 
     expect(state?.changes).toMatchObject({ base: BASE, paths: ['a', 'c'], total: 2 });
     expect(state?.takenBack).toMatchObject({ base: shaOf('older'), paths: ['b'], total: 1 });
-    expect(say(state?.takenBack?.label)).toBe('Usunięte z main po merge #80: 1 plik');
+    expect(say(state?.takenBack?.label)).toBe('main nie ma już zmian z #80 w 1 pliku');
+  });
+
+  it('has nothing waiting when all of its merged work was removed since', () => {
+    const model = modelOf(
+      readsOf({
+        comparison: comparisonOf({
+          commits: { total: 9, merged: [], rest: 9 },
+          integration: {
+            state: 'changes',
+            base: BASE,
+            paths: ['a', 'b'],
+            total: 2,
+            takenBack: { references: [], base: shaOf('older'), paths: ['a', 'b'], total: 2 },
+          },
+        }),
+      }),
+    );
+    const state = branchState(model, { isRead: true });
+
+    expect(state?.changes).toBeUndefined();
+    expect(say(state?.takenBack?.label)).toBe('main nie ma już zmergowanych zmian w 2 plikach');
+    expect(say(state?.history)).toBe('9 commitów w historii brancha');
+    expect(isMerged(model)).toBe(true);
   });
 
   it('never reads unknown as merged or as waiting', () => {
@@ -110,7 +133,7 @@ describe('the branch against the integration branch', () => {
 
     expect(state).toEqual({
       history: '149 commitów w historii brancha',
-      said: 'Nie wiadomo, które zmiany są już w main: SpecFlow nie odczytał pull requestów.',
+      said: 'Nie wiadomo, które zmiany są już w main: SpecFlow nie zna stanu pull requestów.',
       changes: undefined,
       takenBack: undefined,
       whole: BASE,

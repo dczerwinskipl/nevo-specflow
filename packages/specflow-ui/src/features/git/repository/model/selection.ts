@@ -3,7 +3,7 @@ import type { ChangesIdentity } from '../../changes/identity/identity';
 import type { ChangesSource } from '../../changes/source';
 import type { BranchCommit } from '../../branch-update/api';
 import { TAKEN_BACK, type ListName, type Selection } from '../address';
-import { branchState } from './integration';
+import { branchState, isMerged } from './integration';
 import { isCommitList, isCompared, isFolded } from './lists';
 import { isWhole, openPullOf, type Commits, type RepositoryModel } from './model';
 import { baseOfCommits } from './ranges';
@@ -110,20 +110,18 @@ export function firstSelection(
     return { show: 'uncommitted', item: files[0].path };
   }
 
-  if (origin.total > 0) {
+  // Without the right to see commits only their number is known.
+  if (origin.first.length > 0) {
     return { show: 'origin' };
   }
 
-  if (unpushed.total > 0) {
+  if (unpushed.first.length > 0) {
     const only = unpushed.total === 1 ? unpushed.first[0] : undefined;
 
     return only ? { show: 'commit', item: only.sha } : { show: 'unpushed' };
   }
 
-  if (unread.has('comparison')) {
-    return 'loading';
-  }
-
+  // The comparison of a large branch takes long: what is known already is not held up by it.
   if (willConflict[0]) {
     return { show: 'conflict', item: willConflict[0] };
   }
@@ -137,8 +135,7 @@ export function firstSelection(
   }
 
   // Once everything was merged the branch has no difference of its own: what was merged has.
-  const state = model.comparison?.integration.state;
-  const pull = openPullOf(model) ?? (state === 'integrated' ? model.pulls[0] : undefined);
+  const pull = openPullOf(model) ?? (isMerged(model) ? model.pulls[0] : undefined);
 
   return pull ? { show: 'pull', item: String(pull.number) } : { show: 'branch' };
 }
@@ -354,7 +351,10 @@ export function shownFor(
         return LOADING;
       }
 
-      const files = item === TAKEN_BACK ? state?.takenBack : (state?.changes ?? state?.whole);
+      const files =
+        item === TAKEN_BACK
+          ? state?.takenBack
+          : (state?.changes ?? state?.whole ?? state?.takenBack);
       const identity = {
         kind: 'range',
         direction: state?.whole ? 'branch' : 'against',

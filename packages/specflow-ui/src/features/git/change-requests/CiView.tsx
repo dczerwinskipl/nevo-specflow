@@ -10,7 +10,7 @@ import { CiResult } from './CiResult';
 import { HostNotice } from './HostNotice';
 import type { Outgoing } from './merge/MergeDialog';
 import type { PullRequestRead } from './merge/PullRequestMerge';
-import { PullRequestsHeading } from './PullRequestsSection';
+import { PullRequestsHeading } from './PullRequestsHeading';
 import { SkipHint } from './SkipHint';
 import type { CiPageContent } from './useCiPage';
 

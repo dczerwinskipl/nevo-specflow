@@ -7,6 +7,7 @@ import type {
   ChangeRequest,
   SpecChangeRequests,
 } from '@nevo/specflow-contracts/specs';
+import type { ChangedFile } from '../../changes/api';
 import type { BranchCommit, BranchCommitPage, BranchCommitRange } from '../../branch-update/api';
 import { sourceName } from '../../branch-update/source';
 
@@ -22,7 +23,8 @@ export interface Commits {
 
 export interface PageFile {
   readonly path: string;
-  readonly status: CheckoutFile['status'];
+  readonly status: CheckoutFile['status'] | ChangedFile['status'];
+  readonly kind?: CheckoutFile['kind'] | ChangedFile['kind'];
 }
 
 /** What the page reads; `undefined`: not read, or there is nothing to read it from. */
@@ -154,7 +156,10 @@ export function modelOf(reads: RepositoryReads): RepositoryModel {
           total: outgoing ? outgoing.code + outgoing.records : 0,
           first: outgoing?.commits ?? [],
         }
-      : { range: 'branch', total: own?.total ?? ahead, first: own?.commits ?? [] },
+      : // Not read, nobody knows which commits the remote has.
+        remote === undefined
+        ? { range: 'outgoing', ...NO_COMMITS }
+        : { range: 'branch', total: own?.total ?? ahead, first: own?.commits ?? [] },
     origin: branch
       ? { range: 'origin', total: branch.incoming.total, first: branch.incoming.commits ?? [] }
       : { range: 'origin', ...NO_COMMITS },

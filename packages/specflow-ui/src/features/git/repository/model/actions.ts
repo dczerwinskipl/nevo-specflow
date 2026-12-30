@@ -24,8 +24,10 @@ export interface PageCause {
 /** The operations of this page, and what it waits for after them. */
 export interface PageProgress {
   readonly running?: 'push' | 'pull' | 'update' | undefined;
-  /** What is shown was read before the last operation: `failed` when the read after it failed. */
-  readonly awaited?: 'reading' | 'failed' | undefined;
+  /** Actions that wait for what an operation of this page changed to be read again. */
+  readonly waiting?: ReadonlySet<ActionId> | undefined;
+  /** That read failed: nothing starts from data of before the operation. */
+  readonly isOld?: boolean | undefined;
 }
 
 export interface PageActions {
@@ -89,8 +91,10 @@ export const isPushShown = (model: RepositoryModel, reads: RepositoryReads): boo
 const isCreateShown = (model: RepositoryModel, requests: SpecChangeRequests | undefined) =>
   requests !== undefined &&
   openPullOf(model) === undefined &&
+  // Nothing to propose is said by the branch's own section: no action waits for it.
   (requests.status === 'available'
-    ? requests.create !== undefined || (!requests.can.push && model.ahead > 0)
+    ? (requests.create !== undefined && requests.create !== 'nothing-new') ||
+      (!requests.can.push && model.ahead > 0)
     : model.ahead > 0 && CREATE_UNAVAILABLE[requests.reason] !== undefined);
 
 const CREATE_UNAVAILABLE: Partial<
@@ -251,8 +255,6 @@ function createHold(model: RepositoryModel, { requests }: RepositoryReads): Hold
       return pullFirst(model);
     case 'update-first':
       return because('git.page.updateFirst');
-    case 'nothing-new':
-      return because('git.page.nothingNew', { target: model.target ?? '' });
     default:
       return undefined;
   }
@@ -339,7 +341,7 @@ function quietCause({ git }: RepositoryReads): PageCauseKind | undefined {
 export function pageActions(
   model: RepositoryModel,
   reads: RepositoryReads,
-  { running, awaited }: PageProgress = {},
+  { running, waiting, isOld }: PageProgress = {},
   /** What holds a merge with the branch of the same name on the remote. */
   upstream: readonly BranchUpdateBlocker[] = [],
 ): PageActions {
@@ -391,14 +393,14 @@ export function pageActions(
         kind: 'held',
         reason: message(`git.page.after.${running}`, { will: message(`git.page.will.${id}`) }),
       };
-    } else if (awaited === 'failed') {
+    } else if (isOld) {
       states[id] = {
         kind: 'held',
         reason: message('git.page.after.refresh', { will: message(`git.page.will.${id}`) }),
       };
     } else {
       // A read that takes a moment: the button waits, and nothing appears to say so.
-      states[id] = awaited ? { kind: 'held' } : { kind: 'ready' };
+      states[id] = waiting?.has(id) ? { kind: 'held' } : { kind: 'ready' };
     }
   }
 

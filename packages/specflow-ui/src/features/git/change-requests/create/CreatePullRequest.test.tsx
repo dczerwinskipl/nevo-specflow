@@ -65,8 +65,8 @@ function later<T>() {
 const pageButton = (name: string) => screen.findByRole<HTMLButtonElement>('button', { name });
 const reopen = async () => {
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  await waitFor(async () => expect((await pageButton('Create pull request')).disabled).toBe(false));
-  fireEvent.click(await pageButton('Create pull request'));
+  await waitFor(async () => expect((await pageButton('Create PR')).disabled).toBe(false));
+  fireEvent.click(await pageButton('Create PR'));
   await screen.findByRole('dialog');
 };
 
@@ -78,7 +78,7 @@ async function openForm(answer: ChangeRequestAnswer, props: Partial<ChangeReques
   render(
     <ChangeRequestPage page="repository" scenario="first-available" answer={answer} {...props} />,
   );
-  fireEvent.click(await screen.findByRole('button', { name: 'Create pull request' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Create PR' }));
   await screen.findByRole('dialog');
 }
 
@@ -151,7 +151,7 @@ describe('the form of a new pull request', () => {
 describe('what came of creating one', () => {
   it('stands in the list, with the focus', async () => {
     await submit('created');
-    const row = await screen.findByRole('link', { name: /^#82/ });
+    const row = await screen.findByRole('button', { name: /^#82/ });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(row));
   });
@@ -245,7 +245,7 @@ describe('what came of creating one', () => {
     fireEvent.change(title(), { target: { value: TYPED } });
     pressInDialog('Cancel');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    fireEvent.click(await screen.findByRole('button', { name: 'Create pull request' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create PR' }));
     await screen.findByRole('dialog');
     await waitFor(() => expect(title().value).toBe(TYPED));
   });
@@ -389,7 +389,7 @@ describe('a late answer', () => {
         }}
       />,
     );
-    fireEvent.click(await pageButton('Create pull request'));
+    fireEvent.click(await pageButton('Create PR'));
     await waitFor(() => expect(title().value).not.toBe(''));
     fireEvent.change(title(), { target: { value: TYPED } });
 
@@ -437,7 +437,7 @@ describe('a late answer', () => {
     await read.give(await listed('created-now'));
 
     // The page has it; nobody asked to go anywhere.
-    expect(await screen.findByRole('link', { name: /^#82/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^#82/ })).toBeTruthy();
     expect(history.location.pathname).toBe('/specs/nevo-6/repository');
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -865,12 +865,11 @@ describe('the description', () => {
 });
 
 describe('a branch that has to be pulled first', () => {
-  it('is said by the state of the branch, which has the action', async () => {
+  it('is said under the heading of the pull requests, next to what brings the commits', async () => {
     render(<ChangeRequestPage page="repository" scenario="first-after-pull" remote="to-pull" />);
-    expect(
-      await screen.findByText("Get this branch's new commits before a new pull request."),
-    ).toBeTruthy();
-    expect(await screen.findByRole('button', { name: 'Pull' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Create pull request' })).toBeNull();
+
+    expect(await screen.findByText(/^Pull first: origin has 2 new commits\.$/)).toBeTruthy();
+    expect((await pageButton('Pull')).disabled).toBe(false);
+    expect((await pageButton('Create PR')).disabled).toBe(true);
   });
 });

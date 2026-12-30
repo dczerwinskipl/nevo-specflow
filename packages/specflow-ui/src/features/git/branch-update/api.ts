@@ -154,6 +154,8 @@ export function createRuntimeBranchUpdateApi(transport: ApiTransport): BranchUpd
       transport.get(`${spec(specId)}/branch/comparison`, {
         signal,
         operation: 'specs.branchComparison',
+        // Of a large finished branch Git compares every merged change: tens of seconds.
+        timeoutMs: 90_000,
       }),
   };
 }

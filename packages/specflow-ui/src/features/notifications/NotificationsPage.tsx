@@ -4,20 +4,25 @@ import type {
   NotificationSettingsResponse,
 } from '@nevo/specflow-contracts/notifications';
 import {
+  AppContent,
+  AppWorkspace,
+  AppWorkspaceBody,
   Badge,
+  BreadcrumbItem,
+  Breadcrumbs,
   Button,
-  Checkbox,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
   InlineNote,
+  ScrollArea,
   Spinner,
+  Switch,
+  Typography,
+  WorkspaceHeader,
+  useWorkspaceCapabilities,
 } from '@nevo/ui';
 import { Monitor, Smartphone, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { useWorkspaceLabels } from '../../app/navigation/useWorkspaceLabels';
 import {
   deletePushSubscription,
   fetchNotificationSettings,
@@ -55,14 +60,13 @@ function writeStoredSubscriptionId(id: string | undefined): void {
   }
 }
 
-export function NotificationsDialog({
-  open,
-  onOpenChange,
-}: {
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
+export function NotificationsPage() {
   const { t } = useTranslation();
+  const { supportsSplit } = useWorkspaceCapabilities();
+  const title = t('notifications.title');
+  const accountSettingsLabel = t('notifications.accountSettings');
+  const labels = useWorkspaceLabels(title);
+
   const [settings, setSettings] = useState<NotificationSettingsResponse | undefined>();
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -75,7 +79,7 @@ export function NotificationsDialog({
 
   const browserState = getPushBrowserState();
   const deviceLabel = describeCurrentDevice();
-  const isMobileLabel = /Android|iOS/u.test(deviceLabel);
+  const isMobileLabel = deviceLabel.includes('Android') || deviceLabel.includes('iOS');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -106,11 +110,8 @@ export function NotificationsDialog({
   }, [t]);
 
   useEffect(() => {
-    if (open) {
-      setFeedback(undefined);
-      void load();
-    }
-  }, [open, load]);
+    void load();
+  }, [load]);
 
   const isEnabledOnThisDevice =
     settings?.available === true &&
@@ -194,6 +195,7 @@ export function NotificationsDialog({
     };
     setSettings({ ...settings, preferences: nextPrefs });
     setError(undefined);
+
     try {
       const updated = await updateNotificationPreferences(nextPrefs);
       setSettings(updated);
@@ -206,6 +208,7 @@ export function NotificationsDialog({
   const handleRemoveOtherDevice = async (id: string) => {
     setBusy(true);
     setError(undefined);
+
     try {
       await deletePushSubscription(id);
       await load();
@@ -238,45 +241,81 @@ export function NotificationsDialog({
 
   const categories: {
     readonly key: keyof NotificationPreferences;
-    readonly label: string;
+    readonly title: string;
+    readonly description: string;
   }[] = [
-    { key: 'agentAttention', label: t('notifications.categories.agentAttention') },
-    { key: 'automationAttention', label: t('notifications.categories.automationAttention') },
-    { key: 'manualStepFinished', label: t('notifications.categories.manualStepFinished') },
-    { key: 'automationCompleted', label: t('notifications.categories.automationCompleted') },
+    {
+      key: 'agentAttention',
+      title: t('notifications.categories.agentAttention'),
+      description: t('notifications.categories.agentAttentionDescription'),
+    },
+    {
+      key: 'automationAttention',
+      title: t('notifications.categories.automationAttention'),
+      description: t('notifications.categories.automationAttentionDescription'),
+    },
+    {
+      key: 'manualStepFinished',
+      title: t('notifications.categories.manualStepFinished'),
+      description: t('notifications.categories.manualStepFinishedDescription'),
+    },
+    {
+      key: 'automationCompleted',
+      title: t('notifications.categories.automationCompleted'),
+      description: t('notifications.categories.automationCompletedDescription'),
+    },
   ];
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md" closeLabel={t('common.close')}>
-        <DialogHeader>
-          <DialogTitle>{t('notifications.title')}</DialogTitle>
-          <DialogDescription className="sr-only">
-            {t('notifications.description')}
-          </DialogDescription>
-        </DialogHeader>
+  const identity = (
+    <Breadcrumbs aria-label={accountSettingsLabel}>
+      <BreadcrumbItem>{accountSettingsLabel}</BreadcrumbItem>
+      <BreadcrumbItem current>{title}</BreadcrumbItem>
+    </Breadcrumbs>
+  );
 
-        {loading && !settings ? (
-          <div className="flex items-center justify-center py-8">
-            <Spinner />
-          </div>
-        ) : (
-          <div className="flex flex-col gap-5 pt-2">
-            {/* This device */}
-            <section className="flex flex-col gap-3 rounded-lg border border-border-default bg-surface-subtle p-3.5">
+  const pageBody = (
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-8">
+      <header className="grid gap-1">
+        <Typography
+          as="h1"
+          variant="title-lg"
+          tabIndex={-1}
+          data-page-title
+          className="text-content-primary outline-none"
+        >
+          {title}
+        </Typography>
+        <p className="m-0 text-body-md text-content-secondary">{t('notifications.description')}</p>
+      </header>
+
+      {loading && !settings ? (
+        <div className="flex items-center justify-center py-12">
+          <Spinner />
+        </div>
+      ) : (
+        <div className="flex flex-col gap-8">
+          {/* 1. Current device */}
+          <section className="flex flex-col gap-4">
+            <Typography as="h2" variant="title-sm" className="text-content-primary">
+              {t('notifications.thisDevice')}
+            </Typography>
+
+            <div className="flex flex-col gap-4 rounded-lg border border-border-default bg-surface-subtle p-4">
               <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex min-w-0 items-center gap-3">
                   {isMobileLabel ? (
-                    <Smartphone className="h-4 w-4 shrink-0 text-content-secondary" />
+                    <Smartphone className="h-5 w-5 shrink-0 text-content-secondary" />
                   ) : (
-                    <Monitor className="h-4 w-4 shrink-0 text-content-secondary" />
+                    <Monitor className="h-5 w-5 shrink-0 text-content-secondary" />
                   )}
                   <div className="min-w-0">
-                    <div className="text-body-sm font-medium text-content-primary">
-                      {t('notifications.thisDevice')}
-                    </div>
-                    <div className="truncate text-caption text-content-secondary">
+                    <div className="truncate text-body-md font-medium text-content-primary">
                       {deviceLabel}
+                    </div>
+                    <div className="text-caption text-content-secondary">
+                      {isEnabledOnThisDevice
+                        ? t('notifications.deviceEnabled')
+                        : t('notifications.deviceNotEnabled')}
                     </div>
                   </div>
                 </div>
@@ -305,7 +344,6 @@ export function NotificationsDialog({
                       <Button
                         variant="secondary"
                         size="sm"
-                        className="flex-1"
                         disabled={busy}
                         onClick={() => void handleSendTest()}
                       >
@@ -324,7 +362,6 @@ export function NotificationsDialog({
                     <Button
                       variant="primary"
                       size="sm"
-                      className="w-full"
                       disabled={busy}
                       onClick={() => void handleEnable()}
                     >
@@ -336,78 +373,105 @@ export function NotificationsDialog({
 
               {feedback && <InlineNote tone="success">{feedback}</InlineNote>}
               {error && <InlineNote tone="danger">{error}</InlineNote>}
+            </div>
+          </section>
+
+          {/* 2. Notification preferences */}
+          {settings && (
+            <section className="flex flex-col gap-3 border-t border-divider pt-6">
+              <Typography as="h2" variant="title-sm" className="text-content-primary">
+                {t('notifications.notifyWhen')}
+              </Typography>
+              <div className="flex flex-col divide-y divide-divider">
+                {categories.map((cat) => (
+                  <label
+                    key={cat.key}
+                    className="flex cursor-pointer items-center justify-between gap-4 py-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-body-sm font-medium text-content-primary">
+                        {cat.title}
+                      </div>
+                      <div className="text-caption text-content-secondary">{cat.description}</div>
+                    </div>
+                    <Switch
+                      checked={settings.preferences[cat.key]}
+                      disabled={!settings.available}
+                      onCheckedChange={(checked) =>
+                        void handleToggleCategory(cat.key, checked === true)
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
             </section>
+          )}
 
-            {/* Categories */}
-            {settings && (
-              <section className="flex flex-col gap-2.5">
-                <h3 className="text-label-md font-medium text-content-primary">
-                  {t('notifications.notifyWhen')}
-                </h3>
-                <div className="flex flex-col gap-2">
-                  {categories.map((cat) => (
-                    <label
-                      key={cat.key}
-                      className="flex cursor-pointer items-center gap-2.5 rounded-md py-1 text-body-sm text-content-primary"
-                    >
-                      <Checkbox
-                        checked={settings.preferences[cat.key]}
-                        disabled={!settings.available}
-                        onCheckedChange={(checked) =>
-                          void handleToggleCategory(cat.key, checked === true)
-                        }
-                      />
-                      <span>{cat.label}</span>
-                    </label>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {/* Other devices */}
-            {otherDevices.length > 0 && (
-              <section className="flex flex-col gap-2 border-t border-border-default pt-3">
-                <h3 className="text-label-md font-medium text-content-primary">
-                  {t('notifications.otherDevices')}
-                </h3>
-                <div className="flex flex-col gap-2">
-                  {otherDevices.map((device) => (
-                    <div
-                      key={device.id}
-                      className="flex items-center justify-between gap-3 rounded-md border border-border-default px-3 py-2"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        {/Android|iOS/u.test(device.label) ? (
-                          <Smartphone className="h-4 w-4 shrink-0 text-content-secondary" />
-                        ) : (
-                          <Monitor className="h-4 w-4 shrink-0 text-content-secondary" />
-                        )}
-                        <div className="min-w-0">
-                          <div className="truncate text-body-sm text-content-primary">
-                            {device.label}
-                          </div>
-                          <div className="text-caption text-content-secondary">
-                            {t('notifications.deviceEnabled')}
-                          </div>
+          {/* 3. Other registered devices */}
+          <section className="flex flex-col gap-3 border-t border-divider pt-6">
+            <Typography as="h2" variant="title-sm" className="text-content-primary">
+              {t('notifications.otherDevices')}
+            </Typography>
+            {otherDevices.length === 0 ? (
+              <p className="m-0 text-body-sm text-content-secondary">
+                {t('notifications.noOtherDevices')}
+              </p>
+            ) : (
+              <div className="flex flex-col divide-y divide-divider rounded-lg border border-border-default">
+                {otherDevices.map((device) => (
+                  <div
+                    key={device.id}
+                    className="flex items-center justify-between gap-3 px-4 py-3"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      {device.label.includes('Android') || device.label.includes('iOS') ? (
+                        <Smartphone className="h-4 w-4 shrink-0 text-content-secondary" />
+                      ) : (
+                        <Monitor className="h-4 w-4 shrink-0 text-content-secondary" />
+                      )}
+                      <div className="min-w-0">
+                        <div className="truncate text-body-sm font-medium text-content-primary">
+                          {device.label}
+                        </div>
+                        <div className="text-caption text-content-secondary">
+                          {t('notifications.deviceEnabled')}
                         </div>
                       </div>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label={t('notifications.actions.removeDevice')}
-                        disabled={busy}
-                        onClick={() => void handleRemoveOtherDevice(device.id)}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
                     </div>
-                  ))}
-                </div>
-              </section>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={t('notifications.actions.removeDevice')}
+                      disabled={busy}
+                      onClick={() => void handleRemoveOtherDevice(device.id)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
             )}
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <AppWorkspace fit="bounded" scroll={supportsSplit ? 'content' : 'workspace'} labels={labels}>
+      <AppWorkspace.Primary
+        header={<WorkspaceHeader as="span" title={title} identityContent={identity} />}
+      >
+        <AppContent className="w-full">
+          {supportsSplit ? (
+            <ScrollArea className="min-h-0 w-full flex-1" contentClassName="px-8 py-6">
+              {pageBody}
+            </ScrollArea>
+          ) : (
+            <AppWorkspaceBody>{pageBody}</AppWorkspaceBody>
+          )}
+        </AppContent>
+      </AppWorkspace.Primary>
+    </AppWorkspace>
   );
 }

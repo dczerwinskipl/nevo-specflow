@@ -35,6 +35,7 @@ import {
 import { gitAppRoutes } from '../features/git/routes';
 import { docsAppRoutes } from '../features/docs/routes';
 import { settingsAppRoutes } from '../features/settings/routes';
+import { notificationsAppRoutes } from '../features/notifications/routes';
 import type { SettingsFileVisit } from '../features/settings/files/fileVisit';
 import type { SettingsPlace } from '../features/settings/pages/settingsPages';
 import { createSpecFlowAppServices, type SpecFlowAppServices } from './dependencies';
@@ -88,6 +89,7 @@ export const routeTree = rootRoute.addChildren([
     ]),
     ...docsAppRoutes,
     ...settingsAppRoutes,
+    ...notificationsAppRoutes,
     uiPlaygroundRoute,
   ]),
 ]);

@@ -8225,32 +8225,39 @@
     }
   },
   "notifications": {
-    "menuItem": "Notifications…",
+    "menuItem": "Notifications",
+    "accountSettings": "Account settings",
     "title": "Notifications",
     "description": "Manage Web Push notifications for this device and your account.",
-    "thisDevice": "This device",
-    "otherDevices": "Other devices",
+    "thisDevice": "Current device",
+    "otherDevices": "Other registered devices",
     "deviceEnabled": "Notifications enabled",
-    "notifyWhen": "Notify me when",
+    "deviceNotEnabled": "Notifications disabled on this device",
+    "noOtherDevices": "No other registered devices.",
+    "notifyWhen": "Notification preferences",
     "testSent": "Test notification sent.",
     "status": {
-      "enabled": "Enabled",
+      "enabled": "Active",
       "disabled": "Disabled",
       "denied": "Denied",
       "unsupported": "Unsupported",
       "unavailable": "Unavailable"
     },
     "actions": {
-      "enable": "Enable on this device",
-      "disable": "Disable",
+      "enable": "Enable notifications",
+      "disable": "Disable notifications",
       "sendTest": "Send test",
       "removeDevice": "Remove device"
     },
     "categories": {
-      "agentAttention": "Agent needs my attention",
+      "agentAttention": "Agent needs attention",
+      "agentAttentionDescription": "Questions, permission requests, and task-change proposals.",
       "automationAttention": "Automation requires intervention",
+      "automationAttentionDescription": "Blockers and errors preventing further progress.",
       "manualStepFinished": "Manually started step finished",
-      "automationCompleted": "Automation completed work"
+      "manualStepFinishedDescription": "The agent step result is ready for your next action.",
+      "automationCompleted": "Automation completed",
+      "automationCompletedDescription": "All selected work has been completed."
     },
     "warnings": {
       "insecureContext": "Web Push requires HTTPS (or localhost). Configure Runtime TLS or Tailscale Serve to enable notifications on this address.",

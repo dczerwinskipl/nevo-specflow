@@ -8225,32 +8225,39 @@
     }
   },
   "notifications": {
-    "menuItem": "Powiadomienia…",
+    "menuItem": "Powiadomienia",
+    "accountSettings": "Ustawienia konta",
     "title": "Powiadomienia",
     "description": "Zarządzaj powiadomieniami Web Push na tym urządzeniu i dla Twojego konta.",
     "thisDevice": "To urządzenie",
     "otherDevices": "Inne urządzenia",
     "deviceEnabled": "Powiadomienia włączone",
-    "notifyWhen": "Powiadamiaj mnie, gdy",
+    "deviceNotEnabled": "Powiadomienia wyłączone na tym urządzeniu",
+    "noOtherDevices": "Brak innych zarejestrowanych urządzeń.",
+    "notifyWhen": "Preferencje powiadomień",
     "testSent": "Wysłano powiadomienie testowe.",
     "status": {
-      "enabled": "Włączone",
+      "enabled": "Aktywne",
       "disabled": "Wyłączone",
       "denied": "Zablokowane",
       "unsupported": "Niewspierane",
       "unavailable": "Niedostępne"
     },
     "actions": {
-      "enable": "Włącz na tym urządzeniu",
-      "disable": "Wyłącz",
+      "enable": "Włącz powiadomienia",
+      "disable": "Wyłącz powiadomienia",
       "sendTest": "Wyślij testowe",
       "removeDevice": "Usuń urządzenie"
     },
     "categories": {
-      "agentAttention": "Agent potrzebuje mojej uwagi",
+      "agentAttention": "Agent potrzebuje uwagi",
+      "agentAttentionDescription": "Pytania, uprawnienia i prośby o decyzję.",
       "automationAttention": "Automatyzacja wymaga interwencji",
-      "manualStepFinished": "Ręcznie uruchomiony krok się zakończył",
-      "automationCompleted": "Automatyzacja zakończyła pracę"
+      "automationAttentionDescription": "Blokady i błędy uniemożliwiające dalszą pracę.",
+      "manualStepFinished": "Zakończenie ręcznie uruchomionego kroku",
+      "manualStepFinishedDescription": "Wynik pracy agenta jest gotowy.",
+      "automationCompleted": "Zakończenie automatyzacji",
+      "automationCompletedDescription": "Wybrany zakres pracy został ukończony."
     },
     "warnings": {
       "insecureContext": "Web Push wymaga połączenia HTTPS (lub localhost). Skonfiguruj TLS w Runtime albo Tailscale Serve, aby włączyć powiadomienia pod tym adresem.",

@@ -451,22 +451,25 @@ describe('branch update against real Git', () => {
     await put(f.work, { 'deps.lock': 'branch\n' });
     await put(f.root, { 'deps.lock': 'main\n' });
     const sub = join(f.work, 'sub');
-    await mkdir(sub);
-    git(sub, 'init', '-q');
-    git(
-      sub,
-      '-c',
-      'user.name=T',
-      '-c',
-      'user.email=t@t',
-      'commit',
-      '-q',
-      '--allow-empty',
-      '-m',
-      's',
+    const quiet = join(f.work, 'quiet');
+    for (const submodule of [sub, quiet]) {
+      await mkdir(submodule);
+      git(submodule, 'init', '-q');
+      git(submodule, 'config', 'user.name', 'Owner');
+      git(submodule, 'config', 'user.email', 'owner@example.invalid');
+      await writeFile(join(submodule, 'file.txt'), 'file\n');
+      git(submodule, 'add', '--', 'file.txt');
+      git(submodule, 'commit', '-q', '-m', 'submodule');
+    }
+
+    await writeFile(
+      join(f.work, '.gitmodules'),
+      '[submodule "quiet"]\n\tpath = quiet\n\turl = ./quiet\n\tignore = dirty\n',
     );
-    git(f.work, '-c', 'advice.addEmbeddedRepo=false', 'add', '--', 'sub');
-    commitStaged(f.work, 'submodule');
+    git(f.work, '-c', 'advice.addEmbeddedRepo=false', 'add', '--', '.gitmodules', 'sub', 'quiet');
+    commitStaged(f.work, 'submodules');
+    // Ignored by its own setting: the update starts with it, so nothing after it can count it.
+    await writeFile(join(quiet, 'file.txt'), 'changed\n');
     const { operationId } = await start(f);
     const id = { specId: f.specId, operationId };
 
@@ -475,12 +478,17 @@ describe('branch update against real Git', () => {
     cleanup.push(outside);
     await writeFile(join(outside, 'secret.txt'), 'outside\n');
     await symlink(outside, join(f.work, 'jun'), 'junction');
+    await writeFile(join(sub, 'file.txt'), 'changed\n');
     const linked = await readContinueReadiness(f.engine, id);
-    expect(linked.outsideChanges).toMatchObject([{ change: 'untracked' }]);
+    expect(linked.outsideChanges).toMatchObject([
+      { change: 'untracked' },
+      { path: 'sub', change: 'modified' },
+    ]);
     expect(JSON.stringify(linked)).not.toContain(
       createHash('sha256').update('outside\n').digest('hex'),
     );
     await rm(join(f.work, 'jun'));
+    await writeFile(join(sub, 'file.txt'), 'file\n');
 
     // A new file in a submodule is nothing the merge commit can have.
     await writeFile(join(sub, 'new.txt'), 'new\n');
@@ -508,6 +516,9 @@ describe('branch update against real Git', () => {
       continueBranchUpdate(f.engine, { ...id, reviewFingerprint: untouched.reviewFingerprint }),
     ).rejects.toMatchObject({ details: { reason: 'choice-required', paths: ['deps.lock'] } });
 
+    // The owner's own setting for every submodule holds too, up to Continue.
+    git(f.work, 'config', 'diff.ignoreSubmodules', 'dirty');
+    await writeFile(join(sub, 'file.txt'), 'changed\n');
     await writeFile(join(f.work, 'deps.lock'), 'regenerated\n');
     expect(await readContinueReadiness(f.engine, id)).toMatchObject({
       ready: true,

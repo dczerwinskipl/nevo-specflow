@@ -82,7 +82,8 @@ stops where the owner is needed.
    of somebody else.
 8. **Starts run with a person's current rights.** Automation stores who switched it on last and checks
    `Manage` of that person before every start. Without it nothing starts, and somebody who has it may
-   continue. A stored trusted local identity counts only while the Runtime identifies nobody.
+   continue. A stored trusted local identity counts only while nobody signs in: it
+   has the rights of the configured local user, or every right without one.
 9. **A start is written down before it is made.** The entry holds the request id, the step, the newest
    history entry of the run and the accepted default. What became of it is read from the run: a newer
    attempt whose Turn belongs to that request means that the start happened, and it is never made again. An

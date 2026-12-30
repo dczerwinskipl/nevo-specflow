@@ -115,7 +115,10 @@ function writtenOn({ files }: MergeDisk) {
 }
 
 /** Every commit and comparison answers with the state's files for its last commit, or with a few. */
-function changesApi(state: PageState, disk?: MergeDisk): CommitChangesApi {
+export function changesApi(
+  state: Partial<Pick<PageState, 'changed' | 'holds' | 'git' | 'status' | 'asInLastCommit'>>,
+  disk?: MergeDisk,
+): CommitChangesApi {
   const filesOf = (sha: string) =>
     fakeManifest((state.changed?.[sha] ?? FEW).map((path) => fakeChangedFile(path)));
   const patches = (paths: readonly { readonly path: string }[], hasMarkers = false) =>

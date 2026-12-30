@@ -38,7 +38,7 @@ export {
 /** A page of the host, in a new tab. */
 export { ExternalLink } from './change-requests/ExternalLink';
 /** The merged pull requests of a closed Specification. */
-export { useLeftOpenRequest } from './change-requests/useLeftOpenRequest';
+export { useWorkRequest } from './change-requests/useWorkRequest';
 export { useMergedPullRequests } from './change-requests/useMergedPullRequests';
 export { MergedPullRequestLinks } from './change-requests/MergedPullRequestLinks';
 /** The pull request in Now once the Tasks are finished, while the workflow has steps left. */

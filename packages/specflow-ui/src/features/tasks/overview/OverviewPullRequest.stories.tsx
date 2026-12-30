@@ -106,7 +106,11 @@ export const Closed: Story = { ...visual, args: { pullRequest: 'merged-now', arc
 /** Closed, and the pull request of the work is still open. */
 export const ClosedLeftOpen: Story = {
   ...visual,
-  args: { pullRequest: 'running', archived: true, leftOpen: 'new-commits' },
+  args: { pullRequest: 'running', archived: true, outcome: 'new-commits' },
+};
+/** The Close closed the pull request that was still open. */
+export const ClosedWithOpenRequest: Story = {
+  args: { pullRequest: 'running', archived: true, outcome: 'closed' },
 };
 /** Closed all the same: only the local `main` waits for the person. */
 export const ClosedMainBehind: Story = {
@@ -192,11 +196,11 @@ export const CloseDialogClosed: Story = {
     ).toBeVisible();
   },
 };
-/** And the host did not close the pull request of the work. */
+/** And nobody knows whether the pull request of the work is closed. */
 export const CloseDialogLeftOpen: Story = {
   ...visual,
   tags: ['contract', 'visual'],
-  args: { pullRequest: 'running', inMain: true, close: 'done', leftOpen: 'not-closed' },
+  args: { pullRequest: 'running', inMain: true, close: 'done', outcome: 'not-closed' },
   play: CloseDialogClosed.play!,
 };
 /** The pull request is open: nothing to confirm, one thing to do. */

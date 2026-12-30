@@ -22,7 +22,7 @@ import {
 } from '../model/pulls';
 import type { BranchPageState } from '../page/useRepositoryPage';
 import { entryOf, type PageNavigation } from './navigation';
-import { knownLeftOut, NextStepLink, stepOf } from './NextStep';
+import { allInText, knownLeftOut, NextStepLink, stepOf } from './NextStep';
 import { Row } from './Row';
 import { Note, Section } from './Section';
 
@@ -213,11 +213,8 @@ function OpenPull({
   const pull = shown ?? listed;
   const context = usePullContext(page, list);
   const { outdated, ci, said: ofPull } = openPullState(model, pull, context);
-  // It has nothing more to bring: what it waits for is not the next thing.
-  const said =
-    page.next.kind === 'integrated' && page.next.line
-      ? { icon: 'passed' as const, first: page.next.line.text }
-      : ofPull;
+  const allIn = allInText(page);
+  const said = allIn ? { icon: 'passed' as const, first: allIn } : ofPull;
   const isOutdated = outdated !== undefined;
   // Of before a read that failed, it can be anything by now.
   const isUnread = failure !== undefined || !model.arePullsRead;

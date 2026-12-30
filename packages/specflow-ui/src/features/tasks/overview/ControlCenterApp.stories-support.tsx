@@ -27,6 +27,7 @@ import type { DocumentApi } from '../../documents/api';
 import type { AgentNotesApi } from '../../notes/read-model';
 import { createFixtureAgentNotesApi } from '../../notes/page/noteEntries.stories-support';
 import type { BranchUpdateApi } from '../../git/branch-update/api';
+import type { CommitChangesApi } from '../../git/changes/api';
 import type { BranchRemoteApi, ChangeRequestsApi, CheckoutGitApi } from '../../git/read-model';
 import type { ManagedSessionsApi } from '../../sessions';
 import type { SessionAssociationsApi } from '../../sessions/associations/api';
@@ -70,6 +71,8 @@ export interface ControlCenterSource {
   /** The branch against its remote and against the integration branch; absent: the reads fail. */
   readonly branchRemote?: BranchRemoteApi;
   readonly branchUpdate?: BranchUpdateApi;
+  /** The files and diffs of the Branch page; absent: the reads fail. */
+  readonly changes?: CommitChangesApi;
   /** The agent notes of the Specification (their list read and the owner's changes); absent: none. */
   readonly notes?: AgentNotesApi;
   /** Automation of the Specification; absent: its reads never answer, so nothing about it shows. */
@@ -185,6 +188,7 @@ function services(source: ControlCenterSource) {
     checkoutGitApi: source.git ?? GIT_OFF,
     ...(source.branchRemote ? { branchRemoteApi: source.branchRemote } : {}),
     ...(source.branchUpdate ? { branchUpdateApi: source.branchUpdate } : {}),
+    ...(source.changes ? { commitChangesApi: source.changes } : {}),
     ...(source.changeRequests ? { changeRequestsApi: source.changeRequests } : {}),
     automationApi: source.automation ?? noAutomation,
     agentNotesApi: source.notes ?? createFixtureAgentNotesApi([]),

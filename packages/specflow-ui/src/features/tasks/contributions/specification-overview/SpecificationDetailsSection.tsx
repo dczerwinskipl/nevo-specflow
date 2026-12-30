@@ -1,12 +1,12 @@
-import { DescriptionList } from '@nevo/ui';
+import { DescriptionList, Icon } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../../shared/actions';
 import { WorkspaceSection } from '../../../../shared/workspace-section';
 import {
   ExternalLink,
   MergedPullRequestLinks,
-  useLeftOpenRequest,
   useMergedPullRequests,
+  useWorkRequest,
 } from '../../../git';
 import type { SpecificationWorkSectionContext } from '../../../specs';
 import { formatWhen } from '../../execution/presentation';
@@ -16,8 +16,8 @@ import { useSpecificationWorkflow } from '../../execution/specification/Specific
  * The Overview's Details (spec §5.5, Secondary, last): the technical metadata a person rarely needs
  * first: the workflow the Specification runs (its title, which opens the Workflow inspector, and
  * its pinned revision, from the Specification projection) and the Specification's key. Of one that was
- * closed first since when, the pull requests with its work, and the one with its archive. Nothing
- * without any of them.
+ * closed first since when, the merged pull requests with its work, the one that the Close found open,
+ * and the one with its archive. Nothing without any of them.
  */
 export function SpecificationDetailsSection({
   specId,
@@ -32,10 +32,10 @@ export function SpecificationDetailsSection({
     data.archiveChangeRequest ??
     (data.closing?.closedAt === undefined ? undefined : data.closing.changeRequest);
   // While there is a checkout the Branch block has them.
-  const work = useMergedPullRequests(specId, {
+  const merged = useMergedPullRequests(specId, {
     enabled: closedAt !== undefined && data.hasCheckout !== true,
   });
-  const left = useLeftOpenRequest(
+  const work = useWorkRequest(
     specId,
     closedAt === undefined
       ? undefined
@@ -62,25 +62,35 @@ export function SpecificationDetailsSection({
             </DescriptionList.Detail>
           </DescriptionList.Item>
         )}
-        {work ? (
+        {merged ? (
           <DescriptionList.Item>
             <DescriptionList.Term>
-              {t(`git.changeRequests.one.${work.provider.term}`)}
+              {t(`specification.details.merged.${merged.provider.term}`, {
+                count: merged.merged.length,
+              })}
             </DescriptionList.Term>
             <DescriptionList.Detail>
-              <MergedPullRequestLinks specId={specId} merged={work.merged} />
+              <MergedPullRequestLinks specId={specId} merged={merged.merged} />
             </DescriptionList.Detail>
           </DescriptionList.Item>
         ) : null}
-        {left ? (
-          <DescriptionList.Item data-left-open="">
-            <DescriptionList.Term>{t('specification.details.openRequest')}</DescriptionList.Term>
+        {work ? (
+          <DescriptionList.Item data-work-request={work.outcome}>
+            <DescriptionList.Term>{t('specification.details.workRequest')}</DescriptionList.Term>
             <DescriptionList.Detail>
-              <ExternalLink href={left.url} about={t('specification.details.openRequest')}>
-                {`#${left.number}`}
+              <ExternalLink href={work.url} about={t('specification.details.workRequest')}>
+                {`#${work.number}`}
               </ExternalLink>
-              <span className="block text-body-sm text-content-secondary">
-                {t(`specification.details.leftOpen.${left.outcome}`)}
+              <span className="flex min-w-0 gap-1.5 text-body-sm text-content-secondary">
+                {work.outcome === 'new-commits' ? (
+                  <Icon
+                    name="triangle-alert"
+                    size="sm"
+                    aria-hidden="true"
+                    className="h-[1lh] shrink-0 text-status-attention"
+                  />
+                ) : null}
+                {t(`specification.details.requestOutcome.${work.outcome}`)}
               </span>
             </DescriptionList.Detail>
           </DescriptionList.Item>

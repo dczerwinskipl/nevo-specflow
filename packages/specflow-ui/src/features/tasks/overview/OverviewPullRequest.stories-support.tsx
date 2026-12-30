@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { GitOperationKind } from '@nevo/specflow-contracts/documents';
-import type { CloseResult } from '@nevo/specflow-contracts/specs';
+import type { ChangeRequest, CloseResult } from '@nevo/specflow-contracts/specs';
 import type { AppLocale } from '../../../i18n';
 import { fakeBranchUpdateApi } from '../../git/branch-update/BranchUpdate.stories-support';
 import {
@@ -17,7 +17,9 @@ import {
 } from '../../git/next-action/closing.stories-support';
 import type { ChangeRequestsApi, CheckoutGitApi } from '../../git/read-model';
 import { fakeBranchRemoteApi, REMOTE_HEAD } from '../../git/remote/remote.stories-support';
+import { changesApi } from '../../git/repository/RepositoryPage.stories-support';
 import {
+  BASE,
   chain,
   comparisonOf,
   filesOf,
@@ -60,8 +62,8 @@ export interface OverviewPullRequestProps {
   readonly closing?: ClosingScenario;
   /** Everything of the branch is in `main`, whatever its pull request says. */
   readonly inMain?: boolean;
-  /** Why the closing left the open pull request of the work as it is. */
-  readonly leftOpen?: 'new-commits' | 'not-closed';
+  /** What the closing made of the open pull request of the work. */
+  readonly outcome?: 'closed' | 'new-commits' | 'not-closed';
   readonly page?: 'repository';
   /** It is closed: its Overview in the archive. */
   readonly archived?: boolean;
@@ -79,13 +81,13 @@ async function workspaceOf(
   {
     closing,
     archived = false,
-    leftOpen,
-  }: Pick<OverviewPullRequestProps, 'closing' | 'archived' | 'leftOpen'>,
+    outcome,
+  }: Pick<OverviewPullRequestProps, 'closing' | 'archived' | 'outcome'>,
 ): ReturnType<typeof controlCenterWorkspace> {
   const workspace = await controlCenterWorkspace(scenario);
   const { tasks } = workspace.sections;
   const cancelled = without === 'cancelled' ? 2 : 0;
-  const branchChangeRequest = leftOpen && { ...WORK_REQUEST, outcome: leftOpen };
+  const branchChangeRequest = outcome && { ...WORK_REQUEST, outcome };
 
   return {
     ...workspace,
@@ -285,8 +287,8 @@ function closesOf(
   };
 }
 
-/** The merge by the clock of these stories. */
-const mergedByClock = (api: ChangeRequestsApi): ChangeRequestsApi => ({
+/** The newest pull request with something of its own. */
+const withNewest = (api: ChangeRequestsApi, more: Partial<ChangeRequest>): ChangeRequestsApi => ({
   ...api,
   list: async (...input) => {
     const list = await api.list(...input);
@@ -295,15 +297,33 @@ const mergedByClock = (api: ChangeRequestsApi): ChangeRequestsApi => ({
       ? {
           ...list,
           changeRequests: list.changeRequests.map((one, index) =>
-            index === 0 && one.state === 'merged' ? { ...one, endedAt: beforeClosing(48) } : one,
+            index === 0 ? { ...one, ...more } : one,
           ),
         }
       : list;
   },
 });
 
+function requestsOf({ pullRequest, inMain, outcome, page }: OverviewPullRequestProps) {
+  if (pullRequest === 'reading') {
+    return READING;
+  }
+
+  const api = fakeChangeRequestsApi(pullRequest === 'no-host' ? undefined : pullRequest);
+
+  return pullRequest === 'merged-now'
+    ? // By the clock of these stories.
+      withNewest(api, { endedAt: beforeClosing(48) })
+    : outcome === 'closed'
+      ? withNewest(api, { state: 'closed', endedAt: beforeClosing(11) })
+      : page && inMain
+        ? // As Git here has its commits.
+          withNewest(api, { range: { base: BASE, head: REMOTE_HEAD } })
+        : api;
+}
+
 export function overviewPullRequestSource(props: OverviewPullRequestProps): ControlCenterSource {
-  const { phase, pullRequest, tasks } = props;
+  const { phase, tasks } = props;
   const scenario = phase === 'closing' ? 'completed' : 'waiting';
   let shown = props;
 
@@ -317,12 +337,8 @@ export function overviewPullRequestSource(props: OverviewPullRequestProps): Cont
       shown = { ...props, ...(acceptedOf(props) ? { closing: acceptedOf(props)! } : {}) };
     }),
     ...(props.archived && !props.closing ? {} : branchOf(props)),
-    changeRequests:
-      pullRequest === 'reading'
-        ? READING
-        : pullRequest === 'merged-now'
-          ? mergedByClock(fakeChangeRequestsApi(pullRequest))
-          : fakeChangeRequestsApi(pullRequest === 'no-host' ? undefined : pullRequest),
+    changeRequests: requestsOf(props),
+    ...(props.page ? { changes: changesApi({}) } : {}),
   };
 }
 

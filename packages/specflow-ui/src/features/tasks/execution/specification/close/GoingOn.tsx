@@ -2,7 +2,7 @@ import type { SpecificationClosing } from '@nevo/specflow-contracts/specs';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../../i18n/message';
 import { Row, Rows, StatusFact } from '../../../../../shared/dialog-status';
-import { ClosingProgress, ExternalLink, useLeftOpenRequest, useNextAction } from '../../../../git';
+import { ClosingProgress, ExternalLink, useNextAction, useWorkRequest } from '../../../../git';
 import { useSpecificationWorkspace } from '../../../../specs/read-model';
 
 /**
@@ -21,7 +21,7 @@ export function GoingOn({
   const say = useMessage();
   const { checkout, branchChangeRequest } = useSpecificationWorkspace(specId).data ?? {};
   const target = checkout?.integrationBranch?.branch;
-  const left = useLeftOpenRequest(specId, branchChangeRequest ?? closing.branchChangeRequest);
+  const work = useWorkRequest(specId, branchChangeRequest ?? closing.branchChangeRequest);
   const { kind, line } = useNextAction(specId, closing).next;
 
   return closing.closedAt === undefined ? (
@@ -33,12 +33,13 @@ export function GoingOn({
         title={t('git.next.closing.arrived', { target: target ?? t('git.next.target') })}
         detail={kind === 'main-not-level' && line ? say(line.text) : undefined}
       />
-      {left ? (
+      {work && work.outcome !== 'closed' ? (
         <Rows>
           <Row
-            name={t(`git.next.leftOpen.${left.outcome}`, { number: left.number })}
+            attention={work.outcome === 'new-commits'}
+            name={t(`git.next.leftOpen.${work.outcome}`, { number: work.number })}
             link={
-              <ExternalLink href={left.url} about={`#${left.number}`}>
+              <ExternalLink href={work.url} about={`#${work.number}`}>
                 {t('git.page.action.openPull')}
               </ExternalLink>
             }

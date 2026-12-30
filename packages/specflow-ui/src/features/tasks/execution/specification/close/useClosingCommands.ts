@@ -6,18 +6,18 @@ import { workflowRefusalOf, type WorkflowRefusal } from '../../refusal';
 import { closeKeys, invalidateAfterClose } from './closeQueries';
 
 export interface ClosingControls extends ClosingCommands {
-  /** Why the last one did nothing, while the closing is where it was sent for. */
+  /** Why the last one did nothing, until the Specification is closed. */
   readonly refusal: WorkflowRefusal | undefined;
 }
 
-interface Sent extends Pick<SpecificationClosing, 'operationId' | 'step'> {
+interface Sent extends Pick<SpecificationClosing, 'operationId'> {
   readonly id: 'resume' | 'cancel';
 }
 
 /** Looks at a closing now, or gives it up. SpecFlow goes on with both by itself. */
 export function useClosingCommands(
   specId: string,
-  closing: Pick<SpecificationClosing, 'operationId' | 'step'> | undefined,
+  closing: Pick<SpecificationClosing, 'operationId' | 'closedAt'> | undefined,
 ): ClosingControls {
   const { workflowExecutionApi } = useAppServices();
   const client = useQueryClient();
@@ -34,16 +34,17 @@ export function useClosingCommands(
       ]),
   });
 
-  const { variables: sent } = command;
-  const isWhereItWas = sent?.operationId === closing?.operationId && sent?.step === closing?.step;
+  // The reason can be the step it is at by now, so another step does not make it old.
+  const isAboutThis =
+    closing?.closedAt === undefined && command.variables?.operationId === closing?.operationId;
 
   return {
     start: (id) => {
       if (closing) {
-        command.mutate({ id, operationId: closing.operationId, step: closing.step });
+        command.mutate({ id, operationId: closing.operationId });
       }
     },
     isPending: command.isPending,
-    refusal: command.isError && isWhereItWas ? workflowRefusalOf(command.error) : undefined,
+    refusal: command.isError && isAboutThis ? workflowRefusalOf(command.error) : undefined,
   };
 }

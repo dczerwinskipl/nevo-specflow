@@ -1,6 +1,7 @@
 import {
   CLOSING_STANDING_REASONS,
   CLOSING_STANDINGS,
+  CLOSING_STEPS,
   type SpecificationClosing,
 } from '@nevo/specflow-contracts/specs';
 import { describe, expect, it } from 'vitest';
@@ -22,7 +23,11 @@ const closing = (overrides: Partial<SpecificationClosing> = {}): SpecificationCl
 function said(one: SpecificationClosing) {
   const { line, action } = closingAction(one, { host: 'GitHub', target: 'main', now: NOW });
 
-  return [translateMessage(pl.t, line!.text, 'pl').replaceAll('\u00a0', ' '), action?.do ?? '–'];
+  return [
+    translateMessage(pl.t, line!.text, 'pl').replaceAll('\u00a0', ' '),
+    action?.do ?? '–',
+    line!.to !== undefined,
+  ] as const;
 }
 
 const statuses = (one: SpecificationClosing) => closingSteps(one, NOW).map(({ status }) => status);
@@ -31,8 +36,9 @@ describe('what a closing waits for', () => {
   it.each(CLOSING_STANDINGS)(
     'has a line, and an action unless it goes on by itself: %s',
     (kind) => {
-      const [line, action] = said(closing({ standing: { kind, at: ago(20) } }));
+      const [line, action, leads] = said(closing({ standing: { kind, at: ago(20) } }));
 
+      expect(leads).toBe(line.includes('#81') && action !== 'open-request');
       expect(line).not.toMatch(/git\.next|\{\{/);
       expect(action === '–').toBe(kind === 'ci-running' || kind === 'host-silent');
     },
@@ -40,10 +46,17 @@ describe('what a closing waits for', () => {
 
   it.each(CLOSING_STANDING_REASONS)('has a text for the reason %s', (reason) => {
     for (const kind of ['request-refused', 'merge-refused', 'main-not-level'] as const) {
-      expect(said(closing({ standing: { kind, reason, at: ago(1) } }))[0]).not.toMatch(
-        /git\.next|\{\{/,
-      );
+      const [line, action, leads] = said(closing({ standing: { kind, reason, at: ago(1) } }));
+      expect(line).not.toMatch(/git\.next|\{\{/);
+      expect(leads).toBe(line.includes('#81') && action !== 'open-request');
     }
+  });
+
+  it.each(CLOSING_STEPS)('leads to the pull request only where it is named: %s', (step) => {
+    const [line, , leads] = said(closing({ step }));
+
+    expect(line).not.toMatch(/git\.next|\{\{/);
+    expect(leads).toBe(line.includes('#81'));
   });
 
   it.each<[string, Partial<SpecificationClosing>, string[]]>([
@@ -72,8 +85,13 @@ describe('what a closing waits for', () => {
       { cancelling: true, standing: { kind: 'signed-out', at: ago(1) } },
       ['Zaloguj się do hosta Gita', 'resume-closing'],
     ],
+    [
+      'a cancel in which Git failed',
+      { cancelling: true, standing: { kind: 'git-failed', at: ago(1) } },
+      ['Git zgłosił błąd', 'resume-closing'],
+    ],
   ])('%s', (_, overrides, expected) => {
-    expect(said(closing(overrides))).toEqual(expected);
+    expect(said(closing(overrides)).slice(0, 2)).toEqual(expected);
   });
 
   it('marks the step it stopped at', () => {

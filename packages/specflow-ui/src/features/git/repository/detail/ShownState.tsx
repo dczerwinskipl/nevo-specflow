@@ -81,8 +81,14 @@ export function NotShown({
       <EmptyState
         variant="pane"
         icon={productIcons.changes}
-        title={t('git.page.pullUnreadable')}
-        description={t('git.page.pullUnreadableText')}
+        title={
+          shown.allIn === undefined
+            ? t('git.page.pullUnreadable')
+            : t('git.next.allIn', { target: shown.allIn })
+        }
+        description={t(
+          shown.allIn === undefined ? 'git.page.pullUnreadableText' : 'git.page.pullAllInText',
+        )}
         actions={<ExternalLink href={shown.url}>{t('git.page.openPull')}</ExternalLink>}
       />
     );

@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
+import { fakeChangeRequestsApi } from '../../git/change-requests/changeRequests.stories-support';
 import type { ChangeRequestsApi } from '../../git/read-model';
 import { HOOK_REFUSAL, remoteRefusal } from '../../git/remote/remote.stories-support';
 import { SPEC } from '../execution/projections.stories-support';
@@ -424,6 +425,24 @@ describe('the same next action on the Branch page', () => {
     await waitFor(() => expect(next()[1]).toBe('*Close specification'));
   });
 
+  it('says that the open pull request brings nothing where its changes would be', async () => {
+    const props = { phase: 'closing', pullRequest: 'running', inMain: true } as const;
+    show(props, {}, `/specs/${SPEC}/repository?show=pull&item=82`);
+
+    const text = await screen.findByText('See the changes of this PR on its page.');
+    expect(text.parentElement!.textContent).toContain('All of the work is already in main');
+    expect(screen.getByRole('link', { name: 'Open PR' })).toBeTruthy();
+  });
+
+  it('leaves its own state to a pull request into another branch', async () => {
+    showBranch({ pullRequest: 'conflict-other-base', inMain: true }, 'closing');
+
+    await waitFor(() => expect(pulls().textContent).toContain('conflict with release/1.4'));
+    expect(pulls().textContent).not.toContain('already in main');
+    // So the state of the branch says it.
+    expect(screen.getByText(/^(All changes are in main|The branch changes no files)/)).toBeTruthy();
+  });
+
   it('names no Close while the work goes on', async () => {
     showBranch({ pullRequest: 'running', inMain: true }, 'working');
 
@@ -465,17 +484,18 @@ describe('a Close through a pull request, on the Overview', () => {
     show({ phase: 'closing', pullRequest: 'running', inMain: true });
     const dialog = await openDialog();
 
-    await waitFor(() => expect(said(dialog)).toContain('The open PR #82 will be closed'));
+    await waitFor(() => expect(said(dialog)).toContain('PR #82 will be closed'));
+    expect(said(dialog)).toContain('All of the work is already in main');
     expect(within(dialog).getByRole('link', { name: 'Open PR, #82' }).getAttribute('href')).toMatch(
       /\/pull\/82$/,
     );
   });
 
   it.each([
-    ['new-commits', 'PR #82 stays open: it has new commits', 'It has new commits'],
-    ['not-closed', "Couldn't close PR #82", "Couldn't close it"],
-  ] as const)('says that the pull request is still open: %s', async (leftOpen, text, inDetails) => {
-    const props = { phase: 'closing', pullRequest: 'running', inMain: true, leftOpen } as const;
+    ['new-commits', 'PR #82 stays open: it has new commits', 'Open, it has new commits'],
+    ['not-closed', 'PR #82 is not confirmed as closed', 'Not confirmed as closed'],
+  ] as const)('says how it left the pull request: %s', async (outcome, text, inDetails) => {
+    const props = { phase: 'closing', pullRequest: 'running', inMain: true, outcome } as const;
     show({ ...props, close: 'done' });
     const dialog = await openDialog();
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
@@ -490,6 +510,25 @@ describe('a Close through a pull request, on the Overview', () => {
     const { list } = show({ ...props, pullRequest: 'merged-now', archived: true });
     await waitFor(() => expect(list).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByText(inDetails)).toBeNull());
+  });
+
+  it('says in Details that it closed the pull request, until somebody opens it again', async () => {
+    const props = {
+      phase: 'closing',
+      pullRequest: 'running',
+      archived: true,
+      outcome: 'closed',
+    } as const;
+    show(props);
+    expect(await screen.findByText('Closed without a merge')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '#82, Work PR' }).getAttribute('href')).toMatch(
+      /\/pull\/82$/,
+    );
+    cleanup();
+
+    const { list } = show(props, { changeRequests: fakeChangeRequestsApi('running') });
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByText('Closed without a merge')).toBeNull());
   });
 
   it('says in the dialog that it is closed once the archive arrived', async () => {
@@ -543,6 +582,7 @@ describe('a Close through a pull request, on the Overview', () => {
     expect(work.getAttribute('href')).toContain('/ci?collection=archive&number=82');
     expect(link.getAttribute('href')).toBe('https://github.com/nevo/nevo-crm/pull/83');
     expect(screen.getByText('Archive PR')).toBeTruthy();
+    expect(screen.getByText(/^Merged PRs?$/)).toBeTruthy();
     expect(document.querySelector('[data-page-kind]')?.textContent).toMatch(/· Closed$/);
     expect(screen.queryByRole('button', { name: 'Close specification' })).toBeNull();
   });
@@ -554,7 +594,7 @@ describe('a Close through a pull request, on the Overview', () => {
 
       expect(await screen.findByRole('link', { name: /#83/ })).toBeTruthy();
       await waitFor(() => expect(list).toHaveBeenCalled());
-      expect(screen.queryByText('Pull request')).toBeNull();
+      expect(screen.queryByText(/^Merged PRs?$/)).toBeNull();
     },
   );
 

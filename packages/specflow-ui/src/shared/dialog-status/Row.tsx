@@ -107,9 +107,10 @@ export function Row({
           >
             {show}
           </DisclosureToggle>
-        ) : (
-          link
-        )}
+        ) : link ? (
+          // As tall as a disclosure, so the rows stand at the same distance.
+          <span className="inline-flex min-h-6 shrink-0 items-center">{link}</span>
+        ) : null}
       </div>
       {outcome}
       {discloses && open ? <Behind>{children}</Behind> : null}

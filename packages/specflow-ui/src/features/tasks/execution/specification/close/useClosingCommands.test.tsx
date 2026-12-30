@@ -15,7 +15,7 @@ import { useClosingCommands } from './useClosingCommands';
 afterEach(cleanup);
 
 it.each<[string, Partial<SpecificationClosing>]>([
-  ['another step', { step: 'merge' }],
+  ['a closed Specification', { step: 'local-branch', closedAt: '2026-12-30T10:00:00.000Z' }],
   ['another closing', { operationId: 'another' }],
 ])('drops an old refusal at %s', async (_name, change) => {
   const defaults = createSpecFlowAppServices();
@@ -39,7 +39,8 @@ it.each<[string, Partial<SpecificationClosing>]>([
 
   act(() => result.current.start('resume'));
   await waitFor(() => expect(result.current.refusal).toBeDefined());
-  rerender({ ...closing, standing: { kind: 'ci-failed', at: closing.startedAt } });
+  // What refused it: the merge began, and the read after the refusal says so.
+  rerender({ ...closing, step: 'merge' });
   expect(result.current.refusal).toBeDefined();
   rerender({ ...closing, ...change });
   expect(result.current.refusal).toBeUndefined();

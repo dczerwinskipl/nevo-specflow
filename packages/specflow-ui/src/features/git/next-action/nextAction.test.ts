@@ -119,22 +119,22 @@ describe('the next action of finished work', () => {
     [
       'the host is silent for the third time',
       [{}, { closing: closing({ kind: 'ci-running', at, failedLooks: 3 }) }],
-      ['closing', 'GitHub nie odpowiada ›host', 'resume-closing'],
+      ['closing', 'GitHub nie odpowiada', 'resume-closing'],
     ],
     [
       'the archived files changed',
       [{}, { closing: closing({ kind: 'files-changed', at }) }],
-      ['closing', 'Pliki specyfikacji zmieniły się ›host', 'cancel-closing'],
+      ['closing', 'Pliki specyfikacji zmieniły się', 'cancel-closing'],
     ],
     [
       'the person lost the right',
       [{}, { closing: closing({ kind: 'not-allowed', at }) }],
-      ['closing', 'Osoba, która zamykała, nie ma już uprawnień ›host', 'take-closing'],
+      ['closing', 'Osoba, która zamykała, nie ma już uprawnień', 'take-closing'],
     ],
     [
       'closed, local main has commits of its own',
       [{}, { closing: closing({ kind: 'main-not-level', at, reason: 'own-commits', count: 2 }) }],
-      ['main-not-level', 'W lokalnym main są 2 niewypchnięte commity ›host', 'resume-closing'],
+      ['main-not-level', 'W lokalnym main są 2 niewypchnięte commity', 'resume-closing'],
     ],
     // 4–6: the checkout
     [
@@ -526,9 +526,7 @@ describe('the next action of finished work', () => {
 
     expect(said({}, { closing: { ...closing(), ...cancelling } })).toEqual([
       'closing',
-      cancelling.cancelling
-        ? 'Trwa anulowanie zamykania ›host'
-        : 'Sprawdzanie PR #81 z archiwum ›host',
+      cancelling.cancelling ? 'Trwa anulowanie zamykania' : 'Sprawdzanie PR #81 z archiwum ›host',
       '–',
     ]);
   });

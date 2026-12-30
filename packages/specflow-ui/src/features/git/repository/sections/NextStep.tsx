@@ -1,10 +1,11 @@
 import type { ChangeRequest } from '@nevo/specflow-contracts/specs';
 import { Trans, useTranslation } from 'react-i18next';
-import type { MessageKey } from '../../../../i18n/message';
+import type { Message, MessageKey } from '../../../../i18n/message';
 import { TextAction } from '../../../../shared/actions';
 import type { BranchStep } from '../../next-action/action';
 import { leftOutOf, type LeftOut } from '../../remote/leftOut';
 import type { ActionId } from '../model/actions';
+import { openPullOf } from '../model/model';
 import type { BranchPageState } from '../page/useRepositoryPage';
 
 /**
@@ -21,6 +22,22 @@ export const knownLeftOut = (
   pull: Pick<ChangeRequest, 'state'>,
 ): LeftOut | undefined =>
   model.isRemoteKnown && !waiting.has('push') ? leftOutOf(model.remoteBranch, pull) : undefined;
+
+/**
+ * That everything is integrated, said of the open pull request in place of what it waits for: it has
+ * nothing more to bring there. One into another branch can have, so it keeps its own state.
+ */
+export function allInText({
+  next,
+  model,
+  reads: { requests },
+}: Pick<BranchPageState, 'next' | 'model' | 'reads'>): Message | undefined {
+  const integration = requests?.status === 'available' ? requests.integration : undefined;
+
+  return next.kind === 'integrated' && openPullOf(model)?.base === (integration ?? model.target)
+    ? next.line?.text
+    : undefined;
+}
 
 /** What the page names as the next step, unless an operation of its own is on the way. */
 export function stepOf({

@@ -22,7 +22,7 @@ export function ThroughRequestStatus({
       tone="success"
       title={
         merged === undefined
-          ? t('workflowExecution.close.throughRequest.integrated', { branch })
+          ? t('git.next.allIn', { target: branch })
           : t('workflowExecution.close.throughRequest.merged', { reference: merged })
       }
       detail={t(`workflowExecution.close.throughRequest.${provider ? 'archive' : 'byHand'}`, {

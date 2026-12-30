@@ -196,10 +196,21 @@
     "details": {
       "title": "Details",
       "closed": "Closed",
-      "openRequest": "Open PR",
-      "leftOpen": {
-        "new-commits": "It has new commits",
-        "not-closed": "Couldn't close it"
+      "merged": {
+        "pull-request_one": "Merged PR",
+        "pull-request_few": "Merged PRs",
+        "pull-request_many": "Merged PRs",
+        "pull-request_other": "Merged PRs",
+        "merge-request_one": "Merged MR",
+        "merge-request_few": "Merged MRs",
+        "merge-request_many": "Merged MRs",
+        "merge-request_other": "Merged MRs"
+      },
+      "workRequest": "Work PR",
+      "requestOutcome": {
+        "closed": "Closed without a merge",
+        "new-commits": "Open, it has new commits",
+        "not-closed": "Not confirmed as closed"
       },
       "archive": "Archive PR",
       "workflow": "Workflow",
@@ -3832,10 +3843,9 @@
       },
       "throughRequest": {
         "merged": "PR {{reference}} is merged",
-        "integrated": "The changes are in {{branch}}",
         "archive": "The archive goes into {{branch}} through a pull request of its own. SpecFlow merges it once CI passes and the other rules of the repository are met.",
         "byHand": "SpecFlow pushes a branch with the archive. Merge it into {{branch}} on the Git host.",
-        "closesOpen": "The open PR #{{number}} will be closed"
+        "closesOpen": "PR #{{number}} will be closed"
       }
     },
     "abandon": {
@@ -5920,7 +5930,7 @@
       },
       "leftOpen": {
         "new-commits": "PR #{{number}} stays open: it has new commits",
-        "not-closed": "Couldn't close PR #{{number}}"
+        "not-closed": "PR #{{number}} is not confirmed as closed"
       }
     },
     "repository": {
@@ -6848,6 +6858,7 @@
       },
       "pullUnreadable": "The commits of this PR are not in this repository",
       "pullUnreadableText": "Fetch, or see the changes on the page of the PR.",
+      "pullAllInText": "See the changes of this PR on its page.",
       "openPull": "Open PR",
       "back": "Branch",
       "searchFiles": "Find a file",

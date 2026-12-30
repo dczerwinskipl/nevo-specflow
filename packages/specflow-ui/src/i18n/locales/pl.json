@@ -196,10 +196,21 @@
     "details": {
       "title": "Szczegóły",
       "closed": "Zamknięta",
-      "openRequest": "Otwarty PR",
-      "leftOpen": {
-        "new-commits": "Ma nowe commity",
-        "not-closed": "Nie udało się go zamknąć"
+      "merged": {
+        "pull-request_one": "Zmergowany PR",
+        "pull-request_few": "Zmergowane PR-y",
+        "pull-request_many": "Zmergowane PR-y",
+        "pull-request_other": "Zmergowane PR-y",
+        "merge-request_one": "Zmergowany MR",
+        "merge-request_few": "Zmergowane MR-y",
+        "merge-request_many": "Zmergowane MR-y",
+        "merge-request_other": "Zmergowane MR-y"
+      },
+      "workRequest": "PR z pracą",
+      "requestOutcome": {
+        "closed": "Zamknięty bez merge'a",
+        "new-commits": "Otwarty, ma nowe commity",
+        "not-closed": "Nie potwierdzono zamknięcia"
       },
       "archive": "PR z archiwum",
       "workflow": "Przepływ pracy",
@@ -3832,10 +3843,9 @@
       },
       "throughRequest": {
         "merged": "PR {{reference}} jest zmergowany",
-        "integrated": "Zmiany są w {{branch}}",
         "archive": "Archiwum trafi do {{branch}} przez osobny PR. SpecFlow zmerguje go, gdy przejdzie CI i spełni pozostałe wymagania repozytorium.",
         "byHand": "SpecFlow wypchnie branch z archiwum. Zmerguj go do {{branch}} na hoście Gita.",
-        "closesOpen": "Otwarty PR #{{number}} zostanie zamknięty"
+        "closesOpen": "PR #{{number}} zostanie zamknięty"
       }
     },
     "abandon": {
@@ -5920,7 +5930,7 @@
       },
       "leftOpen": {
         "new-commits": "PR #{{number}} pozostał otwarty: ma nowe commity",
-        "not-closed": "Nie udało się zamknąć PR #{{number}}"
+        "not-closed": "Nie potwierdzono zamknięcia PR #{{number}}"
       }
     },
     "repository": {
@@ -6848,6 +6858,7 @@
       },
       "pullUnreadable": "Commitów tego PR nie ma w tym repozytorium",
       "pullUnreadableText": "Zrób fetch albo zobacz zmiany na stronie PR.",
+      "pullAllInText": "Zmiany tego PR zobaczysz na jego stronie.",
       "openPull": "Otwórz PR",
       "back": "Branch",
       "searchFiles": "Szukaj pliku",

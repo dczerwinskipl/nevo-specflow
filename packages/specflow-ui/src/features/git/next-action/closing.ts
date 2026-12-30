@@ -15,7 +15,8 @@ const MERGE_ARRIVES_MS = 10 * 60_000;
 const isOutOfReach = ({ standing }: SpecificationClosing) =>
   standing?.kind === 'not-fetched' ||
   standing?.kind === 'signed-out' ||
-  standing?.kind === 'no-access';
+  standing?.kind === 'no-access' ||
+  standing?.kind === 'git-failed';
 
 /**
  * Whether it goes on only after somebody did something: the same rule as the attention of the list,
@@ -81,7 +82,9 @@ export function closingAction(closing: SpecificationClosing, names: ClosingNames
   const isStopped = isClosingStopped(closing, names.now);
   const text = lineOf(closing, names, isStopped);
   const action = isStopped ? stepOf(closing) : undefined;
-  const to: LineTarget | undefined = changeRequest && { url: changeRequest.url };
+  // Only a line that names the pull request leads to it.
+  const to: LineTarget | undefined =
+    changeRequest && text.values?.request !== undefined ? { url: changeRequest.url } : undefined;
 
   return {
     kind,
@@ -94,6 +97,7 @@ export function closingAction(closing: SpecificationClosing, names: ClosingNames
 const isSilent = ({ standing }: SpecificationClosing) =>
   standing?.kind === 'host-silent' || (standing?.failedLooks ?? 0) >= FAILED_LOOKS;
 
+/** With the value `request` only where the text names the pull request. */
 function lineOf(closing: SpecificationClosing, names: ClosingNames, isStopped: boolean): Message {
   const { cancelling, changeRequest, standing, step, failedAt } = closing;
   const { host, target } = names;
@@ -113,7 +117,9 @@ function lineOf(closing: SpecificationClosing, names: ClosingNames, isStopped: b
     ? message('git.next.closing.requestNumbered', { number: changeRequest.number })
     : message('git.next.closing.request');
   if (!standing || standing.kind === 'host-silent') {
-    return message(`git.next.closing.running.${step}`, { request, target });
+    return step === 'local-branch' || step === 'worktree'
+      ? message(`git.next.closing.running.${step}`, { target })
+      : message(`git.next.closing.running.${step}`, { request });
   }
 
   switch (standing.kind) {
@@ -129,8 +135,17 @@ function lineOf(closing: SpecificationClosing, names: ClosingNames, isStopped: b
     case 'request-refused':
     case 'merge-refused':
       return refusedFor(standing.kind, standing.reason, { request, host, target });
+    case 'ci-running':
+    case 'ci-failed':
+    case 'ci-unknown':
+    case 'review':
+    case 'merge-by-hand':
+    case 'other-changes':
+    case 'other-base':
+    case 'request-closed':
+      return message(`git.next.closing.${standing.kind}`, { request });
     default:
-      return message(`git.next.closing.${standing.kind}`, { request, host, target });
+      return message(`git.next.closing.${standing.kind}`, { host, target });
   }
 }
 
@@ -138,9 +153,17 @@ function lineOf(closing: SpecificationClosing, names: ClosingNames, isStopped: b
 function refusedFor(
   kind: 'not-fetched' | 'push-refused' | 'request-refused' | 'merge-refused',
   reason: Standing['reason'],
-  names: Pick<ClosingNames, 'host' | 'target'> & { readonly request: Message },
+  {
+    request,
+    ...names
+  }: Pick<ClosingNames, 'host' | 'target'> & {
+    readonly request: Message;
+  },
 ): Message {
   switch (reason) {
+    case 'new-commits':
+    case 'changed':
+      return message(`git.next.closing.because.${reason}`, { request });
     case 'auth':
     case 'no-remote':
     case 'pre-push-hook':
@@ -148,8 +171,6 @@ function refusedFor(
     case 'other-repository':
     case 'nothing-new':
     case 'branch-not-found':
-    case 'new-commits':
-    case 'changed':
     case 'not-confirmed':
       return message(`git.next.closing.because.${reason}`, names);
     // Both are said of the integration branch.
@@ -159,7 +180,7 @@ function refusedFor(
     case 'blocked':
       return message('git.next.closing.host-rules', names);
     case 'not-open':
-      return message('git.next.closing.request-closed', names);
+      return message('git.next.closing.request-closed', { request });
     default:
       return message(`git.next.closing.${kind}`, names);
   }

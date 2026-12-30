@@ -70,6 +70,8 @@ describe('what the page showed of a file', () => {
     ['is the content of its list', { content: ONE }, listed(ONE), ONE],
     ['is never the content of the merge', { content: TWO }, listed(ONE), ONE],
     ['is that it was deleted', { present: false }, listed(), 'absent'],
+    // `git rm --cached`: the file is still on disk, so the list has a content for it.
+    ['is that the merge deletes it', { present: false }, listed(ONE), 'absent'],
     ['is no change, when the list does not name it', { content: ONE }, new Map(), 'unchanged'],
     ['is nothing, when nobody names its content', {}, listed(), 'not-shown'],
     ['is nothing without the right to read it', {}, 'unreadable', 'not-shown'],

@@ -7,6 +7,7 @@
 export { mapFullTaskResponse } from './model';
 export { taskAuthoringKeys } from './queries';
 export { specificationActionsKey, useSpecificationActions } from './specificationActions';
+export { useIsBeingClosed, useIsClosed, whileClosing } from './whileClosing';
 export {
   taskStepPositionOf,
   taskStepTitlesOf,

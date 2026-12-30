@@ -23,8 +23,17 @@ const applies = ({ enabled }: AvailableGit, { source }: Pick<Setting<unknown>, '
 
 function Work({ git, files }: { git: AvailableGit; files: Settings['files'] }) {
   const { t } = useTranslation();
-  const { enabled, branchPattern, baseRef, buildOutput, integrationTargetBranch, worktreesRoot } =
-    git;
+  const {
+    enabled,
+    branchPattern,
+    baseRef,
+    buildOutput,
+    integrationTargetBranch,
+    integration,
+    worktreesRoot,
+  } = git;
+  // Only a project without a remote has another default than a pull request.
+  const noRemote = integration.value === 'pull-request' && integration.defaultValue === 'local';
   const on = enabled.value === true;
   const shown = (setting: Setting<unknown>) => applies(git, setting);
   const example = exampleBranch(branchPattern.value);
@@ -76,6 +85,23 @@ function Work({ git, files }: { git: AvailableGit; files: Settings['files'] }) {
           setting={integrationTargetBranch}
           code
           unsetHelp={t('settings.git.targetUnset')}
+        />
+      ) : null}
+      {shown(integration) ? (
+        <ValueRow
+          label={t('settings.git.closing')}
+          setting={integration}
+          show={(way) =>
+            t(way === 'local' ? 'settings.git.closingLocal' : 'settings.git.closingPullRequest')
+          }
+          problem={noRemote ? 'error' : undefined}
+          help={
+            noRemote
+              ? t('settings.git.closingNoRemote')
+              : integration.value === 'local'
+                ? t('settings.git.closingLocalHelp')
+                : undefined
+          }
         />
       ) : null}
       {shown(worktreesRoot) ? (
@@ -221,6 +247,7 @@ export function GitPage({ settings }: { settings: Settings }) {
             keys={[
               'git.enabled',
               'git.integrationTargetBranch',
+              'git.integration',
               'git.worktreesRoot',
               'git.worktrees.branchPattern',
               'git.worktrees.baseRef',

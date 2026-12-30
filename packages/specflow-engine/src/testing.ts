@@ -22,6 +22,7 @@ export async function openSpecFlowEngine(
   return withCheckoutQuiescence(await openEngine(options), noAgentSessions);
 }
 
+export { FakeHost } from './specs/lifecycle/closing/host.test-support';
 export { normalizeCreateClientIntent } from './specs/create';
 export {
   PROJECT_HOME_MARKER_RELATIVE_PATH,

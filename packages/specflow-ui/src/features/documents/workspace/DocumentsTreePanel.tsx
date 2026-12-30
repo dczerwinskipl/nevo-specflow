@@ -37,6 +37,8 @@ import {
 } from '../catalogue/documentTypePolicy';
 import { useDocumentCatalogue } from '../catalogue/useDocumentCatalogue';
 import { useDirtyDocuments, useDocumentDraftStore } from '../editor/DocumentDraftProvider';
+import { useDocumentEditor } from '../editor/DocumentEditorProvider';
+import { useIsRefusedByClose } from '../editor/useIsRefusedByClose';
 import { DocumentsExplorer } from '../explorer/DocumentsExplorer';
 import type { DocumentTreeController } from '../explorer/documentRootActions';
 import { documentRelations } from '../workflow/documentState';
@@ -90,10 +92,12 @@ export function DocumentsTreePanel({
   const drafts = useDocumentDraftStore();
   // The drafts the user agreed to discard go only once the action is confirmed (see the helper).
   const [consent] = useState(() => createDiscardConsent((id) => drafts.remove(specId, id)));
+  // Beside the tree the open document says it.
+  const isReadOnlySaid = useIsRefusedByClose(useDocumentEditor()) && supportsSplit;
   // What needs the reader first, and only that: Close refusals, why nothing can be changed, and
   // the types the archetype expects that are missing.
   const issues = data ? closeRefusingIssues(data) : [];
-  const readOnly = data ? specificationReadOnlyReason(data) : undefined;
+  const readOnly = data && !isReadOnlySaid ? specificationReadOnlyReason(data) : undefined;
   const unmet = data ? unmetRequirements(data) : [];
   // A failed document commit refuses Close too: it is resolved here (#356). The tree only counts
   // them; which ones they are is read from the operation list.

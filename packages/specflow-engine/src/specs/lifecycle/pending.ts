@@ -3,8 +3,8 @@ import type { WorkspaceRegistry } from '../../project/workspace/registry/types';
 import { listCloseJournals } from './journal/store';
 import {
   CloseOperationError,
-  isCleanupPending,
   isCloseEffective,
+  isFollowUpPending,
   type CloseJournal,
 } from './model';
 import type { CloseRequest } from './preflight';
@@ -69,7 +69,7 @@ function isBoundAsClosed(
 
 /**
  * The Close of a Specification that is still to be finished: one that stopped on its way, before one
- * whose archive is not merged, before one that only has a worktree to remove.
+ * whose archive is not merged, before one that only has the local side to finish.
  */
 export async function findPendingClose(
   engine: SpecFlowEngine,
@@ -83,7 +83,7 @@ export async function findPendingClose(
   return (
     journals.find((journal) => !isCloseEffective(journal.stage)) ??
     awaitingMerge(journals, registry, specId) ??
-    journals.find((journal) => isCleanupPending(journal.stage))
+    journals.find((journal) => isFollowUpPending(journal.stage))
   );
 }
 
@@ -100,7 +100,7 @@ export async function assertNoPendingClose(
       journal.plan.operationId !== request.operationId &&
       isSameSubject(journal, request) &&
       (!isCloseEffective(journal.stage) ||
-        (isCleanupPending(journal.stage) && journal.plan.kind === 'specification-close')),
+        (isFollowUpPending(journal.stage) && journal.plan.kind === 'specification-close')),
   );
   if (pending) {
     throw new CloseOperationError('CLOSE_OPERATION_PENDING', 'An earlier Close is not finished.', {

@@ -7,7 +7,7 @@ import {
   headlineText,
 } from '../../change-requests/changeRequestView';
 import { leftOutOf } from '../../remote/leftOut';
-import { openPullOf, type PullRequestList, type BranchModel } from './model';
+import type { BranchModel, PullRequestList } from './model';
 
 /** What is asked about the version the host has, and when it was read. */
 export interface PullContext {
@@ -166,6 +166,16 @@ const isEverythingReady = (
   !list.failure &&
   list.can.merge;
 
+/**
+ * Whether the host speaks of another commit than the remote has. Somebody else pushed, or the host is
+ * behind: whoever did it, nothing it says of checks and conflicts is about what is there.
+ */
+export const isOfOtherCommit = (
+  { published }: Pick<BranchModel, 'published'>,
+  pull: Pick<ChangeRequest, 'headCommit'> | undefined,
+): boolean =>
+  published !== undefined && pull?.headCommit !== undefined && pull.headCommit !== published;
+
 /** Why nothing the host says is about what is there; `undefined`: it is. */
 function outdatedOf(
   model: BranchModel,
@@ -181,9 +191,8 @@ function outdatedOf(
       : { icon: 'info', first: message('git.page.pulls.beforePush') };
   }
 
-  // Somebody else pushed, or the host is behind: whoever did it, this is not about what is there. A
-  // fetch reads both sides again, and the page makes one by itself when it opens.
-  if (pushed || !headCommit || !model.published || headCommit === model.published) {
+  // A fetch reads both sides again, and the page makes one by itself when it opens.
+  if (pushed || !isOfOtherCommit(model, { headCommit })) {
     return undefined;
   }
 
@@ -282,10 +291,3 @@ export function openPullState(
           : { icon: 'attention', first: leavesOut, second: sentence(host.text) },
   };
 }
-
-/** The host has the pushed commit in the pull request, or there is none to have it. */
-export const isPushRead = (model: BranchModel): boolean => {
-  const pull = openPullOf(model);
-
-  return !pull?.headCommit || pull.headCommit === (model.published ?? model.head);
-};

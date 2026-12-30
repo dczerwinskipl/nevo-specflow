@@ -6,8 +6,7 @@
  * an ordinary uncommitted change afterwards.
  */
 import { createHash } from 'node:crypto';
-import { lstat, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { lstat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { GitCapabilityError } from '../../git/errors';
@@ -19,6 +18,7 @@ import { retryTransientFs } from '../../project/fs/windows-safe-fs';
 import { isAbsent } from '../../specs/document-rules/errno';
 import { COMMITTED_FILE_MAX_BYTES } from '../../specs/document-rules/limits';
 import { readWorkingFile } from '../../specs/document-rules/working-file';
+import { indexInfo, withTemporaryIndex, type TreeEntry } from '../git/temporary-index';
 import { lockRefused, withLockRetry } from './checkout-locks';
 import { blocked, failed, inspectionFailed } from './commit-errors';
 import { gitMessageOf } from './git-message';
@@ -60,11 +60,6 @@ export interface ExactCommitDeps {
   readonly afterContentsRead?: () => Promise<void>;
   /** Test seam: the user's index holds the committed files, the branch has not moved. */
   readonly afterIndex?: () => Promise<void>;
-}
-
-interface Entry {
-  readonly mode: string;
-  readonly id: string;
 }
 
 /** The blob Git shows for an intent-to-add entry (SHA-1 and SHA-256 repositories). */
@@ -116,18 +111,10 @@ export async function commitExactly(commit: ExactCommit, deps: ExactCommitDeps):
   const stored = await storeContents(commit, deps, index);
   await deps.afterContentsRead?.();
 
-  const wanted = new Map<string, Entry | undefined>();
+  const wanted = new Map<string, TreeEntry | undefined>();
   for (const path of paths) {
     const file = stored.get(path);
-    const known = index.get(path) ?? head.get(path);
-    const mode = settings.fileMode
-      ? file?.executable === true
-        ? EXECUTABLE
-        : REGULAR
-      : known?.mode === EXECUTABLE
-        ? EXECUTABLE
-        : REGULAR;
-    const entry = file && { mode, id: file.id };
+    const entry = file && entryOf(file, index.get(path) ?? head.get(path), settings.fileMode);
     if (sameEntry(entry, head.get(path))) {
       throw blocked('effective-set-changed');
     }
@@ -194,6 +181,38 @@ export async function commitExactly(commit: ExactCommit, deps: ExactCommitDeps):
   return sha;
 }
 
+/** The files of a checkout to store, as {@link ExactCommit} names them. */
+export type ExactFiles = Pick<
+  ExactCommit,
+  'root' | 'parent' | 'contents' | 'conversion' | 'droppedPaths'
+>;
+type ObjectDeps = Pick<ExactCommitDeps, 'read' | 'write'>;
+
+/**
+ * Stores files of the checkout as a commit on top of `parent` would and returns the entry of each.
+ * Only objects are written. `COMMIT_BLOCKED`: a file is not the expected one.
+ */
+export async function storeExactly(
+  files: ExactFiles,
+  deps: ObjectDeps,
+): Promise<ReadonlyMap<string, TreeEntry>> {
+  const { root, parent, contents } = files;
+  const paths = [...contents.keys()];
+  const [settings, head, index] = await Promise.all([
+    readCoreSettings(deps.read, root),
+    treeEntries(deps.read, root, parent, paths),
+    indexEntries(deps.read, root, paths),
+  ]);
+  const stored = await storeContents(files, deps, index);
+
+  return new Map(
+    [...stored].map(([path, file]) => [
+      path,
+      entryOf(file, index.get(path) ?? head.get(path), settings.fileMode),
+    ]),
+  );
+}
+
 /** The message as `git commit -m` stores its paragraphs: no trailing blanks, single blank lines. */
 export function tidyMessage(paragraphs: readonly string[]): string {
   const lines: string[] = [];
@@ -229,8 +248,8 @@ async function treeEntries(
   root: string,
   at: string,
   paths: readonly string[],
-): Promise<Map<string, Entry>> {
-  const entries = new Map<string, Entry>();
+): Promise<Map<string, TreeEntry>> {
+  const entries = new Map<string, TreeEntry>();
   const known = new Set(paths);
   for (const chunk of chunkPaths(paths)) {
     const listed = await read(root, ['ls-tree', '-z', at, '--', ...chunk.map(literal)]);
@@ -256,8 +275,8 @@ async function indexEntries(
   root: string,
   paths: readonly string[],
   ignoreCase = false,
-): Promise<Map<string, Entry>> {
-  const entries = new Map<string, Entry>();
+): Promise<Map<string, TreeEntry>> {
+  const entries = new Map<string, TreeEntry>();
   for (const chunk of chunkPaths(paths)) {
     const listed = await read(root, [
       'ls-files',
@@ -289,6 +308,13 @@ interface StoredFile {
   readonly executable: boolean;
 }
 
+/** The entry `git add` makes of a stored file: without file modes (`core.fileMode`) it keeps the known. */
+function entryOf(file: StoredFile, known: TreeEntry | undefined, fileMode: boolean): TreeEntry {
+  const isExecutable = fileMode ? file.executable : known?.mode === EXECUTABLE;
+
+  return { mode: isExecutable ? EXECUTABLE : REGULAR, id: file.id };
+}
+
 /** What Git may store for a checked file without a filter of the repository. */
 interface CheckedFile {
   readonly path: string;
@@ -306,9 +332,9 @@ interface CheckedFile {
  * from the checked bytes themselves.
  */
 async function storeContents(
-  commit: ExactCommit,
-  deps: ExactCommitDeps,
-  index: ReadonlyMap<string, Entry>,
+  commit: ExactFiles,
+  deps: ObjectDeps,
+  index: ReadonlyMap<string, TreeEntry>,
 ): Promise<Map<string, StoredFile>> {
   const algorithm = commit.parent.length === 64 ? 'sha256' : 'sha1';
   const blobId = (bytes: Buffer): string =>
@@ -384,8 +410,8 @@ async function storeContents(
 }
 
 async function storeFromBytes(
-  commit: ExactCommit,
-  deps: ExactCommitDeps,
+  commit: ExactFiles,
+  deps: ObjectDeps,
   path: string,
   hash: readonly string[],
   unfiltered: boolean,
@@ -399,7 +425,7 @@ async function storeFromBytes(
 
 /** The bytes of a file when they are the expected ones; `undefined` for an expected deletion. */
 async function readChecked(
-  commit: ExactCommit,
+  commit: ExactFiles,
   path: string,
 ): Promise<{ readonly bytes: Buffer; readonly executable: boolean } | undefined> {
   const expected = commit.contents.get(path) ?? null;
@@ -460,22 +486,19 @@ async function entryKind(absolutePath: string): Promise<'absent' | 'link' | 'oth
 async function treeOf(
   commit: ExactCommit,
   deps: ExactCommitDeps,
-  entries: ReadonlyMap<string, Entry | undefined>,
+  entries: ReadonlyMap<string, TreeEntry | undefined>,
 ): Promise<string> {
   const { parent } = commit;
-  const directory = await mkdtemp(join(tmpdir(), 'nevo-index-'));
-  try {
-    const env = { GIT_INDEX_FILE: join(directory, 'index') };
+
+  return withTemporaryIndex(async (env) => {
     await run(commit, deps, ['read-tree', parent], { env });
     await run(commit, deps, ['update-index', '-z', '--index-info'], {
       env,
-      stdin: indexInfo(entries, parent),
+      stdin: indexInfo(entries, parent.length),
     });
 
-    return await object(commit, deps, ['write-tree'], { env });
-  } finally {
-    await rm(directory, { recursive: true, force: true }).catch(() => undefined);
-  }
+    return object(commit, deps, ['write-tree'], { env });
+  });
 }
 
 /** The tree differs from the parent in exactly the paths of the commit. */
@@ -499,27 +522,17 @@ async function assertChangesOnly(
   }
 }
 
-/** Input of `update-index --index-info`; deletions first, so a folder can take the place of a file. */
-function indexInfo(entries: ReadonlyMap<string, Entry | undefined>, parent: string): string {
-  const gone = '0 ' + '0'.repeat(parent.length);
-  const lines = [...entries].sort(
-    ([, a], [, b]) => Number(a !== undefined) - Number(b !== undefined),
-  );
-
-  return lines
-    .map(([path, entry]) => (entry ? `${entry.mode} ${entry.id}` : gone) + `\t${path}\0`)
-    .join('');
-}
-
 async function updateIndex(
   deps: Pick<ExactCommitDeps, 'write'>,
-  entries: ReadonlyMap<string, Entry | undefined>,
+  entries: ReadonlyMap<string, TreeEntry | undefined>,
   parent: string,
   gitMessage: (stderr: string) => string | undefined,
 ): Promise<void> {
   const result = await endedStep(() =>
     withLockRetry(() =>
-      deps.write(['update-index', '-z', '--index-info'], { stdin: indexInfo(entries, parent) }),
+      deps.write(['update-index', '-z', '--index-info'], {
+        stdin: indexInfo(entries, parent.length),
+      }),
     ),
   );
   if (result.exitCode !== 0) {
@@ -620,15 +633,15 @@ async function restoreIndex(
   commit: ExactCommit,
   deps: ExactCommitDeps,
   state: {
-    readonly wanted: ReadonlyMap<string, Entry | undefined>;
-    readonly before: ReadonlyMap<string, Entry>;
-    readonly head: ReadonlyMap<string, Entry>;
+    readonly wanted: ReadonlyMap<string, TreeEntry | undefined>;
+    readonly before: ReadonlyMap<string, TreeEntry>;
+    readonly head: ReadonlyMap<string, TreeEntry>;
   },
 ): Promise<void> {
   const paths = [...state.wanted.keys()];
   const now = await indexEntries(deps.read, commit.root, paths);
   const head = await treeEntries(deps.read, commit.root, 'HEAD', paths);
-  const entries = new Map<string, Entry | undefined>();
+  const entries = new Map<string, TreeEntry | undefined>();
   for (const path of paths) {
     if (
       sameEntry(now.get(path), state.wanted.get(path)) &&
@@ -696,8 +709,8 @@ async function endedStep(step: () => Promise<GitCommandResult>): Promise<GitComm
 }
 
 async function run(
-  commit: ExactCommit,
-  deps: ExactCommitDeps,
+  commit: ExactFiles,
+  deps: ObjectDeps,
   args: readonly string[],
   input: GitProcessInput,
 ): Promise<string> {
@@ -717,8 +730,8 @@ async function run(
 
 /** A step whose answer is an object ID. */
 async function object(
-  commit: ExactCommit,
-  deps: ExactCommitDeps,
+  commit: ExactFiles,
+  deps: ObjectDeps,
   args: readonly string[],
   input: GitProcessInput,
 ): Promise<string> {
@@ -756,10 +769,10 @@ async function readCoreSettings(
 
 const literal = (path: string): string => ':(literal)' + path;
 
-const isFile = (entry: Entry): boolean =>
+const isFile = (entry: TreeEntry): boolean =>
   entry.mode === REGULAR || entry.mode === EXECUTABLE || entry.mode === '100664';
 
-const sameEntry = (left: Entry | undefined, right: Entry | undefined): boolean =>
+const sameEntry = (left: TreeEntry | undefined, right: TreeEntry | undefined): boolean =>
   left?.id === right?.id && left?.mode === right?.mode;
 
 const isUncertain = (error: unknown, reason: string): boolean =>

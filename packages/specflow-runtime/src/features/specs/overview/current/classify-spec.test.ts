@@ -1,3 +1,4 @@
+import type { SpecificationClosing } from '@nevo/specflow-contracts/specs';
 import { describe, expect, it } from 'vitest';
 
 import type { CurrentSpecRecord } from '../repository/model';
@@ -126,5 +127,38 @@ describe('Current Specs Overview classification', () => {
         }),
       ),
     ).toEqual({ section: 'requires-attention', count: 2 });
+  });
+
+  it('shows a closing as going on until it waits for somebody', () => {
+    const at = '2026-12-30T08:00:00Z';
+    const now = new Date().toISOString();
+    const sectionOf = (change: Partial<SpecificationClosing>) =>
+      classifyCurrentSpec(spec({ workflow: { kind: 'ended', outcome: 'completed' } }), {
+        operationId: 'operation',
+        step: 'waiting',
+        startedAt: at,
+        ...change,
+      }).section;
+
+    expect(
+      [
+        {},
+        { standing: { kind: 'ci-running', at } },
+        { standing: { kind: 'host-silent', at, failedLooks: 2 } },
+        { standing: { kind: 'merge-not-in-main', at: now } },
+        { cancelling: true, standing: { kind: 'files-changed', at } },
+      ].map((change) => sectionOf(change as Partial<SpecificationClosing>)),
+    ).toEqual(Array(5).fill('in-progress'));
+    expect(
+      [
+        { standing: { kind: 'ci-failed', at } },
+        { standing: { kind: 'ci-silent', at } },
+        { standing: { kind: 'ci-running', at, failedLooks: 3 } },
+        { standing: { kind: 'merge-not-in-main', at: '2026-12-30T07:00:00Z' } },
+        { failedAt: now },
+        { cancelling: true, failedAt: now },
+        { cancelling: true, standing: { kind: 'signed-out', at } },
+      ].map((change) => sectionOf(change as Partial<SpecificationClosing>)),
+    ).toEqual(Array(7).fill('requires-attention'));
   });
 });

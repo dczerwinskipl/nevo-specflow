@@ -129,6 +129,7 @@ async function renderAt(
         pendingClose: vi.fn(),
         closeOperation: vi.fn(),
         resumeClose: vi.fn(),
+        cancelClose: vi.fn(),
       },
       ...more,
     }),

@@ -16,6 +16,7 @@ summary: >-
 related:
   - architecture.runtime.specflow-lifecycle
   - reference.api.specflow-specification-operations
+  - architecture.runtime.specification-close-through-pull-request
   - architecture.runtime.specification-documents
   - reference.api.sessions
   - reference.configuration.specflow-git-worktrees
@@ -32,7 +33,9 @@ and errors are generated in [OpenAPI](../../reference/api/openapi.md) from
 
 1. **Specification Close** archives one Specification; it may integrate a linked branch into
    the target if requested and allowed. An optional `integrateToTargetBranch:false` means
-   archive-only, not disposal. It never accepts `finishAfterExternalMerge`.
+   archive-only, not disposal. It never accepts `finishAfterExternalMerge`. Where the project
+   integrates through pull requests it merges nothing here and proposes the archive in
+   [a pull request of its own](specification-close-through-pull-request.md).
 2. **Worktree Close** closes a linked worktree associated with the Specification. It is
    exclusive when required. `finishAfterExternalMerge:true` is an explicit owner assertion
    that the destination already contains the entire branch's changes. Preview reports the
@@ -45,9 +48,9 @@ and errors are generated in [OpenAPI](../../reference/api/openapi.md) from
    `409 CLOSE_SHARED_WORKTREE`.
 
 Mutating Close requests carry an `operationId` (UUID). A Close that is `completed` or
-`cleanup-pending` (merged and bound, with its worktree still on disk) answers 200; an unsettled
-operation answers 202. Retry the **same** id and unchanged request; changing the requested mode
-under that id answers `409 CLOSE_CONFLICT`. An operation inspection is a read-only projection,
+`cleanup-pending` (merged and bound, with its worktree still on disk) answers 200, and so do
+`main-pending` and `cancelled` of a Close through a pull request; an unsettled operation answers 202.
+Retry the **same** id and unchanged request; changing the requested mode under that id answers `409 CLOSE_CONFLICT`. An operation inspection is a read-only projection,
 never a request to repeat uncertain Git side effects.
 
 A refused Close that had no effect leaves nothing behind: its record is deleted, so its id reads as
@@ -56,13 +59,15 @@ A refused Close that had no effect leaves nothing behind: its record is deleted,
 ## Continuing a Close
 
 - `GET /api/specs/{specId}/close/pending` names the Close of the Specification that is to be
-  finished: one that stopped on its way, one whose archive is not merged, or a closed one whose
-  worktree is still on disk.
+  finished: one that stopped on its way, one that waits for its pull request, one whose archive is not
+  merged, or a closed one whose worktree is still on disk.
 - `POST .../close/operations/{operationId}/resume` (and the same below `worktree/close` and
   `workspaces/{workspaceId}/close`) continues it from where it stopped, with the mode it was
   reserved with. Only the decision about the files of the worktree (`files`) can be replaced, until
   the deletion of the folder has begun. After the rebind it does not depend on later commits of the
   target branch.
+- A Close through a pull request is [continued by the Runtime](specification-close-through-pull-request.md#who-goes-on-with-it).
+  The points below about the archive commit, `mergeState` and `unfinishedMerge` are of a local merge.
 - A Specification Close that is refused between its archive commit and the merge ends as
   `requires-resolution` with `reason: "archived-not-merged"`. `resume` answers the same again. A
   Worktree Close with a new operation ID merges the archive, and `pending` names the Close until then.
@@ -180,7 +185,10 @@ Runtime log, and to the last line of the CLI. The API and the CLI take both from
 
 ## What the branch brings to the target
 
-An integrating Close compares the branch with the target by commits, before it reserves anything:
+A Close that merges into the local target compares the branch with it by commits, before it reserves
+anything. A Specification Close through a pull request is judged against the remote instead, and names
+what is missing in [`notIntegrated`](specification-close-through-pull-request.md#start). The local
+comparison refuses for:
 
 - `other-specification-changes`: the branch changes files of a Specification that is not being
   closed. A file the target already has with the same content does not count.
@@ -194,12 +202,19 @@ An integrating Close compares the branch with the target by commits, before it r
   the branch and the local target does not. Pull the local target: in the Close dialog, with
   `specs branch pull --integration`, or with `git pull` when the Specification is pinned to another
   branch than the project's.
+- `ignored-file-in-the-way`: the merge would overwrite files in the checkout of the target that Git
+  ignores or was told not to compare. The preview does not look for them: Git refuses the merge, which
+  changes nothing, and the Close ends as after any other refusal before its merge.
 - `already-merged` (Worktree Close): the target has the changes and not the commits;
   `finishAfterExternalMerge` closes it. A Specification Close is allowed, and its preview says that
   only the archive is new (`contentOnTarget`).
+- `merged-through-request` (Worktree and Workspace Close, always alone): the project brings branches
+  into the target through pull requests (`git.integration`), so SpecFlow never merges one into the
+  local target. The branch is merged at the Git host; once the target has its content, the Close only
+  removes the worktree. A Close that was in the middle of its local merge finishes it.
 
-The Engine does not fetch for a Close. The Close dialog and the CLI do it before the check, and go on
-without an answer from the remote after 10 seconds. When the remote was not fetched after an external
+The Engine does not fetch for a Close that merges here. The Close dialog and the CLI do it before the
+check, and go on without an answer from the remote after 10 seconds. When the remote was not fetched after an external
 merge, or the target later changed the same files, the Close cannot tell that the branch was merged,
 and it is an ordinary merge.
 

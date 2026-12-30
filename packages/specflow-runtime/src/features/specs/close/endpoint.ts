@@ -27,14 +27,18 @@ import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import type { FastifyPluginCallback } from 'fastify';
 
 import { contractRef } from '../../../server/shared-contracts';
+import type { LastMergedChangesOf } from '../branch-update/reads';
+import type { Closings } from '../closing/closings';
+import { seesRepository } from '../closing/shown';
 import { toWire } from '../../workflow/wire';
-import { answerClose, closeResult, errors, isClosed, type CloseAnswerOptions } from './answers';
+import { answerClose, closeResult, errors, isSettled, type CloseAnswerOptions } from './answers';
 import {
   authorizedPlan,
   closeGrants,
   projectIntegrationAllowed,
   projectWorkspaceCloseAllowed,
 } from './authorization';
+import { requestToClose, type OpenChangeRequestOf } from './open-request';
 import { registerCloseOperationRoutes } from './operations';
 import {
   assertNoRunningTurns,
@@ -52,6 +56,12 @@ export interface SpecsCloseEndpointOptions extends CloseAnswerOptions {
   readonly releaseWorkspace?: ReleaseWorkspace;
   /** The Sessions whose Turn runs in a workspace now: a preview refuses while there are any. */
   readonly runningSessions?: RunningSessions;
+  /** What goes on with a Close through a pull request after the request that started it. */
+  readonly closings?: Closings;
+  /** The merged pull requests of the branch, as the host said last: a preview names the newest. */
+  readonly lastMergedChanges?: LastMergedChangesOf;
+  /** A preview names the one the Close closes. */
+  readonly openChangeRequest?: OpenChangeRequestOf;
 }
 
 export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions> = (
@@ -80,7 +90,7 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
             : 'Close a Specification',
           description: worktree
             ? 'Close the linked worktree associated with one Specification. Optional finishAfterExternalMerge:true is a person-initiated assertion of a previous external merge; the Engine proves whole-branch content equivalence before disposing without a second merge commit. The same flag is not accepted by Specification Close. Refusals include 409 CLOSE_EXTERNAL_MERGE_MISMATCH and 409 CLOSE_FILES_NEED_DECISION, with the files of the worktree that files has to decide about. Once merged, a worktree that cannot be removed yet is 200 cleanup-pending; the same operation id finishes it. Git-off projects cannot close worktrees.'
-            : 'Close (archive) a single Specification under its workflow gate, using the project Git policy and durable Engine journal. Optional integrateToTargetBranch:false archives without integration; Git-off mode supports archive-only even in a linked checkout, without a Git commit. The request never accepts finishAfterExternalMerge. A successful settled result is 200, also cleanup-pending (closed, its worktree still on disk; the same operation id finishes it), an unsettled operation 202. A worktree with files to decide about is 409 CLOSE_FILES_NEED_DECISION. Workflow/Session blockers are 409 CLOSE_BLOCKED; set-aside agent work, which a Close never deletes, is 409 CLOSE_SET_ASIDE_WORK; document commits pending are 409 DOCUMENT_COMMITS_PENDING; ordinary repository blockers are 422 CLOSE_PREFLIGHT. Do not retry uncertain Git effects with a different operationId.',
+            : 'Close (archive) a single Specification under its workflow gate, using the project Git policy and durable Engine journal. Optional integrateToTargetBranch:false archives without integration; Git-off mode supports archive-only even in a linked checkout, without a Git commit. The request never accepts finishAfterExternalMerge. A successful settled result is 200, also cleanup-pending (closed, its worktree still on disk; the same operation id finishes it), an unsettled operation 202. In a project whose branches are merged through pull requests the branch of the Specification has to be merged there first (422 CLOSE_PREFLIGHT, notIntegrated says what to do); the Close then opens a pull request with nothing but the archive and answers 202 while it waits for the checks and rules of the repository. The Runtime goes on with it by itself; closing in the answer and GET /api/specs/{specId}/closing say how it stands, and files is kept for the removal of the worktree. A worktree with files to decide about is 409 CLOSE_FILES_NEED_DECISION. Workflow/Session blockers are 409 CLOSE_BLOCKED; set-aside agent work, which a Close never deletes, is 409 CLOSE_SET_ASIDE_WORK; document commits pending are 409 DOCUMENT_COMMITS_PENDING; ordinary repository blockers are 422 CLOSE_PREFLIGHT. Do not retry uncertain Git effects with a different operationId.',
           params: CloseSpecParamsSchema,
           body:
             kind === 'worktree-close'
@@ -115,33 +125,40 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
             // The admission commits the queued document changes first; the authorization plan must too.
             { flushDocumentCommits: true },
           );
-          const result = await whileReleased(options.releaseWorkspace, plan.sourceWorkspace, () =>
-            kind === 'worktree-close'
-              ? closeWorktreeOperation(engine, {
-                  specId,
-                  operationId: body.operationId,
-                  ...(body.finishAfterExternalMerge === undefined
-                    ? {}
-                    : { finishAfterExternalMerge: body.finishAfterExternalMerge }),
-                  ...files,
-                })
-              : // Specification Close never accepts finishAfterExternalMerge (owner decision
-                // 2026-11-20); the schema already rejects a body that sends it.
-                closeSpecificationOperation(engine, {
-                  specId,
-                  operationId: body.operationId,
-                  ...(body.integrateToTargetBranch === undefined
-                    ? {}
-                    : { integrateToTargetBranch: body.integrateToTargetBranch }),
-                  // What the owner was shown: Close deletes exactly that (ADR 0037).
-                  ...(body.securedWork === undefined ? {} : { securedWork: body.securedWork }),
-                  ...files,
-                }),
-          );
+          const close = () =>
+            whileReleased(options.releaseWorkspace, plan.sourceWorkspace, () =>
+              kind === 'worktree-close'
+                ? closeWorktreeOperation(engine, {
+                    specId,
+                    operationId: body.operationId,
+                    ...(body.finishAfterExternalMerge === undefined
+                      ? {}
+                      : { finishAfterExternalMerge: body.finishAfterExternalMerge }),
+                    ...files,
+                  })
+                : // Specification Close never accepts finishAfterExternalMerge (owner decision
+                  // 2026-11-20); the schema already rejects a body that sends it.
+                  closeSpecificationOperation(engine, {
+                    specId,
+                    operationId: body.operationId,
+                    ...(body.integrateToTargetBranch === undefined
+                      ? {}
+                      : { integrateToTargetBranch: body.integrateToTargetBranch }),
+                    // What the owner was shown: Close deletes exactly that (ADR 0037).
+                    ...(body.securedWork === undefined ? {} : { securedWork: body.securedWork }),
+                    ...files,
+                    startedBy: request.authz.readContext().subject,
+                  }),
+            );
+          const { closings } = options;
+          const result =
+            plan.via !== undefined && closings
+              ? await closings.alone(body.operationId, close)
+              : await close();
 
           return reply
-            .code(isClosed(result.status) ? 200 : 202)
-            .send(closeResult(result, request.log));
+            .code(isSettled(result.status) ? 200 : 202)
+            .send(closeResult(result, request, { closings }));
         }),
     );
 
@@ -204,8 +221,21 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
           }
 
           await assertNoRunningTurns(options.runningSessions, preview.sourceWorkspace);
+          // Together: each can wait a moment for the host.
+          const [merged = [], stillOpen] =
+            preview.via === undefined || !seesRepository(request.authz, projectId())
+              ? []
+              : await Promise.all([
+                  options.lastMergedChanges?.(specId),
+                  options.openChangeRequest?.(specId),
+                ]);
+          const open = await requestToClose(engine, preview, stillOpen, merged);
 
-          return reply.code(200).send(toWire(preview));
+          return reply.code(200).send({
+            ...toWire(preview),
+            ...(merged[0] ? { mergedRequest: { reference: merged[0].reference } } : {}),
+            ...(open ? { openChangeRequest: open } : {}),
+          });
         }),
     );
   }
@@ -307,7 +337,7 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
           }),
         );
 
-        return reply.code(isClosed(result.status) ? 200 : 202).send(toWire(result));
+        return reply.code(isSettled(result.status) ? 200 : 202).send(toWire(result));
       }),
   );
 

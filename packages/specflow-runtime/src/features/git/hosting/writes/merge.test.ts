@@ -57,12 +57,14 @@ function setUp({
   sent = done({ state: 'merged' }),
   results = [running],
   limitMs = 1_000,
+  closedMs = 5,
   repository = { host: 'github.com', path: 'team/app' },
 }: {
   readonly looks: readonly Looked[];
   readonly sent?: Sent;
   readonly results?: readonly Sent[];
   readonly limitMs?: number;
+  readonly closedMs?: number;
   readonly repository?: ChangeRequestHost['repository'];
 }) {
   const next = <T>(all: readonly T[]) => {
@@ -90,7 +92,7 @@ function setUp({
       'feature/a',
       7,
       request,
-      { stepMs: 1, limitMs },
+      { stepMs: 1, limitMs, closedMs },
     );
 
   return { run, details, merge, mergeResult };
@@ -132,6 +134,18 @@ describe('what is not merged as the user confirmed it', () => {
       change({ state: 'allowed-without-ci', ci: 'failed' }),
       { withoutCi: 'failed' },
       undefined,
+    ],
+    [
+      'no check came and none is required, which counts only for an archive',
+      change(
+        { state: 'allowed-without-ci', ci: 'unfinished' },
+        {
+          ci: { result: 'not-started', required: false, passed: 0, total: 0 },
+          needsNoChecks: true,
+        },
+      ),
+      {},
+      'ci-changed',
     ],
     ['CI cannot be read', change({ state: 'allowed-without-ci' }), {}, 'ci-changed'],
     [
@@ -283,6 +297,26 @@ describe('a merge', () => {
       result: 'not-merged',
       reason: 'not-open',
     });
+  });
+
+  it('goes on while the host calls it closed for a moment', async () => {
+    const closed = change('none', { state: 'closed' });
+    for (const asked of [
+      { sent: unknown },
+      // The host has named the merge, and its result cannot be read.
+      { sent: running, results: [{ ok: false, failure } as const] },
+    ]) {
+      const soon = setUp({
+        looks: [change(), closed, closed, failed, merged],
+        closedMs: 1_000,
+        ...asked,
+      });
+      expect(await soon.run()).toEqual({ result: 'merged' });
+
+      const never = setUp({ looks: [change(), closed], limitMs: 20, closedMs: 1_000, ...asked });
+      expect(await never.run()).toMatchObject({ result: 'not-merged', reason: 'not-open' });
+      expect(never.merge).toHaveBeenCalledOnce();
+    }
   });
 
   it('is not confirmed when it stays open, and unknown when the host is silent', async () => {

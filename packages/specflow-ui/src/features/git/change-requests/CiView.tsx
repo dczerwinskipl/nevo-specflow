@@ -10,6 +10,7 @@ import { moment } from './changeRequestView';
 import { CheckList } from './CheckList';
 import { CiResult } from './CiResult';
 import { HostNotice } from './HostNotice';
+import type { AskedMerge } from './merge/PullRequestMerge';
 import type { PullRequestRead } from './merge/usePullRequestMerge';
 import { PullRequestsHeading } from './PullRequestsHeading';
 import { SkipHint } from './SkipHint';
@@ -29,6 +30,7 @@ export interface CiViewProps {
   readonly onUpdateBranch: () => void;
   /** Create a pull request, where the Repository page does it. */
   readonly onCreate: () => void;
+  readonly asked?: AskedMerge | undefined;
 }
 
 /** The CI/CD page: one pull request, its result and its checks. */
@@ -43,6 +45,7 @@ export function CiView({
   onOpenRepository,
   onUpdateBranch,
   onCreate,
+  asked,
 }: CiViewProps) {
   const { t, i18n } = useTranslation();
   const now = useNow();
@@ -151,6 +154,7 @@ export function CiView({
               onUpdateBranch={onUpdateBranch}
               onCreate={onCreate}
               onOpenRepository={onOpenRepository}
+              asked={asked}
             />
           </div>
           {unpushed && !withMerge ? (

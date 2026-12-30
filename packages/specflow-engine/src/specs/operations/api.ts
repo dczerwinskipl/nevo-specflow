@@ -1,5 +1,6 @@
 import type { SpecFlowEngine } from '../../application';
 import {
+  cancelClosing,
   closeSpecification,
   findPendingClose,
   inspectCloseWithoutGit,
@@ -204,6 +205,8 @@ export async function closeSpecificationOperation(
     /** The secured work the owner confirmed from the preview, ref and sha (`closeSpecification`). */
     readonly securedWork?: readonly { readonly ref: string; readonly sha: string }[];
     readonly files?: CloseFilesChoice;
+    /** The person who closes; needed for a Close through a change request. */
+    readonly startedBy?: string;
   },
 ): Promise<PublicCloseOperation> {
   return projectResult(await closeSpecification(engine, request));
@@ -211,21 +214,40 @@ export async function closeSpecificationOperation(
 
 /**
  * Runs an unfinished Close again from where it stopped, mostly to finish the removal of its
- * worktree. `files` replaces the decision about its files.
+ * worktree. `files` replaces the decision about its files. `startedBy`: see `resumeClose`.
  */
 export async function resumeCloseOperation(
   engine: SpecFlowEngine,
   operationId: string,
   files?: CloseFilesChoice,
+  startedBy?: string,
 ): Promise<PublicCloseOperation | PublicWorkspaceCloseOperation> {
-  const result = await resumeClose(engine, operationId, files);
+  const result = await resumeClose(engine, operationId, files, startedBy);
 
   return result.journal.plan.kind === 'workspace-close'
     ? workspaceOperationOf(result.journal, cleanupOf(result))
     : projectResult(result);
 }
 
+/**
+ * Cancels a Close through a change request for the person `by`. `cancelled`: it is over and the
+ * Specification is open; otherwise the host has not confirmed it yet, or the archive was merged first.
+ */
+export async function cancelCloseOperation(
+  engine: SpecFlowEngine,
+  operationId: string,
+  by: string,
+): Promise<PublicCloseOperation> {
+  return projectResult(await cancelClosing(engine, operationId, by));
+}
+
 async function projectResult(result: CloseSpecificationResult): Promise<PublicCloseOperation> {
+  if (result.status === 'cancelled') {
+    const { operationId, specId } = result.journal.plan;
+
+    return { operationId, specId, kind: 'specification-close', status: 'cancelled' };
+  }
+
   const operation = await operationOf(result.journal, cleanupOf(result));
   const refusal =
     result.status === 'requires-resolution' ? describeCloseRefusal(result.refusal) : undefined;

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { writeJsonAtomically } from '../../../project/fs/atomic-json';
 import { readFileWindowsSafe, unlinkWindowsSafe } from '../../../project/fs/windows-safe-fs';
 import type { ResolvedProjectHome } from '../../../project/home/home';
+import { isStrayJournalTempName } from '../../durable/journal-store';
 import { CLOSE_JOURNAL_GUARD_BYTES } from '../limits';
 import { CLOSE_UUID, isCloseJournal } from './codec';
 import { CloseOperationError, type CloseJournal } from '../model';
@@ -38,6 +39,10 @@ export async function listCloseJournals(
   const entries = await readdir(directory, { withFileTypes: true });
   const records: CloseJournal[] = [];
   for (const entry of entries) {
+    if (isStrayJournalTempName(entry.name)) {
+      continue;
+    }
+
     if (!entry.isFile() || entry.isSymbolicLink() || !entry.name.endsWith('.json')) {
       throw invalid();
     }

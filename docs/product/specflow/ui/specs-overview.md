@@ -14,7 +14,7 @@ summary: >
   The Specifications list at "/": backend-owned Current sections from where each Specification's
   workflow run stands (Requires attention, In progress, Not started, Ended) or a flat list when the
   Runtime has no work status, the row anatomy (the current step, as the Overview's Now names it) and
-  its information budget, Archive milestones, search with filtered counts and forced disclosure,
+  its information budget, Archive rows, search with filtered counts and forced disclosure,
   responsive behaviour and states.
 related:
   - product.specflow.ui.interaction-model
@@ -60,6 +60,10 @@ display order (`sections`; a project may configure `specs.overview.current.secti
    attempts, or it waits for its Tasks), or a Session executes, without higher attention;
 3. **Not started** (`not-started`) — the workflow run has not started;
 4. **Ended** (`ended`) — the run ended (completed or abandoned) and Close has not archived it yet.
+
+A Specification that is [being closed](specification-overview.md#a-close-that-goes-on) through a pull request
+stands in **In progress**, and in **Requires attention** when the Close goes on only after somebody acted. From
+the moment the integration branch has the archive it is in the Archive collection.
 
 Precedence is `requires-attention > in-progress > not-started > ended`. `unknown` (**Status
 unavailable**) holds a Specification whose workflow cannot be read; it is added after the configured
@@ -107,8 +111,11 @@ no trailing arrow and no row actions menu.
     tasks" (the Tasks that can start are the row's Task progress, below);
   - **Not started**, with "7 steps" on the label line, the not-started track and "First step ·
     <title>" under it when the archetype's workflow resolves;
-  - **Completed** (success check icon), with its Task progress in the Tasks column ("12 of 12"); **Abandoned** (muted archive icon) with when it was abandoned, and no track and no
-    Task progress.
+  - **Work completed** (success check icon), with its Task progress in the Tasks column ("12 of 12"); **Abandoned** (muted archive icon) with when it was abandoned, and no track and no
+    Task progress;
+  - while it is being closed: **Closing** with its position ("Step 2 of 5"), the track of the Close, and what
+    it waits for in the words of the Overview. When somebody has to act, that line leads the cell with the
+    warning icon.
 
   **Requires attention** leads with what to do, from its lead item (the same record as the
   Overview's, `attention.first`): the first item the Overview shows as Needs you, by the one shared
@@ -189,7 +196,7 @@ is larger than between rows. Rows follow
 [information row hierarchy](../../../design-system/principles/information-row-hierarchy.md); no Card
 per row or section.
 
-**Dates.** An instant (Updated, an Archive milestone with a time) is shown as the calendar day in
+**Dates.** An instant (Updated, when an archived one was closed) is shown as the calendar day in
 the reader's time zone; a date-only value (`2026-09-01`) is shown as that day in every zone.
 
 ## Pull requests
@@ -211,10 +218,11 @@ reads once a minute, only while the page is visible and CI runs for one of the l
 
 ## Archive
 
-Archive is historical browsing, not steering. Rows show the milestone, newest first (a note above
-the list says so): **Completed** with its date when `completedAt` exists, else **Archived** with
-`archivedAt`, else **Archived** without a date. The UI never synthesises a milestone date from
-another field. Archive has no sections and no disclosure.
+Archive is historical browsing, not steering. Every row says **Closed**, the last closed first (a note
+above the list says so), with `archivedAt`, or `completedAt` where only that is known, or without a
+date. When something of a Close is left that needs a person, such as the worktree or the local integration
+branch, a line with the warning icon says it under the date. The UI never takes that date from another
+field. Archive has no sections and no disclosure.
 
 ## Search, counts and disclosure
 
@@ -272,5 +280,7 @@ target and no critical state is hidden behind hover. Header and icon are the sam
 - **Read failed:** a notice with Retry; with rows already shown they stay (a transient refresh
   failure keeps the last permitted projection). A collection switch hides the previous collection.
   401 enters session recovery; 403 opens the standalone access-denied screen.
+- **Closings unreadable:** "SpecFlow could not read which specifications are being closed." above the rows, which
+  stay as their workflow says.
 - **Demo:** a quiet sample label next to the collection switch when the Runtime serves demonstration
   data.

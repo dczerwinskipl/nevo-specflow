@@ -1,6 +1,6 @@
 import { Type, type Static } from 'typebox';
 
-import { SpecOverviewItemSchema } from './common';
+import { ClosingsUnreadableSchema, SpecOverviewItemSchema } from './common';
 
 export const ArchivedSpecOverviewItemSchema = Type.Object(
   {
@@ -29,6 +29,7 @@ export const ArchiveSpecsOverviewSchema = Type.Object(
       description:
         'Historical Specification records after per-item spec.view filtering. Archive has no Current classification, signals, sections or current executions.',
     }),
+    closingsUnreadable: ClosingsUnreadableSchema,
   },
   { additionalProperties: false },
 );

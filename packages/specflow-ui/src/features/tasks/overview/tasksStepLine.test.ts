@@ -55,4 +55,11 @@ describe('emptyTasks', () => {
       ended: true,
     });
   });
+
+  it('says none were created while the Specification is closed or being closed', () => {
+    expect(emptyTasks(t, projection({ kind: 'active', step: 's2' } as never), true)).toEqual({
+      title: 'specification.tasksNoneCreated ',
+      ended: true,
+    });
+  });
 });

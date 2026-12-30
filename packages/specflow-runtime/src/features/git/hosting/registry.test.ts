@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { mergeStateOf } from './merge-rule';
 import type { GitHostingProvider, HostedChangeRequest } from './port';
 import { createHostingReads } from './reads';
-import { chooseHosting, HOSTING_PROVIDERS } from './registry';
+import { chooseHosting, HOSTING_PROVIDERS, NO_CAPABILITIES } from './registry';
 
 const project = (
   host: string | undefined,
@@ -67,13 +67,53 @@ describe('the provider of a project', () => {
   it('is absent without Git, a remote or the wish for one', () => {
     expect(chooseHosting({ ...project('github.com'), enabled: false })).toEqual({
       status: 'git-off',
+      capabilities: NO_CAPABILITIES,
     });
     expect(chooseHosting(project('github.com', { provider: 'none' }))).toEqual({
       status: 'switched-off',
+      capabilities: NO_CAPABILITIES,
     });
     expect(chooseHosting(project(undefined, { provider: 'github' }))).toEqual({
       status: 'no-remote',
+      capabilities: NO_CAPABILITIES,
     });
+  });
+});
+
+describe('what the host can do', () => {
+  const all = { changeRequests: true, boundMerge: true, mergedHeads: true };
+
+  it.each([
+    ['github.com', {}, all],
+    ['git.example.com', { provider: 'github' }, all],
+    ['gitlab.com', {}, NO_CAPABILITIES],
+    ['git.example.com', {}, NO_CAPABILITIES],
+    ['github.com', { provider: 'none' }, NO_CAPABILITIES],
+  ] as const)('on %s with %j', (host, settings, capabilities) => {
+    expect(chooseHosting(project(host, settings)).capabilities).toEqual(capabilities);
+  });
+
+  it('is what its provider declares, also when that is not everything', () => {
+    const { capabilities } = chooseHosting(project('gitlab.com'), [gitLab]);
+
+    expect(capabilities).toEqual({ changeRequests: true, boundMerge: false, mergedHeads: true });
+  });
+
+  it('stays the same without a sign-in, which is a request that fails', async () => {
+    const choice = chooseHosting(project('github.com'));
+    if (choice.status !== 'ready') {
+      throw new Error(choice.status);
+    }
+
+    const reads = createHostingReads({ credential: () => Promise.resolve({ kind: 'program' }) });
+    const target = { ...choice, settings: {} };
+    const signedOut = { failure: { kind: 'no-credentials' } };
+
+    expect(choice.capabilities).toEqual(all);
+    expect(await reads.ofBranch(target, 'feature/a')).toMatchObject(signedOut);
+    expect(
+      await reads.write(target, (provider, request) => provider.close(request, 12, 'a'.repeat(40))),
+    ).toMatchObject({ ok: false, ...signedOut });
   });
 });
 
@@ -84,6 +124,8 @@ describe('the provider of a project', () => {
 const gitLab: GitHostingProvider = {
   identity: { id: 'gitlab', name: 'GitLab', term: 'merge-request' },
   recognises: (host) => (host === 'gitlab.com' ? host : undefined),
+  // As if the user had to merge there.
+  capabilities: { changeRequests: true, boundMerge: false, mergedHeads: true },
   program: {
     command: 'glab',
     name: 'GitLab CLI',
@@ -124,6 +166,7 @@ const gitLab: GitHostingProvider = {
   merge: () =>
     Promise.resolve({ ok: true, value: { outcome: 'done', value: { state: 'merged' } } }),
   mergeResult: () => Promise.resolve({ ok: true, value: { outcome: 'unknown' } }),
+  close: () => Promise.resolve({ ok: true, value: { outcome: 'done', value: 'closed' } }),
 };
 
 function mergeRequest(

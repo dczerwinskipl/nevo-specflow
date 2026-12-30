@@ -7,6 +7,9 @@ import type { CloseOperation } from '../../api';
 import { workflowRefusalOf, type WorkflowRefusal } from '../../refusal';
 import { closeKeys, invalidateAfterClose } from './closeQueries';
 
+/** How often a Close that SpecFlow goes on with by itself is read again on an open page. */
+const GOING_ON_REFRESH_MS = 10_000;
+
 /** The Close of the Specification that is to be finished. A person who cannot close it has none. */
 export function usePendingClose(
   specId: string,
@@ -19,6 +22,10 @@ export function usePendingClose(
     queryFn: ({ signal }) => workflowExecutionApi.pendingClose(specId, signal),
     enabled,
     retry: false,
+    refetchInterval: ({ state: { data } }) =>
+      data?.operation && 'closing' in data.operation && data.operation.closing
+        ? GOING_ON_REFRESH_MS
+        : false,
   });
 }
 

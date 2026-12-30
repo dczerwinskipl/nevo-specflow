@@ -23,6 +23,10 @@ export interface MergedChanges {
    * does. None when that is `unknown`.
    */
   readonly last: (specId: string) => Promise<readonly MergedChange[]>;
+  /** The open one of the branch into its integration branch, read as {@link last} does. */
+  readonly stillOpen: (
+    specId: string,
+  ) => Promise<{ readonly number: number; readonly url: string } | undefined>;
 }
 
 export interface MergedChangesOptions {
@@ -100,6 +104,26 @@ export function createMergedChanges(source: ChangeRequestSource, waitMs = WAIT_M
       const facts = await read(specId, 'last');
 
       return facts === 'unknown' ? [] : facts;
+    },
+    async stillOpen(specId) {
+      await read(specId, 'last');
+      try {
+        const [host, { branch, integration }] = await Promise.all([
+          source.host(),
+          source.branchOf(specId),
+        ]);
+        if (host.status !== 'ready' || branch === undefined) {
+          return undefined;
+        }
+
+        const open = host
+          .lastOfBranch(branch)
+          ?.value?.changes.find(({ state, base }) => state === 'open' && base === integration);
+
+        return open && { number: open.number, url: open.url };
+      } catch {
+        return undefined;
+      }
     },
   };
 }

@@ -30,7 +30,7 @@ export type CanonicalSpecSource =
        * an overview problem never fails the manifest read.
        */
       readonly overviewPrefix?: string;
-      /** The Git checkout the Specification is in, when the caller asked (`checkout`) and Git is on. */
+      /** The Git checkout the Specification is in, when the caller asked (`checkout`); absent with Git off. */
       readonly checkout?: CanonicalSpecCheckout;
     });
 
@@ -59,7 +59,8 @@ export interface CanonicalSpecSourceReadOptions {
   /**
    * Describe each included Specification's checkout (`CanonicalSpecCheckout`) from the registry this
    * read already verified and the Git policy (configuration files; no Git process). Absent while Git
-   * is off, and while the policy cannot be read (the reads that need Git refuse with its error).
+   * is off. While the policy cannot be read it is what the registry says, without an integration
+   * branch: the reads that need Git are then still asked, and refuse with the policy's error.
    */
   readonly checkout?: boolean;
 }
@@ -142,7 +143,10 @@ async function readSourcesInRequest(
           ? await readOverviewPrefix(item, options.overviewPrefixBytes)
           : undefined;
 
-      const checkout = policy?.enabled ? checkoutOf(registry, item.workspaceId, policy) : undefined;
+      const checkout =
+        options?.checkout && policy?.enabled !== false
+          ? checkoutOf(registry, item.workspaceId, policy)
+          : undefined;
 
       return {
         ...item,
@@ -166,8 +170,8 @@ async function readSourcesInRequest(
 
 /**
  * The Git policy, or `undefined` when it cannot be read (invalid, missing or unparsable
- * configuration): the checkout is advisory, so nothing about it is claimed and the read goes on,
- * as `advisoryPolicyReason` does. The reads that need Git refuse with the policy's own error.
+ * configuration): the checkout is advisory, so the read goes on, as `advisoryPolicyReason` does. The
+ * reads that need Git refuse with the policy's own error.
  */
 async function readGitPolicyForCheckout(
   engine: SpecFlowEngine,
@@ -182,7 +186,7 @@ async function readGitPolicyForCheckout(
 function checkoutOf(
   registry: WorkspaceRegistry,
   workspaceId: string,
-  policy: GitWorktreePolicy,
+  policy: GitWorktreePolicy | undefined,
 ): CanonicalSpecCheckout {
   const workspace = registry.workspaces.find((item) => item.workspaceId === workspaceId);
   if (!workspace) {
@@ -193,7 +197,7 @@ function checkoutOf(
     );
   }
 
-  const integrationBranch = integrationBranchOf(workspace, policy);
+  const integrationBranch = policy && integrationBranchOf(workspace, policy);
 
   return {
     kind: workspace.kind,

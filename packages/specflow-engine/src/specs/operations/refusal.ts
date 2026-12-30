@@ -15,6 +15,7 @@ import type { ClaimHolder } from '../durable';
 import {
   CloseOperationError,
   type CloseRepositoryBlocker,
+  type NotIntegrated,
   type SpecificationExitBlocker,
   type UnfinishedMerge,
   type WorktreeFiles,
@@ -59,6 +60,8 @@ export interface CloseRefusal {
   readonly heldBy?: Pick<ClaimHolder, 'kind' | 'operationId'>;
   readonly repository?: readonly CloseRepositoryBlocker[];
   readonly blockers?: readonly SpecificationExitBlocker[];
+  /** Why everything of the branch is not proved to be in the integration branch: one thing to do. */
+  readonly notIntegrated?: NotIntegrated;
   /** `CLOSE_EXTERNAL_MERGE_MISMATCH`: files that are missing or different in the target. */
   readonly paths?: readonly string[];
   readonly setAsideWork?: readonly SetAsideBlocker[];
@@ -123,6 +126,7 @@ const TEXTS: Readonly<Record<KnownCode, Text>> = {
     'Only a worktree can be closed after an external merge.',
   ],
   CLOSE_RECOVERY_REQUIRED: INSPECT,
+  CLOSE_ALREADY_MERGING: ['changed-meanwhile', 'The archive is being merged already.'],
   CLOSE_FILES_NEED_DECISION: ['files-need-decision', 'The worktree has files that are not in Git.'],
   CLOSE_JOURNAL_CORRUPT: ['recovery', 'The record of a Close is damaged.'],
 
@@ -221,7 +225,8 @@ export function describeCloseRefusal(error: unknown): CloseRefusal | undefined {
 }
 
 function describeCloseError(error: CloseOperationError): CloseRefusal {
-  const { code, heldBy, repository, paths, setAside, worktree, unfinishedMerge } = error;
+  const { code, heldBy, repository, paths, setAside, worktree, unfinishedMerge, notIntegrated } =
+    error;
   // The owner of an agent's claim is its Session.
   const blockers =
     heldBy?.kind === 'external'
@@ -254,5 +259,6 @@ function describeCloseError(error: CloseOperationError): CloseRefusal {
     ...(setAside.length > 0 ? { setAsideWork: setAside } : {}),
     ...(worktree ? { worktree } : {}),
     ...(unfinishedMerge ? { unfinishedMerge } : {}),
+    ...(notIntegrated ? { notIntegrated } : {}),
   };
 }

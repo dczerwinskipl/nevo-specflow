@@ -109,6 +109,7 @@ function renderNow(
       pendingClose: vi.fn(never),
       closeOperation: vi.fn(never),
       resumeClose: vi.fn(never),
+      cancelClose: vi.fn(never),
       ...api,
     },
     ...(git ? { checkoutGitApi: { ...INTERRUPTED_FAILED_GIT, state: git } } : {}),

@@ -3,7 +3,6 @@ import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Button, InlineNote, Typography } from '@nevo/ui';
 import { TextAction } from '../../../shared/actions';
-import { productIcons } from '../../../shared/product-icons';
 import { writeOutcomeUnknown } from '../../../shared/http/apiErrorCode';
 import { taskAuthoringKeys } from '../authoring/queries';
 import { specificationActionsKey } from '../read-model';
@@ -11,6 +10,7 @@ import { useDocumentsApi } from '../../documents';
 import { documentTreeKeys } from '../../documents/read-model';
 import { subscribeTaskAttention } from '../overview/attentionRequests';
 import { NowOperationsMenu } from './NowOperationsMenu';
+import { WorkflowEntryButton } from './now/WorkflowEntryButton';
 import { FINDING_TEXT_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
 import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { WorkflowSubjectRef } from './api';
@@ -792,15 +792,7 @@ export function WorkflowNow({
         {t('workflowExecution.inspector.open')}
       </TextAction>
     ) : (
-      <Button
-        variant="ghost"
-        size="sm"
-        leadingIcon={productIcons.workflowStep}
-        onClick={onOpenWorkflow}
-        data-now-workflow-entry=""
-      >
-        {t('workflowExecution.inspector.open')}
-      </Button>
+      <WorkflowEntryButton onOpen={onOpenWorkflow} />
     )
   ) : undefined;
   const headerActions =

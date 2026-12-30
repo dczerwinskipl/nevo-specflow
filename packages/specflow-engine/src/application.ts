@@ -1,5 +1,6 @@
 import { runFreshVerification, runReadRequest } from './project/request-verification-memo';
 import type { CheckoutQuiescence } from './specs/lifecycle/checkout-quiescence-port';
+import type { ClosingPort } from './specs/lifecycle/closing/host';
 import type { SpecificationExitGuard } from './specs/lifecycle/exit-guard';
 import type { AttemptCommitHolds } from './specs/uncommitted/attempts';
 import type { ResultAnswer } from './workflow/state/result-answer';
@@ -71,6 +72,11 @@ export interface SpecFlowEngine {
    * or the CLI) through `withCheckoutQuiescence`. Absent, Close does not remove a checkout.
    */
   readonly checkoutQuiescence?: CheckoutQuiescence;
+  /**
+   * The project's Git host and the rights of the person who closes, from the host process through
+   * `withClosing`. Absent, no Close goes through a change request.
+   */
+  readonly closing?: ClosingPort;
 }
 
 /** The owner's saved answers, as the admission of an agent and the workflow's reads need them. */

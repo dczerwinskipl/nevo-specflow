@@ -48,6 +48,14 @@ export interface EffectiveAutoCommit {
   readonly source: AutoCommitSource;
 }
 
+/** How a finished Specification gets into the project's integration branch: a rule of the team. */
+export const GIT_INTEGRATIONS = ['pull-request', 'local'] as const;
+export type GitIntegration = (typeof GIT_INTEGRATIONS)[number];
+
+/** What a project does that sets no `git.integration`: it uses pull requests if it has a remote. */
+export const defaultIntegration = (hasRemote: boolean): GitIntegration =>
+  hasRemote ? 'pull-request' : 'local';
+
 /** Project Home is the only authority for operational Git policy. */
 export interface GitWorktreePolicy {
   /** `git.enabled`; `false` also when the project configuration has no `git:` block at all. */
@@ -59,6 +67,8 @@ export interface GitWorktreePolicy {
   readonly buildOutput: readonly string[];
   /** Independently configured destination for existing-worktree integration. */
   readonly integrationTargetBranch?: string;
+  /** `git.integration`, committed only; absent when not set ({@link defaultIntegration} decides). */
+  readonly integration?: GitIntegration;
   /** Nothing is protected by default (`protectedBranches: []`, no allow-list). */
   readonly commits: GitCommitsPolicy;
   /**
@@ -140,6 +150,7 @@ export function parseGitWorktreePolicy(
         key !== 'enabled' &&
         key !== 'worktrees' &&
         key !== 'integrationTargetBranch' &&
+        key !== 'integration' &&
         key !== 'commits' &&
         key !== 'hosting',
     )
@@ -180,6 +191,7 @@ export function parseGitWorktreePolicy(
   }
 
   const target = localGit.integrationTargetBranch ?? projectTarget;
+  const integration = parseIntegration(value.integration);
 
   return {
     enabled: localGit.enabled ?? value.enabled,
@@ -187,11 +199,21 @@ export function parseGitWorktreePolicy(
     buildOutput: localGit.buildOutput ?? projectBuildOutput ?? DEFAULT_BUILD_OUTPUT,
     ...(baseRef !== undefined ? { baseRef } : {}),
     ...(target !== undefined ? { integrationTargetBranch: target } : {}),
+    ...(integration !== undefined ? { integration } : {}),
     commits: parseCommitsPolicy(value.commits),
     ...(localGit.worktreesRoot !== undefined ? { worktreesRoot: localGit.worktreesRoot } : {}),
     ...(localGit.auto !== undefined ? { localAutoCommit: localGit.auto } : {}),
     ...(hosting !== undefined ? { hosting } : {}),
   };
+}
+
+function parseIntegration(value: unknown): GitIntegration | undefined {
+  const integration = GIT_INTEGRATIONS.find((entry) => entry === value);
+  if (value !== undefined && integration === undefined) {
+    throw invalid(`git.integration must be one of: ${GIT_INTEGRATIONS.join(', ')}.`);
+  }
+
+  return integration;
 }
 
 const WORKTREE_KEYS: readonly string[] = ['branchPattern', 'baseRef', 'buildOutput'];
@@ -328,8 +350,8 @@ function parsePatternList(label: string, value: unknown): readonly string[] {
 }
 
 /**
- * Workstation-local Git overrides and settings. `git.commits.protectedBranches` and
- * `git.commits.allowedBranches` remain committed project policy and are rejected here.
+ * Workstation-local Git overrides and settings. `git.integration`, `git.commits.protectedBranches`
+ * and `git.commits.allowedBranches` remain committed project policy and are rejected here.
  */
 function parseLocalGit(localConfig: unknown): {
   readonly enabled?: boolean;
@@ -346,6 +368,10 @@ function parseLocalGit(localConfig: unknown): {
   }
 
   const local = localConfig.git;
+  if (isRecord(local) && local.integration !== undefined) {
+    throw invalid('git.integration can be set only in the project configuration.');
+  }
+
   if (
     !isRecord(local) ||
     Object.keys(local).some(

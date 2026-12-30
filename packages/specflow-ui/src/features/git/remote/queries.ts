@@ -21,12 +21,16 @@ import type { RemoteState } from './remoteView';
 const PUSHING_REFRESH_MS = 5_000;
 
 /** The read of the branch against the remote as of the last fetch. */
-export function useRemoteRead(specId: string) {
+export function useRemoteRead(
+  specId: string,
+  { enabled = true }: { readonly enabled?: boolean } = {},
+) {
   const { branchRemoteApi } = useAppServices();
 
   return useQuery({
     queryKey: branchUpdateKeys.remote(specId),
     queryFn: ({ signal }) => branchRemoteApi.state(specId, signal),
+    enabled,
     retry: false,
     refetchOnWindowFocus: true,
     refetchInterval: ({ state }) =>

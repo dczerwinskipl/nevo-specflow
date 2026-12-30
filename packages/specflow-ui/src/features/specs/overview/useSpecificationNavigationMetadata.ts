@@ -7,6 +7,8 @@ export interface SpecificationNavigationMetadata {
   readonly key?: string;
   readonly documentCount: number | undefined;
   readonly hasCheckout: boolean | undefined;
+  /** Its pull requests stay known without the checkout. */
+  readonly isClosed?: true;
   /** The last successful snapshot is shown while its refresh failed. */
   readonly stale?: boolean;
 }
@@ -56,6 +58,7 @@ export function projectSpecificationNavigation(
           ? data.documents.length
           : undefined,
       hasCheckout: data.hasCheckout,
+      ...(data.closedAt !== undefined ? { isClosed: true as const } : {}),
       stale: query.status === 'error',
     },
   };

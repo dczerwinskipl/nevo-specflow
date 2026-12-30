@@ -5,7 +5,8 @@ import { isOffered } from '../../change-requests/merge/mergeRequest';
  * What an open pull request waits for. The first four are operations of the branch, `ci` and `host`
  * are things to look at, and `merge` ends it.
  */
-export type NextStep = 'commit' | 'pull-and-merge' | 'push' | 'update' | 'ci' | 'host' | 'merge';
+export type OpenRequestStep =
+  'commit' | 'pull-and-merge' | 'push' | 'update' | 'ci' | 'host' | 'merge';
 
 /** Everything the next step follows from, as plain values: no reads, no page and no React. */
 export interface NextStepFacts {
@@ -47,7 +48,7 @@ const ON_HOST: ReadonlySet<ChangeRequest['headline']> = new Set([
 function stepAtHost(
   pull: NonNullable<NextStepFacts['pull']>,
   { target, canMerge }: NextStepFacts,
-): NextStep | undefined {
+): OpenRequestStep | undefined {
   const { base, draft, ci, merge, headline } = pull;
   const reasons = new Set<string | undefined>([
     headline,
@@ -72,10 +73,11 @@ function stepAtHost(
 }
 
 /**
- * The one next step of a branch with an open pull request: first what is here and not in it, then what
+ * The one next step of a branch with an open pull request, for `nextAction`, which every place asks:
+ * first what is here and not in it, then what
  * the host waits for. `undefined`: nothing to do now, or a fact it depends on is not known.
  */
-export function nextStepOf(facts: NextStepFacts): NextStep | undefined {
+export function nextStepOf(facts: NextStepFacts): OpenRequestStep | undefined {
   const { isBusy, files, isDiverged, leftOut, pull } = facts;
   if (isBusy || files === undefined || leftOut === undefined) {
     return undefined;

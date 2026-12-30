@@ -143,6 +143,7 @@ function renderDialog({
     pendingClose,
     closeOperation,
     resumeClose,
+    cancelClose: vi.fn(never),
   };
   const defaults = createSpecFlowAppServices();
   const services = createSpecFlowAppServices({
@@ -307,6 +308,24 @@ describe('the integration branch on the remote', () => {
     expect(closePreview).toHaveBeenCalledTimes(2);
   });
 
+  it('says which files of the main folder the merge would overwrite', async () => {
+    const refused = refusal('CLOSE_PREFLIGHT', 422);
+    (refused.cause as { data: Record<string, unknown> }).data.repository = [
+      { kind: 'ignored-file-in-the-way', paths: ['local.env'], count: 1 },
+    ];
+    const dialog = renderDialog({
+      closePreview: vi.fn(() => Promise.resolve(planned())),
+      close: vi.fn(() => Promise.reject(refused)),
+    });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
+
+    expect(await within(dialog).findByText(/^The merge would overwrite files in/)).toBeTruthy();
+    expect(within(dialog).getByText('Move or rename them.')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Show files' }));
+    expect(within(dialog).getByText('local.env')).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Check again' })).toBeTruthy();
+  });
+
   it('is pulled at its row when something else is in the way too', async () => {
     const calls: { name: string; input?: unknown }[] = [];
     const both = refusal('CLOSE_PREFLIGHT', 422);
@@ -340,6 +359,16 @@ describe('the integration branch on the remote', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Pull' }));
     expect(await within(dialog).findByText('Ready to close')).toBeTruthy();
     expect(calls.at(-1)).toEqual({ name: 'pullIntegration', input: { branch: 'main' } });
+  });
+
+  it('is not named by a Close through a pull request, which brings it up to date', async () => {
+    const dialog = renderDialog({
+      closePreview: () => Promise.resolve({ ...planned(), via: 'pull-request' }),
+      branchRemoteApi: fakeBranchRemoteApi(localMain(), {}),
+    });
+
+    expect(await within(dialog).findByRole('button', { name: 'Close specification' })).toBeTruthy();
+    expect(within(dialog).queryByText('Local main is out of date')).toBeNull();
   });
 
   it('is named out of date although the Close is ready, and never holds it', async () => {

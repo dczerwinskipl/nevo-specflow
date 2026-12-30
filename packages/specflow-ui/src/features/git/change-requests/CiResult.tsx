@@ -12,7 +12,7 @@ import type { LeftOut } from '../remote/leftOut';
 import { ciResult, duration, endedText, openText } from './changeRequestView';
 import { resultParts } from './checkRows';
 import { ExternalLink } from './ExternalLink';
-import { PullRequestMerge } from './merge/PullRequestMerge';
+import { PullRequestMerge, type AskedMerge } from './merge/PullRequestMerge';
 import type { PullRequestRead } from './merge/usePullRequestMerge';
 import { NextAfterMerge } from './NextAfterMerge';
 import type { AfterMerge } from './useCiPage';
@@ -43,6 +43,7 @@ export function CiResult({
   onUpdateBranch,
   onCreate,
   onOpenRepository,
+  asked,
 }: {
   readonly specId: string;
   readonly provider: HostingProvider;
@@ -63,6 +64,7 @@ export function CiResult({
   /** Create the next one, where the Repository page does it. */
   readonly onCreate: () => void;
   readonly onOpenRepository: () => void;
+  readonly asked?: AskedMerge | undefined;
 }) {
   const { t, i18n } = useTranslation();
   const say = useMessage();
@@ -134,6 +136,7 @@ export function CiResult({
         leftOut={leftOut}
         note={mergeNote}
         onUpdateBranch={changeRequest.base === integration ? onUpdateBranch : undefined}
+        asked={asked}
         resultRef={heading}
       />
       {next && !stale ? (

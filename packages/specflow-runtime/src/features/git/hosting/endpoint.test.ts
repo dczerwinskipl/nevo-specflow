@@ -1,8 +1,10 @@
 import {
   BranchUpdateError,
+  closeInProgress,
   listChangeRequestBranches,
   readBranchRemoteState,
   readChangeRequestBranch,
+  readClosingsOf,
   readCommitsBehind,
   readNewChangeRequest,
   readProjectHosting,
@@ -17,9 +19,11 @@ import { base, details, failedRun, HEAD, list, pull, run } from './github/answer
 
 vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nevo/specflow-engine')>()),
+  closeInProgress: vi.fn(),
   listChangeRequestBranches: vi.fn(),
   readBranchRemoteState: vi.fn(),
   readChangeRequestBranch: vi.fn(),
+  readClosingsOf: vi.fn(),
   readCommitsBehind: vi.fn(),
   readNewChangeRequest: vi.fn(),
   readProjectHosting: vi.fn(),
@@ -52,6 +56,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetched);
   vi.stubEnv('TEST_TOKEN', TOKEN);
   onHost('github.com');
+  vi.mocked(closeInProgress).mockResolvedValue(false);
   vi.mocked(readProposedRanges).mockResolvedValue([]);
   vi.mocked(readChangeRequestBranch).mockResolvedValue({
     root: 'C:/none',
@@ -115,6 +120,64 @@ describe('the pull requests of a Specification', () => {
           },
         },
       ],
+    });
+  });
+
+  it('are still those of its branch once the Specification is closed, and offer nothing', async () => {
+    const closed = { specId: SPEC, closedAt: '2026-12-30T08:10:00Z', branch: 'feature/a' };
+    vi.mocked(readClosingsOf).mockResolvedValue({ closed: { ...closed, integration: 'main' } });
+    vi.mocked(readNewChangeRequest).mockResolvedValue('available');
+    const may = [...DEVELOPER, 'spec.push-branch', 'spec.merge-change-request'];
+    const read = async () => {
+      answers(list([pull([], { state: 'MERGED', closedAt: closed.closedAt })]));
+
+      return (await appFor(may).inject(LIST)).json<object>();
+    };
+
+    // The worktree is still there until the local branch has the archive.
+    const withWorktree = await read();
+    const unavailable = new BranchUpdateError('BRANCH_UPDATE_UNAVAILABLE', 'It is archived.');
+    vi.mocked(readChangeRequestBranch).mockRejectedValue(unavailable);
+    for (const shown of [withWorktree, await read()]) {
+      expect(shown).toMatchObject({
+        integration: 'main',
+        can: { push: false, merge: false },
+        changeRequests: [{ number: 540 }],
+      });
+      expect(shown).not.toHaveProperty('create');
+    }
+
+    // Any other archived one has none to ask for.
+    vi.mocked(readClosingsOf).mockResolvedValue({});
+    expect((await appFor(may).inject(LIST)).statusCode).toBe(422);
+  });
+
+  it('are shown and offer nothing while the Specification is being closed', async () => {
+    vi.mocked(readClosingsOf).mockResolvedValue({});
+    vi.mocked(closeInProgress).mockResolvedValue(true);
+    vi.mocked(readNewChangeRequest).mockResolvedValue('available');
+    answers(list([pull([], { state: 'MERGED', closedAt: '2026-12-30T08:10:00Z' })]));
+    const may = [...DEVELOPER, 'spec.push-branch', 'spec.merge-change-request'];
+    const shown = (await appFor(may).inject(LIST)).json<object>();
+
+    expect(shown).toMatchObject({
+      can: { push: false, merge: false },
+      changeRequests: [{ number: 540 }],
+    });
+    expect(shown).not.toHaveProperty('create');
+  });
+
+  it('are offered after it was opened again, also when the Closes cannot be read', async () => {
+    vi.mocked(readClosingsOf).mockResolvedValue({});
+    // A damaged journal of any Specification.
+    vi.mocked(closeInProgress).mockRejectedValue(new Error('CLOSE_JOURNAL_CORRUPT'));
+    vi.mocked(readNewChangeRequest).mockResolvedValue('available');
+    answers(list([pull([], { state: 'MERGED', closedAt: '2026-12-30T08:10:00Z' })]));
+    const may = [...DEVELOPER, 'spec.push-branch', 'spec.merge-change-request'];
+
+    expect((await appFor(may).inject(LIST)).json()).toMatchObject({
+      can: { push: true, merge: true },
+      create: 'available',
     });
   });
 

@@ -15,7 +15,10 @@ import {
   useUnreadBranch,
   type AwaitedRead,
 } from '../../read-model';
+import { isClosingStopped } from '../../next-action/closing';
 import { useRemoteRead } from '../../remote/queries';
+import { useNow } from '../../../../shared/operations/panel/relativeTime';
+import { useSpecificationWorkspace } from '../../../specs/read-model';
 import type { ActionId } from '../model/actions';
 import type { RepositoryReads } from '../model/model';
 import type { SelectionReads } from '../model/selection';
@@ -41,6 +44,8 @@ export interface PageReads {
   readonly readAt: number;
   readonly readAgain: () => void;
   readonly isReading: boolean;
+  /** The comparison is read, also when there is one already. */
+  readonly isComparingAgain: boolean;
   /** Of the branch against its remote: what this page did last, until it is read again. */
   readonly afterRemote: AwaitedRead | undefined;
   readonly afterUpdate: AwaitedRead | undefined;
@@ -65,6 +70,8 @@ export function useRepositoryReads(specId: string): PageReads {
   const status = useBranchUpdateStatus(specId);
   const remote = useRemoteRead(specId);
   const requests = useChangeRequests(specId, { follow: true });
+  const now = useNow();
+  const { closedAt, closing } = useSpecificationWorkspace(specId).data ?? {};
   const preview = status.data?.kind === 'preview' ? status.data.preview : undefined;
   const { behind = 0, ahead = 0 } = preview?.relation ?? {};
   const comparison = useBranchComparison(specId, {
@@ -171,6 +178,10 @@ export function useRepositoryReads(specId: string): PageReads {
     arePullsRead: !arePullsFailed,
     incoming: incoming.data,
     own: own.data?.pages[0],
+    close:
+      (closedAt ?? closing?.closedAt)
+        ? 'done'
+        : closing && (isClosingStopped(closing, now) ? 'stopped' : 'going-on'),
   };
 
   return {
@@ -196,6 +207,7 @@ export function useRepositoryReads(specId: string): PageReads {
       }
     },
     isReading: [git, status, remote, requests].some(({ isFetching }) => isFetching),
+    isComparingAgain: comparison.isFetching,
     afterRemote,
     afterUpdate,
     updated: { at: lastUpdate, isRead: !awaitsUpdate },

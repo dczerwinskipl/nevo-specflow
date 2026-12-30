@@ -145,7 +145,10 @@ export function branchState(
 
 type UnknownReason = Extract<BranchComparison['integration'], { state: 'unknown' }>['reason'];
 
-function unknownText({ target = '', pullHost }: BranchModel, reason: UnknownReason): Message {
+export function unknownText(
+  { target = '', pullHost }: BranchModel,
+  reason: UnknownReason,
+): Message {
   if (reason === 'host-unread' && pullHost === 'none') {
     return message('git.page.branch.unknownAlone', { target });
   }

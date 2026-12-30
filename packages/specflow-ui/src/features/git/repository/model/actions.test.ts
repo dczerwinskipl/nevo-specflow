@@ -295,6 +295,30 @@ describe('what the page can change', () => {
     ).toMatchObject({ wayOut: { kind: 'documents' } });
   });
 
+  it('offers nothing for a closed Specification', () => {
+    const open = actionsOf({ git: dirty });
+    expect(Object.keys(open.states)).toContain('commit');
+
+    expect(actionsOf({ git: dirty, close: 'done' }).states).toEqual({});
+  });
+
+  it('says that the Specification is being closed, whatever holds the checkout', () => {
+    const { cause, states } = actionsOf({
+      git: { ...dirty, waits: { commit: 'agent-working' } },
+      status: statusOf(previewOf({ behind: 1, blockers: [blocker('operation-in-progress')] })),
+      close: 'going-on',
+    });
+
+    expect(states).toEqual({});
+    expect(cause && say(cause.text)).toBe('Trwa zamykanie specyfikacji.');
+    expect(cause?.wayOut).toEqual({ kind: 'overview' });
+
+    const stopped = actionsOf({ git: dirty, close: 'stopped' });
+    expect(stopped.states).toEqual({});
+    expect(stopped.mayMerge).toBe(false);
+    expect(stopped.cause).toMatchObject({ kind: 'closing-stopped', wayOut: { kind: 'overview' } });
+  });
+
   it('does not offer a commit to somebody who may not make one', () => {
     const git = { ...dirty, canCommit: false };
 

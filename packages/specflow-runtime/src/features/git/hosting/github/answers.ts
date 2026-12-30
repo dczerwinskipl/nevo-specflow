@@ -21,6 +21,7 @@ export const CheckRunSchema = Type.Object({
   isRequired: Type.Optional(Type.Boolean()),
   checkSuite: Maybe(
     Type.Object({
+      status: Type.String(),
       app: Maybe(Type.Object({ databaseId: Maybe(Type.Integer()), name: MaybeText })),
       workflowRun: Maybe(
         Type.Object({
@@ -286,6 +287,20 @@ export const ReadyAnswerSchema = Type.Object({
   markPullRequestReadyForReview: Type.Object({
     pullRequest: Type.Object({ isDraft: Type.Boolean() }),
   }),
+});
+
+export const StateAnswerSchema = Type.Object({
+  repository: Maybe(
+    Type.Object({
+      pullRequest: Maybe(Type.Object({ state: Type.String(), headRefOid: Type.String() })),
+    }),
+  ),
+});
+
+/** A pull request that was just closed, over REST. `merged` when somebody had merged it before. */
+export const ClosedSchema = Type.Object({
+  state: Type.Literal('closed'),
+  merged: Type.Boolean(),
 });
 
 /** A new pull request, over REST. */

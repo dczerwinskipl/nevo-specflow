@@ -27,7 +27,13 @@ const USER = JSON.stringify({ kind: 'user', id: 'demo-user' });
 
 it.each([
   ['nobody has to sign in', none, LOCAL, true],
-  ['a local user is configured', local, LOCAL, undefined],
+  ['the local identity is the configured local user', local, LOCAL, true],
+  [
+    'who has only the rights of that user',
+    { ...local, localUserId: 'somebody-else' },
+    LOCAL,
+    false,
+  ],
   ['signing in is required', required, LOCAL, undefined],
   ['a signed-in user', required, USER, true],
   ['the configured local user', local, USER, true],

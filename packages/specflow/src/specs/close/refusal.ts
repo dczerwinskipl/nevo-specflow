@@ -101,7 +101,8 @@ function repositoryLines(
     }
 
     case 'other-specification-changes':
-    case 'merge-conflict': {
+    case 'merge-conflict':
+    case 'ignored-file-in-the-way': {
       const more = blocker.count - blocker.paths.length;
 
       return [

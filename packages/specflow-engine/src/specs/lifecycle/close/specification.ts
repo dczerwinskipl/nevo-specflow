@@ -20,12 +20,15 @@ import {
 import { reserveCloseOperation } from '../reservation';
 import { pruneUncommitted } from '../../uncommitted';
 import { advanceCloseIntegration } from './integration';
+import { advanceClosing, type ClosingAdvance } from '../closing/advance';
 import { requireQuietCheckoutBeforeClose } from '../checkout-quiescence';
 import { releaseRefusedClose, type HeldClose } from './release';
 import { finishCloseWithoutGit } from './without-git';
 
 export type CloseSpecificationResult =
   | FinishedClose
+  /** Through a change request: it goes on by itself, and `request.standing` says how it stands. */
+  | ClosingAdvance
   | {
       readonly status: 'requires-resolution';
       readonly journal: CloseJournal;
@@ -152,6 +155,8 @@ export async function closeSpecification(
      */
     readonly securedWork?: readonly ConfirmedWorkRef[];
     readonly files?: CloseFilesChoice;
+    /** The person who closes; needed for a Close through a change request. */
+    readonly startedBy?: string;
   },
 ): Promise<CloseSpecificationResult> {
   // Refused before any mutation, and before admission even starts (owner decision 2026-11-20): do
@@ -163,6 +168,10 @@ export async function closeSpecification(
     kind: 'specification-close',
     ...request,
   });
+  if (admission.journal.plan.via !== undefined) {
+    return advanceClosing(engine, request.operationId, request);
+  }
+
   // The reservation decided the repository mode once (or replays the mode it pinned).
   const gitOff = admission.journal.plan.gitOff === true;
   const held: HeldClose = { journal: admission.journal };

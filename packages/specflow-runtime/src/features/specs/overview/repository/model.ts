@@ -1,3 +1,4 @@
+import type { PublicClosing } from '@nevo/specflow-engine';
 import type {
   CurrentSpecOverviewItem,
   CurrentSpecWorkflow,
@@ -21,6 +22,8 @@ export interface SpecOverviewRecord {
   readonly tags?: readonly string[];
   readonly updatedAt: string;
   readonly progress: SpecProgressRecord | null;
+  /** It is being closed through a pull request; with `closedAt` it is closed. */
+  readonly closing?: PublicClosing;
 }
 
 export type CurrentSpecAttentionReasonRecord =

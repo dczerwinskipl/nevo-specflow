@@ -62,6 +62,7 @@ import { createArtifacts, createArtifactsFeature } from '../features/artifacts';
 import { createWorkstationPagePictures } from '../features/page-pictures';
 import { createPhotos } from '../features/photos';
 import {
+  closingHost,
   createEngineChangeRequestSource,
   createGitFeature,
   createMergedChanges,
@@ -562,6 +563,9 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
     demo?.git.changeRequests ??
     (engine ? createEngineChangeRequestSource(engine, environment) : undefined);
   const mergedChanges = changeRequests && createMergedChanges(changeRequests);
+  const closeThrough =
+    dependencies.specs?.closingHost ??
+    (changeRequests ? () => closingHost(changeRequests) : undefined);
   const specsFeature = createSpecsFeature({
     ...(config.specs ? { config: config.specs } : {}),
     dependencies: {
@@ -578,6 +582,10 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
             runningSessions: (workspaceId) => workspaceOccupancy.runningSessions(workspaceId),
           }),
         ),
+      ...(closeThrough ? { closingHost: closeThrough } : {}),
+      // Beside the Runtime that has the project (its Session store) this one only answers.
+      ownsProject: () =>
+        config.sessions?.enabled !== true || sessionsFeature.runtime?.coordinator !== undefined,
       overviewRepository: dependencies.specs?.overviewRepository ?? demo?.overviewRepository,
       workspaceRepository: dependencies.specs?.workspaceRepository ?? demo?.workspaceRepository,
       contributions,
@@ -608,7 +616,11 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       projectId,
       ...(demo ? { branchReads: demo.branchReads } : {}),
       ...(mergedChanges
-        ? { mergedChanges: mergedChanges.read, lastMergedChanges: mergedChanges.last }
+        ? {
+            mergedChanges: mergedChanges.read,
+            lastMergedChanges: mergedChanges.last,
+            openChangeRequest: mergedChanges.stillOpen,
+          }
         : {}),
       // Branch update's Resolve with agent runs a Turn in a Session of the Specification (#264).
       ...(mode === 'project' && engine

@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect } from 'storybook/test';
 import { branchUpdateScenarios } from '../branch-update/BranchUpdate.stories-support';
+import { fixedClock } from '../../../app/fixedClock.stories-support';
+import { CLOSING_CLOCK, closings } from '../next-action/closing.stories-support';
 import { remoteScenarios } from '../remote/remote.stories-support';
 import { changeRequestScenarios } from './changeRequests.stories-support';
 import { ChangeRequestPage } from './ChangeRequestPage.stories-support';
@@ -90,6 +92,19 @@ export const SpecificationsWithoutHost: Story = { args: { ...list, scenario: und
 /** The read failed: which pull request it is stays true, the result of CI may not. */
 export const SpecificationsAfterFailedRead: Story = {
   args: { ...list, scenario: 'signed-out-later' },
+  globals: phone,
+};
+
+/** What a Close does by itself stands in the row; what stopped asks for attention. */
+export const SpecificationsClosing: Story = {
+  ...visual,
+  beforeEach: fixedClock(CLOSING_CLOCK),
+  args: { ...list, closing: closings['ci-running']() },
+};
+export const SpecificationsClosingStopped: Story = {
+  ...visual,
+  beforeEach: fixedClock(CLOSING_CLOCK),
+  args: { ...list, closing: closings['ci-failed']() },
   globals: phone,
 };
 

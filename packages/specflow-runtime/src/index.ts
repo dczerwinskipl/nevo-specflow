@@ -14,6 +14,9 @@ export { startRuntime, type RuntimeHandle, type RuntimeStartOptions } from './ru
 // Agent Sessions run only in the Runtime that owns the Project's Session store; a Close in any
 // other process (the CLI) asks that store's owner record whether an agent can work in a checkout.
 export { sessionStoreCheckoutQuiescence } from './features/sessions';
+// A Close through a pull request in the CLI: the project's Git host, and the person it is for.
+export { localClosingPort } from './features/git';
+export { TRUSTED_LOCAL_SUBJECT } from './features/auth';
 // The product CLI of a write Turn sends its writes to the Runtime's agent broker (D11).
 export {
   AgentBrokerClientError,

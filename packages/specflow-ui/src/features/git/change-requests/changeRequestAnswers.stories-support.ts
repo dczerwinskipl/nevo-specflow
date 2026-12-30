@@ -182,6 +182,7 @@ export const changeRequestAnswers = {
   'merge-not-confirmed': merges({ result: 'not-confirmed' }),
   'merge-unknown': merges({ result: 'unknown' }, 'unreachable-ready'),
   'merge-other': merges({ result: 'other-merge', method: 'rebase' }),
+  'merge-closing': { merge: rejects(refusal('CHANGE_REQUEST_BUSY', { reason: 'closing' })) },
   'merge-busy': { merge: rejects(refusal('CHANGE_REQUEST_BUSY')) },
   'merge-lost': { merge: rejects(lostAnswer()) },
   'merge-lost-merged': { merge: rejects(lostAnswer()), then: 'merged-now' },
@@ -283,6 +284,7 @@ export const changeRequestAnswers = {
     create: pending,
     stage: () => 'pushing',
   },
+  'create-closing': { create: rejects(refusal('CHANGE_REQUEST_BUSY', { reason: 'closing' })) },
   'create-busy': { create: rejects(refusal('CHANGE_REQUEST_BUSY')) },
   'create-stale': {
     create: rejects(refusal('CHANGE_REQUEST_STALE')),

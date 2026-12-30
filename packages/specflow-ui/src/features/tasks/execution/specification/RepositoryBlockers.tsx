@@ -197,6 +197,15 @@ function describe(
         paths: blocker.paths,
         count: blocker.count,
       };
+    case 'ignored-file-in-the-way':
+      return {
+        title: named
+          ? t('workflowExecution.close.repository.named.ignoredFile.title', branch)
+          : t('workflowExecution.close.repository.ignoredFile.title'),
+        line: t('workflowExecution.close.repository.ignoredFile.line'),
+        paths: blocker.paths,
+        count: blocker.count,
+      };
     case 'project-config-changed':
       return {
         title: t('workflowExecution.close.repository.projectConfig.title'),
@@ -230,6 +239,13 @@ function describe(
         title: named
           ? t('workflowExecution.close.repository.named.alreadyMerged.title', branch)
           : t('workflowExecution.close.repository.alreadyMerged.title'),
+      };
+    case 'merged-through-request':
+      return {
+        title: named
+          ? t('workflowExecution.close.repository.named.throughRequest.title', branch)
+          : t('workflowExecution.close.repository.throughRequest.title'),
+        line: t('workflowExecution.close.repository.throughRequest.line'),
       };
   }
 }

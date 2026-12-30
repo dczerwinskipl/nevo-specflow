@@ -23,9 +23,12 @@ import type { AgentAttemptDependencies } from '../../agent/dependencies';
 import { openCheckout, readingRepository } from '../repository-read';
 import { commitNotFound, isInHistoryOf } from './git';
 import { readCommitManifest, readRangeManifest } from './manifest';
-import { readCommitFilePatches, readRangeFilePatches } from './patches';
+import { inBatches, readCommitFilePatches, readRangeFilePatches } from './patches';
 import { isAttemptCommitOf } from './provenance';
 import { assertCommitSha, assertPatchesRequest } from './request';
+
+/** Proposed ranges read at a time, a few Git processes each. */
+const RANGE_CONCURRENCY = 4;
 
 type Dependencies = Pick<AgentAttemptDependencies, 'workflow' | 'journal'>;
 
@@ -149,22 +152,18 @@ export async function readProposedRanges(
   const isHere = async (commit: string) =>
     isObjectId(commit) && (await resolveCommit(root, commit)) !== undefined;
 
-  return Promise.all(
-    proposed.map(async ({ head, base: target }) => {
-      if (!(await isHere(head)) || !(await isHere(target))) {
-        return undefined;
-      }
+  return inBatches(proposed, RANGE_CONCURRENCY, async ({ head, base: target }) => {
+    if (!(await isHere(head)) || !(await isHere(target))) {
+      return undefined;
+    }
 
-      const [base, ...found] = await Promise.all([
-        mergeBase(root, target, head),
-        ...tips.map((tip) => isAncestor(root, head, tip)),
-      ]);
+    const [base, ...found] = await Promise.all([
+      mergeBase(root, target, head),
+      ...tips.map((tip) => isAncestor(root, head, tip)),
+    ]);
 
-      return base !== undefined && base !== head && found.includes(true)
-        ? { base, head }
-        : undefined;
-    }),
-  );
+    return base !== undefined && base !== head && found.includes(true) ? { base, head } : undefined;
+  });
 }
 
 /**

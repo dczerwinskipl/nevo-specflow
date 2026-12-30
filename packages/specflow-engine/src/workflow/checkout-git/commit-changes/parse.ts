@@ -405,9 +405,9 @@ export function filePatchOf(
   }
 
   const starts: number[] = [];
-  const header = /^diff --git /gmu;
-  for (let match = header.exec(output); match !== null; match = header.exec(output)) {
-    starts.push(match.index);
+  // Not a `^` of the `m` flag: it also matches after a carriage return within a line of a file.
+  for (const { index, 1: end } of output.matchAll(/(^|\n)diff --git /gu)) {
+    starts.push(index + end!.length);
   }
 
   if (starts[0] !== 0) {

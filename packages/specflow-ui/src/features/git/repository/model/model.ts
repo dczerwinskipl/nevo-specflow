@@ -71,6 +71,8 @@ export interface RepositoryModel {
   readonly bothSides: { readonly count: number; readonly paths: readonly string[] };
   readonly comparison: BranchComparison | undefined;
   readonly pulls: readonly ChangeRequest[];
+  /** Whether somebody could say what of the branch was merged; without it `pulls` is empty. */
+  readonly arePullsKnown: boolean;
 }
 
 /** An update that stopped on conflicts. */
@@ -177,6 +179,7 @@ export function modelOf(reads: RepositoryReads): RepositoryModel {
         : { count: 0, paths: [] },
     comparison,
     pulls: requests?.status === 'available' ? requests.changeRequests : [],
+    arePullsKnown: requests?.status === 'available',
   };
 }
 

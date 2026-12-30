@@ -56,7 +56,7 @@ export function branchState(
   model: RepositoryModel,
   { isRead }: { readonly isRead: boolean },
 ): BranchState | undefined {
-  const { comparison, mergeBase, pulls } = model;
+  const { comparison, mergeBase, pulls, arePullsKnown } = model;
   const target = model.target ?? '';
   if (!comparison) {
     if (!isRead || model.ahead === 0) {
@@ -76,8 +76,10 @@ export function branchState(
     return undefined;
   }
 
-  // Work that went in some other way is not told from the rest: then no number says what waits.
-  const isPlain = integration.state === 'changes' && !hasMerged && !integration.takenBack;
+  // Work that went in some other way, or where nobody says what was merged, is not told from the
+  // rest: then no number says what waits.
+  const isPlain =
+    integration.state === 'changes' && arePullsKnown && !hasMerged && !integration.takenBack;
   const history = historyOf(commits.total, commits, target, isPlain);
   switch (integration.state) {
     case 'integrated':

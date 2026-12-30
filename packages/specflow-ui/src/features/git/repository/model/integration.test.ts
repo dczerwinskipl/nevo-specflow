@@ -48,6 +48,15 @@ describe('the branch against the integration branch', () => {
     });
   });
 
+  it('does not say that the commits wait where nobody knows what was merged', () => {
+    const local = { requests: { status: 'unavailable', reason: 'no-remote' } } as const;
+
+    expect(stateOf({}, local)).toMatchObject({
+      history: '7 commitów w historii brancha',
+      changes: 'Niezintegrowane zmiany: 2 pliki',
+    });
+  });
+
   it('says after a squash that everything is there, and keeps the history apart', () => {
     const state = stateOf(
       {

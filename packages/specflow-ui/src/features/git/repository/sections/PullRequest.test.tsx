@@ -1,15 +1,25 @@
 // @vitest-environment jsdom
 import { createMemoryHistory } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
 import {
   ChangeRequestPage,
   type ChangeRequestPageProps,
 } from '../../change-requests/ChangeRequestPage.stories-support';
+import { changeRequestAnswers } from '../../change-requests/changeRequestAnswers.stories-support';
+import { knownLeftOut } from './NextStep';
+import { forgetMerge } from '../../change-requests/merge/mergeRun';
 
-beforeEach(stubLayoutApis);
-afterEach(cleanup);
+beforeEach(() => {
+  stubLayoutApis();
+  localStorage.clear();
+});
+afterEach(() => {
+  cleanup();
+  forgetMerge('nevo-6', 82);
+  vi.restoreAllMocks();
+});
 
 const show = (props: Partial<ChangeRequestPageProps> = {}) =>
   render(<ChangeRequestPage page="repository" {...props} />);
@@ -21,11 +31,25 @@ const rows = async () => {
   return [...section()!.querySelectorAll('[data-pull-request]')].map((row) => row.textContent);
 };
 
-/** What stands under the title: at most two lines. */
+/** How CI stands, with the numbers beside it. */
+const ci = () => section()!.querySelector('[data-pull-ci]')?.textContent.replaceAll('\u00a0', ' ');
+/** What stands under it: at most two lines. */
 const said = () =>
   [
     ...(section()!.querySelector('[data-pull-summary]')?.querySelectorAll('.grid > span') ?? []),
   ].map((line) => line.textContent.replaceAll('\u00a0', ' '));
+
+it('leaves out what the last read says, and nothing is said of it until there is one', () => {
+  const leftOut = (isRemoteKnown: boolean, ...waiting: 'push'[]) =>
+    knownLeftOut(
+      { model: { isRemoteKnown, remoteBranch: undefined }, waiting: new Set(waiting) },
+      { state: 'open' },
+    );
+
+  expect(leftOut(true)?.total).toBe(0);
+  expect(leftOut(true, 'push')).toBeUndefined();
+  expect(leftOut(false)).toBeUndefined();
+});
 
 describe('the pull request of the Branch page', () => {
   it('leads with the open one, and to its checks', async () => {
@@ -33,13 +57,14 @@ describe('the pull request of the Branch page', () => {
     show({ scenario: 'running', history });
 
     await rows();
-    // Its number and title are one target, and the heading of the section.
+    expect(screen.getByRole('heading', { name: 'Pull request #82' })).toBeTruthy();
+    // The title is the target, to what it changes.
     expect(
-      within(screen.getByRole('heading', { name: /^Pull request #82/ })).getByRole('button', {
-        name: 'Pull request #82 feat(booking): reservation form with an availability check',
+      screen.getByRole('button', {
+        name: 'feat(booking): reservation form with an availability check',
       }),
     ).toBeTruthy();
-    expect(said()).toEqual([expect.stringMatching(/^CI running · \d of \d (required )?checks$/)]);
+    expect(ci()).toMatch(/^CI running · \d of \d (required )?checks/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Open CI/CD' }));
     await waitFor(() => expect(history.location.pathname).toBe('/specs/nevo-6/ci'));
@@ -47,14 +72,15 @@ describe('the pull request of the Branch page', () => {
   });
 
   it.each([
-    ['draft', 'Draft, CI passed'],
-    ['review', 'Waiting for review · CI passed'],
-    ['conflict', 'Conflict with main · CI passed'],
-    ['behind', 'Branch behind main · CI passed'],
-    ['queued', 'In the merge queue · CI passed'],
+    ['draft', 'Draft'],
+    ['review', 'Waiting for review'],
+    ['conflict', "Can't merge: conflict with main"],
+    ['behind', 'Branch behind main'],
+    ['queued', 'In the merge queue'],
   ] as const)('says what the host says of the open one: %s', async (scenario, text) => {
     show({ scenario });
     await rows();
+    expect(ci()).toMatch(/^CI passed/);
     expect(said()).toEqual([text]);
   });
 
@@ -106,6 +132,69 @@ describe('the pull request of the Branch page', () => {
     ]);
   });
 
+  const action = () => section()!.querySelector('[data-section-action]')?.textContent;
+
+  it.each([
+    ['passed', 'Merge…', false],
+    ['ready-queue', 'Add to queue', false],
+    ['running', 'Open CI/CD', false],
+    ['ci-failed-allowed', 'Open CI/CD', true],
+    ['review', 'Open PR', false],
+    ['queued', undefined, false],
+    ['no-merge-right', undefined, false],
+  ] as const)('has one button for the next step: %s', async (scenario, name, mergesAnyway) => {
+    show({ scenario });
+    await rows();
+    await waitFor(() => expect(action()).toBe(name));
+    // Where the button leads elsewhere, a merge that the host allows is still one press away.
+    expect(screen.queryAllByRole('button', { name: 'Merge…' })).toHaveLength(
+      name === 'Merge…' || mergesAnyway ? 1 : 0,
+    );
+    expect(screen.queryAllByRole('button', { name: 'Open CI/CD' })).toHaveLength(1);
+  });
+
+  it('leads to the host with a link that names the pull request', async () => {
+    show({ scenario: 'review' });
+    const link = await screen.findByRole('link', { name: 'Open PR #82 on GitHub' });
+    expect(link.getAttribute('href')).toMatch(/\/pull\/82$/);
+  });
+
+  it('leads to the button of the next step in the state of the branch', async () => {
+    show({ scenario: 'passed', remote: 'to-push', uncommitted: true });
+    const next = await screen.findByRole('button', { name: 'Next step: Commit' });
+    expect(action()).toBeUndefined();
+
+    fireEvent.click(next);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Commit' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('merges from here, and says how it ended', async () => {
+    const merge = vi.spyOn(changeRequestAnswers.merged, 'merge');
+    show({ scenario: 'passed', answer: 'merged' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Merge…' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await waitFor(() => expect(document.querySelector('[data-description-loading]')).toBeNull());
+    fireEvent.click(dialog.getByRole('button', { name: 'Merge' }));
+
+    await waitFor(() => expect(merge).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(said()).toEqual([expect.stringMatching(/^Merged /)]));
+    expect(screen.queryByRole('button', { name: 'Merge…' })).toBeNull();
+  });
+
+  it('follows a merge whose answer did not come', async () => {
+    show({ scenario: 'passed', answer: 'merging' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Merge…' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await waitFor(() => expect(document.querySelector('[data-description-loading]')).toBeNull());
+    fireEvent.click(dialog.getByRole('button', { name: 'Merge' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Close window' }));
+
+    await waitFor(() => expect(section()!.querySelector('[data-merge-state]')).toBeTruthy());
+    expect(action()).toBeUndefined();
+  });
+
   it.each([
     ['update-first', 'behind', 'Update the branch first.'],
     ['first-after-agent', 'up-to-date', /^The agent is working/],
@@ -126,7 +215,7 @@ describe('the pull request of the Branch page', () => {
 
   it('uses the word of the provider', async () => {
     show({ scenario: 'gitlab' });
-    expect(await screen.findByRole('heading', { name: /^Merge request !82 / })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Merge request !82' })).toBeTruthy();
   });
 
   it('keeps the rows when the host cannot be reached', async () => {

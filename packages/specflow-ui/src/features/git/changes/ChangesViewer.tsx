@@ -33,6 +33,9 @@ import { CODE_LINE_HEIGHT, type ViewerFrame } from './viewerFrame';
 const SPLIT_FROM = 1100;
 const WIDE_FROM = 640;
 
+/** Whether the files of the source are on the screen, each with its diff or why it has none. */
+export type ShownFiles = 'reading' | 'shown' | 'unread';
+
 export interface ChangesViewerProps {
   readonly source: ChangesSource;
   /** What the host knows about the commit: the viewer reads nothing of the workflow. */
@@ -71,6 +74,8 @@ export interface ChangesViewerProps {
   readonly splitByDefault?: boolean | undefined;
   /** The branches of a `conflict` source moved, or the owner asks again: read the comparison again. */
   readonly onMovedBranch?: (() => void) | undefined;
+  /** What the host shows after the files: something to do once they were read. */
+  readonly afterFiles?: ((files: ShownFiles) => ReactNode) | undefined;
 }
 
 const NOTHING_COVERED = () => 0;
@@ -114,6 +119,7 @@ export function ChangesViewer({
   namedByHost = false,
   splitByDefault = false,
   onMovedBranch,
+  afterFiles,
 }: ChangesViewerProps) {
   const source = useSameSource(givenSource);
   const [viewer, setViewer] = useState<HTMLDivElement | null>(null);
@@ -143,6 +149,7 @@ export function ChangesViewer({
   );
   // Another source in the same viewer starts at its top; the page around a phone's list is the host's.
   const key = sourceKey(source);
+  const [onScreen, setOnScreen] = useState<ShownFiles>('reading');
   const shownKey = useRef(key);
   useLayoutEffect(() => {
     if (shownKey.current !== key) {
@@ -237,7 +244,19 @@ export function ChangesViewer({
     content = (
       <>
         {stateHead}
-        <CommitState kind="empty" source={source} onRetry={() => undefined} />
+        <CommitState
+          kind="empty"
+          source={source}
+          mergeFile={
+            identity.kind === 'conflict'
+              ? {
+                  isChoice: identity.state === 'choice',
+                  note: stateHead ? undefined : identity.note,
+                }
+              : undefined
+          }
+          onRetry={() => undefined}
+        />
       </>
     );
   } else {
@@ -256,6 +275,7 @@ export function ChangesViewer({
         keepsFocus={keepsFocus}
         conflictWith={identity.kind === 'conflict' ? identity.target : undefined}
         onMovedBranch={onMovedBranch}
+        onScreen={afterFiles && setOnScreen}
       />
     );
   }
@@ -274,7 +294,12 @@ export function ChangesViewer({
         data-changes-viewer={narrow ? 'narrow' : splitOffered ? 'split-offered' : 'wide'}
       >
         {content}
+        {afterFiles?.(filesShown())}
       </div>
     </AppContent>
   );
+
+  function filesShown(): ShownFiles {
+    return manifest.isError ? 'unread' : list?.files.length === 0 ? 'shown' : onScreen;
+  }
 }

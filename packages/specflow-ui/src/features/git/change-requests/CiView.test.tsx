@@ -9,7 +9,11 @@ import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { createSpecFlowI18n, LocalizationProvider } from '../../../i18n';
 import { createSpecFlowAppServices } from '../../../services';
 import type { ChangeRequestsApi } from '../read-model';
-import { fakeBranchRemoteApi, remoteScenarios } from '../remote/remote.stories-support';
+import {
+  fakeBranchRemoteApi,
+  remoteBranchOf,
+  remoteScenarios,
+} from '../remote/remote.stories-support';
 import {
   fakeChangeRequestsApi,
   type ChangeRequestScenario,
@@ -45,7 +49,10 @@ function Page({ unpushedCode }: { readonly unpushedCode: number }) {
       specId="nevo-6"
       content={content}
       read={read}
-      outgoing={{ code: unpushedCode, records: 0, commits: [] }}
+      branch={remoteBranchOf('to-push', {
+        outgoing: { code: 0, records: 0, commits: [] },
+        missing: { code: unpushedCode, records: 0 },
+      })}
       onSelect={setNumber}
       onRefresh={refresh}
       refreshing={refreshing}

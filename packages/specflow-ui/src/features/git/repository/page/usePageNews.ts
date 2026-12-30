@@ -4,8 +4,8 @@ import type { BranchUpdate } from '../../branch-update/useBranchUpdate';
 import { isReadAfter, useLastAnswer } from '../../read-model';
 import type { RemoteActions } from '../../remote/useRemoteActions';
 import type { PageNews } from '../model/inOrder';
-import type { RepositoryModel } from '../model/model';
-import { isPushRead } from '../model/pulls';
+import { openPullOf, type RepositoryModel } from '../model/model';
+import { isOfOtherCommit } from '../model/pulls';
 import type { PageReads } from '../reads/useRepositoryReads';
 
 /** The host is asked for the pushed commit for as long; after that it did not say it. */
@@ -37,7 +37,8 @@ export function usePageNews(
     afterRemote?.after.includes('pull') === true ||
     afterRemote?.after.includes('pull-and-merge') === true;
   const isUpdated = afterUpdate?.after.includes('update') === true;
-  const awaitsHost = sent !== undefined && (isPushOutdated || !isPushRead(model));
+  const awaitsHost =
+    sent !== undefined && (isPushOutdated || isOfOtherCommit(model, openPullOf(model)));
   // The line says the last operation: a push or a pull after an update takes its place.
   const updatedAt = useLastAnswer(specId, 'update');
   const isUpdateLast = useLastAnswer(specId, 'push', 'pull', 'pull-and-merge') <= updatedAt;

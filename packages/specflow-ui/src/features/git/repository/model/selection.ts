@@ -17,6 +17,7 @@ import {
   type RepositoryModel,
 } from './model';
 import { whatHappened } from './merge';
+import type { MergeFile } from './review';
 import { baseOfCommits } from './ranges';
 
 /** Titles the viewer has no identity of its own for, in the reader's language. */
@@ -129,13 +130,16 @@ export function firstOfList(model: RepositoryModel, list: ListName): Selection {
 }
 
 /**
- * What needs a decision first; without anything of that kind, the pull request or the branch. New
+ * An open merge first, then the open pull request: it is what the page is about, and nothing is shown
+ * until it is known whether there is one. Without it, what waits on the branch, or the branch. New
  * commits of the integration branch are not on the page until somebody takes them, so they open only
  * when asked for.
  */
 export function firstSelection(
   model: RepositoryModel,
   unread: SelectionReads['unread'],
+  /** The file of an open merge that needs somebody first, by the owner's answers. */
+  ofMerge?: MergeFile,
 ): Selection | 'loading' {
   const { merge, files, held, origin, unpushed, willConflict } = model;
   if (unread.has('files') || unread.has('branch')) {
@@ -151,16 +155,26 @@ export function firstSelection(
     const [next] = merge.conflicts;
 
     // Without one, Git solved them all from what it remembers: the merged files are what to read.
-    return next ? { show: 'conflict', item: next.path } : { show: 'uncommitted' };
-  }
-
-  if (files[0] && model.canViewWorktree) {
-    return { show: 'uncommitted', item: files[0].path };
+    return ofMerge ?? (next ? { show: 'conflict', item: next.path } : { show: 'uncommitted' });
   }
 
   // Of an update that SpecFlow lost sight of, what it left on the disk is the thing to read.
   if (held.length > 0 && model.canViewWorktree) {
     return { show: 'uncommitted' };
+  }
+
+  if (unread.has('pulls')) {
+    return 'loading';
+  }
+
+  // One whose commits are not in this repository has nothing to read.
+  const open = openPullOf(model);
+  if (open?.range) {
+    return { show: 'pull', item: String(open.number) };
+  }
+
+  if (files[0] && model.canViewWorktree) {
+    return { show: 'uncommitted', item: files[0].path };
   }
 
   // Without the right to see commits only their number is known.
@@ -177,15 +191,6 @@ export function firstSelection(
   // The comparison of a large branch takes long: what is known already is not held up by it.
   if (willConflict[0]) {
     return { show: 'conflict', item: willConflict[0] };
-  }
-
-  if (unread.has('pulls')) {
-    return 'loading';
-  }
-
-  const open = openPullOf(model);
-  if (open) {
-    return { show: 'pull', item: String(open.number) };
   }
 
   // Whether the branch has a difference of its own is known only from the comparison.
@@ -209,13 +214,16 @@ export function selectionOf(
   asked: Selection,
   model: RepositoryModel,
   unread: SelectionReads['unread'],
+  ofMerge?: MergeFile,
 ): Selection | 'loading' {
   if (!asked.show && asked.list && !model.canView) {
     return { show: 'history', list: asked.list };
   }
 
   if (!asked.show) {
-    const first = asked.list ? firstOfList(model, asked.list) : firstSelection(model, unread);
+    const first = asked.list
+      ? firstOfList(model, asked.list)
+      : firstSelection(model, unread, ofMerge);
 
     return first === 'loading' ? first : { ...first, ...(asked.list ? { list: asked.list } : {}) };
   }
@@ -488,8 +496,7 @@ function conflict(
             kind: 'conflict',
             target: merge.target,
             state: CONFLICT_STATES[file.state],
-            // A picture shows both versions itself.
-            ...(file.kind === 'binary' ? {} : { note: whatHappened(file) }),
+            note: whatHappened(file),
           },
         )
       : item === undefined && merge.conflicts.length > 0

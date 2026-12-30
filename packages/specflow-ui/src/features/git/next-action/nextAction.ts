@@ -6,8 +6,8 @@ import type {
 import { message, type Message } from '../../../i18n/message';
 import { stateText } from '../change-requests/changeRequestView';
 import { hostRefusalText } from '../change-requests/hostFailure';
-import { isOffered } from '../change-requests/merge/mergeRequest';
 import { gitOperationKey } from '../read-model';
+import { leftOutOf } from '../remote/leftOut';
 import type { ActionId, ActionState } from '../repository/model/actions';
 import { branchState, unknownText } from '../repository/model/integration';
 import {
@@ -15,7 +15,8 @@ import {
   type RepositoryModel,
   type RepositoryReads,
 } from '../repository/model/model';
-import { isPushRead, leftOutCount } from '../repository/model/pulls';
+import { nextStepOf } from '../repository/model/nextStep';
+import { isOfOtherCommit } from '../repository/model/pulls';
 import { closingAction } from './closing';
 
 /** What finished work waits for. The names of a refused Close lead to one of these too (`kindOfRefusal`). */
@@ -182,6 +183,15 @@ export function nextAction(facts: NextFacts): NextAction {
 const hostName = ({ requests }: RepositoryReads): Message | string =>
   requests?.provider?.name ?? message('git.next.host');
 
+const uncommitted = (count: number, git: RepositoryReads['git']): NextAction => ({
+  kind: 'uncommitted',
+  line: { text: message('git.repository.uncommitted', { count }), to: 'branch' },
+  action:
+    git?.canCommit && !git.incompleteCause && git.waits.commit !== 'agent-working'
+      ? { do: 'commit' }
+      : OPEN_BRANCH,
+});
+
 /** What Close waits for in the checkout, as the Engine names it. */
 function checkoutAction(git: RepositoryReads['git']): NextAction | undefined {
   const wait = git?.waits.close;
@@ -209,17 +219,7 @@ function checkoutAction(git: RepositoryReads['git']): NextAction | undefined {
       };
     case 'uncommitted-files':
     case 'attempt-commit-failed':
-      return {
-        kind: 'uncommitted',
-        line: {
-          text: message('git.repository.uncommitted', { count: git?.files.length ?? 0 }),
-          to: 'branch',
-        },
-        action:
-          git?.canCommit && !git.incompleteCause && git.waits.commit !== 'agent-working'
-            ? { do: 'commit' }
-            : OPEN_BRANCH,
-      };
+      return uncommitted(git?.files.length ?? 0, git);
     default:
       return {
         kind: 'checkout-waits',
@@ -324,12 +324,7 @@ function pullFirst(
   };
 }
 
-/** Commits besides newer records that the branch on the remote does not have. */
-const codeToPush = (model: RepositoryModel, { remote }: RepositoryReads): number =>
-  remote?.remote
-    ? Math.max(0, leftOutCount(model, { state: 'open' }) - (remote.branch?.outgoing.records ?? 0))
-    : 0;
-
+/** The same step as the Branch page has for it, for the same facts (`nextStepOf`). */
 function openAction(facts: NextFacts): NextAction | undefined {
   const { model, reads, states, now, locale } = facts;
   const pull = integratingPullOf(model, reads);
@@ -343,61 +338,75 @@ function openAction(facts: NextFacts): NextAction | undefined {
   }
 
   const { provider, integration, can } = reads.requests;
-  const { number, url, base, merge, headline, ci } = pull;
-  const code = codeToPush(model, reads);
-  // Newer records alone are not worth another run of CI.
-  if (code > 0) {
-    return model.origin.total > 0
-      ? pullFirst(model, states, reads)
-      : {
-          kind: 'push-first',
-          line: {
-            text: message('git.next.leavesOut', {
-              request: message(`git.changeRequests.one.${provider.term}`),
-              reference: pull.reference,
-              count: leftOutCount(model, pull),
-            }),
-            to: 'branch',
-          },
-          action: offered(states, 'push'),
-        };
-  }
-
+  const { number, url, base, merge, headline } = pull;
+  const leftOut = leftOutOf(model.remoteBranch, pull);
+  const isOutdated = isOfOtherCommit(model, pull);
+  const step = nextStepOf({
+    // What works in the checkout has had its answer already.
+    isBusy: false,
+    files: model.areFilesKnown ? model.files.length : undefined,
+    isDiverged: model.remoteBranch?.state === 'diverged',
+    leftOut: leftOut.code,
+    target: model.target ?? integration,
+    pull: isOutdated ? undefined : pull,
+    canMerge: can.merge,
+  });
   const line = (state: Message) => ({
     text: requestText(provider, pull, state),
     to: { ci: number },
   });
   const said = line(stateText({ changeRequest: pull, provider, integration }, now, locale));
-  const request = (action: NextStep, text = said): NextAction => ({
+  const request = (action?: NextStep, text = said): NextAction => ({
     kind: 'request-open',
     line: text,
-    action,
+    ...(action ? { action } : {}),
   });
-  // Nothing it says of checks and conflicts is about the branch as it is.
-  if (!isPushRead(model, pull)) {
-    return request(OPEN_BRANCH, line(message('git.next.otherCommit', { provider: provider.name })));
-  }
 
-  const isAgainst = (kind: 'conflict' | 'behind') =>
-    headline === kind || merge?.blockers.some((blocker) => blocker.kind === kind) === true;
-  for (const kind of ['conflict', 'behind'] as const) {
-    if (isAgainst(kind)) {
+  switch (step) {
+    case 'commit':
+      return uncommitted(model.files.length, reads.git);
+    case 'pull-and-merge':
+      return pullFirst(model, states, reads);
+    case 'push':
+      return {
+        kind: 'push-first',
+        line: {
+          text: message('git.next.leavesOut', {
+            request: message(`git.changeRequests.one.${provider.term}`),
+            reference: pull.reference,
+            count: leftOut.total,
+          }),
+          to: 'branch',
+        },
+        action: offered(states, 'push'),
+      };
+    case 'update': {
+      const isConflict =
+        headline === 'conflict' || merge?.blockers.some(({ kind }) => kind === 'conflict') === true;
+
       return request(
         offered(states, 'update'),
-        line(message(`git.changeRequests.headline.${kind}`, { base })),
+        line(
+          message(`git.changeRequests.headline.${isConflict ? 'conflict' : 'behind'}`, { base }),
+        ),
       );
     }
-  }
 
-  const isAtHost =
-    merge?.state === 'queued' || merge?.state === 'auto' || merge?.state === 'checking';
-  if (isAtHost || (ci && ci.result !== 'passed' && ci.result !== 'none')) {
-    return request({ do: 'open-ci', number });
+    case 'ci':
+      return request({ do: 'open-ci', number });
+    case 'host':
+      return request({ do: 'open-request', number, url });
+    case 'merge':
+      return request({ do: 'merge', number });
+    case undefined:
+      return !model.areFilesKnown
+        ? UNREAD
+        : isOutdated
+          ? // Nothing it says of checks and conflicts is about the branch as it is.
+            request(OPEN_BRANCH, line(message('git.next.otherCommit', { provider: provider.name })))
+          : // It waits for the host, or for somebody who may merge.
+            request();
   }
-
-  return isOffered(pull) && can.merge
-    ? request({ do: 'merge', number })
-    : request({ do: 'open-request', number, url });
 }
 
 /** Work that is not in the integration branch, and no pull request into it is open. */
@@ -445,7 +454,7 @@ function missingAction({ model, reads, states }: NextFacts): NextAction {
   };
   if (!requests) {
     const isPublished =
-      codeToPush(model, reads) === 0 &&
+      leftOutOf(model.remoteBranch, { state: 'open' }).code === 0 &&
       reads.remote?.remote !== null &&
       reads.remote?.branch?.state !== 'unpublished';
 

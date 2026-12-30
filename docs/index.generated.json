@@ -8071,7 +8071,7 @@
         "changing the Branch page of a Specification at /specs/:specId/repository, its sections or its addresses",
         "changing the order of the page, what opens first, its lists in full, or what stands beside it",
         "changing when Commit, Push, Pull, Update branch or Create PR is held, or the text that says why",
-        "changing the pull requests shown on the Branch page, or what is said of CI and of work outside them",
+        "changing the pull requests shown on the Branch page, what is said of CI and of work outside them, or the next step",
         "changing the dialog that creates a pull request, or what its answers say",
         "changing the branch update flow, its conflicts, the review of a merge, dialogs, recovery or the branch commit history"
       ],

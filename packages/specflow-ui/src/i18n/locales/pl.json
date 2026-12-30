@@ -5733,7 +5733,8 @@
         "leftOut_one": "{{count}} commit z kodem nie wejdzie do {{base}}",
         "leftOut_few": "{{count}} commity z kodem nie wejdą do {{base}}",
         "leftOut_many": "{{count}} commitów z kodem nie wejdzie do {{base}}",
-        "leftOut_other": "{{count}} commitów z kodem nie wejdzie do {{base}}"
+        "leftOut_other": "{{count}} commitów z kodem nie wejdzie do {{base}}",
+        "leftOutUnknown": "Nie wiadomo, czy wszystkie commity wejdą do {{base}}"
       },
       "mergeRun": {
         "merged": "{{reference}} jest zmergowany",
@@ -6264,7 +6265,10 @@
       "worktreeEmptyDescription": "Wszystko jest w commitach. Wybierz commit albo zmiany całego brancha.",
       "goneTitle": "Tego pliku nie ma już na liście",
       "goneUncommittedDescription": "Został zacommitowany albo zmiany cofnięto. Wybierz inny plik lub commit.",
-      "goneDescription": "Wybierz inny plik lub commit."
+      "goneDescription": "Wybierz inny plik lub commit.",
+      "sameFileTitle": "Ten plik jest taki sam jak w ostatnim commicie",
+      "sameFileDescription": "Merge commit go nie zmieni.",
+      "sameFileChoice": "Jeśli zostawisz tę wersję, merge commit nie zmieni pliku."
     },
     "remote": {
       "fetch": "Fetch",
@@ -6401,7 +6405,13 @@
         "pullAndMerge": "Pull i merge",
         "update": "Aktualizuj branch",
         "create": "Utwórz PR",
-        "ci": "Otwórz CI/CD"
+        "ci": "Otwórz CI/CD",
+        "merge": "Zmerguj…",
+        "openPull": "Otwórz PR",
+        "openPullAt": {
+          "github": "Otwórz PR {{reference}} na GitHubie",
+          "gitlab": "Otwórz PR {{reference}} w GitLabie"
+        }
       },
       "showAll": "Pokaż wszystkie ({{count}})",
       "allChanges": "Wszystkie zmiany",
@@ -6540,6 +6550,16 @@
         "merges_many": "Pull zrobi merge z Twoimi commitami.",
         "merges_other": "Pull zrobi merge z Twoimi commitami."
       },
+      "unpushed": {
+        "moreElsewhere_one": "{{count}} kolejny commit jest na innym branchu na {{remote}}.",
+        "moreElsewhere_few": "{{count}} kolejne commity są na innym branchu na {{remote}}.",
+        "moreElsewhere_many": "{{count}} kolejnych commitów jest na innym branchu na {{remote}}.",
+        "moreElsewhere_other": "{{count}} kolejnego commita jest na innym branchu na {{remote}}.",
+        "elsewhere_one": "{{count}} commit jest tylko na innym branchu na {{remote}}.",
+        "elsewhere_few": "{{count}} commity są tylko na innym branchu na {{remote}}.",
+        "elsewhere_many": "{{count}} commitów jest tylko na innym branchu na {{remote}}.",
+        "elsewhere_other": "{{count}} commita jest tylko na innym branchu na {{remote}}."
+      },
       "remoteBehind": "Branch na {{remote}} jest w tyle.",
       "pulls": {
         "none": "Nie ma jeszcze pull requestu.",
@@ -6560,9 +6580,6 @@
         "beside": "{{first}} · {{second}}",
         "failedChecks": "nieudane: {{failed}} z {{total}}",
         "failedRequired": "nieudane: {{failed}} z {{total}} wymaganych",
-        "noChecks": "brak sprawdzeń",
-        "alsoConflict": "konflikt z {{base}}",
-        "alsoReview": "review wymaga zmian",
         "leavesOut": "PR nie obejmuje {{parts}}.",
         "onlyRecords": "{{commits}} (tylko pliki SpecFlow)",
         "reading": "Sprawdzanie stanu PR…",
@@ -6571,7 +6588,8 @@
         "conflictThere": "Wersja na {{provider}}ie ma jeszcze konflikt z {{base}}",
         "ready": "PR gotowy do merge",
         "readyThere": "Wersja na {{provider}}ie jest gotowa do merge",
-        "otherCommit": "Stan PR dotyczy innego commita niż ten na {{remote}}."
+        "otherCommit": "Stan PR dotyczy innego commita niż ten na {{remote}}.",
+        "otherCommitFetch": "Stan PR dotyczy innego commita niż {{remote}}. Zrób fetch."
       },
       "branch": {
         "historyMerged_one": "{{commits}}, {{count}} z nich wszedł przez {{references}}",
@@ -6651,7 +6669,8 @@
           "choice": "Do wyboru",
           "chosen": "Wybrany",
           "resolved": "Rozwiązany",
-          "staged": "W indeksie"
+          "staged": "W indeksie",
+          "reviewed": "Przejrzany"
         },
         "happened": {
           "binary": "Obie strony mają inną wersję tego pliku.",
@@ -6685,7 +6704,8 @@
         "stopFailed": "Nie wiadomo, czy agent się zatrzymał. Może nadal zmieniać pliki.",
         "stoppedByYou": "Agent zatrzymany. Jego zmiany zostały w plikach.",
         "stoppedItself": "{{cause}} Zmiany agenta zostały w plikach.",
-        "remembered": "Git rozwiązał ten konflikt tak jak poprzednio. Przejrzyj, czy to nadal pasuje.",
+        "unconfirmed": "SpecFlow przerwał pracę, zanim zapisał wynik tego merge. Przejrzyj zmiany, zanim go dokończysz.",
+        "mergedFiles": "Zobacz pliki po merge",
         "chooseFirst_one": "Najpierw zdecyduj o {{count}} pliku. Inną wersję wybierzesz w Gicie (git add, git rm).",
         "chooseFirst_few": "Najpierw zdecyduj o {{count}} plikach. Inną wersję wybierzesz w Gicie (git add, git rm).",
         "chooseFirst_many": "Najpierw zdecyduj o {{count}} plikach. Inną wersję wybierzesz w Gicie (git add, git rm).",
@@ -6695,7 +6715,7 @@
         "unread": "Nie udało się sprawdzić, czy merge można dokończyć.",
         "readingChanges": "Pliki się zmieniły. Trwa wczytywanie nowych zmian.",
         "oldChanges": "Pokazane zmiany są starsze niż pliki.",
-        "notReady": "Merge nie można jeszcze dokończyć. Sprawdź go ponownie.",
+        "notReady": "Git nie może dodać plików tego merge do indeksu. Uruchom git add w worktree, żeby zobaczyć dlaczego.",
         "allResolved_one": "Plik jest rozwiązany. Merge dokończysz, gdy potwierdzisz przejrzenie.",
         "allResolved_few": "Wszystkie pliki są rozwiązane. Merge dokończysz, gdy potwierdzisz przejrzenie.",
         "allResolved_many": "Wszystkie pliki są rozwiązane. Merge dokończysz, gdy potwierdzisz przejrzenie.",
@@ -6710,16 +6730,24 @@
         "filesAndMore_many": "{{files}} i {{count}} innych",
         "filesAndMore_other": "{{files}} i {{count}} inne",
         "reviewed": "Rozwiązane pliki są przejrzane",
-        "notChecked": "SpecFlow sprawdza tylko, czy zostały znaczniki konfliktu. Kod oceniasz Ty.",
+        "reviewedWhole": "Zmiany z tego merge są przejrzane",
         "reviewInEditor": "Nie możesz tu otworzyć tych plików, więc przejrzyj je w edytorze. SpecFlow sprawdza tylko, czy zostały znaczniki konfliktu.",
         "willFinish": "SpecFlow doda rozwiązane pliki i utworzy merge commit. Push zrobisz osobno.",
         "finish": "Dokończ merge",
-        "finishing": "Kończenie merge…"
+        "finishing": "Kończenie merge…",
+        "reviewFiles": "Przejrzyj pliki",
+        "markReviewed": "Oznacz jako przejrzany",
+        "undoReview": "Cofnij",
+        "toReview": "Przejrzane: {{done}} z {{all}}. Potem dokończysz merge.",
+        "reviewProgress": "Przejrzane: {{done}} z {{all}}",
+        "changedAndReviewed": "{{changed}} Przejrzane: {{done}} z {{all}}.",
+        "reviewedNext": "{{file}} przejrzany. {{next}}, {{index}} z {{all}}."
       },
       "title": {
         "unpushed": "Zmiany w niewypchniętych commitach",
         "origin": "Nowe zmiany na {{remote}}",
         "conflict": "Konflikt z {{target}}",
+        "merge": "Merge z {{target}}",
         "branch": "Zmiany względem {{target}}",
         "pull": "Zmiany w {{reference}}"
       },
@@ -6764,7 +6792,8 @@
         "changes": "Nie udało się odczytać zmian",
         "pull": "Nie udało się sprawdzić pull requestów"
       },
-      "upstreamUnread": "Nie udało się porównać brancha z {{remote}}."
+      "upstreamUnread": "Nie udało się porównać brancha z {{remote}}.",
+      "nextStep": "Następny krok: <action>{{action}}</action>"
     }
   },
   "agentNotes": {

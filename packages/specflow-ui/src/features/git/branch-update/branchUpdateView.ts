@@ -31,17 +31,6 @@ export function conflictFiles(
     };
   });
 
-  // Git left no conflict and says which files it solved from what it remembers: they are read alike.
-  if (files.length === 0) {
-    return (readiness?.rerereResolved ?? []).map((path) => ({
-      path,
-      kind: 'content',
-      from: undefined,
-      state: 'resolved',
-      present: true,
-    }));
-  }
-
   return ORDER.flatMap((states) => files.filter(({ state }) => states.includes(state)));
 }
 

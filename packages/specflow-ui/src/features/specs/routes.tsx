@@ -368,11 +368,11 @@ function SpecificationRouteScreen() {
           search: { collection },
         })
       }
-      onOpenRepository={() =>
+      onOpenRepository={(show) =>
         void navigate({
           to: '/specs/$specId/repository',
           params: { specId },
-          search: { collection },
+          search: { collection, show },
         })
       }
     />

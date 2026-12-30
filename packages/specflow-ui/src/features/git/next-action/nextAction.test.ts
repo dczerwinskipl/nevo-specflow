@@ -283,11 +283,28 @@ describe('the next action of finished work', () => {
       'an open one leaves out commits that another branch of the remote has',
       [
         {
-          remote: remoteOf({ branch: { ...remoteOf().branch!, state: 'to-push', ahead: 2 } }),
+          remote: remoteOf({
+            branch: {
+              ...remoteOf().branch!,
+              state: 'to-push',
+              ahead: 2,
+              missing: { code: 2, records: 0 },
+            },
+          }),
           ...open({ headline: 'ready' }),
         },
       ],
       ['push-first', 'Pull request #80 nie obejmuje 2 commitów ›', 'push'],
+    ],
+    [
+      'both it and the branch have commits the other does not',
+      [
+        {
+          remote: remoteOf({ origin: chain(1, { head: 'f'.repeat(40) }), unpushed: chain(1) }),
+          ...open({ headline: 'ready' }),
+        },
+      ],
+      ['pull-first', 'Branch na origin ma nowe commity ›', 'open-branch'],
     ],
     ...(['arePullsRead', 'isRemoteRead'] as const).map(
       (read): [string, Parameters<typeof decide>, string[]] => [
@@ -356,7 +373,7 @@ describe('the next action of finished work', () => {
           }),
         },
       ],
-      ['request-open', 'Pull request #80 · Gotowy do merge ›CI 80', 'open-request'],
+      ['request-open', 'Pull request #80 · Gotowy do merge ›CI 80', '–'],
     ],
     [
       'the host speaks about another commit',

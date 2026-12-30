@@ -84,6 +84,9 @@ const opened = async (name: string) => {
   return found;
 };
 
+/** The title of the open pull request, which opens what it changes. */
+const PULL = /^feat\(booking\): kalendarz/;
+
 /** The parts of the page from top to bottom. */
 const parts = () =>
   [...document.querySelectorAll<HTMLElement>('[data-repository-page] [data-repository-section]')]
@@ -103,6 +106,34 @@ const inTheHistory = async () => {
 };
 
 const heading = (name: string | RegExp) => screen.findByRole('heading', { name });
+
+/** Opens a file of the merge from its row. */
+const openFile = async (path: string) =>
+  fireEvent.click(
+    await waitFor(() => {
+      const row = document.querySelector<HTMLElement>(`[data-focus-key="${path}"]`);
+      expect(row).toBeTruthy();
+
+      return row!;
+    }),
+  );
+/** The button beside the diff; it is held until the diff is on the screen. */
+const fileButton = () => document.querySelector<HTMLButtonElement>('[data-review-file]');
+const isHeld = () => fileButton()?.getAttribute('aria-disabled') === 'true';
+const pressFile = async (name = 'Mark as reviewed') => {
+  await waitFor(() => {
+    expect(fileButton()?.textContent).toBe(name);
+    expect(isHeld()).toBe(false);
+  });
+  fireEvent.click(fileButton()!);
+};
+
+const review = async (...paths: readonly string[]) => {
+  for (const path of paths) {
+    await openFile(path);
+    await pressFile();
+  }
+};
 
 describe('a link to the former Changes page', () => {
   const AGAINST_MAIN = { title: 'Changes against main', times: 1 };
@@ -169,6 +200,56 @@ describe('the order of the page', () => {
   });
 });
 
+describe('the pull request while it is read again', () => {
+  const action = async () => (await section('pulls')).queryByRole('button', { name: 'Merge…' });
+
+  it('says nothing of the version before a push of this page', async () => {
+    open('pull-before-push');
+    fireEvent.click(await screen.findByRole('button', { name: 'Push' }));
+
+    expect(await screen.findByText('Checking the PR…')).toBeTruthy();
+    expect(screen.queryByText(/^CI passed/)).toBeNull();
+    expect(await action()).toBeNull();
+  });
+
+  it('offers no merge once a read of the pull requests failed', async () => {
+    const { fails } = open('pull-ready');
+    await waitFor(async () => expect(await action()).toBeTruthy());
+    fails.add('pulls');
+    fireEvent.click(await screen.findByRole('button', { name: 'Fetch' }));
+
+    await waitFor(async () => expect(await action()).toBeNull());
+    expect(screen.getByText(/^Couldn't refresh the data/)).toBeTruthy();
+  });
+
+  it('does not merge while nobody knows what it leaves out', async () => {
+    const { fails } = open('local-work');
+    fireEvent.click(await screen.findByRole('button', { name: 'Merge…' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.queryByText("Can't tell whether all commits will go into main")).toBeNull();
+    fails.add('remote');
+    fireEvent.click(screen.getByRole('button', { name: 'Fetch', hidden: true }));
+
+    // An open confirmation says it, and no other can be opened.
+    expect(
+      await dialog.findByText("Can't tell whether all commits will go into main"),
+    ).toBeTruthy();
+    const merge = screen.getByRole<HTMLButtonElement>('button', { name: 'Merge…', hidden: true });
+    expect(merge.disabled).toBe(true);
+  });
+
+  it('says why its number of commits is larger than the one to push', async () => {
+    open('pull-two-elsewhere');
+    const row = await section('unpushed');
+    expect(row.getByText('2 more commits are on another branch on origin.')).toBeTruthy();
+    expect((await section('pulls')).getByText(/leaves out 5 commits/)).toBeTruthy();
+    cleanup();
+
+    open('unpushed');
+    expect((await section('unpushed')).queryByText(/another branch/)).toBeNull();
+  });
+});
+
 describe('a row of the branch status', () => {
   const rowOf = async (name: RegExp) => screen.findByRole('button', { name });
   const isOpen = (row: HTMLElement) => row.getAttribute('aria-expanded') === 'true';
@@ -185,7 +266,7 @@ describe('a row of the branch status', () => {
   });
 
   it('is open beside its first file, and carries the mark once the reader closes it', async () => {
-    open('local-work');
+    open('no-pull');
     const row = await rowOf(/^3 uncommitted files$/);
     await waitFor(() => expect(isOpen(row)).toBe(true));
     expect(marked()).toEqual([expect.stringContaining('SlotPicker.tsx')]);
@@ -195,7 +276,7 @@ describe('a row of the branch status', () => {
   });
 
   it('shows five of a long list, and its first entry never replaces the page', async () => {
-    open('local-files');
+    open('local-files', 'show=uncommitted');
     const files = await section('uncommitted');
 
     await waitFor(() => expect(files.getAllByTitle(/^src\//)).toHaveLength(5));
@@ -232,8 +313,45 @@ describe('a row of the branch status', () => {
 });
 
 describe('beside the changes', () => {
+  it('opens with the pull request, and every row of the branch is closed', async () => {
+    open('local-work');
+
+    await waitFor(() => expect(marked()).toEqual([expect.stringMatching(PULL)]));
+    const rows = (await section('state')).getAllByRole('button', { expanded: false });
+    expect(rows.map(({ textContent }) => textContent)).toEqual([
+      '3 uncommitted files',
+      '2 unpushed commits',
+      expect.stringMatching(/^5 new commits/),
+    ]);
+    expect((await section('state')).queryAllByRole('button', { expanded: true })).toEqual([]);
+  });
+
+  it('says with the pull request how much it brings, and nowhere else', async () => {
+    open('pull-ready');
+
+    const pulls = await section('pulls');
+    expect(pulls.getByRole('heading', { name: 'Pull request #80' })).toBeTruthy();
+    await waitFor(() =>
+      expect(
+        document.querySelector('[data-pull-numbers]')?.textContent.replaceAll('\u00a0', ' '),
+      ).toMatch(/^149 commits · 38 files·\+\d+−\d+$/),
+    );
+    expect(document.querySelector('[data-pull-ci]')?.textContent).toMatch(/^CI passed149/);
+    // The changes beside it count the same files.
+    expect(
+      (await screen.findByRole('button', { name: /^Branch history and changes/ })).textContent,
+    ).toBe('Branch history and changes');
+  });
+
+  it('leaves out the numbers that nobody can say', async () => {
+    open('pull-elsewhere');
+
+    expect((await section('pulls')).getByText('CI passed')).toBeTruthy();
+    expect(document.querySelector('[data-pull-numbers]')).toBeNull();
+  });
+
   it('opens with the first file and leaves the address alone', async () => {
-    const page = open('uncommitted');
+    const page = open('no-pull');
 
     expect(await heading('Uncommitted files')).toBeTruthy();
     expect(marked()[0]).toContain('SlotPicker.tsx');
@@ -276,7 +394,7 @@ describe('beside the changes', () => {
   it('opens as without an address for a value it does not know', async () => {
     open('uncommitted', 'show=everything&list=all');
 
-    await waitFor(() => expect(marked()[0]).toContain('SlotPicker.tsx'));
+    await waitFor(() => expect(marked()[0]).toMatch(PULL));
   });
 
   it('does not wait for a comparison that takes long, and keeps what it opened with', async () => {
@@ -365,13 +483,13 @@ describe('beside the changes', () => {
 
   it('has one place in the history, which keeps what is chosen for Back', async () => {
     const page = open('unpushed');
-    fireEvent.click(await screen.findByRole('button', { name: /^Pull request #80/ }));
+    fireEvent.click(await screen.findByRole('button', { name: PULL }));
     await waitFor(() => expect(page.search().get('show')).toBe('pull'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Open CI/CD' }));
     await waitFor(() => expect(page.history.location.pathname).toMatch(/\/ci$/));
     act(() => page.history.back());
-    await waitFor(() => expect(marked()[0]).toContain('Pull request #80'));
+    await waitFor(() => expect(marked()[0]).toMatch(PULL));
     expect(page.search().get('show')).toBe('pull');
     expect(page.history.canGoBack()).toBe(false);
   });
@@ -417,7 +535,7 @@ describe('somebody who may not read the uncommitted files', () => {
     expect(files.getByTitle('src/booking/SlotPicker.tsx')).toBeTruthy();
     expect(files.queryByRole('button', { name: /SlotPicker/ })).toBeNull();
     // The page opens with what can be read.
-    await waitFor(() => expect(marked()).toEqual([expect.stringContaining(LATEST)]));
+    await waitFor(() => expect(marked()).toEqual([expect.stringMatching(PULL)]));
     expect(screen.queryByText(CLOSED)).toBeNull();
     fireEvent.click((await inTheHistory()).getByRole('button', { name: /^All changes/ }));
     await waitFor(() => expect(page.search().get('show')).toBe('branch'));
@@ -536,7 +654,7 @@ describe('a read that failed', () => {
 
     page.fails.clear();
     fireEvent.click(refresh());
-    expect(await screen.findByRole('button', { name: /^Pull request #80/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: PULL })).toBeTruthy();
     expect(screen.queryByText("Couldn't check the pull requests.")).toBeNull();
   });
 });
@@ -661,11 +779,7 @@ describe('after an operation of the reader', () => {
     const page = open(state, 'show=conflict&item=src%2Fbooking%2Fapi.ts');
     await section('conflict');
     if (how === 'Finish merge') {
-      const reviewed = await screen.findByRole<HTMLButtonElement>('checkbox', {
-        name: 'The resolved files are reviewed',
-      });
-      await waitFor(() => expect(reviewed.disabled).toBe(false));
-      fireEvent.click(reviewed);
+      await review('src/booking/api.ts', 'src/app/routes.tsx');
       await waitFor(() =>
         expect(screen.getByRole<HTMLButtonElement>('button', { name: how }).disabled).toBe(false),
       );
@@ -731,7 +845,9 @@ describe('after an operation of the reader', () => {
 
 describe('a merge that waits', () => {
   const INCLUDE = 'Include in the merge commit: src/booking/week.ts';
-  const REVIEWED = 'The resolved files are reviewed';
+  const API = 'src/booking/api.ts';
+  const ROUTES = 'src/app/routes.tsx';
+  const WEEK = 'src/booking/week.ts';
   const box = (name: string) => screen.findByRole<HTMLButtonElement>('checkbox', { name });
   const finish = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Finish merge' });
 
@@ -748,146 +864,309 @@ describe('a merge that waits', () => {
     expect(screen.queryByText(/committed and pushed/)).toBeNull();
   });
 
-  it('is finished only after the files were confirmed as reviewed', async () => {
-    open('conflict-resolved');
+  it('is finished only after its files were read one by one', async () => {
+    const page = open('conflict-resolved');
 
-    await box(REVIEWED);
-    expect(finish().disabled).toBe(true);
-    await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
-    fireEvent.click(await box(REVIEWED));
+    const merge = await section('conflict');
+    expect(await merge.findByText('Reviewed: 0 of 2. Then you finish the merge.')).toBeTruthy();
+    expect(merge.queryByRole('button', { name: 'Finish merge' })).toBeNull();
+    fireEvent.click(merge.getByRole('button', { name: 'Review files' }));
+    await waitFor(() => expect(marked()[0]).toContain('api.ts'));
+    await pressFile();
+
+    // The next one opens by itself, and only its own diff lets it be marked.
+    await waitFor(() => expect(page.search().get('item')).toBe(ROUTES));
+    expect(screen.getByText('api.ts reviewed. routes.tsx, 2 of 2.')).toBeTruthy();
+    expect(merge.getByText('Reviewed: 1 of 2. Then you finish the merge.')).toBeTruthy();
+    await pressFile();
+
     await waitFor(() => expect(finish().disabled).toBe(false));
+    await waitFor(() => expect(document.activeElement).toBe(finish()));
     fireEvent.click(finish());
 
     expect(await screen.findByText(/^Merged main\./)).toBeTruthy();
   });
 
+  it('takes the mark of one file back, and keeps the others', async () => {
+    open('conflict-resolved');
+    await review(API, ROUTES);
+    await waitFor(() => expect(finish().disabled).toBe(false));
+
+    await openFile(API);
+    await pressFile('Undo');
+
+    const merge = await section('conflict');
+    expect(await merge.findByText('Reviewed: 1 of 2. Then you finish the merge.')).toBeTruthy();
+    expect(merge.queryByRole('button', { name: 'Finish merge' })).toBeNull();
+  });
+
+  it('marks one file for one press of a key, however long it is held', async () => {
+    const page = open('conflict-resolved');
+    await openFile(API);
+    await waitFor(() => expect(isHeld()).toBe(false));
+    fireEvent.keyDown(fileButton()!, { key: 'Enter' });
+    await pressFile();
+    await waitFor(() => expect(page.search().get('item')).toBe(ROUTES));
+    await waitFor(() => expect(isHeld()).toBe(false));
+
+    fireEvent.keyDown(fileButton()!, { key: 'Enter', repeat: true });
+    fireEvent.click(fileButton()!);
+    expect(screen.getByText('Reviewed: 1 of 2. Then you finish the merge.')).toBeTruthy();
+
+    fireEvent.keyUp(fileButton()!, { key: 'Enter' });
+    await pressFile();
+    await waitFor(() => expect(finish().disabled).toBe(false));
+  });
+
+  it('chooses a version beside its diff, and counts it as read', async () => {
+    const calls: BranchUpdateCall[] = [];
+    open('conflict-choice', '', 'desktop', { calls });
+    const paths = [
+      'docs/images/kalendarz.png',
+      'src/booking/legacyFormat.ts',
+      'src/rooms/RoomPicker.tsx',
+    ];
+    for (const path of paths) {
+      await openFile(path);
+      await waitFor(() => expect(isHeld()).toBe(false));
+      await pressFile(fileButton()!.textContent);
+    }
+
+    await waitFor(() => expect(finish().disabled).toBe(false));
+    fireEvent.click(finish());
+    await waitFor(() => expect(calls).toHaveLength(1));
+    const { acceptedAsIs, reviewed } = calls[0]!.input as {
+      acceptedAsIs: readonly string[];
+      reviewed: readonly { path: string }[];
+    };
+    expect(acceptedAsIs).toEqual(paths);
+    expect(reviewed.map(({ path }) => path)).toEqual(paths);
+  });
+
+  it('says why there is a choice, also of a picture that is the same as in the last commit', async () => {
+    open('conflict-binary');
+    expect(
+      await screen.findByText(
+        'Each side has its own version of this file. If you keep this version, the merge commit does not change the file.',
+      ),
+    ).toBeTruthy();
+    await pressFile('Keep the version that is in the worktree now');
+    cleanup();
+
+    // On a phone the screen of the file has no row beside it that says it.
+    open('conflict-choice', '', 'phone');
+    await openFile('docs/images/kalendarz.png');
+    await waitFor(() => {
+      const why = screen.getAllByText('Each side has its own version of this file.');
+      expect(why.some((line) => line.closest('[data-changes-viewer]'))).toBe(true);
+    });
+  });
+
   it.each([
-    ['an included file', 'conflict-outside', 'src/booking/week.ts', 'written'],
+    ['an included file', 'conflict-outside', WEEK, 'written'],
     ['a kept version', 'conflict-choice', 'docs/images/kalendarz.png', 'written'],
-    ['an included file', 'conflict-outside', 'src/booking/week.ts', 'deleted'],
+    ['an included file', 'conflict-outside', WEEK, 'deleted'],
     ['a kept version', 'conflict-choice', 'docs/images/kalendarz.png', 'deleted'],
   ] as const)(
-    'cannot be confirmed while %s is another one than the page shows: %s, %s, %s',
+    'cannot be marked while %s is another one than the page shows: %s, %s, %s',
     async (_what, state, path, how) => {
       const disk: MergeDisk = { files: new Map([[path, 'a'.repeat(64)]]) };
-      render(
-        <RepositoryPageStory
-          state={state}
-          history={createMemoryHistory({ initialEntries: [`/specs/${SPEC}/repository`] })}
-          disk={disk}
-          locale="en"
-        />,
-      );
-      const choices = await screen.findAllByRole('checkbox', { name: /: / });
-      expect(screen.queryByRole('checkbox', { name: REVIEWED })).toBeNull();
+      open(state, '', 'desktop', { disk });
+      const choice = await screen.findByRole('checkbox', { name: new RegExp(`: ${path}$`) });
+      await openFile(path);
+      await waitFor(() => expect(isHeld()).toBe(false));
 
       // Written while the page keeps the focus: only the read for the choice notices it.
       disk.files.set(path, how === 'written' ? 'b'.repeat(64) : undefined);
       const list = Promise.withResolvers<void>();
       disk.listAfter = list.promise;
-      choices.forEach((one) => fireEvent.click(one));
+      fireEvent.click(choice);
 
-      expect(await screen.findByText('The files changed. Loading the new changes.')).toBeTruthy();
+      await waitFor(() => expect(isHeld()).toBe(true));
       await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-      expect((await box(REVIEWED)).disabled).toBe(true);
-      expect(finish().disabled).toBe(true);
+      expect(isHeld()).toBe(true);
 
       act(() => list.resolve());
-      await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
-      expect((await box(REVIEWED)).getAttribute('aria-checked')).toBe('false');
+      await waitFor(() => expect(isHeld()).toBe(false));
+      expect(fileButton()!.textContent).toBe('Mark as reviewed');
     },
   );
 
-  it('sends what the page showed of every file when it was confirmed', async () => {
+  it('sends what the page showed of every file when it was read', async () => {
     const calls: BranchUpdateCall[] = [];
     const shown = 'a'.repeat(64);
     open('conflict-outside', '', 'desktop', {
       calls,
       disk: {
         files: new Map([
-          ['src/booking/week.ts', shown],
-          ['src/app/routes.tsx', undefined],
+          [WEEK, shown],
+          [ROUTES, undefined],
         ]),
-        unchanged: new Set(['src/booking/api.ts']),
+        unchanged: new Set([API]),
       },
     });
-    fireEvent.click(await box(INCLUDE));
-    await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
-    fireEvent.click(await box(REVIEWED));
+    await review(API, ROUTES);
+    await openFile(WEEK);
+    await pressFile('Include in the merge commit');
     await waitFor(() => expect(finish().disabled).toBe(false));
     fireEvent.click(finish());
 
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]!.input).toMatchObject({
-      include: ['src/booking/week.ts'],
+      include: [WEEK],
       reviewed: [
-        { path: 'src/booking/api.ts', shown: 'unchanged' },
-        { path: 'src/app/routes.tsx', shown: 'absent' },
-        { path: 'src/booking/week.ts', shown },
+        { path: API, shown: 'unchanged' },
+        { path: ROUTES, shown: 'absent' },
+        { path: WEEK, shown },
       ],
     });
   });
 
-  it('names the files of which the Engine found another content, and asks for them again', async () => {
+  it('asks again only for the files of which the Engine found another content', async () => {
     open('conflict-resolved', '', 'desktop', {
       refuse: {
         continue: {
           error: 'The reviewed files changed.',
           code: 'BRANCH_UPDATE_CONTINUE_BLOCKED',
           reason: 'review-stale',
-          paths: ['src/booking/api.ts'],
+          paths: [API],
         },
       },
     });
-    await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
-    fireEvent.click(await box(REVIEWED));
+    await review(API, ROUTES);
     await waitFor(() => expect(finish().disabled).toBe(false));
     fireEvent.click(finish());
 
     expect(
-      await screen.findByText('api.ts changed after the review. Review it again.'),
+      await screen.findByText(
+        'api.ts changed after the review. Review it again. Reviewed: 1 of 2.',
+      ),
     ).toBeTruthy();
-    expect((await box(REVIEWED)).getAttribute('aria-checked')).toBe('false');
-    expect(finish().disabled).toBe(true);
-    await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
-    fireEvent.click(await box(REVIEWED));
+    const merge = await section('conflict');
+    fireEvent.click(merge.getByRole('button', { name: 'Review files' }));
+    await waitFor(() => expect(marked()[0]).toContain('api.ts'));
+    await pressFile();
     await waitFor(() => expect(finish().disabled).toBe(false));
   });
 
-  it('has to be confirmed again also when a file was changed and changed back', async () => {
-    const path = 'src/booking/api.ts';
-    const disk: MergeDisk = { files: new Map([[path, 'a'.repeat(64)]]) };
+  it('has to be read again also when a file was changed and changed back', async () => {
+    const disk: MergeDisk = { files: new Map([[API, 'a'.repeat(64)]]) };
     open('conflict-resolved', '', 'desktop', { disk });
-    await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
-    fireEvent.click(await box(REVIEWED));
+    await review(API, ROUTES);
     await waitFor(() => expect(finish().disabled).toBe(false));
 
     for (const content of ['b', 'a']) {
-      disk.files.set(path, content.repeat(64));
+      disk.files.set(API, content.repeat(64));
       act(() => focusManager.onFocus());
       await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
       expect(await screen.findByText(/^api\.ts changed after the review/)).toBeTruthy();
-      await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
-      expect((await box(REVIEWED)).getAttribute('aria-checked')).toBe('false');
-      expect(finish().disabled).toBe(true);
+      expect(screen.queryByRole('button', { name: 'Finish merge' })).toBeNull();
     }
+
+    await review(API);
+    await waitFor(() => expect(finish().disabled).toBe(false));
   });
 
   it('reads the merge again when an open diff finds that its file changed', async () => {
-    const path = 'src/booking/api.ts';
     const diffs = Promise.withResolvers<void>();
-    const disk: MergeDisk = { files: new Map([[path, 'a'.repeat(64)]]), diffsAfter: diffs.promise };
+    const disk: MergeDisk = { files: new Map([[API, 'a'.repeat(64)]]), diffsAfter: diffs.promise };
     open('conflict-resolved', '', 'desktop', { disk });
-    await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
-    fireEvent.click(await box(REVIEWED));
+    await openFile(API);
+    await waitFor(() => expect(fileButton()).toBeTruthy());
 
     // Before the diff was read, and with nothing else that tells the page about it.
-    disk.files.set(path, 'b'.repeat(64));
+    disk.files.set(API, 'b'.repeat(64));
+    expect(isHeld()).toBe(true);
     act(() => diffs.resolve());
-    expect(await screen.findByText(/^api\.ts changed after the review/)).toBeTruthy();
-    expect(finish().disabled).toBe(true);
-    await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
+    await waitFor(() => expect(isHeld()).toBe(false));
     expect(screen.queryByText('This file changed after the list was read.')).toBeNull();
+  });
+
+  it('takes a double click for one answer on the last file', async () => {
+    open('conflict-resolved');
+    await review(API);
+    await openFile(ROUTES);
+    await waitFor(() => expect(isHeld()).toBe(false));
+    fireEvent.click(fileButton()!, { detail: 1 });
+    await waitFor(() => expect(fileButton()?.textContent).toBe('Undo'));
+    fireEvent.click(fileButton()!, { detail: 2 });
+
+    expect(fileButton()?.textContent).toBe('Undo');
+    await waitFor(() => expect(finish().disabled).toBe(false));
+  });
+
+  it('does not answer for the next file with a double click, however soon its diff is there', async () => {
+    const page = open('conflict-resolved');
+    await openFile(ROUTES);
+    await waitFor(() => expect(isHeld()).toBe(false));
+    await openFile(API);
+    await waitFor(() => expect(marked()[0]).toContain('api.ts'));
+    await waitFor(() => expect(isHeld()).toBe(false));
+    fireEvent.click(fileButton()!, { detail: 1 });
+    await waitFor(() => expect(page.search().get('item')).toBe(ROUTES));
+    await waitFor(() => expect(isHeld()).toBe(false));
+    fireEvent.click(fileButton()!, { detail: 2 });
+
+    expect(fileButton()?.textContent).toBe('Mark as reviewed');
+    expect(screen.getByText('Reviewed: 1 of 2. Then you finish the merge.')).toBeTruthy();
+  });
+
+  it('asks for one word about a merge without conflicts whose result was not recorded', async () => {
+    const calls: BranchUpdateCall[] = [];
+    const disk: MergeDisk = { files: new Map([[API, 'a'.repeat(64)]]) };
+    open('merge-unconfirmed', '', 'desktop', { calls, disk });
+    const merge = await section('conflict');
+    expect(await merge.findByText(/^SpecFlow stopped before it recorded/)).toBeTruthy();
+    expect(merge.getByRole('heading').textContent).toBe('Merge with main');
+    expect(merge.queryByRole('button', { name: 'Resolve with agent' })).toBeNull();
+    expect(await heading('Uncommitted files')).toBeTruthy();
+    const all = () => merge.getByRole<HTMLButtonElement>('checkbox');
+    await waitFor(() => expect(all().disabled).toBe(false));
+    expect(finish().disabled).toBe(true);
+    fireEvent.click(all());
+    await waitFor(() => expect(finish().disabled).toBe(false));
+
+    // The word was about the merge as it was then.
+    disk.files.set(API, 'b'.repeat(64));
+    act(() => focusManager.onFocus());
+    expect(await merge.findByText(/^The merge changed after the review/)).toBeTruthy();
+    expect(finish().disabled).toBe(true);
+    await waitFor(() => expect(all().disabled).toBe(false));
+    fireEvent.click(all());
+    await waitFor(() => expect(finish().disabled).toBe(false));
+    fireEvent.click(finish());
+
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]!.input).toMatchObject({ reviewed: [] });
+  });
+
+  it('leads to the files of a merge without conflicts, on a phone', async () => {
+    open('merge-unconfirmed', '', 'phone');
+    fireEvent.click(await screen.findByRole('button', { name: 'View merged files' }));
+
+    expect(await screen.findByTitle('src/booking/api.ts')).toBeTruthy();
+  });
+
+  it('remembers what was read when the page is loaded again', async () => {
+    open('conflict-resolved');
+    await review(API);
+    cleanup();
+
+    open('conflict-resolved', '', 'desktop', { isReload: true });
+    const merge = await section('conflict');
+    expect(await merge.findByText('Reviewed: 1 of 2. Then you finish the merge.')).toBeTruthy();
+    await waitFor(() => expect(marked()[0]).toContain('routes.tsx'));
+  });
+
+  it('forgets a file that is another one after the page is loaded again', async () => {
+    open('conflict-resolved');
+    await review(API, ROUTES);
+    cleanup();
+
+    const disk: MergeDisk = { files: new Map([[API, 'b'.repeat(64)]]) };
+    open('conflict-resolved', '', 'desktop', { isReload: true, disk });
+    expect(await screen.findByText(/^api\.ts changed after the review/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Finish merge' })).toBeNull();
   });
 
   it('keeps an answer given in the list in full, also on the page', async () => {

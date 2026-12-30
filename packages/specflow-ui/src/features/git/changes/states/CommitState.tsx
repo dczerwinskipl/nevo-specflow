@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Button, EmptyState } from '@nevo/ui';
 import { isApiError, isReplacedRepository } from '../../../../api';
+import { translateMessage, type Message } from '../../../../i18n/message';
 import { productIcons } from '../../../../shared/product-icons';
 import { sourceUnavailableCause } from '../api';
 import { shortSha } from '../identity/identity';
@@ -35,12 +36,20 @@ export function CommitState({
   kind,
   source,
   error,
+  mergeFile,
   onRetry,
 }: {
   readonly kind: CommitStateKind;
   readonly source: ChangesSource;
   /** The manifest read's failure: the Runtime's reason of an unavailable repository. */
   readonly error?: unknown;
+  /**
+   * Empty: a file of a merge that is the same as in the last commit, as Git leaves a picture both
+   * sides changed. `isChoice`: this version is the one to keep; `note`: why there is a choice, where
+   * no head says it.
+   */
+  readonly mergeFile?:
+    { readonly isChoice: boolean; readonly note?: Message | undefined } | undefined;
   readonly onRetry: () => void;
 }) {
   const { t } = useTranslation();
@@ -58,13 +67,28 @@ export function CommitState({
       <EmptyState
         variant="pane"
         icon={productIcons.changes}
-        title={isWholeCheckout ? t('git.changes.worktreeEmptyTitle') : t('git.changes.goneTitle')}
+        title={
+          isWholeCheckout
+            ? t('git.changes.worktreeEmptyTitle')
+            : mergeFile
+              ? t('git.changes.sameFileTitle')
+              : t('git.changes.goneTitle')
+        }
         description={
           isWholeCheckout
             ? t('git.changes.worktreeEmptyDescription')
-            : source.kind === 'worktree'
-              ? t('git.changes.goneUncommittedDescription')
-              : t('git.changes.goneDescription')
+            : mergeFile
+              ? [
+                  ...(mergeFile.note ? [translateMessage(t, mergeFile.note)] : []),
+                  t(
+                    mergeFile.isChoice
+                      ? 'git.changes.sameFileChoice'
+                      : 'git.changes.sameFileDescription',
+                  ),
+                ].join(' ')
+              : source.kind === 'worktree'
+                ? t('git.changes.goneUncommittedDescription')
+                : t('git.changes.goneDescription')
         }
         data-changes-state={kind}
       />

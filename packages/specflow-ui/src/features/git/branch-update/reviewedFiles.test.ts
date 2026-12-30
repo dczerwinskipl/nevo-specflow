@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readinessOf } from './BranchUpdate.stories-support';
-import { changedSince, filesOfReadiness, isSameFiles, shownFiles } from './reviewedFiles';
+import { filesOfReadiness, isSameFiles, shownOf } from './reviewedFiles';
 
 const ONE = '1'.repeat(64);
 const TWO = '2'.repeat(64);
@@ -22,24 +22,6 @@ const files = (conflict: { content?: string; present?: boolean }, included?: str
   });
 };
 
-describe('the files that changed since the review', () => {
-  it.each([
-    ['none', files({ content: ONE }), files({ content: ONE }), []],
-    ['another content', files({ content: ONE }), files({ content: TWO }), ['src/a.ts']],
-    ['deleted since', files({ content: ONE }), files({ present: false }), ['src/a.ts']],
-    ['a file taken in since', files({}), files({}, ONE), ['src/b.ts']],
-    ['a file taken in, changed', files({}, ONE), files({}, TWO), ['src/b.ts']],
-  ])('%s', (_what, before, now, changed) => {
-    expect(changedSince(before, now)).toEqual(changed);
-  });
-
-  // A hidden file, one behind a linked folder, or without the right to see it.
-  it('does not take a content that nobody names for a change or for a deletion', () => {
-    expect(changedSince(files({ content: ONE }), files({}))).toEqual([]);
-    expect(changedSince(files({}), files({ content: ONE }))).toEqual([]);
-  });
-});
-
 describe('two readings of one merge', () => {
   it.each([
     ['the same', files({ content: ONE }, ONE), files({ content: ONE }, ONE), true],
@@ -55,23 +37,14 @@ describe('two readings of one merge', () => {
 });
 
 describe('what the page showed of a file', () => {
-  const ofFile = (file: { content?: string; present?: boolean }) => {
-    const { conflicts } = readinessOf([{ path: 'src/a.ts', kind: 'content' }], 'all');
-
-    return {
-      conflicts: conflicts.map(({ content: _content, ...state }) => ({ ...state, ...file })),
-      included: [],
-    };
-  };
-
   const listed = (content?: string) => new Map([['src/a.ts', content]]);
 
   it.each([
     ['is the content of its list', { content: ONE }, listed(ONE), ONE],
     ['is never the content of the merge', { content: TWO }, listed(ONE), ONE],
-    ['is that it was deleted', { present: false }, listed(), 'absent'],
+    ['is that it was deleted', { isThere: false }, listed(), 'absent'],
     // `git rm --cached`: the file is still on disk, so the list has a content for it.
-    ['is that the merge deletes it', { present: false }, listed(ONE), 'absent'],
+    ['is that the merge deletes it', { isThere: false }, listed(ONE), 'absent'],
     ['is no change, when the list does not name it', { content: ONE }, new Map(), 'unchanged'],
     ['is nothing, when nobody names its content', {}, listed(), 'not-shown'],
     ['is nothing without the right to read it', {}, 'unreadable', 'not-shown'],
@@ -82,8 +55,6 @@ describe('what the page showed of a file', () => {
       undefined,
     ],
   ] as const)('%s', (_what, file, list, shown) => {
-    expect(shownFiles(ofFile(file), list)).toEqual(
-      shown === undefined ? undefined : [{ path: 'src/a.ts', shown }],
-    );
+    expect(shownOf('src/a.ts', { content: undefined, isThere: true, ...file }, list)).toBe(shown);
   });
 });

@@ -54,6 +54,8 @@ export interface PageReads {
   };
   /** Actions that wait for a read after this page's last operation. */
   readonly waiting: ReadonlySet<ActionId>;
+  /** The pull requests are of before the page's last operation. */
+  readonly isHostAwaited: boolean;
 }
 
 const isAfterUpdate = (read: AwaitedRead | undefined) =>
@@ -201,5 +203,6 @@ export function useRepositoryReads(specId: string): PageReads {
     afterUpdate,
     updated: { at: lastUpdate, isRead: !awaitsUpdate },
     waiting,
+    isHostAwaited: afterHost?.holds === true,
   };
 }

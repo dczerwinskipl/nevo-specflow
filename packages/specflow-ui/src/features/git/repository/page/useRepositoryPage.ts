@@ -12,11 +12,14 @@ import { useMergeDiff } from '../merge/useMergeDiff';
 import { pageActions, type ActionId, type PageActions } from '../model/actions';
 import {
   modelOf,
+  openPullOf,
   type BranchModel,
   type RepositoryModel,
   type RepositoryReads,
 } from '../model/model';
+import { firstOfMerge, reviewFiles, type MergeFile } from '../model/review';
 import { useComparisonWithHost } from '../reads/useComparisonWithHost';
+import { useSourceFiles } from '../reads/sourceFiles';
 import { useRepositoryReads, type PageReads } from '../reads/useRepositoryReads';
 import { usePageNews, type AfterOperation } from './usePageNews';
 
@@ -26,6 +29,8 @@ export interface RepositoryLinks {
   readonly onOpenDocuments: () => void;
   readonly onOpenPullRequest: (number: number) => void;
 }
+
+export type PullTotals = NonNullable<ReturnType<typeof useSourceFiles>['totals']>;
 
 /** An operation another page asked for; answered once, whether or not it could start. */
 export interface AskedOperation {
@@ -38,11 +43,15 @@ export interface RepositoryPageState extends PageReads {
   readonly model: RepositoryModel;
   readonly actions: PageActions;
   readonly after: AfterOperation;
+  /** Of what the open pull request changes; `undefined`: it cannot be read here. */
+  readonly pullTotals: PullTotals | 'reading' | undefined;
   readonly remote: RemoteActions | undefined;
   readonly upstream: UpstreamMerge;
   readonly update: BranchUpdate;
   /** Of a merge that waits: whether the changes beside the page are the files as they are now. */
   readonly mergeDiff: ReturnType<typeof useMergeDiff>;
+  /** Of an open merge, the file that needs somebody first. */
+  readonly firstOfMerge: MergeFile | undefined;
   readonly creation: CreatePullRequest;
   readonly links: RepositoryLinks;
   readonly isCommitting: boolean;
@@ -75,6 +84,12 @@ export function useRepositoryPage(
   const read = useRepositoryReads(specId);
   useComparisonWithHost(read.reads);
   const model = modelOf(read.reads);
+  const range = model.canView ? openPullOf(model)?.range : undefined;
+  // The changes beside the page read the same, so both show the same numbers.
+  const pullFiles = useSourceFiles(
+    specId,
+    range && { kind: 'range', specId, base: range.base, head: range.head },
+  );
   const [isUpdateAsked, setUpdateAsked] = useState(false);
   const [isCommitting, setCommitting] = useState(false);
   const upstream = useUpstreamMerge(specId);
@@ -131,10 +146,15 @@ export function useRepositoryPage(
       upstream,
     ),
     after: usePageNews(specId, model, read, remote, update),
+    pullTotals: pullFiles.totals ?? (range && !pullFiles.isFailed ? 'reading' : undefined),
     remote,
     upstream,
     update,
     mergeDiff,
+    firstOfMerge:
+      model.merge && update.view?.kind === 'merge'
+        ? firstOfMerge(reviewFiles(model.merge, update.view))
+        : undefined,
     creation,
     links,
     isCommitting,

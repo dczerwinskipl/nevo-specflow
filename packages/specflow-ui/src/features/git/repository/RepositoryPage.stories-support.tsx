@@ -21,6 +21,7 @@ import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import { createSpecFlowAppServices } from '../../../services';
 import { specificationKeys } from '../../specs/read-model';
 import type { BranchUpdateApi } from '../branch-update/api';
+import { savedMarksOf, type SavedMarks } from '../branch-update/reviewMarks';
 import type { BranchRemoteApi } from '../read-model';
 import {
   fakeBranchUpdateApi,
@@ -28,7 +29,10 @@ import {
   PROVIDERS,
   stoppedSession,
 } from '../branch-update/BranchUpdate.stories-support';
-import { fakeChangeRequestsApi } from '../change-requests/changeRequests.stories-support';
+import {
+  fakeChangeRequestsApi,
+  squashMessage,
+} from '../change-requests/changeRequests.stories-support';
 import type { CommitChangesApi } from '../changes/api';
 import { fakeChangedFile, fakeManifest, fakeWorktree } from '../changes/api.stories-support';
 import { fakeBranchRemoteApi } from '../remote/remote.stories-support';
@@ -38,7 +42,7 @@ import {
   type PageState,
   type PageStateName,
 } from './pageStates.stories-support';
-import { patchOf } from './patches.stories-support';
+import { deletionOf, patchOf } from './patches.stories-support';
 import { chain, minutesAgo, previewOf, SPEC, statusOf } from './reads.stories-support';
 
 const localSession: AuthSessionResponse = {
@@ -154,9 +158,14 @@ function changesApi(state: PageState, disk?: MergeDisk): CommitChangesApi {
 
       return fakeWorktree(
         onDisk
-          .filter((path) => !disk?.unchanged?.has(path))
+          .filter((path) => !disk?.unchanged?.has(path) && !state.asInLastCommit?.includes(path))
           .map((path) => ({
             path,
+            ...(path.endsWith('.png')
+              ? { binary: true, additions: 0, deletions: 0, oldSize: 48_200, newSize: 51_700 }
+              : isDeleted(path)
+                ? { status: 'D', additions: 0, deletions: deletionOf(path).deletions }
+                : {}),
             content: disk?.files.has(path)
               ? disk.files.get(path)
               : isDeleted(path)
@@ -175,7 +184,7 @@ function changesApi(state: PageState, disk?: MergeDisk): CommitChangesApi {
             return { path, state: 'stale' as const };
           }
 
-          const patch = patchOf(path, hasMarkers(path));
+          const patch = isDeleted(path) ? deletionOf(path).patch : patchOf(path, hasMarkers(path));
 
           return { path, state: 'patch' as const, patch, bytes: patch.length };
         }),
@@ -193,6 +202,25 @@ function changesApi(state: PageState, disk?: MergeDisk): CommitChangesApi {
   };
 }
 
+/** What this tab knows of the review before the page is loaded: of the state, and nothing else. */
+function saveReview({ status, reviewed = [], changedSince = [] }: PageState, saved: SavedMarks) {
+  if (status?.kind !== 'operation' || !status.readiness) {
+    return;
+  }
+
+  const { conflicts, reviewFingerprint: fingerprint } = status.readiness;
+  saved.save(
+    status.operation.operationId,
+    conflicts
+      .filter(({ path }) => reviewed.includes(path))
+      .map(({ path, content: now, present }) => {
+        const content = changedSince.includes(path) ? 'e'.repeat(64) : now;
+
+        return { path, shown: present ? (content ?? 'not-shown') : 'absent', content, fingerprint };
+      }),
+  );
+}
+
 export interface RepositoryPageStoryProps {
   readonly state: PageStateName;
   /** As in the address: `show=pull&item=80`. */
@@ -208,6 +236,8 @@ export interface RepositoryPageStoryProps {
   readonly disk?: MergeDisk;
   /** The next update stops at conflicts. */
   readonly updateStops?: boolean;
+  /** The same tab loads the page again. */
+  readonly isReload?: boolean;
   /** Receives every command of a branch update. */
   readonly calls?: BranchUpdateCall[];
   /** Commands that the Engine refuses once. */
@@ -324,7 +354,7 @@ function createApplication({
 
     listedAfterPush += 1;
 
-    return listedAfterPush === 1
+    return state.hostStays || listedAfterPush === 1
       ? requests
       : {
           ...requests,
@@ -336,16 +366,45 @@ function createApplication({
         };
   };
 
+  let isMerged = false;
+  /** The list, and one of it with its details, say the same. */
+  const hosted = async (): Promise<SpecChangeRequests> => {
+    const read = await pulls();
+    if (!isMerged || read.status !== 'available') {
+      return read;
+    }
+
+    return {
+      ...read,
+      changeRequests: read.changeRequests.map(({ merge: _merge, headline: _headline, ...pull }) =>
+        pull.state === 'open' ? { ...pull, state: 'merged', endedAt: minutesAgo(0) } : pull,
+      ),
+    };
+  };
+
+  const pullOf = async (number: number) => {
+    const read = await hosted();
+
+    return read.status === 'available'
+      ? { ...read, one: read.changeRequests.find((pull) => pull.number === number) }
+      : undefined;
+  };
+
+  const authStore = createAuthStore(
+    {
+      getSession: () => Promise.resolve(localSession),
+      loginWithPassword: () => Promise.reject(new Error('No sign-in in this story')),
+      startOidc: () => Promise.reject(new Error('No sign-in in this story')),
+      logout: () => Promise.reject(new Error('No sign-out in this story')),
+    },
+    localSession,
+  );
+  if (props.isReload !== true) {
+    saveReview(state, savedMarksOf(authStore));
+  }
+
   const services = createSpecFlowAppServices({
-    authStore: createAuthStore(
-      {
-        getSession: () => Promise.resolve(localSession),
-        loginWithPassword: () => Promise.reject(new Error('No sign-in in this story')),
-        startOidc: () => Promise.reject(new Error('No sign-in in this story')),
-        logout: () => Promise.reject(new Error('No sign-out in this story')),
-      },
-      localSession,
-    ),
+    authStore,
     runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
     specsOverviewApi: { getOverview: () => Promise.resolve(createSpecsFixture()) },
     specificationApi: { getSpecificationWorkspace: never },
@@ -406,7 +465,25 @@ function createApplication({
     changeRequestsApi: held(
       {
         ...fakeChangeRequestsApi('running'),
-        list: unlessFails('pulls', pulls),
+        list: unlessFails('pulls', hosted),
+        details: async (_spec, number) => {
+          const read = await pullOf(number);
+
+          return read
+            ? {
+                status: 'available',
+                provider: read.provider,
+                readAt: minutesAgo(0),
+                ...(read.one ? { changeRequest: read.one } : {}),
+              }
+            : { status: 'unavailable', reason: 'no-remote' };
+        },
+        squashMessage: async (_spec, number) => squashMessage((await pullOf(number))?.one),
+        merge: () => {
+          isMerged = true;
+
+          return Promise.resolve({ result: 'merged' });
+        },
       },
       'list',
     ),

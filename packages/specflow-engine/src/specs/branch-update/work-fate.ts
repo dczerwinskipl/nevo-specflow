@@ -9,8 +9,16 @@
  */
 import { randomUUID } from 'node:crypto';
 
-import { executeGit, PATH_LIST_MAX_OUTPUT_BYTES } from '../../git/process';
 import { GitCapabilityError } from '../../git/errors';
+import {
+  idOf,
+  readLong as read,
+  readTexts,
+  visitTexts,
+  type Entry,
+  type TextOf,
+} from './file-texts';
+import { isSameContent, lookFor, WorkPlaces, type Seen } from './work-places';
 
 export interface MergedWork {
   /** The work is `start`..`last`. */
@@ -31,8 +39,6 @@ export interface WorkFate {
   readonly changed: ReadonlySet<string>;
 }
 
-/** A larger file is compared as a whole. */
-const TEXT_MAX_BYTES = 1024 * 1024;
 /** Where only two versions of a file are read: a generated file that every branch changes can be large. */
 const OWN_TEXT_MAX_BYTES = 16 * 1024 * 1024;
 
@@ -41,8 +47,6 @@ interface Rename {
   readonly to: string;
 }
 
-/** `mode id` of a file; `undefined`: there is none. */
-type Entry = string | undefined;
 type Tree = ReadonlyMap<string, string>;
 
 export async function readWorkFate(
@@ -104,7 +108,19 @@ export async function readWorkFate(
     .filter(({ isAtHead }) => isAtHead);
 
   if (open.length > 0) {
-    await followHistory(root, landed, tip, open);
+    const texts = open.filter(({ isText }) => isText);
+    // Generated files are often marked `-diff`, and Git then shows no lines of them.
+    await followHistory(root, landed, tip, texts, ['--text']);
+    await followHistory(
+      root,
+      landed,
+      tip,
+      open.filter(({ isText }) => !isText),
+    );
+    await decideByPlaces(
+      root,
+      open.filter(({ needsPlaces }) => needsPlaces),
+    );
   }
 
   for (const file of open) {
@@ -118,11 +134,28 @@ export async function readWorkFate(
   return { names: new Set(differs.flatMap(namesOf)), gone, changed };
 }
 
+/** Every version of a file is read, but only what its work needs of it is kept. */
+async function decideByPlaces(root: string, files: readonly FileWork[]): Promise<void> {
+  const byId = new Map<string, FileWork[]>();
+  for (const file of files) {
+    for (const id of new Set(file.versions.flat().flatMap((entry) => idOf(entry) ?? []))) {
+      byId.set(id, [...(byId.get(id) ?? []), file]);
+    }
+  }
+
+  await visitTexts(
+    root,
+    files.flatMap(({ versions }) => versions.flat()),
+    (id, text) => byId.get(id)?.forEach((file) => file.look(id, text)),
+  );
+  files.forEach((file) => file.decideByPlaces());
+}
+
 /**
  * Whether commits of `ranges` wrote something in one of `paths` that `head` still has and `tip` does
- * not, in a file with none of the names `known`. `since`: a commit of the integration branch before all of them, from
- * which a file can have got one of `paths` as its new name. Of a merge commit only what it changed itself
- * counts. What cannot be compared by lines counts.
+ * not, in a file with none of the names `known`. `since`: a commit of the integration branch before all
+ * of them, from which a file can have got one of `paths` as its new name. Of a merge commit only what it
+ * changed itself counts. What cannot be compared by lines counts.
  */
 export async function hasOwnWorkMissing(
   root: string,
@@ -150,6 +183,8 @@ export async function hasOwnWorkMissing(
   );
   const linesOf = (path: string) =>
     [linesIn(under(atHead, path), textOf), linesIn(under(atTip, path), textOf)] as const;
+  const textsAt = (path: string) =>
+    [textsOf(under(atHead, path), textOf)!, textsOf(under(atTip, path), textOf)!] as const;
   const isText = (path: string) => linesOf(path).every((lines) => lines !== undefined);
   // Generated files are often marked `-diff`, and Git then shows no lines of them.
   const marked = [...own]
@@ -165,20 +200,29 @@ export async function hasOwnWorkMissing(
     }
 
     const [here, there] = linesOf(path);
+    if (here === undefined || there === undefined) {
+      return true;
+    }
+
     const hunks = changes.flatMap((change) => change.hunks);
+    // Read once for all the hunks: a large file can have thousands of them.
+    const places = hunks.map(({ before, after }) => new WorkPlaces([[before]], [after]));
+    const [seenHere, seenThere] = textsAt(path).map((texts) => lookFor(texts, places));
 
     return (
-      here === undefined ||
-      there === undefined ||
       hunks.every(({ added, removed }) => added.length + removed.length === 0) ||
       hunks.some(
-        ({ added, removed }) =>
-          added.some((line) => here.has(line) && !there.has(line)) ||
-          removed.some((line) => !here.has(line) && there.has(line)),
-      )
+        (hunk) =>
+          hunk.added.some((line) => here.has(line) && !there.has(line)) ||
+          hunk.removed.some((line) => !here.has(line) && there.has(line)),
+      ) ||
+      places.some((place) => place.isUndone(seenHere!, seenThere!))
     );
   });
 }
+
+/** Unchanged lines around a change that say where it is; some of them can be blank. */
+const PLACE_LINES = 3;
 
 /** What the commits of `ranges` changed in each of `paths`. */
 async function changesIn(
@@ -189,7 +233,7 @@ async function changesIn(
 ): Promise<Map<string, readonly FileChange[]>> {
   const found = new Map<string, readonly FileChange[]>();
   for (const range of paths.length === 0 ? [] : ranges) {
-    for (const change of (await patchesOf(root, options, range, paths)).flat()) {
+    for (const change of (await patchesOf(root, options, range, paths, PLACE_LINES)).flat()) {
       found.set(change.name, [...(found.get(change.name) ?? []), change]);
     }
   }
@@ -209,12 +253,12 @@ interface FileEntries {
   readonly tip: readonly Entry[];
 }
 
-/** `undefined`: it cannot be compared by lines. */
-type TextOf = (entry: Entry) => string | undefined;
-
 interface Hunk {
   readonly added: readonly string[];
   readonly removed: readonly string[];
+  /** Its place in the file, with the unchanged lines around it that were asked for. */
+  readonly before: string;
+  readonly after: string;
 }
 
 /** One change of a file by a commit of the integration branch. */
@@ -237,6 +281,8 @@ class FileWork {
   /** The lines only the work brought, and the ones it removed completely. */
   readonly #added: ReadonlySet<string>;
   readonly #removed: ReadonlySet<string>;
+  /** The lines the file has less often with the work, the ones it removed completely included. */
+  readonly #fewer: ReadonlySet<string>;
   /** Lines that were written in the place of added ones: the work was changed there, not removed. */
   readonly #successors = new Set<string>();
   /** How often each of all these lines is in the file, as far as it can be the work's. */
@@ -246,8 +292,19 @@ class FileWork {
   readonly #before: readonly Entry[];
   readonly #after: Entry;
   readonly #present = new Map<string, string>();
+  /** The files of each version on the integration branch, the first as the work landed there. */
+  readonly versions: (readonly string[])[] = [];
+  /** Every version read here is a text. */
+  readonly isText: boolean;
+  /** `undefined`: no text, or the work changed nothing but blank lines and line endings. */
+  readonly #places: WorkPlaces | undefined;
+  /** The file as the work left it. */
+  readonly #seenAfter: Seen | undefined;
+  /** By the object of a version. */
+  readonly #seen = new Map<string, Seen>();
   #isByLines: boolean;
   #isGone = false;
+  #wasGone = false;
 
   constructor(entries: FileEntries, textOf: TextOf) {
     const { path, names, start, previous, last, landed, head, tip } = entries;
@@ -264,16 +321,42 @@ class FileWork {
     this.#removed = new Set(
       [...(before?.keys() ?? [])].filter((line) => earlier?.has(line) && !after?.has(line)),
     );
-    this.#isByLines =
-      sets.every((lines) => lines !== undefined) && this.#added.size + this.#removed.size > 0;
+    this.#fewer = new Set(
+      [...(before ?? [])]
+        .filter(([line, count]) => (after?.get(line) ?? 0) < count)
+        .map(([line]) => line),
+    );
+    this.isText = sets.every((lines) => lines !== undefined);
+    this.#isByLines = this.isText && this.#added.size + this.#removed.size > 0;
+    const [textsBefore, textsEarlier, textsAfter, textsAtHead, textsAtTip] = [
+      start,
+      previous ?? start,
+      last,
+      head,
+      tip,
+    ].map((all) => textsOf(all, textOf) ?? []);
+    const places =
+      this.isText && !isSameContent(textsBefore!, textsAfter!)
+        ? new WorkPlaces([textsBefore!, textsEarlier!], textsAfter!)
+        : undefined;
+    this.#places = places;
+    const look = (texts: readonly string[]) => places && lookFor(texts, [places]);
+    this.#seenAfter = look(textsAfter!);
+    const [seenAtHead, seenAtTip] = [look(textsAtHead!), look(textsAtTip!)];
+    const isIn = places?.isIn(seenAtHead!, seenAtTip!);
+    const isUndone =
+      places &&
+      (places.isUndone(seenAtHead!, seenAtTip!) || places.isTakenBack(seenAtHead!, seenAtTip!));
     this.isAtHead = this.#isByLines
       ? [...this.#added].some((line) => atHead!.has(line)) ||
-        [...this.#removed].some((line) => !atHead!.has(line))
-      : head.includes(this.#after);
+        [...this.#removed].some((line) => !atHead!.has(line)) ||
+        isIn === true
+      : head.includes(this.#after) || isIn === true;
     this.isMissing = this.#isByLines
       ? [...this.#added].some((line) => atHead!.has(line) && !atTip!.has(line)) ||
-        [...this.#removed].some((line) => !atHead!.has(line) && atTip!.has(line))
-      : head.includes(this.#after) && !tip.includes(this.#after);
+        [...this.#removed].some((line) => !atHead!.has(line) && atTip!.has(line)) ||
+        isUndone === true
+      : (isUndone ?? (head.includes(this.#after) && !tip.includes(this.#after)));
     for (const [index, name] of names.entries()) {
       const entry = landed[index];
       if (entry !== undefined) {
@@ -289,11 +372,39 @@ class FileWork {
       this.#counts.set(line, this.#capped(line, atLanded?.get(line) ?? 0));
     }
 
+    this.versions.push([...this.#present.values()]);
     this.#look(false);
   }
 
   get isGone(): boolean {
     return this.#isGone;
+  }
+
+  /** Single lines do not show the work, or the ones it added came again after they were gone. */
+  get needsPlaces(): boolean {
+    return (
+      this.#places !== undefined &&
+      (!this.#isByLines || (this.#added.size > 0 && this.#wasGone && !this.#isGone))
+    );
+  }
+
+  look(id: string, text: string): void {
+    this.#seen.set(id, lookFor([text], [this.#places!]));
+  }
+
+  decideByPlaces(): void {
+    const versions = this.versions.map((entries) => {
+      const seen = entries.map((entry) => this.#seen.get(idOf(entry) ?? ''));
+
+      return seen.every((one) => one !== undefined) ? sumOf(seen) : undefined;
+    });
+    const isGone = versions.every((seen) => seen !== undefined)
+      ? this.#places!.isGone([this.#seenAfter!, ...versions])
+      : undefined;
+    // Without an answer of the places, what the lines say stays, and without lines nothing is sure.
+    if (isGone !== undefined || !this.#isByLines) {
+      this.#isGone = isGone !== false && !this.versions.at(-1)!.includes(this.#after!);
+    }
   }
 
   /** Takes the changes of one commit to the names of the file. */
@@ -311,7 +422,7 @@ class FileWork {
       }
 
       for (const { added, removed } of hunks) {
-        const isOther = (line: string) => !this.#added.has(line) && !this.#removed.has(line);
+        const isOther = (line: string) => !this.#added.has(line) && !this.#fewer.has(line);
         const others = added.filter(isOther);
         if (removed.some((line) => this.#added.has(line) || this.#successors.has(line))) {
           for (const line of others) {
@@ -329,6 +440,7 @@ class FileWork {
       lines.flatMap(({ added }) => added),
       lines.flatMap(({ removed }) => removed),
     );
+    this.versions.push([...this.#present.values()]);
     this.#look(isRemovedAgain);
   }
 
@@ -367,6 +479,7 @@ class FileWork {
       [...this.#removed].every(has);
     if (isAsBefore || isUndone) {
       this.#isGone = true;
+      this.#wasGone = true;
       for (const line of this.#successors) {
         this.#most.delete(line);
         this.#counts.delete(line);
@@ -382,47 +495,35 @@ class FileWork {
   }
 }
 
-/** The lines of all the files with how often each is there; `undefined`: one cannot be read as text. */
-function linesIn(
-  entries: readonly Entry[],
-  textOf: TextOf,
-): ReadonlyMap<string, number> | undefined {
-  const lines = new Map<string, number>();
-  for (const entry of entries) {
-    if (entry !== undefined) {
-      const text = textOf(entry);
-      if (text === undefined) {
-        return undefined;
-      }
+/** The texts of all the files; `undefined`: one cannot be read as text. */
+function textsOf(entries: readonly Entry[], textOf: TextOf): readonly string[] | undefined {
+  const texts = entries.filter((entry) => entry !== undefined).map(textOf);
 
-      for (const line of wordsOf(text.split('\n'))) {
-        lines.set(line, (lines.get(line) ?? 0) + 1);
-      }
-    }
+  return texts.every((text) => text !== undefined) ? texts : undefined;
+}
+
+function sumOf(all: readonly Seen[]): Seen {
+  const sum = new Map<string, number>();
+  for (const [group, count] of all.flatMap((seen) => [...seen])) {
+    sum.set(group, (sum.get(group) ?? 0) + count);
   }
 
-  return lines;
+  return sum;
+}
+
+/** The lines of all the files with how often each is there; `undefined`: one cannot be read as text. */
+function linesIn(entries: readonly Entry[], textOf: TextOf): Seen | undefined {
+  const lines = new Map<string, number>();
+  for (const line of textsOf(entries, textOf)?.flatMap((text) => wordsOf(text.split('\n'))) ?? []) {
+    lines.set(line, (lines.get(line) ?? 0) + 1);
+  }
+
+  return textsOf(entries, textOf) && lines;
 }
 
 /** The lines with a letter or digit, without their indentation and line endings. */
 const wordsOf = (lines: readonly string[]): readonly string[] =>
   lines.map((line) => line.trim()).filter((line) => /[\p{L}\p{N}]/u.test(line));
-
-async function read(root: string, args: readonly string[], stdin?: string): Promise<string> {
-  const result = await executeGit(root, args, {
-    maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES,
-    timeoutMs: 60_000,
-    ...(stdin !== undefined ? { stdin } : {}),
-  });
-  if (result.exitCode !== 0) {
-    throw new GitCapabilityError(
-      'GIT_OPERATION_FAILED',
-      `git ${args.join(' ').slice(0, 100)} failed: ${result.stderr.trim().slice(0, 300)}`,
-    );
-  }
-
-  return result.stdout;
-}
 
 async function treeOf(root: string, commit: string): Promise<Tree> {
   const listed = await read(root, ['ls-tree', '-r', '-z', '--full-tree', commit]);
@@ -474,58 +575,18 @@ const laterNames =
     return names;
   };
 
-/** The contents of files, in two processes for all of them. */
-async function readTexts(
-  root: string,
-  entries: readonly Entry[],
-  maxBytes = TEXT_MAX_BYTES,
-): Promise<TextOf> {
-  const ids = [
-    ...new Set(
-      entries
-        .filter((entry) => entry?.startsWith('100') === true || entry?.startsWith('120') === true)
-        .map((entry) => entry!.split(' ')[1]!),
-    ),
-  ];
-  const sizes = await read(
-    root,
-    ['cat-file', '--batch-check=%(objectname) %(objectsize)'],
-    ids.map((id) => `${id}\n`).join(''),
-  );
-  const small = sizes
-    .split('\n')
-    .map((line) => line.split(' '))
-    .filter(([, size]) => Number(size) <= maxBytes)
-    .map(([id]) => id!);
-  // A name no object has, asked for after each file, ends its content: by its size it could not be
-  // found any more once it is decoded.
-  const end = `end-${randomUUID()}`;
-  const contents = await read(
-    root,
-    ['cat-file', '--batch'],
-    small.map((id) => `${id}\n${end}\n`).join(''),
-  );
-  const texts = new Map(
-    contents
-      .split(`\n${end} missing\n`)
-      .slice(0, small.length)
-      .map((text, index) => [small[index]!, text.slice(text.indexOf('\n') + 1)]),
-  );
-
-  return (entry) => {
-    const text = texts.get(entry!.split(' ')[1]!);
-
-    return text === undefined || text.includes('\0') ? undefined : text;
-  };
-}
-
 /** Shows `files` every commit of the integration branch after `landed` that changed one of them. */
 async function followHistory(
   root: string,
   landed: string,
   tip: string,
   files: readonly FileWork[],
+  options: readonly string[] = [],
 ): Promise<void> {
+  if (files.length === 0) {
+    return;
+  }
+
   const byName = new Map<string, FileWork[]>();
   for (const file of files) {
     for (const name of file.names) {
@@ -534,15 +595,17 @@ async function followHistory(
   }
 
   const range = { from: landed, to: tip };
-  for (const changes of await patchesOf(root, ['--first-parent', '-m'], range, [
+  for (const changes of await patchesOf(root, ['--first-parent', '-m', ...options], range, [
     ...byName.keys(),
   ])) {
-    for (const file of files) {
-      const own = changes.filter(({ name }) => file.names.includes(name));
-      if (own.length > 0) {
-        file.follow(own);
+    const changed = new Map<FileWork, FileChange[]>();
+    for (const change of changes) {
+      for (const file of byName.get(change.name) ?? []) {
+        changed.set(file, [...(changed.get(file) ?? []), change]);
       }
     }
+
+    changed.forEach((own, file) => file.follow(own));
   }
 }
 
@@ -552,6 +615,7 @@ async function patchesOf(
   options: readonly string[],
   { from, to }: { readonly from: string; readonly to: string },
   paths: readonly string[],
+  context = 0,
 ): Promise<readonly (readonly FileChange[])[]> {
   if (paths.some((path) => path.includes('\n'))) {
     throw new GitCapabilityError('GIT_OPERATION_FAILED', 'Git takes no such path from its input.');
@@ -582,7 +646,7 @@ async function patchesOf(
       '--no-abbrev',
       '-z',
       '-p',
-      '-U0',
+      `-U${String(context)}`,
       `--format=tformat:${start}`,
       '--stdin',
     ],
@@ -638,12 +702,17 @@ const hunksOf = (patch: string, parents: number): readonly Hunk[] =>
     .slice(1)
     .map((hunk) => {
       const lines = hunk.split('\n');
-      const of = (sign: string) =>
-        wordsOf(
-          lines
-            .filter((line) => line.startsWith(sign.repeat(parents)))
-            .map((line) => line.slice(parents)),
-        );
+      const [plus, minus] = ['+'.repeat(parents), '-'.repeat(parents)];
+      const of = (isWanted: (sign: string) => boolean) =>
+        lines
+          .filter((line) => /^[ +-]/u.test(line) && isWanted(line.slice(0, parents)))
+          .map((line) => line.slice(parents));
 
-      return { added: of('+'), removed: of('-') };
+      return {
+        added: wordsOf(of((sign) => sign === plus)),
+        removed: wordsOf(of((sign) => sign === minus)),
+        // A line that only one parent has is no change of the merge itself.
+        before: of((sign) => sign === minus || (sign !== plus && !sign.includes('-'))).join('\n'),
+        after: of((sign) => !sign.includes('-')).join('\n'),
+      };
     });

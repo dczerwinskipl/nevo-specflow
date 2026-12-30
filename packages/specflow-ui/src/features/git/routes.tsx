@@ -12,6 +12,7 @@ import { useRemoteState } from './remote/queries';
 import {
   DetailBody,
   DetailHeader,
+  FileReviewProvider,
   RepositoryContent,
   RepositoryListBeside,
   SectionsLoading,
@@ -186,43 +187,45 @@ function RepositoryPage({ specId }: { readonly specId: string }) {
   const { shown, openKey, list, isSplit, pageWidth } = selection;
 
   return (
-    <SpecificationAggregatePage
-      specId={specId}
-      title={t('specification.repositoryHeading')}
-      section="repository"
-      // The screen reads its own Git sources (the branch update status, the checkout's Git state,
-      // the history): a workspace without a repository projection (the Engine) does not gate it.
-      sectionGate={false}
-      loading={<SectionsLoading />}
-      pane={{
-        width: pageWidth,
-        contentKey: list && !list.isBeside ? list.name : 'page',
-        ...(list?.isBeside
-          ? { beside: <RepositoryListBeside page={page} selection={selection} /> }
-          : {}),
-      }}
-      secondary={
-        isSplit ? (
-          <AppWorkspace.Secondary header={<DetailHeader specId={specId} shown={shown} />}>
-            <DetailBody
-              specId={specId}
-              shown={shown}
-              openKey={openKey}
-              onMovedBranch={page.readAgain}
-            />
-          </AppWorkspace.Secondary>
-        ) : null
-      }
-    >
-      {({ title, repoContext, checkout }) => (
-        <RepositoryContent
-          page={page}
-          selection={selection}
-          registered={{ repositoryName: repoContext?.repositoryName, checkout }}
-          title={title}
-        />
-      )}
-    </SpecificationAggregatePage>
+    <FileReviewProvider page={page} selection={selection}>
+      <SpecificationAggregatePage
+        specId={specId}
+        title={t('specification.repositoryHeading')}
+        section="repository"
+        // The screen reads its own Git sources (the branch update status, the checkout's Git state,
+        // the history): a workspace without a repository projection (the Engine) does not gate it.
+        sectionGate={false}
+        loading={<SectionsLoading />}
+        pane={{
+          width: pageWidth,
+          contentKey: list && !list.isBeside ? list.name : 'page',
+          ...(list?.isBeside
+            ? { beside: <RepositoryListBeside page={page} selection={selection} /> }
+            : {}),
+        }}
+        secondary={
+          isSplit ? (
+            <AppWorkspace.Secondary header={<DetailHeader specId={specId} shown={shown} />}>
+              <DetailBody
+                specId={specId}
+                shown={shown}
+                openKey={openKey}
+                onMovedBranch={page.readAgain}
+              />
+            </AppWorkspace.Secondary>
+          ) : null
+        }
+      >
+        {({ title, repoContext, checkout }) => (
+          <RepositoryContent
+            page={page}
+            selection={selection}
+            registered={{ repositoryName: repoContext?.repositoryName, checkout }}
+            title={title}
+          />
+        )}
+      </SpecificationAggregatePage>
+    </FileReviewProvider>
   );
 }
 
@@ -246,7 +249,7 @@ function CiScreen({ specId }: { readonly specId: string }) {
   const { collection, number } = ciRoute.useSearch();
   const navigate = ciRoute.useNavigate();
   const { content, read, refresh, refreshing } = useCiPage(specId, number);
-  const outgoing = useRemoteState(specId)?.branch?.outgoing;
+  const branch = useRemoteState(specId)?.branch;
   // In the entry's state, as the operations of the Branch page (`useAskedOperation`).
   const isMergeAsked = useRouterState({
     select: ({ location: { state } }) => state.specflowMergeChangeRequest === true,
@@ -266,7 +269,7 @@ function CiScreen({ specId }: { readonly specId: string }) {
       specId={specId}
       content={content}
       read={read}
-      outgoing={outgoing}
+      branch={branch}
       onSelect={(next) => void navigate({ search: { collection, number: next }, replace: true })}
       onRefresh={refresh}
       refreshing={refreshing}

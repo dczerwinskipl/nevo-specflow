@@ -51,6 +51,7 @@ export function changeRequestOf(
     state: pull.state === 'OPEN' ? 'open' : pull.state === 'MERGED' ? 'merged' : 'closed',
     draft: pull.isDraft,
     base: plainLine(pull.baseRefName, NAME_MAX),
+    ...(pull.commits.totalCount === undefined ? {} : { commits: pull.commits.totalCount }),
     openedAt: timeOf(pull.createdAt) ?? new Date(0).toISOString(),
     ...(endedAt !== undefined ? { endedAt } : {}),
     branch: pull.headRefName,

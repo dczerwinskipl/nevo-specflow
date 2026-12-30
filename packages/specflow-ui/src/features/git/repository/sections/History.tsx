@@ -7,7 +7,7 @@ import { productIcons } from '../../../../shared/product-icons';
 import { endedText } from '../../change-requests/changeRequestView';
 import { ChangeRequestIcon } from '../../change-requests/stateIcons';
 import { branchState } from '../model/integration';
-import { earlierPullsOf } from '../model/model';
+import { earlierPullsOf, openPullOf } from '../model/model';
 import { rowOf } from '../model/rows';
 import { inPlace, type BranchPart } from './BranchState';
 import { entryOf } from './navigation';
@@ -32,10 +32,15 @@ function WholeBranch({ page: { model, unread }, navigation }: Omit<BranchPart, '
     <LabelRow
       icon={productIcons.history}
       label={t('git.page.section.history')}
-      detail={[
-        ...(history.total > 0 ? [t('git.page.commits', { count: history.total })] : []),
-        ...(files === undefined ? [] : [t('git.page.files', { count: files })]),
-      ].join(', ')}
+      detail={
+        // The numbers of an open pull request stand with it: two sets of them would be compared.
+        openPullOf(model)
+          ? undefined
+          : [
+              ...(history.total > 0 ? [t('git.page.commits', { count: history.total })] : []),
+              ...(files === undefined ? [] : [t('git.page.files', { count: files })]),
+            ].join(', ')
+      }
       list="history"
       selected={
         beside === 'history' ||

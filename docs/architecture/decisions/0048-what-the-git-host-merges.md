@@ -206,16 +206,34 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
       does not call it a revert.
     - The work is there.
 
-    A file whose lines cannot be read counts as gone when it is exactly as before the work. Whether the
-    branch was updated in between makes no difference to any of this.
+    Where the work only removed lines, the file is taken back when all of them are in it again, at any
+    place. A change beside a removed line takes nothing back.
+
+    Single lines cannot show all work: one equal line more or less, lines in another order, or another
+    indentation. Where the file has no line that only the work added or removed, or an added one came
+    back after a revert, the lines that stand next to each other decide, with their indentation: two of
+    them, or three where the pairs are the same as before. They are counted, so an equal line that others
+    wrote elsewhere does not stand for the work. A commit that only changed the lines around the work
+    does not take it back. One that does has fewer of its lines, more of the ones it removed, or puts old
+    neighbours together again. The same comparison counts a part of the work in `changedLater` when only
+    its order, indentation or repeated line was undone.
+
+    Where the work removed one of several equal blocks that follow each other, there are no new neighbours
+    either. The number of the lines decides then: the work is taken back when as many as it removed were
+    added again since the merge, at any place. When that number is the same as before the work, too,
+    any later change of the file counts as taking the work back.
+
+    A file that cannot be read as text, or is larger than 1 MiB, counts as gone when it is exactly as
+    before the work. Whether the branch was updated in between makes no difference to any of this.
 
     SpecFlow says `integrated` only when no merged work is gone and the branch has no other work of its
     own that is missing. For the second, the lines its commits wrote in files that no known merge brought
-    are looked up in the integration branch. In every other case it says `unknown` with the reason: the
-    host was not read, or is one SpecFlow does not read; the merged commits are not here or were replaced
-    on the branch; or work is missing that no known pull request brought. When the host is unknown and a
-    merge would bring something, it is `unknown` too, because that can be work that was squashed. Only a
-    project without a remote has no merged pull requests for certain.
+    are looked up in the integration branch, at their place among the lines around them. In every other
+    case it says `unknown` with the reason: the host was not read, or is one SpecFlow does not read; the
+    merged commits are not here or were replaced on the branch; or work is missing that no known pull
+    request brought. When the host is unknown and a merge would bring something, it is `unknown` too,
+    because that can be work that was squashed. Only a project without a remote has no merged pull
+    requests for certain.
 
     Update branch asks another question, whether something of the work would get lost, and keeps the rules
     of decisions 7 and 8.
@@ -324,18 +342,32 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
     as work of the named merge. To ask about each line there would make many ordinary branches `unknown`.
   - One commit took the work back and wrote other lines in its place. That looks like an ordinary edit, as
     in decision 8. The file is counted in `changedLater`.
-  - The work of a file was a single line, or at least half of its lines are common ones, and after a
-    revert somebody wrote equal lines elsewhere in the file. The work then looks as if it came back.
+  - After a revert somebody wrote the same lines again between the same neighbours, or most of them. The
+    work then looks as if it came back.
+  - The work in a file is only an order, an indentation or a repeated line, and before the revert
+    somebody changed the lines next to it, or wrote equal ones.
+  - One of several equal blocks was removed, put back, and then somebody removed or changed another one
+    of them. The text is then the same as with the work.
+  - Somebody wrote a line of the work a second time and changed that one before the revert.
+  - A file that is no text or larger than 1 MiB was changed by others and then taken back.
   - Files with the same content were renamed at the same time, and Git took one for the other.
 - The comparison can say `changes` although nothing waits:
   - All the work in a file was moved within it in two commits: the first writes it at the new place, the
     next removes it from the old one. The second then looks like a revert. That is likely only for a
     small work. Moved in one commit it is integrated.
+  - The work in a file is only an order, an indentation or a repeated line, and somebody moved it,
+    indented it again in another way, or removed or changed an equal line next to it. The text is then
+    the same as after a revert.
+  - The work in a file is an order and one added line, and only the added line was removed later.
+  - The work in a file only removed a line, or one of several equal blocks, and somebody wrote an equal
+    one at another place.
   - Somebody removed the work on purpose later, for example a file a later pull request made unnecessary,
     or moved it to another file. The work is completely gone from its file, and Git does not know the
     intention.
   - A squash was made without a pull request and somebody changed the same lines, or renamed the file,
     after it. While they are unchanged the comparison says `integrated`.
+- `changedLater` can miss a file where an order of blocks between equal lines was undone while an added
+  line of the work stayed.
 - In a project whose host SpecFlow does not read, a branch with any difference is `unknown` until the
   integration branch has all of its content.
 - Any merge driver in the Git configuration makes the comparison `unknown`, also when no file uses it.

@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import {
   currentChangeRequest,
   type ChangeRequest,
@@ -8,9 +7,8 @@ import {
   type SpecChangeRequests,
 } from '@nevo/specflow-contracts/specs';
 import { isApiError } from '../../../api';
-import { useChangeRequestDetails, useChangeRequests } from '../read-model';
-import { isShown, mayStillCome, useMergeRun } from './merge/mergeRun';
-import type { PullRequestRead } from './merge/PullRequestMerge';
+import { useChangeRequests } from '../read-model';
+import { usePullRequestRead } from './usePullRequestRead';
 
 type AvailableList = Extract<SpecChangeRequests, { status: 'available' }>;
 type AvailableDetails = Extract<ChangeRequestDetails, { status: 'available' }>;
@@ -121,61 +119,7 @@ export function useCiPage(specId: string, number: number | undefined) {
   const list = useChangeRequests(specId);
   const listed =
     list.data?.status === 'available' ? selectedOf(list.data.changeRequests, number) : undefined;
-  // Its changes render the page, and so the interval of the read.
-  const run = useMergeRun(specId, listed?.number)?.run;
-  const details = useChangeRequestDetails(specId, listed?.number, {
-    awaited: (answer, at) =>
-      answer?.status === 'available'
-        ? mayStillCome(specId, listed?.number, answer.changeRequest, {
-            at,
-            failed: answer.failure && 'host',
-          })
-        : mayStillCome(specId, listed?.number),
-  });
-  const read: PullRequestRead = {
-    at: Math.max(details.dataUpdatedAt, details.errorUpdatedAt),
-    failed: details.isError
-      ? 'specflow'
-      : details.data?.status === 'available' && details.data.failure
-        ? 'host'
-        : undefined,
-    again: async () => {
-      const { data, error } = await details.refetch();
-
-      return error
-        ? { error }
-        : data?.status !== 'available'
-          ? {}
-          : data.failure
-            ? { failure: data.failure }
-            : { changeRequest: data.changeRequest };
-    },
-  };
-
-  // Another tab has read how the merge ended: this one reads it too, before it offers a merge again.
-  const endedAt = run?.ended ?? 0;
-  const shown = details.data?.status === 'available' ? details.data.changeRequest : undefined;
-  const isBehind =
-    run !== undefined && read.at > 0 && read.at < endedAt && shown && !isShown(run, shown, read);
-  const { refetch: readDetails } = details;
-  useEffect(() => {
-    if (isBehind) {
-      void readDetails();
-    }
-  }, [isBehind, readDetails]);
-
-  // A merge the checks show and the list does not yet: what is next comes with the list.
-  const ended =
-    details.data?.status === 'available' && listed?.state === 'open'
-      ? details.data.changeRequest?.state
-      : undefined;
-  const isListBehind = ended !== undefined && ended !== 'open';
-  const { refetch: readList } = list;
-  useEffect(() => {
-    if (isListBehind) {
-      void readList();
-    }
-  }, [isListBehind, readList]);
+  const { read, details } = usePullRequestRead(specId, listed);
 
   return {
     read,

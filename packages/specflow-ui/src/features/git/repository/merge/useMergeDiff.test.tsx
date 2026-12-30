@@ -8,7 +8,7 @@ import { TestServicesRouterContext } from '../../../../../test-support/app/TestS
 import { createSpecFlowQueryClient } from '../../../../app/queryClient';
 import { createSpecFlowAppServices } from '../../../../services';
 import { readinessOf } from '../../branch-update/BranchUpdate.stories-support';
-import { shownFiles } from '../../branch-update/reviewedFiles';
+import { filesOfReadiness, shownOf } from '../../branch-update/reviewedFiles';
 import type { CommitChangesApi } from '../../changes/api';
 import { fakeWorktree } from '../../changes/api.stories-support';
 import { commitChangesKeys } from '../../changes/queries';
@@ -57,12 +57,13 @@ describe('whether two reads know the same content', () => {
 describe('a file taken out of the index alone, which stays on disk', () => {
   it('is deleted by the merge, and the list agrees', () => {
     expect(isOtherContent(takenOutReadiness, takenOutList)).toBe(false);
+    const listed = new Map(takenOutList.files.map(({ path, content }) => [path, content]));
     expect(
-      shownFiles(
-        takenOutReadiness,
-        new Map(takenOutList.files.map(({ path, content }) => [path, content])),
-      ),
-    ).toEqual(['both.txt', 'theirs.txt', 'added.txt'].map((path) => ({ path, shown: 'absent' })));
+      [...filesOfReadiness(takenOutReadiness)].map(([path, file]) => [
+        path,
+        shownOf(path, file, listed),
+      ]),
+    ).toEqual(['both.txt', 'theirs.txt', 'added.txt'].map((path) => [path, 'absent']));
   });
 
   it('is another one as long as the list was read before that', () => {
@@ -115,6 +116,7 @@ describe('the changes beside a merge that waits', () => {
       read,
       readStatus,
       shown: () => hook.result.current.shown,
+      shownOf: (path: string) => hook.result.current.shownOf(path),
       readAgain: () => act(() => hook.result.current.readAgain()),
       /** `confirmed`: what was read for the owner's choice, when it is not the status. */
       now: (files: ContinueReadiness | undefined, confirmed?: ContinueReadiness) =>

@@ -3,7 +3,7 @@ import type { ContinueReadiness, ReviewedFile } from '@nevo/specflow-contracts/s
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAppServices } from '../../../../app/useAppServices';
 import { readSourceManifest, type ChangesManifest } from '../../changes/api';
-import { filesOfReadiness, isSameFiles, shownFiles } from '../../branch-update/reviewedFiles';
+import { filesOfReadiness, isSameFiles, shownOf } from '../../branch-update/reviewedFiles';
 import { UNCOMMITTED } from '../../read-model';
 import { commitChangesKeys, retryOnceOnServerFailure } from '../../changes/queries';
 import { StaleFileError } from '../../changes/loading/patchReader';
@@ -14,8 +14,8 @@ export type MergeFiles = Pick<ContinueReadiness, 'conflicts' | 'outsideChanges' 
 
 export interface MergeDiff {
   readonly shown: ShownDiff;
-  /** What the page shows of every file of the review, while that is what the merge has. */
-  readonly files: readonly ReviewedFile[] | undefined;
+  /** What the page shows of a file, while that is what the merge has. */
+  readonly shownOf: (path: string) => ReviewedFile['shown'] | undefined;
   readonly readAgain: () => void;
 }
 
@@ -173,7 +173,21 @@ export function useMergeDiff(
 
   return {
     shown,
-    files: confirmed && listed && shown === 'current' ? shownFiles(confirmed, listed) : undefined,
+    shownOf: (path) => {
+      const [now, ...others] = merge
+        ? [merge.confirmed, merge.ofStatus].map((read) => filesOfReadiness(read).get(path))
+        : [];
+      if (!now || !listed) {
+        return undefined;
+      }
+
+      const file = shownOf(path, now, listed);
+      // A file with a content of its own does not wait for what the others are read again for.
+      const isItself =
+        file === now.content && others.every((other) => other?.content === now.content);
+
+      return isItself || shown === 'current' ? file : undefined;
+    },
     readAgain,
   };
 

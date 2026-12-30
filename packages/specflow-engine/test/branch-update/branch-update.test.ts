@@ -685,7 +685,7 @@ describe('branch update against real Git', () => {
     });
 
     // rerere staged a recorded resolution and the crash came before the merge's result was
-    // recorded: no unmerged entry, but nothing proves a clean merge, so the owner reviews it.
+    // recorded: no unmerged entry, but the owner reviews the file like any other conflict.
     git(f.work, 'config', 'rerere.enabled', 'true');
     git(f.work, 'config', 'rerere.autoupdate', 'true');
     expect(() => git(f.work, 'merge', '-q', '--no-commit', 'main')).toThrow();
@@ -696,9 +696,18 @@ describe('branch update against real Git', () => {
     expect(git(f.work, 'diff', '--name-only', '--diff-filter=U')).toBe('');
     expect(await recoverBranchUpdate(f.engine, id)).toMatchObject({
       stage: 'conflicts',
-      conflicts: [],
+      conflicts: [{ path: 'c.txt', kind: 'content' }],
       reason: 'merge-unconfirmed',
     });
+    const staged = await readContinueReadiness(f.engine, id);
+    expect(staged).toMatchObject({
+      ready: true,
+      conflicts: [{ path: 'c.txt', resolution: 'resolved' }],
+      outsideChanges: [],
+    });
+    await expect(
+      continueBranchUpdate(f.engine, { ...id, ...confirm(staged), reviewed: [] }),
+    ).rejects.toMatchObject({ details: { reason: 'review-stale', paths: ['c.txt'] } });
     expect(git(f.work, 'rev-parse', 'HEAD')).toBe(head);
     await abortBranchUpdate(f.engine, { ...id, confirmDestructive: true });
     git(f.work, 'config', 'rerere.enabled', 'false');

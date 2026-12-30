@@ -16,6 +16,7 @@ import {
   comparisonOf,
   filesOf,
   gitOf,
+  mergeOf,
   minutesAgo,
   previewOf,
   pullOf,
@@ -39,8 +40,16 @@ export interface PageState extends RepositoryReads {
   readonly holds?: readonly ('all' | 'comparison' | 'files')[];
   /** Reads that fail. */
   readonly fails?: readonly PageRead[];
+  /** The files of the merge that were read before the page was loaded. */
+  readonly reviewed?: readonly string[];
+  /** Of those, the ones that hold something else by now. */
+  readonly changedSince?: readonly string[];
+  /** Files the checkout has as the last commit does: no list of uncommitted files names them. */
+  readonly asInLastCommit?: readonly string[];
   /** The first push, pull or update stays at this. */
   readonly runs?: 'update';
+  /** The host never answers about a pushed commit. */
+  readonly hostStays?: true;
 }
 
 const LATEST = 'feat(booking): wyłącz zajęte godziny na liście i powiedz, kto je zajął';
@@ -77,8 +86,24 @@ const onOrigin = chain(2, {
 });
 
 const dirty = gitOf({ files: filesOf(...TWO), waits: { close: 'uncommitted-files' } });
+const PASSED = { result: 'passed', required: true, passed: 5, total: 5 } as const;
 const open = (overrides: Partial<ChangeRequest> = {}) =>
-  requestsOf([pullOf({ headline: 'ci-passed', ...overrides })]);
+  requestsOf([
+    pullOf({
+      headline: 'ready',
+      commits: 149,
+      ci: PASSED,
+      merge: mergeOf('ready', { headCommit: overrides.headCommit ?? HEAD }),
+      ...overrides,
+    }),
+  ]);
+const CONFLICTED = {
+  headline: 'conflict',
+  merge: mergeOf('blocked', { blockers: [{ kind: 'conflict' }] }),
+} satisfies Partial<ChangeRequest>;
+const REVIEW = mergeOf('blocked', {
+  blockers: [{ kind: 'review', approvals: { given: 0, required: 1 } }],
+});
 /** The pull request has every commit but the last one. */
 const without = (overrides: Partial<ChangeRequest> = {}) =>
   open({ headCommit: PUSHED, range: { base: BASE, head: PUSHED }, ...overrides });
@@ -247,7 +272,7 @@ function mergeState({
 } = {}): PageState {
   const onDisk = [
     ...[...files, ...outside].map(({ path }) => path),
-    ...(readiness.rerereResolved ?? []),
+    ...(files.length === 0 ? BOTH : []),
   ];
 
   return stateOf({
@@ -285,7 +310,7 @@ function mergeState({
       canViewChanges: true,
     },
     lists: { incoming: commitsOfTarget },
-    requests: open({ headline: 'conflict' }),
+    requests: open(CONFLICTED),
   });
 }
 
@@ -373,6 +398,15 @@ const localWork = (paths: readonly string[] = THREE): PageState =>
     lists: { incoming: fiveInMain, outgoing: twoToPush },
   });
 
+/** Everything is committed, and the pull request does not have these. */
+const twoOfPull = (unpushed: readonly BranchCommit[] = twoToPush): PageState =>
+  stateOf({
+    ...comparedPull,
+    remote: remoteOf({ unpushed }),
+    requests: withoutTwo(),
+    lists: { outgoing: unpushed },
+  });
+
 /** The host has everything there is. */
 const allPushed = (pull: Partial<ChangeRequest>): PageState =>
   stateOf({ ...comparedPull, requests: open(pull) });
@@ -382,9 +416,13 @@ const mergeOfPull = (options: Parameters<typeof mergeState>[0]): PageState => ({
   ...mergeState({ incoming: fiveInMain, ...options }),
   ...comparedPull,
   remote: remoteOf({ unpushed: twoToPush, blockers: [OPEN_UPDATE] }),
-  requests: withoutTwo({ headline: 'conflict' }),
+  requests: withoutTwo(CONFLICTED),
   lists: { incoming: fiveInMain, outgoing: twoToPush },
 });
+
+/** Every conflict of the pull request is resolved: what is left is to read them. */
+const ofPullResolved = () =>
+  mergeOfPull({ conflicts: IN_PULL.map((path) => ({ path, kind: 'content' })) });
 
 const AGENT_WORKS = {
   kind: 'agent-turn',
@@ -418,26 +456,38 @@ export const pageStates = {
   'local-work': () => localWork(),
   'local-files': () => localWork(IN_PULL.slice(0, 32)),
   'pull-ready': () => allPushed({ headline: 'ready' }),
-  'pull-review': () =>
+  'pull-review': () => allPushed({ headline: 'review', merge: REVIEW }),
+  /** A required check is all that is missing, so the host says nothing else of the merge. */
+  'pull-ci-failed': () =>
     allPushed({
-      headline: 'review',
-      ci: { result: 'passed', required: true, passed: 5, total: 5 },
-    }),
-  'pull-ci-failed': () => ({
-    ...localWork(),
-    requests: withoutTwo({
       headline: 'ci-failed',
-      ci: { result: 'failed', required: true, passed: 4, total: 5 },
+      ci: { ...PASSED, result: 'failed', passed: 4 },
+      merge: undefined,
     }),
-  }),
-  'pull-ci-running': () => ({
-    ...localWork(),
-    requests: withoutTwo({
+  'pull-ci-running': () =>
+    allPushed({
       headline: 'ci-running',
-      ci: { result: 'running', required: true, passed: 3, total: 5 },
+      ci: { ...PASSED, result: 'running', passed: 3 },
+      merge: REVIEW,
     }),
-  }),
-  'pull-conflict': () => ({ ...localWork(), requests: withoutTwo({ headline: 'conflict' }) }),
+  /** Two commits to push; after that the host still answers for the one before them. */
+  'pull-before-push': () => ({ ...twoOfPull(), hostStays: true }),
+  /** Somebody pushed elsewhere, or the host has not read the last push. */
+  'pull-other-commit': () => allPushed({ headline: 'ready', headCommit: PUSHED }),
+  /** Of five commits that the pull request leaves out, another branch of the remote has two. */
+  'pull-two-elsewhere': () => {
+    const { remote, ...state } = twoOfPull(chain(3, { base: BEFORE_TWO }));
+
+    return {
+      ...state,
+      remote: remote?.remote
+        ? { ...remote, branch: { ...remote.branch!, missing: { code: 5, records: 0 } } }
+        : remote,
+    };
+  },
+  /** The host did not say how many commits it has, and its commits are not in this repository. */
+  'pull-elsewhere': () => allPushed({ headline: 'ready', commits: undefined, range: undefined }),
+  'pull-conflict': () => ({ ...localWork(), requests: withoutTwo(CONFLICTED) }),
   'no-pull': () => ({ ...localWork(), requests: requestsOf([], { create: 'available' }) }),
   'clean-no-pull': () =>
     stateOf({ ...comparedPull, requests: requestsOf([], { create: 'available' }) }),
@@ -473,6 +523,14 @@ export const pageStates = {
       conflicts: IN_PULL.map((path) => ({ path, kind: 'content' })),
       outside: ['docs/booking.md', 'docs/rooms.md', 'src/index.ts'].map((path) => ({ path })),
     }),
+  'merge-review': () => ({ ...ofPullResolved(), reviewed: IN_PULL.slice(0, 12) }),
+  'merge-review-changed': () => ({
+    ...ofPullResolved(),
+    reviewed: IN_PULL.slice(0, 13),
+    changedSince: ['src/booking/api.ts'],
+  }),
+  'merge-review-last': () => ({ ...ofPullResolved(), reviewed: IN_PULL.slice(0, -1) }),
+  'merge-reviewed': () => ({ ...ofPullResolved(), reviewed: IN_PULL }),
   'merged-all': () =>
     stateOf({
       ...merged,
@@ -501,7 +559,7 @@ export const pageStates = {
   uncommitted: () => stateOf({ git: dirty }),
   unpushed: () => stateOf({ ...oneToPush, requests: without() }),
   everything: () => stateOf(everything),
-  behind: () => stateOf({ ...behind, ...conflicts, requests: open({ headline: 'conflict' }) }),
+  behind: () => stateOf({ ...behind, ...conflicts, requests: open(CONFLICTED) }),
   'behind-clean': () => stateOf(behind),
   'behind-unknown': () =>
     stateOf({
@@ -709,6 +767,11 @@ export const pageStates = {
   'conflict-agent-stopped': () => mergeState({ resolved: [BOTH[1]!], agent: 'stopped' }),
   /** Files that Git left without markers: each asks which version stays. */
   'conflict-choice': () => mergeState({ conflicts: [...WITHOUT_MARKERS], resolved: [] }),
+  /** As Git leaves it: the picture in the checkout is the one of the branch. */
+  'conflict-binary': () => ({
+    ...mergeState({ conflicts: [...WITHOUT_MARKERS], resolved: [] }),
+    asInLastCommit: ['docs/images/kalendarz.png'],
+  }),
   'conflict-everything': () =>
     mergeState({
       conflicts: [...stopped, ...WITHOUT_MARKERS],
@@ -719,9 +782,8 @@ export const pageStates = {
     mergeState({ outside: [{ path: 'src/rooms/index.ts', change: 'staged' }] }),
   'conflict-resolved': () => mergeState(),
   'conflict-outside': () => mergeState({ outside: [{ path: 'src/booking/week.ts' }] }),
-  /** Git left no conflict: it solved the files the way they were solved before. */
-  'conflict-remembered': () =>
-    mergeState({ conflicts: [], readiness: { rerereResolved: ['src/booking/api.ts'] } }),
+  /** Git merged, and SpecFlow ended before it recorded that: no conflict, and nobody has seen it. */
+  'merge-unconfirmed': () => ({ ...mergeState({ conflicts: [] }), requests: open() }),
   'conflict-read-only': () => {
     const state = mergeState({
       resolved: [BOTH[1]!],
@@ -736,7 +798,7 @@ export const pageStates = {
         blockers: [OPEN_UPDATE],
       }),
       status: { ...state.status!, canUpdate: false },
-      requests: { ...open({ headline: 'conflict' }), can: NO_HOST_RIGHTS },
+      requests: { ...open(CONFLICTED), can: NO_HOST_RIGHTS },
     };
   },
   'scale-conflict': () => {
@@ -786,7 +848,7 @@ export const pageStates = {
       ...scale,
       ...farBehind,
       lists: { incoming: manyIncoming },
-      requests: open({ title: LONG_TITLE, headline: 'conflict' }),
+      requests: open({ title: LONG_TITLE, ...CONFLICTED }),
     }),
   'scale-all': () =>
     stateOf({
@@ -802,7 +864,7 @@ export const pageStates = {
       }),
       lists: { incoming: manyIncoming, outgoing: manyUnpushed },
       requests: requestsOf([
-        ...without({ title: LONG_TITLE, headline: 'conflict' }).changeRequests,
+        ...without({ title: LONG_TITLE, ...CONFLICTED }).changeRequests,
         ...ENDED,
       ]),
     }),

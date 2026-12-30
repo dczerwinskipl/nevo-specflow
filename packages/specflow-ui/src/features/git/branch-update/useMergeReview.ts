@@ -3,7 +3,13 @@ import type { ContinueReadiness, ReviewedFile } from '@nevo/specflow-contracts/s
 import type { ContinueChoice } from './api';
 import { useMergeAnswers } from './mergeAnswers';
 import { useContinueReadiness } from './queries';
-import { changedSince, filesOfReadiness } from './reviewedFiles';
+import { filesOfReadiness, isWithoutConflicts, WHOLE_MERGE } from './reviewedFiles';
+import { markState, type ChosenAs } from './reviewMarks';
+
+/** A file that the page shows and the owner has read; with `chosen` the same press keeps it. */
+export interface ReadFile extends ReviewedFile {
+  readonly chosen?: ChosenAs | undefined;
+}
 
 export interface MergeReview {
   readonly choice: ContinueChoice;
@@ -12,14 +18,16 @@ export interface MergeReview {
   readonly isRechecking: boolean;
   /** That read failed. */
   readonly isUnread: boolean;
-  /** What was shown of each file when the owner confirmed it; absent without a confirmation that holds. */
-  readonly reviewed: readonly ReviewedFile[] | undefined;
-  /** Reviewed, and other now: the files that changed since, none when it is not known which. */
+  /** The files that were read and are still the same. */
+  readonly reviewed: ReadonlySet<string>;
+  /** What was shown of every file of the merge commit; absent until each of them was read. */
+  readonly confirmation: readonly ReviewedFile[] | undefined;
+  /** Read, and other now: the files that changed since, none when it is not known which. */
   readonly changed: readonly string[] | undefined;
   readonly onInclude: (path: string, isIncluded: boolean) => void;
   readonly onAccept: (path: string, isAccepted: boolean) => void;
-  /** What the page shows of each file, confirmed; `undefined` takes it back. */
-  readonly onReviewed: (shown: readonly ReviewedFile[] | undefined) => void;
+  readonly onReview: (files: readonly ReadFile[]) => void;
+  readonly onUndoReview: (paths: readonly string[]) => void;
   /** The Engine refused Continue: these reviewed files are not the ones there. */
   readonly onRefused: (paths: readonly string[]) => void;
   /** Reads again what Continue needs for the owner's choice, if there is one. */
@@ -28,9 +36,8 @@ export interface MergeReview {
 
 /**
  * The owner's part in a stopped merge: files outside the conflicts taken in, conflicts kept as Git
- * left them, and the confirmation of what was reviewed. The confirmation holds for that content
- * alone: once a file is another one, whoever wrote it, it has to be given again, also when the file
- * is then written back.
+ * left them, and the files that were read. A file counts as read for its content alone: once it is
+ * another one, whoever wrote it, it has to be read again, also when it is then written back.
  */
 export function useMergeReview(
   specId: string,
@@ -38,7 +45,7 @@ export function useMergeReview(
   ofStatus: ContinueReadiness | undefined,
 ): MergeReview {
   const answers = useMergeAnswers(operationId);
-  const { included, accepted, reviewed } = answers;
+  const { included, accepted, marks } = answers;
   // Only what the Engine can still take: a file staged since (in the editor, by the agent, by a
   // refused Continue) needs no acceptance, and an outside change undone needs no inclusion. A choice
   // naming one would refuse Continue for good.
@@ -66,45 +73,85 @@ export function useMergeReview(
   const isRechecking =
     !isUnread && (readiness === undefined || (isChosen && chosen.isPlaceholderData));
   const settled = isRechecking ? undefined : readiness;
-  const isOther =
-    reviewed !== undefined &&
-    ((settled !== undefined && settled.reviewFingerprint !== reviewed.fingerprint) ||
-      (ofStatus !== undefined && ofStatus.reviewFingerprint !== reviewed.statusFingerprint));
-  const isOver = isOther || reviewed?.outdated !== undefined;
-  const now = settled ?? ofStatus;
-  const changed =
-    reviewed && now && isOver
-      ? [
-          ...new Set([
-            ...changedSince(reviewed.files, filesOfReadiness(now)),
-            ...(reviewed.outdated ?? []),
-          ]),
-        ].sort()
-      : undefined;
-  const isFirst = isOther && reviewed.outdated === undefined;
+
+  // Whichever read of the merge knows it first.
+  const states = useMemo(() => {
+    if (!ofStatus) {
+      return new Map<string, ReturnType<typeof markState>>();
+    }
+
+    const reads = [ofStatus, ...(settled ? [settled] : [])].map(filesOfReadiness);
+
+    return new Map(
+      [...marks].map(([path, mark]) => {
+        const found = reads.map((files) =>
+          markState(mark, files.get(path), ofStatus.reviewFingerprint),
+        );
+
+        return [path, found.find((state) => state !== 'holds') ?? 'holds'] as const;
+      }),
+    );
+  }, [marks, ofStatus, settled]);
+  const over = [...states].filter(([, state]) => state !== 'holds');
+  const outdated = new Map(
+    over.flatMap(([path, state]) => (state === 'gone' ? [] : [[path, state === 'changed']])),
+  );
   const { onOutdated } = answers;
-  const end = useEffectEvent(() => onOutdated(changed ?? []));
+  const end = useEffectEvent(() =>
+    onOutdated(
+      outdated,
+      over.map(([path]) => path),
+    ),
+  );
+  const overKey = JSON.stringify(over);
   useEffect(() => {
-    if (isFirst) {
+    if (overKey !== '[]') {
       end();
     }
-  }, [isFirst]);
+  }, [overKey]);
+
+  const reviewed = new Set(
+    [...marks.keys()].filter((path) => (states.get(path) ?? 'holds') === 'holds'),
+  );
+  const inMerge = ofStatus && filesOfReadiness(ofStatus);
+  const changed = [...new Map([...answers.changed, ...outdated])].filter(([path]) =>
+    inMerge?.has(path),
+  );
+  const committed = readiness ? [...readiness.conflicts, ...readiness.included] : undefined;
+  const isRead = !isWithoutConflicts(ofStatus) || reviewed.has(WHOLE_MERGE);
+  const confirmation = committed?.flatMap(({ path }) =>
+    reviewed.has(path) ? [{ path, shown: marks.get(path)!.shown }] : [],
+  );
 
   return {
     choice,
     readiness,
     isRechecking,
     isUnread,
-    reviewed: isOver ? undefined : reviewed?.shown,
-    changed: isRechecking ? undefined : changed,
+    reviewed,
+    confirmation: isRead && confirmation?.length === committed?.length ? confirmation : undefined,
+    changed:
+      changed.length === 0
+        ? undefined
+        : changed.flatMap(([path, isNamed]) => (isNamed ? [path] : [])).sort(),
     onInclude: answers.onInclude,
     onAccept: answers.onAccept,
-    onReviewed: (shown) => {
-      if (readiness) {
-        answers.onReviewed(readiness, ofStatus?.reviewFingerprint, shown);
+    onReview: (files) => {
+      const { reviewFingerprint: fingerprint } = ofStatus ?? {};
+      if (!inMerge || fingerprint === undefined) {
+        return;
       }
+
+      answers.onReview(
+        files.map(({ path, shown, chosen: as }) => ({
+          path,
+          mark: { shown, content: inMerge.get(path)?.content, fingerprint },
+          chosen: as,
+        })),
+      );
     },
-    onRefused: onOutdated,
+    onUndoReview: answers.onUndoReview,
+    onRefused: (paths) => onOutdated(new Map(paths.map((path) => [path, true]))),
     readAgain: () => {
       if (isChosen) {
         void chosen.refetch();

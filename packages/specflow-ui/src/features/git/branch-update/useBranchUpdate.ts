@@ -34,9 +34,14 @@ import { useEndedUpdate } from './useEndedUpdate';
 import { useMergeReview } from './useMergeReview';
 import { useUpdateResolver } from './useUpdateResolver';
 
+interface Refusal {
+  readonly text: string;
+  /** The merge is not the reviewed one any more, and the Engine names no file of it. */
+  readonly isOldReview: boolean;
+}
+
 /** Refusals of Continue that say only that the merge changed since the page read it. */
 const OUTDATED_REASONS: ReadonlySet<string> = new Set([
-  'review-stale',
   'turn-running',
   'markers-remaining',
   'choice-required',
@@ -152,7 +157,7 @@ export function useBranchUpdate(
   // One id per update the owner confirms: a retry of the same confirmation replays it.
   const [updateId, setUpdateId] = useState<string | undefined>(undefined);
   const [isStale, setStale] = useState(false);
-  const [refusal, setRefusal] = useState<string | undefined>(undefined);
+  const [refusal, setRefusal] = useState<Refusal | undefined>(undefined);
   const [resolveRefusal, setResolveRefusal] = useState<string | undefined>(undefined);
   const [isChecking, setChecking] = useState(false);
   // The record a Check again left in recovery: its answer is said until the record moves.
@@ -210,6 +215,8 @@ export function useBranchUpdate(
 
   const refusalOf = (error: unknown) =>
     branchUpdateRefusalText(error, t) ?? t('git.branchUpdate.requestFailed');
+  const refuse = (error: unknown, isOldReview = false) =>
+    setRefusal({ text: refusalOf(error), isOldReview });
 
   // What an open dialog asked about is gone with an update that another window started, and once
   // nothing is left to update. While this page's own runs, its dialog stays until that answers.
@@ -289,7 +296,7 @@ export function useBranchUpdate(
       accepted: new Set(choice.accept),
       rechecking: review.isRechecking,
       isUnread: review.isUnread,
-      reviewed: review.reviewed !== undefined,
+      reviewed: review.reviewed,
       changed: review.changed,
       isFinishing: commands.continue.isPending,
       busy: commands.abort.isPending || commands.stopAndAbort.isPending || isWaiting,
@@ -317,7 +324,7 @@ export function useBranchUpdate(
     }
 
     closeAbort();
-    setRefusal(refusalOf(error));
+    refuse(error);
   };
 
   // What Abort discards: the Engine's own lists after a `confirmation-required` refusal, else what the
@@ -338,14 +345,15 @@ export function useBranchUpdate(
     isReadOnly: data?.canUpdate === false,
     ended: isReplaced || !operation ? ended.how : undefined,
     onEndedRead: ended.forget,
-    refusal,
+    // The files that the next read finds changed say it better.
+    refusal: refusal?.isOldReview && review.changed ? undefined : refusal?.text,
     confirmed: review.isRechecking ? undefined : readiness,
     actions: {
       ...links,
       gitOperation,
       onResolveWithAgent: () => openDialog('resolve'),
       onContinue: () => {
-        const { reviewed } = review;
+        const { confirmation: reviewed } = review;
         if (!operationId || !readiness || review.isRechecking || !reviewed) {
           return;
         }
@@ -369,10 +377,11 @@ export function useBranchUpdate(
               const { reason, paths } = branchUpdateRefusal(error) ?? {};
               // What is there is not what the page showed: it is read again after every answer, and
               // the page then says itself what is left to do.
-              if (reason !== undefined && OUTDATED_REASONS.has(reason)) {
-                review.onRefused(reason === 'review-stale' ? (paths ?? []) : []);
-              } else {
-                setRefusal(refusalOf(error));
+              const isOldReview = reason === 'review-stale';
+              if (isOldReview && paths && paths.length > 0) {
+                review.onRefused(paths);
+              } else if (reason === undefined || !OUTDATED_REASONS.has(reason)) {
+                refuse(error, isOldReview);
               }
             },
           },
@@ -393,14 +402,15 @@ export function useBranchUpdate(
           {
             onSuccess: (result) =>
               setStillFor(result.stage === 'recovery-required' ? result.updatedAt : undefined),
-            onError: (error) => setRefusal(refusalOf(error)),
+            onError: (error) => refuse(error),
             onSettled: () => setChecking(false),
           },
         );
       },
       onInclude: review.onInclude,
       onAccept: review.onAccept,
-      onReviewed: review.onReviewed,
+      onReview: review.onReview,
+      onUndoReview: review.onUndoReview,
       onReadAgain: () => {
         void status.refetch();
         review.readAgain();
@@ -471,7 +481,7 @@ export function useBranchUpdate(
               }
 
               setDialog(undefined);
-              setRefusal(refusalOf(error));
+              refuse(error);
             },
           },
         );

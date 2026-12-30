@@ -1,8 +1,10 @@
 import { message, type Message } from '../../../../i18n/message';
+import { isWithoutConflicts, WHOLE_MERGE } from '../../branch-update/reviewedFiles';
 import type { ConflictFile, MergeView } from '../../branch-update/statusView';
 import type { ActionState } from './actions';
 import { isFolded, SHOWN } from './lists';
 import type { OpenMerge } from './model';
+import { reviewFiles, reviewProgress } from './review';
 
 /** Who acts on a merge that waits: an agent, whoever solves the files, or the owner who ends it. */
 export type MergePhase = 'agent' | 'solving' | 'finishing';
@@ -161,10 +163,17 @@ export function mergeRows(
 export type ShownDiff = 'current' | 'loading' | 'unread' | 'reading' | 'behind';
 
 export interface FinishState {
+  /** What the one button does: opens the next file to read, or ends the merge. */
+  readonly does: 'review' | 'finish';
   readonly action: ActionState;
+  /** What to know beside a button that can be pressed. */
+  readonly note?: Message;
   /** What the reason is about can be read again. */
   readonly canReadAgain?: true;
-  /** The resolved files can be confirmed as reviewed: the page shows what would be committed. */
+  /**
+   * All files can be confirmed together: they cannot be opened here, or the merge has no conflict and
+   * its result was not recorded.
+   */
   readonly canReview: boolean;
 }
 
@@ -197,15 +206,19 @@ export function finishState(
   merge: Pick<OpenMerge, 'conflicts' | 'outside'>,
   view: MergeView,
   diff: ShownDiff,
+  /** Without the right to see the files there is no diff to read one by one. */
+  canOpenFiles: boolean,
 ): FinishState {
   if (view.isFinishing) {
     return {
+      does: 'finish',
       action: { kind: 'running', label: message('git.page.merge.finishing') },
       canReview: false,
     };
   }
 
   const held = (reason?: Message, more: Partial<FinishState> = {}): FinishState => ({
+    does: 'finish',
     action: { kind: 'held', ...(reason ? { reason } : {}) },
     canReview: false,
     ...more,
@@ -228,8 +241,27 @@ export function finishState(
     return held(message('git.page.merge.outsideFirst'));
   }
 
+  const { done, all } = reviewProgress(reviewFiles(merge, view));
+  const isWholeLeft = isWithoutConflicts(readiness) && !view.reviewed.has(WHOLE_MERGE);
+  const does = canOpenFiles && done < all ? 'review' : 'finish';
   if (view.isUnread || diff === 'unread') {
-    return held(message('git.page.merge.unread'), { canReadAgain: true });
+    return held(message('git.page.merge.unread'), { does, canReadAgain: true });
+  }
+
+  if (does === 'review' && diff !== 'behind') {
+    return {
+      does,
+      action: { kind: 'ready' },
+      note:
+        view.changed && view.changed.length > 0
+          ? message('git.page.merge.changedAndReviewed', {
+              changed: changedText(view.changed),
+              done,
+              all,
+            })
+          : message('git.page.merge.toReview', { done, all }),
+      canReview: false,
+    };
   }
 
   // A read that takes a moment: the button waits, and nothing appears to say so.
@@ -240,19 +272,27 @@ export function finishState(
   if (diff !== 'current') {
     return diff === 'reading'
       ? held(message('git.page.merge.readingChanges'))
-      : held(message('git.page.merge.oldChanges'), { canReadAgain: true });
+      : held(message('git.page.merge.oldChanges'), { does, canReadAgain: true });
   }
 
-  if (!view.reviewed) {
+  if (done < all || isWholeLeft) {
     return held(
       view.changed
         ? changedText(view.changed)
-        : message('git.page.merge.allResolved', { count: Math.max(merge.conflicts.length, 1) }),
+        : // Another line of the section says already what to look at.
+          isWholeLeft
+          ? undefined
+          : message('git.page.merge.allResolved', { count: Math.max(merge.conflicts.length, 1) }),
       { canReview: true },
     );
   }
 
   return readiness.ready
-    ? { action: { kind: 'ready' }, canReview: true }
+    ? {
+        does,
+        action: { kind: 'ready' },
+        note: message('git.page.merge.willFinish'),
+        canReview: true,
+      }
     : held(message('git.page.merge.notReady'), { canReadAgain: true, canReview: true });
 }

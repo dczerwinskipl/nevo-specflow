@@ -359,8 +359,10 @@ export function useChangeRequestDetails(
   specId: string,
   number: number | undefined,
   {
+    enabled = true,
     awaited,
   }: {
+    readonly enabled?: boolean;
     readonly awaited?: (answer: ChangeRequestDetails | undefined, readAt: number) => boolean;
   } = {},
 ) {
@@ -373,7 +375,7 @@ export function useChangeRequestDetails(
   return useQuery<ChangeRequestDetails, Error, ChangeRequestDetails, QueryKey>({
     queryKey: changeRequestKeys.details(specId, number ?? 0),
     queryFn: ({ signal }) => changeRequestsApi.details(specId, number ?? 0, signal),
-    enabled: number !== undefined,
+    enabled: enabled && number !== undefined,
     staleTime: FOLLOW_MS,
     retry: false,
     refetchOnWindowFocus: true,

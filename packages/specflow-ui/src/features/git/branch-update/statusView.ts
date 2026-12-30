@@ -1,10 +1,7 @@
 import type { GitOperation } from '@nevo/specflow-contracts/documents';
-import type {
-  BranchUpdateOperation,
-  ContinueReadiness,
-  ReviewedFile,
-} from '@nevo/specflow-contracts/specs';
+import type { BranchUpdateOperation, ContinueReadiness } from '@nevo/specflow-contracts/specs';
 import type { BranchUpdateAbortReport } from './api';
+import type { ReadFile } from './useMergeReview';
 
 export type ConflictKind = BranchUpdateOperation['conflicts'][number]['kind'];
 
@@ -47,8 +44,9 @@ export interface MergeView {
   readonly included: ReadonlySet<string>;
   /** Conflicts the owner keeps as Git left them. */
   readonly accepted: ReadonlySet<string>;
-  readonly reviewed: boolean;
-  /** The reviewed content is not the one there any more: the files that changed, where it is known. */
+  /** The files that were read and are still the same. */
+  readonly reviewed: ReadonlySet<string>;
+  /** Read, and other now: the files that changed since, none when it is not known which. */
   readonly changed?: readonly string[] | undefined;
   /** The readiness shown is the one before the owner's last choice, still being read again. */
   readonly rechecking?: boolean;
@@ -108,8 +106,9 @@ export interface MergeActions {
   readonly onCheckAgain: () => void;
   readonly onInclude: (path: string, included: boolean) => void;
   readonly onAccept: (path: string, accepted: boolean) => void;
-  /** What the page shows of each file, confirmed as reviewed; `undefined` takes it back. */
-  readonly onReviewed: (shown: readonly ReviewedFile[] | undefined) => void;
+  /** These files were read, as the page shows them. */
+  readonly onReview: (files: readonly ReadFile[]) => void;
+  readonly onUndoReview: (paths: readonly string[]) => void;
   /** Reads again what Continue needs. */
   readonly onReadAgain: () => void;
 }

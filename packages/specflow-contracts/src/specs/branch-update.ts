@@ -289,11 +289,6 @@ export const ContinueReadinessSchema = Type.Object(
     included: Type.Array(OutsideChangeSchema),
     invalidInclude: Paths,
     turnRunning: Type.Boolean(),
-    /**
-     * Git reported conflicts but left none unmerged (rerere staged recorded resolutions): the files
-     * rerere resolved, to review before Continue. Present only then; may be empty.
-     */
-    rerereResolved: Type.Optional(Paths),
     ready: Type.Boolean(),
     reviewFingerprint: Hash,
   },

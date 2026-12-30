@@ -1,7 +1,13 @@
-import type { ChangeRequest, CiSummary } from '@nevo/specflow-contracts/specs';
+import type { ChangeRequest, CiSummary, HostingProvider } from '@nevo/specflow-contracts/specs';
 import { message, type Message } from '../../../../i18n/message';
-import { ciResult, endedText, headlineText } from '../../change-requests/changeRequestView';
-import { openPullOf, type PullRequestList, type BranchModel } from './model';
+import {
+  CI_HEADLINES,
+  ciResult,
+  endedText,
+  headlineText,
+} from '../../change-requests/changeRequestView';
+import { leftOutOf } from '../../remote/leftOut';
+import type { BranchModel, PullRequestList } from './model';
 
 /** What is asked about the version the host has, and when it was read. */
 export interface PullContext {
@@ -13,48 +19,48 @@ export interface PullContext {
    * it did not say it.
    */
   readonly pushed?: 'reading' | 'failed' | undefined;
+  /** A fetch, which also asks the host again: it runs now, or the reader may start one. */
+  readonly fetch?: 'running' | 'allowed' | undefined;
 }
 
 /**
- * The icon of the first line. `ready` alone is green: the host would merge, and what it has is
- * everything there is. `headline`: the host's own state, `state`: a draft without one, or how it
- * ended.
+ * The icon of a line. `ready` alone is green: the host would merge, and what it has is everything
+ * there is. `waits`: for somebody or something else, `state`: a draft, or how it ended.
  */
-export type PullIcon = 'reading' | 'info' | 'attention' | 'ready' | 'passed' | 'headline' | 'state';
+export type PullIcon = 'reading' | 'info' | 'attention' | 'ready' | 'passed' | 'waits' | 'state';
 
-/** A pull request in at most two lines, the more important one first. */
+/** What is said of a pull request in at most two lines, the more important one first. */
 export interface PullSummary {
   readonly icon: PullIcon;
   readonly first: Message;
   readonly second?: Message | undefined;
 }
 
-/** What the host says of the version it has. */
+/** An open pull request at a glance. */
+export interface OpenPullState {
+  /** The host speaks of another version: this stands in place of CI and of every number. */
+  readonly outdated?: PullSummary | undefined;
+  /** Absent: the token may not read it, or nobody knows which version it is about. */
+  readonly ci?: { readonly result: CiSummary['result']; readonly text: Message } | undefined;
+  /** What it leaves out, and what the host says besides CI. */
+  readonly said?: PullSummary | undefined;
+}
+
+/** What the host says of the version it has, besides CI. */
 interface HostState {
   readonly icon: PullIcon;
   readonly text: Message;
   /** It prevents a merge, so it comes before what a merge would leave out. */
   readonly isFirst?: true;
-  /** The text ends with a period of its own. */
-  readonly isSentence?: true;
 }
 
 const sentence = (text: Message) => message('git.page.sentence', { text });
 const beside = (first: Message, second: Message) =>
   message('git.page.pulls.beside', { first, second });
 
-/**
- * The commits that are here and not in the pull request. Commits that another branch of the remote has
- * are not in an open one either.
- */
-export const leftOutCount = (
-  { unpushed, notPublished }: BranchModel,
-  { state }: Pick<ChangeRequest, 'state'>,
-): number => unpushed.total || (state === 'open' ? notPublished : 0);
-
 /** The commits and the files that are here and not in the pull request. */
 function outsideOf(model: BranchModel, pull: ChangeRequest): readonly Message[] {
-  const { unpushed, areFilesKnown, isRemoteKnown } = model;
+  const { areFilesKnown, isRemoteKnown } = model;
   // One half alone would read as all of it.
   if (!areFilesKnown || !isRemoteKnown) {
     return [];
@@ -62,13 +68,9 @@ function outsideOf(model: BranchModel, pull: ChangeRequest): readonly Message[] 
 
   // Of an open update they are the merge itself; one that SpecFlow lost sight of only left them there.
   const files = model.operation === 'lost' ? model.held : model.files;
-  const count = leftOutCount(model, pull);
+  const { total: count, code } = leftOutOf(model.remoteBranch, pull);
   const commits = message('git.page.pulls.outsideCommits', { count });
-  const isOnlyRecords =
-    files.length === 0 &&
-    unpushed.total > 0 &&
-    unpushed.first.length === unpushed.total &&
-    unpushed.first.every(({ recordsOnly }) => recordsOnly === true);
+  const isOnlyRecords = files.length === 0 && code === 0;
 
   return [
     ...(count > 0
@@ -111,45 +113,41 @@ function countedCi(ci: CiSummary): Message {
     : ciResult(result);
 }
 
-/** The headline of the host, and CI beside it unless the headline is about CI itself. */
-function hostText(pull: ChangeRequest, { list: { provider } }: PullContext): Message | undefined {
-  const { headline, ci, base, merge } = pull;
-  switch (headline) {
-    case undefined:
-      return undefined;
-    case 'ci-failed': {
-      const blockers = merge?.blockers.map(({ kind }) => kind) ?? [];
-
-      return blockers.includes('conflict')
-        ? beside(ciResult('failed'), message('git.page.pulls.alsoConflict', { base }))
-        : blockers.includes('changes-requested')
-          ? beside(ciResult('failed'), message('git.page.pulls.alsoReview'))
-          : ci
-            ? countedCi(ci)
-            : ciResult('failed');
-    }
-
-    case 'ci-running':
-      return ci ? countedCi(ci) : ciResult('running');
-    case 'ci-not-started':
-    case 'ci-waiting':
-    case 'ci-passed':
-    case 'no-checks':
-      return headlineText(headline, pull, provider);
-    default: {
-      const text = headlineText(headline, pull, provider);
-
-      return ci
-        ? beside(
-            text,
-            ci.result === 'none' ? message('git.page.pulls.noChecks') : ciResult(ci.result),
-          )
-        : headline === 'conflict'
-          ? message('git.page.pulls.conflict', { base })
-          : text;
-    }
+/** Why the host does not merge it, or that it does; `undefined`: it says nothing besides CI. */
+function hostText(pull: ChangeRequest, provider: HostingProvider): HostState | undefined {
+  const { headline, merge, base, draft } = pull;
+  // The headline names the most urgent thing of all, and that can be CI.
+  const [blocker] = merge?.blockers ?? [];
+  const reason =
+    blocker && blocker.kind !== 'draft'
+      ? blocker.kind === 'other'
+        ? 'blocked'
+        : blocker.kind
+      : headline !== undefined && CI_HEADLINES[headline] === undefined
+        ? headline
+        : undefined;
+  if (reason === undefined || blocker?.kind === 'draft') {
+    return draft ? { icon: 'state', text: message('git.changeRequests.draft') } : undefined;
   }
+
+  const text =
+    reason === 'conflict'
+      ? message('git.page.pulls.conflict', { base })
+      : headlineText(reason, pull, provider);
+
+  return {
+    icon: reason === 'queued' || reason === 'review' ? 'waits' : 'attention',
+    text: draft ? beside(message('git.changeRequests.draft'), text) : text,
+    ...(PREVENTS_MERGE.has(reason) ? { isFirst: true } : {}),
+  };
 }
+
+const PREVENTS_MERGE: ReadonlySet<NonNullable<ChangeRequest['headline']>> = new Set([
+  'conflict',
+  'changes-requested',
+  'conversations',
+  'blocked',
+]);
 
 /** The host has everything there is, as of now, and would merge it for this reader. */
 const isEverythingReady = (
@@ -168,118 +166,128 @@ const isEverythingReady = (
   !list.failure &&
   list.can.merge;
 
-function hostState(
+/**
+ * Whether the host speaks of another commit than the remote has. Somebody else pushed, or the host is
+ * behind: whoever did it, nothing it says of checks and conflicts is about what is there.
+ */
+export const isOfOtherCommit = (
+  { published }: Pick<BranchModel, 'published'>,
+  pull: Pick<ChangeRequest, 'headCommit'> | undefined,
+): boolean =>
+  published !== undefined && pull?.headCommit !== undefined && pull.headCommit !== published;
+
+/** Why nothing the host says is about what is there; `undefined`: it is. */
+function outdatedOf(
   model: BranchModel,
-  pull: ChangeRequest,
-  context: PullContext,
-): HostState | undefined {
-  const { headCommit, headline, base, draft } = pull;
-  const { list, pushed } = context;
+  { headCommit }: ChangeRequest,
+  { pushed, fetch }: PullContext,
+): PullSummary | undefined {
   // The host answers about the version before the push for some seconds: nothing it says of its
   // checks and conflicts is about the commits that were just sent.
   // One that was just created has no commit yet, so it is never the one before the push.
   if (pushed && headCommit !== model.head && (headCommit || pushed === 'reading')) {
     return pushed === 'reading'
-      ? { icon: 'reading', text: message('git.page.pulls.reading') }
-      : { icon: 'info', text: message('git.page.pulls.beforePush'), isSentence: true };
+      ? { icon: 'reading', first: message('git.page.pulls.reading') }
+      : { icon: 'info', first: message('git.page.pulls.beforePush') };
   }
 
-  // Somebody else pushed, or the host is behind: whoever did it, this is not about what is there.
-  if (!pushed && headCommit && model.published && headCommit !== model.published) {
-    return {
-      icon: 'info',
-      text: message('git.page.pulls.otherCommit', { remote: model.remote ?? '' }),
-      isSentence: true,
-    };
+  // A fetch reads both sides again, and the page makes one by itself when it opens.
+  if (pushed || !isOfOtherCommit(model, { headCommit })) {
+    return undefined;
   }
 
+  const remote = model.remote ?? '';
+
+  return fetch === 'running'
+    ? { icon: 'reading', first: message('git.page.pulls.reading') }
+    : {
+        icon: 'info',
+        first: message(
+          fetch === 'allowed' ? 'git.page.pulls.otherCommitFetch' : 'git.page.pulls.otherCommit',
+          { remote },
+        ),
+      };
+}
+
+function hostState(
+  model: BranchModel,
+  pull: ChangeRequest,
+  context: PullContext,
+): HostState | undefined {
+  const { headline, base } = pull;
+  const { provider } = context.list;
+  const host = hostText(pull, provider);
   // Being solved here, or solved, and the host does not know it yet.
   if (
-    headline === 'conflict' &&
+    (headline === 'conflict' || pull.merge?.blockers[0]?.kind === 'conflict') &&
     base === model.target &&
-    (model.merge !== undefined || (model.incoming.total === 0 && model.unpushed.total > 0))
+    (model.merge !== undefined ||
+      (model.incoming.total === 0 && leftOutOf(model.remoteBranch, pull).total > 0))
   ) {
     return {
       icon: 'info',
-      text: message('git.page.pulls.conflictThere', { base, provider: list.provider.name }),
+      text: message('git.page.pulls.conflictThere', { base, provider: provider.name }),
       isFirst: true,
     };
   }
 
-  if (headline === 'ready') {
-    return !isEverythingReady(model, pull, context)
-      ? {
-          icon: 'passed',
-          text: message('git.page.pulls.readyThere', { provider: list.provider.name }),
-        }
+  return headline !== 'ready'
+    ? host
+    : isEverythingReady(model, pull, context)
+      ? { icon: 'ready', text: message('git.page.pulls.ready') }
       : {
-          icon: 'ready',
-          text:
-            pull.ci?.result === 'none'
-              ? beside(message('git.page.pulls.ready'), message('git.page.pulls.noChecks'))
-              : message('git.page.pulls.ready'),
+          icon: 'passed',
+          text: message('git.page.pulls.readyThere', { provider: provider.name }),
         };
-  }
+}
 
-  // Passed, for a commit that nobody could compare with what was pushed.
-  if (headline === 'ci-passed' && !model.published && headCommit !== model.head) {
-    return undefined;
-  }
-
-  const text = hostText(pull, context);
-  if (!text) {
-    return draft ? { icon: 'state', text: message('git.changeRequests.draft') } : undefined;
-  }
+/** How one that is not open ended, and what was not in it. */
+export function endedSummary(
+  model: BranchModel,
+  pull: ChangeRequest,
+  { list, now, locale, pushed }: PullContext,
+): PullSummary {
+  const outside = pushed ? [] : outsideOf(model, pull);
 
   return {
-    // The host's green is about its own version alone, and the page says more than that.
-    icon: headline === 'ci-passed' ? 'passed' : 'headline',
-    text: draft ? message('git.changeRequests.draftWithResult', { result: text }) : text,
-    ...(headline !== undefined && PREVENTS_MERGE.has(headline) ? { isFirst: true } : {}),
+    icon: 'state',
+    first: endedText(pull, list.integration, now, locale),
+    ...(outside.length > 0
+      ? { second: message('git.page.pulls.leftOutside', { parts: outside }) }
+      : {}),
   };
 }
 
-const PREVENTS_MERGE: ReadonlySet<NonNullable<ChangeRequest['headline']>> = new Set([
-  'ci-failed',
-  'conflict',
-  'changes-requested',
-  'conversations',
-  'blocked',
-]);
-
-/** What the page says under the title of a pull request; `undefined`: the host says nothing. */
-export function pullSummary(
+/** What the page says of the open pull request. */
+export function openPullState(
   model: BranchModel,
   pull: ChangeRequest,
   context: PullContext,
-): PullSummary | undefined {
+): OpenPullState {
   const outside = context.pushed ? [] : outsideOf(model, pull);
-  if (pull.state !== 'open') {
-    return {
-      icon: 'state',
-      first: endedText(pull, context.list.integration, context.now, context.locale),
-      ...(outside.length > 0
-        ? { second: message('git.page.pulls.leftOutside', { parts: outside }) }
-        : {}),
-    };
-  }
-
-  const host = pull === openPullOf(model) ? hostState(model, pull, context) : undefined;
   const leavesOut =
     outside.length > 0 ? message('git.page.pulls.leavesOut', { parts: outside }) : undefined;
-  if (!leavesOut || !host) {
-    return host
-      ? { icon: host.icon, first: host.text }
-      : leavesOut && { icon: 'attention', first: leavesOut };
+  const warning = leavesOut && ({ icon: 'attention', first: leavesOut } as const);
+  const outdated = outdatedOf(model, pull, context);
+  if (outdated) {
+    return { outdated, said: warning };
   }
 
-  const said = host.isSentence ? host.text : sentence(host.text);
+  const { ci, headCommit } = pull;
+  const host = hostState(model, pull, context);
 
-  return host.isFirst
-    ? { icon: host.icon, first: said, second: leavesOut }
-    : { icon: 'attention', first: leavesOut, second: said };
+  return {
+    // Passed, for a commit that nobody could compare with what was pushed, says too much.
+    ci:
+      ci && !(ci.result === 'passed' && !model.published && headCommit !== model.head)
+        ? { result: ci.result, text: countedCi(ci) }
+        : undefined,
+    said: !host
+      ? warning
+      : !leavesOut
+        ? { icon: host.icon, first: host.text }
+        : host.isFirst
+          ? { icon: host.icon, first: sentence(host.text), second: leavesOut }
+          : { icon: 'attention', first: leavesOut, second: sentence(host.text) },
+  };
 }
-
-/** The host has the pushed commit in the pull request, or there is none to have it. */
-export const isPushRead = (model: BranchModel, pull = openPullOf(model)): boolean =>
-  !pull?.headCommit || pull.headCommit === (model.published ?? model.head);

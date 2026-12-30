@@ -1,13 +1,13 @@
 import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { useSecondaryNavigation, useWorkspaceCapabilities } from '@nevo/ui';
 import { commitHistoryStack } from '../../branch-update/CommitHistoryPanel';
-import { changesStack } from '../../changes/changesStack';
 import type { ListName, Selection } from '../address';
-import { aboveThePage, listKey, listStack, notShownStack } from '../detail/stacks';
+import { listKey, listStack, notShownStack, openAboveThePage } from '../detail/stacks';
 import { isNotThere } from '../detail/ShownState';
 import { useShown } from '../detail/useShown';
 import { isCompared, isFolded } from '../model/lists';
 import { canOpen, openPullOf, type PageFile, type RepositoryModel } from '../model/model';
+import type { MergeFile } from '../model/review';
 import { firstOfList, longListOf, selectionOf, type Shown } from '../model/selection';
 import { useSourceFiles } from '../reads/sourceFiles';
 import type { PageReads } from '../reads/useRepositoryReads';
@@ -59,6 +59,7 @@ function useFirstChoice(
   model: RepositoryModel,
   unread: PageReads['unread'],
   asked: Selection,
+  ofMerge: MergeFile | undefined,
   /** Another one begins anew. */
   episode: number,
 ): Selection | 'loading' {
@@ -67,7 +68,7 @@ function useFirstChoice(
   });
   const first = of === episode ? last : undefined;
   const isAsked = (asked.show ?? asked.list) !== undefined;
-  const next = selectionOf(isAsked ? asked : {}, model, unread);
+  const next = selectionOf(isAsked ? asked : {}, model, unread, ofMerge);
   const kept = useShown(model, unread, first ?? 'loading', false);
   const isKept = first !== undefined && kept.kind !== 'gone' && kept.kind !== 'nothing';
   if (!isAsked && !isKept && next !== 'loading' && (!first || keyOf(first) !== keyOf(next))) {
@@ -104,7 +105,14 @@ function useAnswerOfUpdate(updated: PageReads['updated'], address: string) {
  */
 export function useRepositorySelection(
   model: RepositoryModel,
-  { unread, updated }: Pick<PageReads, 'unread' | 'updated'>,
+  {
+    unread,
+    updated,
+    firstOfMerge,
+  }: Pick<PageReads, 'unread' | 'updated'> & {
+    /** Of an open merge, the file that needs somebody first. */
+    readonly firstOfMerge?: MergeFile | undefined;
+  },
   inAddress: Selection,
   onSelect: (selection: Selection) => void,
 ): RepositorySelection {
@@ -122,7 +130,7 @@ export function useRepositorySelection(
   const places = useListPlaces();
   const addressKey = keyOf(asked);
   const isAddress = (asked.show ?? asked.list) !== undefined && answered !== addressKey;
-  const chosen = useFirstChoice(model, unread, asked, episode);
+  const chosen = useFirstChoice(model, unread, asked, firstOfMerge, episode);
   const wanted = pressed ?? (isAddress ? chosen : undefined);
   const selection = isSplit ? chosen : (wanted ?? 'loading');
 
@@ -187,7 +195,7 @@ export function useRepositorySelection(
       places.remove(listKey(params));
       void stack.open(listStack, params);
     } else if (shown.kind === 'changes') {
-      void stack.open(changesStack, aboveThePage(shown.params));
+      openAboveThePage((above, params) => stack.open(above, params), model, wanted, shown.params);
     } else if (shown.kind === 'history') {
       void stack.open(commitHistoryStack, { specId });
     } else if (isNotThere(shown)) {

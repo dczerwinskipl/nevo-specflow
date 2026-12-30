@@ -101,6 +101,7 @@ describe('the pull requests of a Specification', () => {
           base: 'main',
           headCommit: HEAD,
           range,
+          commits: 5,
           openedAt: '2026-12-26T17:00:00.000Z',
           ci: { result: 'passed', required: true, passed: 1, total: 1, seconds: 300 },
           headline: 'ready',

@@ -145,12 +145,15 @@ export function Section({
   marker,
   title,
   action,
+  link,
   lead,
   children,
 }: {
   readonly marker: string;
   readonly title: string;
   readonly action?: SectionAction | undefined;
+  /** In the place of the action, when what to do is on another page: a link that looks like one. */
+  readonly link?: ReactNode;
   /** What to know before the list, at the same distance from the heading as a reason. */
   readonly lead?: ReactNode;
   readonly children?: ReactNode;
@@ -173,13 +176,17 @@ export function Section({
         <div
           className={cn(
             'flex min-w-0 flex-wrap items-center gap-2',
-            action && 'min-h-6 pointer-coarse:min-h-9',
+            (action ?? link) && 'min-h-6 pointer-coarse:min-h-9',
           )}
         >
           <h2 id={headingId} className={headingClassName}>
             {title}
           </h2>
-          {action ? <SectionActionButton action={action} reasonId={reasonId} /> : null}
+          {action ? (
+            <SectionActionButton action={action} reasonId={reasonId} />
+          ) : link ? (
+            <ActionPlace>{link}</ActionPlace>
+          ) : null}
         </div>
         <HeldReason action={action} id={reasonId} />
         {lead}

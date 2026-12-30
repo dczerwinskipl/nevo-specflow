@@ -1,8 +1,8 @@
 import type { SpecificationWorkSectionContext } from '../../../specs';
 import { isCommitAsked, useCheckoutGitState } from '../../read-model';
+import { leftOutOf } from '../../remote/leftOut';
 import { PullRequestFact } from '../../change-requests/CurrentPullRequest';
 import { useIsWorkFinished, useNextAction } from '../../next-action';
-import { leftOutCount } from '../../repository/model/pulls';
 import { openPullOf } from '../../repository/model/model';
 import { CheckoutRepository } from '../../repository/CheckoutRepository';
 
@@ -26,7 +26,11 @@ function FinishedRepository(context: SpecificationWorkSectionContext) {
   const { next, model } = useNextAction(context.specId);
   const pull = openPullOf(model);
   const unpushed =
-    next.kind !== 'push-first' ? 0 : pull ? leftOutCount(model, pull) : model.unpushed.total;
+    next.kind !== 'push-first'
+      ? 0
+      : pull
+        ? leftOutOf(model.remoteBranch, pull).total
+        : model.unpushed.total;
 
   return (
     <Repository {...context} unpushed={unpushed} doesNowCommit={next.action?.do === 'commit'} />

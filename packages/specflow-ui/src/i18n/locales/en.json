@@ -5733,7 +5733,8 @@
         "leftOut_one": "{{count}} commit with code will not go into {{base}}",
         "leftOut_few": "{{count}} commits with code will not go into {{base}}",
         "leftOut_many": "{{count}} commits with code will not go into {{base}}",
-        "leftOut_other": "{{count}} commits with code will not go into {{base}}"
+        "leftOut_other": "{{count}} commits with code will not go into {{base}}",
+        "leftOutUnknown": "Can't tell whether all commits will go into {{base}}"
       },
       "mergeRun": {
         "merged": "{{reference}} is merged",
@@ -6264,7 +6265,10 @@
       "worktreeEmptyDescription": "Everything is committed. Choose a commit or the changes of the whole branch.",
       "goneTitle": "This file is no longer on the list",
       "goneUncommittedDescription": "It was committed or its changes were undone. Choose another file or commit.",
-      "goneDescription": "Choose another file or commit."
+      "goneDescription": "Choose another file or commit.",
+      "sameFileTitle": "This file is the same as in the last commit",
+      "sameFileDescription": "The merge commit does not change it.",
+      "sameFileChoice": "If you keep this version, the merge commit does not change the file."
     },
     "remote": {
       "fetch": "Fetch",
@@ -6401,7 +6405,13 @@
         "pullAndMerge": "Pull and merge",
         "update": "Update branch",
         "create": "Create PR",
-        "ci": "Open CI/CD"
+        "ci": "Open CI/CD",
+        "merge": "Merge…",
+        "openPull": "Open PR",
+        "openPullAt": {
+          "github": "Open PR {{reference}} on GitHub",
+          "gitlab": "Open PR {{reference}} in GitLab"
+        }
       },
       "showAll": "Show all ({{count}})",
       "allChanges": "All changes",
@@ -6540,6 +6550,16 @@
         "merges_many": "The pull merges them with your commits.",
         "merges_other": "The pull merges them with your commits."
       },
+      "unpushed": {
+        "moreElsewhere_one": "{{count}} more commit is on another branch on {{remote}}.",
+        "moreElsewhere_few": "{{count}} more commits are on another branch on {{remote}}.",
+        "moreElsewhere_many": "{{count}} more commits are on another branch on {{remote}}.",
+        "moreElsewhere_other": "{{count}} more commits are on another branch on {{remote}}.",
+        "elsewhere_one": "{{count}} commit is only on another branch on {{remote}}.",
+        "elsewhere_few": "{{count}} commits are only on another branch on {{remote}}.",
+        "elsewhere_many": "{{count}} commits are only on another branch on {{remote}}.",
+        "elsewhere_other": "{{count}} commits are only on another branch on {{remote}}."
+      },
       "remoteBehind": "The branch on {{remote}} is behind.",
       "pulls": {
         "none": "No pull request yet.",
@@ -6560,9 +6580,6 @@
         "beside": "{{first}} · {{second}}",
         "failedChecks": "{{failed}} of {{total}} checks failed",
         "failedRequired": "{{failed}} of {{total}} required checks failed",
-        "noChecks": "no checks",
-        "alsoConflict": "conflict with {{base}}",
-        "alsoReview": "changes requested",
         "leavesOut": "The PR leaves out {{parts}}.",
         "onlyRecords": "{{commits}} (SpecFlow files only)",
         "reading": "Checking the PR…",
@@ -6571,7 +6588,8 @@
         "conflictThere": "The version on {{provider}} still conflicts with {{base}}",
         "ready": "PR ready to merge",
         "readyThere": "The version on {{provider}} is ready to merge",
-        "otherCommit": "The PR status is for another commit than the one on {{remote}}."
+        "otherCommit": "The PR status is for another commit than the one on {{remote}}.",
+        "otherCommitFetch": "The PR status is about another commit than {{remote}}. Fetch to read it again."
       },
       "branch": {
         "historyMerged_one": "{{commits}}, {{count}} of them merged with {{references}}",
@@ -6651,7 +6669,8 @@
           "choice": "To choose",
           "chosen": "Chosen",
           "resolved": "Resolved",
-          "staged": "Staged"
+          "staged": "Staged",
+          "reviewed": "Reviewed"
         },
         "happened": {
           "binary": "Each side has its own version of this file.",
@@ -6685,7 +6704,8 @@
         "stopFailed": "It is not known whether the agent stopped. It may still change files.",
         "stoppedByYou": "Agent stopped. Its changes are still in the files.",
         "stoppedItself": "{{cause}} The agent's changes are still in the files.",
-        "remembered": "Git resolved this conflict the way it was resolved before. Check that it still fits.",
+        "unconfirmed": "SpecFlow stopped before it recorded the result of this merge. Review the changes before you finish it.",
+        "mergedFiles": "View merged files",
         "chooseFirst_one": "Decide about {{count}} file first. Another version is chosen in Git (git add, git rm).",
         "chooseFirst_few": "Decide about {{count}} files first. Another version is chosen in Git (git add, git rm).",
         "chooseFirst_many": "Decide about {{count}} files first. Another version is chosen in Git (git add, git rm).",
@@ -6695,7 +6715,7 @@
         "unread": "Could not check whether the merge can be finished.",
         "readingChanges": "The files changed. Loading the new changes.",
         "oldChanges": "The changes shown are older than the files.",
-        "notReady": "The merge cannot be finished yet. Check it again.",
+        "notReady": "Git can't stage the files of this merge. Run git add in the worktree to see why.",
         "allResolved_one": "The file is resolved. Confirm that it was reviewed to finish the merge.",
         "allResolved_few": "All files are resolved. Confirm that they were reviewed to finish the merge.",
         "allResolved_many": "All files are resolved. Confirm that they were reviewed to finish the merge.",
@@ -6710,16 +6730,24 @@
         "filesAndMore_many": "{{files}} and {{count}} more",
         "filesAndMore_other": "{{files}} and {{count}} more",
         "reviewed": "The resolved files are reviewed",
-        "notChecked": "SpecFlow only checks for conflict markers. You judge the code.",
+        "reviewedWhole": "The changes of this merge are reviewed",
         "reviewInEditor": "You cannot open these files here, so review them in your editor. SpecFlow only checks for conflict markers.",
         "willFinish": "SpecFlow stages the resolved files and creates the merge commit. You push separately.",
         "finish": "Finish merge",
-        "finishing": "Finishing the merge…"
+        "finishing": "Finishing the merge…",
+        "reviewFiles": "Review files",
+        "markReviewed": "Mark as reviewed",
+        "undoReview": "Undo",
+        "toReview": "Reviewed: {{done}} of {{all}}. Then you finish the merge.",
+        "reviewProgress": "Reviewed: {{done}} of {{all}}",
+        "changedAndReviewed": "{{changed}} Reviewed: {{done}} of {{all}}.",
+        "reviewedNext": "{{file}} reviewed. {{next}}, {{index}} of {{all}}."
       },
       "title": {
         "unpushed": "Changes in unpushed commits",
         "origin": "New changes on {{remote}}",
         "conflict": "Conflict with {{target}}",
+        "merge": "Merge with {{target}}",
         "branch": "Changes against {{target}}",
         "pull": "Changes in {{reference}}"
       },
@@ -6764,7 +6792,8 @@
         "changes": "Couldn't read the changes",
         "pull": "Couldn't check the pull requests"
       },
-      "upstreamUnread": "Couldn't compare the branch with {{remote}}."
+      "upstreamUnread": "Couldn't compare the branch with {{remote}}.",
+      "nextStep": "Next step: <action>{{action}}</action>"
     }
   },
   "agentNotes": {

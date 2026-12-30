@@ -111,6 +111,7 @@ export function MergeFileList({
                     file={line.file}
                     answer={{
                       isChosen: answers.accepted.has(line.file.path),
+                      isReviewed: answers.marks.has(line.file.path),
                       onChange: canAnswer ? answers.onAccept : undefined,
                     }}
                     {...entryOf(line.file.path)}
@@ -123,6 +124,7 @@ export function MergeFileList({
                     file={line.file}
                     answer={{
                       isChosen: answers.included.has(line.file.path),
+                      isReviewed: answers.marks.has(line.file.path),
                       onChange: canAnswer ? answers.onInclude : undefined,
                     }}
                     {...entryOf(line.file.path)}

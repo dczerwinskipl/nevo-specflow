@@ -10,6 +10,8 @@ import { Note } from '../sections/Section';
 /** What the owner answers about a file. */
 export interface FileAnswer {
   readonly isChosen: boolean;
+  /** Read beside its diff, and still the same. */
+  readonly isReviewed: boolean;
   /** Absent for somebody who may only look. */
   readonly onChange?: ((path: string, isChosen: boolean) => void) | undefined;
   /** The merge is being ended with the answers it has. */
@@ -44,14 +46,23 @@ export function Choice({
   );
 }
 
-function FileState({ isDone, label }: { readonly isDone: boolean; readonly label: string }) {
+const STATE_ICONS = {
+  waits: { name: 'triangle-alert', className: 'text-status-attention' },
+  // Done by somebody, and not read yet: green is only what the owner has seen.
+  done: { name: 'circle-check', className: 'text-content-muted' },
+  reviewed: { name: 'circle-check', className: 'text-status-success' },
+} as const;
+
+function FileState({
+  state,
+  label,
+}: {
+  readonly state: keyof typeof STATE_ICONS;
+  readonly label: string;
+}) {
   return (
     <span className="flex shrink-0 items-center gap-1.5 text-body-sm text-content-secondary">
-      <Icon
-        name={isDone ? 'circle-check' : 'triangle-alert'}
-        size="sm"
-        className={isDone ? 'text-status-success' : 'text-status-attention'}
-      />
+      <Icon size="sm" {...STATE_ICONS[state]} />
       {label}
     </span>
   );
@@ -60,7 +71,7 @@ function FileState({ isDone, label }: { readonly isDone: boolean; readonly label
 /** A file of the merge. One that Git left without markers has its question under it. */
 export function ConflictRow({
   file,
-  answer: { isChosen, onChange, isFinal = false },
+  answer: { isChosen, isReviewed: wasRead, onChange, isFinal = false },
   isInList = false,
   ...entry
 }: RowEntry & {
@@ -76,19 +87,22 @@ export function ConflictRow({
   // Kept at an earlier Continue that was refused after it: it holds while the file is the same.
   const isKept = state === 'accepted';
   const isDone = state === 'resolved' || isKept || isChosen;
+  const isReviewed = isDone && wasRead;
   const row = (
     <Row {...entry} data-focus-key={path}>
       <FileName path={path} />
       <FileState
-        isDone={isDone}
+        state={isReviewed ? 'reviewed' : isDone ? 'done' : 'waits'}
         label={t(
           state === 'open'
             ? 'git.page.merge.state.open'
-            : state === 'resolved'
-              ? 'git.page.merge.state.resolved'
-              : isDone
-                ? 'git.page.merge.state.chosen'
-                : 'git.page.merge.state.choice',
+            : isReviewed
+              ? 'git.page.merge.state.reviewed'
+              : state === 'resolved'
+                ? 'git.page.merge.state.resolved'
+                : isDone
+                  ? 'git.page.merge.state.chosen'
+                  : 'git.page.merge.state.choice',
         )}
       />
     </Row>
@@ -121,7 +135,7 @@ export function ConflictRow({
 /** A file changed after the merge stopped: it opens as every other, and is taken in or not. */
 export function OutsideRow({
   file: { path, change },
-  answer: { isChosen, onChange, isFinal = false },
+  answer: { isChosen, isReviewed, onChange, isFinal = false },
   isInFolder = false,
   ...entry
 }: RowEntry & {
@@ -140,6 +154,8 @@ export function OutsideRow({
           <span className="shrink-0 text-body-sm text-content-secondary">
             {t('git.page.merge.state.staged')}
           </span>
+        ) : isChosen && isReviewed ? (
+          <FileState state="reviewed" label={t('git.page.merge.state.reviewed')} />
         ) : null}
       </Row>
       {isStaged || !onChange ? null : (

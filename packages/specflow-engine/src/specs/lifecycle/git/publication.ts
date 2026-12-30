@@ -456,7 +456,7 @@ export async function proveAlreadyIntegratedClose(
 
 /**
  * The whole-branch content-equivalence proof `finishAfterExternalMerge` needs (#157): every path the
- * Specification's own canonical subtree(s) AND the source branch's merge-base diff name (the same
+ * Specification's own active and archive folders AND the source branch's merge-base diff name (the same
  * list `inspectCloseGitIntegration`'s "foreign spec ownership" check already computes) must be
  * byte-identical between `sourceHead` and `target.head`. Re-run on every call, including recovery
  * (Fix 3): never trust a previously persisted diff or subtree list.
@@ -490,7 +490,12 @@ async function verifyExternallyMergedContent(
   }
 
   const branchPaths = diff.stdout.split('\0').filter(Boolean);
-  const subtreePaths = occupants.map((occupant) => 'specs/active/' + occupant.slug);
+  // Both folders of each, also one the branch did not change: its binding moves to the destination,
+  // which has to have the Specification in the same place and as it is here.
+  const subtreePaths = occupants.flatMap(({ slug }) => [
+    'specs/active/' + slug,
+    'specs/archive/' + slug,
+  ]);
   const paths = [...new Set([...subtreePaths, ...branchPaths])].sort();
   const mismatched: string[] = [];
   for (const path of paths) {

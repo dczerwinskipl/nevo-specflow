@@ -245,6 +245,55 @@ describe('a Close of the worktree where branches go through a change request', (
     expect(headOf(root)).toBe(main);
     expect(existsSync(work)).toBe(false);
   });
+
+  it('needs an archived Specification of the worktree in main as it is there', async () => {
+    const { root, work, there, engine, spec, request, mergeCode } = await project();
+    const { workspaceId } = (await readWorkspaceRegistry(engine.context)).workspaces.find(
+      ({ kind }) => kind === 'linked',
+    )!;
+    git(root, 'push', '-q', 'origin', 'main');
+    await closeSpecification(engine, { ...request(), integrateToTargetBranch: false });
+    mergeCode();
+    git(work, 'fetch', '-q');
+    git(work, 'merge', '-q', '--no-edit', 'origin/main');
+
+    // The branch goes on with another Specification and does not touch the archived one.
+    const second = await createSpecificationForTesting(engine, {
+      operationId: randomUUID(),
+      title: 'Payment',
+      created: '2026-12-30',
+      archetype: { id: 'minimal', version: 1 },
+      target: { kind: 'existing', workspaceId },
+    });
+    git(work, 'add', '-A');
+    git(work, 'commit', '-q', '--allow-empty', '-m', 'second specification');
+    mergeCode();
+    const archived = `specs/archive/${spec.slug}/overview.md`;
+    await commit(there, archived, 'changed in main\n');
+    git(there, 'push', '-q', 'origin', 'main');
+    git(root, 'pull', '-q', '--ff-only');
+
+    const close = () => closeWorkspace(engine, { operationId: randomUUID(), workspaceId });
+    const inWorktree = async () =>
+      (await readWorkspaceRegistry(engine.context)).specBindings
+        .filter((binding) => binding.workspaceId === workspaceId)
+        .map(({ specId }) => specId)
+        .sort();
+    const journals = await listCloseJournals(engine.context);
+    await expect(close()).rejects.toMatchObject({
+      code: 'CLOSE_EXTERNAL_MERGE_MISMATCH',
+      paths: [`specs/archive/${spec.slug}`],
+    });
+    expect(await listCloseJournals(engine.context)).toEqual(journals);
+    expect(await inWorktree()).toEqual([spec.specId, second.specId].sort());
+    expect(existsSync(work)).toBe(true);
+
+    git(there, 'revert', '--no-edit', 'HEAD');
+    git(there, 'push', '-q', 'origin', 'main');
+    git(root, 'pull', '-q', '--ff-only');
+    expect(await close()).toMatchObject({ status: 'completed' });
+    expect(await inWorktree()).toEqual([]);
+  });
 });
 
 describe('a whole Close through a change request', () => {

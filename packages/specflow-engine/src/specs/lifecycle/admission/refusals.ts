@@ -73,7 +73,7 @@ export function alreadyMergedRefusal(targetBranch: string): CloseOperationError 
 
 export function mergedThroughRequestRefusal(targetBranch: string): CloseOperationError {
   return refusal(
-    `Branches go into ${targetBranch} through a pull request. Merge the branch there first.`,
+    `Branches go into ${targetBranch} through a pull request. Update the branch, or merge its pull request.`,
     { kind: 'merged-through-request' },
   );
 }

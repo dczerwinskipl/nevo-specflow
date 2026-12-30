@@ -18,8 +18,12 @@ export async function readableReadiness(
   mayRead: boolean,
 ): Promise<ContinueReadiness> {
   const found = engine && mayRead ? await resolveSpecificationForRead(engine, specId) : undefined;
+  const everyFile = () => true;
+  // Continue and Abort need the readiness, not this field: rules that cannot be read hide every file.
   const isHidden =
-    found?.status === 'available' ? await hiddenCommitPaths(found.workspaceRoot) : () => true;
+    found?.status === 'available'
+      ? await hiddenCommitPaths(found.workspaceRoot).catch(() => everyFile)
+      : everyFile;
   const readable = <T extends { readonly path: string; readonly content?: string }>(
     files: readonly T[],
   ) =>

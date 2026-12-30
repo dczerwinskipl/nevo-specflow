@@ -83,7 +83,12 @@ Specification-scoped grant or a viewer can read, and without rebuilding the auth
      the checkout or outside. The same holds for a linked folder on the way to a file: Git for Windows
      goes through a junction, so such a file is named without its content and line counts.
    - The digest of a file's content in the readiness of a branch update follows the same rules: only
-     with `repository.view`, and never for a hidden file.
+     with `repository.view`, and never for a hidden file. When the rules for hidden files cannot be
+     read, no file has it, and the readiness is still answered.
+   - Known limit: the `reviewFingerprint` of that readiness covers hidden files too. While an update is
+     open, a reader with `repository.view` could test guesses of a short, guessable content of a hidden
+     file that is uncommitted and not ignored by Git. A random value in the update's journal, included
+     in the hash, would close it.
 
 ## Consequences
 

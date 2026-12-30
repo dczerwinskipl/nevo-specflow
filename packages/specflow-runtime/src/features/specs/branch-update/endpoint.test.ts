@@ -34,6 +34,7 @@ import {
   type RequestAuthorization,
 } from '../../auth/authorization/request-authorization';
 import type { SessionCoordinator } from '../../sessions';
+import { hiddenCommitPaths } from '../../workspaces/files/hidden-commit-paths';
 import { specsBranchUpdateEndpoint } from './endpoint';
 import type { MergedChangesOf } from './reads';
 import type { BranchUpdateResolver } from './resolver';
@@ -55,6 +56,13 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   updateBranch: vi.fn(),
   resumeBranchUpdates: vi.fn(() => Promise.resolve([])),
 }));
+
+// The rules for hidden files are read for real; one case fails that read.
+vi.mock('../../workspaces/files/hidden-commit-paths', async (original) => {
+  const actual = await original<typeof import('../../workspaces/files/hidden-commit-paths')>();
+
+  return { hiddenCommitPaths: vi.fn(actual.hiddenCommitPaths) };
+});
 
 const PROJECT = 'project-1';
 const SPEC = '00000000-0000-4000-8000-000000000001';
@@ -385,7 +393,13 @@ describe('branch update routes', () => {
         ]);
       }
 
-      for (const answer of await read(false)) {
+      const withoutRight = await read(false);
+      // Continue and Abort need the status also when the rules cannot be read.
+      const denied = Object.assign(new Error('permission denied'), { code: 'EACCES' });
+      vi.mocked(hiddenCommitPaths).mockRejectedValueOnce(denied).mockRejectedValueOnce(denied);
+      const withoutRules = await read(true);
+      expect(hiddenCommitPaths).toHaveBeenCalledTimes(4);
+      for (const answer of [...withoutRight, ...withoutRules]) {
         expect(answer).toMatchObject({ reviewFingerprint: readiness.reviewFingerprint });
         expect(JSON.stringify(answer)).not.toContain(content);
       }

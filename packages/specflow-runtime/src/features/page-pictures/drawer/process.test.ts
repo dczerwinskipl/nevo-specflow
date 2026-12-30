@@ -6,12 +6,14 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { setTimeout as delay } from 'node:timers/promises';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { framedHtml, type HtmlAnswer } from '../../agent-html';
 import { usualBrowsers } from '../browser/find';
 import { createPagePictures } from '../page-pictures';
 import type { PictureRequest } from '../port';
+import type { Drawing } from './port';
 import { createDrawerProcess } from './process';
 import { createBrowserProfiles } from './profiles';
 
@@ -320,9 +322,37 @@ describe.skipIf(!installed && !process.env.CI)(
     });
 
     it('ends the browser of a page that never ends right after the answer', async () => {
-      const impatient = service({}, 4_000);
+      const drawer = createDrawerProcess({ owner, program });
+      const started = Promise.withResolvers<Drawing>();
+      const impatient = createPagePictures({
+        drawer: {
+          ...drawer,
+          async start(...order) {
+            const drawing = await drawer.start(...order);
+            started.resolve(drawing);
+
+            return drawing;
+          },
+        },
+        limitMs: 4_000,
+      });
+      const limit = new AbortController();
+      const clock = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(limit.signal);
       const flood = html('<h1>Loop</h1><script>for(;;)console.log("abc")</script>');
-      await expect(impatient.take(request(flood), running)).rejects.toThrow('never end');
+      const refused = expect(impatient.take(request(flood), running)).rejects.toThrow('never end');
+      clock.mockRestore();
+      // The page is to blame when it had half of the limit. The start of a browser alone can take that
+      // long, so the limit is over when the page had its half.
+      const pageHadHalf = async () => {
+        const drawing = await started.promise;
+        while (performance.now() - (drawing.browserSince() ?? Infinity) < 2_000) {
+          await delay(20);
+        }
+      };
+
+      await Promise.race([refused, pageHadHalf()]);
+      limit.abort(new DOMException('The limit is over.', 'TimeoutError'));
+      await refused;
       const answered = performance.now();
       await impatient.close();
       expect(performance.now() - answered).toBeLessThan(4_000);

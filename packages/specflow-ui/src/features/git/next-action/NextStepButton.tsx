@@ -12,7 +12,7 @@ import { readCheckoutAndHostAgain } from '../read-model';
 import { FirstPushDialog } from '../remote/FirstPushDialog';
 import { GitNotice } from '../remote/GitNotice';
 import { useRemoteActions } from '../remote/useRemoteActions';
-import type { NextStep } from './nextAction';
+import type { NextStep } from './action';
 import { useNextAction } from './useNextAction';
 
 export type StepVariant = 'primary' | 'secondary';

@@ -258,6 +258,17 @@ describe('the next action of finished work', () => {
       ['pull-first', 'Branch na origin ma nowe commity ›', 'pull'],
     ],
     [
+      'integrated, with commits on the remote that the host finds in main',
+      [
+        {
+          comparison: integrated,
+          remote: theirs,
+          requests: requestsOf([merged], { create: 'nothing-new' }),
+        },
+      ],
+      ['integrated', expect.stringContaining('Zmergowany'), 'close'],
+    ],
+    [
       'the same on a host without an API',
       [{ comparison: integrated, remote: theirs, requests: withoutHost }],
       ['pull-first', 'Branch na origin ma nowe commity ›', 'pull'],

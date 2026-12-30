@@ -17,74 +17,8 @@ import {
 } from '../repository/model/model';
 import { nextStepOf } from '../repository/model/nextStep';
 import { isOfOtherCommit } from '../repository/model/pulls';
+import type { NextAction, NextLine, NextStep } from './action';
 import { closingAction } from './closing';
-
-/** What finished work waits for. The names of a refused Close lead to one of these too (`kindOfRefusal`). */
-export type NextKind =
-  | 'closing'
-  | 'main-not-level'
-  | 'archive-not-merged'
-  | 'git-operation'
-  | 'agent-working'
-  | 'uncommitted'
-  /** Files that something else than a commit of the owner settles. */
-  | 'checkout-waits'
-  | 'close-here'
-  /** The place is held. */
-  | 'reading'
-  | 'unread'
-  | 'host-unread'
-  | 'integrated'
-  | 'pull-first'
-  | 'push-first'
-  | 'request-open'
-  | 'update-first'
-  | 'request-missing'
-  | 'merge-by-hand'
-  /** Nobody can tell what of the branch is merged. */
-  | 'unknown'
-  | 'taken-back'
-  | 'records-missing';
-
-/** The one thing to do. Whoever shows it decides only how: here, or on the page that has it. */
-export type NextStep =
-  | {
-      readonly do:
-        | 'commit'
-        | 'push'
-        | 'pull'
-        | 'update'
-        | 'create'
-        | 'open-branch'
-        | 'read-again'
-        /** Fetches first: somebody merges on a host that SpecFlow cannot ask. */
-        | 'fetch-again'
-        | 'close'
-        | 'resume-closing'
-        | 'cancel-closing'
-        | 'open-project-repository';
-    }
-  | { readonly do: 'open-ci' | 'merge'; readonly number: number }
-  /** The page of the pull request on the host. */
-  | { readonly do: 'open-request'; readonly number: number; readonly url: string };
-
-/** Where the line leads for more. */
-export type LineTarget =
-  | 'branch'
-  /** The CI/CD page, of one pull request or of whatever there is. */
-  | { readonly ci: number | undefined }
-  | { readonly url: string };
-
-export interface NextLine {
-  readonly text: Message;
-  readonly to?: LineTarget | undefined;
-}
-
-export interface NextAction {
-  readonly kind: NextKind;
-  readonly line?: NextLine | undefined;
-  readonly action?: NextStep | undefined;
-}
 
 export interface NextFacts {
   readonly closing?: SpecificationClosing | undefined;
@@ -263,8 +197,8 @@ function integratedAction({ model, reads, now, locale, states }: NextFacts) {
 
   const requests = reads.requests?.status === 'available' ? reads.requests : undefined;
   // The branch on the remote has work that is not here, and so not in the comparison. A host that
-  // cannot be asked says no `create`.
-  if (requests?.create === 'pull-first' || model.origin.total > 0) {
+  // answered has compared it, and the Engine closes by that answer; without one only the count tells.
+  if (requests?.create === undefined ? model.origin.total > 0 : requests.create === 'pull-first') {
     return pullFirst(model, states, reads);
   }
 

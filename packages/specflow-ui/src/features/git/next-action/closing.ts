@@ -1,6 +1,6 @@
 import type { NotIntegratedReason, SpecificationClosing } from '@nevo/specflow-contracts/specs';
 import { message, type Message } from '../../../i18n/message';
-import type { NextAction, NextKind, NextStep } from './nextAction';
+import type { NextAction, NextKind, NextStep } from './action';
 
 /** After so many looks without an answer the host is said to be silent, not what was known before. */
 const FAILED_LOOKS = 3;

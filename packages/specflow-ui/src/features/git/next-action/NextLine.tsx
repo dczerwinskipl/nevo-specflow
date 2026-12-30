@@ -4,7 +4,7 @@ import { ExternalLink } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useApplicationCollection } from '../../../app/navigation/ApplicationLocation';
 import { useMessage } from '../../../i18n/message';
-import type { NextLine as Line } from './nextAction';
+import type { NextLine as Line } from './action';
 import { useNextAction } from './useNextAction';
 
 const lineClassName = `${hitAreaClassName} rounded-control-inline font-medium text-content-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring inline-flex w-fit max-w-full items-center gap-1`;

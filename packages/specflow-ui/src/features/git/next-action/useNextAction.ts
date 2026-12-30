@@ -11,7 +11,8 @@ import { pageActions } from '../repository/model/actions';
 import { modelOf, type RepositoryModel } from '../repository/model/model';
 import { useComparisonWithHost } from '../repository/reads/useComparisonWithHost';
 import { useRepositoryReads, type PageReads } from '../repository/reads/useRepositoryReads';
-import { integratingPullOf, nextAction, type NextAction, type NextFacts } from './nextAction';
+import type { NextAction } from './action';
+import { integratingPullOf, nextAction, type NextFacts } from './nextAction';
 
 export interface NextOfBranch {
   readonly next: NextAction;

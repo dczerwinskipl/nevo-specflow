@@ -10,6 +10,7 @@ import { isAbsent } from '../document-rules/errno';
 import { isUnderLinkedFolder, readSymbolicLink } from '../document-rules/working-file';
 import {
   indexChangesAgainst,
+  readIndexEntries,
   rerereResolvedPaths,
   unmergedPaths,
   worktreeChanges,
@@ -20,6 +21,7 @@ import { hasConflictMarkers } from './markers';
 import { branchUpdateError, type BranchUpdateJournal, type ConflictEntry } from './model';
 import { turnHolder } from './steps';
 import { openJournal } from './operation-view';
+import { readStagedEntries, type StagedEntry } from './staged-entry';
 
 /**
  * Where one conflict stands for Continue, the one rule every client renders:
@@ -42,7 +44,10 @@ export interface ConflictPathState {
   readonly markers: boolean;
   /** Git still has unmerged index entries for it (the Engine stages it at Continue). */
   readonly unmerged: boolean;
-  /** A file or a symbolic link is there (absent: deleted, as chosen or not). */
+  /**
+   * Something is there, a submodule too. `false`: the merge deletes it, because it is gone from disk or
+   * was taken out of the index (`git rm --cached`; its file then stays on disk).
+   */
   readonly present: boolean;
   /**
    * Changed since the conflicts were pinned: the working file differs (a deletion included) or its
@@ -61,7 +66,7 @@ export interface OutsideChange {
   readonly path: string;
   /** `staged`: its index entry changed; `modified`: its working file; `untracked`: a new file. */
   readonly change: 'staged' | 'modified' | 'untracked';
-  /** Something is there, a folder too; `false`: deleted. */
+  /** As {@link ConflictPathState.present}. */
   readonly present: boolean;
   /** As {@link ConflictPathState.content}. */
   readonly content?: string;
@@ -138,7 +143,16 @@ export async function readinessOf(
   return (await assess(engine, journal, choice)).readiness;
 }
 
-/** The readiness, and the digest of what every path its review fingerprint covers holds. */
+/** What a path of the review holds: the bytes shown, and what `git add` makes of them. */
+export interface ReviewedContent {
+  readonly digest: string | null;
+  /** `null`: the merge commit has no such path. */
+  readonly entry: StagedEntry | null;
+  /** It is not in the index any more: nothing is staged for it. */
+  readonly takenOut: boolean;
+}
+
+/** The readiness, and what every path the merge commit takes from the checkout holds. */
 export async function assess(
   engine: SpecFlowEngine,
   journal: BranchUpdateJournal,
@@ -147,7 +161,7 @@ export async function assess(
   readonly readiness: ContinueReadiness;
   /** The accepted conflicts with their working file's hash (recorded at Continue). */
   readonly kept: readonly KeptConflict[];
-  readonly reviewed: ReadonlyMap<string, string | null>;
+  readonly reviewed: ReadonlyMap<string, ReviewedContent>;
 }> {
   const root = journal.plan.root;
   const conflicts = await readConflictSet(engine.context, journal);
@@ -157,13 +171,16 @@ export async function assess(
   // Accepted at an earlier Continue that was refused or interrupted after staging: still accepted
   // while the working file is the one the owner accepted.
   const kept = new Map(await readKeptConflicts(engine.context, journal));
+  const index = new Map(await readIndexEntries(root, [...inC]));
   const states: ConflictPathState[] = [];
   const hashes: [string, string | null][] = [];
   const digests: [string, string | null][] = [];
   for (const entry of conflicts) {
+    // Taken out of the index, it is deleted whatever is left on disk.
+    const takenOut = !index.has(entry.path);
     let bytes: Buffer | undefined;
     try {
-      bytes = await readFile(join(root, entry.path));
+      bytes = takenOut ? undefined : await readFile(join(root, entry.path));
     } catch {
       bytes = undefined;
     }
@@ -171,7 +188,7 @@ export async function assess(
     const hash = bytes !== undefined ? sha256Hex(bytes) : null;
     const unmerged = unmergedNow.has(entry.path);
     const markers = bytes !== undefined && hasConflictMarkers(bytes);
-    const { digest, kind, content } = await heldAt(root, entry.path, hash);
+    const { digest, kind, content } = takenOut ? NOTHING : await heldAt(root, entry.path, hash);
     // A text file its markers, or an edit since the merge, speak for; any other needs a choice.
     const text = entry.kind === 'content' && (markers || hash === null || hash !== entry.pinned);
     states.push({
@@ -190,7 +207,7 @@ export async function assess(
             : 'choice-required',
       markers,
       unmerged,
-      present: kind === 'file',
+      present: kind !== 'nothing',
       edited: hash !== entry.pinned || !unmerged,
       ...content,
     });
@@ -213,16 +230,25 @@ export async function assess(
   }
 
   for (const path of worktree.untracked) {
-    if (!inC.has(path)) {
+    // Staged and untracked at once: taken out of the index alone, which the commit takes as a deletion.
+    if (!inC.has(path) && !outside.has(path)) {
       outside.set(path, 'untracked');
     }
   }
 
   const includeSet = new Set(choice.include ?? []);
+  const staged = [...outside].flatMap(([path, change]) => (change === 'staged' ? [path] : []));
+  const outsideIndex = await readIndexEntries(root, [
+    ...staged,
+    ...[...includeSet].filter((path) => outside.has(path)),
+  ]);
+  const takenOutOf = (path: string) => outside.get(path) === 'staged' && !outsideIndex.has(path);
   const changes: OutsideChange[] = [];
   const outsideDigests: [string, string, string | null][] = [];
   for (const [path, change] of [...outside].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-    const { digest, kind, content } = await heldAt(root, path, await workingFileHash(root, path));
+    const { digest, kind, content } = takenOutOf(path)
+      ? NOTHING
+      : await heldAt(root, path, await workingFileHash(root, path));
     changes.push({ path, change, present: kind !== 'nothing', ...content });
     outsideDigests.push([path, change, digest]);
   }
@@ -243,6 +269,17 @@ export async function assess(
   const invalidAccept = [...acceptSet].filter((path) => !acceptable.has(path)).sort();
   const hashOf = new Map(hashes);
   const turnRunning = (await turnHolder(engine, journal.plan.workspaceId)) !== undefined;
+  const committed = [...inC, ...included.map(({ path }) => path)];
+  const isTakenOut = (path: string) => (inC.has(path) ? !index.has(path) : takenOutOf(path));
+  const entries = await readStagedEntries(
+    root,
+    committed.filter((path) => !isTakenOut(path)),
+    new Map([...index, ...outsideIndex]),
+  );
+  const digestOf = new Map([
+    ...digests,
+    ...outsideDigests.map(([path, , digest]): [string, string | null] => [path, digest]),
+  ]);
   const rerereResolved = conflicts.length === 0 ? await rerereResolvedPaths(root) : undefined;
 
   return {
@@ -269,24 +306,35 @@ export async function assess(
       reviewFingerprint: sha256Hex(
         canonicalJson({
           operationId: journal.operationId,
+          key: journal.plan.reviewKey ?? null,
           // Every move of the record (a resolver recorded, a Continue that was interrupted or
           // refused) asks for a fresh review.
           revision: journal.updatedAt,
           conflicts: digests,
           unmerged: states.filter((state) => state.unmerged).map((state) => state.path),
           outside: outsideDigests,
+          // What Git makes of the files: also their mode, a submodule's commit, a changed filter.
+          entries: committed.map((path) => [path, entries.get(path) ?? null]),
           include: [...includeSet].sort(),
           accepted: acceptedAsIs,
         }),
       ),
     },
     kept: acceptedAsIs.map((path): KeptConflict => [path, hashOf.get(path) ?? null]),
-    reviewed: new Map([
-      ...digests,
-      ...outsideDigests.map(([path, , digest]): [string, string | null] => [path, digest]),
-    ]),
+    reviewed: new Map(
+      committed.map((path) => [
+        path,
+        {
+          digest: digestOf.get(path) ?? null,
+          entry: entries.get(path) ?? null,
+          takenOut: isTakenOut(path),
+        },
+      ]),
+    ),
   };
 }
+
+const NOTHING = { digest: null, kind: 'nothing', content: {} } as const;
 
 /**
  * What a path holds whose bytes have `hash`. The `digest` of a symbolic link is its own, never its

@@ -125,16 +125,32 @@ evidence and ledger heads. Any update has to keep those SHAs valid.
    confirms a particular version of the content, not the fact that the conflicts are solved, so every
    later change invalidates the confirmation, whoever made it: the owner, an agent, an IDE. The Engine
    enforces it, because a client can show an old diff beside a fresh fingerprint. Continue therefore
-   carries `reviewed`: for every conflict and every included file the digest of the content that was
-   shown, `absent` for a deleted file, `not-shown`, or `unchanged` for a file that is as in the last
+   carries `reviewed`: for every conflict and every included file the version named by the list of
+   uncommitted files that was shown (the diff itself may be closed, or too large to show), `absent` for a deleted file, `not-shown`, or `unchanged` for a file that is as in the last
    commit, so that the list of the uncommitted files does not name it. The Engine compares each with the bytes in the
    checkout and refuses (`review-stale`, naming the files) one with another content, one that was left
    out and one that is not of the review. `not-shown` is accepted only for a file whose content the
-   caller could not be shown: a hidden file, one behind a linked folder, or any file for a caller
-   without the rights of [ADR 0039](0039-branch-commits-readable-with-repository-view.md), point 8. The
+   caller could not be shown: a hidden file, one renamed or copied from it, one behind a linked folder, a
+   submodule, or any file for a caller without the rights of [ADR 0039](0039-branch-commits-readable-with-repository-view.md), point 8. The
    Runtime decides that with the function that leaves the content out of the readiness, never the client.
    The fingerprint is checked as well: it covers what `not-shown` cannot. A client confirms with the
-   digests of the diffs it rendered, not with those of the readiness it reads before sending.
+   versions of the list it rendered, not with those of the readiness it reads before sending.
+
+   **What is confirmed is what Git would commit.** The bytes alone do not say it. The Engine therefore
+   also reads what `git add` would make of every file of the review: its mode and its object, after the
+   clean filters and the line-end conversion, and for a submodule the commit checked out in it. They
+   are part of the fingerprint. After staging, the Engine compares them with the index entries the
+   merge commit takes, and reads the files once more. So a changed executable bit, a moved submodule, a
+   changed filter setting and a file whose changes Git was told to overlook (`--assume-unchanged`) all
+   refuse. `git hash-object` reads the objects in one process and writes nothing. It starts the
+   configured clean filters, as the diffs of these files and `git status` do. A file that Git staged byte
+   for byte is also the confirmed one, because Git keeps the line ends of a file committed with CRLF.
+
+   A file taken out of the index alone (`git rm --cached`) is deleted by the merge, as the list of
+   uncommitted files says, and stays on disk. It is confirmed as `absent`.
+
+   `specs branch status` has no `--include` or `--accept`, so the fingerprint it shows is not the one of
+   a merge that needs them: from the CLI such a merge is concluded with `--confirm`.
 
 7. **The merge commit** is `spec(update): merge <integration> into <branch>`, with a body that
    names the conflicts, who resolved them and each accepted conflict with its kind, and trailers

@@ -212,7 +212,7 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
     `content`, so a client can tell whether the text it shows is the one the review fingerprint
     covers. It is absent for a caller these reads refuse and for a hidden file; the
     fingerprint covers those files too. Continue sends it back in `reviewed`, for every conflict and
-    included file: the `content` of the diff that was shown, `absent` when the file is gone
+    included file: the version named by the manifest the client showed (its `content` there), `absent` when the file is gone
     (`present: false`), `not-shown` when a present file has no `content` in the readiness, or
     `unchanged` when the manifest does not list the file, because it is as in the last commit. The
     Engine commits only when each is what the file holds now, else it is a 409 with the reason

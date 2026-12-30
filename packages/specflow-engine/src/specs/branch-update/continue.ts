@@ -6,10 +6,10 @@ import { readUnchangedFiles } from '../../workflow/checkout-git/worktree-changes
 import { ownExecutorIdentity } from '../durable';
 import {
   gitOperationState,
+  readIndexEntries,
   stageExactly,
   treeChanges,
   unmergedPaths,
-  worktreeChanges,
   writeIndexTree,
 } from './git';
 import {
@@ -31,23 +31,25 @@ import {
   reviewedAsItIs,
   workingDigest,
   type ContinueReadiness,
+  type ReviewedContent,
   type ReviewedFile,
 } from './readiness';
+import { readStagedEntries, stagedOtherwise } from './staged-entry';
 
 /**
  * Inside the commit-initiated publication: what is staged is what the owner reviewed. The index
  * is still the tree written after staging, the tree differs from the merge's own index only in the
  * staged paths (a path staged in an IDE while the Engine staged would otherwise ride along), and
- * every staged path's working file is still the bytes the review fingerprint covered and equals its
- * staged entry (a resolver Turn admitted, or an autosave, between the check and the staging would
- * otherwise be committed unreviewed).
+ * every staged path has the mode and the object the owner confirmed, and so has its working file, with
+ * the bytes they were shown (a resolver Turn admitted, or an autosave, between the check and the staging
+ * would otherwise be committed unreviewed).
  */
 async function assertStagedAsReviewed(
   root: string,
   tree: string,
   mergedIndexTree: string,
   paths: readonly string[],
-  reviewed: ReadonlyMap<string, string | null>,
+  reviewed: ReadonlyMap<string, ReviewedContent>,
 ): Promise<void> {
   const allowed = new Set(paths);
   const unexpected = (await treeChanges(root, mergedIndexTree, tree)).filter(
@@ -61,10 +63,26 @@ async function assertStagedAsReviewed(
     );
   }
 
-  const worktree = await worktreeChanges(root);
-  const changed = new Set([...worktree.modified, ...worktree.untracked]);
-  for (const path of paths) {
-    if (changed.has(path) || (await workingDigest(root, path)) !== reviewed.get(path)) {
+  const other = await stagedOtherwise(root, paths, (path) => reviewed.get(path)?.entry);
+  if (other !== undefined) {
+    throw blockedContinue(
+      'review-stale',
+      'Git would commit something else than you reviewed: review it again. If nothing changed, Git may ' +
+        'be told to overlook changes of the file (git update-index --no-assume-unchanged ends that).',
+      [other],
+    );
+  }
+
+  const present = paths.filter((path) => !reviewed.get(path)!.takenOut);
+  const entries = await readStagedEntries(root, present, await readIndexEntries(root, present));
+  for (const path of present) {
+    const { digest, entry } = reviewed.get(path)!;
+    const now = entries.get(path);
+    if (
+      now?.mode !== entry?.mode ||
+      now?.object !== entry?.object ||
+      (await workingDigest(root, path)) !== digest
+    ) {
       throw blockedContinue(
         'review-stale',
         'The files changed while they were staged: review them again.',
@@ -293,7 +311,10 @@ export async function continueBranchUpdate(
       ...conflicts.map((entry) => entry.path),
       ...readiness.included.map((entry) => entry.path),
     ];
-    await stageExactly(journal.plan.root, staging).catch(refuse);
+    await stageExactly(
+      journal.plan.root,
+      staging.filter((path) => !reviewed.get(path)!.takenOut),
+    ).catch(refuse);
     await hooks.afterStaged?.();
     const unmerged = await unmergedPaths(journal.plan.root);
     if (unmerged.length > 0) {

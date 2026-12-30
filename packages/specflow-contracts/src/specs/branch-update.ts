@@ -228,7 +228,7 @@ const OutsideChangeSchema = Type.Object(
       Type.Literal('modified'),
       Type.Literal('untracked'),
     ]),
-    /** There is something at the path; `false`: deleted. */
+    /** There is something at the path, a submodule too; `false`: the merge deletes it. */
     present: Type.Boolean(),
     /**
      * As `WorktreeChangedFile.content`: which text of the file the fingerprint covers. Absent without a
@@ -265,6 +265,10 @@ export const ContinueReadinessSchema = Type.Object(
           ]),
           markers: Type.Boolean(),
           unmerged: Type.Boolean(),
+          /**
+           * There is something at the path, a submodule too. `false`: the merge deletes it, also when it
+           * was only taken out of the index and its file stays on disk.
+           */
           present: Type.Boolean(),
           /** Changed since the conflicts were pinned: Abort discards it (needs a confirmation). */
           edited: Type.Boolean(),
@@ -655,7 +659,8 @@ export const BranchUpdateReadinessQuerySchema = Type.Object(
 export type BranchUpdateResultView = Static<typeof BranchUpdateResultSchema>;
 
 /**
- * One file of a stopped merge as the owner was shown it: the `content` its displayed diff had,
+ * One file of a stopped merge as the owner was shown it: the version named by the list of uncommitted
+ * files the page showed (its `content` there; the diff itself may be closed or too large to show),
  * `absent` for a deleted file, `not-shown` for a file whose readiness names no `content` though it is
  * `present`, or `unchanged` for one the displayed list of uncommitted files did not name, because it is
  * the same as in the last commit.

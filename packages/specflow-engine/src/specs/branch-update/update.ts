@@ -1,6 +1,8 @@
 /**
  * Update (#264): the owner's confirmed preview reserves the update and runs the merge.
  */
+import { randomBytes } from 'node:crypto';
+
 import type { SpecFlowEngine } from '../../application';
 import { ownExecutorIdentity } from '../durable';
 import { readWorkspaceRegistry } from '../../project/workspace/registry/registry';
@@ -239,6 +241,7 @@ export async function updateBranch(
     mergeCommit: bridge?.commit ?? integrationCommit,
     configRevision: target.configRevision,
     registryRevision: target.registry.revision,
+    reviewKey: randomBytes(32).toString('hex'),
   };
 
   return inProcess(request.operationId, async () => {

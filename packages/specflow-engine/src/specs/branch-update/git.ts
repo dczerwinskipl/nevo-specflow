@@ -715,6 +715,44 @@ async function indexedPaths(root: string, paths: readonly string[]): Promise<str
   return found;
 }
 
+/** One entry of the index: its mode (`100644`, `100755`, `120000`, `160000`) and its object. */
+export interface IndexEntry {
+  readonly mode: string;
+  readonly object: string;
+}
+
+/**
+ * The index entries of `paths`; a path without one is not in the index. Of a path in conflict the one
+ * `git add` takes the mode from: our side, else the base, else theirs.
+ */
+export async function readIndexEntries(
+  root: string,
+  paths: readonly string[],
+): Promise<ReadonlyMap<string, IndexEntry>> {
+  const wanted = new Set(paths);
+  const stages = new Map<string, Map<string, IndexEntry>>();
+  for (const chunk of argumentChunks([...wanted])) {
+    const args = ['--literal-pathspecs', 'ls-files', '-z', '--stage', '--', ...chunk];
+    const records = await gitRead(root, args, { maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES });
+    for (const record of nul(records)) {
+      const tab = record.indexOf('\t');
+      const path = record.slice(tab + 1);
+      const [mode, object, stage] = record.slice(0, tab).split(' ');
+      if (wanted.has(path)) {
+        const entries = stages.get(path) ?? new Map<string, IndexEntry>();
+        stages.set(path, entries.set(stage!, { mode: mode!, object: object! }));
+      }
+    }
+  }
+
+  return new Map(
+    [...stages].map(([path, entries]) => [
+      path,
+      ['0', '2', '1', '3'].map((stage) => entries.get(stage)).find((entry) => entry)!,
+    ]),
+  );
+}
+
 /** Splits paths into command-line chunks well below the Windows command-line limit. */
 function argumentChunks(paths: readonly string[], budget = 8000): string[][] {
   const chunks: string[][] = [];

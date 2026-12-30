@@ -39,8 +39,13 @@ export function revealCard(
     return;
   }
 
+  const hidden = covered();
   // One pixel past the line: the card's top border (shared with the card above) goes under it.
-  scroller.scrollTop += card.getBoundingClientRect().top - listTop(viewer, scroller, covered()) + 1;
+  const to =
+    scroller.scrollTop + card.getBoundingClientRect().top - listTop(viewer, scroller, hidden) + 1;
+  // On a phone the floating row comes only once the screen's header is gone: with a part of the header
+  // left there would be neither. The first file is in sight from the top too.
+  scroller.scrollTop = to < hidden ? 0 : to;
   const header = card.querySelector<HTMLElement>('[data-changes-file-header]');
   if (isFocused) {
     card.querySelector<HTMLElement>(CHANGES_FILE_TOGGLE_SELECTOR)?.focus({ preventScroll: true });

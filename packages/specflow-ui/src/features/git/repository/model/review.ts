@@ -1,4 +1,5 @@
 import type { MergeView } from '../../branch-update/statusView';
+import { compareTreeOrder } from '../../changes/list/listModel';
 import type { OpenMerge } from './model';
 
 /** A file of an open merge, as the page's address names it. */
@@ -63,11 +64,20 @@ export const isSameFile = (one: MergeFile | undefined, other: MergeFile | undefi
 
 const WAITS: readonly ReviewState[] = ['ready', 'choice', 'left'];
 
-/** The next file that waits for an answer: to the end of the list, then from its beginning. */
+/** As the changes show them, whatever order the page has: each list of the merge from top to bottom. */
+const asShown = (files: readonly ReviewFile[]) =>
+  (['conflict', 'outside'] as const).flatMap((show) =>
+    files
+      .filter((file) => file.show === show)
+      .sort((one, other) => compareTreeOrder(one.item, other.item)),
+  );
+
+/** The next file down that waits for an answer: to the end, then from the beginning. */
 export function nextToReview(
-  files: readonly ReviewFile[],
+  answered: readonly ReviewFile[],
   after?: MergeFile,
 ): MergeFile | undefined {
+  const files = asShown(answered);
   const at = files.findIndex((file) => isSameFile(file, after));
   const next = [...files.slice(at + 1), ...files.slice(0, at + 1)].find(
     (file) => WAITS.includes(file.state) && !isSameFile(file, after),

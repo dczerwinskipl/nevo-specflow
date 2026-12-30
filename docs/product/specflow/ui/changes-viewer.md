@@ -127,14 +127,15 @@ The host opens the viewer on a source; the viewer has one layout for all of them
 - **Conflict** (`conflict:<specId>:<head>..<tip>`): what merging `tip` into `head` would leave in the files
   that the branch comparison names, before anything is merged. See [Conflicts](#conflicts).
 
-A host can **limit** any source to some of its files: one file chosen in the host's own list, or
-the files of a range that are not integrated yet. The files pill, the counts and Jump to file are
-then those of these files. The whole list is read once and kept, so the next file opens at once;
-the viewer starts it at its top. A file that is not in the list any more reads "This file is no
-longer on the list" ([States](#states)).
+A host can **limit** any source to some of its files: the files of a merge, or the files of a range
+that are not integrated yet. The files pill, the counts and Jump to file are then those of these
+files. One file chosen in the host's list is no limit: the viewer shows its whole set and goes to
+that file. When no file of the list is left, it reads "This file is no longer on the list"
+([States](#states)).
 
-A host can also put something of its own **after the files**, and is told there whether their diffs are on the
-screen. The Branch page has its review button of a merge there on a phone.
+A host can also put something of its own **under each open file**, and is told there whether the diff of that
+file is on the screen. The Branch page has the [answers about the files of a merge](specification-repository.md#checks-and-review)
+there.
 
 ### Uncommitted files
 
@@ -172,10 +173,11 @@ see every Specification of the checkout
   Both versions are text of the file, not additions: no tint, no `+`, no counts. What the merge
   changed around the conflict keeps its tint.
 - **Always unified**, without Split view: the versions follow each other in the file.
-- The same holds for a file of a merge that waits in the checkout: the host opens the uncommitted
-  file under the conflict's name. Once resolved, or where Git left one version and asks which to
-  keep, it is an ordinary diff with its counts. The merge's page follows the merge itself, so the
-  toolbar has no time and no Refresh there.
+- **The files of a merge that waits** in the checkout are the uncommitted files under the conflict's
+  name, in one list whatever their state. One that holds both versions reads as above; one that is
+  resolved, or that Git left in one version, is an ordinary diff with its counts and Split view. One
+  that the merge left as it was says "This file is the same as in the last commit." The merge's page
+  follows the merge itself, so the toolbar has no time and no Refresh there.
 - **A conflict before the merge** has no line counts, sizes or statuses until its files are read:
   every file reads as modified. When a branch moves meanwhile, the file says "The branch changed
   after the conflict was checked." with **Refresh**, and the host reads the comparison again.
@@ -216,10 +218,10 @@ its top, 44 px on every pointer:
   commit id**. In a row of its own (a phone, the range-level states) it reads "base 3c1a2b4 →
   feature/x a1a1a1a" with both commits copyable. A root tab reads the title alone; a pushed
   screen's header shows the compare icon.
-- **On a page whose header names what is open** (the Branch page) the row leaves the title out
-  and keeps the facts: a commit's short sha with who made it and when, a range's base and branch
-  (not for a pull request, nor for one file of it), when the uncommitted files were read. On a phone
-  the title is the list's first line, set apart from the files.
+- **In a pane whose header names what is open** (the Branch page) the row leaves the title out, as it
+  does where a Session's tab names it, and keeps the facts: a commit's short sha with who made it and
+  when, a range's base and branch (not for a pull request), when the uncommitted files were read. On
+  a phone the header has the controls, so the title is the list's first line, as everywhere.
 - **The uncommitted files and a conflict** have no commit id: ⋯ is shown only when the diff actions
   are in it.
 - **Inset:** the row, the file headers' chevrons and the SpecFlow records group start on one 16 px
@@ -232,8 +234,7 @@ its top, 44 px on every pointer:
 - **Remembered per device:** Split view; Wrap lines separately for wide and narrow layouts (the
   Documents source editor's rule), off on wide and on on narrow by default. When the viewer narrows
   below 1 100 px Split leaves and the diff shows unified; the remembered Split comes back with the
-  width. A host may start with Split where it is offered (the Branch page does); the owner's
-  choice, once made, wins everywhere.
+  width. Unified is the start everywhere; the owner's choice, once made, holds in every host.
 
 ## Phone layout
 
@@ -287,6 +288,24 @@ into the floating navigation.
 - **SpecFlow records group:** the grouped-list header band with "SpecFlow records" and its count. It
   starts closed, and open only when the commit changed nothing else (a quiet line then says "Only
   SpecFlow records changed."). Its files are never read while it is closed.
+
+## One row of a file
+
+A file is drawn by one component wherever files are listed: the header of its diff, Jump to file, the
+lists of the [Branch page](specification-repository.md) and the files of a merge. The row has the status
+letter, the path and `+N −M` where the counts are known.
+
+- **The path** follows [path shortening](#the-list-of-file-diffs). Under a folder heading the row has the
+  name alone.
+- **Height:** 32 px on one line. On touch 44 px, and 48 px with the folder on a line of its own above
+  the name. The header of a diff keeps its own height.
+- **What it does** depends on the place: a diff's header opens and closes the diff, any other row goes to
+  the file. A row that opens a screen over the page ends with a chevron on touch.
+- **State:** a list can put a state of the file at the end of the row, as a merge does ("To resolve",
+  "Reviewed").
+
+Choosing a file goes to it among the others of its set, as [Jump to file](#jump-to-file) does, and never
+hides them.
 
 ## Jump to file
 
@@ -373,6 +392,7 @@ its changes undone.
 | Changed after the list was read              | "This file changed after the list was read." and **Refresh** (uncommitted files only)                   |
 | Large, larger than 256 KiB, more than 16 MiB | as in [Large files and Load diff](#large-files-and-load-diff)                                           |
 | Hidden file                                  | "Hidden file.": a sensitive or `.nevoignore`d path on either side; no counts, never read                |
+| The same as in the last commit               | "This file is the same as in the last commit." (a merge's files only)                                   |
 | Binary                                       | "Binary file, no text diff." with the sizes when known ("12 kB → 14 kB")                                |
 | Renamed or copied, content the same          | "Renamed from src/Old/Name.cs, no content changes." ("Copied from …")                                   |
 | Mode only                                    | "Only the file mode changed: 100644 → 100755."                                                          |

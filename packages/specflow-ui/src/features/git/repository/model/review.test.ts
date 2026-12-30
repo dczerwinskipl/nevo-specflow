@@ -82,6 +82,11 @@ describe('the next file to answer for', () => {
   ] as const)('is %s', (_which, states, after, item) => {
     expect(next(states, after)).toBe(item);
   });
+
+  it('is the next one down, not the next one of the page', () => {
+    const files = ['src/b.ts', 'src/a.ts', 'src/deep/c.ts'].map((path) => file(path, 'ready'));
+    expect(nextToReview(files, { show: 'conflict', item: 'src/deep/c.ts' })?.item).toBe('src/a.ts');
+  });
 });
 
 describe('what an open merge begins with', () => {

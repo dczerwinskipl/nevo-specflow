@@ -75,9 +75,9 @@ export interface ChangesViewerProps {
 const NOTHING_COVERED = () => 0;
 
 /**
- * The files of the source the viewer shows. The files of a merge keep the order of the host's list,
- * with the ones that the merge left as they were, and without counts while they hold both versions:
- * to Git these are added lines, which are not the reader's.
+ * The files of the source the viewer shows. A merge has all files of the host's list, also the ones it
+ * left as they were, without counts while they hold both versions: to Git these are added lines,
+ * which are not the reader's.
  */
 function shownManifest(
   manifest: ChangesManifest,

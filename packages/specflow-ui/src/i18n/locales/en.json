@@ -5886,7 +5886,8 @@
           "changed": "{{request}} changed during the merge",
           "not-confirmed": "{{host}} did not confirm the merge"
         },
-        "arrived": "The archive is in {{target}}"
+        "arrived": "The archive is in {{target}}",
+        "goesOnAlone": "You can dismiss this dialog. SpecFlow finishes by itself."
       },
       "main": {
         "own-commits_one": "The local copy of {{target}} has {{count}} unpushed commit",
@@ -6544,7 +6545,8 @@
         "agent-unknown-alone": "It is not known whether the agent finished. Check it in the session.",
         "specflow": "Another SpecFlow operation is running. {{will}} when it ends.",
         "specflow-alone": "Another SpecFlow operation is running.",
-        "closing": "The specification is being closed."
+        "closing": "The specification is being closed.",
+        "closing-stopped": "The closing has stopped."
       },
       "will": {
         "commit": "You can commit",

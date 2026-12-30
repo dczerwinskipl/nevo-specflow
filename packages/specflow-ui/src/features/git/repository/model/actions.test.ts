@@ -312,6 +312,10 @@ describe('what the page can change', () => {
     expect(states).toEqual({});
     expect(cause && say(cause.text)).toBe('Trwa zamykanie specyfikacji.');
     expect(cause?.wayOut).toEqual({ kind: 'overview' });
+
+    const stopped = actionsOf({ git: dirty, close: 'stopped' });
+    expect(stopped.states).toEqual({});
+    expect(stopped.cause).toMatchObject({ kind: 'closing-stopped', wayOut: { kind: 'overview' } });
   });
 
   it('does not offer a commit to somebody who may not make one', () => {

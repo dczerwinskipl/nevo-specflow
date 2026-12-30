@@ -696,7 +696,8 @@ The outcomes:
   open, the first one is "PR #82 will be closed" with **Open PR**.
 - **It goes on** (through a pull request): the title is "Closing the specification", and the content is what
   [Now shows](specification-overview.md#a-close-that-goes-on), with its button when somebody has to act. **Dismiss**
-  leaves it: SpecFlow goes on. The dialog shows it from the confirmation, at the first part, with Dismiss off
+  leaves it: SpecFlow goes on. While it does, a line under the parts says so: "You can dismiss this dialog.
+  SpecFlow finishes by itself." The dialog shows the parts from the confirmation, at the first part, with Dismiss off
   until the Runtime accepts the Close; a refusal is shown as below.
 - **It is closed** (through a pull request, while the dialog is open): the title is "The Specification is closed"
   and the status "The archive is in main". When the pull request of the work did not close, a row says so, with

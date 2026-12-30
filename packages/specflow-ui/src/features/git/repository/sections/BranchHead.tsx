@@ -22,6 +22,7 @@ const CAUSE_ICONS = {
   operation: { icon: 'triangle-alert', tone: 'text-status-attention' },
   specflow: { icon: 'info', tone: 'text-content-muted' },
   closing: { icon: 'info', tone: 'text-content-muted' },
+  'closing-stopped': { icon: 'triangle-alert', tone: 'text-status-attention' },
 } as const satisfies Record<PageCause['kind'], { icon: IconGlyph; tone: string }>;
 
 /** In line with the branch's name, after its icon. */

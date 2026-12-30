@@ -81,6 +81,11 @@ export const BranchClosing: Story = {
   ...visual,
   args: { pullRequest: 'merged-behind', closing: 'ci-running', page: 'repository' },
 };
+/** It waits for somebody: what for, the Overview says. */
+export const BranchClosingStopped: Story = {
+  ...visual,
+  args: { pullRequest: 'merged-behind', closing: 'ci-failed', page: 'repository' },
+};
 /** The project has no pull requests: the Close merges the branch. */
 export const ClosingHere: Story = { args: { pullRequest: 'no-host', checkout: 'closes-here' } };
 /** The host cannot be reached: the result it gave before is not repeated as if it were current. */

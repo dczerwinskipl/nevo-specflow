@@ -2,7 +2,14 @@ import type { SpecificationClosing } from '@nevo/specflow-contracts/specs';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../../i18n/message';
 import { Row, Rows, StatusFact } from '../../../../../shared/dialog-status';
-import { ClosingProgress, ExternalLink, useNextAction, useWorkRequest } from '../../../../git';
+import {
+  ClosingProgress,
+  ExternalLink,
+  isClosingStopped,
+  useNextAction,
+  useWorkRequest,
+} from '../../../../git';
+import { useNow } from '../../../../../shared/operations/panel/relativeTime';
 import { useSpecificationWorkspace } from '../../../../specs/read-model';
 
 /**
@@ -13,19 +20,30 @@ import { useSpecificationWorkspace } from '../../../../specs/read-model';
 export function GoingOn({
   specId,
   closing,
+  isAccepted,
 }: {
   readonly specId: string;
   readonly closing: SpecificationClosing;
+  /** The Runtime has it, and goes on with it also without the dialog. */
+  readonly isAccepted: boolean;
 }) {
   const { t } = useTranslation();
   const say = useMessage();
+  const now = useNow();
   const { checkout, branchChangeRequest } = useSpecificationWorkspace(specId).data ?? {};
   const target = checkout?.integrationBranch?.branch;
   const work = useWorkRequest(specId, branchChangeRequest ?? closing.branchChangeRequest);
   const { kind, line } = useNextAction(specId, closing).next;
 
+  const goesOnAlone = isAccepted && !closing.cancelling && !isClosingStopped(closing, now);
+
   return closing.closedAt === undefined ? (
-    <ClosingProgress specId={specId} closing={closing} />
+    <div className="grid gap-2">
+      <ClosingProgress specId={specId} closing={closing} />
+      {goesOnAlone ? (
+        <p className="text-body-sm text-content-muted">{t('git.next.closing.goesOnAlone')}</p>
+      ) : null}
+    </div>
   ) : (
     <div className="grid gap-6">
       <StatusFact

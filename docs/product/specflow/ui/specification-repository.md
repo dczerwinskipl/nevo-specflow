@@ -222,7 +222,8 @@ only view. While a merge or an update has its own part of the page, that line is
 what it waits for: "You can push after the merge." A read that is on its way holds the button without a text.
 
 While the Specification is being closed the line is "The specification is being closed." with **Open Overview**,
-and the page offers no action but Fetch: its changes can still be read.
+and the page offers no action but Fetch: its changes can still be read. A closing that waits for somebody is
+"The closing has stopped.", with the warning icon and the same link.
 
 The Engine and the Runtime decide what can start and check it again when it does; the page only says it.
 

@@ -796,7 +796,7 @@ function OpenCloseDialog({
         const { closing } = outcome;
 
         return {
-          status: <GoingOn specId={specId} closing={closing} />,
+          status: <GoingOn specId={specId} closing={closing} isAccepted />,
           body: <ClosingRefusal refusal={closingCommands.refusal} />,
           footer: footerOf(
             closing.closedAt === undefined ? (
@@ -910,7 +910,7 @@ function OpenCloseDialog({
       case 'closing': {
         if (starting) {
           return {
-            status: <GoingOn specId={specId} closing={starting} />,
+            status: <GoingOn specId={specId} closing={starting} isAccepted={false} />,
             // Dismissed now, the dialog could not say that the Close was refused.
             footer: <DialogDismiss disabled>{t('workflowExecution.exit.dismiss')}</DialogDismiss>,
           };

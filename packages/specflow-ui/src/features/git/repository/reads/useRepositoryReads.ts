@@ -15,7 +15,9 @@ import {
   useUnreadBranch,
   type AwaitedRead,
 } from '../../read-model';
+import { isClosingStopped } from '../../next-action/closing';
 import { useRemoteRead } from '../../remote/queries';
+import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
 import type { ActionId } from '../model/actions';
 import type { RepositoryReads } from '../model/model';
@@ -68,6 +70,7 @@ export function useRepositoryReads(specId: string): PageReads {
   const status = useBranchUpdateStatus(specId);
   const remote = useRemoteRead(specId);
   const requests = useChangeRequests(specId, { follow: true });
+  const now = useNow();
   const { closedAt, closing } = useSpecificationWorkspace(specId).data ?? {};
   const preview = status.data?.kind === 'preview' ? status.data.preview : undefined;
   const { behind = 0, ahead = 0 } = preview?.relation ?? {};
@@ -175,7 +178,10 @@ export function useRepositoryReads(specId: string): PageReads {
     arePullsRead: !arePullsFailed,
     incoming: incoming.data,
     own: own.data?.pages[0],
-    close: (closedAt ?? closing?.closedAt) ? 'done' : closing && 'going-on',
+    close:
+      (closedAt ?? closing?.closedAt)
+        ? 'done'
+        : closing && (isClosingStopped(closing, now) ? 'stopped' : 'going-on'),
   };
 
   return {

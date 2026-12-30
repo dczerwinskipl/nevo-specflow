@@ -34,7 +34,7 @@ export type ActionState =
   | { readonly kind: 'running'; readonly label: Message };
 
 export interface PageCause {
-  readonly kind: PageCauseKind | 'closing';
+  readonly kind: PageCauseKind | 'closing' | 'closing-stopped';
   readonly text: Message;
   readonly wayOut?: WayOut | undefined;
 }
@@ -405,11 +405,13 @@ export function pageActions(
   upstream: Upstream = { preview: undefined, isFailed: false },
 ): PageActions {
   // It holds the checkout as an operation does, but nothing goes on from here after it.
-  if (reads.close === 'going-on') {
+  if (reads.close === 'going-on' || reads.close === 'stopped') {
+    const kind = reads.close === 'stopped' ? 'closing-stopped' : 'closing';
+
     return {
       cause: {
-        kind: 'closing',
-        text: message('git.page.cause.closing'),
+        kind,
+        text: message(`git.page.cause.${kind}`),
         wayOut: { kind: 'overview' },
       },
       states: {},

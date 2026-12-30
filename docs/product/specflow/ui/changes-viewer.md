@@ -52,10 +52,9 @@ the commits that an agent attempt of the Specification or one of its Tasks recor
 who may read the project's repository (`repository.view`), every commit of the Specification's
 branch ([ADR 0039](../../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)).
 
-The viewer is offered only by the project Runtime (the demo has no checkout), only for an attempt
-whose commit is `committed` with a `sha`, and on the Repository's commit history only where the
-Runtime says the user may read its commits. No entry point is rendered without one, so the viewer
-never opens onto nothing. A commit is immutable: the viewer never refreshes and has no stale state.
+The viewer is offered only for an attempt whose commit is `committed` with a `sha`, and on the
+Repository's commit history only where the Runtime says the user may read its commits. No entry point
+is rendered without one, so the viewer never opens onto nothing. A commit is immutable: the viewer never refreshes and has no stale state.
 
 It also shows a **range** (the branch's own changes, or the integration branch's incoming changes,
 from their merge base), the **uncommitted files** and the **conflict** of a merge

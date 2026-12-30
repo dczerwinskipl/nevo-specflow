@@ -26,5 +26,6 @@ export { createDemoSpecsRepositories, type DemoSpecsRepositoriesDeps } from './d
 export { createDemoSpecs, type DemoSpecs } from './demo/operations';
 export { registerDemoSpecRoutes } from './demo/endpoints';
 export { createDemoBranchReads } from './demo/branch';
+export { demoBranch, type DemoBranch, type DemoFileChange } from './demo/branch-history';
 export { demoSpecCheckout, type DemoSpecCheckout } from './demo/checkout';
 export { createDemoWorkspaceList } from './demo/workspace-list';

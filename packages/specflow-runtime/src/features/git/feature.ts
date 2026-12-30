@@ -9,6 +9,7 @@ import { hostingEndpoint } from './hosting/endpoint';
 import { createEngineChangeRequestSource, type ChangeRequestSource } from './hosting/source';
 import { changeRequestWritesEndpoint } from './hosting/writes/endpoint';
 import { remoteEndpoint } from './remote/endpoint';
+import type { RemoteReads } from './remote/reads';
 import { checkoutGitRoutes } from './routes';
 import {
   createEngineCheckoutGitSource,
@@ -29,6 +30,8 @@ export interface GitFeatureDependencies {
   readonly source?: CheckoutGitSource;
   /** Explicit source of the pull requests (the demo, or one that is shared). Wins over the Engine. */
   readonly changeRequests?: ChangeRequestSource;
+  /** Explicit reads of the remote (the demo). Win over the Engine. */
+  readonly remote?: RemoteReads;
   readonly projectId?: ProjectIdSource;
   /** Where the token variables of the Git host are looked up (default `process.env`). */
   readonly environment?: RuntimeEnvironment;
@@ -65,6 +68,7 @@ export function createGitFeature(dependencies: GitFeatureDependencies = {}): Run
         (engine ? createEngineChangeRequestSource(engine, dependencies.environment) : undefined);
       app.register(remoteEndpoint, {
         ...(engine ? { engine } : {}),
+        ...(dependencies.remote ? { reads: dependencies.remote } : {}),
         ...(changeRequests ? { source: changeRequests } : {}),
         projectId,
       });

@@ -3,32 +3,12 @@ import { createHash } from 'node:crypto';
 import { BranchUpdateError } from '@nevo/specflow-engine';
 
 import type { BranchReads } from '../branch-update/reads';
+import { demoBranch } from './branch-history';
 import type { DemoSpecCheckout } from './checkout';
 
 const HOUR = 60 * 60_000;
 
-/** Subjects and ages in hours, newest first. */
-const COMMITS: Readonly<Record<string, readonly (readonly [string, number])[]>> = {
-  'feature/platform': [
-    ['feat: admit queued Tasks again after a restart', 1],
-    ['test: cover the order of the queue', 4],
-    ['refactor: read the queue in one place', 26],
-  ],
-  'feature/payments': [
-    ['feat: hand over the evidence of a review', 1],
-    ['docs: describe what a review leaves behind', 20],
-  ],
-  'feature/localization': [['docs: add Localization and account preferences', 3]],
-  'spec/architecture': [
-    ['feat: one package for every platform', 2],
-    ['build: bundle the Runtime with its UI', 27],
-    ['docs: choose how the package is installed', 50],
-  ],
-};
-
 const digest = (text: string) => createHash('sha256').update(text).digest('hex');
-/** Looks like the id of a commit; there is none. */
-const commitId = (text: string) => digest(text).slice(0, 40);
 
 /**
  * The branches of the demo as Git would show them: their own commits, and up to date with the
@@ -49,30 +29,25 @@ export function createDemoBranchReads(
     }
 
     const { branch, registered } = checkout;
-    const base = commitId(integration.branch);
+    const { base, head, commits: own } = demoBranch(branch, integration.branch);
     const at = now();
-    const own = branch === integration.branch ? [] : (COMMITS[branch] ?? []);
-    const commits = own.map(([subject, age], index) => {
-      const sha = commitId(`${branch} ${subject}`);
-      const parent = own[index + 1];
-
-      return {
-        sha,
-        shortSha: sha.slice(0, 7),
-        subject,
-        author: { name: 'Demo', email: 'demo@example.com' },
-        authoredAt: new Date(at - age * HOUR).toISOString(),
-        parents: [parent ? commitId(`${branch} ${parent[0]}`) : base],
-        merge: false,
-      };
-    });
+    const commits = own.map(({ sha, subject, age }, index) => ({
+      sha,
+      shortSha: sha.slice(0, 7),
+      subject,
+      author: { name: 'Ann', email: 'ann@example.com' },
+      authoredAt: new Date(at - age * HOUR).toISOString(),
+      parents: [own[index + 1]?.sha ?? base],
+      merge: false,
+    }));
 
     return {
       kind: registered.kind,
       branch,
-      head: commits[0]?.sha ?? base,
+      head,
       integration: { ...integration, commit: base },
       commits,
+      paths: own.flatMap(({ changes }) => changes.map(({ file }) => file.path)).sort(),
     };
   }
 
@@ -90,8 +65,8 @@ export function createDemoBranchReads(
           branch,
           head,
           integration,
-          // Without a merge base there are no changes to open: the demo has no files behind them.
           relation: {
+            mergeBase: integration.commit,
             ahead: commits.length,
             behind: 0,
             upToDate: true,
@@ -105,19 +80,18 @@ export function createDemoBranchReads(
     },
     async comparison(specId) {
       await Promise.resolve();
-      const { head, integration, commits } = branchOf(specId);
+      const { head, integration, commits, paths } = branchOf(specId);
       const base = integration.commit;
-      // A file for each commit: the demo has none behind them.
-      const paths = commits.map(({ shortSha }) => `src/${shortSha}.ts`).sort();
-      const total = commits.length;
 
       return {
         head,
         tip: base,
         conflicts: { state: 'none' },
-        commits: { total, merged: [], rest: total },
+        commits: { total: commits.length, merged: [], rest: commits.length },
         integration:
-          total === 0 ? { state: 'integrated' } : { state: 'changes', base, paths, total },
+          paths.length === 0
+            ? { state: 'integrated' }
+            : { state: 'changes', base, paths, total: paths.length },
       };
     },
     // No conflict is predicted, so there is none to show.

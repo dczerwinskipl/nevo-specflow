@@ -105,12 +105,12 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
   const typed = app.withTypeProvider<TypeBoxTypeProvider>();
   const engine = options.engine;
   // Read per request, never at registration: a plugin must register with any Engine it is given.
-  const projectId = () => engine?.context.project.projectId;
+  const projectId = () => engine?.context.project.projectId ?? options.projectId?.();
   const specIdOf = (request: FastifyRequest) => (request.params as { specId: string }).specId;
   const viewHandler = requireCapability({
     resource: SpecCapabilities,
     capability: SpecCapabilities.capabilities.View,
-    scope: (request) => specScope(projectId() ?? options.projectId?.(), specIdOf(request)),
+    scope: (request) => specScope(projectId(), specIdOf(request)),
   });
   /** What the reads of the repository's content need (ADR 0039). */
   const repositoryView = () => {

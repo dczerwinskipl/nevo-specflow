@@ -1,6 +1,7 @@
 import type { ChangeRequestCheck, FailureNote } from '@nevo/specflow-contracts/specs';
 
 import { summarizeChecks } from '../hosting/ci-summary';
+import { demoBranch } from '../../specs';
 import { headlineOf, mergeStateOf } from '../hosting/merge-rule';
 import type { HostedChangeRequest, HostedCheck, HostedDetails } from '../hosting/port';
 
@@ -140,7 +141,10 @@ export function demoPullRequests(now: number): readonly Required<HostedDetails>[
   return PULL_REQUESTS.map((pull) => {
     const start = now - pull.ciStarted * MINUTE;
     const checks = pull.checks.map((check, index) => hostedCheck(pull.number, check, index, start));
-    const headCommit = pull.number.toString(16).padStart(40, '0');
+    const { base, head, commits } = demoBranch(pull.branch, pull.base);
+    const isOpen = pull.state === 'open';
+    // An open one is of the branch as it is; a merged one is of commits the branch no longer has.
+    const headCommit = isOpen ? head : pull.number.toString(16).padStart(40, '0');
     const change = {
       number: pull.number,
       reference: `#${pull.number}`,
@@ -156,7 +160,7 @@ export function demoPullRequests(now: number): readonly Required<HostedDetails>[
       ci: summarizeChecks(checks, now),
       branch: pull.branch,
       headCommit,
-      baseCommit: '',
+      baseCommit: isOpen ? base : '',
     };
     // The demo's host requires its checks and nothing else.
     const merge = mergeStateOf(
@@ -165,7 +169,7 @@ export function demoPullRequests(now: number): readonly Required<HostedDetails>[
         headCommit,
         methods: [{ method: 'squash' }],
         defaultMethod: 'squash',
-        commits: 5,
+        commits: commits.length,
         via: 'merge',
         verdict: change.ci.result === 'passed' ? 'allowed' : 'refused',
         stacked: false,

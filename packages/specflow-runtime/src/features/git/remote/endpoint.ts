@@ -19,11 +19,8 @@ import {
   RepositoryRemoteStateSchema,
 } from '@nevo/specflow-contracts/specs';
 import {
-  fetchProjectRemote,
   pullBranch,
   pullIntegrationBranch,
-  readBranchRemoteState,
-  runBranchRead,
   type BranchRemoteState,
   type RepositoryRemoteState,
   type SpecFlowEngine,
@@ -43,11 +40,14 @@ import {
 import { createMergedChanges } from '../hosting/merged-changes';
 import type { ChangeRequestSource } from '../hosting/source';
 import { branchRemoteRefusal } from './errors';
+import { engineRemoteReads, type RemoteReads } from './reads';
 
 export interface RemoteEndpointOptions {
   readonly engine?: SpecFlowEngine;
   /** Pushes, and knows the merged change requests. There with every Engine. */
   readonly source?: ChangeRequestSource;
+  /** Explicit reads (the demo). Win over the Engine's. */
+  readonly reads?: RemoteReads;
   readonly projectId: ProjectIdSource;
 }
 
@@ -79,7 +79,7 @@ const specIdOf = (request: FastifyRequest) => (request.params as { specId: strin
  */
 export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
   app,
-  { engine, source, projectId },
+  { engine, source, projectId, ...options },
   done,
 ) => {
   const typed = app.withTypeProvider<TypeBoxTypeProvider>();
@@ -87,6 +87,7 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
 
   /** Only what the answer shows depends on it, so the host is waited for only after a change there. */
   const mergedOf = async (specId: string) => (await mergedChanges?.last(specId)) ?? [];
+  const reads = options.reads ?? (engine && source && engineRemoteReads(engine, mergedOf));
 
   const projectScope = (): Scope => {
     const project = projectId();
@@ -143,20 +144,27 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
     };
   };
 
-  async function answer<T>(
+  /** With the Engine, for what changes a branch. */
+  const answer = <T>(
     request: FastifyRequest,
     reply: FastifyReply,
     action: (engine: SpecFlowEngine, source: ChangeRequestSource) => Promise<T>,
+  ) => answerWith(request, reply, engine && source && (() => action(engine, source)));
+
+  async function answerWith<T>(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    action: (() => Promise<T>) | undefined,
   ): Promise<void> {
     reply.header('Cache-Control', 'no-store');
-    if (!engine || !source) {
+    if (!action) {
       await reply.code(503).send({ code: 'ENGINE_UNAVAILABLE', error: 'ENGINE_UNAVAILABLE' });
 
       return;
     }
 
     try {
-      await reply.code(200).send(await action(engine, source));
+      await reply.code(200).send(await action());
     } catch (error) {
       const refusal =
         branchRemoteRefusal(error, (state) => present(request, state)) ??
@@ -183,16 +191,15 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
       },
     },
     (request, reply) =>
-      answer(request, reply, async (current) =>
-        present(
-          request,
-          await runBranchRead(async () =>
-            readBranchRemoteState(current, request.params.specId, {
-              commits: can(request, 'View'),
-              merged: await mergedOf(request.params.specId),
-            }),
-          ),
-        ),
+      answerWith(
+        request,
+        reply,
+        reads &&
+          (async () =>
+            present(
+              request,
+              await reads.state(request.params.specId, { commits: can(request, 'View') }),
+            )),
       ),
   );
 
@@ -213,8 +220,7 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
         response: { 200: RepositoryRemoteStateSchema, ...errors },
       },
     },
-    (request, reply) =>
-      answer(request, reply, (current) => fetchProjectRemote(current, request.body)),
+    (request, reply) => answerWith(request, reply, reads && (() => reads.fetch(request.body))),
   );
 
   typed.post(

@@ -110,6 +110,14 @@ describe('what the end of a merge waits for', () => {
     expect(finish({}, TOGETHER)).toMatchObject({ does: 'finish', action: { kind: 'ready' } });
   });
 
+  it('is one word about the files that Git solved from memory and does not name', () => {
+    const readiness = readinessOf([], 'all', { rerereResolved: [] });
+    const part = { conflicts: [] };
+    const asked = finish({ readiness, reviewed: new Set() }, part);
+    expect(asked).toMatchObject({ does: 'finish', action: { kind: 'held' }, canReview: true });
+    expect(finish({ readiness, reviewed: new Set(['']) }, part).action).toEqual({ kind: 'ready' });
+  });
+
   it('is never a review of changes that are not shown', () => {
     const reading = finish(NOT_READ, { ...TOGETHER, diff: 'reading' });
     expect(reasonOf(reading)).toBe('readingChanges');

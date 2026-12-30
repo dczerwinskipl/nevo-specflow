@@ -152,11 +152,20 @@ function QuickSummary({
   );
 }
 
-function usePullContext({ after }: BranchPageState, list: PullRequestList): PullContext {
+function usePullContext({ after, remote }: BranchPageState, list: PullRequestList): PullContext {
   const { i18n } = useTranslation();
   const now = useNow();
 
-  return { list, now, locale: i18n.language, pushed: after.pushed };
+  return {
+    list,
+    now,
+    locale: i18n.language,
+    pushed: after.pushed,
+    fetch:
+      remote?.fetch.isRunning || remote?.fetch.isRefreshing
+        ? 'running'
+        : remote?.fetch.run && 'allowed',
+  };
 }
 
 /** What could not be read of the pull requests, or what the host says instead of an answer. */
@@ -206,19 +215,20 @@ function OpenPull({
   const context = usePullContext(page, list);
   const { outdated, ci, said } = openPullState(model, pull, context);
   const isOutdated = outdated !== undefined;
+  // Of before a read that failed, it can be anything by now.
+  const isUnread = failure !== undefined || !model.arePullsRead;
   const merge = usePullRequestMerge({
     specId,
     provider,
     changeRequest: pull,
     read,
     can: list.can,
-    stale: isOutdated || failure !== undefined,
+    stale: isOutdated || isUnread,
   });
   // Merged a moment ago: the list says it with its next read.
   const isEnded = pull.state !== 'open';
   const step = merge.line || isEnded ? undefined : pullStepOf(page, list, pull, isOutdated);
-  const mayMerge =
-    isOffered(pull) && list.can.merge && !isOutdated && failure === undefined && !merge.line;
+  const mayMerge = isOffered(pull) && list.can.merge && !isOutdated && !isUnread && !merge.line;
   const mergeLabel = t(
     pull.merge?.via === 'queue' ? 'git.changeRequests.mergeDialog.queue' : 'git.page.action.merge',
   );

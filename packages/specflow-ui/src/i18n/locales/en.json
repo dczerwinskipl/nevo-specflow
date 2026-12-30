@@ -6457,6 +6457,16 @@
         "merges_many": "The pull merges them with your commits.",
         "merges_other": "The pull merges them with your commits."
       },
+      "unpushed": {
+        "moreElsewhere_one": "{{count}} more commit is on another branch on {{remote}}.",
+        "moreElsewhere_few": "{{count}} more commits are on another branch on {{remote}}.",
+        "moreElsewhere_many": "{{count}} more commits are on another branch on {{remote}}.",
+        "moreElsewhere_other": "{{count}} more commits are on another branch on {{remote}}.",
+        "elsewhere_one": "{{count}} commit is only on another branch on {{remote}}.",
+        "elsewhere_few": "{{count}} commits are only on another branch on {{remote}}.",
+        "elsewhere_many": "{{count}} commits are only on another branch on {{remote}}.",
+        "elsewhere_other": "{{count}} commits are only on another branch on {{remote}}."
+      },
       "remoteBehind": "The branch on {{remote}} is behind.",
       "pulls": {
         "none": "No pull request yet.",
@@ -6485,7 +6495,8 @@
         "conflictThere": "The version on {{provider}} still conflicts with {{base}}",
         "ready": "PR ready to merge",
         "readyThere": "The version on {{provider}} is ready to merge",
-        "otherCommit": "The PR status is for another commit than the one on {{remote}}."
+        "otherCommit": "The PR status is for another commit than the one on {{remote}}.",
+        "otherCommitFetch": "The PR status is about another commit than {{remote}}. Fetch to read it again."
       },
       "branch": {
         "historyMerged_one": "{{commits}}, {{count}} of them merged with {{references}}",
@@ -6601,6 +6612,7 @@
         "stoppedByYou": "Agent stopped. Its changes are still in the files.",
         "stoppedItself": "{{cause}} The agent's changes are still in the files.",
         "remembered": "Git resolved this conflict the way it was resolved before. Check that it still fits.",
+        "mergedFiles": "View merged files",
         "chooseFirst_one": "Decide about {{count}} file first. Another version is chosen in Git (git add, git rm).",
         "chooseFirst_few": "Decide about {{count}} files first. Another version is chosen in Git (git add, git rm).",
         "chooseFirst_many": "Decide about {{count}} files first. Another version is chosen in Git (git add, git rm).",
@@ -6610,7 +6622,7 @@
         "unread": "Could not check whether the merge can be finished.",
         "readingChanges": "The files changed. Loading the new changes.",
         "oldChanges": "The changes shown are older than the files.",
-        "notReady": "The merge cannot be finished yet. Check it again.",
+        "notReady": "Git can't stage the files of this merge. Run git add in the worktree to see why.",
         "allResolved_one": "The file is resolved. Confirm that it was reviewed to finish the merge.",
         "allResolved_few": "All files are resolved. Confirm that they were reviewed to finish the merge.",
         "allResolved_many": "All files are resolved. Confirm that they were reviewed to finish the merge.",

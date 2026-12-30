@@ -4,6 +4,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { message, useMessage } from '../../../../i18n/message';
 import { TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
+import { hasUnnamedFiles, UNNAMED_FILES } from '../../branch-update/reviewedFiles';
 import type { ConflictFile, MergeView } from '../../branch-update/statusView';
 import {
   areConflictsDone,
@@ -49,12 +50,17 @@ export function MergeSection({ refusal, ...part }: Props) {
   const finish = finishState(merge, view, mergeDiff.shown, canOpenFiles);
   const isFinishing = view.isFinishing === true;
   const left = leftOf(merge, view);
-  // Only where no file can be opened, so that none can be marked beside its diff. It is there from the
-  // last answer on.
+  // One word about all files, only where none can be marked beside its diff: they cannot be opened, or
+  // Git does not name them. It is there from the last answer on.
   const files = reviewFiles(merge, view);
-  const isReviewed = files.every(({ state }) => state === 'reviewed');
+  const areUnnamed = hasUnnamedFiles(view.readiness);
+  const together = [
+    ...(canOpenFiles ? [] : files.map(({ item }) => item)),
+    ...(areUnnamed ? [UNNAMED_FILES] : []),
+  ];
+  const isReviewed = together.every((path) => view.reviewed.has(path));
   const asksForReview =
-    !canOpenFiles &&
+    (!canOpenFiles || (areUnnamed && finish.does === 'finish')) &&
     areConflictsDone(left) &&
     left.outside + left.staged === 0 &&
     finish.canReadAgain !== true;
@@ -72,7 +78,7 @@ export function MergeSection({ refusal, ...part }: Props) {
     linesAbove: [
       refusal,
       phase !== 'agent' && isStopped,
-      (view.readiness?.rerereResolved?.length ?? 0) > 0,
+      view.readiness?.rerereResolved !== undefined,
       !merge.canAnswer,
     ].filter(Boolean).length,
   });
@@ -92,6 +98,12 @@ export function MergeSection({ refusal, ...part }: Props) {
       {/* Every row brings its own space. */}
       <div>
         <Conflicts {...part} files={ordered.conflicts} shown={shown.conflicts} />
+        {areUnnamed && canOpenFiles ? (
+          // On a phone nothing stands beside the page, and no row leads to them.
+          <More onPress={() => navigation.onShow({ show: 'uncommitted' })}>
+            {t('git.page.merge.mergedFiles')}
+          </More>
+        ) : null}
         <Outside {...part} files={ordered.outside} shown={shown.outside} />
       </div>
       {phase === 'finishing' && merge.canAnswer && asksForReview ? (
@@ -102,7 +114,7 @@ export function MergeSection({ refusal, ...part }: Props) {
             disabled={!finish.canReview}
             onChange={confirmAll}
           />
-          {isFinishing ? null : (
+          {isFinishing || canOpenFiles ? null : (
             // The row of the tick is as high as a finger needs: its sentence still belongs to it.
             <div className="pointer-coarse:-mt-2">
               <Note>{t('git.page.merge.reviewInEditor')}</Note>
@@ -133,17 +145,16 @@ export function MergeSection({ refusal, ...part }: Props) {
   );
 
   function confirmAll(isConfirmed: boolean) {
-    const paths = files.map(({ item }) => item);
     if (isConfirmed) {
       actions.onReview(
-        paths.flatMap((path) => {
+        together.flatMap((path) => {
           const content = mergeDiff.shownOf(path);
 
           return content === undefined ? [] : [{ path, shown: content }];
         }),
       );
     } else {
-      actions.onUndoReview(paths);
+      actions.onUndoReview(together);
     }
   }
 

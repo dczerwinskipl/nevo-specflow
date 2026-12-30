@@ -247,6 +247,17 @@ describe('a pull request at another commit', () => {
     },
   );
 
+  it('says what helps, unless a fetch runs already', () => {
+    const other = pullOf({ headCommit: shaOf('older') });
+
+    expect(shown(other, {}, { fetch: 'allowed' })).toEqual({
+      outdated: ['info', 'Stan PR dotyczy innego commita niż origin. Zrób fetch.'],
+    });
+    expect(shown(other, {}, { fetch: 'running' })).toEqual({
+      outdated: ['reading', 'Sprawdzanie stanu PR…'],
+    });
+  });
+
   it('does not say that checks passed when nobody knows which commit was pushed', () => {
     const other = pullOf({
       headline: 'ci-passed',

@@ -666,11 +666,9 @@ export const branchUpdateScenarios = {
         ],
       }),
     ),
+  /** All of them solved from memory and staged at once: Git names none. */
   rerere: () =>
-    openOf(
-      operationOf({ conflicts: [] }),
-      readinessOf([], 'all', { rerereResolved: ['src/Persistence/Inbox.cs'] }),
-    ),
+    openOf(operationOf({ conflicts: [] }), readinessOf([], 'all', { rerereResolved: [] })),
   recovery: () =>
     openOf(operationOf({ stage: 'recovery-required', reason: 'process-gone' }), undefined),
   /** Someone committed the merge with plain Git: Check again records it. */

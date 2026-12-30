@@ -114,7 +114,8 @@ One row for each kind of work that waits, in this order, and only when there is 
 The row opens and closes its list in place and is a button of its own, apart from the action beside it;
 both are 44 px high on touch. All rows start closed on a phone. Where the changes stand beside the page,
 the row that holds what is shown starts open; when the reader closes it, the row carries the mark of the
-hidden entry. [Why an action is held](#why-an-action-is-held) stands under its row and describes the button.
+hidden entry. Under the unpushed commits stands "2 more commits are on another branch on origin." when the
+open pull request leaves out more than them. [Why an action is held](#why-an-action-is-held) stands under its row and describes the button.
 
 - **Commit** opens the dialog of the Overview's Branch block
   ([what the block says](specification-overview.md#what-the-branch-block-says)).
@@ -304,21 +305,23 @@ Under the title of an open one stands what can be known without opening anything
    first:
    - "The PR leaves out 2 commits and 3 files.": the commits that its branch on the remote does not have,
      also when another branch of the remote does, and without the ones of `main`; with a note when all those
-     commits have only SpecFlow's own files. It has a warning, and comes with nothing green;
+     commits have only SpecFlow's own files. That can be more than the unpushed commits of
+     [Branch status](#branch-status), whose row then says where the others are. It has a warning, and comes with nothing green;
    - the host's reason against a merge, the first one it gives, also while CI runs. A conflict, requested
      changes, open conversations and the host's rules come before what is left out; a missing review, a branch
      behind `main` and the queue after it.
 
-| The host has                                         | The page says                                                                                 |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| failed checks                                        | "CI failed · 1 of 5 checks failed" when only one check has not passed, else "CI failed"       |
-| running checks                                       | "CI running · 3 of 5 checks"                                                                  |
-| a conflict                                           | "Can't merge: conflict with main"                                                             |
-| a conflict that is being solved here                 | "The version on GitHub still conflicts with main."                                            |
-| everything, ready to merge                           | "PR ready to merge", the only green one                                                       |
-| a version ready to merge, while something is outside | "The version on GitHub is ready to merge."                                                    |
-| no result of CI                                      | nothing about CI                                                                              |
-| not yet the commit that was just pushed              | "Checking the PR…", then "This is the PR before the push.", in place of CI and of the numbers |
+| The host has                                         | The page says                                                                                                          |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| failed checks                                        | "CI failed · 1 of 5 checks failed" when only one check has not passed, else "CI failed"                                |
+| running checks                                       | "CI running · 3 of 5 checks"                                                                                           |
+| a conflict                                           | "Can't merge: conflict with main"                                                                                      |
+| a conflict that is being solved here                 | "The version on GitHub still conflicts with main."                                                                     |
+| everything, ready to merge                           | "PR ready to merge", the only green one                                                                                |
+| a version ready to merge, while something is outside | "The version on GitHub is ready to merge."                                                                             |
+| no result of CI                                      | nothing about CI                                                                                                       |
+| not yet the commit that was just pushed              | "Checking the PR…", then "This is the PR before the push.", in place of CI and of the numbers                          |
+| another commit than origin, without a push from here | "The PR status is about another commit than origin. Fetch to read it again.", or "Checking the PR…" while a fetch runs |
 
 The read has the number of checks that passed and of all of them, not of the failed ones, because the rest can
 still run. The names of failed checks are on the CI/CD page. What it leaves out is said only when both the files and
@@ -350,7 +353,8 @@ An open pull request has at most one next step, the first of these that applies:
 - "Next step: …" is a link to the button of that name in [Branch status](#branch-status). It moves the focus
   there and starts nothing, so one step has one button. When that button is held there is no link: its row says
   why. When the host knows of commits in `main` that the last fetch did not bring, the link says Fetch.
-- What only the host can say does not count while it answers about another commit or does not answer.
+- What only the host can say does not count while it answers about another commit or does not answer, or when
+  the last read of the pull requests failed.
 - **Merge…** opens the same confirmation as on the [CI/CD page](specification-ci.md). When the host allows the
   merge although something else comes first, it is a text action beside **Open CI/CD**: what the pull request
   leaves out never blocks a merge, and the confirmation names it.
@@ -570,13 +574,14 @@ Whether the resolution is right is the owner's judgement.
   in conflict. It opens by itself when the last conflict is resolved. Each file can
   be included in the merge commit or undone. Files that are in the index already are taken out of it in Git.
 - Every file of the merge commit is read in its own diff and marked there: "12 of 38" and **Mark as
-  reviewed** in the header of the pane, or after the diff on a phone. A file that needs a choice has the
+  reviewed** in the header of the pane, or after the diff on a phone.
+  A file that needs a choice has the
   choice in that place (**Keep it deleted**, **Include in the merge commit**), and one press makes it and
   marks the file.
 
 A mark is the owner's word about the content on the screen, so the button is held until the diff is there and
 is as new as the file on the disk. After it the next file to read opens by itself and the button keeps the
-focus; a key that is held down marks one file only. After the last file the focus is on **Finish merge**. A file
+focus; a key that is held down, or a double click, marks one file only. After the last file the focus is on **Finish merge**. A file
 that is opened again says **Reviewed** and has **Undo**, which takes back the mark and not the choice. Another
 choice about a file in the list takes its mark away.
 
@@ -589,15 +594,19 @@ file does not exist, that its content was not shown here, or that it is as in th
 uncommitted files does not name it. The Engine compares this with what it would commit, the executable bit of a file and the commit of a
 submodule included. When a file is another one, whoever changed it, nothing is committed: the page names the files ("api.ts changed after the
 review. Review it again."), takes their marks away and shows the new content; the other marks stay. A change
-that the page notices by itself does the same, also when the file is then changed back. Files that Git
-resolved the way they were resolved before are reviewed too, but not sent: for the Engine they are no conflict.
+that the page notices by itself does the same, also when the file is then changed back.
+
+Files that Git resolved the way they were resolved before are no conflict for the Engine, so their marks are not
+sent. The ones it names are read in their diffs like the others. When Git has put them in the index already
+(`rerere.autoupdate`) it names none, and one tick, **The resolved files are reviewed**, stands for all of them.
+It falls with every change of the merge. The uncommitted files open beside it, and with **View merged files**.
 
 Without `repository.view-worktree` the files do not open here. The page then asks for a review in the editor
 with one tick for all of them, **The resolved files are reviewed**, and their content is sent as not shown.
 
 While the merge cannot be finished, the first of these reasons stands under the heading: a version to choose,
 staged changes, changes outside the conflict, a check that could not be read, the files to review, changes that
-are still loading or are older than the files. An answer the Engine can no longer take, such
+are still loading or are older than the files, files that Git cannot stage. An answer the Engine can no longer take, such
 as a file kept earlier and staged since, is dropped before it is sent.
 
 ### Abort

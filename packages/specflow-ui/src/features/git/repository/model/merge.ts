@@ -1,4 +1,5 @@
 import { message, type Message } from '../../../../i18n/message';
+import { hasUnnamedFiles, UNNAMED_FILES } from '../../branch-update/reviewedFiles';
 import type { ConflictFile, MergeView } from '../../branch-update/statusView';
 import type { ActionState } from './actions';
 import { isFolded, SHOWN } from './lists';
@@ -169,7 +170,7 @@ export interface FinishState {
   readonly note?: Message;
   /** What the reason is about can be read again. */
   readonly canReadAgain?: true;
-  /** For somebody who cannot open the files: they can be confirmed together. */
+  /** Files that cannot be opened, or that Git does not name, can be confirmed together. */
   readonly canReview: boolean;
 }
 
@@ -238,6 +239,7 @@ export function finishState(
   }
 
   const { done, all } = reviewProgress(reviewFiles(merge, view));
+  const isUnnamedLeft = hasUnnamedFiles(readiness) && !view.reviewed.has(UNNAMED_FILES);
   const does = canOpenFiles && done < all ? 'review' : 'finish';
   if (view.isUnread || diff === 'unread') {
     return held(message('git.page.merge.unread'), { does, canReadAgain: true });
@@ -266,11 +268,14 @@ export function finishState(
       : held(message('git.page.merge.oldChanges'), { does, canReadAgain: true });
   }
 
-  if (done < all) {
+  if (done < all || isUnnamedLeft) {
     return held(
       view.changed
         ? changedText(view.changed)
-        : message('git.page.merge.allResolved', { count: Math.max(merge.conflicts.length, 1) }),
+        : // Another line of the section says already what to look at.
+          isUnnamedLeft
+          ? undefined
+          : message('git.page.merge.allResolved', { count: Math.max(merge.conflicts.length, 1) }),
       { canReview: true },
     );
   }

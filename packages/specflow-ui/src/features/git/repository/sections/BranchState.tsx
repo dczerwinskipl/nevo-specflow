@@ -3,12 +3,13 @@ import { InlineNote, Skeleton, cn } from '@nevo/ui';
 import { Trans, useTranslation } from 'react-i18next';
 import { useMessage, type MessageKey } from '../../../../i18n/message';
 import { GitNotice } from '../../remote/GitNotice';
+import { leftOutOf } from '../../remote/leftOut';
 import type { RemoteNotice } from '../../remote/outcomes';
 import type { ActionId } from '../model/actions';
 import { inOrder, type InOrder } from '../model/inOrder';
 import { branchState } from '../model/integration';
 import { isFolded } from '../model/lists';
-import type { PageFile } from '../model/model';
+import { openPullOf, type PageFile } from '../model/model';
 import { stateRows, type RowName } from '../model/rows';
 import type { OpenRows } from '../page/useOpenRows';
 import type { BranchPageState } from '../page/useRepositoryPage';
@@ -88,7 +89,27 @@ function Unpushed({ page, navigation, rows }: BranchPart) {
   const { model, remote } = page;
   const { unpushed } = model;
   const action = actionOf(page, 'push', t('git.page.action.push'));
-  const lead = <Failed notice={remote?.pushNotice} />;
+  // The pull request leaves out these too, and says a larger number than this row.
+  const elsewhere =
+    openPullOf(model) && model.remoteBranch
+      ? leftOutOf(model.remoteBranch, { state: 'open' }).total - unpushed.total
+      : 0;
+  const lead = (
+    <>
+      {elsewhere > 0 ? (
+        <Note>
+          {t(
+            unpushed.total > 0 ? 'git.page.unpushed.moreElsewhere' : 'git.page.unpushed.elsewhere',
+            {
+              count: elsewhere,
+              remote: model.remote ?? '',
+            },
+          )}
+        </Note>
+      ) : null}
+      <Failed notice={remote?.pushNotice} />
+    </>
+  );
 
   return unpushed.total === 0 ? (
     <PlainRow

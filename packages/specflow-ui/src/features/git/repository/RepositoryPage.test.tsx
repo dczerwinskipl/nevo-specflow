@@ -200,6 +200,40 @@ describe('the order of the page', () => {
   });
 });
 
+describe('the pull request while it is read again', () => {
+  const action = async () => (await section('pulls')).queryByRole('button', { name: 'Merge…' });
+
+  it('says nothing of the version before a push of this page', async () => {
+    open('pull-before-push');
+    fireEvent.click(await screen.findByRole('button', { name: 'Push' }));
+
+    expect(await screen.findByText('Checking the PR…')).toBeTruthy();
+    expect(screen.queryByText(/^CI passed/)).toBeNull();
+    expect(await action()).toBeNull();
+  });
+
+  it('offers no merge once a read of the pull requests failed', async () => {
+    const { fails } = open('pull-ready');
+    await waitFor(async () => expect(await action()).toBeTruthy());
+    fails.add('pulls');
+    fireEvent.click(await screen.findByRole('button', { name: 'Fetch' }));
+
+    await waitFor(async () => expect(await action()).toBeNull());
+    expect(screen.getByText(/^Couldn't refresh the data/)).toBeTruthy();
+  });
+
+  it('says why its number of commits is larger than the one to push', async () => {
+    open('pull-two-elsewhere');
+    const row = await section('unpushed');
+    expect(row.getByText('2 more commits are on another branch on origin.')).toBeTruthy();
+    expect((await section('pulls')).getByText(/leaves out 5 commits/)).toBeTruthy();
+    cleanup();
+
+    open('unpushed');
+    expect((await section('unpushed')).queryByText(/another branch/)).toBeNull();
+  });
+});
+
 describe('a row of the branch status', () => {
   const rowOf = async (name: RegExp) => screen.findByRole('button', { name });
   const isOpen = (row: HTMLElement) => row.getAttribute('aria-expanded') === 'true';
@@ -1011,9 +1045,72 @@ describe('a merge that waits', () => {
     expect(screen.queryByText('This file changed after the list was read.')).toBeNull();
   });
 
-  it('has the files read that Git resolved from memory, and does not send them', async () => {
+  it('takes a double click for one answer on the last file', async () => {
+    open('conflict-resolved');
+    await review(API);
+    await openFile(ROUTES);
+    await waitFor(() => expect(isHeld()).toBe(false));
+    fireEvent.click(fileButton()!, { detail: 1 });
+    await waitFor(() => expect(fileButton()?.textContent).toBe('Undo'));
+    fireEvent.click(fileButton()!, { detail: 2 });
+
+    expect(fileButton()?.textContent).toBe('Undo');
+    await waitFor(() => expect(finish().disabled).toBe(false));
+  });
+
+  it('does not answer for the next file with a double click, however soon its diff is there', async () => {
+    const page = open('conflict-resolved');
+    await openFile(ROUTES);
+    await waitFor(() => expect(isHeld()).toBe(false));
+    await openFile(API);
+    await waitFor(() => expect(marked()[0]).toContain('api.ts'));
+    await waitFor(() => expect(isHeld()).toBe(false));
+    fireEvent.click(fileButton()!, { detail: 1 });
+    await waitFor(() => expect(page.search().get('item')).toBe(ROUTES));
+    await waitFor(() => expect(isHeld()).toBe(false));
+    fireEvent.click(fileButton()!, { detail: 2 });
+
+    expect(fileButton()?.textContent).toBe('Mark as reviewed');
+    expect(screen.getByText('Reviewed: 1 of 2. Then you finish the merge.')).toBeTruthy();
+  });
+
+  it('asks for one word about the files that Git resolved from memory and does not name', async () => {
     const calls: BranchUpdateCall[] = [];
-    open('conflict-remembered', '', 'desktop', { calls });
+    const disk: MergeDisk = { files: new Map([[API, 'a'.repeat(64)]]) };
+    open('conflict-remembered', '', 'desktop', { calls, disk });
+    const merge = await section('conflict');
+    expect(await merge.findByText(/^Git resolved this conflict the way/)).toBeTruthy();
+    expect(await heading('Uncommitted files')).toBeTruthy();
+    const all = () => merge.getByRole<HTMLButtonElement>('checkbox');
+    await waitFor(() => expect(all().disabled).toBe(false));
+    expect(finish().disabled).toBe(true);
+    fireEvent.click(all());
+    await waitFor(() => expect(finish().disabled).toBe(false));
+
+    // The word was about the merge as it was then.
+    disk.files.set(API, 'b'.repeat(64));
+    act(() => focusManager.onFocus());
+    expect(await merge.findByText(/^The merge changed after the review/)).toBeTruthy();
+    expect(finish().disabled).toBe(true);
+    await waitFor(() => expect(all().disabled).toBe(false));
+    fireEvent.click(all());
+    await waitFor(() => expect(finish().disabled).toBe(false));
+    fireEvent.click(finish());
+
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]!.input).toMatchObject({ reviewed: [] });
+  });
+
+  it('leads to the files that Git does not name, on a phone', async () => {
+    open('conflict-remembered', '', 'phone');
+    fireEvent.click(await screen.findByRole('button', { name: 'View merged files' }));
+
+    expect(await screen.findByTitle('src/booking/api.ts')).toBeTruthy();
+  });
+
+  it('has the files read that Git resolved from memory and names, and does not send them', async () => {
+    const calls: BranchUpdateCall[] = [];
+    open('conflict-remembered-named', '', 'desktop', { calls });
     await review(API);
     await waitFor(() => expect(finish().disabled).toBe(false));
     fireEvent.click(finish());

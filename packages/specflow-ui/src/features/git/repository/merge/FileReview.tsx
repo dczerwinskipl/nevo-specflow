@@ -300,7 +300,8 @@ function ReviewButton({
       variant="secondary"
       className={cn('shrink-0', className)}
       aria-disabled={isHeld || undefined}
-      onClick={onPress}
+      // The button stays and the file changes under it: a double click is one answer, about one file.
+      onClick={({ detail }) => (detail > 1 ? undefined : onPress())}
       data-review-file=""
     >
       {say(label)}

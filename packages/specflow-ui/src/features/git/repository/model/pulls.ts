@@ -19,6 +19,8 @@ export interface PullContext {
    * it did not say it.
    */
   readonly pushed?: 'reading' | 'failed' | undefined;
+  /** A fetch, which also asks the host again: it runs now, or the reader may start one. */
+  readonly fetch?: 'running' | 'allowed' | undefined;
 }
 
 /**
@@ -168,7 +170,7 @@ const isEverythingReady = (
 function outdatedOf(
   model: BranchModel,
   { headCommit }: ChangeRequest,
-  { pushed }: PullContext,
+  { pushed, fetch }: PullContext,
 ): PullSummary | undefined {
   // The host answers about the version before the push for some seconds: nothing it says of its
   // checks and conflicts is about the commits that were just sent.
@@ -179,13 +181,23 @@ function outdatedOf(
       : { icon: 'info', first: message('git.page.pulls.beforePush') };
   }
 
-  // Somebody else pushed, or the host is behind: whoever did it, this is not about what is there.
-  return !pushed && headCommit && model.published && headCommit !== model.published
-    ? {
+  // Somebody else pushed, or the host is behind: whoever did it, this is not about what is there. A
+  // fetch reads both sides again, and the page makes one by itself when it opens.
+  if (pushed || !headCommit || !model.published || headCommit === model.published) {
+    return undefined;
+  }
+
+  const remote = model.remote ?? '';
+
+  return fetch === 'running'
+    ? { icon: 'reading', first: message('git.page.pulls.reading') }
+    : {
         icon: 'info',
-        first: message('git.page.pulls.otherCommit', { remote: model.remote ?? '' }),
-      }
-    : undefined;
+        first: message(
+          fetch === 'allowed' ? 'git.page.pulls.otherCommitFetch' : 'git.page.pulls.otherCommit',
+          { remote },
+        ),
+      };
 }
 
 function hostState(

@@ -354,7 +354,7 @@ function createApplication({
 
     listedAfterPush += 1;
 
-    return listedAfterPush === 1
+    return state.hostStays || listedAfterPush === 1
       ? requests
       : {
           ...requests,

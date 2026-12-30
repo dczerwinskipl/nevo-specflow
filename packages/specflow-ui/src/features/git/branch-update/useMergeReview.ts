@@ -3,7 +3,7 @@ import type { ContinueReadiness, ReviewedFile } from '@nevo/specflow-contracts/s
 import type { ContinueChoice } from './api';
 import { useMergeAnswers } from './mergeAnswers';
 import { useContinueReadiness } from './queries';
-import { filesOfReadiness } from './reviewedFiles';
+import { filesOfReadiness, hasUnnamedFiles, UNNAMED_FILES } from './reviewedFiles';
 import { markState, type ChosenAs } from './reviewMarks';
 
 /** A file that the page shows and the owner has read; with `chosen` the same press keeps it. */
@@ -118,6 +118,7 @@ export function useMergeReview(
     inMerge?.has(path),
   );
   const committed = readiness ? [...readiness.conflicts, ...readiness.included] : undefined;
+  const isRead = !hasUnnamedFiles(ofStatus) || reviewed.has(UNNAMED_FILES);
   const confirmation = committed?.flatMap(({ path }) =>
     reviewed.has(path) ? [{ path, shown: marks.get(path)!.shown }] : [],
   );
@@ -128,7 +129,7 @@ export function useMergeReview(
     isRechecking,
     isUnread,
     reviewed,
-    confirmation: confirmation?.length === committed?.length ? confirmation : undefined,
+    confirmation: isRead && confirmation?.length === committed?.length ? confirmation : undefined,
     changed:
       changed.length === 0
         ? undefined

@@ -42,8 +42,22 @@ export const ChecksFailedOnPhone: Story = { ...ChecksFailed, ...onPhone };
 export const ChecksRun: Story = { args: { state: 'pull-ci-running' } };
 export const ChecksRunOnPhone: Story = { ...ChecksRun, ...onPhone };
 /** The host still speaks of the commit before the push. */
-export const RightAfterAPush: Story = { args: { state: 'pull-after-push' } };
+export const RightAfterAPush: Story = {
+  args: { state: 'pull-before-push' },
+  play: async ({ canvas, userEvent }) => {
+    const push = await canvas.findByRole('button', { name: 'Push' }, { timeout: 10000 });
+    await waitFor(() => expect(push).toBeEnabled());
+    await userEvent.click(push);
+  },
+};
 export const RightAfterAPushOnPhone: Story = { ...RightAfterAPush, ...onPhone };
+/** Opened while the host and the remote differ: pushed from elsewhere, or not read there yet. */
+export const HostAtAnotherCommit: Story = { args: { state: 'pull-other-commit' } };
+export const HostAtAnotherCommitOnPhone: Story = { ...HostAtAnotherCommit, ...onPhone };
+export const CommitsOnAnotherBranchOnPhone: Story = {
+  args: { state: 'pull-two-elsewhere' },
+  ...onPhone,
+};
 export const WaitsForReviewOnPhone: Story = { args: { state: 'pull-review' }, ...onPhone };
 export const ConflictOnTheHostOnPhone: Story = { args: { state: 'pull-conflict' }, ...onPhone };
 export const NoPullRequest: Story = { args: { state: 'no-pull' } };
@@ -74,6 +88,9 @@ export const VersionsToChooseBesideTheDiffOnPhone: Story = {
   ...VersionsToChooseBesideTheDiff,
   ...onPhone,
 };
+/** Git solved every conflict from memory and names none of the files. */
+export const SolvedFromMemory: Story = { args: { state: 'conflict-remembered' } };
+export const SolvedFromMemoryOnPhone: Story = { ...SolvedFromMemory, ...onPhone };
 /** 38 files are resolved, and 12 of them were read. */
 export const HalfReviewed: Story = { ...visual, args: { state: 'merge-review' } };
 export const HalfReviewedOnPhone: Story = { ...HalfReviewed, ...onPhone };

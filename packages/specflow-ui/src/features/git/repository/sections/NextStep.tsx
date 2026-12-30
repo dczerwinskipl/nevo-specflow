@@ -10,7 +10,7 @@ import type { BranchPageState } from '../page/useRepositoryPage';
 
 /** The next step of the open pull request, from what the page knows now. */
 export function pullStepOf(
-  { model, reads, actions, update, upstream, remote }: BranchPageState,
+  { model, reads, actions, update, upstream, remote, waiting }: BranchPageState,
   { can, failure }: PullRequestList,
   pull: ChangeRequest,
   /** The host answers about another commit. */
@@ -27,9 +27,13 @@ export function pullStepOf(
       (actions.cause !== undefined && actions.cause.kind !== 'access'),
     files: model.areFilesKnown ? model.files.length : undefined,
     isDiverged: upstream.isDiverged,
-    leftOut: model.isRemoteKnown ? leftOutOf(model.remoteBranch, pull).code : undefined,
+    // After a commit, until the branch is read again, the count is the one of before it.
+    leftOut:
+      model.isRemoteKnown && !waiting.has('push')
+        ? leftOutOf(model.remoteBranch, pull).code
+        : undefined,
     target: model.target,
-    pull: isOutdated || failure ? undefined : pull,
+    pull: isOutdated || failure || !model.arePullsRead ? undefined : pull,
     canMerge: can.merge,
   });
 }

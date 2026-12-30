@@ -46,6 +46,8 @@ export interface PageState extends RepositoryReads {
   readonly changedSince?: readonly string[];
   /** The first push, pull or update stays at this. */
   readonly runs?: 'update';
+  /** The host never answers about a pushed commit. */
+  readonly hostStays?: true;
 }
 
 const LATEST = 'feat(booking): wyłącz zajęte godziny na liście i powiedz, kto je zajął';
@@ -268,7 +270,7 @@ function mergeState({
 } = {}): PageState {
   const onDisk = [
     ...[...files, ...outside].map(({ path }) => path),
-    ...(readiness.rerereResolved ?? []),
+    ...(readiness.rerereResolved ? BOTH : []),
   ];
 
   return stateOf({
@@ -394,6 +396,15 @@ const localWork = (paths: readonly string[] = THREE): PageState =>
     lists: { incoming: fiveInMain, outgoing: twoToPush },
   });
 
+/** Everything is committed, and the pull request does not have these. */
+const twoOfPull = (unpushed: readonly BranchCommit[] = twoToPush): PageState =>
+  stateOf({
+    ...comparedPull,
+    remote: remoteOf({ unpushed }),
+    requests: withoutTwo(),
+    lists: { outgoing: unpushed },
+  });
+
 /** The host has everything there is. */
 const allPushed = (pull: Partial<ChangeRequest>): PageState =>
   stateOf({ ...comparedPull, requests: open(pull) });
@@ -457,9 +468,22 @@ export const pageStates = {
       ci: { ...PASSED, result: 'running', passed: 3 },
       merge: REVIEW,
     }),
+  /** Two commits to push; after that the host still answers for the one before them. */
+  'pull-before-push': () => ({ ...twoOfPull(), hostStays: true }),
+  /** Somebody pushed elsewhere, or the host has not read the last push. */
+  'pull-other-commit': () => allPushed({ headline: 'ready', headCommit: PUSHED }),
+  /** Of five commits that the pull request leaves out, another branch of the remote has two. */
+  'pull-two-elsewhere': () => {
+    const { remote, ...state } = twoOfPull(chain(3, { base: BEFORE_TWO }));
+
+    return {
+      ...state,
+      remote: remote?.remote
+        ? { ...remote, branch: { ...remote.branch!, missing: { code: 5, records: 0 } } }
+        : remote,
+    };
+  },
   /** The host did not say how many commits it has, and its commits are not in this repository. */
-  /** The commit is on the remote, and the host still answers for the one before it. */
-  'pull-after-push': () => allPushed({ headline: 'ready', headCommit: PUSHED }),
   'pull-elsewhere': () => allPushed({ headline: 'ready', commits: undefined, range: undefined }),
   'pull-conflict': () => ({ ...localWork(), requests: withoutTwo(CONFLICTED) }),
   'no-pull': () => ({ ...localWork(), requests: requestsOf([], { create: 'available' }) }),
@@ -751,8 +775,9 @@ export const pageStates = {
     mergeState({ outside: [{ path: 'src/rooms/index.ts', change: 'staged' }] }),
   'conflict-resolved': () => mergeState(),
   'conflict-outside': () => mergeState({ outside: [{ path: 'src/booking/week.ts' }] }),
-  /** Git left no conflict: it solved the files the way they were solved before. */
-  'conflict-remembered': () =>
+  /** Git left no conflict: it solved the files as before, put them in the index and names none. */
+  'conflict-remembered': () => mergeState({ conflicts: [], readiness: { rerereResolved: [] } }),
+  'conflict-remembered-named': () =>
     mergeState({ conflicts: [], readiness: { rerereResolved: ['src/booking/api.ts'] } }),
   'conflict-read-only': () => {
     const state = mergeState({

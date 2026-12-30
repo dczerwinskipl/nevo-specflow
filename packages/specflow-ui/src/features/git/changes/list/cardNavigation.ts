@@ -114,3 +114,29 @@ export function revealCard(frame: ScrollFrame, path: string, isFocused: boolean)
 
   return isInPlace;
 }
+
+/**
+ * A card near the end that could not come up to the toolbar: the diffs around it are still being read,
+ * and with each the list gets longer. Until the reader moves or goes elsewhere, it comes up as far as
+ * it can, so what stands under it is not left below the screen.
+ */
+export class RisingCard {
+  private card: { readonly path: string; readonly stop: () => void } | undefined;
+
+  start(scroller: HTMLElement, path: string): void {
+    this.rest();
+    this.card = { path, stop: onOwnMove(scroller, this.rest) };
+  }
+
+  /** The list has another height. */
+  rise(frame: ScrollFrame): void {
+    if (this.card && scrollToCard(frame, this.card.path)) {
+      this.rest();
+    }
+  }
+
+  readonly rest = (): void => {
+    this.card?.stop();
+    this.card = undefined;
+  };
+}

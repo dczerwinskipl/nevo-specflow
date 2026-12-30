@@ -1,11 +1,11 @@
-import { useCallback, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffectEvent, useLayoutEffect, useMemo, useState } from 'react';
 import type { ChangedFile } from '../api';
 import { useListWindow } from '../../../../shared/windowed-list';
 import type { ScrollAnchoring } from '../loading/scrollAnchoring';
 import type { FileHydration } from '../loading/useFileHydration';
 import type { FileFooter, ScrollFrame } from '../viewerFrame';
 import type { CardHeights, CardLayout } from './cardHeights';
-import { onOwnMove, revealCard, scrollToCard } from './cardNavigation';
+import { revealCard, type RisingCard } from './cardNavigation';
 import { FileSection } from './FileSection';
 
 /** A card shares its top hairline with the card above it (`-mt-px`). */
@@ -31,6 +31,7 @@ export function CardList({
   hydration,
   anchoring,
   heights,
+  rising,
   target,
   onRevealed,
   onToggle,
@@ -46,6 +47,7 @@ export function CardList({
   readonly hydration: FileHydration;
   readonly anchoring: ScrollAnchoring;
   readonly heights: CardHeights;
+  readonly rising: RisingCard;
   readonly target: CardTarget | null;
   readonly onRevealed: () => void;
   readonly onToggle: (file: ChangedFile) => void;
@@ -84,21 +86,7 @@ export function CardList({
     keys,
     beforeMove: anchoring.record,
   });
-  // A card near the end that could not come up to the toolbar: the diffs around it are still being
-  // read, and with each the list gets longer. Until the reader moves, it comes up as far as it can, so
-  // what stands under it is not left below the screen.
-  const rising = useRef<{ readonly path: string; readonly stop: () => void } | undefined>(
-    undefined,
-  );
-  const rest = useCallback(() => {
-    rising.current?.stop();
-    rising.current = undefined;
-  }, []);
-  const rise = useEffectEvent(() => {
-    if (rising.current && scrollToCard(frame, rising.current.path)) {
-      rest();
-    }
-  });
+  const rise = useEffectEvent(() => rising.rise(frame));
   useLayoutEffect(
     () =>
       anchoring.followResizes(() => {
@@ -107,12 +95,11 @@ export function CardList({
       }),
     [anchoring, remeasure],
   );
-  useLayoutEffect(() => rest, [rest]);
 
   const reveal = useEffectEvent(({ path, isFocused }: CardTarget) => {
     const isInPlace = revealCard(frame, path, isFocused);
     if (!isInPlace && frame.scroller) {
-      rising.current = { path, stop: onOwnMove(frame.scroller, rest) };
+      rising.start(frame.scroller, path);
     }
 
     anchoring.record();
@@ -122,7 +109,7 @@ export function CardList({
   const found = targetIndex >= 0;
   useLayoutEffect(() => {
     if (target) {
-      rest();
+      rising.rest();
     }
 
     if (!target || !found) {
@@ -133,7 +120,7 @@ export function CardList({
     const next = requestAnimationFrame(() => reveal(target));
 
     return () => cancelAnimationFrame(next);
-  }, [target, found, rest]);
+  }, [target, found, rising]);
 
   return (
     <ul ref={setList} aria-label={label}>

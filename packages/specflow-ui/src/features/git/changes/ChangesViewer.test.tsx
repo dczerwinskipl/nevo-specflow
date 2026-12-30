@@ -761,6 +761,67 @@ describe('the Changes viewer', () => {
     });
   });
 
+  it('brings a file near the end up as the list grows, until the whole set is asked for', async () => {
+    laidOut = true;
+    const observers: { readonly call: () => void; readonly seen: Element[] }[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        private readonly seen: Element[] = [];
+        constructor(callback: (entries: readonly never[]) => void) {
+          observers.push({ call: () => callback([]), seen: this.seen });
+        }
+        observe(element: Element) {
+          this.seen.push(element);
+        }
+        unobserve = vi.fn();
+        disconnect = vi.fn();
+      },
+    );
+    let end = 1000;
+    const grow = (by: number) => {
+      end += by;
+      act(() =>
+        observers
+          .filter(({ seen }) => seen.some((element) => element.matches('[data-changes-card]')))
+          .forEach(({ call }) => call()),
+      );
+    };
+
+    const props = {
+      source: { kind: 'worktree', specId: 'spec-1' },
+      identity: { kind: 'worktree', view: 'uncommitted' },
+      keepsFocus: true,
+    } as const;
+    const api = createFakeCommitChangesApi({
+      commits: {},
+      worktree: () => fakeWorktree(manyFiles(48)),
+    });
+    const { show } = renderShown(api, { ...props, openKey: {} });
+    await waitFor(() => expect(expandedPaths()).not.toHaveLength(0));
+    const viewer = document.querySelector<HTMLElement>('[data-changes-viewer]')!;
+    let scrollTop = 0;
+    Object.defineProperty(viewer, 'scrollTop', {
+      get: () => scrollTop,
+      set: (to: number) => {
+        scrollTop = Math.min(to, end);
+      },
+    });
+    viewer.scrollTo = () => {
+      scrollTop = 0;
+    };
+
+    show({ ...props, openKey: {}, initialPath: 'src/f47.ts' });
+    await waitFor(() => expect(scrollTop).toBe(1000));
+    grow(100);
+    expect(scrollTop).toBe(1100);
+
+    show({ ...props, openKey: {} });
+    expect(scrollTop).toBe(0);
+    grow(100);
+    expect(scrollTop).toBe(0);
+  });
+
   describe('the uncommitted files', () => {
     const NEWER = '2'.repeat(64);
     const uncommitted: ChangesViewerProps = {

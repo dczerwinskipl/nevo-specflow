@@ -1,4 +1,4 @@
-import { expect, waitFor, within } from 'storybook/test';
+import { expect, fireEvent, waitFor, within } from 'storybook/test';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { pageStates } from './pageStates.stories-support';
 import { RepositoryPageStory } from './RepositoryPage.stories-support';
@@ -119,9 +119,40 @@ export const LastFileToReview: Story = {
         Math.min(bottom, window.innerHeight),
       );
     });
+
+    const list = button()!.closest<HTMLElement>('[data-changes-viewer]')!;
+    let height = 0;
+    // The diffs around the last file are read and measured: the list has its final end.
+    await waitFor(
+      async () => {
+        const before = height;
+        height = list.scrollHeight;
+        await expect(height).toBe(before);
+      },
+      { interval: 100 },
+    );
+
+    // Where the list ends, the header of the file at its top can stand over a part of that file's
+    // button, and the check of the visible targets would measure what is left of it. How much depends on
+    // the fonts of the machine. The reader scrolls up by that much; the room under the last file is more.
+    const covered = [...list.querySelectorAll<HTMLElement>('[data-review-file]')].map((answer) => {
+      const header = answer
+        .closest('[data-changes-card]')!
+        .querySelector('[data-changes-file-header]')!
+        .getBoundingClientRect();
+      const { top, bottom } = answer.getBoundingClientRect();
+
+      return top < header.bottom && bottom > header.bottom ? header.bottom - top : 0;
+    });
+    await fireEvent.wheel(list);
+    list.scrollTop -= Math.max(...covered);
+    await waitFor(() =>
+      expect(button()!.getBoundingClientRect().bottom).toBeLessThan(window.innerHeight),
+    );
   },
 };
-export const LastFileToReviewOnPhone: Story = { ...LastFileToReview, ...onPhone };
+/** On a phone the page opens no file by itself. */
+export const LastFileToReviewOnPhone: Story = { args: LastFileToReview.args, ...onPhone };
 /** Newer work after a squash merge. */
 export const MergedWithNewerWork: Story = { args: { state: 'after-merge' } };
 export const MergedWithNewerWorkOnPhone: Story = { ...MergedWithNewerWork, ...onPhone };

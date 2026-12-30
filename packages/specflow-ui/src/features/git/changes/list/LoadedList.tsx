@@ -24,7 +24,7 @@ import { ViewerHead } from '../toolbar/ViewerHead';
 import { CODE_LINE_HEIGHT, type HostParts, type ViewerFrame } from '../viewerFrame';
 import { CardHeights, type CardLayout } from './cardHeights';
 import { CardList, type CardTarget } from './CardList';
-import { cardAtTop, onOwnMove } from './cardNavigation';
+import { RisingCard, cardAtTop, onOwnMove } from './cardNavigation';
 import type { DiffPresentation } from './FileBody';
 import { FileMenuProvider } from './FileMenu';
 import { cardsStart, changesListModel, expandedCards, type ChangesListModel } from './listModel';
@@ -145,6 +145,8 @@ export function LoadedList({
     [presentation, frame.narrow, expanded, loaded],
   );
   const [heights] = useState(() => new CardHeights(hydration.window.geometry.cards));
+  const [rising] = useState(() => new RisingCard());
+  useEffect(() => rising.rest, [rising]);
 
   const setExpanded = useCallback(
     (paths: readonly string[], on: boolean) =>
@@ -218,6 +220,7 @@ export function LoadedList({
       // The whole set asked for again, over the file that is read: from its beginning.
       if (open !== firstOpen) {
         shownOpens.add(open);
+        rising.rest();
         scroller?.scrollTo?.({ top: 0 });
       }
 
@@ -288,6 +291,7 @@ export function LoadedList({
     hydration,
     anchoring,
     heights,
+    rising,
     target,
     onRevealed,
     onToggle: toggle,

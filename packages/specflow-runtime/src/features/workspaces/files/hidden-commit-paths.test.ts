@@ -4,12 +4,12 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { loadNevoIgnorePatterns } from '../../workspaces';
-import { hiddenCommitPaths } from './hidden-paths';
+import { loadNevoIgnorePatterns } from './exclusions';
+import { hiddenCommitPaths } from './hidden-commit-paths';
 
 // The real loader, with a seam to make one read fail.
-vi.mock('../../workspaces', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../workspaces')>();
+vi.mock('./exclusions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./exclusions')>();
 
   return { ...actual, loadNevoIgnorePatterns: vi.fn(actual.loadNevoIgnorePatterns) };
 });

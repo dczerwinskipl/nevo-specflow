@@ -27,7 +27,7 @@ import {
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 
-import { hiddenCommitPaths } from './commit-changes/hidden-paths';
+import { hiddenCommitPaths } from '../workspaces';
 
 /**
  * What the Git routes ask: the Engine's checkout Git state, the owner's commit, and the changes of a

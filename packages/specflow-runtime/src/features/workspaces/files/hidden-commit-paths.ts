@@ -1,6 +1,6 @@
 import type { HiddenCommitPaths } from '@nevo/specflow-engine';
 
-import { isWorkspacePathExcluded, loadNevoIgnorePatterns } from '../../workspaces';
+import { isWorkspacePathExcluded, loadNevoIgnorePatterns } from './exclusions';
 
 /**
  * The files of an attempt commit hidden from its reader: the paths the Session file viewer refuses

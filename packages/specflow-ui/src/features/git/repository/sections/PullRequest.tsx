@@ -22,9 +22,9 @@ import {
 } from '../model/pulls';
 import type { BranchPageState } from '../page/useRepositoryPage';
 import { entryOf, type PageNavigation } from './navigation';
-import { knownLeftOut, NextStepLink, pullStepOf } from './NextStep';
+import { allInText, knownLeftOut, NextStepLink, stepOf } from './NextStep';
 import { Row } from './Row';
-import { Note, Section } from './Section';
+import { LINKS, Note, Section } from './Section';
 
 interface Props {
   readonly page: BranchPageState;
@@ -39,9 +39,6 @@ export interface PullRequestProps extends Props {
 }
 
 const LINE = 'flex min-w-0 items-start gap-2 text-body-sm pointer-coarse:text-body-md';
-/** Text actions under the lines, in line with their text; on touch each has its 44 px. */
-const LINKS =
-  'flex min-h-6 flex-wrap items-center gap-x-4 text-body-sm empty:hidden pointer-coarse:min-h-11 pointer-coarse:text-body-md';
 
 const ICONS = {
   ready: { name: 'circle-check', className: 'text-status-success' },
@@ -206,13 +203,15 @@ function OpenPull({
   pull: listed,
 }: PullRequestProps & { readonly list: PullRequestList; readonly pull: ChangeRequest }) {
   const { t } = useTranslation();
-  const { model } = page;
+  const { model, actions } = page;
   const { provider, failure } = list;
   // The list is enough to show it. A merge that was asked for is followed closer.
   const { read, shown } = usePullRequestRead(specId, listed, { onlyForMerge: true });
   const pull = shown ?? listed;
   const context = usePullContext(page, list);
-  const { outdated, ci, said } = openPullState(model, pull, context);
+  const { outdated, ci, said: ofPull } = openPullState(model, pull, context);
+  const allIn = allInText(page);
+  const said = allIn ? { icon: 'passed' as const, first: allIn } : ofPull;
   const isOutdated = outdated !== undefined;
   // Of before a read that failed, it can be anything by now.
   const isUnread = failure !== undefined || !model.arePullsRead;
@@ -221,18 +220,18 @@ function OpenPull({
     provider,
     changeRequest: pull,
     read,
-    can: list.can,
+    can: { merge: actions.mayMerge },
     stale: isOutdated || isUnread,
   });
   // Merged a moment ago: the list says it with its next read.
   const isEnded = pull.state !== 'open';
-  const step = merge.line || isEnded ? undefined : pullStepOf(page, list, pull, isOutdated);
-  const mayMerge = isOffered(pull) && list.can.merge && !isOutdated && !isUnread && !merge.line;
+  const step = merge.line || isEnded ? undefined : stepOf(page);
+  const mayMerge = isOffered(pull) && actions.mayMerge && !isOutdated && !isUnread && !merge.line;
   const mergeLabel = t(
     pull.merge?.via === 'queue' ? 'git.changeRequests.mergeDialog.queue' : 'git.page.action.merge',
   );
   const leftOut = knownLeftOut(page, pull);
-  const { isHostAwaited } = page;
+  const isHeld = page.isHostAwaited || page.isNextHeld;
   const openCi = () => page.links.onOpenPullRequest(pull.number);
   const name = `${t(`git.changeRequests.one.${provider.term}`)} ${pull.reference}`;
 
@@ -246,7 +245,7 @@ function OpenPull({
           : step === 'merge'
             ? {
                 label: mergeLabel,
-                state: { kind: isHostAwaited ? 'held' : 'ready' },
+                state: { kind: isHeld ? 'held' : 'ready' },
                 onPress: merge.open,
               }
             : undefined
@@ -303,7 +302,7 @@ function OpenPull({
             )}
             {mayMerge && step !== 'merge' ? (
               // The confirmation names what the merge leaves out: it waits until that is known.
-              <TextAction disabled={isHostAwaited || leftOut === undefined} onClick={merge.open}>
+              <TextAction disabled={isHeld || leftOut === undefined} onClick={merge.open}>
                 {mergeLabel}
               </TextAction>
             ) : null}

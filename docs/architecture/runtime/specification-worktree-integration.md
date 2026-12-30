@@ -61,6 +61,10 @@ ever created in this mode. `GET /api/specs/:specId/worktree/close/preview` forwa
 (as `?finishAfterExternalMerge=true`); the Specification Close preview route ignores it, consistent
 with that kind never accepting the field.
 
+**Workspace Close.** In a project that brings branches into the target through pull requests, a
+Workspace Close uses the same proof by itself when the target has the content of the branch and not
+its commits: a local merge is never made there, so there is no choice to ask for.
+
 **Restricted to Worktree Close.** `finishAfterExternalMerge` is not
 offered on Specification Close at all: the field does not exist on its request type, its HTTP body
 schema and `specs close` CLI command, so a caller cannot even express the combination through those
@@ -72,9 +76,9 @@ is `archived`, but this mode never merges or integrates, so the local archive-re
 the source branch never reaches the destination branch — the Specification would stay `active` there
 forever while Close reported `completed`/`integrated-and-removed`, a false success. Worktree Close's
 contract is narrower (retire a worktree binding whose content already merged) and never claims the
-Specification's canonical state changed, so only it may use this mode. Archiving the Specification
-directly on the target branch is a deliberate, separate problem, deferred (not solved) by this
-restriction; it needs its own design, ideally aligned with the project's PR policy.
+Specification's canonical state changed, so only it may use this mode. A project that merges through
+pull requests closes the Specification itself with
+[a pull request for its archive](specification-close-through-pull-request.md).
 
 > Follow-up: the original spec recommended this mode also honour `git.commits.protectedBranches`
 > through the existing branch-pattern matcher; that recommendation is **not yet implemented** — this
@@ -92,7 +96,9 @@ The worktree is removed after the rebind, as a step that can be repeated in any 
 reserves anything.
 
 1. The folder has to be the registered worktree, on the integrated commit and branch, without a
-   changed tracked file, and with the files the decision was made about. No agent may work in it.
+   changed tracked file, and with the files the decision was made about. No agent may work in it. After a
+   Close through a pull request the commit is the one the Close started with, and a changed file of the
+   Specification is accepted when it is byte for byte the archived one.
 2. The folder is renamed. A program that holds a file in it stops the rename on Windows, and the
    folder stays as it is.
 3. The renamed folder is listed again and the files to keep are copied. It is then listed and

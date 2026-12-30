@@ -12,6 +12,8 @@ export const gitUiModule: UiModule = {
       // The current state of the work: directly under Now (owner review 2026-12-01). The block
       // itself renders nothing while Git is off or the Runtime has no checkout.
       slot: 'status',
+      // Without a checkout of its own the Git state is of the main folder.
+      isVisible: ({ data }) => data.hasCheckout !== false,
       Component: RepositorySection,
     }),
     contributeTo(specificationAttentionItems, {

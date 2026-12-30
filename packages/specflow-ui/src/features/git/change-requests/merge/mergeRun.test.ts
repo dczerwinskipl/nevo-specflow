@@ -159,6 +159,7 @@ describe('a merge that was asked for', () => {
     ['merge-not-confirmed', { kind: 'not-confirmed' }],
     ['merge-other', { kind: 'other', method: 'rebase' }],
     ['merge-busy', { kind: 'other' }],
+    ['merge-closing', { kind: 'refused', refusal: { reason: 'closing' } }],
     ['merge-refused', { kind: 'refused', refusal: { reason: 'refused' } }],
     ['merge-forbidden', { kind: 'refused', refusal: { reason: 'not-permitted' } }],
     ['merge-not-found', { kind: 'refused', refusal: { reason: 'not-found' } }],

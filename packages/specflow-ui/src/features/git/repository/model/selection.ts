@@ -1,3 +1,4 @@
+import type { ChangeRequest } from '@nevo/specflow-contracts/specs';
 import type { ChangesStackParams } from '../../changes/changesStack';
 import type { ChangesIdentity, ConflictChangesIdentity } from '../../changes/identity/identity';
 import type { ChangesSource } from '../../changes/source';
@@ -17,6 +18,7 @@ import {
   type RepositoryModel,
 } from './model';
 import { whatHappened } from './merge';
+import { isOfOtherCommit } from './pulls';
 import type { MergeFile } from './review';
 import { baseOfCommits } from './ranges';
 
@@ -47,8 +49,11 @@ export type Shown =
   /** Nothing was changed yet. */
   | { readonly kind: 'nothing' }
   | { readonly kind: 'history' }
-  /** The commits of a pull request are not in this repository. */
-  | { readonly kind: 'pull-unreadable'; readonly url: string }
+  /**
+   * The commits of a pull request are not in this repository. `allIn`: the integration branch that has
+   * all of the work already, so the pull request brings nothing.
+   */
+  | { readonly kind: 'pull-unreadable'; readonly url: string; readonly allIn?: string }
   /** Changes that this person may not see; `worktree`: only those of uncommitted files. */
   | { readonly kind: 'no-right'; readonly what: 'repository' | 'worktree' }
   /** What the address asks for is not there any more; `conflict`, `outside`: a file of a merge. */
@@ -415,16 +420,25 @@ export function shownFor(
             : unreadable('pull');
       }
 
-      return pull.range
-        ? range(
-            specId,
-            pull.range.base,
-            pull.range.head,
-            { kind: 'pull-request', reference: pull.reference },
-            one,
-            file,
-          )
-        : { kind: 'pull-unreadable', url: pull.url };
+      if (pull.range) {
+        return range(
+          specId,
+          pull.range.base,
+          pull.range.head,
+          { kind: 'pull-request', reference: pull.reference },
+          one,
+          file,
+        );
+      }
+
+      // Only the comparison tells one that brings nothing from one whose commits are not here.
+      return pull.state === 'open' && unread.has('comparison')
+        ? LOADING
+        : {
+            kind: 'pull-unreadable',
+            url: pull.url,
+            ...(bringsNothing(model, pull) ? { allIn: target } : {}),
+          };
     }
 
     case 'branch':
@@ -449,6 +463,14 @@ export function shownFor(
     }
   }
 }
+
+/** An open one into the integration branch, which has all of its commits already. */
+const bringsNothing = (model: RepositoryModel, pull: ChangeRequest) =>
+  pull.state === 'open' &&
+  pull.base === model.target &&
+  model.comparison?.integration.state === 'integrated' &&
+  model.origin.total === 0 &&
+  !isOfOtherCommit(model, pull);
 
 /** What the target has new: from the merge base, which nobody names while its merge waits. */
 function incomingChanges(

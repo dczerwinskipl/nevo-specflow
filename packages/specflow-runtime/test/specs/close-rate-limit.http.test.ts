@@ -6,6 +6,7 @@ import { createRuntimeApp } from '../../src/server/app';
 import { passwordConfig } from '../auth/support/config';
 
 const SPEC = 'spec-rate-limited';
+const RUNNING = `/api/specs/${SPEC}/close/operations/${randomUUID()}`;
 const WORKSPACE = '5d4a0e96-0e87-4a99-9b7c-5fbec16dc005';
 
 // The global endpoint policy (`server/endpoint-policy.ts`) is registered before the product routes:
@@ -13,6 +14,8 @@ const WORKSPACE = '5d4a0e96-0e87-4a99-9b7c-5fbec16dc005';
 describe('Close endpoints under the endpoint policy', () => {
   it.each([
     ['Specification Close', `/api/specs/${SPEC}/close`],
+    ['resumed Close', `${RUNNING}/resume`],
+    ['cancelled Close', `${RUNNING}/cancel`],
     ['worktree Close', `/api/specs/${SPEC}/worktree/close`],
     ['workspace Close', `/api/workspaces/${WORKSPACE}/close`],
   ])('answers one %s within the budget, then 429 before the handler', async (_name, url) => {

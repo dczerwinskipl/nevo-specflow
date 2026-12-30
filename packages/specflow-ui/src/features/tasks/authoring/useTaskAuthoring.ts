@@ -7,6 +7,7 @@ import type {
 import { useAppServices } from '../../../app/useAppServices';
 import { taskKeys } from '../queries';
 import { readWorkflowActions } from '../read-model/readWorkflowActions';
+import { useIsBeingClosed, whileClosing } from '../read-model/whileClosing';
 import { invalidateAfterTaskChange, taskAuthoringKeys } from './queries';
 
 /**
@@ -23,6 +24,7 @@ export function useTaskActions(
   const { taskAuthoringApi } = useAppServices();
   const queryClient = useQueryClient();
   const queryKey = taskAuthoringKeys.taskActions(specId, taskId);
+  const isBeingClosed = useIsBeingClosed(specId);
 
   return useQuery({
     queryKey,
@@ -30,6 +32,7 @@ export function useTaskActions(
       readWorkflowActions(queryClient, queryKey, specId, () =>
         taskAuthoringApi.taskActions(specId, taskId, signal),
       ),
+    ...(isBeingClosed ? { select: whileClosing } : {}),
     enabled,
     refetchOnWindowFocus,
   });

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FOREIGN, gitAppFor, PROJECT } from '../app.test-support';
 import type { HostedChangeRequest } from '../port';
+import { NO_CAPABILITIES } from '../registry';
 import type { ChangeRequestHost, ChangeRequestSource } from '../source';
 
 const occupants = vi.hoisted(() => vi.fn<() => Promise<readonly { readonly specId: string }[]>>());
@@ -49,6 +50,7 @@ function setUp(granted: readonly string[] = DEVELOPER) {
   const host = {
     status: 'ready' as const,
     provider,
+    capabilities: { changeRequests: true, boundMerge: true, mergedHeads: true },
     repository: { host: 'github.com', path: 'team/app' },
     lastOfBranch: vi.fn(),
     details: vi.fn<ChangeRequestHost['details']>(),
@@ -64,10 +66,13 @@ function setUp(granted: readonly string[] = DEVELOPER) {
     markReady: vi.fn<ChangeRequestHost['markReady']>(),
     merge: vi.fn<ChangeRequestHost['merge']>(),
     mergeResult: vi.fn<ChangeRequestHost['mergeResult']>(),
+    close: vi.fn<ChangeRequestHost['close']>(),
     expire: vi.fn<ChangeRequestHost['expire']>(),
   };
   const source = {
     host: vi.fn<ChangeRequestSource['host']>(() => Promise.resolve(host)),
+    closedBranchOf: () => Promise.resolve(undefined),
+    isBeingClosed: vi.fn<ChangeRequestSource['isBeingClosed']>(() => Promise.resolve(false)),
     branchOf: vi.fn<ChangeRequestSource['branchOf']>(() =>
       Promise.resolve({ branch: 'feature/a', integration: 'main' }),
     ),
@@ -135,6 +140,34 @@ it('need the capability on every Specification of the checkout', async () => {
   expect(source.host).not.toHaveBeenCalled();
 });
 
+it('are refused while the Specification is being closed, before the host is asked', async () => {
+  const { source, host, form, create, ready, merge } = setUp([
+    ...DEVELOPER,
+    'spec.merge-change-request',
+  ]);
+  source.isBeingClosed.mockResolvedValue(true);
+
+  for (const response of [await create(), await ready(), await merge()]) {
+    expect([response.statusCode, response.json()]).toEqual([
+      409,
+      { error: 'CHANGE_REQUEST_BUSY', code: 'CHANGE_REQUEST_BUSY', reason: 'closing' },
+    ]);
+  }
+
+  expect(source.host).not.toHaveBeenCalled();
+  expect((await form()).json()).toEqual({ status: 'available', provider, readAt });
+
+  // Cancelled: every one gets to the host again.
+  source.isBeingClosed.mockResolvedValue(false);
+  const failure = { kind: 'timeout' } as const;
+  host.ofBranch.mockResolvedValue({ failure });
+  host.markReady.mockResolvedValue({ ok: false, failure });
+  host.details.mockResolvedValue({ failure });
+  for (const response of [await create(), await ready(), await merge()]) {
+    expect([response.statusCode, response.json()]).toMatchObject([200, { failure }]);
+  }
+});
+
 describe('the form of a new pull request', () => {
   it('starts with the branch, what a push sends and the texts', async () => {
     const response = await setUp().form();
@@ -189,7 +222,10 @@ describe('the form of a new pull request', () => {
     const failure = { kind: 'timeout' } as const;
     host.ofBranch.mockResolvedValueOnce({ value: { changes: [], fork: false }, readAt, failure });
     expect((await form()).json()).toEqual({ ...none, failure });
-    source.host.mockResolvedValueOnce({ status: 'no-remote' });
+    source.host.mockResolvedValueOnce({
+      status: 'no-remote',
+      capabilities: NO_CAPABILITIES,
+    });
     expect((await form()).json()).toEqual({ status: 'unavailable', reason: 'no-remote' });
   });
 });
@@ -212,7 +248,7 @@ describe('creating', () => {
 
   it('answers what is missing with a code, before anything is sent', async () => {
     const { host, source, create } = setUp();
-    source.host.mockResolvedValueOnce({ status: 'switched-off' });
+    source.host.mockResolvedValueOnce({ status: 'switched-off', capabilities: NO_CAPABILITIES });
     const unavailable = await create();
     expect([unavailable.statusCode, unavailable.json()]).toEqual([
       409,

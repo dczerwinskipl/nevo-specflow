@@ -5,6 +5,13 @@ import { ExitBlockerSchema } from '../workflow/projection';
 import { SecuredWorkSummarySchema, SetAsideBlockerSchema } from '../workflow/commands';
 import { WorkspaceIdSchema } from '../identifiers';
 import { OperationIdSchema } from '../operations/progress';
+import {
+  BranchChangeRequestSchema,
+  ChangeRequestLink,
+  ClosingObstacleSchema,
+  NotIntegratedSchema,
+  SpecificationClosingSchema,
+} from './closing';
 
 export const CloseUuidSchema = Type.String({
   pattern:
@@ -309,6 +316,25 @@ export const ClosePreviewSchema = Type.Object(
     specId: CloseUuidSchema,
     kind: Type.Union([Type.Literal('worktree-close'), Type.Literal('specification-close')]),
     location: Type.Union([Type.Literal('active'), Type.Literal('archive')]),
+    /**
+     * The archive gets into the integration branch through a pull request of its own, which SpecFlow
+     * merges. The branch has to be merged there before (`notIntegrated` of the refusal). Absent: the
+     * Close merges in the project folder, or merges nothing.
+     */
+    via: Type.Optional(Type.Literal('pull-request')),
+    /**
+     * With `via`: the pull request that brought the branch there, as the host said last. Only for a
+     * person with `repository.view`.
+     */
+    mergedRequest: Type.Optional(
+      Type.Object({ reference: Type.String() }, { additionalProperties: false }),
+    ),
+    /**
+     * With `via`, when all of the work is in the integration branch: the pull request of the branch
+     * into it that is still open there, as the host said last. The Close closes it. Only for a person
+     * with `repository.view`.
+     */
+    openChangeRequest: Type.Optional(ChangeRequestLink),
     integrationRequired: Type.Boolean(),
     merge: CloseMergeSchema,
     /**
@@ -435,8 +461,12 @@ export type UncommittedPath = Static<typeof UncommittedPathSchema>;
  * `specification-folder`: the Specification folder cannot be archived for `reason`, at the
  * checkout-relative `path`. `target-behind-upstream`: `upstream`, as last fetched, has changes
  * that are on the branch and not on the local target `branch`, which has to be updated first.
+ * `ignored-file-in-the-way`: the merge would overwrite files in the checkout of the target that Git
+ * ignores or was told not to compare. Only the merge itself finds them, never the preview.
  * `several-merge-bases`: the branch and the target were merged into each other, and the target has to
  * be merged into the branch again. `already-merged` (Worktree Close only): the target has the changes but not the commits; `finishAfterExternalMerge` closes it.
+ * `merged-through-request` (Worktree and Workspace Close only, always alone): the project brings
+ * branches into the target through pull requests, so the branch is merged there and not here.
  */
 export const RepositoryBlockerSchema = Type.Union([
   Type.Object(
@@ -497,6 +527,7 @@ export const RepositoryBlockerSchema = Type.Union([
       kind: Type.Union([
         Type.Literal('other-specification-changes'),
         Type.Literal('merge-conflict'),
+        Type.Literal('ignored-file-in-the-way'),
       ]),
       /** At most 10 of `count`. */
       paths: Type.Array(Type.String({ maxLength: 4096 }), { maxItems: 10 }),
@@ -529,6 +560,7 @@ export const RepositoryBlockerSchema = Type.Union([
   ),
   Type.Object({ kind: Type.Literal('several-merge-bases') }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal('already-merged') }, { additionalProperties: false }),
+  Type.Object({ kind: Type.Literal('merged-through-request') }, { additionalProperties: false }),
 ]);
 export type RepositoryBlocker = Static<typeof RepositoryBlockerSchema>;
 /**
@@ -590,13 +622,15 @@ export const CloseResultSchema = Type.Object(
       [
         Type.Literal('completed'),
         Type.Literal('cleanup-pending'),
+        Type.Literal('main-pending'),
         Type.Literal('requires-resolution'),
         Type.Literal('in-progress'),
         Type.Literal('recovery-required'),
+        Type.Literal('cancelled'),
       ],
       {
         description:
-          'Close operation outcome: completed, cleanup-pending (closed; only its worktree is still on disk, see cleanup), requires-resolution, in-progress or recovery-required. Inspect/retry by unchanged operation id; do not infer Git outcome from an interrupted response.',
+          'Close operation outcome: completed, cleanup-pending (closed; only its worktree is still on disk, see cleanup), main-pending (closed through a pull request; the local integration branch does not have the archive yet, see closing), requires-resolution, in-progress (also a Close through a pull request that waits, see closing), recovery-required or cancelled (only in the answer that ended a Close through a pull request; the Specification is open and the operation id is gone). Inspect/retry by unchanged operation id; do not infer Git outcome from an interrupted response.',
       },
     ),
     /**
@@ -622,6 +656,20 @@ export const CloseResultSchema = Type.Object(
     conflictPaths: Type.Optional(Type.Array(Type.String())),
     /** Only in the answer to the request that was refused; it is not read again by operation ID. */
     refusal: Type.Optional(CloseRefusalSchema),
+    /** Of a Close through a pull request until it is over. SpecFlow goes on with it by itself. */
+    closing: Type.Optional(SpecificationClosingSchema),
+    /**
+     * What came of the pull request of the branch once the Close is over; until then it is in
+     * `closing`. Only for a person with `repository.view`.
+     */
+    branchChangeRequest: Type.Optional(BranchChangeRequestSchema),
+    /** What is in its way, for `closing.standing`. */
+    obstacle: Type.Optional(ClosingObstacleSchema),
+    /**
+     * `files` of this request was not used: the worktree is not removed yet. The decision is asked for
+     * when `cleanup` says so.
+     */
+    filesNotUsed: Type.Optional(Type.Literal(true)),
   },
   { $id: 'CloseResult', additionalProperties: false },
 );
@@ -672,6 +720,8 @@ export const CloseErrorSchema = Type.Object(
      * content-equivalent in the destination, naming every one known at once (at most 10 of the total).
      */
     paths: Type.Optional(Type.Array(Type.String({ maxLength: 4096 }), { maxItems: 10 })),
+    /** `CLOSE_PREFLIGHT` of a Close through a pull request: the branch is not merged there. */
+    notIntegrated: Type.Optional(NotIntegratedSchema),
     /**
      * `CLOSE_FILES_NEED_DECISION` (409): the worktree has files the owner has to decide about, or
      * they changed since they were shown. Close again with `files` for this list.

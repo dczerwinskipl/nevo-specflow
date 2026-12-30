@@ -11,6 +11,8 @@ import {
 } from '@nevo/specflow-contracts/authorization';
 import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
 import { requireCapability } from '../../auth';
+import type { Closings } from '../closing/closings';
+import { seesRepository } from '../closing/shown';
 import { specScope, type ProjectIdSource } from '../scope';
 import { isSpecsSourceError } from '../read/error';
 import type { SpecificationWorkspaceRepository, WorkspaceContributions } from './repository';
@@ -24,6 +26,7 @@ export interface SpecificationWorkspaceEndpointOptions {
   readonly sessions?: SessionReferenceOwner;
   /** The Runtime's project; see `specScope`. */
   readonly projectId?: ProjectIdSource;
+  readonly closings?: Closings;
 }
 
 export const specificationWorkspaceEndpoint: FastifyPluginCallback<
@@ -78,7 +81,18 @@ export const specificationWorkspaceEndpoint: FastifyPluginCallback<
       }
 
       if (result.kind === 'ok') {
-        return result.value;
+        const { closings } = options;
+        const { closing, closed } = (await closings?.readOfIfReadable(request.params.specId)) ?? {};
+        const { changeRequest, branchRequest } =
+          closed && seesRepository(request.authz, options.projectId?.()) ? closed : {};
+
+        return {
+          ...result.value,
+          ...(closings && closing ? { closing: closings.show(closing, request.authz) } : {}),
+          ...(closed ? { closedAt: closed.closedAt } : {}),
+          ...(changeRequest ? { archiveChangeRequest: changeRequest } : {}),
+          ...(branchRequest ? { branchChangeRequest: branchRequest } : {}),
+        };
       }
 
       if (result.kind === 'not_found') {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChangeRequest, MergeBlocker } from '@nevo/specflow-contracts/specs';
 import { mergeOf, pullOf } from '../reads.stories-support';
-import { nextStepOf, type NextStep, type NextStepFacts } from './nextStep';
+import { nextStepOf, type OpenRequestStep, type NextStepFacts } from './nextStep';
 
 const ci = (result: NonNullable<ChangeRequest['ci']>['result']) =>
   ({ ci: { result, required: true, passed: 4, total: 5 } }) as const;
@@ -26,7 +26,7 @@ const step = ({
   });
 
 describe('the next step of an open pull request', () => {
-  it.each<[string, Parameters<typeof step>[0], NextStep | undefined]>([
+  it.each<[string, Parameters<typeof step>[0], OpenRequestStep | undefined]>([
     ['something works here', { isBusy: true, files: 3, leftOut: 2 }, undefined],
     ['uncommitted files', { files: 3, isDiverged: true, leftOut: 2 }, 'commit'],
     ['commits on both sides', { isDiverged: true, leftOut: 2 }, 'pull-and-merge'],

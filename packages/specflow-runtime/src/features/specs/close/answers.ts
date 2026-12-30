@@ -10,6 +10,7 @@ import {
   CloseErrorSchema,
   type CloseError,
   type CloseResult,
+  type NotIntegrated,
 } from '@nevo/specflow-contracts/specs';
 import {
   AuthenticationRequiredErrorResponseSchema,
@@ -24,6 +25,8 @@ import { statusForDocumentError } from '../../documents';
 import { contractRef } from '../../../server/shared-contracts';
 import { toWire } from '../../workflow/wire';
 import type { ViewableSessions } from '../../sessions';
+import type { Closings } from '../closing/closings';
+import { obstacleOf, seesRepository } from '../closing/shown';
 import { sessionTurnBlocker, viewableBlockers, WorkspaceBusyError } from './release-workspace';
 
 export const errors = {
@@ -82,16 +85,31 @@ export async function answerClose<Reply extends CloseReply>(
       throw error;
     }
 
-    const { blockers, ...body } = refusal.body;
+    const { blockers, notIntegrated, ...body } = refusal.body;
     reply.code(refusal.status).send({
       ...body,
       ...(blockers
         ? { blockers: await viewableBlockers(blockers, request, viewableSessions) }
         : {}),
+      ...(notIntegrated
+        ? {
+            notIntegrated: shownNotIntegrated(
+              notIntegrated,
+              seesRepository(request.authz, engine.context.project.projectId),
+            ),
+          }
+        : {}),
     });
   }
 
   return reply;
+}
+
+function shownNotIntegrated(
+  { changeRequest, ...facts }: NotIntegrated,
+  isRequestShown: boolean,
+): NotIntegrated {
+  return { ...facts, ...(changeRequest && isRequestShown ? { changeRequest } : {}) };
 }
 
 /** There is no Close with the operation ID of the request for its subject. */
@@ -157,23 +175,52 @@ function publicRefusal({ detail, ...refusal }: CloseRefusal, log: FastifyBaseLog
   return toWire(refusal) as Omit<CloseError, 'error'>;
 }
 
-export function closeResult(result: PublicCloseOperation, log: FastifyBaseLogger): CloseResult {
-  const { refusal, ...operation } = result;
-  if (!refusal) {
-    return toWire(operation);
-  }
+export interface CloseResultOptions {
+  readonly closings?: Closings | undefined;
+  /** The request sent another decision about the files of the worktree for a started Close. */
+  readonly filesSent?: boolean;
+}
 
-  const { code, reason, message, repository } = publicRefusal(refusal, log);
+export function closeResult(
+  { refusal, closing, branchRequest, ...operation }: PublicCloseOperation,
+  { log, authz }: Pick<FastifyRequest, 'log' | 'authz'>,
+  { closings, filesSent = false }: CloseResultOptions = {},
+): CloseResult {
+  const refused = refusal && publicRefusal(refusal, log);
+  const obstacle = closing && obstacleOf(closing);
 
   return {
     ...toWire(operation),
-    refusal: { code, reason, message, ...(repository ? { repository } : {}) },
+    ...(refused
+      ? {
+          refusal: {
+            code: refused.code,
+            reason: refused.reason,
+            message: refused.message,
+            ...(refused.repository ? { repository: refused.repository } : {}),
+          },
+        }
+      : {}),
+    ...(closing && closings ? { closing: closings.show(closing, authz) } : {}),
+    ...(branchRequest && closings?.seesRepository(authz)
+      ? { branchChangeRequest: branchRequest }
+      : {}),
+    ...(obstacle ? { obstacle } : {}),
+    ...(closing && closing.step !== 'worktree' && filesSent ? { filesNotUsed: true as const } : {}),
   };
 }
 
-/** The Close has done what it is for; the removal of its worktree may still be pending. */
-export function isClosed(status: PublicCloseStatus): boolean {
-  return status === 'completed' || status === 'cleanup-pending';
+/**
+ * The Specification is closed, although the local integration branch or the worktree may still be to
+ * finish; or its Close was cancelled and is over.
+ */
+export function isSettled(status: PublicCloseStatus): boolean {
+  return (
+    status === 'completed' ||
+    status === 'cleanup-pending' ||
+    status === 'main-pending' ||
+    status === 'cancelled'
+  );
 }
 
 /** A new Engine code has to be added here. */
@@ -190,6 +237,7 @@ function statusForCloseError(code: CloseCode): 400 | 404 | 409 | 422 | 503 {
     case 'CLOSE_SECURED_WORK_CHANGED':
     case 'CLOSE_SET_ASIDE_WORK':
     case 'CLOSE_BLOCKED':
+    case 'CLOSE_ALREADY_MERGING':
     case 'CLOSE_SHARED_WORKTREE':
     case 'CLOSE_EXTERNAL_MERGE_MISMATCH':
     case 'CLOSE_FILES_NEED_DECISION':

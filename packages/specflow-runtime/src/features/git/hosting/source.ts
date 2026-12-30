@@ -1,6 +1,7 @@
 import type { ChangeRequestReference, HostingProvider } from '@nevo/specflow-contracts/specs';
 import {
   BranchRemoteError,
+  closeInProgress,
   fetchMergedHeads,
   fetchProjectRemote,
   listChangeRequestBranches,
@@ -9,6 +10,7 @@ import {
   pushBranch,
   readChangeRequestBranch,
   readChangeRequestDraft,
+  readClosingsOf,
   readCommitsBehind,
   readNewChangeRequest,
   readProjectHosting,
@@ -26,7 +28,9 @@ import {
 
 import type { RuntimeEnvironment } from '../../../config/local-environment';
 import type {
+  HostCapabilities,
   HostedChangeRequest,
+  HostedClosing,
   HostedDetails,
   HostedMerge,
   HostedRepository,
@@ -48,6 +52,7 @@ import { chooseHosting, type HostingChoice } from './registry';
 export interface ChangeRequestHost {
   readonly status: 'ready';
   readonly provider: HostingProvider;
+  readonly capabilities: HostCapabilities;
   readonly repository: HostedRepository;
   /** See `HostingReads`. */
   ofBranch(
@@ -78,6 +83,10 @@ export interface ChangeRequestHost {
   markReady(number: number, branch: string): Promise<HostAnswer<HostWrite<'ready'> | undefined>>;
   merge(input: MergeInput): Promise<HostAnswer<HostWrite<HostedMerge>>>;
   mergeResult(number: number, id: string): Promise<HostAnswer<HostWrite<HostedMerge>>>;
+  close(
+    number: number,
+    headCommit: string,
+  ): Promise<HostAnswer<HostWrite<HostedClosing> | undefined>>;
   /** What was read before is old: every next read is sent. */
   expire(): void;
 }
@@ -93,6 +102,14 @@ export interface ChangeRequestSource {
   host(): Promise<ChangeRequestHost | Exclude<HostingChoice, { readonly status: 'ready' }>>;
   /** `branch` absent: it is on none of its own. `root` is its checkout. Rejects without one. */
   branchOf(specId: string): Promise<Partial<ChangeRequestBranch> & { readonly root?: string }>;
+  /** The branch a Specification that is closed now was made on; `undefined`: `branchOf` tells it. */
+  closedBranchOf(specId: string): Promise<ChangeRequestBranch | undefined>;
+  /**
+   * From the start of a Close until it is cancelled or over. SpecFlow alone settles the change requests
+   * of the branch then. `false` also when that cannot be read: a damaged journal, which can be of any
+   * Specification, must not keep somebody from a merge that a Close only makes needless.
+   */
+  isBeingClosed(specId: string): Promise<boolean>;
   /** Commits of the integration branch that its branch does not have, as of the last fetch. */
   behind(specId: string): Promise<number | undefined>;
   /**
@@ -186,6 +203,7 @@ export function createEngineChangeRequestSource(
       return {
         status: 'ready',
         provider: provider.identity,
+        capabilities: choice.capabilities,
         repository,
         ofBranch: (branch, options) => reads.ofBranch(target, branch, options),
         lastOfBranch: (branch) => reads.lastOfBranch(target, branch),
@@ -201,12 +219,22 @@ export function createEngineChangeRequestSource(
           reads.write(target, (provider, request) => provider.merge(request, input)),
         mergeResult: (number, id) =>
           reads.ask(target, (provider, request) => provider.mergeResult(request, number, id)),
+        close: (number, headCommit) =>
+          reads.write(target, (provider, request) => provider.close(request, number, headCommit)),
         expire: () => {
           reads.expire();
         },
       };
     },
     branchOf: (specId) => readChangeRequestBranch(engine, specId),
+    async closedBranchOf(specId) {
+      const { closed: { branch, integration } = {} } = await readClosingsOf(engine, specId);
+
+      return branch === undefined
+        ? undefined
+        : { branch, ...(integration !== undefined ? { integration } : {}) };
+    },
+    isBeingClosed: (specId) => closeInProgress(engine, specId).catch(() => false),
     behind: (specId) => readCommitsBehind(engine, specId),
     ranges: (specId, changes) =>
       readProposedRanges(

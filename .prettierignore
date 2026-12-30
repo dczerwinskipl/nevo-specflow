@@ -22,3 +22,7 @@ pnpm-lock.yaml
 packages/specflow-engine/definitions/
 # The same seeds as installed into this repository by `nevo-specflow init`
 .nevo/definitions/
+
+# Written and managed by SpecFlow; checked by `specs:check`
+specs/active/*/
+specs/archive/*/

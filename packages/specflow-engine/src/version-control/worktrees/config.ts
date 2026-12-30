@@ -5,8 +5,15 @@ import { parse as parseYaml, YAMLParseError } from 'yaml';
 import type { ResolvedProjectHome } from '../../project/home/home';
 import { GitCapabilityError } from '../../git/errors';
 import { withholdFromGit } from '../../git/process-shared';
+import { readProjectRemote } from '../remote/branches';
 import { defaultBaseRef } from './default-base';
-import { parseGitWorktreePolicy, resolveWorktreesRoot, type GitWorktreePolicy } from './policy';
+import {
+  defaultIntegration,
+  parseGitWorktreePolicy,
+  resolveWorktreesRoot,
+  type GitIntegration,
+  type GitWorktreePolicy,
+} from './policy';
 
 /** Reads only home-owned committed and local configuration. */
 export async function loadGitWorktreePolicy(
@@ -71,6 +78,8 @@ export interface ProjectGitSettings {
   readonly policy: GitWorktreePolicy;
   /** The ref new worktrees start from when no file sets `git.worktrees.baseRef`. */
   readonly defaultBaseRef: string;
+  /** What applies when the project sets no `git.integration`; absent where Git is off or unreadable. */
+  readonly defaultIntegration?: GitIntegration;
   /** The absolute folder new worktrees go to; absent when the configured one is refused. */
   readonly worktreesRoot?: string;
   /** The `git` value of each configuration file, valid for its file; absent where there is none. */
@@ -84,10 +93,19 @@ export async function readProjectGitSettings(
   const { project, local } = await readHomeConfig(context);
   const policy = homePolicy(project, local);
   const worktreesRoot = acceptedWorktreesRoot(context, policy);
+  const { homeRoot } = context.project;
+  const fromGit = policy.enabled
+    ? await whereReadable(async () => ({
+        defaultBaseRef: await defaultBaseRef(homeRoot, policy),
+        defaultIntegration: defaultIntegration(
+          (await readProjectRemote(homeRoot, policy.integrationTargetBranch)) !== undefined,
+        ),
+      }))
+    : undefined;
 
   return {
     policy,
-    defaultBaseRef: policy.enabled ? await readableDefaultBase(context, policy) : 'HEAD',
+    ...(fromGit ?? { defaultBaseRef: 'HEAD' }),
     ...(worktreesRoot === undefined ? {} : { worktreesRoot }),
     documents: {
       project: isRecord(project) ? project.git : undefined,
@@ -97,15 +115,12 @@ export async function readProjectGitSettings(
 }
 
 /** The settings stay readable where Git is not: Create then says what is wrong. */
-async function readableDefaultBase(
-  context: ResolvedProjectHome,
-  policy: GitWorktreePolicy,
-): Promise<string> {
+async function whereReadable<T>(read: () => Promise<T>): Promise<T | undefined> {
   try {
-    return await defaultBaseRef(context.project.homeRoot, policy);
+    return await read();
   } catch (error) {
     if (error instanceof GitCapabilityError) {
-      return 'HEAD';
+      return undefined;
     }
 
     throw error;

@@ -8,9 +8,13 @@ import { StrictMode, createRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
+import { VisitStateProvider } from '../../../app/VisitStateProvider';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { createSpecFlowAppServices } from '../../../services';
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
+import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
+import { specificationKeys } from '../../specs/read-model';
+import { DocumentEditor } from './DocumentEditor';
 import { createDocumentDraftStore } from './documentDraftStore';
 import { DocumentDraftProvider } from './DocumentDraftProvider';
 import type { DocumentApi, DocumentsApi } from '../api';
@@ -59,7 +63,10 @@ interface Controls {
 
 type SaveCall = Parameters<DocumentsApi['save']>;
 
-function setup({ strict = false }: { strict?: boolean } = {}) {
+function setup({
+  strict = false,
+  showsEditor = false,
+}: { strict?: boolean; showsEditor?: boolean } = {}) {
   const docs = { a: record('a', 'A0', 'a1'), b: record('b', 'B0', 'b1') };
   const queryClient: QueryClient = createSpecFlowQueryClient();
   for (const doc of Object.values(docs)) {
@@ -123,6 +130,11 @@ function setup({ strict = false }: { strict?: boolean } = {}) {
       <DocumentTabsProvider specId={SPEC} documentId={id}>
         <DocumentRouteGuard specId={SPEC} requestRef={controls.leave} />
         <Panel />
+        {showsEditor ? (
+          <VisitStateProvider>
+            <DocumentEditor />
+          </VisitStateProvider>
+        ) : null}
       </DocumentTabsProvider>
     );
   }
@@ -372,6 +384,54 @@ describe('save failure and retry', () => {
     await t.settle(() => t.pendingSaves[1]!.resolve({ document: { revision: 'a2' } }));
     expect(t.draftOf('a')).toMatchObject({ baseline: 'A1', revision: 'a2' });
     expect(t.save).toHaveBeenCalledTimes(2);
+  });
+
+  it('says how a Close goes on, and offers another try only once it is cancelled', async () => {
+    stubLayoutApis();
+    const t = setup({ showsEditor: true });
+    const workspace = specificationKeys.detail(SPEC);
+    const inWorkspace = (data: object) =>
+      act(async () => {
+        t.queryClient.setQueryData(workspace, data);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+    await inWorkspace({});
+    t.edit();
+    t.type('A1');
+    await t.clickSave();
+    await t.settle(() =>
+      t.pendingSaves[0]!.reject(
+        new HttpClientError('Conflict', {
+          kind: 'http',
+          status: 409,
+          data: { error: 'SPEC_BUSY', retryAfterMs: 1000 },
+        }),
+      ),
+    );
+
+    // It may be a Close that this page has not read yet.
+    expect(t.queryClient.getQueryState(workspace)?.isInvalidated).toBe(true);
+    await inWorkspace({ closing: { step: 'waiting' } });
+    const refusal = screen.getByRole('alert');
+    expect(refusal.textContent).toBe('Not saved: the specification is being closed');
+    expect(t.draftOf('a')?.content).toBe('A1');
+    expect(t.save).toHaveBeenCalledOnce();
+
+    // Closed, and its last parts go on; then only closed.
+    for (const closed of [
+      { closing: { step: 'worktree', closedAt: '2026-12-30T15:00:00.000Z' } },
+      { closedAt: '2026-12-30T15:00:00.000Z' },
+    ]) {
+      await inWorkspace(closed);
+      expect(screen.getByRole('alert').textContent).toBe('Not saved: the specification is closed');
+      expect(t.draftOf('a')?.content).toBe('A1');
+    }
+
+    await inWorkspace({});
+    await t.settle(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    });
+    expect(t.calls[1]?.[2]).toMatchObject({ content: 'A1' });
   });
 
   it('keeps a failure that lands after navigation on the document it belongs to', async () => {

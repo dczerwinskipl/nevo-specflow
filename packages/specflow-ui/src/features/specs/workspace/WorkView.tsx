@@ -128,6 +128,7 @@ export function WorkView({ specId, data, archived = false, stale = false }: Work
       <SpecificationSummarySection
         title={data.title}
         {...(data.key ? { specificationKey: data.key } : {})}
+        isClosed={(data.closedAt ?? data.closing?.closedAt) !== undefined}
         specId={id}
         omitDescription
       />

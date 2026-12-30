@@ -10,18 +10,21 @@ export function stateRows(
   {
     outdated,
     isPushShown,
+    isUpdated = true,
   }: {
     /** Lists of before the page's last operation: not shown as if they still waited. */
     readonly outdated: ReadonlySet<'unpushed' | 'origin' | 'incoming'>;
     /** Also a branch that the remote has at an older commit, although none of its commits is new. */
     readonly isPushShown: boolean;
+    /** Whether an update can still follow; to a branch that is only closed nobody brings commits. */
+    readonly isUpdated?: boolean;
   },
 ): readonly ('uncommitted' | 'unpushed' | 'origin' | 'incoming')[] {
   return [
     ...(files.length > 0 ? (['uncommitted'] as const) : []),
     ...(unpushed.total > 0 || isPushShown ? (['unpushed'] as const) : []),
     ...(origin.total > 0 ? (['origin'] as const) : []),
-    ...(incoming.total > 0 ? (['incoming'] as const) : []),
+    ...(incoming.total > 0 && isUpdated ? (['incoming'] as const) : []),
   ].filter((row) => row === 'uncommitted' || !outdated.has(row));
 }
 

@@ -2,9 +2,12 @@ import { createHash } from 'node:crypto';
 import {
   readCanonicalSpecSources,
   type CanonicalSpecSource,
+  type ClosedSpecification,
+  type PublicClosing,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 
+import type { ReadClosings } from '../../closing/closings';
 import { SpecsReadError } from '../../read/error';
 import type {
   ArchivedSpecRecord,
@@ -70,8 +73,13 @@ export function workflowAttentionSignal(
 export function createEngineSpecsOverviewRepository(
   engine: SpecFlowEngine,
   execution?: OverviewExecution,
+  /** `undefined`: they cannot be read. */
+  closings?: () => Promise<ReadClosings | undefined>,
 ): SpecsOverviewRepository {
   async function read(isVisibleSpec?: (specId: string) => boolean) {
+    // First: one that is over by the time the sources are read is in the archive there.
+    const closing = closings && (await closings());
+    const isUnreadable = closings !== undefined && closing === undefined;
     const discovered = await readCanonicalSpecSources(engine, isVisibleSpec);
     // The existing Overview DTO cannot represent unavailable canonical rows.
     // Fail closed with typed 503 instead of silently losing a bound Spec.
@@ -97,10 +105,18 @@ export function createEngineSpecsOverviewRepository(
     );
     const executions: ReadonlyMap<string, OverviewExecutionRead> =
       (await execution?.(available.map((item) => item.specId))) ?? new Map();
-    const projected = available.map((item) => project(item, executions.get(item.specId)));
-    const revision = createHash('sha256').update(JSON.stringify(projected)).digest('hex');
+    const projected = available.map((item) =>
+      project(item, executions.get(item.specId), {
+        closing: closing?.closings.get(item.specId),
+        closed: closing?.closed.get(item.specId),
+      }),
+    );
+    const unreadable = isUnreadable ? { closingsUnreadable: true as const } : {};
+    const revision = createHash('sha256')
+      .update(JSON.stringify(isUnreadable ? [projected, unreadable] : projected))
+      .digest('hex');
 
-    return { revision, items: projected };
+    return { items: projected, shared: { revision, ...unreadable } };
   }
 
   return {
@@ -108,7 +124,7 @@ export function createEngineSpecsOverviewRepository(
       const snapshot = await read(isVisibleSpec);
 
       return {
-        revision: snapshot.revision,
+        ...snapshot.shared,
         items: snapshot.items
           .filter((item) => item.location === 'active')
           .map((item) => item.current),
@@ -118,7 +134,7 @@ export function createEngineSpecsOverviewRepository(
       const snapshot = await read(isVisibleSpec);
 
       return {
-        revision: snapshot.revision,
+        ...snapshot.shared,
         items: snapshot.items
           .filter((item) => item.location === 'archive')
           .map((item) => item.archive),
@@ -130,6 +146,13 @@ export function createEngineSpecsOverviewRepository(
 function project(
   item: Extract<CanonicalSpecSource, { status: 'available' }>,
   read: OverviewExecutionRead | undefined,
+  {
+    closing,
+    closed,
+  }: {
+    readonly closing: PublicClosing | undefined;
+    readonly closed: ClosedSpecification | undefined;
+  },
 ) {
   const spec = item.specification;
   const execution = read?.kind === 'read' ? read : null;
@@ -143,6 +166,7 @@ function project(
     ...(spec.key !== undefined ? { key: spec.key } : {}),
     updatedAt: item.sourceUpdatedAt,
     progress: execution?.progress ?? null,
+    ...(closing ? { closing } : {}),
   };
   const current: CurrentSpecRecord = {
     ...common,
@@ -158,10 +182,14 @@ function project(
     signals: execution ? (attention ? [attention] : []) : null,
     currentExecutions: [],
   };
-  const archive: ArchivedSpecRecord = common;
+  const archive: ArchivedSpecRecord = {
+    ...common,
+    ...(closed ? { archivedAt: closed.closedAt } : {}),
+  };
 
   return {
-    location: spec.location,
+    // The archive is in the integration branch, although the worktree still has the files as active.
+    location: closing?.closedAt !== undefined ? 'archive' : spec.location,
     current,
     archive,
     // Canonical metadata changes must change revision even if DTO projection

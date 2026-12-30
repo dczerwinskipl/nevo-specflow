@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAppServices } from '../../../app/useAppServices';
 import { liveReadNetwork } from '../../../shared/http/liveReads';
 import { readWorkflowActions } from './readWorkflowActions';
+import { useIsBeingClosed, whileClosing } from './whileClosing';
 
 /** The Specification's workflow action projection, under the Specification scope. */
 export const specificationActionsKey = (specId: string) =>
@@ -21,6 +22,7 @@ export function useSpecificationActions(
   const { taskAuthoringApi } = useAppServices();
   const queryClient = useQueryClient();
   const queryKey = specificationActionsKey(specId);
+  const isBeingClosed = useIsBeingClosed(specId);
 
   return useQuery({
     queryKey,
@@ -28,6 +30,7 @@ export function useSpecificationActions(
       readWorkflowActions(queryClient, queryKey, specId, () =>
         taskAuthoringApi.specificationActions(specId, signal),
       ),
+    ...(isBeingClosed ? { select: whileClosing } : {}),
     enabled,
     refetchOnWindowFocus,
     // The Overview reads it again every 10 s: offline, its Now says the read failed.

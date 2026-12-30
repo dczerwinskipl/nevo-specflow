@@ -17,6 +17,9 @@ export interface RefLockWaitOptions {
   readonly intervalMs?: number;
 }
 
+/** `GitCapabilityError.reason` while another Git process holds a lock; nothing has changed. */
+export const REF_LOCK_CONTENDED = 'ref-lock-contended';
+
 const LOCK_REFUSAL = /Unable to create '([^']+\.lock)': File exists|cannot lock ref/iu;
 
 /**
@@ -93,7 +96,7 @@ export async function awaitGitRefLocks(
         'GIT_OPERATION_FAILED',
         `Another Git process holds ${held.join(', ')} (for example an agent's Git command in ` +
           'another worktree). Nothing was changed; retry once it has finished.',
-        'ref-lock-contended',
+        REF_LOCK_CONTENDED,
       );
     }
 

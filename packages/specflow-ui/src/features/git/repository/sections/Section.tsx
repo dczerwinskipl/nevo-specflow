@@ -13,6 +13,10 @@ export const Note = ({ children }: { readonly children: ReactNode }) => (
 export const headingClassName =
   'min-w-0 text-body-md font-semibold text-content-primary pointer-coarse:text-title-md';
 
+/** Text actions under the lines, in line with their text; on touch each has its 44 px. */
+export const LINKS =
+  'flex min-h-6 flex-wrap items-center gap-x-4 text-body-sm empty:hidden pointer-coarse:min-h-11 pointer-coarse:text-body-md';
+
 export interface SectionAction {
   readonly label: string;
   readonly state: ActionState;

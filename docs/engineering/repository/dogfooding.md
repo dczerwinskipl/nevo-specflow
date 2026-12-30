@@ -86,6 +86,9 @@ The repository runs SpecFlow on itself. `nevo-specflow init` wrote its configura
   definitions and one Markdown template). They belong to the project and may drift from the seeds
   (ADR 0017); `pnpm check:quality` validates them (`pnpm definitions:check`, the same check as
   `nevo-specflow definitions validate .nevo/definitions`).
+- `specs/`: the Specifications. SpecFlow writes `specs/active/*/` and `specs/archive/*/`, so Prettier
+  ignores them; `pnpm check:quality` validates them instead (`pnpm specs:check`, the same check as
+  `nevo-specflow specs validate`).
 - `docs/docs.yaml`, the documentation settings: the `scope` and `areas` vocabulary, `ideas/` as
   proposals and `templates/` excluded from the corpus.
 

@@ -24,7 +24,7 @@ import type { DocumentEditorSession } from '../editor/DocumentEditorProvider';
 export function DocumentAuthoringControl({
   session,
 }: {
-  session: Pick<DocumentEditorSession, 'specId' | 'document' | 'saving'>;
+  session: Pick<DocumentEditorSession, 'specId' | 'document' | 'saving' | 'readOnlyReason'>;
 }) {
   const { t } = useTranslation();
   const message = useMessage();
@@ -126,7 +126,10 @@ export function DocumentAuthoringControl({
               : t('documents.authoring.refused')}
         </div>
       )}
-      {action?.available === false && <InlineNote>{reason}</InlineNote>}
+      {/* The document itself says why nothing of it can be changed. */}
+      {action?.available === false && action.reason !== session.readOnlyReason && (
+        <InlineNote>{reason}</InlineNote>
+      )}
       {tree.isError && (
         <InlineNote>
           {t('documents.authoring.unavailable')}{' '}

@@ -21,7 +21,7 @@ related:
 
 ## Status
 
-Current.
+Current. It is **amended by** [ADR 0050](0050-close-through-a-pull-request.md): where the archive commit of a Close is made.
 
 ## Context
 
@@ -69,7 +69,9 @@ the Engine must never commit on some branches (for example `main` or `release/**
    clean. A normal re-submit of the same `operationId` answers `CREATE_RECOVERY_REQUIRED`.
 7. **Scope.** The archive commit of a Close is built in the same way (point 9) from the hashes its
    journal pinned, but outside the capability, so the branch guard does not apply to it. Integration
-   into a protected target branch is not forbidden. Previously created untracked
+   into a protected target branch is not forbidden. Where the project integrates through pull requests,
+   the archive commit is made on the integration branch of the remote, without a checkout, and goes
+   there as a pull request ([ADR 0050](0050-close-through-a-pull-request.md)). Previously created untracked
    specifications are not adopted automatically. Specification document operations reuse this
    mechanism and are decided in [ADR 0016](0016-engine-owned-document-commits.md), with the commit policy
    of [ADR 0018](0018-engine-commit-policy-and-manual-commit.md).

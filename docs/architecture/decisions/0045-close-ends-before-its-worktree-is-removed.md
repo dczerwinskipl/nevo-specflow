@@ -26,7 +26,9 @@ related:
 ## Status
 
 Current. It amends [ADR 0022](0022-workspace-scoped-documentation-reader.md) on the local
-configuration of a worktree that is removed.
+configuration of a worktree that is removed. It is **amended by**
+[ADR 0050](0050-close-through-a-pull-request.md): when a Close through a pull request is
+effective.
 
 ## Context
 
@@ -46,6 +48,8 @@ delete.
    merge: it goes on when Git proves the recorded commit in the target checkout, else it names the
    commit and keeps its claims. From the merge on it compares only its own checkouts, bindings and
    target branch, so another Specification that is created meanwhile does not stop it.
+   A Close through a pull request is effective earlier, once the integration branch of the remote has
+   the archive ([ADR 0050](0050-close-through-a-pull-request.md)), and the Runtime continues it.
 2. **Removal is resumable.** The removal can stop for a reason the person sees and be continued in
    any process. It does not depend on later commits of the target or on other changes of the
    registry.
@@ -78,4 +82,4 @@ delete.
 - A file written into the renamed folder between the last listing and the deletion is lost. An open
   file normally stops the rename on Windows, and does not on Linux and macOS.
 - Whether a branch was merged outside SpecFlow is judged from local refs. Without a fetch it cannot be
-  known.
+  known. A Close through a pull request fetches by itself and is refused when it cannot.

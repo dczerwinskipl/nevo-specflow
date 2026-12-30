@@ -38,7 +38,9 @@ undecided, and changes its decision 10: Update branch now uses what the host say
 **amends** [ADR 0038](0038-specification-branch-update.md): the start point is no longer the only
 recorded fact about squashed work, and a Specification's own records do not block an update when they
 come from its own pull request. It **amends** [ADR 0044](0044-git-remote.md): the commits of a merged
-pull request do not count as something to push.
+pull request do not count as something to push. It is **amended by**
+[ADR 0050](0050-close-through-a-pull-request.md): SpecFlow merges the archive of a Specification
+without a person who confirms that merge.
 
 ## Context
 
@@ -149,7 +151,9 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
     send the same request again: an open pull request, or a merge that still runs, is found first. A
     redirect of a renamed repository is not followed: it is a failure that names the cause.
 14. **After a merge** SpecFlow fetches the remote. It deletes no branch, closes no Specification and does
-    not update the branch.
+    not update the branch. The one pull request that SpecFlow merges without a person who confirms this
+    merge is the archive of a Specification that a person closes. For that one CI has to pass also where
+    the host does not ask for it ([ADR 0050](0050-close-through-a-pull-request.md)).
 15. **The texts of a pull request** come from the Specification, the titles of its finished Tasks and the
     repository's own template. The user can change them before anything is sent. Nothing of a Session
     goes in.
@@ -390,5 +394,5 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
   gets that text. A bot that edits descriptions would stop merges for nothing.
 - **Rewriting the branch after a squash merge** so that its old commits are gone. The history of the
   branch is the user's, and other clones have it.
-- **A stricter rule for CI than the host's.** The rules of the repository already say what a merge
-  needs.
+- **A stricter rule for CI than the host's**, for a merge that a person confirms. The rules of the
+  repository already say what a merge needs.

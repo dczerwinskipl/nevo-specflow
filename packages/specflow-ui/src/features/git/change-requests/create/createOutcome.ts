@@ -8,7 +8,7 @@ import {
 import { isApiError } from '../../../../api';
 import { message, type Message } from '../../../../i18n/message';
 import type { KnownCreationStage } from '../../read-model';
-import { branchRemoteRefusal, pushNotice } from '../../remote/outcomes';
+import { branchRemoteRefusal, isRefusedByClosing, pushNotice } from '../../remote/outcomes';
 import { hostRefusalText } from '../hostFailure';
 
 type Refused = Extract<CreateChangeRequestResult, { result: 'not-created' }>;
@@ -169,7 +169,9 @@ export function outcomeOfError(
 
   switch (code) {
     case 'CHANGE_REQUEST_BUSY':
-      return { kind: 'busy', at: now };
+      return isRefusedByClosing(error)
+        ? note(notCreated(provider), [message('git.page.cause.closing')])
+        : { kind: 'busy', at: now };
     case 'CHANGE_REQUEST_STALE':
       return checkForm(message('git.changeRequests.create.stale'));
     case 'PUSH_CONFIRMATION_REQUIRED':

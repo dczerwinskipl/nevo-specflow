@@ -11,14 +11,22 @@ import { currentDocsWorkspace } from '../../current-workspace/currentWorkspaceSt
  * The contextual entry from a Specification: a section like every other Overview section (its
  * title and icon, owner review 2026-12-01), whose one row is the documentation workspace the
  * Specification is bound to, after the Specification's own work. Opening it makes that workspace the
- * tab's current one.
+ * tab's current one. `isOfProject`: after its Close the documentation is the project's, so the row
+ * does not name a workspace.
  */
-export function SpecificationDocsSection({ workspaceId }: { workspaceId: string }) {
+export function SpecificationDocsSection({
+  workspaceId,
+  isOfProject = false,
+}: {
+  readonly workspaceId: string;
+  readonly isOfProject?: boolean;
+}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const workspace = useWorkspaces().data?.workspaces.find(
-    (item) => item.workspaceId === workspaceId,
-  );
+  const { data } = useWorkspaces();
+  const name = isOfProject
+    ? undefined
+    : data?.workspaces.find((item) => item.workspaceId === workspaceId)?.name;
 
   const label = t('docs.entry.specification.label');
 
@@ -29,10 +37,8 @@ export function SpecificationDocsSection({ workspaceId }: { workspaceId: string 
         <OperationalRow
           // The workspace is the row's name; until it is known the row says where it leads (never
           // the section title again).
-          primary={workspace?.name ?? t('docs.entry.specification.open')}
-          primaryAriaLabel={
-            workspace?.name ? `${label}: ${workspace.name}` : t('docs.entry.specification.open')
-          }
+          primary={name ?? t('docs.entry.specification.open')}
+          primaryAriaLabel={name ? `${label}: ${name}` : t('docs.entry.specification.open')}
           // A way into the documentation, like the Session Context's rows: the chevron says so.
           trailing={<Icon name="chevron-right" size="sm" className="text-content-muted" />}
           titleAs="span"

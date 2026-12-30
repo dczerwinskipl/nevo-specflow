@@ -4,6 +4,7 @@ import { RouterProvider, createMemoryHistory } from '@tanstack/react-router';
 import type {
   SpecificationWorkspaceResponse,
   TaskListQuery,
+  SpecificationTaskResponse,
   TaskListResponse,
 } from '@nevo/specflow-contracts/specs/workspace';
 import type { ArchetypeCatalogue } from '@nevo/specflow-contracts/documents';
@@ -26,7 +27,9 @@ import { createSpecFlowAppServices } from '../../../services';
 import type { DocumentApi } from '../../documents/api';
 import type { AgentNotesApi } from '../../notes/read-model';
 import { createFixtureAgentNotesApi } from '../../notes/page/noteEntries.stories-support';
-import type { ChangeRequestsApi, CheckoutGitApi } from '../../git/read-model';
+import type { BranchUpdateApi } from '../../git/branch-update/api';
+import type { CommitChangesApi } from '../../git/changes/api';
+import type { BranchRemoteApi, ChangeRequestsApi, CheckoutGitApi } from '../../git/read-model';
 import type { ManagedSessionsApi } from '../../sessions';
 import type { SessionAssociationsApi } from '../../sessions/associations/api';
 import { managedProviders } from '../../sessions/start/catalogue/providerDescriptors.stories-support';
@@ -66,12 +69,19 @@ export interface ControlCenterSource {
   readonly git?: CheckoutGitApi;
   /** The pull requests of the branch; absent: their reads never answer. */
   readonly changeRequests?: ChangeRequestsApi;
+  /** The branch against its remote and against the integration branch; absent: the reads fail. */
+  readonly branchRemote?: BranchRemoteApi;
+  readonly branchUpdate?: BranchUpdateApi;
+  /** The files and diffs of the Branch page; absent: the reads fail. */
+  readonly changes?: CommitChangesApi;
   /** The agent notes of the Specification (their list read and the owner's changes); absent: none. */
   readonly notes?: AgentNotesApi;
   /** Automation of the Specification; absent: its reads never answer, so nothing about it shows. */
   readonly automation?: AutomationApi;
   /** The Session list read (`GET /api/sessions`); absent: the Runtime's own (never answers here). */
   readonly sessions?: SessionAssociationsApi['list'];
+  /** What the page of a Task reads; absent: it never answers. */
+  readonly task?: () => SpecificationTaskResponse;
   /** A Task's projection (an Overview row's command reads it); absent: the authoring fixture's. */
   readonly taskActions?: (taskId: string) => WorkflowActionProjection;
   /**
@@ -83,6 +93,8 @@ export interface ControlCenterSource {
   readonly checkOutcome?: ManagedSessionsApi['reconcile'];
   /** What the Runtime answers a finish with; absent: it never answers. */
   readonly finish?: WorkflowExecutionApi['finish'];
+  /** What the Runtime answers the Close dialog and a closing with; the rest never answers. */
+  readonly closes?: Partial<WorkflowExecutionApi>;
   /** The provider limits reading (the agent picker's); absent: the default fake's. */
   readonly providerLimits?: () => Promise<ProviderLimits>;
   /** The provider catalogue; absent: every managed provider can start an agent. */
@@ -90,6 +102,10 @@ export interface ControlCenterSource {
 }
 
 const never = () => new Promise<never>(() => undefined);
+const GIT_OFF: CheckoutGitApi = {
+  state: () => Promise.resolve({ git: 'off' }),
+  commit: () => Promise.reject(new Error('Git is off')),
+};
 const noAutomation: AutomationApi = {
   state: never,
   options: never,
@@ -105,6 +121,15 @@ function scenarioSource(scenario: ControlCenterScenario): ControlCenterSource {
   };
 }
 
+/** As the Runtime tells it: with Git on, an open Specification has a checkout. */
+async function workspaceOf({ workspace, git }: ControlCenterSource) {
+  const read = await workspace();
+
+  return git && read.closedAt === undefined
+    ? { checkout: { kind: 'linked' as const }, ...read }
+    : read;
+}
+
 function services(source: ControlCenterSource) {
   const defaults = createSpecFlowAppServices();
 
@@ -117,9 +142,9 @@ function services(source: ControlCenterSource) {
     }),
     runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
     specsOverviewApi: createFixtureSpecsOverviewApi(),
-    specificationApi: { getSpecificationWorkspace: source.workspace },
+    specificationApi: { getSpecificationWorkspace: () => workspaceOf(source) },
     taskApi: {
-      getTask: never,
+      getTask: source.task ? () => Promise.resolve(source.task!()) : never,
       getTaskList: (_specId, query) => Promise.resolve().then(() => source.taskList(query)),
     },
     taskAuthoringApi: {
@@ -168,9 +193,14 @@ function services(source: ControlCenterSource) {
       pendingClose: never,
       closeOperation: never,
       resumeClose: never,
+      cancelClose: never,
+      ...source.closes,
     },
     documentApi: source.documents ?? taskDocumentApi,
-    ...(source.git ? { checkoutGitApi: source.git } : {}),
+    checkoutGitApi: source.git ?? GIT_OFF,
+    ...(source.branchRemote ? { branchRemoteApi: source.branchRemote } : {}),
+    ...(source.branchUpdate ? { branchUpdateApi: source.branchUpdate } : {}),
+    ...(source.changes ? { commitChangesApi: source.changes } : {}),
     ...(source.changeRequests ? { changeRequestsApi: source.changeRequests } : {}),
     automationApi: source.automation ?? noAutomation,
     agentNotesApi: source.notes ?? createFixtureAgentNotesApi([]),

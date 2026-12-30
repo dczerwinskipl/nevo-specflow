@@ -6,6 +6,7 @@ import type {
   WorkspaceAttention,
   WorkspaceCheckout,
 } from '@nevo/specflow-contracts/specs/workspace';
+import type { SpecificationClosing } from '@nevo/specflow-contracts/specs';
 import type { DocumentContentState } from '@nevo/specflow-contracts/documents';
 import type { AgentStepOrigin } from '@nevo/specflow-contracts/sessions';
 import type {
@@ -230,7 +231,8 @@ export interface SpecificationWorkspaceData {
   readonly isPreparing?: boolean;
   /**
    * The Specification has a Git checkout (the Repository destination): a registered checkout while
-   * Git is on, or a repository projection. Unknown while a temporarily unavailable source says nothing.
+   * Git is on, or a repository projection. `false` also for an archived one whose worktree is gone.
+   * Unknown while a temporarily unavailable source says nothing.
    */
   readonly hasCheckout?: boolean;
   /**
@@ -238,6 +240,14 @@ export interface SpecificationWorkspaceData {
    * current Git state, which the Repository screen reads with Git.
    */
   readonly checkout?: WorkspaceCheckout;
+  /** It is being closed through a pull request with its archive. */
+  readonly closing?: SpecificationClosing;
+  /** Since when it is closed, for one that was closed through a pull request. */
+  readonly closedAt?: string;
+  /** The pull request that brought its archive, with `closedAt`. */
+  readonly archiveChangeRequest?: NonNullable<SpecificationClosing['changeRequest']>;
+  /** The pull request of the work that was still open, as the closing left it, with `closedAt`. */
+  readonly branchChangeRequest?: NonNullable<SpecificationClosing['branchChangeRequest']>;
   /** Specification-owned entries only, not other features' Attention. */
   readonly attentionItems: readonly AttentionItem[];
   /** Facts provided by the owning Runtime feature sections. */

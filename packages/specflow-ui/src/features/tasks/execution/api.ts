@@ -65,7 +65,14 @@ export interface WorkflowSubjectRef {
  */
 export type ClosePreviewResult = Pick<
   ClosePreview,
-  'operationId' | 'merge' | 'securedWork' | 'setAsideWork' | 'worktree'
+  | 'operationId'
+  | 'merge'
+  | 'securedWork'
+  | 'setAsideWork'
+  | 'worktree'
+  | 'via'
+  | 'mergedRequest'
+  | 'openChangeRequest'
 >;
 
 /** `POST .../worktree/close`. `finishAfterExternalMerge`: the person says that the branch was merged elsewhere. */
@@ -80,6 +87,14 @@ export interface CloseWorktreeInput {
  * workspace. `completed` and `cleanup-pending` are closed; every other status is unfinished.
  */
 export type CloseOperation = NonNullable<PendingClose['operation']>;
+
+/** What names one: its id, and what it closes. */
+export type CloseOperationId =
+  | Pick<CloseResult, 'kind' | 'operationId'>
+  | Pick<
+      Extract<CloseOperation, { kind: 'workspace-close' }>,
+      'kind' | 'operationId' | 'workspaceId'
+    >;
 
 /**
  * Port of manual workflow execution: the owner commands start, finish and return of a Specification
@@ -252,9 +267,14 @@ export interface WorkflowExecutionApi {
   /** Continues an unfinished Close, or the removal of its worktree (`POST .../resume`). */
   resumeClose(
     specId: string,
-    operation: CloseOperation,
+    operation: CloseOperationId,
     files?: CloseFilesChoice,
   ): Promise<CloseOperation>;
+  /**
+   * Gives up a Close that waits for its pull request (`POST .../close/operations/:id/cancel`). It is
+   * over once the answer is `cancelled`; until then SpecFlow goes on with the cancel.
+   */
+  cancelClose(specId: string, operationId: string): Promise<CloseResult>;
 }
 
 const unavailable: ErrorCodeRule = { kind: 'unavailable', outcome: 'not-applied' };
@@ -462,6 +482,12 @@ export function createRuntimeWorkflowExecutionApi(transport: ApiTransport): Work
         `${closeOperationsBase(specId, operation)}/${encodeURIComponent(operation.operationId)}/resume`,
         files === undefined ? {} : { files },
         { operation: 'workflow.close-resume' },
+      ),
+    cancelClose: (specId, operationId) =>
+      transport.post(
+        `${specBase(specId)}/close/operations/${encodeURIComponent(operationId)}/cancel`,
+        {},
+        { operation: 'workflow.close-cancel' },
       ),
   };
 }

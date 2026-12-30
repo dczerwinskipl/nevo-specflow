@@ -7,7 +7,7 @@ import {
 import { ProjectGitCapabilities, SpecCapabilities } from '@nevo/specflow-contracts/specs';
 import type { FastifyRequest } from 'fastify';
 
-import { requireCapability } from '../../auth';
+import { requireCapability, type RequestAuthorization } from '../../auth';
 import { specScope } from '../scope';
 
 export type SpecCloseKind = 'worktree-close' | 'specification-close';
@@ -38,6 +38,26 @@ export function projectIntegrationAllowed(request: FastifyRequest, engine: SpecF
     capability: ProjectGitCapabilities.capabilities.Integrate,
     scope: { projectId: engine.context.project.projectId },
   });
+}
+
+/** Whether a person who started a Close through a pull request still may, as the routes ask it. */
+export function mayCloseThroughRequest(
+  authz: RequestAuthorization,
+  projectId: string,
+  specId: string,
+): boolean {
+  return (
+    authz.can({
+      resource: SpecCapabilities,
+      capability: SpecCapabilities.capabilities.CloseSpecification,
+      scope: specScope(projectId, specId),
+    }) &&
+    authz.can({
+      resource: ProjectGitCapabilities,
+      capability: ProjectGitCapabilities.capabilities.Integrate,
+      scope: { projectId },
+    })
+  );
 }
 
 /** Strong project-wide grant, independent of ordinary Git integration permission. */

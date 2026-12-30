@@ -1,7 +1,7 @@
 import { Icon, cn } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { collectionWide } from '../../../../shared/operational-list';
-import { SpecificationSituation } from '../../../tasks';
+import { ClosingLeft, ClosingSituation, SpecificationSituation } from '../../../tasks';
 import type { SpecRowModel } from '../presentation';
 import { formatSpecDate } from './specDate';
 import { productIcons } from '../../../../shared/product-icons';
@@ -9,28 +9,39 @@ import { productIcons } from '../../../../shared/product-icons';
 export function SpecRowSummary({ item }: { readonly item: SpecRowModel }) {
   const { t, i18n } = useTranslation();
   if (item.collection === 'archive') {
-    const history = item.history;
-    const validDate = history.timestamp && Number.isFinite(Date.parse(history.timestamp));
-    const date = validDate ? formatSpecDate(history.timestamp!, i18n.resolvedLanguage) : undefined;
+    const { closedAt } = item;
+    const date =
+      closedAt !== undefined && Number.isFinite(Date.parse(closedAt))
+        ? formatSpecDate(closedAt, i18n.resolvedLanguage)
+        : undefined;
 
     return (
-      <span className={cn('flex flex-wrap gap-x-1', collectionWide.flexColumn)}>
-        <span className={collectionWide.order2}>
-          {t(`specifications.milestone.${history.kind}`)}
+      <>
+        <span className={cn('flex flex-wrap gap-x-1', collectionWide.flexColumn)}>
+          <span className={collectionWide.order2}>{t('specifications.closed')}</span>
+          <span aria-hidden="true" className={collectionWide.hidden}>
+            ·
+          </span>
+          {date ? (
+            <time dateTime={closedAt}>{date}</time>
+          ) : (
+            <span>{t('specifications.dateUnavailable')}</span>
+          )}
         </span>
-        <span aria-hidden="true" className={collectionWide.hidden}>
-          ·
-        </span>
-        {validDate ? (
-          <time dateTime={history.timestamp}>{date}</time>
-        ) : (
-          <span>{t('specifications.dateUnavailable')}</span>
-        )}
-      </span>
+        {item.closing ? <ClosingLeft closing={item.closing} /> : null}
+      </>
     );
   }
 
   const summary = item.summary;
+  if (summary.kind === 'closing') {
+    return (
+      <span className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]" data-spec-reason>
+        <ClosingSituation closing={summary.closing} />
+      </span>
+    );
+  }
+
   if (summary.kind === 'workflow') {
     // The Overview's own components and words for where the workflow stands (`SpecificationNow`).
     return (

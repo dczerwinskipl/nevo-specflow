@@ -1,4 +1,4 @@
-import { createRoute, redirect, useRouterState } from '@tanstack/react-router';
+import { Navigate, createRoute, redirect, useRouterState } from '@tanstack/react-router';
 import { AppWorkspace, AppWorkspaceProvider } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { SpecificationAggregatePage } from '../specs';
@@ -86,6 +86,11 @@ function RepositoryRouteScreen() {
   const { specId } = repositoryRoute.useParams();
   const { collection } = repositoryRoute.useSearch();
   const navigate = repositoryRoute.useNavigate();
+  const { data } = useSpecificationWorkspace(specId);
+  if (data?.hasCheckout === false) {
+    // It has no branch to show, as after a Close that removed the worktree.
+    return <Navigate to="/specs/$specId" params={{ specId }} search={{ collection }} replace />;
+  }
 
   // `browserHistory`: on a phone Back (also Android's) returns from the changes to the list or page
   // they were opened from, before it leaves the page.
@@ -140,6 +145,8 @@ function useRepositoryNavigation(specId: string) {
       }),
     onOpenDocuments: () =>
       void navigate({ to: '/specs/$specId/documents', params: { specId }, search: { collection } }),
+    onOpenOverview: () =>
+      void navigate({ to: '/specs/$specId', params: { specId }, search: { collection } }),
     onOpenPullRequest: (number) =>
       void navigate({
         to: '/specs/$specId/ci',
@@ -250,6 +257,10 @@ function CiScreen({ specId }: { readonly specId: string }) {
   const navigate = ciRoute.useNavigate();
   const { content, read, refresh, refreshing } = useCiPage(specId, number);
   const branch = useRemoteState(specId)?.branch;
+  // In the entry's state, as the operations of the Branch page (`useAskedOperation`).
+  const isMergeAsked = useRouterState({
+    select: ({ location: { state } }) => state.specflowMergeChangeRequest === true,
+  });
   const openRepository = (
     state: { specflowUpdateBranch?: true; specflowCreateChangeRequest?: true } = {},
   ) =>
@@ -272,6 +283,10 @@ function CiScreen({ specId }: { readonly specId: string }) {
       onOpenRepository={() => openRepository()}
       onUpdateBranch={() => openRepository({ specflowUpdateBranch: true })}
       onCreate={() => openRepository({ specflowCreateChangeRequest: true })}
+      asked={{
+        isAsked: isMergeAsked,
+        onAnswered: () => void navigate({ to: '.', search: true, replace: true }),
+      }}
     />
   );
 }

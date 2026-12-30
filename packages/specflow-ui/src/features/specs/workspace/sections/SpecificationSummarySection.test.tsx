@@ -111,5 +111,11 @@ describe('Specification page identity', () => {
 
     rerender(<SpecificationSummarySection title="Converge the APIs" />);
     expect(kind()).toBe('Specification');
+
+    rerender(
+      <SpecificationSummarySection title="Converge the APIs" specificationKey="nevo-2" isClosed />,
+    );
+    expect(kind()).toBe('Specification · nevo-2 · Closed');
+    expect(screen.getByText('Closed').querySelector('svg')).toBeTruthy();
   });
 });

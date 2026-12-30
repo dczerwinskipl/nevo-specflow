@@ -86,12 +86,17 @@ const openStatus = async (dialog: Dialog, name: string) =>
 const CONFIRM = { name: 'Close specification' };
 
 /** The archived Specification's Overview, with a Close that is not finished. */
-const archived = (operation: CloseOperation, answer?: CloseOperation) => ({
+const archived = (
+  operation: CloseOperation,
+  answer?: CloseOperation,
+  api: Partial<WorkflowExecutionApi> = {},
+) => ({
   scenario: 'completed' as const,
   initialPath: `/specs/${SPEC}?collection=archive`,
   overrideServices: withClose({
     pendingClose: () => Promise.resolve({ operation }),
     ...(answer ? { resumeClose: () => Promise.resolve(answer) } : {}),
+    ...api,
   }),
 });
 
@@ -531,23 +536,29 @@ export const ArchivedConflict: Story = {
 /** An update of the branch waits in conflicts: it is finished on the Branch page, not asked for again. */
 export const ArchivedUpdateNotFinished: Story = {
   args: {
-    ...answers({
-      ...notMergedClose,
-      refusal: {
-        code: 'CLOSE_PREFLIGHT',
-        reason: 'repository',
-        message: '',
-        repository: [
-          { kind: 'git-operation-in-progress', checkout: 'specification' },
-          { kind: 'merge-conflict', paths: ['src/auth/session.ts'], count: 1 },
-        ],
-      },
+    ...archived({ ...notMergedClose, mergeState: 'pending' }, undefined, {
+      worktreeClosePreview: () =>
+        Promise.reject(
+          refusal('CLOSE_PREFLIGHT', {
+            reason: 'repository',
+            repository: [
+              { kind: 'git-operation-in-progress', checkout: 'specification' },
+              { kind: 'merge-conflict', paths: ['src/auth/session.ts'], count: 1 },
+            ],
+          }),
+        ),
     }),
     git: gitDuringOperation('merge'),
   },
   play: async ({ canvasElement }) => {
-    const dialog = await openFromNow(canvasElement);
-    await userEvent.click(await dialog.findByRole('button', CONFIRM));
+    await userEvent.click(
+      await within(canvasElement).findByRole(
+        'button',
+        { name: 'Finish closing' },
+        { timeout: 10000 },
+      ),
+    );
+    const dialog = within(await within(document.body).findByRole('dialog'));
     await expect(await dialog.findByText('Merge in progress')).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Open branch' })).toBeVisible();
   },

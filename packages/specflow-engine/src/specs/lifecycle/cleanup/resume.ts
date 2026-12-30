@@ -20,6 +20,7 @@ import {
   type GitClosePlan,
 } from '../model';
 import { retireLifecycleWorkspace } from '../registry-lifecycle';
+import { notArchived } from './archived-files';
 import { chosenCopies, withChoice } from './classify';
 import { classifyOptions } from './decision';
 import { codeOf } from './files';
@@ -251,9 +252,18 @@ function removalPort(engine: SpecFlowEngine, journal: CloseJournal): RemovalPort
       const options = await classifyOptions(engine, plan);
       const worktree = await inspectWorktree(folder, project.gitCommonDir, options);
 
-      return worktree.head === integrated && worktree.branch === plan.source.branch
-        ? worktree.contents
-        : undefined;
+      if (worktree.head !== integrated || worktree.branch !== plan.source.branch) {
+        return undefined;
+      }
+
+      const { contents } = worktree;
+
+      return journal.request === undefined
+        ? contents
+        : {
+            ...contents,
+            changed: await notArchived(folder, contents.changed, plan.slug, journal.request),
+          };
     },
     isQuiet: () =>
       requireQuietCheckout(engine, {

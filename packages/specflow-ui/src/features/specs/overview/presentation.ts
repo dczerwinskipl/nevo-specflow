@@ -1,3 +1,4 @@
+import type { SpecificationClosing } from '@nevo/specflow-contracts/specs';
 import type { SituationAttention } from '../../tasks';
 import { mapAttentionItem } from '../read-model';
 import type {
@@ -19,6 +20,7 @@ type PullRequests =
  *
  * - `workflow`: where its workflow run stands, the Overview's Now in a few lines; with `attention`
  *   when the workflow needs a person (the item the Overview's Requires attention lists first);
+ * - `closing`: it is being closed through a pull request, unless the workflow needs a person;
  * - `attention`: an attention signal that is not the workflow's (a Session, demo evidence only);
  * - `sessions`: Sessions execute while the workflow position is unknown (demo evidence only);
  * - `unreadable`: the workflow could not be read, and why;
@@ -26,6 +28,7 @@ type PullRequests =
  */
 export type CurrentSummary =
   | { kind: 'workflow'; workflow: CurrentSpecWorkflow; attention?: SituationAttention }
+  | { kind: 'closing'; closing: SpecificationClosing }
   | { kind: 'attention'; reason?: CurrentSpecAttentionReason; count?: number }
   | { kind: 'sessions'; executionCount: number }
   | { kind: 'unreadable'; reason: CurrentSpecUnreadableReason }
@@ -60,8 +63,10 @@ export interface CurrentSpecRowModel extends RowIdentity {
 export interface ArchiveSpecRowModel extends RowIdentity {
   readonly collection: 'archive';
   readonly pullRequests?: PullRequests;
-  readonly history:
-    { kind: 'completed'; timestamp: string } | { kind: 'archived'; timestamp?: string };
+  /** When it was closed, or when its work was completed where only that is known. */
+  readonly closedAt: string | undefined;
+  /** What a Close through a pull request still has to do. */
+  readonly closing?: SpecificationClosing;
 }
 
 export type SpecRowModel = CurrentSpecRowModel | ArchiveSpecRowModel;
@@ -117,23 +122,24 @@ export function archiveRow(item: ArchivedSpecOverviewItem): ArchiveSpecRowModel 
           ? { kind: 'single', number: pr.number, href: pr.url }
           : undefined,
     collection: 'archive',
-    history:
-      item.completedAt !== undefined
-        ? { kind: 'completed', timestamp: item.completedAt }
-        : { kind: 'archived', timestamp: item.archivedAt },
+    closedAt: closedAt(item),
+    ...(item.closing ? { closing: item.closing } : {}),
   };
 }
 
+const closedAt = ({ archivedAt, completedAt }: ArchivedSpecOverviewItem) =>
+  archivedAt ?? completedAt;
+
 export function sortArchiveItems(items: readonly ArchivedSpecOverviewItem[]) {
-  const milestone = (item: ArchivedSpecOverviewItem) => {
-    const value = Date.parse(item.completedAt ?? item.archivedAt ?? '');
+  const timeOf = (item: ArchivedSpecOverviewItem) => {
+    const value = Date.parse(closedAt(item) ?? '');
 
     return Number.isFinite(value) ? value : -Infinity;
   };
 
   return [...items].sort((a, b) => {
-    const left = milestone(a);
-    const right = milestone(b);
+    const left = timeOf(a);
+    const right = timeOf(b);
 
     return left === right ? a.id.localeCompare(b.id) : right > left ? 1 : -1;
   });
@@ -142,6 +148,10 @@ export function sortArchiveItems(items: readonly ArchivedSpecOverviewItem[]) {
 function currentSummary(item: CurrentSpecOverviewItem): CurrentSummary {
   if (item.unreadable) {
     return { kind: 'unreadable', reason: item.unreadable.reason };
+  }
+
+  if (item.closing && !item.attention) {
+    return { kind: 'closing', closing: item.closing };
   }
 
   switch (item.classification.section) {
@@ -219,7 +229,7 @@ export function rowMetadata(item: SpecRowModel): readonly RowMetadataFact[] {
  * specifications but not their work status or progress; the list then must not draw groups and
  * columns of "unavailable". Decided from the whole collection (never from a search result, so
  * typing does not change the layout): status exists when any specification has a real section or
- * a reason it could not be read, progress when any has a progress. The archive always has its own milestone and pull-request
+ * a reason it could not be read, progress when any has a progress. The archive always has its own closed and pull-request
  * columns, and an empty collection keeps the full layout (nothing to flatten).
  */
 export interface OverviewCapabilities {

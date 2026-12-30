@@ -224,10 +224,10 @@ function relationLine(
 }
 
 function notMoved(
-  reason: Extract<FastForward, { moved: false }>['reason'],
+  result: Extract<FastForward, { moved: false }>,
   specId: string | undefined,
 ): string {
-  switch (reason) {
+  switch (result.reason) {
     case 'up-to-date':
       return 'up to date.';
     case 'not-on-remote':
@@ -244,6 +244,14 @@ function notMoved(
       return 'there are uncommitted changes. Commit or discard them.';
     case 'busy':
       return 'an agent or another operation is still working.';
+    case 'ignored-file-in-the-way':
+      return [
+        'a pull would overwrite these files. Move or rename them.',
+        ...result.paths.map((path) => `  ${path}`),
+        ...(result.count > result.paths.length
+          ? [`  and ${result.count - result.paths.length} more`]
+          : []),
+      ].join('\n');
   }
 }
 
@@ -259,7 +267,7 @@ function pullLines(
       : []),
     result.moved
       ? `${branch}: moved from ${result.from.slice(0, 12)} to ${result.to.slice(0, 12)}.`
-      : `${branch}: ${notMoved(result.reason, specId)}`,
+      : `${branch}: ${notMoved(result, specId)}`,
   ];
 }
 

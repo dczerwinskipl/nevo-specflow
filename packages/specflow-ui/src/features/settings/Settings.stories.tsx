@@ -303,6 +303,12 @@ export const RefusedWorktreesFolder: Story = {
   args: { path: '/settings/git', setup: 'refused-worktrees-folder' },
 };
 
+/** The project closes through a pull request and has no remote: said in its place, with what to do. */
+export const PullRequestWithoutRemote: Story = {
+  ...visual,
+  args: { path: '/settings/git', setup: 'pull-request-without-remote' },
+};
+
 export const MissingDocumentationFolder: Story = {
   ...visual,
   args: { path: '/settings/documentation', setup: 'missing-docs-folder' },

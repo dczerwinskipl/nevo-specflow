@@ -84,6 +84,7 @@ function fakeExecutionApi(overrides: Partial<WorkflowExecutionApi> = {}) {
     pendingClose: vi.fn(never),
     closeOperation: vi.fn(never),
     resumeClose: vi.fn(never),
+    cancelClose: vi.fn(never),
     ...overrides,
   } satisfies WorkflowExecutionApi;
 }

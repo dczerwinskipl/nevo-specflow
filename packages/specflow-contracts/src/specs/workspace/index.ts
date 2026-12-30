@@ -14,6 +14,11 @@ import { SpecIdSchema, TaskIdSchema, WorkspaceIdSchema } from '../../identifiers
 import { DocumentContentStateSchema } from '../../documents/vocabulary';
 import { CommitShaSchema } from '../../documents/commit-changes';
 import {
+  BranchChangeRequestSchema,
+  ChangeRequestLink,
+  SpecificationClosingSchema,
+} from '../closing';
+import {
   AGENT_UNAVAILABLE_CAUSES,
   AGENT_UNAVAILABLE_REASONS,
   AgentTurnEndSchema,
@@ -564,8 +569,27 @@ export const SpecificationWorkspaceResponseSchema = Type.Object({
   /** The registered workspace (UUID) the Specification is bound to; its documentation corpus is read there. */
   workspaceId: WorkspaceIdSchema,
   recommendedSessionId: Type.Optional(SessionIdSchema),
-  /** Absent while Git is off (or its configuration is invalid), and from a source with no checkout. */
+  /**
+   * Absent while Git is off, from a source with no checkout, and for an archived Specification in the
+   * main folder: that folder is not a checkout of its work. While the Git configuration cannot be read
+   * it has no `integrationBranch`.
+   */
   checkout: Type.Optional(WorkspaceCheckoutSchema),
+  /** It is being closed through a pull request; with `closedAt` it is closed. */
+  closing: Type.Optional(SpecificationClosingSchema),
+  closedAt: Type.Optional(
+    Type.String({
+      description:
+        'When the archive of the Specification got into the integration branch, for one that is closed now and was closed through a pull request. Absent for any other archived Specification: its time is not recorded.',
+    }),
+  ),
+  /**
+   * With `closedAt`: the pull request that brought the archive, only for a person with
+   * `repository.view`. Absent when it was merged on a host without an API.
+   */
+  archiveChangeRequest: Type.Optional(ChangeRequestLink),
+  /** With `closedAt`: the pull request of the branch, as the closing left it. The same person sees it. */
+  branchChangeRequest: Type.Optional(BranchChangeRequestSchema),
   specification: Type.Object({
     id: IdSchema,
     /** The human key Create gave the Specification (`nevo-2`); absent for one created without. */

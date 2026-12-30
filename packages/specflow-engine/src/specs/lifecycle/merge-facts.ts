@@ -67,11 +67,16 @@ export async function readCloseMergeFacts(plan: ClosePlan): Promise<CloseMergeFa
     };
   }
 
+  if (plan.via !== undefined && plan.targetBranch !== undefined) {
+    // It starts only when the branch is merged, so the archive is all it brings.
+    return { status: 'integrates', sourceBranch, targetBranch: plan.targetBranch, commitsAhead: 0 };
+  }
+
   if (!plan.target || !plan.targetBranch) {
     throw new CloseOperationError('CLOSE_PREFLIGHT', 'The integration target is not planned.');
   }
 
-  if (plan.kind === 'worktree-close' && plan.finishAfterExternalMerge === true) {
+  if (plan.finishAfterExternalMerge === true) {
     return {
       status: 'not-integrated',
       reason: 'already-merged-externally',

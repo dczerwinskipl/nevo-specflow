@@ -105,6 +105,7 @@ export {
   type AutoCommitSource,
   type CommitCapability,
   type EffectiveAutoCommit,
+  type GitIntegration,
   resolveWorktreesRoot,
   validateBranchPattern,
   type GitWorktreePolicy,
@@ -238,6 +239,11 @@ export {
   type ManualCommitScope,
 } from './specs/manual-commit';
 export { forgetGitAnswers } from './git/ask-once';
+export {
+  validateSpecificationFolders,
+  type SpecificationProblem,
+  type SpecificationsReport,
+} from './specs/validate-folders';
 export { runBranchRead } from './specs/branch-read';
 export { readBranchComparison, readConflictPatches } from './specs/branch-update/comparison';
 export { integrationName } from './specs/integration-branch';
@@ -441,6 +447,7 @@ export {
   CloseOperationError,
   KEEP_ONLY,
   type CloseFilesChoice,
+  type CloseStanding,
   type PendingCleanup,
   type WorktreeFiles,
   type CloseRepositoryBlocker,
@@ -450,6 +457,23 @@ export {
   type IntegrationBranchFact,
   closePreviewCheckoutBlocker,
   withCheckoutQuiescence,
+  advanceClosing,
+  cancelClosing,
+  withClosing,
+  type AdvanceOptions,
+  type ArchiveMergeInput,
+  type ArchiveRequestInput,
+  type Closing,
+  type ClosingAdvance,
+  type ClosingHost,
+  type ClosingPort,
+  type ClosingRequest,
+  type Creation,
+  type HostAnswer,
+  type MergeBlockerKind,
+  type Merging,
+  type NotIntegrated,
+  type NotIntegratedReason,
   type CheckoutQuiescence,
   type CheckoutQuiescenceVerdict,
   type CloseCheckout,
@@ -459,6 +483,7 @@ export {
   closeWorkspaceOperation,
   previewPublicWorkspaceCloseOperation,
   resumeCloseOperation,
+  cancelCloseOperation,
   planPublicWorkspaceCloseOperation,
   inspectPublicWorkspaceCloseOperation,
   closeSpecificationOperation,
@@ -471,6 +496,18 @@ export {
   type PlanPublicCloseOptions,
   type PublicCloseInspection,
 } from './specs/operations/api';
+
+export {
+  listClosings,
+  projectClosing,
+  readClosings,
+  readClosingsOf,
+  type ClosedSpecification,
+  type ClosingStep,
+  type PublicBranchRequest,
+  type PublicClosing,
+  type SpecificationClosings,
+} from './specs/operations/closing';
 
 export {
   describeCloseRefusal,

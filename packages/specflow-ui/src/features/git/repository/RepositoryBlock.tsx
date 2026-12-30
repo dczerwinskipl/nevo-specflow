@@ -194,6 +194,7 @@ export function RepositoryBlock({
   specId,
   onCommit,
   pullRequest,
+  unpushed = 0,
   headingTag = 'h3',
   commitEmphasis = 'primary',
   onOpenRepository,
@@ -202,6 +203,8 @@ export function RepositoryBlock({
   readonly onCommit: () => void;
   /** One more fact, after Name and Base (`PullRequestFact`). */
   readonly pullRequest?: ReactNode;
+  /** Commits that wait for a push: with every file committed they are what is left to do. */
+  readonly unpushed?: number;
   /** Opens the Specification's Repository screen (the Overview's link to it, like All tasks). */
   readonly onOpenRepository?: () => void;
   readonly headingTag?: 'h2' | 'h3';
@@ -238,12 +241,22 @@ export function RepositoryBlock({
           state && count === 0 && !state.incompleteCause ? (
             <span className="flex items-center gap-1.5 text-body-sm text-content-secondary">
               <Icon
-                name={operation ? 'triangle-alert' : 'circle-check'}
+                name={operation ? 'triangle-alert' : unpushed > 0 ? 'info' : 'circle-check'}
                 size="sm"
-                className={operation ? 'text-status-attention' : 'text-status-success'}
+                className={
+                  operation
+                    ? 'text-status-attention'
+                    : unpushed > 0
+                      ? 'text-content-muted'
+                      : 'text-status-success'
+                }
               />
               {/* Conflicts all resolved to the branch's own version change no file. */}
-              {operation ? t(gitOperationKey(operation)) : t('git.repository.upToDate')}
+              {operation
+                ? t(gitOperationKey(operation))
+                : unpushed > 0
+                  ? t('git.next.unpushed', { count: unpushed })
+                  : t('git.repository.upToDate')}
             </span>
           ) : undefined
         }

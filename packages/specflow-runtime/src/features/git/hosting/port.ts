@@ -30,6 +30,13 @@ export interface HostedChangeRequest extends ChangeRequest {
   readonly baseCommit: string;
   /** With `merged`: the commit on the base branch that brought it, the last one of a rebase. */
   readonly mergeCommit?: string;
+  /** Some of its checks has {@link HostedCheck.moreMayCome}. No reason against a merge by a person. */
+  readonly moreChecksMayCome?: boolean;
+  /**
+   * It has no check at all, and the host surely requires none and allows the merge as it is. Read only
+   * for the archive of a closing: a person who merges is told that CI has not started.
+   */
+  readonly needsNoChecks?: boolean;
 }
 
 export interface HostedCheck extends ChangeRequestCheck {
@@ -38,6 +45,11 @@ export interface HostedCheck extends ChangeRequestCheck {
    * checkout, so the provider gives only a path that cannot lead anywhere else.
    */
   readonly definition?: string;
+  /**
+   * What it is a part of has not ended, so the host may still add checks: a job that `needs` another
+   * is reported only when that one has ended.
+   */
+  readonly moreMayCome?: boolean;
 }
 
 /** Never a text of the host or of an error: either could repeat the token. */
@@ -122,6 +134,15 @@ export type HostedMerge =
   /** The host runs one with another commit or method and did not take this one. */
   | { readonly state: 'other'; readonly method?: MergeMethod };
 
+/** What came of closing a change request without a merge. */
+export type HostedClosing =
+  /** Now, or it already was. */
+  | 'closed'
+  /** Somebody had merged it already. */
+  | 'merged'
+  /** It is open with another newest commit than the caller knows, and was left open. */
+  | 'other-commit';
+
 /** The provider's own program, whose login SpecFlow uses. */
 export interface HostingProgram {
   readonly command: string;
@@ -133,6 +154,19 @@ export interface HostingProgram {
   signInCommand(host: string): string;
   /** Variables it would answer from whatever the host is; it runs without them. */
   readonly tokenVariables: readonly string[];
+}
+
+/**
+ * What the project's host can do for SpecFlow. A process asks this and never which provider it is. A
+ * missing sign-in takes nothing away: it is a read that fails.
+ */
+export interface HostCapabilities {
+  /** Read, create and close change requests, with their checks and rules. */
+  readonly changeRequests: boolean;
+  /** Merge only while the commit that was named is the newest one, under the host's own rules. */
+  readonly boundMerge: boolean;
+  /** It keeps a ref with the commits of a merged one (`HostedChangeRequest.headRef`). */
+  readonly mergedHeads: boolean;
 }
 
 /** What is known of a provider without asking it. */
@@ -151,6 +185,7 @@ export interface RecognisedHost {
  * requests, stages as groups and `manual` jobs as `waiting`.
  */
 export interface GitHostingProvider extends RecognisedHost {
+  readonly capabilities: HostCapabilities;
   readonly program: HostingProgram;
   list(
     request: HostingRequest,
@@ -190,4 +225,14 @@ export interface GitHostingProvider extends RecognisedHost {
     number: number,
     id: string,
   ): Promise<HostingResult<HostWrite<HostedMerge>>>;
+  /**
+   * Closes one without a merge when `headCommit` is its newest commit; `undefined`: there is none
+   * with this number. It does not stop a merge that was asked for: the host can say `closed` first and
+   * merge it after that.
+   */
+  close(
+    request: HostingRequest,
+    number: number,
+    headCommit: string,
+  ): Promise<HostingResult<HostWrite<HostedClosing> | undefined>>;
 }

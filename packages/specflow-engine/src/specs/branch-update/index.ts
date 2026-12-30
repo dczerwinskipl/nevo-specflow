@@ -30,6 +30,7 @@ export {
   containsCommit,
   isAncestor,
   isObjectId,
+  keepCommit,
   resolveCommit,
   statusEntries,
 } from './git';

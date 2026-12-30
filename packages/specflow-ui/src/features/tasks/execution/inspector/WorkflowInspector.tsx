@@ -96,7 +96,9 @@ export function WorkflowInspector({
         <Typography as="p" variant="body-md" className="font-medium">
           {stepper.terminal === 'abandoned'
             ? t('workflowExecution.now.terminal.abandoned')
-            : t('workflowExecution.now.terminal.completed')}
+            : t(
+                `workflowExecution.now.terminal.${projection?.subject.kind === 'specification' ? 'workDone' : 'completed'}`,
+              )}
         </Typography>
       ) : null}
 

@@ -85,7 +85,7 @@ function scaffold(specId: string, title: string): SpecificationScaffold {
 }
 
 describe('E2.T03 — canonical Specification binding and discovery (real Git)', () => {
-  it('describes the checkout from registration and policy, and omits it when the policy cannot be read', async () => {
+  it('describes the checkout from registration and policy, and from registration alone when the policy cannot be read', async () => {
     const { root, engine } = await project();
     const specId = randomUUID();
     await persist(root, scaffold(specId, 'Checkout facts'));
@@ -106,11 +106,15 @@ describe('E2.T03 — canonical Specification binding and discovery (real Git)', 
     await writeFile(configPath, 'git: [\n');
     const unparsable = await read();
     expect(unparsable).toMatchObject({ status: 'available', specId });
-    expect(unparsable).not.toHaveProperty('checkout');
+    expect(unparsable).toHaveProperty('checkout', { kind: 'primary' });
     await rm(configPath);
     const missing = await read();
     expect(missing).toMatchObject({ status: 'available', specId });
-    expect(missing).not.toHaveProperty('checkout');
+    expect(missing).toHaveProperty('checkout', { kind: 'primary' });
+
+    // Git is off, which is no failure.
+    await writeFile(configPath, 'runtime: {}\ngit:\n  enabled: false\n');
+    expect(await read()).not.toHaveProperty('checkout');
   });
 
   it('C07: deduplicates primary and bound linked manifests, selecting linked content', async () => {

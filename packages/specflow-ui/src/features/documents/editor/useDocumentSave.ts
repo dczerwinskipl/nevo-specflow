@@ -3,6 +3,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useDocumentsApi } from '../useDocumentsApi';
 import { ApiError } from '../../../api';
+import { apiErrorCode } from '../../../shared/http/apiErrorCode';
 import { writeRetention } from '../writeRetention';
 import { newId } from '../../../shared/ids/newId';
 import { documentKeys, documentTreeKeys } from '../read-model/queries';
@@ -222,7 +223,15 @@ export function useDocumentSave({
     },
     // The tree changes with a save (revision, completeness) and with a refusal (read-only, missing).
     // Not awaited either: the save ends when the write is answered.
-    onSettled: (_result, _error, variables) => {
+    onSettled: (_result, error, variables) => {
+      if (apiErrorCode(error) === 'SPEC_BUSY') {
+        // It may be a Close that started since: the workspace says so.
+        void cache.invalidateQueries({
+          queryKey: specificationKeys.detail(variables.specId),
+          exact: true,
+        });
+      }
+
       void cache.invalidateQueries({
         queryKey: documentTreeKeys.tree(variables.specId),
         exact: true,

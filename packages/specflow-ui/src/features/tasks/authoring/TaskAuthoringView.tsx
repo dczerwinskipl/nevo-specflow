@@ -354,21 +354,23 @@ export function TaskAuthoringView({
       ))}
       {/* The Specification's checkout, where the Task's work is uncommitted (B2). */}
       <div className={cn(workspaceSectionDivider, 'empty:hidden')}>
-        <CheckoutRepository
-          specId={specId}
-          title={workspace?.title ?? specId}
-          // Only a Git operation has something to do there: it leaves the block without its Commit.
-          {...(commitHeldByGit
-            ? {
-                onOpenRepository: () =>
-                  void navigate({
-                    to: '/specs/$specId/repository',
-                    params: { specId },
-                    search: { collection },
-                  }),
-              }
-            : {})}
-        />
+        {workspace?.hasCheckout === false ? null : (
+          <CheckoutRepository
+            specId={specId}
+            title={workspace?.title ?? specId}
+            // Only a Git operation has something to do there: it leaves the block without its Commit.
+            {...(commitHeldByGit
+              ? {
+                  onOpenRepository: () =>
+                    void navigate({
+                      to: '/specs/$specId/repository',
+                      params: { specId },
+                      search: { collection },
+                    }),
+                }
+              : {})}
+          />
+        )}
       </div>
     </div>
   ) : null;

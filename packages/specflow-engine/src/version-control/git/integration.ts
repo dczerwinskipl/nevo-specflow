@@ -1,6 +1,12 @@
 import { GitCapabilityError } from '../../git/errors';
 import { executeGit } from '../../git/process';
 import { executeGitMutation } from '../../git/mutation';
+import {
+  checkoutFailure,
+  checkoutMatches,
+  CHECKOUT_TIMEOUT_MS,
+  KEEP_IGNORED_FILES,
+} from './checked-out-branch';
 import { isGitLockContention, retryOnGitLockContention } from './ref-locks';
 
 export type GitRelationship = 'already-integrated' | 'fast-forward' | 'divergent';
@@ -23,9 +29,12 @@ export interface GitIntegrationEvidence {
 
 const OBJECT_ID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/iu;
 
-function conflict(message: string): GitCapabilityError {
-  return new GitCapabilityError('GIT_OPERATION_FAILED', message);
+function conflict(message: string, reason?: string): GitCapabilityError {
+  return new GitCapabilityError('GIT_OPERATION_FAILED', message, reason);
 }
+
+/** `GitCapabilityError.reason` of a publication that found another checkout than the caller saw. */
+export const CHECKOUT_CHANGED = 'checkout-changed';
 
 async function requiredGitValue(
   root: string,
@@ -115,16 +124,14 @@ export async function inspectGitIntegrationEvidence(
   };
 }
 
-/** Killing the merge leaves a half-written checkout, so it gets the time a large one needs. */
-const CHECKOUT_TIMEOUT_MS = 5 * 60_000;
-
 /**
  * One bounded mutating operation on the ALREADY checked-out target checkout.
  * The lifecycle caller must have persisted integration-publish-initiated and
  * verified checkout/ref ownership before invoking this narrow Git port.
  * No out-of-band Git mutation is serialized by this branch/HEAD recheck.
  * Post-effect physical verification and uncertain-outcome recovery remain mandatory.
- * Any Git failure is uncertain, including a nonzero exit after a hook.
+ * A refusal that proves the checkout unchanged is a `FilesInTheWayError` or a lock; any other Git
+ * failure is uncertain, including a nonzero exit after a hook.
  */
 export async function publishGitFastForward(input: {
   readonly root: string;
@@ -147,12 +154,15 @@ export async function publishGitFastForward(input: {
     checkedOutBranch.exitCode !== 0 ||
     checkedOutBranch.stdout.trim() !== 'refs/heads/' + expectedTargetBranch
   ) {
-    throw conflict('Target changed its checked-out integration branch before publication.');
+    throw conflict(
+      'Target changed its checked-out integration branch before publication.',
+      CHECKOUT_CHANGED,
+    );
   }
 
   const observed = await requiredGitValue(root, ['rev-parse', '--verify', 'HEAD'], 'Missing HEAD.');
   if (observed !== expectedTargetCommit) {
-    throw conflict('Target HEAD changed before Git fast-forward publication.');
+    throw conflict('Target HEAD changed before Git fast-forward publication.', CHECKOUT_CHANGED);
   }
 
   const status = await executeGit(root, [
@@ -162,7 +172,10 @@ export async function publishGitFastForward(input: {
     '--untracked-files=all',
   ]);
   if (status.exitCode !== 0 || status.stdout) {
-    throw conflict('Target checkout is not clean immediately before publication.');
+    throw conflict(
+      'Target checkout is not clean immediately before publication.',
+      CHECKOUT_CHANGED,
+    );
   }
 
   const merge = () =>
@@ -174,6 +187,7 @@ export async function publishGitFastForward(input: {
         'merge',
         '--ff-only',
         '--no-edit',
+        KEEP_IGNORED_FILES,
         sourceCommit,
       ],
       { timeoutMs: CHECKOUT_TIMEOUT_MS },
@@ -198,21 +212,8 @@ export async function publishGitFastForward(input: {
   }
 
   if (result.exitCode !== 0) {
-    throw new GitCapabilityError(
-      'GIT_OPERATION_UNCERTAIN',
-      'Git fast-forward reported a failure; verify physical checkout before retrying.',
-    );
+    throw await checkoutFailure(root, expectedTargetCommit, result);
   }
-}
-
-/** Whether the checkout's index and files are exactly `commit`'s (tracked paths). */
-async function checkoutMatches(root: string, commit: string): Promise<boolean> {
-  const [files, index] = await Promise.all([
-    executeGit(root, ['diff', '--quiet', '--no-ext-diff', commit, '--']),
-    executeGit(root, ['diff', '--cached', '--quiet', '--no-ext-diff', commit, '--']),
-  ]);
-
-  return files.exitCode === 0 && index.exitCode === 0;
 }
 
 /**

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { CloseMerge, CloseResult, RepositoryBlocker } from '@nevo/specflow-contracts/specs';
+import { closings } from '../../../git/next-action/closing.stories-support';
 import type { WorkflowRefusal } from '../refusal';
 import { askingWorktree } from './close/close.stories-support';
-import { closeDialogOutcome, type CloseDialogFacts } from './closeDialogOutcome';
+import { closeDialogOutcome, followed, type CloseDialogFacts } from './closeDialogOutcome';
 
 const refusal = (code: string, extra: Partial<WorkflowRefusal> = {}): WorkflowRefusal => ({
   code,
@@ -510,5 +511,63 @@ describe('closeDialogOutcome', () => {
         close: idle,
       }),
     ).toEqual({ kind: 'blocked', blockers: [workflow, sessions], repository: [] });
+  });
+});
+
+describe('a Close through a pull request', () => {
+  const closing = closings['ci-running']();
+  const answered = (status: CloseResult['status']) =>
+    closeDialogOutcome({
+      preview: planned,
+      close: {
+        status: 'success',
+        result: {
+          operationId: closing.operationId,
+          specId: 'sso',
+          kind: 'specification-close',
+          status,
+          closing,
+        },
+      },
+    });
+
+  it.each(['in-progress', 'main-pending'] as const)('goes on by itself: %s', (status) => {
+    expect(answered(status)).toEqual({ kind: 'going-on', closing });
+  });
+
+  it('closed nothing when it was cancelled', () => {
+    expect(answered('cancelled')).toEqual({
+      kind: 'not-closed',
+      reasonKey: 'workflowExecution.close.refusal.nothingClosed',
+    });
+  });
+
+  it('is refused while the branch is not in the integration branch', () => {
+    const notIntegrated = { reason: 'push-first', branch: 'main' } as const;
+
+    expect(
+      closeDialogOutcome({
+        preview: { status: 'error', refusal: refusal('CLOSE_PREFLIGHT', { notIntegrated }) },
+        close: idle,
+      }),
+    ).toEqual({ kind: 'not-integrated', refusal: notIntegrated });
+  });
+
+  it('is followed as the screen reads it, until it is closed or gone', () => {
+    const accepted = answered('in-progress');
+    const read = { closing: undefined, closedAt: undefined, wasRead: true };
+    const stopped = closings['ci-failed']();
+
+    expect(followed(accepted, { ...read, closing: stopped })).toEqual({
+      kind: 'going-on',
+      closing: stopped,
+    });
+    // The first read after the answer may be older than it.
+    expect(followed(accepted, { ...read, wasRead: false })).toBe(accepted);
+    expect(followed(accepted, read)).toMatchObject({ kind: 'not-closed' });
+
+    const closed = followed(accepted, { ...read, closedAt: '2026-12-30T21:14:00.000Z' });
+    expect(closed).toMatchObject({ closing: { closedAt: '2026-12-30T21:14:00.000Z' } });
+    expect(closed).not.toHaveProperty('closing.standing');
   });
 });

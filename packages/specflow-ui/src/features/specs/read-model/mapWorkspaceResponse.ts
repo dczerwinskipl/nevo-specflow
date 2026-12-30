@@ -126,6 +126,10 @@ export function mapWorkspaceResponse(
     // The checkout's registration makes the Repository a destination without a Git projection.
     hasCheckout: dto.checkout ? true : hasRepository,
     ...(dto.checkout ? { checkout: dto.checkout } : {}),
+    ...(dto.closing ? { closing: dto.closing } : {}),
+    ...(dto.closedAt !== undefined ? { closedAt: dto.closedAt } : {}),
+    ...(dto.archiveChangeRequest ? { archiveChangeRequest: dto.archiveChangeRequest } : {}),
+    ...(dto.branchChangeRequest ? { branchChangeRequest: dto.branchChangeRequest } : {}),
     sectionAvailability: {
       tasks: sections.tasks.state,
       documents: sections.documents.state,
@@ -184,7 +188,8 @@ export function mapWorkspaceResponse(
       ? { sessionsHasMore: true }
       : {}),
     startSession: {
-      available: dto.actions.startSession.available,
+      // The Runtime starts no agent in a checkout that a closing holds.
+      available: dto.actions.startSession.available && !dto.closing,
       ...(dto.actions.startSession.reason ? { reason: dto.actions.startSession.reason } : {}),
       ...(dto.actions.startSession.path ? { path: dto.actions.startSession.path } : {}),
     },

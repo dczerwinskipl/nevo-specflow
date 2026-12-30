@@ -61,6 +61,7 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
   const host: ChangeRequestHost = {
     status: 'ready',
     provider: { id: 'github', name: 'GitHub', term: 'pull-request' },
+    capabilities: { changeRequests: true, boundMerge: true, mergedHeads: true },
     repository: { host: 'github.com', path: 'demo/demo' },
     ofBranch: (branch) =>
       answered((all) => ({
@@ -106,6 +107,7 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
     markReady: unavailable,
     merge: unavailable,
     mergeResult: unavailable,
+    close: unavailable,
     expire: () => undefined,
   };
 
@@ -159,6 +161,8 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
 
         return ownBranch(checkout);
       },
+      closedBranchOf: () => Promise.resolve(undefined),
+      isBeingClosed: () => Promise.resolve(false),
       behind: () => Promise.resolve(undefined),
       // An open one is of the branch as it is; the demo has no commits of a merged one.
       ranges: (_specId, changes) =>

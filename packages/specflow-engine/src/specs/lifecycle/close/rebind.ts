@@ -151,7 +151,11 @@ async function assertPublication(engine: SpecFlowEngine, record: CloseJournal): 
  * Close to the target and leaves none on the source. Only this Close can have made it, since it holds
  * the claims of those Specifications.
  */
-function reboundRevision(registry: WorkspaceRegistry, { plan }: CloseJournal): number | undefined {
+function reboundRevision(
+  registry: WorkspaceRegistry,
+  { plan }: CloseJournal,
+  targetId = plan.target?.workspaceId,
+): number | undefined {
   const ids = plan.occupants?.map((x) => x.specId) ?? [plan.specId];
   const bindings = registry.specBindings.filter((x) => ids.includes(x.specId));
   const generation = bindings[0]?.generation;
@@ -159,9 +163,7 @@ function reboundRevision(registry: WorkspaceRegistry, { plan }: CloseJournal): n
   return generation !== undefined &&
     generation > plan.registryRevision &&
     bindings.length === ids.length &&
-    bindings.every(
-      (x) => x.workspaceId === plan.target?.workspaceId && x.generation === generation,
-    ) &&
+    bindings.every((x) => x.workspaceId === targetId && x.generation === generation) &&
     !registry.specBindings.some((x) => x.workspaceId === plan.source.workspaceId)
     ? generation
     : undefined;
@@ -211,4 +213,46 @@ export async function rebindVerifiedClose(
     stage: 'binding-rebound',
     reboundRevision: revision,
   });
+}
+
+/**
+ * The same for a Close through a change request: its target is the main folder, which has the archive
+ * now, and its plan names none because nothing of it was held while the Close waited. Returns the
+ * registry revision; called again after a stop it finds the one it made.
+ */
+export async function rebindToMainFolder(
+  engine: SpecFlowEngine,
+  journal: CloseJournal,
+): Promise<number> {
+  const { plan } = journal;
+  const registry = await readWorkspaceRegistry(engine.context);
+  const targetId = registry.primaryWorkspaceId;
+  const made = reboundRevision(registry, journal, targetId);
+  if (made !== undefined) {
+    return made;
+  }
+
+  const target = registry.workspaces.find((entry) => entry.workspaceId === targetId);
+  if (!target || !plan.source.instanceId || plan.bindingGeneration === undefined) {
+    throw recovery('Close source/target identity or binding generation absent.');
+  }
+
+  await rebindLifecycleSpec(engine.context, {
+    operationId: plan.operationId,
+    specId: plan.specId,
+    sourceWorkspaceId: plan.source.workspaceId,
+    sourceInstanceId: plan.source.instanceId,
+    sourceRoot: plan.source.root,
+    targetWorkspaceId: target.workspaceId,
+    targetRoot: target.root,
+    ...(target.instanceId !== undefined ? { targetInstanceId: target.instanceId } : {}),
+    expectedBindingGeneration: plan.bindingGeneration,
+    resources: plan.resources,
+  });
+  const revision = reboundRevision(await readWorkspaceRegistry(engine.context), journal, targetId);
+  if (revision === undefined) {
+    throw recovery('Binding rebind was not durable.');
+  }
+
+  return revision;
 }

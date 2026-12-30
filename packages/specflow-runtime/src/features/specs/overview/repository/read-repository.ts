@@ -1,12 +1,16 @@
 import type { ArchivedSpecRecord, CurrentSpecRecord } from './model';
 
-export interface CurrentSpecsSnapshot {
+interface SpecsSnapshot {
   readonly revision: string;
+  /** No item has its `closing`, although there may be some. */
+  readonly closingsUnreadable?: true;
+}
+
+export interface CurrentSpecsSnapshot extends SpecsSnapshot {
   readonly items: readonly CurrentSpecRecord[];
 }
 
-export interface ArchiveSpecsSnapshot {
-  readonly revision: string;
+export interface ArchiveSpecsSnapshot extends SpecsSnapshot {
   readonly items: readonly ArchivedSpecRecord[];
 }
 

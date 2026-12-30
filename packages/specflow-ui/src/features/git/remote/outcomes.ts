@@ -28,6 +28,13 @@ export function branchRemoteRefusal(error: unknown): BranchRemoteErrorBody | und
     : undefined;
 }
 
+/** Nothing is created, merged or marked as ready while the Specification is being closed. */
+export function isRefusedByClosing(error: unknown): boolean {
+  const body = branchRemoteRefusal(error);
+
+  return body?.code === 'CHANGE_REQUEST_BUSY' && 'reason' in body && body.reason === 'closing';
+}
+
 /** The remote has no such branch any more: the push needs the owner's confirmation. */
 export const needsPublish = (error: unknown): boolean =>
   branchRemoteRefusal(error)?.code === 'PUSH_CONFIRMATION_REQUIRED';
@@ -129,10 +136,25 @@ export function pullErrorNotice(error: unknown): RemoteNotice {
 }
 
 /**
- * A pull that moved nothing. Only what the state read again does not say: uncommitted files and a
- * branch in use. `localBranch`: the integration branch that was pulled, not the Specification's.
+ * A pull that moved nothing. Only what the state read again does not say: uncommitted files, files it
+ * would overwrite and a branch in use. `localBranch`: the integration branch that was pulled, not the
+ * Specification's.
  */
 export function pullNotice(result: FastForward, localBranch?: string): RemoteNotice | undefined {
+  if (!result.moved && result.reason === 'ignored-file-in-the-way') {
+    const { paths, count } = result;
+    const files = { count, path: paths[0] ?? '' };
+
+    return {
+      tone: 'attention',
+      text:
+        localBranch === undefined
+          ? message('git.remote.pullOverwrites', files)
+          : message('git.remote.pullLocalOverwrites', { ...files, branch: localBranch }),
+      ...(count > 1 ? { detail: paths.join('\n') } : {}),
+    };
+  }
+
   if (result.moved || (result.reason !== 'dirty' && result.reason !== 'busy')) {
     return undefined;
   }

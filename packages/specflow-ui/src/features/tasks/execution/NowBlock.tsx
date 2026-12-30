@@ -491,7 +491,12 @@ export function NowBlock({
       current = (
         <>
           <InlineIcon name={position.outcome === 'abandoned' ? 'archive' : 'circle-check'} />
-          {t(`workflowExecution.now.terminal.${position.outcome}`)}
+          {t(
+            // The work is done; the Specification itself is still to be closed.
+            position.outcome === 'completed' && projection.subject.kind === 'specification'
+              ? 'workflowExecution.now.terminal.workDone'
+              : `workflowExecution.now.terminal.${position.outcome}`,
+          )}
         </>
       );
       facts = position.abandonment
@@ -623,8 +628,9 @@ export function NowBlock({
       // In the compact NOW the state takes the free space, so the actions sit right on one line
       // and start at the left once they wrap below it (owner, 2026-12-11).
       <div
-        // 24 px from the facts: what comes next is a group of its own.
-        className={cn('flex flex-wrap gap-2', !compact && 'mt-4')}
+        // 24 px from the facts: what comes next is a group of its own. A step that waits for
+        // something else has no action, and then no empty row.
+        className={cn('flex flex-wrap gap-2 empty:hidden', !compact && 'mt-4')}
         data-slot="workflow-actions"
       >
         {actions}

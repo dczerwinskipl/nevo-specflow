@@ -162,6 +162,7 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
   'definitions list': { placement: 'read' },
   'definitions show': { placement: 'read' },
   'definitions validate': { placement: 'read' },
+  'specs validate': { placement: 'read' },
   'agents check': { placement: 'read' },
   'agents skill show': { placement: 'read' },
   'commit status': { placement: 'read' },

@@ -35,7 +35,9 @@ diverged branch.
 It **extends** ADR 0018, which left push out of scope and named its conditions, and **amends**
 ADR 0038: the integration branch of an update is the remote's when there is one, and an update can
 merge the branch's own remote counterpart. It is **amended by**
-[ADR 0048](0048-what-the-git-host-merges.md): the commits of a merged pull request are not `outgoing`.
+[ADR 0048](0048-what-the-git-host-merges.md): the commits of a merged pull request are not `outgoing`,
+and by [ADR 0050](0050-close-through-a-pull-request.md): where Close merges, and how the local
+integration branch follows the remote after it.
 
 ## Context
 
@@ -82,7 +84,8 @@ credentials the Engine does not have, and its result is on another machine.
    update, the branch's history and comparison, when it exists; otherwise the local one. A
    Specification pinned to another branch than the project's uses the local branch. An unset
    `git.worktrees.baseRef` means the same branch instead of the Project Home's `HEAD`; an explicit
-   value, `HEAD` included, is used as it is. Close keeps merging into the local branch.
+   value, `HEAD` included, is used as it is. Close merges into the local branch only where the project
+   integrates locally ([ADR 0050](0050-close-through-a-pull-request.md)).
 7. **Push** sends one pinned commit to the branch of the same name. The port has no force option and
    no `+` refspec. The first push of a branch needs a confirmation. A branch the remote has moved is
    refused with its state, and so is a push that `pushurl`, a second `url` or `pushInsteadOf` would send
@@ -94,10 +97,14 @@ credentials the Engine does not have, and its result is on another machine.
 8. **Pull** is a fast-forward or nothing, for the Specification's branch and for the local integration
    branch. A **diverged** branch is merged by the branch update with the remote's branch as its
    source: the same preview, conflicts, Continue, Abort and recovery.
+   A pull never overwrites a file of the checkout that Git does not show as a change, such as an
+   ignored one: it moves nothing and names the files.
    The pull of the integration branch is the project's operation and moves only
    `git.integrationTargetBranch`. For a Specification pinned to another branch the state shows how that
    local branch stands and offers no pull: the branch may belong to another Specification, and a right
    on the project does not reach it.
+   A Close through a pull request also brings a local integration branch with commits of its own up to
+   date, when each of them is proved to be on the remote (ADR 0050, decision 9). Pull does not.
    A push or a pull names the branch and the commit the user saw, and a pull of the integration branch
    names that branch. Both are checked under the control lock, and another one now is refused as stale.
    The commit alone is not enough, because two branches can be at the same one.

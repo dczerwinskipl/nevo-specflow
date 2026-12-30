@@ -53,7 +53,11 @@ import { SPECIFICATION_ROOT } from '../repository';
  * output of a mutation is bounded: enough archived files would stop the Close after its folder was
  * moved.
  */
-const NO_LINE_ENDING_WARNINGS = ['-c', 'core.safecrlf=false'] as const;
+export const NO_LINE_ENDING_WARNINGS = ['-c', 'core.safecrlf=false'] as const;
+
+/** The message of the commit that archives a Specification. */
+export const archiveMessage = (slug: string, operationId: string): string =>
+  tidyMessage([`archive(spec): ${slug} [operation:${operationId}]`]);
 
 function failure(message: string): CloseOperationError {
   return new CloseOperationError('CLOSE_RECOVERY_REQUIRED', message);
@@ -216,12 +220,20 @@ export async function planArchiveMove(
   root: string,
   plan: { readonly specId: string; readonly slug: string },
 ): Promise<{ readonly move: CloseArchiveMove; readonly archivedManifest: string }> {
-  const { files, archivedManifest, ...paths } = await inspectArchiveSource(root, plan);
+  const { files, archivedManifest, manifestSha256, ...paths } = await inspectArchiveSource(
+    root,
+    plan,
+  );
+  const manifest = paths.sourcePath + '/specification.yaml';
+  const hashed = await hashedFiles(root, files);
 
   return {
     move: {
       ...paths,
-      files: await hashedFiles(root, files),
+      // The archived manifest and its pinned hash come from one read: a later edit does not match.
+      files: hashed.map((file) =>
+        file.relativePath === manifest ? { ...file, sha256: manifestSha256 } : file,
+      ),
       archivedManifestSha256: sha256Hex(archivedManifest),
     },
     archivedManifest,
@@ -494,7 +506,7 @@ export async function archiveSpecificationWithCommit(
         contents,
         movedPaths: moved.filter((path) => !contents.has(path)),
         conversion: NO_LINE_ENDING_WARNINGS,
-        message: tidyMessage([`archive(spec): ${record.plan.slug} [operation:${operationId}]`]),
+        message: archiveMessage(record.plan.slug, operationId),
         identity: commitIdentity(),
       },
       {

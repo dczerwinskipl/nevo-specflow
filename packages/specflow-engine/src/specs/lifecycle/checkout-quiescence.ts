@@ -43,11 +43,11 @@ export async function requireQuietCheckout(
 /**
  * The linked checkout a Close of `plan` still has to remove and so asks quiescence for: a Worktree or
  * Workspace Close, or a Specification Close with integration, of a managed linked source with an
- * integration target, until it is merged (the removal then asks itself). One rule for Close and for
+ * integration target or a change request, until it is merged (the removal then asks itself). One rule for Close and for
  * every preview of it.
  */
 export function checkoutRemovedByClose(
-  plan: Pick<ClosePlan, 'kind' | 'integrateToTargetBranch' | 'source' | 'target'>,
+  plan: Pick<ClosePlan, 'kind' | 'integrateToTargetBranch' | 'source' | 'target' | 'via'>,
   stage?: CloseJournal['stage'],
 ): CloseCheckout | undefined {
   const removesCheckout =
@@ -57,7 +57,8 @@ export function checkoutRemovedByClose(
   if (
     !removesCheckout ||
     !plan.source.instanceId ||
-    !plan.target ||
+    // A Close through a change request has no target, and removes the worktree like the others.
+    (!plan.target && plan.via === undefined) ||
     (stage !== undefined && isCloseEffective(stage))
   ) {
     return undefined;

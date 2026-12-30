@@ -492,7 +492,7 @@ Details begin with these rows, each only when it is known:
 
 - "Merged PR" is singular for one, and "Merged MR" on a host that calls it a merge request. The row waits
   until the worktree is gone: before that the Branch block names the pull request.
-- **Work PR** says "Closed without a merge", "Open, it has new commits" with the warning icon, or "Not
+- **Work PR** says "Closed", "Open, it has new commits" with the warning icon, or "Not
   confirmed as closed" when the host did not answer or refused. The row goes when the host's list says
   something else by now: merged, reopened, or closed since.
 - The numbers need `repository.view`.

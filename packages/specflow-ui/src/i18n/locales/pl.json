@@ -208,7 +208,7 @@
       },
       "workRequest": "PR z pracą",
       "requestOutcome": {
-        "closed": "Zamknięty bez merge'a",
+        "closed": "Zamknięty",
         "new-commits": "Otwarty, ma nowe commity",
         "not-closed": "Nie potwierdzono zamknięcia"
       },

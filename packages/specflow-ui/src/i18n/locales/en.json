@@ -208,7 +208,7 @@
       },
       "workRequest": "Work PR",
       "requestOutcome": {
-        "closed": "Closed without a merge",
+        "closed": "Closed",
         "new-commits": "Open, it has new commits",
         "not-closed": "Not confirmed as closed"
       },

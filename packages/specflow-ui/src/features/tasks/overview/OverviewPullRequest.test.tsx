@@ -520,15 +520,14 @@ describe('a Close through a pull request, on the Overview', () => {
       outcome: 'closed',
     } as const;
     show(props);
-    expect(await screen.findByText('Closed without a merge')).toBeTruthy();
-    expect(screen.getByRole('link', { name: '#82, Work PR' }).getAttribute('href')).toMatch(
-      /\/pull\/82$/,
-    );
+    const link = await screen.findByRole('link', { name: '#82, Work PR' });
+    expect(link.getAttribute('href')).toMatch(/\/pull\/82$/);
+    expect(link.closest('[data-work-request]')?.textContent).toMatch(/Closed$/);
     cleanup();
 
     const { list } = show(props, { changeRequests: fakeChangeRequestsApi('running') });
     await waitFor(() => expect(list).toHaveBeenCalled());
-    await waitFor(() => expect(screen.queryByText('Closed without a merge')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('link', { name: '#82, Work PR' })).toBeNull());
   });
 
   it('says in the dialog that it is closed once the archive arrived', async () => {

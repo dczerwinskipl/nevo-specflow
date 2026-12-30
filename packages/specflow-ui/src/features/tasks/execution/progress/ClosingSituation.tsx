@@ -18,10 +18,12 @@ const LEFT = {
 function useClosingLine(closing: SpecificationClosing) {
   const say = useMessage();
   const now = useNow();
+  const { i18n } = useTranslation();
   const { line } = closingAction(closing, {
     host: message('git.next.host'),
     target: message('git.next.target'),
     now,
+    locale: i18n.language,
   });
 
   return { text: line ? say(line.text) : undefined, isStopped: isClosingStopped(closing, now) };

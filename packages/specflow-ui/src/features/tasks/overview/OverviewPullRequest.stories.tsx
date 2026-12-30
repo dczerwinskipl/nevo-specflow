@@ -98,6 +98,11 @@ export const CloseWaiting: Story = {
   ...visual,
   args: { pullRequest: 'merged-now', closing: 'ci-running' },
 };
+/** No check exists yet: SpecFlow says how long it waits for one. */
+export const CloseWaitingForFirstCheck: Story = {
+  ...visual,
+  args: { pullRequest: 'merged-now', closing: 'first-check' },
+};
 /** Closed before its workflow ended: nothing of the workflow and of the Tasks can be started. */
 export const CloseWaitingUnfinished: Story = {
   ...visual,

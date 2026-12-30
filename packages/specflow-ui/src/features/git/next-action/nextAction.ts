@@ -79,6 +79,7 @@ export function nextAction(facts: NextFacts): NextAction {
       host: hostName(reads),
       target: facts.model.target ?? 'main',
       now: facts.now,
+      locale: facts.locale,
     });
   }
 

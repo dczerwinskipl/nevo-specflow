@@ -1,8 +1,9 @@
-import type { SpecsCollection } from '../model';
+import type { SpecsCollection, SpecsOverview } from '../model';
 import { queryOptions } from '@tanstack/react-query';
 import type { SpecsOverviewApi } from './api';
 
-import { specsOverviewKeys } from '../../read-model/queries';
+import { hasClosingEnded, specsOverviewKeys } from '../../read-model';
+import { workspaceKeys } from '../../../workspaces/read-model';
 
 export { specsOverviewKeys };
 
@@ -10,7 +11,7 @@ export { specsOverviewKeys };
 export function specsOverviewQueryOptions(api: SpecsOverviewApi, collection: SpecsCollection) {
   return queryOptions({
     queryKey: specsOverviewKeys.collection(collection),
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ client, signal }) => {
       const projection = await api.getOverview(collection, signal);
       if (projection.collection !== collection) {
         throw new Error('Specs projection scope mismatch.');
@@ -30,7 +31,22 @@ export function specsOverviewQueryOptions(api: SpecsOverviewApi, collection: Spe
         throw new Error('Invalid Specs progress aggregate.');
       }
 
+      const before = client.getQueryData<SpecsOverview>(specsOverviewKeys.collection(collection));
+      if (hasClosedOne(before, projection)) {
+        // This list is the one that is read; the archive got the Specification, or its worktree is gone.
+        const other = collection === 'current' ? 'archive' : 'current';
+        void client.invalidateQueries({ queryKey: specsOverviewKeys.collection(other) });
+        void client.invalidateQueries({ queryKey: workspaceKeys.list });
+      }
+
       return projection;
     },
   });
+}
+
+/** Whether a closing that `before` shows has ended, also when its Specification left the list. */
+function hasClosedOne(before: SpecsOverview | undefined, after: SpecsOverview): boolean {
+  const now = new Map(after.items.map(({ id, closing }) => [id, closing]));
+
+  return before?.items.some(({ id, closing }) => hasClosingEnded(closing, now.get(id))) === true;
 }

@@ -3747,6 +3747,13 @@
       "worktree": {
         "isRemoved": "The worktree will be removed",
         "stays": "The worktree stays on disk",
+        "staysFor": {
+          "too-many-files": "The worktree stays on disk: it has too many files to copy. Remove it by hand.",
+          "nested-repository": "The worktree stays on disk: it contains another Git repository. Remove it by hand.",
+          "locked": "The worktree stays on disk: it is locked in Git. Remove it by hand."
+        },
+        "limits": "SpecFlow copies at most 10,000 files or 1 GB, and asks about at most 200.",
+        "mostFilesIn": "Most files are in <code>{{path}}</code>.",
         "removed": "To be deleted",
         "copied": "To be copied"
       },
@@ -3767,7 +3774,7 @@
         "changed": "It changed after the merge. SpecFlow will not remove it.",
         "stillInUse": "It is still in use. Close that program and try again.",
         "keepOnly": {
-          "too-many-files": "Too many of its files are not in Git.",
+          "too-many-files": "It has too many files to copy.",
           "nested-repository": "It contains another Git repository.",
           "locked": "It is locked in Git."
         },
@@ -5855,6 +5862,7 @@
         "not-fetched": "The fetch failed",
         "push-refused": "The archive could not be pushed",
         "request-refused": "{{host}} did not open the pull request with the archive",
+        "first-check": "{{request}}: waiting until {{time}} for CI to start",
         "ci-running": "{{request}} is waiting for CI",
         "ci-silent": "{{request}} has no CI results",
         "ci-failed": "{{request}}: CI failed",

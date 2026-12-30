@@ -46,6 +46,8 @@ export interface WorktreeFiles {
   };
   /** The worktree cannot be removed by a Close, only left where it is. */
   readonly keepOnly?: KeepOnlyReason;
+  /** With `too-many-files`: the folder that has the most of them, relative to the worktree. */
+  readonly mostFilesIn?: string;
 }
 
 /**

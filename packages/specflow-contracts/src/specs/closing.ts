@@ -162,6 +162,11 @@ export const SpecificationClosingSchema = Type.Object(
         closed,
       ),
     ),
+    /**
+     * With the standing `ci-running`, while the pull request has no check: how long SpecFlow waits for
+     * the first one. Then it goes on without, so the time can be a little in the past.
+     */
+    firstCheckUntil: Type.Optional(Type.String()),
     /** With the step `worktree`: why the worktree is still on disk, as in `CloseCleanup`. */
     cleanup: Type.Optional(
       closedUnion([

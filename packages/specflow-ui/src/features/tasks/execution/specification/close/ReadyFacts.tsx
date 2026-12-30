@@ -224,19 +224,31 @@ export function ReadyRows({
 const filesOf = (files: WorktreeFiles) =>
   files.remove.count + files.copy.count > 0 ? <WorktreeFileLists files={files} /> : null;
 
-/** What the Close does with the worktree: removes it, or leaves it on disk and why. */
+/**
+ * What the Close does with the worktree: removes it, or leaves it on disk. When that is the only way,
+ * the line says why and what is left to the person.
+ */
 function WorktreeRow({ files, keeps }: { readonly files: WorktreeFiles; readonly keeps: boolean }) {
   const { t } = useTranslation();
   if (files.keepOnly !== undefined) {
     return (
       <Row
-        name={t('workflowExecution.close.worktree.stays')}
+        attention
+        name={t(`workflowExecution.close.worktree.staysFor.${files.keepOnly}`)}
         show={t('workflowExecution.close.why')}
       >
-        <p>
-          {t(`workflowExecution.close.pending.keepOnly.${files.keepOnly}`)}{' '}
-          {t('workflowExecution.close.files.keepConsequence')}
-        </p>
+        {files.keepOnly === 'too-many-files' ? (
+          <p className="[overflow-wrap:anywhere]">
+            {t('workflowExecution.close.worktree.limits')}{' '}
+            {files.mostFilesIn === undefined ? null : (
+              <Trans
+                i18nKey="workflowExecution.close.worktree.mostFilesIn"
+                values={{ path: files.mostFilesIn }}
+                components={{ code: CODE }}
+              />
+            )}
+          </p>
+        ) : null}
       </Row>
     );
   }

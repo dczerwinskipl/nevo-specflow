@@ -79,7 +79,8 @@ const measuredSize = {
  * ends with `/`); at most 200 entries of each `count`. `remove`: build output
  * (`git.worktrees.buildOutput`) and SpecFlow's own state, deleted with it. `copy`: copied to
  * `destination`, relative to the project folder. `ask`: the owner decides, with
- * {@link CloseFilesChoiceSchema}. `keepOnly`: the worktree cannot be removed by a Close.
+ * {@link CloseFilesChoiceSchema}. `keepOnly`: the worktree cannot be removed by a Close. With
+ * `too-many-files`, `mostFilesIn` is the folder that has the most of them.
  */
 export const WorktreeFilesSchema = Type.Object(
   {
@@ -137,6 +138,7 @@ export const WorktreeFilesSchema = Type.Object(
         Type.Literal('locked'),
       ]),
     ),
+    mostFilesIn: Type.Optional(WorktreePathSchema),
   },
   { additionalProperties: false },
 );

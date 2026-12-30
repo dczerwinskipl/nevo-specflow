@@ -468,8 +468,11 @@ export const OnlyKeep: Story = {
   args: { scenario: 'close-keep-only' },
   play: async ({ canvasElement }) => {
     const dialog = await openFromNow(canvasElement);
-    const row = await openRow(dialog, 'The worktree stays on disk');
-    await expect(row.getByText(/It contains another Git repository/)).toBeVisible();
+    const row = await openRow(
+      dialog,
+      'The worktree stays on disk: it has too many files to copy. Remove it by hand.',
+    );
+    await expect(row.getByText('.nevo/local/scratch')).toBeVisible();
     await expect(dialog.queryByRole('radio')).toBeNull();
   },
 };

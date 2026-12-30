@@ -17,7 +17,7 @@ import { inParallel, isLink, isMissing, measure, measureAll } from './files';
 import type { FolderSize } from './model';
 
 /** What the copies of one Close may take; above it the worktree can only be left where it is. */
-const COPY_LIMIT: FolderSize = { files: 10_000, bytes: 1024 ** 3 };
+export const COPY_LIMIT: FolderSize = { files: 10_000, bytes: 1024 ** 3 };
 
 /** The worktree at a folder, also at the name a Close renamed it to. */
 export interface InspectedWorktree {

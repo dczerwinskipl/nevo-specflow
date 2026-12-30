@@ -11353,6 +11353,10 @@
                     ]
                   }
                 ]
+              },
+              "mostFilesIn": {
+                "type": "string",
+                "maxLength": 4096
               }
             },
             "additionalProperties": false
@@ -12295,6 +12299,10 @@
                     ]
                   }
                 ]
+              },
+              "mostFilesIn": {
+                "type": "string",
+                "maxLength": 4096
               }
             },
             "additionalProperties": false
@@ -12679,6 +12687,10 @@
                         ]
                       }
                     ]
+                  },
+                  "mostFilesIn": {
+                    "type": "string",
+                    "maxLength": 4096
                   }
                 },
                 "additionalProperties": false
@@ -13836,6 +13848,9 @@
                 },
                 "additionalProperties": false
               },
+              "firstCheckUntil": {
+                "type": "string"
+              },
               "cleanup": {
                 "anyOf": [
                   {
@@ -14252,6 +14267,10 @@
                         ]
                       }
                     ]
+                  },
+                  "mostFilesIn": {
+                    "type": "string",
+                    "maxLength": 4096
                   }
                 },
                 "additionalProperties": false
@@ -75532,6 +75551,9 @@
                                     },
                                     "additionalProperties": false
                                   },
+                                  "firstCheckUntil": {
+                                    "type": "string"
+                                  },
                                   "cleanup": {
                                     "anyOf": [
                                       {
@@ -77580,6 +77602,9 @@
                                       }
                                     },
                                     "additionalProperties": false
+                                  },
+                                  "firstCheckUntil": {
+                                    "type": "string"
                                   },
                                   "cleanup": {
                                     "anyOf": [
@@ -98512,6 +98537,10 @@
                                           ]
                                         }
                                       ]
+                                    },
+                                    "mostFilesIn": {
+                                      "type": "string",
+                                      "maxLength": 4096
                                     }
                                   },
                                   "additionalProperties": false
@@ -99669,6 +99698,9 @@
                                   },
                                   "additionalProperties": false
                                 },
+                                "firstCheckUntil": {
+                                  "type": "string"
+                                },
                                 "cleanup": {
                                   "anyOf": [
                                     {
@@ -100085,6 +100117,10 @@
                                           ]
                                         }
                                       ]
+                                    },
+                                    "mostFilesIn": {
+                                      "type": "string",
+                                      "maxLength": 4096
                                     }
                                   },
                                   "additionalProperties": false
@@ -100890,6 +100926,9 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "firstCheckUntil": {
+                          "type": "string"
                         },
                         "cleanup": {
                           "anyOf": [
@@ -169824,6 +169863,9 @@
                           },
                           "additionalProperties": false
                         },
+                        "firstCheckUntil": {
+                          "type": "string"
+                        },
                         "cleanup": {
                           "anyOf": [
                             {
@@ -182069,6 +182111,10 @@
                               ]
                             }
                           ]
+                        },
+                        "mostFilesIn": {
+                          "type": "string",
+                          "maxLength": 4096
                         }
                       },
                       "additionalProperties": false

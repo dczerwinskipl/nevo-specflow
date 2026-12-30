@@ -1,5 +1,5 @@
 import type { ClosingHost, ClosingRequest, MergeBlockerKind } from './host';
-import type { CloseStandingKind } from '../model';
+import type { CloseJournal, CloseStandingKind } from '../model';
 
 /**
  * A host starts the checks of a commit within seconds. After this time nobody expects them any more, and
@@ -18,6 +18,21 @@ const HOST_SETTLES_MS = 2 * CI_STARTS_MS;
  */
 export const isQuiet = (ci: ClosingRequest['ci']): ci is 'not-started' | 'waiting' =>
   ci === 'not-started' || ci === 'waiting';
+
+/**
+ * While the closing waits for a first check: the time after which it judges the change request without
+ * one. It is in the past while the host still works out the merge. `undefined`: it waits for something
+ * else, or a check exists.
+ */
+export function firstCheckUntil({ stage, request }: CloseJournal): string | undefined {
+  const { quiet, standing } = request ?? {};
+
+  return stage === 'request-waiting' &&
+    standing?.kind === 'ci-running' &&
+    quiet?.ci === 'not-started'
+    ? new Date(Date.parse(quiet.since) + CI_STARTS_MS).toISOString()
+    : undefined;
+}
 
 /**
  * What an open change request with nothing but the archive still waits for; `undefined`: it can be

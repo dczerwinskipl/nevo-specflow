@@ -3,14 +3,15 @@ import { QueryClientProvider, focusManager, onlineManager } from '@tanstack/reac
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import type { SpecificationClosing } from '@nevo/specflow-contracts/specs';
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi, type Mock } from 'vitest';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { createWorkspaceIntegrationApi } from '../../../../test-support/specs/workspace/api';
 import { closings } from '../../git/next-action/closing.stories-support';
 import { useSpecificationOverviewRefresh } from '../../tasks/execution/specification/useSpecificationOverviewRefresh';
 import { STALE_AFTER_FAILURES, useRefreshFailed } from './staleness';
 import type { SpecificationApi } from './api';
-import { invalidateSpecificationWorkspace, specificationKeys } from './queries';
+import { workspaceKeys } from '../../workspaces/read-model';
+import { invalidateSpecificationWorkspace, specificationKeys, specsOverviewKeys } from './queries';
 import { useSpecificationWorkspace } from './useSpecificationWorkspace';
 
 const SPEC = 'api-integration';
@@ -98,7 +99,11 @@ describe('while the Specification is being closed', () => {
   const closed = closings['main-behind']();
 
   /** How often a minute of a visible or hidden page reads the workspace again. */
-  async function readsInAMinute(closing: SpecificationClosing | undefined, page: () => void) {
+  async function readsInAMinute(
+    closing: SpecificationClosing | undefined,
+    page: () => void,
+    during: (read: Mock) => Promise<unknown> = () => vi.advanceTimersByTimeAsync(60_000),
+  ) {
     vi.useFakeTimers();
     const workspace = await createWorkspaceIntegrationApi().getSpecificationWorkspace(SPEC);
     const read = vi.fn(() => Promise.resolve({ ...workspace, ...(closing ? { closing } : {}) }));
@@ -118,14 +123,20 @@ describe('while the Specification is being closed', () => {
     );
     await act(() => vi.advanceTimersByTimeAsync(5_000));
     read.mockClear();
-    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    await act(async () => void (await during(read)));
 
     return read.mock.calls.length;
   }
 
   it.each([
     ['goes on', going, 6],
+    ['does its last steps', closings.worktree(), 6],
     ['is over, with the worktree left', closed, 0],
+    [
+      'is over, with files to decide about',
+      { ...closings.worktree(), cleanup: 'files-in-use' as const },
+      0,
+    ],
     ['is not there', undefined, 0],
   ])('is read again on every page as long as the closing %s', async (_state, closing, reads) => {
     expect(await readsInAMinute(closing, () => undefined)).toBe(reads);
@@ -133,6 +144,68 @@ describe('while the Specification is being closed', () => {
 
   it('is not read more often on a page that reads it again itself', async () => {
     expect(await readsInAMinute(going, () => useSpecificationOverviewRefresh(SPEC))).toBe(6);
+  });
+
+  it('is read at once on a return to the page, and what is not being closed is not', async () => {
+    onTestFinished(() => focusManager.setFocused(undefined));
+    const readsOnReturn = (closing: SpecificationClosing | undefined) =>
+      readsInAMinute(
+        closing,
+        () => undefined,
+        async (read) => {
+          focusManager.setFocused(false);
+          await vi.advanceTimersByTimeAsync(5_000);
+          read.mockClear();
+          focusManager.setFocused(true);
+          await vi.advanceTimersByTimeAsync(0);
+        },
+      );
+
+    expect(await readsOnReturn(going)).toBe(1);
+    expect(await readsOnReturn(closed)).toBe(0);
+    expect(await readsOnReturn(undefined)).toBe(0);
+  });
+
+  it('has the lists and the worktrees read again when it ended in the background', async () => {
+    const workspace = await createWorkspaceIntegrationApi().getSpecificationWorkspace(SPEC);
+    let closing: SpecificationClosing | undefined = going;
+    const api = {
+      getSpecificationWorkspace: () =>
+        Promise.resolve({ ...workspace, ...(closing ? { closing } : {}) }),
+    } as unknown as SpecificationApi;
+    const client = createSpecFlowQueryClient();
+    const lists = [
+      specsOverviewKeys.collection('current'),
+      specsOverviewKeys.collection('archive'),
+      workspaceKeys.list,
+    ];
+    const outdated = () => {
+      const states = lists.map((key) => client.getQueryState(key)?.isInvalidated);
+      lists.forEach((key) => client.setQueryData(key, {}));
+
+      return states;
+    };
+
+    outdated();
+    const { result } = renderHook(() => useSpecificationWorkspace(SPEC, api), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    await waitFor(() => expect(result.current.data?.closing).toBeDefined());
+    const readAgain = () => act(() => result.current.refetch());
+    await readAgain();
+    expect(outdated()).toEqual([false, false, false]);
+
+    closing = closings.worktree();
+    await readAgain();
+    expect(outdated()).toEqual([true, true, true]);
+    await readAgain();
+    expect(outdated()).toEqual([false, false, false]);
+
+    closing = undefined;
+    await readAgain();
+    expect(outdated()).toEqual([true, true, true]);
   });
 
   it('is not read in a hidden tab', async () => {

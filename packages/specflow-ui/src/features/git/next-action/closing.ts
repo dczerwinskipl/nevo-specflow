@@ -11,6 +11,9 @@ const FAILED_LOOKS = 3;
 /** How long a merge may need to be seen in the integration branch; the Runtime waits as long. */
 const MERGE_ARRIVES_MS = 10 * 60_000;
 
+/** How long the line may name a time that is over: the last look before the merge takes a few seconds. */
+const LAST_LOOK_MS = 60_000;
+
 /** What a cancel waits for too: SpecFlow has to reach the host to close the pull request. */
 const isOutOfReach = ({ standing }: SpecificationClosing) =>
   standing?.kind === 'not-fetched' ||
@@ -114,6 +117,7 @@ export interface ClosingNames {
   /** The integration branch, or how to call it where its name is not known. */
   readonly target: Message | string;
   readonly now: number;
+  readonly locale: string;
 }
 
 /**
@@ -179,7 +183,17 @@ function lineOf(closing: SpecificationClosing, names: ClosingNames, isStopped: b
     case 'request-refused':
     case 'merge-refused':
       return refusedFor(standing.kind, standing.reason, { request, host, target });
-    case 'ci-running':
+    case 'ci-running': {
+      const until = Date.parse(closing.firstCheckUntil ?? '');
+
+      return names.now < until + LAST_LOOK_MS
+        ? message('git.next.closing.first-check', {
+            request,
+            time: new Intl.DateTimeFormat(names.locale, { timeStyle: 'short' }).format(until),
+          })
+        : message('git.next.closing.ci-running', { request });
+    }
+
     case 'ci-silent':
     case 'ci-failed':
     case 'ci-unknown':

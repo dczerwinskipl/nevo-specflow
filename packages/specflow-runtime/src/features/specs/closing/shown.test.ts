@@ -16,11 +16,13 @@ it('tells of the pull requests only a person who may see them', () => {
     workspaceId: 'workspace',
     changeRequest: link(81),
     branchRequest,
+    firstCheckUntil: '2026-12-30T08:03:00.000Z',
   };
 
   expect(shownClosing(closing, { seesRepository: true })).toMatchObject({
     changeRequest: link(81),
     branchChangeRequest: branchRequest,
+    firstCheckUntil: '2026-12-30T08:03:00.000Z',
   });
   const hidden = shownClosing(closing, { seesRepository: false });
   expect(hidden).not.toHaveProperty('changeRequest');

@@ -9,5 +9,7 @@ export function useWorkspaceCapabilities() {
     supportsSplit: supportsRuntimeWorkspaceSplit(availableWidth),
     /** The shell has measured its width: `supportsSplit` is a decision, not the initial guess. */
     measured: availableWidth !== undefined,
+    /** What the workspace has for all its columns, in px; `undefined` until it is measured. */
+    availableWidth,
   };
 }

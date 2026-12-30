@@ -1,7 +1,7 @@
 import type { PublicClosing } from '@nevo/specflow-engine';
 import { expect, it } from 'vitest';
 
-import { shownClosing } from './shown';
+import { needsSomebody, shownClosing } from './shown';
 
 it('tells of the pull requests only a person who may see them', () => {
   const link = (number: number) => ({ number, url: `https://host.example/shop/pull/${number}` });
@@ -25,4 +25,19 @@ it('tells of the pull requests only a person who may see them', () => {
   const hidden = shownClosing(closing, { seesRepository: false });
   expect(hidden).not.toHaveProperty('changeRequest');
   expect(hidden).not.toHaveProperty('branchChangeRequest');
+});
+
+it('calls for somebody when Git fails during a cancel', () => {
+  const at = '2026-12-30T08:00:00.000Z';
+  const cancelled = (kind: 'files-changed' | 'git-failed') =>
+    needsSomebody({
+      operationId: 'operation',
+      step: 'waiting',
+      startedAt: at,
+      cancelling: true,
+      standing: { kind, at },
+    });
+
+  expect(cancelled('git-failed')).toBe(true);
+  expect(cancelled('files-changed')).toBe(false);
 });

@@ -91,7 +91,8 @@ export function needsSomebody({ standing, failedAt, cancelling }: SpecificationC
     return (
       standing?.kind === 'not-fetched' ||
       standing?.kind === 'signed-out' ||
-      standing?.kind === 'no-access'
+      standing?.kind === 'no-access' ||
+      standing?.kind === 'git-failed'
     );
   }
 

@@ -299,8 +299,10 @@ export function whyNotIntegrated({
   const { branch: own, blockers } =
     published.remote === null ? { branch: undefined, blockers: [] } : published;
   const isBehind = own?.state === 'to-pull' || own?.state === 'diverged';
+  // Also what another branch of the remote has: a merge of this one leaves it out all the same.
+  const leftOut = own?.missing ?? own?.outgoing ?? { code: 0, records: 0 };
   // Newer records of SpecFlow alone go with the archive.
-  const isToPush = own !== undefined && own.outgoing.code > 0;
+  const isToPush = leftOut.code > 0;
   if (open !== undefined) {
     return {
       branch,
@@ -310,11 +312,10 @@ export function whyNotIntegrated({
     };
   }
 
-  const toMerge = isToPush ? 'push-first' : 'merge-by-hand';
+  const isThere = own !== undefined && own.state !== 'unpublished';
+  const toMerge = isToPush || !isThere ? 'push-first' : 'merge-by-hand';
   if (integration.state === 'unknown') {
     // Nobody says what was merged at such a host, but a branch that is there can still be merged.
-    const isThere = own !== undefined && own.state !== 'unpublished';
-
     return { branch, reason: canCreate || !isThere ? 'unknown' : toMerge };
   }
 
@@ -332,7 +333,7 @@ export function whyNotIntegrated({
 
       const { paths, total } = integration;
 
-      return (own?.outgoing.records ?? 0) > 0
+      return leftOut.records > 0
         ? { branch, reason: 'push-first' }
         : {
             branch,

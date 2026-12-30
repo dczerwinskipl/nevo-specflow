@@ -19,7 +19,11 @@ const isProtected = { kind: 'branch-protected', summary: 'It is protected.', rem
 const published = (
   state: 'unpublished' | 'in-sync' | 'to-push' | 'to-pull' | 'diverged',
   code = 0,
-  { records = 0, blockers = [] }: { records?: number; blockers?: readonly object[] } = {},
+  {
+    records = 0,
+    missing,
+    blockers = [],
+  }: { records?: number; missing?: number; blockers?: readonly object[] } = {},
 ): BranchRemoteState => ({
   remote: { name: 'origin' },
   blockers: blockers as Extract<BranchRemoteState, { readonly blockers: unknown }>['blockers'],
@@ -28,6 +32,7 @@ const published = (
     head: 'a'.repeat(40),
     state,
     outgoing: { code, records },
+    ...(missing === undefined ? {} : { missing: { code: missing, records } }),
     incoming: { total: 0 },
   },
 });
@@ -43,6 +48,11 @@ describe('the one thing to do before a Close through a change request', () => {
     ],
     ['merge it although nobody can compare', { open, integration: unknown }, 'request-open'],
     ['push code it does not have', { open, published: published('to-push', 1) }, 'push-first'],
+    [
+      'push also what only another branch of the remote has',
+      { open, published: published('to-push', 0, { missing: 2 }) },
+      'push-first',
+    ],
     [
       'merge it with what only the remote has',
       { open, published: published('to-pull') },
@@ -76,6 +86,11 @@ describe('the one thing to do before a Close through a change request', () => {
     [
       'push without a host to ask',
       { canCreate: false, published: published('unpublished', 1) },
+      'push-first',
+    ],
+    [
+      'push a branch whose commits another branch of the remote has',
+      { canCreate: false, published: published('unpublished') },
       'push-first',
     ],
     ['merge there by hand', { canCreate: false }, 'merge-by-hand'],

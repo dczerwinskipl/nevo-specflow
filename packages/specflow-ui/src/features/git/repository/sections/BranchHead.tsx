@@ -79,7 +79,7 @@ function Freshness({ page }: { readonly page: RepositoryPageState }) {
   const readAtHost = reads.requests?.status === 'available' ? reads.requests.readAt : undefined;
 
   return (
-    <div className="grid min-w-0 gap-1">
+    <div className="grid min-w-0 gap-2">
       <div
         className={FACTS}
         {...(fetch.failure ? { role: 'status', 'data-fetch-notice': '' } : {})}

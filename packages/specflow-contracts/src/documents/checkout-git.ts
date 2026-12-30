@@ -199,6 +199,12 @@ export const CheckoutGitStateSchema = Type.Union([
       operation: Type.Optional(GitOperationSchema),
       /** Whether the caller may commit these files: `spec.manage` on this Specification. */
       canCommit: Type.Boolean(),
+      /**
+       * Whether the caller may read what these files hold (`/git/worktree/changes` and `/patches`):
+       * `repository.view` and `repository.view-worktree` at the project, and `spec.view` on every
+       * Specification of the checkout, whose work they can be.
+       */
+      canViewWorktree: Type.Boolean(),
       attempts: Type.Array(CheckoutAttemptSchema, { maxItems: 100 }),
       /**
        * The owner's decisions whose files still wait for their commit. SpecFlow keeps trying a failed one;

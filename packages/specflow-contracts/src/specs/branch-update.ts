@@ -17,6 +17,9 @@ const Path = Type.String({ minLength: 1, maxLength: 4096 });
 const Paths = Type.Array(Path, { maxItems: 1000 });
 const Hash = Type.String({ pattern: '^[0-9a-f]{64}$' });
 
+/** Most files of one review: a merge has no limit of conflicts, a request has. */
+export const BRANCH_UPDATE_REVIEWED_MAX = 20_000;
+
 export const BranchUpdateSpecParamsSchema = Type.Object({ specId: SpecIdSchema }, closed);
 export const BranchUpdateOperationParamsSchema = Type.Object(
   { specId: CloseUuidSchema, operationId: CloseUuidSchema },
@@ -225,9 +228,12 @@ const OutsideChangeSchema = Type.Object(
       Type.Literal('modified'),
       Type.Literal('untracked'),
     ]),
+    /** There is something at the path; `false`: deleted. */
+    present: Type.Boolean(),
     /**
-     * As `WorktreeChangedFile.content`: which text of the file the fingerprint covers. Absent for a
-     * reader without `repository.view` at the project, and for a hidden file.
+     * As `WorktreeChangedFile.content`: which text of the file the fingerprint covers. Absent without a
+     * file, for a hidden file and one in a linked folder, and for a reader who may not read the
+     * uncommitted files (`canViewWorktree` of the state of the checkout).
      */
     content: Type.Optional(Hash),
   },
@@ -647,6 +653,21 @@ export const BranchUpdateReadinessQuerySchema = Type.Object(
   closed,
 );
 export type BranchUpdateResultView = Static<typeof BranchUpdateResultSchema>;
+
+/**
+ * One file of a stopped merge as the owner was shown it: the `content` its displayed diff had,
+ * `absent` for a deleted file, or `not-shown` for a file whose readiness names no `content` though it
+ * is `present`.
+ */
+export const ReviewedFileSchema = Type.Object(
+  {
+    path: Path,
+    shown: Type.Union([Hash, Type.Literal('absent'), Type.Literal('not-shown')]),
+  },
+  closed,
+);
+export type ReviewedFile = Static<typeof ReviewedFileSchema>;
+
 export const BranchUpdateContinueRequestSchema = Type.Object(
   {
     include: Type.Optional(Paths),
@@ -657,6 +678,13 @@ export const BranchUpdateContinueRequestSchema = Type.Object(
     acceptedAsIs: Type.Optional(Paths),
     /** The readiness the owner reviewed: any change since refuses `review-stale`. */
     reviewFingerprint: Hash,
+    /**
+     * What the owner was shown of every file of the review, once each: the conflicts, those kept as they
+     * are too, and the included files. The Engine compares it with what it commits: another content, a
+     * file left out or one too many, and `not-shown` for a file the caller can read, refuse
+     * `review-stale` with the paths. Never filled from a readiness that was not shown.
+     */
+    reviewed: Type.Array(ReviewedFileSchema, { maxItems: BRANCH_UPDATE_REVIEWED_MAX }),
   },
   closed,
 );

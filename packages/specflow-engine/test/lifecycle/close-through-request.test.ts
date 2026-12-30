@@ -8,6 +8,8 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { withClosing } from '../../src';
+import { withdrawClose } from '../../src/specs/lifecycle/close/checkpoint';
+import { commitArchive } from '../../src/specs/lifecycle/closing/archive-tree';
 import { FakeHost } from '../../src/specs/lifecycle/closing/host.test-support';
 import {
   bootstrapProjectHome,
@@ -114,7 +116,7 @@ async function project() {
 
 describe('the start of a Close through a change request', () => {
   it('needs everything of the branch in main of the remote, and holds nothing of the main folder', async () => {
-    const { root, work, host, engine, spec, branch, request, mergeCode } = await project();
+    const { root, work, there, host, engine, spec, branch, request, mergeCode } = await project();
     const plan = await previewCloseOperation(engine, request());
     expect(plan).toMatchObject({ via: 'pull-request', targetBranch: 'main' });
     expect(plan.target).toBeUndefined();
@@ -136,8 +138,17 @@ describe('the start of a Close through a change request', () => {
     mergeCode();
     // Work since the merge is not in main.
     await commit(work, 'later.txt');
-    await expect(reserve()).rejects.toMatchObject({ code: 'CLOSE_PREFLIGHT' });
+    await expect(reserve()).rejects.toMatchObject({
+      notIntegrated: { reason: 'update-first' },
+    });
     git(work, 'reset', '-q', '--hard', 'HEAD^');
+    // Somebody goes on with the merged branch from elsewhere.
+    git(there, 'fetch', '-q', 'origin');
+    git(there, 'checkout', '-q', '-B', branch, `origin/${branch}`);
+    await commit(there, 'elsewhere.txt');
+    git(there, 'push', '-q', 'origin', branch);
+    await expect(reserve()).rejects.toMatchObject({ notIntegrated: { reason: 'pull-first' } });
+    git(there, 'push', '-q', '-f', 'origin', `${headOf(work)}:refs/heads/${branch}`);
 
     const before = [headOf(root), git(work, 'status', '--porcelain'), git(work, 'show-ref')];
     const { journal } = await reserve();
@@ -155,6 +166,18 @@ describe('the start of a Close through a change request', () => {
       },
     });
     expect(journal.request?.branch).toMatch(/^specflow\/archive-nevo-1-[0-9a-f]{8}$/u);
+
+    // The archive gets into main after all: a closing started then has only to find it.
+    const { archiveTree, startedAt, since } = journal.request!;
+    const archived = await commitArchive(
+      work,
+      { slug: spec.slug, archiveTree },
+      { operationId: journal.plan.operationId, startedAt, base: since },
+    );
+    git(work, 'push', '-q', 'origin', `${archived}:refs/heads/main`);
+    await withdrawClose(engine, journal);
+    const again = (await reserve()).journal.request!;
+    expect(again.since).toBe(git(work, 'merge-base', 'HEAD', archived));
   });
 
   it('merges here when the project says so, and never in place of a change request that cannot be', async () => {

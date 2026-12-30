@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import type { SpecFlowEngine } from '../../../application';
 import { GitCapabilityError } from '../../../git/errors';
 import { remoteBranchRef } from '../../../version-control/git/refs';
@@ -14,17 +16,32 @@ import {
   type MergedFacts,
 } from '../../branch-update';
 import { readBranchComparison } from '../../branch-update/comparison';
-import { readNewChangeRequest, type NewChangeRequest } from '../../change-requests';
+import type { BranchIntegration } from '../../branch-update/comparison-model';
+import { mergeBase } from '../../branch-update/git';
+import {
+  hasCodeElsewhere,
+  readNewChangeRequest,
+  type NewChangeRequest,
+} from '../../change-requests';
 import { notIntegrated } from '../admission/refusals';
+import { planArchiveMove } from '../archive-effects';
 import { closedFolderName } from '../cleanup/plan';
 import {
   CloseOperationError,
   explainedRefusal,
+  REPOSITORY_PATHS_NAMED,
+  type CloseArchiveInventory,
   type CloseArchiveRequest,
   type GitClosePlan,
   type NotIntegrated,
 } from '../model';
-import { readArchiveOnMain, recordArchive, type RecordedArchive } from './archive-tree';
+import {
+  findArchiveOnMain,
+  readArchiveOnMain,
+  recordArchive,
+  type RecordedArchive,
+  type SpecificationArchive,
+} from './archive-tree';
 import type { ClosingHost, ClosingPort, ClosingRequest, HostAnswer } from './host';
 
 /** The Engine with the host's side of a Close through a change request. */
@@ -50,32 +67,82 @@ export async function startArchiveRequest(
   const main = await requireIntegrated(engine, plan);
   const { root, head } = plan.source;
   const { archiveTree, activeFiles } = await recordUnchanged(root, plan);
-  if (
-    (await readArchiveOnMain(root, { slug: plan.slug, archiveTree }, { main, head })) !==
-    'to-archive'
-  ) {
-    throw notIntegrated({ reason: 'specification-changed-in-main', branch: plan.targetBranch! });
-  }
+  const since = await startOf(plan, { slug: plan.slug, archiveTree }, { main, head });
 
   return {
     startedAt: new Date().toISOString(),
     startedBy,
-    since: main,
+    since,
     archiveTree,
     activeFiles,
     branch: archiveBranch(await closedFolderName(plan), plan.operationId),
   };
 }
 
-/** The branch is where the proof saw it; a commit made since is not in the integration branch. */
-export async function requireSourceUnchanged({ source }: GitClosePlan): Promise<void> {
-  const [branch, head] = await Promise.all([
-    attachedBranch(source.root),
-    resolveCommit(source.root, 'HEAD'),
-  ]);
-  if (branch !== source.branch || head !== source.head) {
+/**
+ * The commit after which the integration branch gets the archive. That is `main`, unless it has exactly
+ * this archive already: a merge that came after its closing was cancelled. Then the closing starts
+ * before that merge, finds it, and has nothing left to propose.
+ */
+async function startOf(
+  { source, targetBranch }: GitClosePlan,
+  archive: SpecificationArchive,
+  { main, head }: { readonly main: string; readonly head: string },
+): Promise<string> {
+  const branch = targetBranch!;
+  switch (await readArchiveOnMain(source.root, archive, { main, head })) {
+    case 'to-archive':
+      return main;
+    case 'active-changed':
+      throw notIntegrated({ reason: 'specification-changed-in-main', branch });
+    case 'archived': {
+      const since = await mergeBase(source.root, main, head);
+      if (
+        since !== undefined &&
+        (await findArchiveOnMain(source.root, archive, { main, since })) !== undefined
+      ) {
+        return since;
+      }
+
+      break;
+    }
+
+    case 'other-archive':
+      break;
+  }
+
+  throw notIntegrated({ reason: 'other-archive-in-main', branch });
+}
+
+/** The proof and the recorded archive are of the checkout as it is now, also under the control lock. */
+export async function requireSourceUnchanged(
+  plan: GitClosePlan,
+  activeFiles: readonly CloseArchiveInventory[],
+): Promise<void> {
+  if (!(await isSourceUnchanged(plan, activeFiles))) {
     throw new CloseOperationError('CLOSE_CONFLICT', 'The branch changed meanwhile. Check again.');
   }
+}
+
+/**
+ * Whether the checkout is on the commit the closing started with and has the files of the Specification
+ * that went into the archive. Files that cannot be read are changed ones.
+ */
+export async function isSourceUnchanged(
+  plan: GitClosePlan,
+  activeFiles: readonly CloseArchiveInventory[],
+): Promise<boolean> {
+  const { root, branch, head } = plan.source;
+  const [branchNow, headNow, files] = await Promise.all([
+    attachedBranch(root),
+    resolveCommit(root, 'HEAD'),
+    planArchiveMove(root, plan).then(
+      ({ move }) => move.files,
+      () => undefined,
+    ),
+  ]);
+
+  return branchNow === branch && headNow === head && isDeepStrictEqual(files, activeFiles);
 }
 
 /** Of nobody else: it ends with the operation, so no other Close pushes to it. */
@@ -125,7 +192,8 @@ export async function requireIntegrated(
     throw notIntegrated({ reason: 'not-fetched', branch, failure: failure.kind });
   }
 
-  const main = await resolveCommit(source.root, remoteBranchRef(fetched.remote.name, branch));
+  const refOf = (name: string) => remoteBranchRef(fetched.remote.name, name);
+  const main = await resolveCommit(source.root, refOf(branch));
   if (main === undefined) {
     throw notIntegrated({ reason: 'no-integration-branch', branch });
   }
@@ -143,8 +211,21 @@ export async function requireIntegrated(
     throw new CloseOperationError('CLOSE_CONFLICT', 'The branch changed meanwhile. Check again.');
   }
 
-  const integration = compared?.integration.state ?? 'unknown';
-  if (integration === 'integrated') {
+  const integration = compared?.integration ?? { state: 'unknown' };
+  if (integration.state === 'integrated') {
+    const theirs = await resolveCommit(source.root, refOf(source.branch));
+    if (
+      theirs !== undefined &&
+      (await hasCodeElsewhere(source.root, theirs, {
+        head: source.head,
+        integration: branch,
+        baseCommit: main,
+        merged: known,
+      }))
+    ) {
+      throw notIntegrated({ reason: 'pull-first', branch });
+    }
+
     return main;
   }
 
@@ -178,7 +259,7 @@ function answered<T>(answer: HostAnswer<T>, branch: string): T {
   }
 
   throw notIntegrated({
-    reason: answer.reason === 'signed-out' ? 'signed-out' : 'host-silent',
+    reason: answer.reason === 'silent' ? 'host-silent' : answer.reason,
     branch,
     ...(answer.retryAt !== undefined ? { retryAt: answer.retryAt } : {}),
   });
@@ -194,6 +275,10 @@ async function openRequest(
   );
 }
 
+interface Unknown {
+  readonly state: 'unknown';
+}
+
 /** The one thing to do first, in the order of the rule that names the next action. */
 export function whyNotIntegrated({
   branch,
@@ -204,43 +289,69 @@ export function whyNotIntegrated({
   canCreate,
 }: {
   readonly branch: string;
-  readonly integration: 'changes' | 'unknown';
+  readonly integration: Extract<BranchIntegration, { readonly state: 'changes' }> | Unknown;
   /** The open change request of the branch into `branch`. */
   readonly open: Pick<ClosingRequest, 'number' | 'url'> | undefined;
   readonly published: BranchRemoteState;
   readonly next: NewChangeRequest | undefined;
   readonly canCreate: boolean;
 }): NotIntegrated {
-  const own = published.remote === null ? undefined : published.branch;
+  const { branch: own, blockers } =
+    published.remote === null ? { branch: undefined, blockers: [] } : published;
   const isBehind = own?.state === 'to-pull' || own?.state === 'diverged';
   // Newer records of SpecFlow alone go with the archive.
   const isToPush = own !== undefined && own.outgoing.code > 0;
   if (open !== undefined) {
     return {
       branch,
-      reason: isBehind ? 'pull-first' : isToPush ? 'push-first' : 'request-open',
+      // What only the remote has is in the change request already.
+      reason: isToPush ? (isBehind ? 'pull-first' : 'push-first') : 'request-open',
       changeRequest: { number: open.number, url: open.url },
     };
   }
 
-  if (integration === 'unknown') {
-    return { branch, reason: 'unknown' };
+  const toMerge = isToPush ? 'push-first' : 'merge-by-hand';
+  if (integration.state === 'unknown') {
+    // Nobody says what was merged at such a host, but a branch that is there can still be merged.
+    const isThere = own !== undefined && own.state !== 'unpublished';
+
+    return { branch, reason: canCreate || !isThere ? 'unknown' : toMerge };
   }
 
   switch (next) {
     case 'available':
-      return {
-        branch,
-        reason: canCreate ? 'request-missing' : isToPush ? 'push-first' : 'merge-by-hand',
-      };
+      return { branch, reason: canCreate ? 'request-missing' : toMerge };
     case 'agent-working':
     case 'pull-first':
     case 'update-first':
       return { branch, reason: next };
-    case 'nothing-new':
-      return { branch, reason: 'taken-back' };
-    case undefined:
-      // It cannot be pushed or proposed now, and nothing here says why.
+    case 'nothing-new': {
+      if (integration.takenBack !== undefined) {
+        return { branch, reason: 'taken-back' };
+      }
+
+      const { paths, total } = integration;
+
+      return (own?.outgoing.records ?? 0) > 0
+        ? { branch, reason: 'push-first' }
+        : {
+            branch,
+            reason: 'records-missing',
+            paths: paths.slice(0, REPOSITORY_PATHS_NAMED),
+            count: total,
+          };
+    }
+
+    case undefined: {
+      // It cannot be pushed or proposed now.
+      const [blocker] = blockers;
+      if (blocker !== undefined) {
+        const { kind, summary, remedy } = blocker;
+
+        return { branch, reason: 'push-blocked', blocker: { kind, summary, remedy } };
+      }
+
       return { branch, reason: isToPush ? 'push-first' : 'unknown' };
+    }
   }
 }

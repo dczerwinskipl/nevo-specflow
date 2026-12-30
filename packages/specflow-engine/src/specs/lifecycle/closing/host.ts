@@ -24,7 +24,7 @@ export interface ClosingHost {
   };
   /** The change requests of `branch`, newest first, read now: never an answer from before. */
   requests(branch: string): Promise<HostAnswer<readonly ClosingRequest[]>>;
-  /** The merged change requests of these branches. */
+  /** The merged change requests of these branches, read now like {@link requests}. */
   merged(branches: readonly string[]): Promise<HostAnswer<readonly MergedChange[]>>;
   /** Opens a change request, once. */
   create(input: ArchiveRequestInput): Promise<HostAnswer<Creation>>;
@@ -45,7 +45,8 @@ export type HostAnswer<T> =
   | { readonly ok: true; readonly value: T }
   | {
       readonly ok: false;
-      readonly reason: 'signed-out' | 'silent';
+      /** `no-access`: the host refuses this account, or the repository is not at this address. */
+      readonly reason: 'signed-out' | 'no-access' | 'silent';
       /** Nothing may be sent before. */
       readonly retryAt?: string;
     };
@@ -103,15 +104,21 @@ export type Creation =
   | { readonly outcome: 'created'; readonly number: number; readonly url: string }
   /** The branch has an open one into the same base. */
   | { readonly outcome: 'exists' }
-  | { readonly outcome: 'refused' }
+  | { readonly outcome: 'refused'; readonly reason: CreationRefusal }
   | { readonly outcome: 'unknown' };
+
+/** `refused`: for a reason the host gives only as a text, which stays there. */
+export type CreationRefusal = 'nothing-new' | 'base-not-found' | 'branch-not-found' | 'refused';
 
 export type Merging =
   | { readonly outcome: 'merged' }
-  /** The host does not merge it. */
-  | { readonly outcome: 'refused' }
+  /** The host does not merge it, for sure: nothing runs there. */
+  | { readonly outcome: 'refused'; readonly reason: MergeRefusal }
   /** It runs, waits in a queue or has no answer. */
   | { readonly outcome: 'unknown' };
+
+/** `new-commits`: it has a newer commit; `changed`: another base or method; `refused`: see above. */
+export type MergeRefusal = 'new-commits' | 'changed' | 'blocked' | 'not-open' | 'refused';
 
 /** `other-commit`: it has a newer commit and was left open. `gone`: there is none with this number. */
 export type Closing = 'closed' | 'merged' | 'other-commit' | 'gone' | 'unknown';

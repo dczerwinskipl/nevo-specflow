@@ -6,6 +6,7 @@ export { listChangeRequestBranches, readChangeRequestBranch, readCommitsBehind }
 export { readProjectHosting, type ProjectHosting } from './hosting';
 export { readChangeRequestDraft, type ChangeRequestDraft } from './draft';
 export {
+  hasCodeElsewhere,
   readNewChangeRequest,
   type ChangeRequestPush,
   type NewChangeRequest,

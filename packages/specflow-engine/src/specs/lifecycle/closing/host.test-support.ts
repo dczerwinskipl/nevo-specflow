@@ -68,29 +68,43 @@ export class FakeHost implements ClosingHost, ClosingPort {
     );
 
   create = (input: ArchiveRequestInput): Promise<HostAnswer<Creation>> =>
-    this.write<Creation>('create', { outcome: 'refused' }, { outcome: 'unknown' }, () => {
-      if (this.openOf(input.branch, input.base)) {
-        return { outcome: 'exists' };
-      }
-
-      const { number, url } = this.open(input);
-
-      return { outcome: 'created', number, url };
-    });
-
-  merge = (input: ArchiveMergeInput): Promise<HostAnswer<Merging>> =>
-    this.write<Merging>('merge', { outcome: 'refused' }, { outcome: 'unknown' }, () => {
-      const request = this.find(input.number);
-      if (request?.state !== 'merged') {
-        if (request?.state !== 'open' || request.headCommit !== input.headCommit) {
-          return { outcome: 'refused' };
+    this.write<Creation>(
+      'create',
+      { outcome: 'refused', reason: 'refused' },
+      { outcome: 'unknown' },
+      () => {
+        if (this.openOf(input.branch, input.base)) {
+          return { outcome: 'exists' };
         }
 
-        this.mergeNow(input.number);
-      }
+        const { number, url } = this.open(input);
 
-      return { outcome: 'merged' };
-    });
+        return { outcome: 'created', number, url };
+      },
+    );
+
+  merge = (input: ArchiveMergeInput): Promise<HostAnswer<Merging>> =>
+    this.write<Merging>(
+      'merge',
+      { outcome: 'refused', reason: 'refused' },
+      { outcome: 'unknown' },
+      () => {
+        const request = this.find(input.number);
+        if (request?.state !== 'merged') {
+          if (request?.state !== 'open') {
+            return { outcome: 'refused', reason: 'not-open' };
+          }
+
+          if (request.headCommit !== input.headCommit) {
+            return { outcome: 'refused', reason: 'new-commits' };
+          }
+
+          this.mergeNow(input.number);
+        }
+
+        return { outcome: 'merged' };
+      },
+    );
 
   close = (input: { readonly number: number; readonly headCommit: string }) =>
     this.write<Closing>('close', 'other-commit', 'unknown', () => {

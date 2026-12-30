@@ -88,30 +88,47 @@ export function specificationFolderRefusal(
   return refusal(FOLDER_PROBLEMS[reason], { kind: 'specification-folder', reason, path });
 }
 
-const NOT_INTEGRATED: Readonly<Record<NotIntegratedReason, (branch: string) => string>> = {
+const NOT_INTEGRATED: Readonly<
+  Record<NotIntegratedReason, (branch: string, facts: NotIntegrated) => string>
+> = {
   'no-remote': () => 'The project has no remote SpecFlow can use.',
   'not-fetched': () => 'The remote cannot be read. Try again.',
   'no-integration-branch': (branch) => `The remote has no branch ${branch}.`,
   'signed-out': () => 'SpecFlow is not signed in to the Git host.',
+  'no-access': () =>
+    "The Git host does not let SpecFlow read the repository. Check the account and the remote's address.",
   'host-silent': () => 'The Git host does not answer. Try again.',
   'request-open': () => 'The pull request of the branch is not merged.',
   'push-first': (branch) => `The branch has work that is not in ${branch}. Push it.`,
+  'push-blocked': (_branch, { blocker }) =>
+    blocker === undefined ? 'Nothing can be pushed now.' : `${blocker.summary} ${blocker.remedy}`,
   'pull-first': () => 'The branch on the remote has commits that are not here. Pull them.',
   'update-first': (branch) => `Update the branch from ${branch}.`,
   'agent-working': () => 'An agent is still working.',
   'request-missing': (branch) =>
     `The branch has work that is not in ${branch}. Create a pull request.`,
-  'merge-by-hand': (branch) => `Merge the branch into ${branch} on the Git host.`,
+  'merge-by-hand': (branch) =>
+    `Merge the branch into ${branch} on the Git host. If it is merged already, update the branch from ${branch}.`,
   unknown: (branch) =>
     `SpecFlow cannot tell whether everything is in ${branch}. Update the branch from it.`,
-  'taken-back': (branch) => `Work of the branch was taken back in ${branch}.`,
-  'specification-changed-in-main': (branch) => `The Specification was changed in ${branch}.`,
+  'taken-back': (branch) =>
+    `Work of the branch was taken back in ${branch}. Update the branch: it asks what to do with that work.`,
+  'records-missing': (branch) =>
+    `Files of the branch in specs/ are not in ${branch}. Merge them with a pull request made on the Git host.`,
+  'specification-changed-in-main': (branch) =>
+    `The Specification was changed in ${branch}. Update the branch.`,
+  'other-archive-in-main': (branch) =>
+    `${branch} already has another archive of the Specification. Update the branch and settle it there.`,
 };
 
 export function notIntegrated(facts: NotIntegrated): CloseOperationError {
-  return new CloseOperationError('CLOSE_PREFLIGHT', NOT_INTEGRATED[facts.reason](facts.branch), {
-    notIntegrated: facts,
-  });
+  return new CloseOperationError(
+    'CLOSE_PREFLIGHT',
+    NOT_INTEGRATED[facts.reason](facts.branch, facts),
+    {
+      notIntegrated: facts,
+    },
+  );
 }
 
 /** One refusal with everything `problems` (at least one) report. */

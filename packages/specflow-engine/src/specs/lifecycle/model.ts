@@ -633,23 +633,34 @@ export type NotIntegratedReason =
   /** The remote does not have the integration branch. */
   | 'no-integration-branch'
   | 'signed-out'
+  /** The account may not read the repository, or the remote's address is not the one of today. */
+  | 'no-access'
   | 'host-silent'
   /** `changeRequest` is open and has all code of the branch: it has to be merged. */
   | 'request-open'
-  /** The branch has code that is not on the remote. */
+  /** The branch has work that is not on the remote. */
   | 'push-first'
+  /** Nothing can be pushed now, for the reason of `blocker`. */
+  | 'push-blocked'
   | 'pull-first'
   | 'update-first'
   | 'agent-working'
   | 'request-missing'
-  /** The branch is on the remote, and somebody has to merge it at a host SpecFlow cannot read. */
+  /**
+   * The branch is on the remote, and somebody has to merge it at a host SpecFlow cannot read. Merged
+   * already, it needs an update of the branch, which then shows it.
+   */
   | 'merge-by-hand'
   /** Whether everything is merged cannot be told; it can after an update of the branch. */
   | 'unknown'
-  /** The integration branch does not have it, for none of the other reasons: it was taken back there. */
+  /** It was merged and taken back there. An update of the branch asks what becomes of that work. */
   | 'taken-back'
-  /** The integration branch got another version of the Specification, active or archived. */
-  | 'specification-changed-in-main';
+  /** Only `paths` in the folder of the Specifications are missing, which SpecFlow proposes to nobody. */
+  | 'records-missing'
+  /** The integration branch got another version of the Specification; an update brings it here. */
+  | 'specification-changed-in-main'
+  /** The integration branch has an archive of it with other content. */
+  | 'other-archive-in-main';
 
 export interface NotIntegrated {
   readonly reason: NotIntegratedReason;
@@ -658,8 +669,17 @@ export interface NotIntegrated {
   readonly changeRequest?: { readonly number: number; readonly url: string };
   /** With `not-fetched`. */
   readonly failure?: RemoteFailure['kind'];
-  /** With `signed-out` and `host-silent`: the host is not asked again before. */
+  /** Of an answer of the host that did not come: it is not asked again before. */
   readonly retryAt?: string;
+  /** With `push-blocked`. */
+  readonly blocker?: {
+    readonly kind: string;
+    readonly summary: string;
+    readonly remedy: string;
+  };
+  /** With `records-missing`: the first ones, and how many there are. */
+  readonly paths?: readonly string[];
+  readonly count?: number;
 }
 
 /** The Close goes on once the checkout of `branch` is clean and on `commit`. */

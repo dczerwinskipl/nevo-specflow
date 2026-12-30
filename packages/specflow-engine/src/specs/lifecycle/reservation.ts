@@ -169,8 +169,8 @@ async function admitClosePlan(
       await assertSpecificationExit(engine.specificationExit, plan.specId);
     }
 
-    if (!plan.gitOff && plan.via !== undefined) {
-      await requireSourceUnchanged(plan);
+    if (!plan.gitOff && archiveRequest !== undefined) {
+      await requireSourceUnchanged(plan, archiveRequest.activeFiles);
     }
 
     // A manual-mode save writes no claim: one that landed after the flush above is judged here.

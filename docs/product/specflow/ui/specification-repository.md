@@ -488,4 +488,4 @@ states only the Git fact "Not in `main`'s history": after a squash merge, earlie
 **View changes ›** at the end of an entry's commit line (time, author, short SHA) opens the
 [Changes viewer](changes-viewer.md) on that commit, a merge commit compared with its first parent. Back
 returns to the history. It is offered on every entry, or on none: only with `repository.view` for the whole
-project, and only in the project Runtime.
+project.

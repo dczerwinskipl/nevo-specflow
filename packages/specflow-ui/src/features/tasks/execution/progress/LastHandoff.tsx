@@ -1,7 +1,7 @@
 import { Icon, InformationList, Typography } from '@nevo/ui';
 import { OperationalRow } from '../../../../shared/operational-list';
 import { productIcons } from '../../../../shared/product-icons';
-import { ViewChangesAction } from '../../../git';
+import { ViewChangesAction, useChangesViewerOffered } from '../../../git';
 import { FeedbackLink } from '../feedback/FeedbackParts';
 import { HANDOFF_MARKS, type HandoffTone } from './handoffMarks';
 
@@ -39,6 +39,7 @@ export function LastHandoff({
   readonly onViewChanges?: { readonly sha: string; readonly open: () => void } | undefined;
 }) {
   const icon = HANDOFF_MARKS[tone];
+  const changesOffered = useChangesViewerOffered();
 
   return (
     <section
@@ -83,7 +84,7 @@ export function LastHandoff({
             <Icon name={productIcons.commit} size="sm" aria-hidden="true" />
           </span>
           <span className="min-w-0 [overflow-wrap:anywhere]">{commit}</span>
-          {onViewChanges ? (
+          {onViewChanges && changesOffered ? (
             <ViewChangesAction
               sha={onViewChanges.sha}
               onOpen={onViewChanges.open}

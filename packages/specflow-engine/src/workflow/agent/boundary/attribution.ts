@@ -230,8 +230,8 @@ export function ownerStateUncommitted(paths: readonly string[]): AttributionRefu
     'WORKFLOW_OWNER_STATE_UNCOMMITTED',
     `SpecFlow's workflow files of this Specification hold changes that are not committed yet: ${listed(paths)}. ` +
       'Before an agent starts, SpecFlow commits only the workflow state of this step, and the agent ' +
-      'must not start on top of other uncommitted changes. Commit these files from Repository ' +
-      '(Repository → Commit), then ask the agent again.',
+      'must not start on top of other uncommitted changes. Commit these files on the Branch page ' +
+      '(Branch → Commit), then ask the agent again.',
     details(paths),
   );
 }

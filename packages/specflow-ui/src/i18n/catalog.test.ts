@@ -82,6 +82,8 @@ describe('message catalogues', () => {
       'documents.tree.skippedItem',
       'documents.tabs.typeAndPath',
       'common.pullRequestNumber',
+      // "{{first}} · {{second}}": two parts that are translated where they are made.
+      'git.page.pulls.beside',
       'playground.title',
       // A shell command, the same in every language.
       'create.archetype.installCommand',

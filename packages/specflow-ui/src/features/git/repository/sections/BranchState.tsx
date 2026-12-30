@@ -1,0 +1,349 @@
+import type { ReactNode } from 'react';
+import { InlineNote, Skeleton, cn } from '@nevo/ui';
+import { Trans, useTranslation } from 'react-i18next';
+import { useMessage, type MessageKey } from '../../../../i18n/message';
+import { GitNotice } from '../../remote/GitNotice';
+import type { RemoteNotice } from '../../remote/outcomes';
+import type { ActionId } from '../model/actions';
+import { inOrder, type InOrder } from '../model/inOrder';
+import { branchState } from '../model/integration';
+import { isFolded } from '../model/lists';
+import type { PageFile } from '../model/model';
+import { stateRows, type RowName } from '../model/rows';
+import type { OpenRows } from '../page/useOpenRows';
+import type { BranchPageState } from '../page/useRepositoryPage';
+import { CommitsInPlace, FilesInPlace } from './InPlace';
+import type { PageNavigation } from './navigation';
+import { FileRow, Said } from './Row';
+import { Note, Section, type SectionAction } from './Section';
+import { PlainRow, StateRow } from './StateRow';
+import { WayOutLink } from './WayOutLink';
+
+export interface BranchPart {
+  readonly page: BranchPageState;
+  readonly navigation: PageNavigation;
+  readonly rows: OpenRows;
+}
+
+/** "3 uncommitted files": how many there are is what the eye looks for. */
+export const Counted = ({
+  i18nKey,
+  count,
+  values = {},
+}: {
+  readonly i18nKey: Extract<MessageKey, `git.page.row.${string}`>;
+  readonly count: number;
+  readonly values?: Readonly<Record<string, string>>;
+}) => (
+  <Trans
+    i18nKey={i18nKey}
+    count={count}
+    values={{ ...values, count }}
+    components={{ count: <span className="font-semibold" /> }}
+  />
+);
+
+/** What a row that opens in place has from the page. */
+export const inPlace = ({ held, isOpen, onToggle }: OpenRows, row: RowName) => ({
+  isOpen: isOpen(row),
+  isMarked: held === row,
+  onToggle: (next: boolean) => onToggle(row, next),
+});
+
+function actionOf(page: BranchPageState, id: ActionId, label: string): SectionAction | undefined {
+  const state = page.actions.states[id];
+
+  return (
+    state && {
+      label,
+      state,
+      onPress: page.run[id],
+      wayOut: state.kind === 'held' ? <WayOutLink to={state.wayOut} page={page} /> : undefined,
+    }
+  );
+}
+
+/** Why the last push or pull did nothing: what it is about stands above it. */
+const Failed = ({ notice }: { readonly notice: RemoteNotice | undefined }) =>
+  notice ? <GitNotice tone={notice.tone} text={notice.text} detail={notice.detail} /> : null;
+
+function Uncommitted({ page, navigation, rows }: BranchPart) {
+  const { t } = useTranslation();
+  const { files } = page.model;
+
+  return (
+    <StateRow
+      marker="uncommitted"
+      label={<Counted i18nKey="git.page.row.uncommitted" count={files.length} />}
+      action={actionOf(page, 'commit', t('git.page.action.commit'))}
+      {...inPlace(rows, 'uncommitted')}
+    >
+      <FilesInPlace files={files} list="uncommitted" navigation={navigation} />
+    </StateRow>
+  );
+}
+
+function Unpushed({ page, navigation, rows }: BranchPart) {
+  const { t } = useTranslation();
+  const { model, remote } = page;
+  const { unpushed } = model;
+  const action = actionOf(page, 'push', t('git.page.action.push'));
+  const lead = <Failed notice={remote?.pushNotice} />;
+
+  return unpushed.total === 0 ? (
+    <PlainRow
+      marker="unpushed"
+      label={t('git.page.remoteBehind', { remote: model.remote ?? '' })}
+      action={action}
+      lead={lead}
+    />
+  ) : (
+    <StateRow
+      marker="unpushed"
+      label={<Counted i18nKey="git.page.row.unpushed" count={unpushed.total} />}
+      action={action}
+      lead={lead}
+      {...inPlace(rows, 'unpushed')}
+    >
+      <CommitsInPlace commits={unpushed} list="unpushed" navigation={navigation} />
+    </StateRow>
+  );
+}
+
+function OnRemote({ page, navigation, rows }: BranchPart) {
+  const { t } = useTranslation();
+  const { model, remote, upstream } = page;
+  const { origin, notPublished } = model;
+
+  return (
+    <StateRow
+      marker="origin"
+      label={
+        <Counted
+          i18nKey="git.page.row.origin"
+          count={origin.total}
+          values={{ remote: model.remote ?? '' }}
+        />
+      }
+      action={actionOf(
+        page,
+        'pull',
+        t(upstream.isDiverged ? 'git.page.action.pullAndMerge' : 'git.page.action.pull'),
+      )}
+      lead={
+        <>
+          {upstream.isDiverged ? (
+            <Note>{t('git.page.origin.merges', { count: notPublished })}</Note>
+          ) : null}
+          <Failed notice={remote?.pullNotice} />
+          {upstream.failure ? <GitNotice tone="danger" text={upstream.failure} /> : null}
+        </>
+      }
+      {...inPlace(rows, 'origin')}
+    >
+      <CommitsInPlace commits={origin} list="origin" navigation={navigation} />
+    </StateRow>
+  );
+}
+
+/** What an update brings, and which files it would stop at: known before anything is merged. */
+function Incoming({ page, navigation, rows }: BranchPart) {
+  const { t } = useTranslation();
+  const say = useMessage();
+  const { model, update } = page;
+  const { incoming, willConflict, target = '' } = model;
+
+  return (
+    <StateRow
+      marker="incoming"
+      label={<Counted i18nKey="git.page.row.incoming" count={incoming.total} values={{ target }} />}
+      // While it runs its own section says so, not a button that waits.
+      action={update.isRunning ? undefined : actionOf(page, 'update', t('git.page.action.update'))}
+      lead={
+        <>
+          {/* Of an open merge its own section says it. */}
+          {update.refusal && !model.merge ? (
+            <div role="alert">
+              <InlineNote tone="danger">{say(update.refusal)}</InlineNote>
+            </div>
+          ) : null}
+          {willConflict.length > 0 && !update.isRunning ? (
+            <Said isInSection icon="triangle-alert" tone="text-status-attention">
+              {t('git.page.incoming.conflict', { count: willConflict.length })}
+            </Said>
+          ) : null}
+          {/* They do not wait for one more merge after this one. */}
+          {model.merge || update.isRunning ? (
+            <Note>{t('git.page.incoming.merging', { count: incoming.total })}</Note>
+          ) : null}
+        </>
+      }
+      {...inPlace(rows, 'incoming')}
+    >
+      <Met page={page} navigation={navigation} />
+      <CommitsInPlace commits={incoming} list="incoming" navigation={navigation} />
+    </StateRow>
+  );
+}
+
+/** The files that both sides changed, before the commits that bring them. */
+function Met({
+  page: { model, unread, update },
+  navigation,
+}: Pick<BranchPart, 'page' | 'navigation'>) {
+  const { t } = useTranslation();
+  const { willConflict, bothSides, merge } = model;
+  if (merge || update.isRunning) {
+    return null;
+  }
+
+  if (willConflict.length > 0) {
+    return (
+      <div className="pb-1">
+        <FilesInPlace
+          files={willConflict.map((path): PageFile => ({ path, status: 'M' }))}
+          list="conflict"
+          navigation={navigation}
+        />
+      </div>
+    );
+  }
+
+  if (bothSides.count === 0) {
+    return unread.has('comparison') ? <Skeleton className="my-1.5 h-4 w-40" /> : null;
+  }
+
+  // Without a known conflict they are only a hint: a long list of them says nothing.
+  const isListed = bothSides.paths.length === bothSides.count && !isFolded(bothSides.count);
+
+  return (
+    <div className="pb-1">
+      <div className="py-1">
+        <Said isInSection icon="info">
+          {t('git.page.incoming.bothSides', { count: bothSides.count })}
+        </Said>
+      </div>
+      {isListed
+        ? bothSides.paths.map((path) => (
+            <FileRow
+              key={path}
+              file={{ path, status: 'M' }}
+              // It opens all the changes at that file, so their row is the marked one.
+              selected={false}
+              onOpen={
+                navigation.canOpen({ show: 'incoming' })
+                  ? () => navigation.onShow({ show: 'incoming', file: path })
+                  : undefined
+              }
+            />
+          ))
+        : null}
+    </div>
+  );
+}
+
+const MARKS = {
+  done: { icon: 'check', tone: 'text-status-success' },
+  check: { icon: 'triangle-alert', tone: 'text-status-attention' },
+  quiet: { icon: 'check', tone: 'text-content-muted' },
+} as const satisfies Record<InOrder['mark'], { icon: 'check' | 'triangle-alert'; tone: string }>;
+
+/** What needs nothing, or what the page just did, in one line at the end. */
+function InOrderLine({ state: { lines, mark } }: { readonly state: InOrder }) {
+  const say = useMessage();
+
+  return (
+    <div data-in-order="" {...(mark === 'quiet' ? {} : { role: 'status' })}>
+      <Said isInSection {...MARKS[mark]}>
+        <span className="flex flex-wrap gap-x-1 text-content-secondary">
+          {lines.map((line, index) => (
+            <span key={index}>{say(line)}</span>
+          ))}
+        </span>
+      </Said>
+    </div>
+  );
+}
+
+const NOTHING_SAID: InOrder = { mark: 'quiet', lines: [] };
+
+function orderOf(
+  { model, after, remote, reads, update, unread, failure, notRead }: BranchPageState,
+  saysNothingYet: boolean,
+): InOrder {
+  const isBusy =
+    model.merge !== undefined ||
+    update.view !== undefined ||
+    update.isRunning ||
+    remote?.running !== undefined ||
+    reads.git?.operation !== undefined ||
+    failure !== undefined;
+  if (isBusy) {
+    return NOTHING_SAID;
+  }
+
+  const { said, changes, takenBack } =
+    branchState(model, { isRead: !unread.has('comparison') }) ?? {};
+
+  return inOrder(model, {
+    news: after.news,
+    isFetched:
+      reads.remote?.remote === null ||
+      (remote !== undefined && !remote.fetch.failure && remote.fetch.at !== undefined),
+    isOld: notRead === 'old',
+    saysNothingYet,
+    integrated: said?.kind === 'integrated' ? said.text : undefined,
+    // With something that still waits the branch does not look finished.
+    takenBack: changes ? undefined : takenBack?.label,
+  });
+}
+
+const ROWS = {
+  uncommitted: Uncommitted,
+  unpushed: Unpushed,
+  origin: OnRemote,
+  incoming: Incoming,
+} as const satisfies Record<ReturnType<typeof stateRows>[number], (part: BranchPart) => ReactNode>;
+
+/**
+ * Everything that waits on the branch, from the files on disk to the integration branch: a row for
+ * each, which is both its number and the way to its list, and what is in order in one line.
+ */
+export function BranchState({
+  saysNothingYet,
+  ...part
+}: BranchPart & {
+  /** The page itself says that there is nothing yet. */
+  readonly saysNothingYet: boolean;
+}) {
+  const { t } = useTranslation();
+  const { model, actions, after } = part.page;
+  const names = stateRows(model, {
+    outdated: after.outdated,
+    isPushShown: actions.states.push !== undefined,
+  });
+  const order = orderOf(part.page, saysNothingYet);
+  if (names.length === 0 && order.lines.length === 0) {
+    return null;
+  }
+
+  return (
+    <Section marker="state" title={t('git.page.section.state')}>
+      <div className="grid min-w-0 gap-2 pointer-coarse:gap-0">
+        {names.map((name) => {
+          const StateOf = ROWS[name];
+
+          return <StateOf key={name} {...part} />;
+        })}
+        {order.lines.length > 0 ? (
+          <div className={cn('grid gap-1 pb-1', names.length > 0 && 'pointer-coarse:pt-2.5')}>
+            <InOrderLine state={order} />
+            {order.takenBack ? (
+              <InOrderLine state={{ mark: 'check', lines: [order.takenBack] }} />
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </Section>
+  );
+}

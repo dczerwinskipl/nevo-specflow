@@ -24,7 +24,7 @@ vi.mock('../../git/repository/CheckoutRepository', () => ({
   CheckoutRepository: (props: { readonly onOpenRepository?: () => void }) =>
     props.onOpenRepository ? (
       <button type="button" onClick={props.onOpenRepository}>
-        Open repository
+        Open branch
       </button>
     ) : null,
 }));
@@ -86,7 +86,7 @@ function renderTask(
 describe('TaskAuthoringView layout', () => {
   afterEach(cleanup);
 
-  it('links the Repository block to the Repository screen only while a merge is unfinished', async () => {
+  it('links the Branch block to the Branch page only while a merge is unfinished', async () => {
     const { history } = pushedLocations();
     const open = (merging: boolean) => {
       const state = vi.fn(() =>
@@ -117,11 +117,11 @@ describe('TaskAuthoringView layout', () => {
     const clean = open(false);
     await waitFor(() => expect(clean).toHaveBeenCalled());
     await act(() => clean.mock.results[0]!.value as Promise<unknown>);
-    expect(screen.queryByRole('button', { name: 'Open repository' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open branch' })).toBeNull();
     cleanup();
 
     open(true);
-    fireEvent.click(await screen.findByRole('button', { name: 'Open repository' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open branch' }));
     await waitFor(() => expect(history.location.pathname).toBe(`/specs/${SPEC}/repository`));
   });
 

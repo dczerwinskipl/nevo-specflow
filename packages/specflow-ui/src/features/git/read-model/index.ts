@@ -20,7 +20,7 @@ export {
   type OwnOperation,
 } from './ownOperation';
 export { useUnreadBranch } from './useUnreadBranch';
-export { useCheckoutGitState } from './useCheckoutGitState';
+export { checkoutGitQuery, useCheckoutGitState } from './useCheckoutGitState';
 export { checkoutWaitOf, isCommitAsked } from './checkoutWait';
 export {
   gitOperationHolding,

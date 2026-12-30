@@ -191,7 +191,7 @@ entry, an `Alert` (failed: danger; stopped, interrupted: attention); a completed
   read. A Session reads the checkout only when one of its loaded Turns has this sentence: once when it
   opens, and again at each Turn end.
 - **Actions**: **Review workspace changes** opens the uncommitted files on the
-  [Repository page](specification-repository.md) of the Specification whose workspace the agent works in,
+  [Branch page](specification-repository.md) of the Specification whose workspace the agent works in,
   when there are some or while the count is not known; without a checkout to read it is not offered. **View technical details** discloses the error code
   and the Runtime's message.
 

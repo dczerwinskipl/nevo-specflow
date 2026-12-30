@@ -138,7 +138,7 @@ generic registry:
 
 - The previous `specification.views` tab registry is removed. Full Primary
   pages are owned by feature-specific TanStack Router routes, including
-  Documents List, Full Document, Sessions List, Changes, Repository and Full Task.
+  Documents List, Full Document, Sessions List, Branch and Full Task.
   `/specs/:specId` is Specification Overview; old `?view` addresses redirect.
 - `specification.attention.items`: Tasks, Sessions, Git and Specification own their
   own Attention facts, priority, actions, and presentation. The backend's domain
@@ -229,7 +229,7 @@ The current product routes under the guarded layout are:
 - `/specs/:specId` for the owning Specification, with `?collection=current|archive` as parent return
   context; loads server state via TanStack Query and renders the Specification Workspace;
 - `/specs/:specId/documents` and `/specs/:specId/documents/:documentId` for Documents List and Full Document;
-- `/specs/:specId/sessions` and `/specs/:specId/repository` for feature-owned pages; what the Repository page shows is in its search ([addresses](../product/specflow/ui/specification-repository.md#addresses)), and `/specs/:specId/changes` only redirects there with `replace`;
+- `/specs/:specId/sessions` and `/specs/:specId/repository` for feature-owned pages; what the Branch page shows is in its search ([addresses](../product/specflow/ui/specification-repository.md#addresses)), and `/specs/:specId/changes` only redirects there with `replace`;
 - `/specs/:specId/tasks/:taskId` for Full Task detail, with the collection as optional return context;
   reads Task detail directly, independently of Workspace Task groups or Workspace read availability;
 - `/specs/:specId/sessions/new` for New Session of that Specification;
@@ -355,7 +355,7 @@ links) whether it was reached by client navigation or opened cold (direct link, 
   source.
 - **Loading.** Until the read settles, the switcher shows a neutral placeholder and the
   Sessions entry renders without count or previews. No failure copy or activity status is shown, and the Git destinations
-  (Changes, Repository) are not rendered, so a cold load never flashes items that the settled
+  (Branch, CI/CD) are not rendered, so a cold load never flashes items that the settled
   metadata would remove.
 - **Failure.** "Unable to load Specification information" is shown only after the Workspace
   request actually failed without a snapshot, with Retry wired to that query. A failed refresh

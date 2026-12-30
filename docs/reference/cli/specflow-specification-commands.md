@@ -72,7 +72,7 @@ read: it shows the open update or the preview, with the checkout's queued docume
 workflow runs a Project Home update stops) and the fingerprint. `update` without `--fingerprint`
 uses the preview as it is now; `--start-point --confirm-integrated <sha>` merges from the branch's
 start point, confirming that the integration branch already contains that start commit. The command
-asks no Git host, so it does not know of a squash-merged pull request; the Repository page does. A merge
+asks no Git host, so it does not know of a squash-merged pull request; the Branch page does. A merge
 with conflicts stops: resolve them, then `continue` (`--include` adds a changed path outside the
 conflicts; `--confirm` takes the checkout as it is now, `--fingerprint` the reviewed state) or
 `abort` (`--confirm` discards resolution edits). A binary, delete/modify or rename conflict, or a
@@ -651,7 +651,7 @@ nevo-specflow commit --scope all --spec payments --json
   starting `Kept uncommitted:` names a shared file (the Task index, the Specification run record) that holds changes
   that are not this change's own or whose other files are not committed yet, a line starting `Nothing of this change
 committed:` earlier changes that cannot be separated from it, and a line starting `No commit made now:` a change
-  that was already recorded earlier (a repeated request); all point to Repository or this command.
+  that was already recorded earlier (a repeated request); all point to the Branch page or this command.
 - **Safety.** A listed path that was edited after the Engine wrote it, or a checkout on another branch than the one
   the changes were made on, refuses the whole request (`MANUAL_COMMIT_CONFLICT`); a protected branch is
   `BRANCH_PROTECTED`; while document commits of the scope are pending, failed or need recovery the command is

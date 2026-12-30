@@ -1,14 +1,20 @@
 // @vitest-environment jsdom
 import type { ReactNode } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
 import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
+import { createSpecFlowQueryClient } from '../../../../app/queryClient';
+import { checkoutGitKey } from '../../../git/read-model';
 import { useCheckoutChanges } from './useCheckoutChanges';
-import { useWorkspaceChangesAfterTurn } from './useWorkspaceChangesAfterTurn';
+import {
+  useWorkspaceChangesAfterTurn,
+  type WorkspaceChangesNow,
+  type WorkspaceChangesSource,
+} from './useWorkspaceChangesAfterTurn';
 
-const checkoutGitApi = { state: vi.fn<() => Promise<CheckoutGitState>>() };
+const checkoutGitApi = { state: vi.fn<(specId: string) => Promise<CheckoutGitState>>() };
 vi.mock('../../../../app/useAppServices', () => ({ useAppServices: () => ({ checkoutGitApi }) }));
 
 const file = { path: 'src/auth.ts', kind: 'outside', status: 'M' } as const;
@@ -34,7 +40,7 @@ const session = (...entries: object[]) => ({ entries }) as unknown as SessionSna
 
 /** What the Session of `spec-s` says of the workspace, from the real query over a fake Runtime. */
 function changesAfter(snapshot: SessionSnapshot) {
-  const client = new QueryClient();
+  const client = createSpecFlowQueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
@@ -44,6 +50,54 @@ function changesAfter(snapshot: SessionSnapshot) {
       useWorkspaceChangesAfterTurn(current, useCheckoutChanges('spec-s')),
     { wrapper, initialProps: snapshot },
   );
+}
+
+const filesOf = (count: number) =>
+  git({ files: Array.from({ length: count }, (_, index) => ({ ...file, path: `${index}.ts` })) });
+
+/**
+ * The route, whose query it is, with the Session as its child, whose effects run first. `said` has
+ * what every render of the Session said.
+ */
+function openRoute(client = createSpecFlowQueryClient()) {
+  const said: (WorkspaceChangesNow | undefined)[] = [];
+  const interrupted = session(...turn('a', 'interrupted'));
+  const completed = session(...turn('a', 'completed'));
+
+  function Session({
+    snapshot,
+    source,
+  }: {
+    readonly snapshot: SessionSnapshot;
+    readonly source: WorkspaceChangesSource | undefined;
+  }) {
+    said.push(useWorkspaceChangesAfterTurn(snapshot, source));
+
+    return null;
+  }
+
+  function Route({ specId, needs = true }: { readonly specId?: string; readonly needs?: boolean }) {
+    return (
+      <Session snapshot={needs ? interrupted : completed} source={useCheckoutChanges(specId)} />
+    );
+  }
+
+  const at = (props: Parameters<typeof Route>[0]) => (
+    <QueryClientProvider client={client}>
+      <Route {...props} />
+    </QueryClientProvider>
+  );
+  const { rerender } = render(at({}));
+
+  return {
+    said,
+    /** The same route, now of this Specification. */
+    open: async (specId: string, needs?: boolean) => {
+      said.length = 0;
+      rerender(at({ specId, ...(needs === undefined ? {} : { needs }) }));
+      await settle();
+    },
+  };
 }
 
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
@@ -91,6 +145,80 @@ describe('useWorkspaceChangesAfterTurn over the checkout', () => {
     await waitFor(() => expect(result.current).toEqual({ count: undefined, reviewable: true }));
     await settle();
     expect(result.current).toEqual({ count: undefined, reviewable: true });
+  });
+
+  it('does not count a read that began before the last Turn ended', async () => {
+    const interrupted = turn('a', 'interrupted');
+    const { promise: early, resolve: answerEarly } = Promise.withResolvers<CheckoutGitState>();
+    checkoutGitApi.state.mockImplementationOnce(() => early);
+    const { result, rerender } = changesAfter(session(...interrupted));
+    await settle();
+
+    checkoutGitApi.state.mockImplementation(() => Promise.resolve(filesOf(5)));
+    rerender(session(...interrupted, ...turn('b', 'interrupted')));
+    await settle();
+    answerEarly(filesOf(0));
+    await settle();
+
+    expect(result.current).toEqual({ count: 5, reviewable: true });
+    expect(checkoutGitApi.state).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads the checkout of a Specification that is known late, once', async () => {
+    checkoutGitApi.state.mockImplementation(() => Promise.resolve(filesOf(5)));
+    const { open, said } = openRoute();
+
+    await settle();
+    expect(checkoutGitApi.state).not.toHaveBeenCalled();
+    await open('spec-s');
+
+    expect(checkoutGitApi.state.mock.calls.map(([specId]) => specId)).toEqual(['spec-s']);
+    expect(said.at(-1)).toEqual({ count: 5, reviewable: true });
+  });
+
+  it('never states a cached count of a Specification that is known late', async () => {
+    const client = createSpecFlowQueryClient();
+    client.setQueryData(checkoutGitKey('spec-s'), filesOf(0));
+    checkoutGitApi.state.mockImplementation(() => Promise.resolve(filesOf(5)));
+    const { open, said } = openRoute(client);
+
+    await open('spec-s');
+
+    expect(checkoutGitApi.state.mock.calls.map(([specId]) => specId)).toEqual(['spec-s']);
+    expect(said.at(-1)).toEqual({ count: 5, reviewable: true });
+    expect(said.map((now) => now?.count)).not.toContain(0);
+  });
+
+  it('reads again for another Specification and on the way back', async () => {
+    const files: Record<string, number> = { 'spec-1': 0, 'spec-2': 2 };
+    checkoutGitApi.state.mockImplementation((specId) => Promise.resolve(filesOf(files[specId]!)));
+    const { open, said } = openRoute();
+
+    await open('spec-1');
+    expect(said.at(-1)).toEqual({ count: 0, reviewable: false });
+    await open('spec-2');
+    expect(said.at(-1)).toEqual({ count: 2, reviewable: true });
+    expect(said.map((now) => now?.count)).not.toContain(0);
+
+    files['spec-1'] = 5;
+    await open('spec-1');
+    expect(said.at(-1)).toEqual({ count: 5, reviewable: true });
+    expect(said.map((now) => now?.count)).not.toContain(0);
+    expect(checkoutGitApi.state.mock.calls.map(([specId]) => specId)).toEqual([
+      'spec-1',
+      'spec-2',
+      'spec-1',
+    ]);
+  });
+
+  it('does not read on the way back when no Turn of that Session needs it', async () => {
+    const { open } = openRoute();
+    await open('spec-1');
+    await open('spec-2');
+
+    await open('spec-1', false);
+
+    expect(checkoutGitApi.state).toHaveBeenCalledTimes(2);
   });
 
   it('offers no review where Git is off', async () => {

@@ -25,6 +25,8 @@ export interface FullListProps {
   readonly item?: string | undefined;
   /** The files of a comparison; `undefined` while they are read. */
   readonly compared: readonly PageFile[] | undefined;
+  /** What the branch changed is still being compared with its target. */
+  readonly isComparing?: boolean;
   readonly selected: Selection | undefined;
   /** What was searched for when the list was left; without it the list opens whole. */
   readonly query?: string | undefined;

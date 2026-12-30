@@ -55,8 +55,8 @@ and contribute through narrow ports. Project mode never falls back to demo fixtu
   (`primary` or `linked`), `createdBranch` (the branch Create made for a linked checkout, as
   registered) and `integrationBranch` (pinned on the registration, else
   `git.integrationTargetBranch`). It is registration and configuration, never the checkout's current
-  Git state: it makes the Repository a destination, and the current branch and working tree are
-  read with Git by the Repository page (branch update status, checkout Git state), never by this
+  Git state: it makes Branch a destination, and the current branch and working tree are
+  read with Git by the Branch page (branch update status, checkout Git state), never by this
   read.
 
 ## Summary and Documents

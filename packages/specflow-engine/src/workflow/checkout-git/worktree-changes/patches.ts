@@ -6,6 +6,7 @@ import type {
 
 import { GitCapabilityError } from '../../../git/errors';
 import { executeGit, type GitReadOptions } from '../../../git/process';
+import { withFilesReadAnew } from '../../../specs/branch-update/git';
 import { DocumentError } from '../../../specs/document-rules/errors';
 import { BASE, EXIT_CODE_REASON, PATCH_FORMAT, readGit } from '../commit-changes/git';
 import { readWithWholeConflicts } from '../commit-changes/conflict-patch';
@@ -66,7 +67,8 @@ async function addedFilePatch(
  * limits of a commit's. A file that is no longer uncommitted, or no longer holds the `content` of the
  * request before or after its patch was read, is `stale` alone. Only a path Git names as uncommitted
  * is read, so no path of a request reaches another file. A hidden file, and one paired with a hidden
- * one by a rename or copy, is `missing` and never read. `COMMIT_READ_STALE` when there is another
+ * one by a rename or copy, is `missing` and never read. A staged file is compared as it is on disk, as
+ * `content` names it, also when Git would take it from the index. `COMMIT_READ_STALE` when there is another
  * last commit or other diff settings than the manifest's. The request is validated by the caller.
  * Reads only.
  */
@@ -83,13 +85,18 @@ export async function readWorktreeFilePatches(
     );
   }
 
-  const [{ tracked, deleted, untracked }, isNeverShown] = await Promise.all([
+  const [{ tracked, deleted, staged, untracked }, isNeverShown] = await Promise.all([
     readUncommittedPaths(root),
     hiddenWithPairs(root, tree, isHidden),
   ]);
   const added = new Set(untracked);
   const hidden = (path: string | undefined) => path !== undefined && isNeverShown(path);
-  const patchOf = (path: string, previousPath: string | undefined, held: HeldNow) =>
+  const patchOf = (
+    path: string,
+    previousPath: string | undefined,
+    held: HeldNow,
+    env: GitReadOptions['env'],
+  ) =>
     readFilePatch(path, request.full === true, async (options) => {
       if (!added.has(path)) {
         // Git could go through the linked folder; for a deletion it reads the last commit alone.
@@ -104,7 +111,11 @@ export async function readWorktreeFilePatches(
             ...pathspecsOf(path, previousPath),
           ];
 
-          return filePatchOf(await readGit(root, args, options), path, previousPath);
+          return filePatchOf(
+            await readGit(root, args, { ...options, ...(env && { env }) }),
+            path,
+            previousPath,
+          );
         });
       }
 
@@ -115,7 +126,11 @@ export async function readWorktreeFilePatches(
       return held.state === 'file' ? addedFilePatch(root, path, options) : undefined;
     });
 
-  return {
+  const taken = request.files.flatMap(({ path }) =>
+    staged.has(path) && !isNeverShown(path) ? [path] : [],
+  );
+
+  return withFilesReadAnew(root, taken, async (env) => ({
     files: await inBatches(
       request.files,
       PATCH_CONCURRENCY,
@@ -135,10 +150,11 @@ export async function readWorktreeFilePatches(
           return { path, state: 'stale' };
         }
 
-        const patch = await patchOf(path, previousPath, held);
+        // The copy is newer than the index, so Git would trust the times of a file not prepared in it.
+        const patch = await patchOf(path, previousPath, held, staged.has(path) ? env : undefined);
 
         return named(await readHeldNow(root, path)) === content ? patch : { path, state: 'stale' };
       },
     ),
-  };
+  }));
 }

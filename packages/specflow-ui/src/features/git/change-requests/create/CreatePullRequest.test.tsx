@@ -145,13 +145,17 @@ describe('the form of a new pull request', () => {
     await screen.findByRole('dialog', { name: 'Create pull request' });
     expect(history.location.pathname).toBe('/specs/nevo-6/repository');
     await waitFor(() => expect(history.location.state.specflowCreateChangeRequest).toBeUndefined());
+
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Create PR'));
   });
 });
 
 describe('what came of creating one', () => {
-  it('stands in the list, with the focus', async () => {
+  it('leads the page, with the focus', async () => {
     await submit('created');
-    const row = await screen.findByRole('button', { name: /^#82/ });
+    const row = await screen.findByRole('button', { name: /^Pull request #82/ });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(row));
   });
@@ -437,7 +441,7 @@ describe('a late answer', () => {
     await read.give(await listed('created-now'));
 
     // The page has it; nobody asked to go anywhere.
-    expect(await screen.findByRole('button', { name: /^#82/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Pull request #82/ })).toBeTruthy();
     expect(history.location.pathname).toBe('/specs/nevo-6/repository');
     expect(screen.queryByRole('dialog')).toBeNull();
   });

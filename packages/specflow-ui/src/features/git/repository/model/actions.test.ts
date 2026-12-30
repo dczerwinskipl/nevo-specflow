@@ -232,7 +232,9 @@ describe('what the page can change', () => {
       'Aktualizacja będzie możliwa po odświeżeniu danych.',
     );
     expect(decided(waiting, { running: 'update' })).toMatchObject({
-      cause: 'Trwa aktualizacja brancha. Commit i push będą możliwe po jej zakończeniu.',
+      cause: undefined,
+      commit: 'Commit będzie możliwy po zakończeniu aktualizacji.',
+      push: 'Push będzie możliwy po zakończeniu aktualizacji.',
       update: 'running',
     });
   });

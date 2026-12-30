@@ -31,7 +31,7 @@ related:
 Current. The owner accepted the direction for issue #477 on 2026-12-27. All decisions
 are implemented for GitHub. Decisions 17 to 20 were added for issue #569, where the owner decided that
 SpecFlow sends the text of a squash commit, shows it before the merge and does not rewrite the branch.
-Decisions 21 and 22 were added on 2026-12-30 for the Repository page.
+Decisions 21 and 22 were added on 2026-12-30 for the Branch page.
 
 It **extends** [ADR 0046](0046-pull-requests-of-the-git-host.md), which left creating and merging
 undecided, and changes its decision 10: Update branch now uses what the host says was merged. It

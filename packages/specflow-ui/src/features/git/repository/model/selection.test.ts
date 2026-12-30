@@ -140,9 +140,8 @@ describe('what the page opens with', () => {
       item: HEAD,
     });
     expect(select({}, behind)).toEqual({ show: 'conflict', item: 'src/a.ts' });
-    expect(select({}, { status: statusOf(previewOf({ behind: 3 })) })).toEqual({
-      show: 'incoming',
-    });
+    // What main has new does not open by itself: it is not about this branch.
+    expect(select({}, { status: statusOf(previewOf({ behind: 3 })) })).toEqual({ show: 'branch' });
     expect(select({}, { requests: requestsOf([pullOf()]) })).toEqual({ show: 'pull', item: '80' });
     expect(select({})).toEqual({ show: 'branch' });
   });
@@ -195,6 +194,7 @@ describe('what the page opens with', () => {
       item: HEAD,
     });
     expect(select({ list: 'uncommitted' }, dirty)).toMatchObject({ item: 'src/a.ts' });
+    expect(select({ list: 'history' })).toEqual({ list: 'history', show: 'branch' });
   });
 });
 

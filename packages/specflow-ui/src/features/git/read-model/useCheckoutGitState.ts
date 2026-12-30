@@ -1,14 +1,29 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
 import { useAppServices } from '../../../app/useAppServices';
 import { isApiError, isReplacedRepository } from '../../../api';
 import { followCheckout, operationOf } from './followCheckout';
+import type { CheckoutGitApi } from './api';
 import { checkoutGitKey } from './keys';
 import { useAwaitedRead } from './ownOperation';
 
 /** How often an open screen reads the checkout again: files change on disk without SpecFlow. */
 const REFRESH_MS = 20_000;
+
+/** The one read of a checkout's Git state, for the hook below and for a reader that asks by itself. */
+export const checkoutGitQuery = (checkoutGitApi: CheckoutGitApi, specId: string) =>
+  queryOptions({
+    queryKey: checkoutGitKey(specId),
+    queryFn: async ({ signal, client }) => {
+      const before = client.getQueryData<CheckoutGitState>(checkoutGitKey(specId));
+      const state = await checkoutGitApi.state(specId, signal);
+      followCheckout(client, specId, before, state);
+
+      return state;
+    },
+    retry: false,
+  });
 
 /**
  * The Git state of a Specification's checkout. `hidden`: Git is off, or this Runtime has no
@@ -25,16 +40,8 @@ export function useCheckoutGitState(
 ) {
   const { checkoutGitApi } = useAppServices();
   const query = useQuery({
-    queryKey: checkoutGitKey(specId),
-    queryFn: async ({ signal, client }) => {
-      const before = client.getQueryData<CheckoutGitState>(checkoutGitKey(specId));
-      const state = await checkoutGitApi.state(specId, signal);
-      followCheckout(client, specId, before, state);
-
-      return state;
-    },
+    ...checkoutGitQuery(checkoutGitApi, specId),
     enabled,
-    retry: false,
     refetchInterval: ({ state }) =>
       onlyDuringOperation && operationOf(state.data) === undefined ? false : REFRESH_MS,
     // However recent the last read: what happened meanwhile happened in a terminal.

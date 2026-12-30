@@ -14,6 +14,7 @@ import { CommitList } from './CommitList';
 import { FileList, useFileList } from './FileList';
 import { ListFrame, isChosen, type FullListProps } from './ListFrame';
 import { filesOf, listTitle } from './listOf';
+import { WholeBranch } from './WholeBranch';
 
 /** A search of commits reads from the Runtime: not for every letter. */
 const SEARCH_AFTER_MS = 250;
@@ -35,8 +36,10 @@ export function FullList(props: FullListProps) {
   );
 }
 
-function Commits(props: FullListProps & { readonly list: 'unpushed' | 'origin' | 'incoming' }) {
-  const { model, list, selected, onShow } = props;
+function Commits(
+  props: FullListProps & { readonly list: 'unpushed' | 'origin' | 'incoming' | 'history' },
+) {
+  const { model, list, isComparing = false, selected, onShow } = props;
   const [query, setQuery] = useState(props.query ?? '');
   const [asked, setAsked] = useState(query.trim());
   useEffect(() => {
@@ -48,6 +51,16 @@ function Commits(props: FullListProps & { readonly list: 'unpushed' | 'origin' |
 
   return (
     <ListFrame props={props} query={query} onQuery={setQuery}>
+      {list === 'history' && !query.trim() ? (
+        <WholeBranch
+          model={model}
+          isComparing={isComparing}
+          entryOf={(to) => ({
+            selected: isChosen(selected, to),
+            onOpen: canOpen(model, to) ? () => onShow({ ...to, list }, { query }) : undefined,
+          })}
+        />
+      ) : null}
       <CommitList
         list={commits}
         entryOf={(commit) => {

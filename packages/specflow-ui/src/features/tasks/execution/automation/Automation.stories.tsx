@@ -336,7 +336,7 @@ export const PanelDuringMerge: Story = {
   args: { ...PausedDuringMerge.args, page: 'tasks' },
   play: async ({ canvasElement }) => {
     const panel = within(await openPanel(canvasElement));
-    await panel.findByRole('button', { name: /^(Open repository|Otwórz repozytorium)$/ }, wait);
+    await panel.findByRole('button', { name: /^(Open branch|Otwórz branch)$/ }, wait);
     await expect(panel.queryByRole('button', { name: /^(Save|Zapisz)$/ })).toBeNull();
   },
 };

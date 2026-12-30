@@ -137,7 +137,7 @@ describe('a document an agent attempt commit holds', () => {
     renderHeld(hold, { state: () => Promise.resolve(merging) });
 
     expect(await screen.findByText(/Merge in progress/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Open repository' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open branch' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Retry commit' })).toBeNull();
   });
 
@@ -146,7 +146,7 @@ describe('a document an agent attempt commit holds', () => {
 
     expect(screen.getByRole('alert').textContent).toContain(
       'Cause: the agent’s files or their version in the repository changed' +
-        'Review and commit the files · Open repository',
+        'Review and commit the files · Open branch',
     );
     expect(document.body.textContent).not.toContain('Fix the cause');
   });

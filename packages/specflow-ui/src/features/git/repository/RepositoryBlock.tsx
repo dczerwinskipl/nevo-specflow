@@ -170,7 +170,7 @@ function TextWithHint({ text, children }: { readonly text: string; readonly chil
   );
 }
 
-/** A label and its value (Branch, Base): the value right after its label's column, never far away. */
+/** A label and its value (Name, Base): the value right after its label's column, never far away. */
 function Fact({ label, value }: { readonly label: string; readonly value: string }) {
   return (
     <>
@@ -183,7 +183,7 @@ function Fact({ label, value }: { readonly label: string; readonly value: string
 /**
  * The Repository block of the Overview and the Task page (ADR 0029, owner review 2026-11-30): a
  * compact summary of the Specification's checkout, whatever the number of files. It informs; the
- * Commit panel acts. Status, Branch, Base and the pull request when one is known; when files are
+ * Commit panel acts. Status, Name, Base and the pull request when one is known; when files are
  * uncommitted their count, whose they are by kind (`kindsOf`; not while an agent works, whose files
  * are told apart when its Turn ends), one line of what waits (`checkoutNote`, only when something
  * does) and Commit: disabled while a commit of the owner waits, filled only while one is asked for.
@@ -200,7 +200,7 @@ export function RepositoryBlock({
 }: {
   readonly specId: string;
   readonly onCommit: () => void;
-  /** One more fact, after Branch and Base (`PullRequestFact`). */
+  /** One more fact, after Name and Base (`PullRequestFact`). */
   readonly pullRequest?: ReactNode;
   /** Opens the Specification's Repository screen (the Overview's link to it, like All tasks). */
   readonly onOpenRepository?: () => void;

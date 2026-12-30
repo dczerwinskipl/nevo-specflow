@@ -29,7 +29,7 @@ function stateOf(
 
   return (
     state && {
-      history: say(state.history),
+      merged: say(state.merged),
       said: say(state.said?.text),
       changes: say(state.changes?.label),
       takenBack: say(state.takenBack?.label),
@@ -39,11 +39,11 @@ function stateOf(
 }
 
 describe('the branch against the integration branch', () => {
-  it('names commits and files while nothing was merged', () => {
+  it('counts the files alone while nothing was merged', () => {
     expect(stateOf({})).toEqual({
-      history: '7 commitów, których nie ma w main',
+      merged: undefined,
       said: undefined,
-      changes: '2 pliki zmienione w tych commitach',
+      changes: undefined,
       takenBack: undefined,
       whole: undefined,
     });
@@ -53,7 +53,7 @@ describe('the branch against the integration branch', () => {
     const local = { requests: { status: 'unavailable', reason: 'no-remote' } } as const;
 
     expect(stateOf({}, local)).toMatchObject({
-      history: '7 commitów w historii brancha',
+      merged: undefined,
       changes: '2 pliki ze zmianami, których nie ma w main',
     });
   });
@@ -68,7 +68,7 @@ describe('the branch against the integration branch', () => {
     );
 
     expect(state).toMatchObject({
-      history: '149 commitów, wszystkie weszły przez #80',
+      merged: '149 commitów, wszystkie weszły przez #80',
       said: 'Wszystkie zmiany są w main',
       changes: undefined,
     });
@@ -82,7 +82,7 @@ describe('the branch against the integration branch', () => {
     });
 
     expect(state).toMatchObject({
-      history: '149 commitów, 148 z nich weszło przez #80',
+      merged: '149 commitów, 148 z nich weszło przez #80',
       changes: '3 pliki ze zmianami, których nie ma w main',
     });
     expect(JSON.stringify(state)).not.toMatch(/w tych commitach/u);
@@ -131,7 +131,7 @@ describe('the branch against the integration branch', () => {
 
     expect(state?.changes).toBeUndefined();
     expect(say(state?.takenBack?.label)).toBe('main nie ma już zmergowanych zmian w 2 plikach');
-    expect(say(state?.history)).toBe('9 commitów w historii brancha');
+    expect(state?.merged).toBeUndefined();
   });
 
   it('never reads unknown as merged or as waiting', () => {
@@ -141,7 +141,7 @@ describe('the branch against the integration branch', () => {
     });
 
     expect(state).toEqual({
-      history: '149 commitów w historii brancha',
+      merged: undefined,
       said: 'Nie wiadomo, które zmiany są już w main: SpecFlow nie zna stanu pull requestów.',
       changes: undefined,
       takenBack: undefined,
@@ -167,11 +167,11 @@ describe('the branch against the integration branch', () => {
     ).toBeUndefined();
   });
 
-  it('says only what the history has to somebody who may not see the changes', () => {
+  it('compares nothing for somebody who may not see the changes', () => {
     const status = { ...statusOf(previewOf()), canCompare: false };
 
     expect(stateOf(undefined, { status })).toEqual({
-      history: '7 commitów w historii brancha',
+      merged: undefined,
       said: undefined,
       changes: undefined,
       takenBack: undefined,
@@ -183,7 +183,7 @@ describe('the branch against the integration branch', () => {
     expect(
       stateOf({ commits: { total: 2, merged: [], rest: 2 }, integration: { state: 'integrated' } }),
     ).toMatchObject({
-      history: '2 commity w historii brancha',
+      merged: undefined,
       said: 'Branch nie zmienia plików względem main',
     });
   });

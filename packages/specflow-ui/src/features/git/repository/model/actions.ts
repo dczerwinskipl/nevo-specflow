@@ -5,7 +5,6 @@ import type {
 } from '@nevo/specflow-contracts/specs';
 import { message, type Message } from '../../../../i18n/message';
 import { blockerText } from '../../branch-update/blockerText';
-import { targetName } from '../../branch-update/source';
 import { gitOperationHolding, gitOperationKey } from '../../read-model';
 import { openPullOf, type RepositoryModel, type RepositoryReads } from './model';
 
@@ -334,8 +333,7 @@ function isReadOnly({ git, remote, status, requests }: RepositoryReads): boolean
 function causeText(
   kind: PageCauseKind,
   held: readonly ActionId[],
-  { git, status }: RepositoryReads,
-  isUpdating: boolean,
+  { git }: RepositoryReads,
 ): Message {
   // "Commit and push", or one of them in its own words.
   const will =
@@ -361,22 +359,6 @@ function causeText(
         : message('git.page.cause.operation-alone', {
             operation: message(gitOperationKey(git?.operation)),
           });
-    case 'specflow': {
-      // An open update has its own section, which says how it ends.
-      if (!isNamed) {
-        return message('git.page.cause.specflow-alone');
-      }
-
-      return isUpdating
-        ? message('git.page.cause.updating', { will })
-        : status?.kind === 'operation'
-          ? message('git.page.cause.merging', {
-              will,
-              target: targetName(status.operation.integration),
-            })
-          : message('git.page.cause.specflow', { will });
-    }
-
     default:
       return isNamed
         ? message(`git.page.cause.${kind}`, { will })
@@ -385,11 +367,10 @@ function causeText(
 }
 
 /** Something works in the checkout although no action of the page waits for it. */
-function quietCause({ git, status }: RepositoryReads): PageCauseKind | undefined {
+function quietCause({ git }: RepositoryReads): PageCauseKind | undefined {
   return git?.operation?.startedBy === 'git'
     ? 'operation'
-    : // Its own section comes with the read of the update.
-      git?.operation && status?.kind !== 'operation'
+    : git?.operation
       ? 'specflow'
       : git?.waits.commit === 'agent-outcome-unknown'
         ? 'agent-unknown'
@@ -399,9 +380,15 @@ function quietCause({ git, status }: RepositoryReads): PageCauseKind | undefined
 }
 
 /**
+ * An update that runs, or is open, has a section of its own on the page. It says who works on it and
+ * how it ends, so what waits for it is told at each action and not once more above the page.
+ */
+const SAID_BY_UPDATE: ReadonlySet<PageCauseKind | undefined> = new Set(['specflow', 'agent']);
+
+/**
  * Which actions can start, and why the others wait. The Engine and the Runtime decide (`waits`,
  * blockers, `can`, `create`); the page only says it: a cause that holds more than one place once,
- * with the names of what it holds, and any other under the heading of its action.
+ * with the names of what it holds, and any other at its action.
  */
 export function pageActions(
   model: RepositoryModel,
@@ -413,7 +400,7 @@ export function pageActions(
   const shown = shownActions(model, reads);
   if (isReadOnly(reads)) {
     return {
-      cause: { kind: 'access', text: causeText('access', shown, reads, false) },
+      cause: { kind: 'access', text: causeText('access', shown, reads) },
       states: Object.fromEntries(shown.map((id) => [id, { kind: 'held' }])),
     };
   }
@@ -425,28 +412,36 @@ export function pageActions(
     update: () => updateHold(model, reads),
     create: () => createHold(model, reads),
   };
-  const held = new Map(
-    shown.map((id) => [
-      id,
-      running === 'update' && id !== 'update' ? page('specflow') : holds[id](),
-    ]),
-  );
-  const onPage = shown.filter((id) => {
-    const hold = held.get(id);
-
-    return isOnPage(hold);
-  });
   // Each read has its own moment: one of before can still name a merge in Git that was SpecFlow's.
   const isOwn = reads.git?.operation?.startedBy === 'specflow';
+  const ofUpdate =
+    running === 'update' ? 'updating' : reads.status?.kind === 'operation' ? 'merge' : undefined;
+  const isSaid = (cause: PageCauseKind | undefined) =>
+    ofUpdate !== undefined && SAID_BY_UPDATE.has(cause);
+  const holdOf = (id: ActionId): Hold | undefined => {
+    const hold = running === 'update' && id !== 'update' ? page('specflow') : holds[id]();
+    if (!isOnPage(hold)) {
+      return hold;
+    }
+
+    const cause = hold.page === 'operation' && isOwn ? 'specflow' : hold.page;
+
+    return ofUpdate && isSaid(cause)
+      ? because(`git.page.after.${ofUpdate}`, { will: message(`git.page.will.${id}`) })
+      : page(cause);
+  };
+
+  const held = new Map(shown.map((id) => [id, holdOf(id)]));
+  const onPage = shown.filter((id) => isOnPage(held.get(id)));
   const kinds = new Set(
     onPage.map((id) => {
       const hold = held.get(id);
-      const cause = isOnPage(hold) ? hold.page : undefined;
 
-      return cause === 'operation' && isOwn ? 'specflow' : cause;
+      return isOnPage(hold) ? hold.page : undefined;
     }),
   );
-  const kind = PAGE_CAUSES.find((one) => kinds.has(one)) ?? quietCause(reads);
+  const quiet = quietCause(reads);
+  const kind = PAGE_CAUSES.find((one) => kinds.has(one)) ?? (isSaid(quiet) ? undefined : quiet);
   const states: Partial<Record<ActionId, ActionState>> = {};
   for (const id of shown) {
     const hold = held.get(id);
@@ -477,7 +472,7 @@ export function pageActions(
   return {
     cause: kind && {
       kind,
-      text: causeText(kind, onPage, reads, running === 'update'),
+      text: causeText(kind, onPage, reads),
       ...(wayOut ? { wayOut } : {}),
     },
     states,

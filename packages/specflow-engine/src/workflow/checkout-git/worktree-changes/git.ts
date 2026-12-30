@@ -30,6 +30,8 @@ export interface UncommittedPaths {
   readonly unmerged: ReadonlySet<string>;
   /** Of {@link tracked}: gone from the index or from disk, and not in conflict. */
   readonly deleted: ReadonlySet<string>;
+  /** Of {@link tracked}: Git takes the file for the one in the index, by its length and times. */
+  readonly staged: ReadonlySet<string>;
   /**
    * Known only on disk, ignored ones left out; a repository inside the checkout is its folder, with
    * `/` at its end. A path taken out of the index alone (`git rm --cached`) is only in
@@ -52,6 +54,7 @@ export async function readUncommittedPaths(root: string): Promise<UncommittedPat
   const tracked = new Set<string>();
   const unmerged = new Set<string>();
   const deleted = new Set<string>();
+  const staged = new Set<string>();
   const untracked: string[] = [];
   for (const entry of output.split('\0')) {
     if (entry === '') {
@@ -68,11 +71,19 @@ export async function readUncommittedPaths(root: string): Promise<UncommittedPat
         unmerged.add(path);
       } else if (status.includes('D')) {
         deleted.add(path);
+      } else if (status.endsWith(' ')) {
+        staged.add(path);
       }
     }
   }
 
-  return { tracked, unmerged, deleted, untracked: untracked.filter((path) => !tracked.has(path)) };
+  return {
+    tracked,
+    unmerged,
+    deleted,
+    staged,
+    untracked: untracked.filter((path) => !tracked.has(path)),
+  };
 }
 
 /** `git diff-index` of `tree` and the files of the checkout, with `options` (the output format). */
@@ -97,23 +108,4 @@ export async function readTrackedChanges(
   ]);
 
   return parseDiffIndex(compared).filter(({ path }) => tracked.has(path));
-}
-
-/**
- * The files of the last commit that the checkout holds unchanged: those the manifest of the
- * uncommitted files does not list.
- */
-export async function readUnchangedFiles(root: string): Promise<ReadonlySet<string>> {
-  const { tree } = await readWorktreeBase(root);
-  const uncommitted = readUncommittedPaths(root);
-  const [{ unmerged, untracked }, changed, files] = await Promise.all([
-    uncommitted,
-    readTrackedChanges(root, tree, uncommitted),
-    readGit(root, ['ls-tree', '-r', '-z', '--name-only', '--full-tree', tree], {
-      maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES,
-    }),
-  ]);
-  const listed = new Set([...changed.map(({ path }) => path), ...unmerged, ...untracked]);
-
-  return new Set(files.split('\0').filter((path) => path !== '' && !listed.has(path)));
 }

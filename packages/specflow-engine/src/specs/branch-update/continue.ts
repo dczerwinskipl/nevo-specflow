@@ -2,15 +2,16 @@
  * Continue (#264): claims the update, stages exactly what the owner reviewed and concludes the merge.
  */
 import type { SpecFlowEngine } from '../../application';
-import { readUnchangedFiles } from '../../workflow/checkout-git/worktree-changes/git';
 import { ownExecutorIdentity } from '../durable';
 import {
   gitOperationState,
+  pathsAsIn,
   readIndexEntries,
   STAGE_TIMEOUT_MS,
   stageExactly,
   treeChanges,
   unmergedPaths,
+  worktreeChanges,
   writeIndexTree,
 } from './git';
 import {
@@ -18,7 +19,7 @@ import {
   readConflictSet,
   transitionBranchUpdateJournal,
 } from './journal-store';
-import { BRANCH_UPDATE_MAX_INCLUDED, branchUpdateError } from './model';
+import { BRANCH_UPDATE_MAX_INCLUDED, branchUpdateError, type BranchUpdatePlan } from './model';
 import {
   assertNoTurn,
   nowIso,
@@ -31,11 +32,9 @@ import {
   assess,
   reviewedAsItIs,
   workingDigest,
-  type ContinueReadiness,
   type ReviewedContent,
   type ReviewedFile,
 } from './readiness';
-import { findOtherEntry, readStagedEntries } from './staged-entry';
 
 /**
  * Inside the commit-initiated publication: what is staged is what the owner reviewed. The index
@@ -64,37 +63,25 @@ async function assertStagedAsReviewed(
     );
   }
 
-  const confirmed = (path: string) => reviewed.get(path)?.entry;
-  const other = findOtherEntry(paths, await readIndexEntries(root, paths), confirmed);
-  if (other !== undefined) {
-    throw blockedContinue(
-      'review-stale',
-      'Git would commit something else than you reviewed: review it again. If nothing changed, Git may ' +
-        'be told to overlook changes of the file (git update-index --no-assume-unchanged ends that).',
-      [other],
-    );
-  }
-
-  const present = paths.filter((path) => !reviewed.get(path)!.takenOut);
-  const now = await readStagedEntries(root, present);
-  if (now === undefined) {
-    throw unstageable();
-  }
-
-  let changed = findOtherEntry(present, now, confirmed);
-  for (const path of changed === undefined ? present : []) {
-    if ((await workingDigest(root, path)) !== reviewed.get(path)!.digest) {
-      changed = path;
-      break;
+  const entries = await readIndexEntries(root, paths);
+  const { modified } = await worktreeChanges(root);
+  for (const path of paths) {
+    const { entry, digest, takenOut } = reviewed.get(path)!;
+    const now = entries.get(path);
+    if (
+      now?.mode !== entry?.mode ||
+      now?.object !== entry?.object ||
+      modified.includes(path) ||
+      (!takenOut && (await workingDigest(root, path)) !== digest)
+    ) {
+      throw blockedContinue(
+        'review-stale',
+        'The files changed while they were staged: review them again. If nothing changed them, a clean ' +
+          'filter does not give the same result twice, or a submodule has uncommitted changes inside: ' +
+          'conclude the merge with git commit in the checkout.',
+        [path],
+      );
     }
-  }
-
-  if (changed !== undefined) {
-    throw blockedContinue(
-      'review-stale',
-      'The files changed while they were staged: review them again.',
-      [changed],
-    );
   }
 
   if ((await writeIndexTree(root)) !== tree) {
@@ -131,13 +118,16 @@ export interface ContinueRequest {
  * a file that is as in the last commit: the list of the uncommitted files does not name it.
  */
 async function notReviewed(
-  root: string,
-  readiness: ContinueReadiness,
+  { root, head }: Pick<BranchUpdatePlan, 'root' | 'head'>,
+  { readiness, reviewed: held }: Awaited<ReturnType<typeof assess>>,
   { reviewed, cannotShow = () => false }: Pick<ContinueRequest, 'reviewed' | 'cannotShow'>,
 ): Promise<readonly string[]> {
-  const unchanged = reviewed.some(({ shown }) => shown === 'unchanged')
-    ? await readUnchangedFiles(root)
-    : new Set<string>();
+  const unchanged = await pathsAsIn(
+    root,
+    head,
+    reviewed.flatMap(({ path, shown }) => (shown === 'unchanged' ? [path] : [])),
+    (path) => held.get(path)?.entry,
+  );
   const awaited = new Map(
     reviewedAsItIs(readiness).map(({ path, shown }) => [
       path,
@@ -146,9 +136,9 @@ async function notReviewed(
   );
   const wrong = new Set<string>();
   for (const { path, shown } of reviewed) {
-    const held = awaited.get(path);
-    const isUnchanged = shown === 'unchanged' && held !== 'not-shown' && unchanged.has(path);
-    if (held === undefined || (held !== shown && !isUnchanged)) {
+    const expected = awaited.get(path);
+    const isUnchanged = shown === 'unchanged' && expected !== 'not-shown' && unchanged.has(path);
+    if (expected === undefined || (expected !== shown && !isUnchanged)) {
       wrong.add(path);
     }
 
@@ -203,10 +193,8 @@ export async function continueBranchUpdate(
       );
     }
 
-    const { readiness, reviewed, kept, isUnstageable } = await assess(engine, journal, {
-      include,
-      acceptedAsIs,
-    });
+    const assessed = await assess(engine, journal, { include, acceptedAsIs });
+    const { readiness, reviewed, kept } = assessed;
     if (readiness.invalidInclude.length > 0) {
       throw branchUpdateError(
         'BRANCH_UPDATE_INVALID',
@@ -258,11 +246,11 @@ export async function continueBranchUpdate(
       );
     }
 
-    if (isUnstageable) {
+    if (assessed.isUnstageable) {
       throw unstageable();
     }
 
-    const unseen = await notReviewed(journal.plan.root, readiness, request);
+    const unseen = await notReviewed(journal.plan, assessed, request);
     if (unseen.length > 0) {
       throw blockedContinue(
         'review-stale',
@@ -329,7 +317,7 @@ export async function continueBranchUpdate(
       staging.filter((path) => !reviewed.get(path)!.takenOut),
     ).catch(refuse);
     await hooks.afterStaged?.();
-    const unmerged = await unmergedPaths(journal.plan.root);
+    const unmerged = await unmergedPaths(journal.plan.root).catch(refuse);
     if (unmerged.length > 0) {
       await refuse(
         blockedContinue(
@@ -340,7 +328,7 @@ export async function continueBranchUpdate(
       );
     }
 
-    const tree = await writeIndexTree(journal.plan.root);
+    const tree = await writeIndexTree(journal.plan.root).catch(refuse);
     const committing = await transitionBranchUpdateJournal(
       engine.context,
       journal.operationId,

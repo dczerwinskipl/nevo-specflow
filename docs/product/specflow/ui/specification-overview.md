@@ -14,7 +14,7 @@ read_when:
   - changing what the Overview shows on a project Runtime (Now, Requires attention, Activity events, description)
 summary: >
   Specification Overview as the control center of one Specification: summary, Now, Sessions and the
-  full grouped Task list in Main; Documents, Documentation, Agent notes, Repository and Details in
+  full grouped Task list in Main; Documents, Documentation, Agent notes, Branch and Details in
   Secondary; Main + Secondary from 1040 px of content width (320 px Secondary, 16 px hysteresis),
   focus kept across a crossing, Activity history as an on-demand Secondary and the preparation block.
   The separate Task inventory contract owns full-page filters and shared row status presentation.
@@ -51,7 +51,7 @@ nevo-2", see [Page identity](interaction-model.md#page-identity-and-product-icon
 description. Below it the page has two regions ([One or two columns](#one-or-two-columns)):
 
 - **Main** — **Now** (or the preparation block), then **Sessions**, then **Tasks**.
-- **Secondary** — **Documents**, **Documentation**, **Agent notes**, **Repository** (the checkout's
+- **Secondary** — **Documents**, **Documentation**, **Agent notes**, **Branch** (the checkout's
   Git, ADR 0029; absent while Git is off) and **Details** (the workflow the Specification runs, its
   pinned revision, and the Specification's key; absent when neither is known). The workflow's title
   is a link ("›") to the
@@ -60,7 +60,7 @@ description. Below it the page has two regions ([One or two columns](#one-or-two
 One column keeps that order with Secondary last. **Tasks**, **Sessions** and **Documents** always
 keep their place: an empty one is its header and the design system's inline empty state
 (`EmptyState variant="inline"`). While Now leads with Commit changes… (uncommitted files keep a run
-with an agent waiting), the Repository block's Commit is a secondary button, so the page has one
+with an agent waiting), the Branch block's Commit is a secondary button, so the page has one
 primary action.
 Every section header is the one shared section header: the icon, the title, the count only where
 the total is exact, a quiet **All …** link when a full view exists, the add operation as a `+` icon
@@ -214,12 +214,12 @@ dashboard configuration). The Overview renders what the reads deliver.
   until ‹Task›'s outcome is known"; no start by hand is available then either. When agents wait for a commit of the owner one note with the file
   count leads the groups, with **Commit changes…** (the Commit panel). That is so after files were changed by
   hand and after the commit of an attempt failed; the checkout's Git state names the reason (`git.waits`).
-  Neither this note nor the Repository block asks for a commit while an agent works, while its outcome is unknown
+  Neither this note nor the Branch block asks for a commit while an agent works, while its outcome is unknown
   or while SpecFlow commits by itself. While a Git operation in
   the checkout is unfinished, one note above the groups [names it](workflow-execution.md#while-a-git-operation-is-unfinished)
-  with **Open repository**, and neither place offers a commit. The note is shown only when it holds something here: a stopped
+  with **Open branch**, and neither place offers a commit. The note is shown only when it holds something here: a stopped
   agent, a start in Next or automation. The rows do not repeat it. A stopped agent's row leads with Open session. The
-  Overview's Repository block links to the Repository screen as always, the Task page's only then. SpecFlow's own update is continued or aborted
+  Overview's Branch block links to the Branch page as always, the Task page's only then. SpecFlow's own update is continued or aborted
   [there](specification-repository.md#conflicts); an operation started in Git is finished or aborted in Git, and that
   screen says so.
 
@@ -233,16 +233,16 @@ dashboard configuration). The Overview renders what the reads deliver.
 
   **The pull request** is in Now only when all Tasks are finished or the workflow ended, also without
   Tasks: one neutral line under the Tasks' summary, "Pull request #82 · CI running ›" ("CI failed" or "Waiting for review" the same way, in the
-  words of the [Repository page](specification-repository.md#pull-requests)), which leads to the
+  words of the [Branch page](specification-repository.md#pull-requests)), which leads to the
   [CI/CD page](specification-ci.md). It has no status icon or colour of its own, as Now has a status
   and a primary action already. A merged or closed one is left out: Now is then about the next action alone.
   While the workflow has steps left and there is work to propose, the same line is
   "Create pull request ›" and opens [that dialog](specification-repository.md#creating-a-pull-request)
-  on the Repository page. What a new one waits for is not said then: Now is about the next step.
+  on the Branch page. What a new one waits for is not said then: Now is about the next step.
 
   <a id="actions-of-finished-work"></a>**The actions of finished work** (the workflow ended) put the
   changes before Close. When a new pull request has to wait, the line of the open one says for what
-  instead, in the words of the Repository page, and leads there. There is never more than one: the
+  instead, in the words of the Branch page, and leads there. There is never more than one: the
   first row that applies wins, so an agent that resolves conflicts comes before the merge it resolves, and
   that merge before the update that started it.
 
@@ -579,21 +579,21 @@ Runtime stops), and its documents, Sessions and history are the demo data
   notes) is a preview of the [Notes page](specification-notes.md): "N of M need attention" (only M when none does), **All
   notes** and at most three rows in the Notes page's order, what needs the owner first.
   Rows are the Notes page's simplified rows, the title held to two lines. No actions, no disclosure.
-- **Repository** reads the checkout's Git state (`GET /api/specs/:specId/git`). One line, the
-  same here and on the Task page, says what the files wait for ([below](#what-the-repository-block-says)). Its header's
-  **Open repository** opens the [Repository page](specification-repository.md). Under "N uncommitted files" one
+- **Branch** reads the checkout's Git state (`GET /api/specs/:specId/git`). One line, the
+  same here and on the Task page, says what the files wait for ([below](#what-the-branch-block-says)). Its header's
+  **Open branch** opens the [Branch page](specification-repository.md). Under "N uncommitted files" one
   quieter line says whose they are, only the kinds there are: "15 by the agent · 2 saved by
   SpecFlow · 3 changed outside SpecFlow" (ADR 0029 kinds `attempt`, `saved`, `outside`). The agent's
   files are the ones the take-over dialog lists; "1 uncommitted file · 1 saved by SpecFlow" after a
   take-over is SpecFlow's own record, not the agent's work.
-  After Branch and Base, in every phase, **Pull request** says "#82 · CI running ›" and leads to the
+  After Name and Base, in every phase, **Pull request** says "#82 · CI running ›" and leads to the
   CI/CD page; it is absent without a pull request or a host that can be read. The open one is named,
   also when a newer one is merged; without an open one the newest ("#80 · Merged yesterday"). While
   the host cannot be read, its state is left out here and in Now ("#82 · Open"): the CI/CD and
-  Repository pages give the time of the old one. Both places share one read, which follows the checks
+  Branch pages give the time of the old one. Both places share one read, which follows the checks
   as the CI/CD page does, and keep the place of their line until its first answer.
 
-### What the Repository block says
+### What the Branch block says
 
 The reason comes from the checkout's Git state. Commit is filled only while the owner is asked to
 commit, and here it is secondary while Now has Commit changes… for the same files.

@@ -1,16 +1,16 @@
 import type { ReactNode } from 'react';
 import { Skeleton } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
-import { isUntouched, type RepositoryModel } from '../model/model';
-import { shownRows } from '../model/lists';
+import { isUntouched, openPullOf } from '../model/model';
 import { OpenUpdateSection } from '../merge/OpenUpdateSection';
+import type { OpenRows } from '../page/useOpenRows';
 import type { RepositoryPageState } from '../page/useRepositoryPage';
-import { Branch } from './Branch';
 import { BranchHead } from './BranchHead';
 import { Details, type RegisteredCheckout } from './Details';
-import { Incoming, OnRemote, Uncommitted, Unpushed, type SectionProps } from './FilesAndCommits';
+import { BranchState, type BranchPart } from './BranchState';
+import { History } from './History';
 import type { PageNavigation } from './navigation';
-import { Pulls } from './Pulls';
+import { PullRequest } from './PullRequest';
 
 const SHAPE = [
   ['w-40', 'w-64', 'w-56'],
@@ -44,25 +44,17 @@ export function SectionsLoading() {
   );
 }
 
-const longLists = ({ files, unpushed, origin, incoming, willConflict, merge }: RepositoryModel) => [
-  files.length,
-  unpushed.total,
-  origin.total,
-  incoming.total,
-  willConflict.length,
-  merge?.conflicts.length ?? 0,
-  merge?.outside.length ?? 0,
-];
-
-/** Where the changes are and what waits, from the files on disk to the integration branch. */
+/** The branch at a glance: what needs somebody first, then what can be opened, then what is looked up. */
 export function RepositorySections({
   page,
   navigation,
+  rows,
   registered,
   nothingYet,
 }: {
   readonly page: RepositoryPageState;
   readonly navigation: PageNavigation;
+  readonly rows: OpenRows;
   readonly registered: RegisteredCheckout;
   /** On a phone the page itself says that nothing was changed yet; beside it the pane does. */
   readonly nothingYet?: ReactNode;
@@ -73,26 +65,27 @@ export function RepositorySections({
   }
 
   const isNew = !failure && page.update.view === undefined && isUntouched(model);
-  const part: SectionProps = { page, navigation, shown: shownRows(longLists(model)) };
+  const part: BranchPart = { page, navigation, rows };
+  const pull = <PullRequest key="pull" page={page} navigation={navigation} />;
+  const state = (
+    <BranchState key="state" {...part} saysNothingYet={isNew && nothingYet !== undefined} />
+  );
+  // Until they are read, the place of an open one is kept: it would push everything down.
+  const isPullFirst = unread.has('pulls') || openPullOf(model) !== undefined;
 
   return (
-    <div className="grid min-w-0" data-repository-page="">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)]" data-repository-page="">
       <div className="pb-4">
-        <BranchHead page={page} saysNothingYet={isNew && nothingYet !== undefined} />
+        <BranchHead page={page} />
       </div>
       <OpenUpdateSection {...part} />
-      <Uncommitted {...part} />
-      <Unpushed {...part} />
-      <OnRemote {...part} />
-      <Incoming {...part} />
-      <Pulls page={page} navigation={navigation} />
-      <Branch page={page} navigation={navigation} />
+      {isPullFirst ? [pull, state] : [state, pull]}
       {isNew && nothingYet ? (
         <div className="border-t border-divider-section" data-repository-section="empty">
           {nothingYet}
         </div>
       ) : null}
-      <Details page={page} registered={registered} />
+      <History {...part} details={<Details page={page} registered={registered} />} />
     </div>
   );
 }

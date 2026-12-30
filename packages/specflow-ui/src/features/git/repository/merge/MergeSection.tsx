@@ -1,41 +1,66 @@
 import type { ReactNode } from 'react';
-import { InlineNote, cn } from '@nevo/ui';
+import { InlineNote } from '@nevo/ui';
 import { Trans, useTranslation } from 'react-i18next';
 import { message } from '../../../../i18n/message';
 import { TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
 import type { MergeView } from '../../branch-update/statusView';
-import { isFolded } from '../model/lists';
-import { finishState, leftOf, phaseOf, type FinishState } from '../model/merge';
+import {
+  areConflictsDone,
+  finishState,
+  leftOf,
+  mergeRows,
+  phaseOf,
+  type FinishState,
+} from '../model/merge';
 import type { OpenMerge } from '../model/model';
-import type { RepositoryPageState } from '../page/useRepositoryPage';
-import { entryOf, type PageNavigation } from '../sections/navigation';
+import { Counted, inPlace, type BranchPart } from '../sections/BranchState';
+import { entryOf } from '../sections/navigation';
 import { More, Said } from '../sections/Row';
 import { Note, Section, type SectionAction } from '../sections/Section';
+import { StateRow } from '../sections/StateRow';
 import { Choice, ConflictRow, OutsideRow } from './MergeFileRows';
 
-interface Props {
+interface Props extends BranchPart {
   readonly merge: OpenMerge;
   readonly view: MergeView;
-  readonly page: RepositoryPageState;
-  readonly navigation: PageNavigation;
-  readonly shown: number;
   readonly refusal: ReactNode;
 }
+
+/** A list of the merge on the page: only its first rows, when there are too many. */
+type ListProps = Omit<Props, 'refusal'> & { readonly shown: number };
 
 /**
  * An update that stopped on its conflicts, from the first unresolved file to the merge commit. The
  * heading has the one way forward, and the line under it what that waits for; the way back stands
  * quiet at the end.
  */
-export function MergeSection({ merge, view, page, navigation, shown, refusal }: Props) {
+export function MergeSection({ refusal, ...part }: Props) {
+  const { merge, view, page, navigation, rows } = part;
   const { t } = useTranslation();
   const { update, mergeDiff } = page;
   const { actions } = update;
   const phase = phaseOf(merge, view);
   const finish = finishState(merge, view, mergeDiff.shown);
   const isFinishing = view.isFinishing === true;
+  const left = leftOf(merge, view);
+  // What can be confirmed is there from the last answer on, held only while its changes are read.
+  const asksForReview =
+    isFinishing ||
+    (areConflictsDone(left) && left.outside + left.staged === 0 && finish.canReadAgain !== true);
   const canAct = merge.canAnswer && !isFinishing;
+  const isStopped = view.stoppedByOwner === true || view.agentStopped !== undefined;
+  const shown = mergeRows(merge, {
+    left,
+    isOneColumn: !navigation.isSplit,
+    isOutsideOpen: rows.isOpen('outside'),
+    linesAbove: [
+      refusal,
+      phase !== 'agent' && isStopped,
+      (view.readiness?.rerereResolved?.length ?? 0) > 0,
+      !merge.canAnswer,
+    ].filter(Boolean).length,
+  });
 
   return (
     <Section
@@ -49,13 +74,13 @@ export function MergeSection({ merge, view, page, navigation, shown, refusal }: 
         </>
       }
     >
-      <Conflicts merge={merge} view={view} page={page} navigation={navigation} shown={shown} />
-      <Outside merge={merge} view={view} page={page} navigation={navigation} shown={shown} />
-      {phase === 'finishing' && merge.canAnswer ? (
-        <div
-          className={cn('grid gap-1', merge.outside.length > 0 ? 'pt-3' : 'pt-1')}
-          data-merge-review=""
-        >
+      {/* Every row brings its own space. */}
+      <div>
+        <Conflicts {...part} shown={shown.conflicts} />
+        <Outside {...part} shown={shown.outside} />
+      </div>
+      {phase === 'finishing' && merge.canAnswer && asksForReview ? (
+        <div className="grid gap-1 pt-1" data-merge-review="">
           <Choice
             label={t('git.page.merge.reviewed')}
             checked={view.reviewed || isFinishing}
@@ -77,7 +102,7 @@ export function MergeSection({ merge, view, page, navigation, shown, refusal }: 
         </div>
       ) : null}
       {canAct ? (
-        <div className="flex flex-wrap gap-x-6 pt-1">
+        <div className="flex flex-wrap gap-x-6 pointer-coarse:-mt-2">
           {phase === 'finishing' ? (
             <More onPress={actions.onResolveWithAgent}>
               {t('git.branchUpdate.resolveWithAgent')}
@@ -213,14 +238,13 @@ function Lead({
   );
 }
 
-function Conflicts({ merge, view, page, navigation, shown }: Omit<Props, 'refusal'>) {
+function Conflicts({ merge, view, page, navigation, shown }: ListProps) {
   const { t } = useTranslation();
   const { conflicts } = merge;
-  const isLong = isFolded(conflicts.length);
 
   return conflicts.length === 0 ? null : (
     <div>
-      {(isLong ? conflicts.slice(0, shown) : conflicts).map((file) => (
+      {conflicts.slice(0, shown).map((file) => (
         <ConflictRow
           key={file.path}
           file={file}
@@ -232,7 +256,7 @@ function Conflicts({ merge, view, page, navigation, shown }: Omit<Props, 'refusa
           {...entryOf(navigation, { show: 'conflict', item: file.path })}
         />
       ))}
-      {isLong && navigation.beside !== 'conflict' ? (
+      {shown < conflicts.length && navigation.beside !== 'conflict' ? (
         <More list="conflict" onPress={() => navigation.onShow({ list: 'conflict' })}>
           {t('git.page.showAll', { count: conflicts.length })}
         </More>
@@ -241,36 +265,38 @@ function Conflicts({ merge, view, page, navigation, shown }: Omit<Props, 'refusa
   );
 }
 
-function Outside({ merge, view, page, navigation, shown }: Omit<Props, 'refusal'>) {
+/** Changed since the merge stopped: closed until nothing else is left to answer. */
+function Outside({ merge, view, page, navigation, rows, shown }: ListProps) {
   const { t } = useTranslation();
   const { outside } = merge;
   if (outside.length === 0) {
     return null;
   }
 
-  const isLong = isFolded(outside.length);
   const left = leftOf(merge, view);
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-1 pt-3" data-merge-outside="">
-      <h3 className="text-body-sm font-semibold text-content-primary pointer-coarse:text-body-md">
-        {t('git.page.merge.outside')}
-      </h3>
-      {merge.canAnswer ? (
-        <>
-          {outside.length > left.staged ? <Note>{t('git.page.merge.outsideHint')}</Note> : null}
-          {left.staged > 0 ? (
-            <Note>
-              <Trans
-                i18nKey="git.page.merge.stagedHint"
-                components={{ command: <span className="whitespace-nowrap" /> }}
-              />
-            </Note>
-          ) : null}
-        </>
-      ) : null}
-      <div>
-        {(isLong ? outside.slice(0, shown) : outside).map((file) => (
+    <StateRow
+      marker="outside"
+      label={<Counted i18nKey="git.page.row.outside" count={outside.length} />}
+      {...inPlace(rows, 'outside')}
+    >
+      {/* The next row stands as close as to a closed one. */}
+      <div className="-mb-3 [&>:last-child]:pb-0">
+        {merge.canAnswer ? (
+          <div className="-mt-1 grid gap-1 pointer-coarse:-mt-3">
+            {outside.length > left.staged ? <Note>{t('git.page.merge.outsideHint')}</Note> : null}
+            {left.staged > 0 ? (
+              <Note>
+                <Trans
+                  i18nKey="git.page.merge.stagedHint"
+                  components={{ command: <span className="whitespace-nowrap" /> }}
+                />
+              </Note>
+            ) : null}
+          </div>
+        ) : null}
+        {outside.slice(0, shown).map((file) => (
           <OutsideRow
             key={file.path}
             file={file}
@@ -282,12 +308,12 @@ function Outside({ merge, view, page, navigation, shown }: Omit<Props, 'refusal'
             {...entryOf(navigation, { show: 'outside', item: file.path })}
           />
         ))}
-        {isLong && navigation.beside !== 'outside' ? (
+        {shown < outside.length && navigation.beside !== 'outside' ? (
           <More list="outside" onPress={() => navigation.onShow({ list: 'outside' })}>
             {t('git.page.showAll', { count: outside.length })}
           </More>
         ) : null}
       </div>
-    </div>
+    </StateRow>
   );
 }

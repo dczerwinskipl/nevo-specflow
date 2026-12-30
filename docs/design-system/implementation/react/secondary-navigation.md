@@ -322,7 +322,7 @@ How the root tabs behave over time, for every product that opens them with `open
 into browser history so browser Back and the Android back gesture step back inside the Secondary
 before leaving the page. Enabled today by the Session screen (`ManagedSessionRoute` in
 `specflow-ui/src/features/sessions/managed/routes.tsx` and its Storybook `Environment`) and the
-Repository page (`specflow-ui/src/features/git/routes.tsx`).
+Branch page (`specflow-ui/src/features/git/routes.tsx`).
 
 - **Invariant.** The number of same-URL entries the provider owns above the page's own entry equals
   the number of `back()` calls that hide the region: the active runtime tab's stack length while

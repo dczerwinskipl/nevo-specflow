@@ -149,13 +149,44 @@ describe('the page after its own operation, before the reads that follow it', ()
     await press('Create PR');
     await pressInDialog('Create PR');
 
-    const row = await screen.findByRole('button', { name: /^#82/ });
+    const row = await screen.findByRole('button', { name: /^Pull request #82/ });
     await closed();
     await waitFor(() => expect(document.activeElement).toBe(row));
     expect(button('Create PR')).toBeNull();
 
     await page.arrive();
-    expect(screen.getByRole('button', { name: /^#82/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Pull request #82/ })).toBeTruthy();
+  });
+
+  it.each<[string, ChangeRequestPageProps['answer']]>([
+    ['created it', 'created-with-push'],
+    ['created nothing', 'create-refused'],
+    ['failed after its push', 'create-fetch-after-push-failed'],
+  ])('knows the push of a creation that %s', async (_what, answer) => {
+    const page = open({ answer });
+    await updated(page);
+    await page.arrive();
+    await waitFor(() => expect(button('Create PR')!.disabled).toBe(false));
+    expect(screen.getByText(MERGED)).toBeTruthy();
+    expect(section('unpushed')).toBeTruthy();
+
+    await press('Create PR');
+    await page.arrive();
+    await pressInDialog('Push and create PR');
+    await waitFor(() => expect(section('unpushed')).toBeNull());
+    expect(screen.queryByText(MERGED)).toBeNull();
+    expect(screen.queryByText(/The PR leaves out/u)).toBeNull();
+    await page.arrive();
+  });
+
+  it('keeps the commits as not pushed when a creation stopped before its push', async () => {
+    const page = open({ answer: 'create-hook' });
+    await press('Create PR');
+    await pressInDialog('Push and create PR');
+    await within(screen.getByRole('dialog')).findAllByText(/hook/, SEEN);
+
+    expect(section('unpushed')).toBeTruthy();
+    await page.arrive();
   });
 
   it('says why nothing was created before the form is read again, and waits to retry', async () => {
@@ -242,7 +273,7 @@ describe('the page after its own operation, before the reads that follow it', ()
     await page.arrive();
   });
 
-  it('keeps how an update ended through a fetch and a push before the reads', async () => {
+  it('keeps how an update ended through a fetch, and gives way to a push after it', async () => {
     const page = open();
     await updated(page);
     await press('Fetch');
@@ -253,13 +284,14 @@ describe('the page after its own operation, before the reads that follow it', ()
     await page.arrive('remote.state');
     await waitFor(() => expect(button('Push')!.disabled).toBe(false));
     await press('Push');
-    await waitFor(() => expect(section('unpushed')).toBeNull());
-    expect(screen.getByText(MERGED)).toBeTruthy();
+    expect(await screen.findByText(PUSHED)).toBeTruthy();
+    expect(section('unpushed')).toBeNull();
+    expect(screen.queryByText(MERGED)).toBeNull();
     expect(section('incoming')).toBeNull();
 
     await page.arrive();
     await waitFor(() => expect(button('Create PR')!.disabled).toBe(false));
-    expect(screen.getByText(MERGED)).toBeTruthy();
+    expect(screen.queryByText(MERGED)).toBeNull();
   });
 
   it.each<[string, Partial<ChangeRequestPageProps>, string]>([

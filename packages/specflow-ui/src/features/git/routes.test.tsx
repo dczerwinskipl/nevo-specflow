@@ -8,7 +8,7 @@ import { ChangeRequestPage } from './change-requests/ChangeRequestPage.stories-s
 afterEach(cleanup);
 
 describe('Update branch on the CI/CD page', () => {
-  it('opens the update of the Repository page once: its address does not ask again', async () => {
+  it('opens the update of the Branch page once: its address does not ask again', async () => {
     stubLayoutApis();
     const history = createMemoryHistory({ initialEntries: ['/specs/nevo-6/ci'] });
     const arrived: unknown[] = [];
@@ -30,6 +30,11 @@ describe('Update branch on the CI/CD page', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // Left there, the reader is at the row of what it would bring.
+    const action = screen.getByRole('button', { name: 'Update branch' });
+    await waitFor(() => expect(document.activeElement).toBe(action));
+    const row = action.closest<HTMLElement>('[data-repository-section]')!;
+    expect(within(row).getByRole('button', { name: /new commits? in\smain$/ })).toBeTruthy();
 
     // A reload starts from the same entry.
     unmount();

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createMemoryHistory } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
 import {
@@ -21,38 +21,41 @@ const rows = async () => {
   return [...section()!.querySelectorAll('[data-pull-request]')].map((row) => row.textContent);
 };
 
-const fact = (name: 'state' | 'left-out') =>
-  section()!.querySelector(`[data-pull-fact="${name}"]`)?.textContent.replaceAll('\u00a0', ' ');
+/** What stands under the title: at most two lines. */
+const said = () =>
+  [
+    ...(section()!.querySelector('[data-pull-summary]')?.querySelectorAll('.grid > span') ?? []),
+  ].map((line) => line.textContent.replaceAll('\u00a0', ' '));
 
-describe('pull requests of the Repository page', () => {
-  it('lists the open one first, and leads to its checks', async () => {
+describe('the pull request of the Branch page', () => {
+  it('leads with the open one, and to its checks', async () => {
     const history = createMemoryHistory({ initialEntries: ['/specs/nevo-6/repository'] });
     show({ scenario: 'running', history });
 
-    expect(await rows()).toEqual([
-      '#82 feat(booking): reservation form with an availability check',
-      '#80 feat(booking): calendar with a day and a week viewMerged yesterday',
-      expect.stringMatching(/^#79 .*Merged January 22$/),
-    ]);
-    expect(screen.getByRole('heading', { name: 'Pull requests' })).toBeTruthy();
-    expect(fact('state')).toBe('CI running');
+    await rows();
+    // Its number and title are one target, and the heading of the section.
+    expect(
+      within(screen.getByRole('heading', { name: /^Pull request #82/ })).getByRole('button', {
+        name: 'Pull request #82 feat(booking): reservation form with an availability check',
+      }),
+    ).toBeTruthy();
+    expect(said()).toEqual([expect.stringMatching(/^CI running · \d of \d (required )?checks$/)]);
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'CI/CD' })[0]!);
+    fireEvent.click(screen.getByRole('button', { name: 'Open CI/CD' }));
     await waitFor(() => expect(history.location.pathname).toBe('/specs/nevo-6/ci'));
     expect(history.location.search).toContain('number=82');
   });
 
   it.each([
     ['draft', 'Draft, CI passed'],
-    ['review', 'Waiting for review'],
-    ['conflict', "Can't merge: conflict with main"],
-    ['behind', 'Branch behind main'],
-    ['queued', 'In the merge queue'],
-    ['no-checks', undefined],
+    ['review', 'Waiting for review · CI passed'],
+    ['conflict', 'Conflict with main · CI passed'],
+    ['behind', 'Branch behind main · CI passed'],
+    ['queued', 'In the merge queue · CI passed'],
   ] as const)('says what the host says of the open one: %s', async (scenario, text) => {
     show({ scenario });
     await rows();
-    expect(fact('state')).toBe(text);
+    expect(said()).toEqual([text]);
   });
 
   it.each([
@@ -60,17 +63,47 @@ describe('pull requests of the Repository page', () => {
     ['other-base', /Merged into release\/1\.4$/],
   ] as const)('says how an earlier one ended: %s', async (scenario, text) => {
     show({ scenario });
-    expect(await rows()).toEqual(expect.arrayContaining([expect.stringMatching(text)]));
+    fireEvent.click(await screen.findByRole('button', { name: /^Earlier PR/ }));
+    expect(
+      [...document.querySelectorAll('[data-repository-section="earlier"] [data-pull-request]')].map(
+        (row) => row.textContent,
+      ),
+    ).toEqual(expect.arrayContaining([expect.stringMatching(text)]));
+  });
+
+  it('shows the last one under its own heading once it was merged, without its checks', async () => {
+    show({ scenario: 'merged-behind' });
+    await rows();
+
+    expect(screen.getByRole('heading', { name: 'Pull request' })).toBeTruthy();
+    expect(said()).toEqual([expect.stringMatching(/^Merged /)]);
+    expect(screen.queryByRole('button', { name: 'Open CI/CD' })).toBeNull();
+  });
+
+  it('keeps the earlier ones closed under the history', async () => {
+    show({ scenario: 'running' });
+    const earlier = await screen.findByRole('button', { name: 'Earlier PRs (2)' });
+    expect(earlier.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('button', { name: /^#80/ })).toBeNull();
+
+    fireEvent.click(earlier);
+    const group = document.querySelector('[data-repository-section="earlier"]')!;
+    expect(
+      [...group.querySelectorAll('[data-pull-request]')].map((row) => row.textContent),
+    ).toEqual([
+      '#80 feat(booking): calendar with a day and a week viewMerged yesterday',
+      expect.stringMatching(/^#79 .*Merged January 22$/),
+    ]);
   });
 
   it('says what the open one does not have, before what the host says', async () => {
     show({ scenario: 'passed', remote: 'to-push', uncommitted: true });
     await rows();
 
-    expect(fact('left-out')).toMatch(/^The PR leaves out: 5 unpushed commits.* and 2 uncommitted/);
-    const facts = [...section()!.querySelectorAll('[data-pull-fact]')];
-    expect(facts.map((one) => one.getAttribute('data-pull-fact'))).toEqual(['left-out', 'state']);
-    expect(fact('state')).toBe('The version on GitHub is ready to merge');
+    expect(said()).toEqual([
+      expect.stringMatching(/^The PR leaves out 5 commits.* and 2 files\.$/),
+      'The version on GitHub is ready to merge.',
+    ]);
   });
 
   it.each([
@@ -93,14 +126,14 @@ describe('pull requests of the Repository page', () => {
 
   it('uses the word of the provider', async () => {
     show({ scenario: 'gitlab' });
-    expect((await rows())[0]).toMatch(/^!82 /);
-    expect(screen.getByRole('heading', { name: 'Merge requests' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: /^Merge request !82 / })).toBeTruthy();
   });
 
   it('keeps the rows when the host cannot be reached', async () => {
     show({ scenario: 'unreachable' });
     expect(await screen.findByText(/^Cannot reach GitHub\. Data from/)).toBeTruthy();
-    expect(await rows()).toHaveLength(3);
+    expect(await rows()).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Earlier PRs (2)' })).toBeTruthy();
   });
 
   it('names what to set when the token is missing', async () => {

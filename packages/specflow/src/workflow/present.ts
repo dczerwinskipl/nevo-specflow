@@ -1024,7 +1024,7 @@ export function postActionLines(postActions: readonly PostActionResult[]): strin
     if (post.status === 'skipped' && post.reason === 'no-operation') {
       return [
         'No commit made now: this change was already recorded earlier, and SpecFlow no longer ' +
-          'knows which files it saved. If they are still uncommitted, commit them from Repository ' +
+          'knows which files it saved. If they are still uncommitted, commit them on the Branch page ' +
           '(or `nevo-specflow commit`).',
       ];
     }
@@ -1037,7 +1037,7 @@ export function postActionLines(postActions: readonly PostActionResult[]): strin
         ...(inseparable.length > 0
           ? [
               `Nothing of this change committed: earlier changes that cannot be separated from it ` +
-                `also wrote ${inseparable.join(', ')}. Commit them together from Repository (or ` +
+                `also wrote ${inseparable.join(', ')}. Commit them together on the Branch page (or ` +
                 '`nevo-specflow commit`).',
             ]
           : []),
@@ -1051,7 +1051,7 @@ export function postActionLines(postActions: readonly PostActionResult[]): strin
         ...(shared.length > 0
           ? [
               `Kept uncommitted: ${shared.join(', ')} holds changes that are not this change's own, ` +
-                'or whose other files are not committed yet. Commit it from Repository (or ' +
+                'or whose other files are not committed yet. Commit it on the Branch page (or ' +
                 '`nevo-specflow commit`).',
             ]
           : []),

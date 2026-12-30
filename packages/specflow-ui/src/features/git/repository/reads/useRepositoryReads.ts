@@ -73,7 +73,11 @@ export function useRepositoryReads(specId: string): PageReads {
     status.data?.kind === 'operation' && status.data.operation.stage === 'conflicts';
   const incoming = useIncomingCommits(specId, behind > 0 || isMerging);
   const hasNoRemote = remote.data?.remote === null;
-  const own = useBranchCommits(specId, hasNoRemote && ahead > 0);
+  // While an update is open there is no comparison that would count them.
+  const own = useBranchCommits(
+    specId,
+    (hasNoRemote && ahead > 0) || status.data?.kind === 'operation',
+  );
   const checkout = git.state;
   // The list that names every file also says what they hold: it takes the right to read them.
   const isListRead = checkout?.incompleteCause !== undefined && checkout.canViewWorktree;

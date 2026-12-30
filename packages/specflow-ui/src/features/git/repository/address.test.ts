@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseSelection, selectionSearch } from './address';
 
-describe('address of the Repository page', () => {
+describe('address of the Branch page', () => {
   it('reads what it names, a pull request also by a number', () => {
     expect(parseSelection({ show: 'uncommitted', item: 'src/a.ts', list: 'uncommitted' })).toEqual({
       show: 'uncommitted',

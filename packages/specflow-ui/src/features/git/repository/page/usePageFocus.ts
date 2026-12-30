@@ -26,8 +26,9 @@ function actionOf(root: HTMLElement, section: string): HTMLElement | null {
 
 /**
  * Keeps the focus on the page while its dialogs close and its sections come and go. A dialog gives it
- * back to the button that opened it. When that one is gone with what it did, the focus goes to what
- * is there to do next: the action of a merge that stopped, else the branch.
+ * back to the button that opened it, or to the same button of this page when another page asked for
+ * it. When that one is gone with what it did, the focus goes to what is there to do next: the action
+ * of a merge that stopped, else the branch.
  */
 export function usePageFocus(root: RefObject<HTMLDivElement | null>, isMerging: boolean) {
   const opener = useRef<Opener | undefined>(undefined);
@@ -87,9 +88,10 @@ export function usePageFocus(root: RefObject<HTMLDivElement | null>, isMerging: 
         opener.current = { button, section: sectionOf(button) };
       }
     },
-    onCloseAutoFocus: (event: Event) => {
+    /** `asked`: the section whose action the dialog is, for one that another page asked for. */
+    onCloseAutoFocus: (event: Event, asked?: string) => {
       event.preventDefault();
-      const { button, section } = opener.current ?? {};
+      const { button, section } = opener.current ?? { section: asked };
       const back =
         button && canTake(button)
           ? button

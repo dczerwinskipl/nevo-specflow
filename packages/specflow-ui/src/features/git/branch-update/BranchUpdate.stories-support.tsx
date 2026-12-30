@@ -630,6 +630,15 @@ export const branchUpdateScenarios = {
         CONFLICTS.filter((file) => file.kind === 'content').map((file) => file.path),
       ),
     ),
+  /** The renamed file alone is left to choose. */
+  'choose-renamed': () =>
+    openOf(
+      operationOf({ resolvers: [resolver] }),
+      readinessOf(
+        CONFLICTS,
+        CONFLICTS.filter((file) => file.kind !== 'rename').map((file) => file.path),
+      ),
+    ),
   'agent-limit': () =>
     openOf(
       operationOf({ resolvers: [resolver] }),

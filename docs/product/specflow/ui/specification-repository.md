@@ -1,7 +1,7 @@
 ---
 id: product.specflow.ui.specification-repository
 type: product
-title: Specification Repository page and branch update
+title: Specification Branch page and branch update
 status: current
 scope: specflow
 areas: [ui]
@@ -23,19 +23,20 @@ tags:
     uncommitted-files,
   ]
 read_when:
-  - changing the Repository page of a Specification at /specs/:specId/repository, its sections or its addresses
-  - changing what the page shows first, its lists in full, or what stands beside it
+  - changing the Branch page of a Specification at /specs/:specId/repository, its sections or its addresses
+  - changing the order of the page, what opens first, its lists in full, or what stands beside it
   - changing when Commit, Push, Pull, Update branch or Create PR is held, or the text that says why
-  - changing the pull requests shown on the Repository page
+  - changing the pull requests shown on the Branch page, or what is said of CI and of work outside them
   - changing the dialog that creates a pull request, or what its answers say
   - changing the branch update flow, its conflicts, the review of a merge, dialogs, recovery or the branch commit history
 summary: >
-  The Repository page of one Specification: the branch with its last fetch, then only the sections
-  that have something (a merge that waits, uncommitted files, unpushed commits, new commits on the
-  remote and in the integration branch, pull requests, the branch against the integration branch,
-  Repository details), and the changes of what is chosen beside it. Its addresses, what it opens
-  first, lists in full, why an action is held, what follows an operation, rights, the branch update
-  with its conflicts and the review bound to the content that was shown, Abort and recovery.
+  The Branch page of one Specification, at /repository: the branch with its last fetch, then what
+  needs somebody (a merge that waits, a running update), the open pull request, one row per kind of
+  waiting work with its action (uncommitted files, unpushed commits, new commits on the remote and in
+  the integration branch), the history and the details, and the changes of what is chosen beside it.
+  Its addresses, what it opens first, lists in full, why an action is held, what follows an operation,
+  rights, the branch update with its conflicts and the review bound to the content that was shown,
+  Abort and recovery.
 related:
   - adr.0039-branch-commits-readable-with-repository-view
   - adr.0044-git-remote
@@ -49,11 +50,12 @@ related:
   - product.specflow.ui.changes-viewer
 ---
 
-# Specification Repository page and branch update
+# Specification Branch page and branch update
 
-`/specs/:specId/repository` (page title **Repository**) shows where the changes of a Specification are:
-on the disk, in commits that are not pushed, on the remote, in a pull request, in the integration
-branch. Commit, push, pull, the branch update and a new pull request start here, and the changes
+`/specs/:specId/repository` (page title **Branch**) shows where the work of a Specification stands: its
+pull request, and what is on the disk, in commits that are not pushed, on the remote and in the
+integration branch. It is a page about the state of the work first, and a reader of Git data second.
+Commit, push, pull, the branch update and a new pull request start here, and the changes
 themselves open beside the page. The rules of the operations are in
 [ADR 0038](../../../architecture/decisions/0038-specification-branch-update.md) (branch update),
 [ADR 0044](../../../architecture/decisions/0044-git-remote.md) (Git remote),
@@ -61,8 +63,11 @@ themselves open beside the page. The rules of the operations are in
 [ADR 0048](../../../architecture/decisions/0048-what-the-git-host-merges.md) (what the host merged);
 this page describes what the screen shows and offers.
 
-The page is reached from the Specification's navigation (**Repository**) and from the Overview's
-Repository block (**Open repository**; the Task page's block has it only while a Git operation is
+The name **Repository** is kept for the repository of the project. The address of this page and its code still
+say `repository`.
+
+The page is reached from the Specification's navigation (**Branch**) and from the Overview's
+Branch block (**Open branch**; the Task page's block has it only while a Git operation is
 unfinished) whenever the Specification has a Git checkout. Without one (Git off) neither is offered.
 
 `main` below is the branch the update really merges: `origin/main` where the remote has the integration
@@ -71,41 +76,75 @@ with is in [Repository details](#repository-details).
 
 ## Layout
 
-One column of sections, from the files on the disk to the integration branch. A section without content
-is left out, so a branch with nothing to do is a few lines long.
+One column, in the order in which it is read. A part without content is left out, so a branch with
+nothing to do is a few lines long.
 
-| Section                    | Shown when                                                                 | Action                                            |
-| -------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------- |
-| The branch                 | always                                                                     | Fetch or Refresh                                  |
-| Conflict with `main`       | a merge waits ([Conflicts](#conflicts))                                    | Resolve with agent, Stop agent or Finish merge    |
-| Uncommitted files          | there are some and no merge waits                                          | Commit                                            |
-| Unpushed commits           | the remote does not have them                                              | Push                                              |
-| New commits on `origin`    | the branch of the same name has commits that are not here                  | Pull, or Pull and merge                           |
-| New commits in `main`      | the integration branch has commits that are not here                       | Update branch                                     |
-| Pull request               | there is one, one can be created, or there is something to say of the host | Create PR                                         |
-| Branch against `main`      | the branch has commits of its own and no update is open                    | none                                              |
-| Repository details, closed | always                                                                     | Pull of the local `main`, Update from start point |
+| Part                                                                | Shown when                                                              | Action                                            |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------- |
+| The branch                                                          | always                                                                  | Fetch or Refresh                                  |
+| Conflict with `main`, Updating the branch, or [Recovery](#recovery) | a merge waits, an update runs, or SpecFlow lost sight of one            | Resolve with agent, Stop agent or Finish merge    |
+| [Pull request](#pull-requests), while one is open                   | there is an open one                                                    | none                                              |
+| [Branch status](#branch-status)                                     | always, once something was changed                                      | one on each row                                   |
+| [Pull request](#pull-requests), while none is open                  | one ended, one can be created, or there is something to say of the host | Create PR                                         |
+| [Branch history and changes](#history-and-changes)                  | the branch has commits of its own                                       | none                                              |
+| Earlier PRs, closed                                                 | there is more than the one above                                        | none                                              |
+| [Repository details](#repository-details), closed                   | always                                                                  | Pull of the local `main`, Update from start point |
 
-**The branch.** Its whole name, and under it the age of the data: "Last fetch: 10:42" with **Fetch**, or
-why the data is old, with **Refresh**. A third line names what needs nothing: "Everything is committed and
-pushed." and "The branch is up to date with main." The second is said only after a fetch that succeeded.
-The line is left out while an operation is open or runs.
+An open pull request stands before the status, because the rest is read against it. Without one the
+status is what the reader needs, and the pull request that ended stands after it. The place of an open one
+is kept while the pull requests are read, so nothing moves down when they arrive.
 
-**Uncommitted files** are named with their state (`M`, `A`, `D`, `R`). **Commit** opens the dialog of the
-Overview's Repository block ([what the block says](specification-overview.md#what-the-repository-block-says)).
+**The branch.** Its whole name, and under it where it goes and the age of the data: "To main · last fetch
+10:42" with **Fetch**, or why the data is old, with **Refresh**.
 
-**Commits** have their title, author and time. Under two or more of them **All changes** opens what they
-change together.
+On a 375 x 812 phone the pull request and the whole status fit on the first screen, and during a merge
+with many conflicts the title of the pull request still does ([the limits](#files-of-a-merge)).
 
-**New commits in `main`** say whether the update would stop: "Conflict in 2 files" with those files. When Git
-expects no conflict or could not find out, the section says how many files changed on both sides. Git tries
-the merge without touching the checkout, and a file in conflict can be opened before anything is merged.
+### Branch status
 
-**Branch against `main`** answers two questions separately, because after a squash merge they differ: how
-many commits the branch has in its history ("18 commits, 11 of them merged with #82"), and how many files
-have changes that are not in `main`. When all of them are there it says "All changes are in main". When that
-cannot be known, it says why and offers **Changes of the whole branch**. When `main` took merged work back,
-for example with a revert, a row says in how many files.
+One row for each kind of work that waits, in this order, and only when there is some:
+
+| Row                                            | Opens                                                   | Action                  |
+| ---------------------------------------------- | ------------------------------------------------------- | ----------------------- |
+| "**3** uncommitted files", when no merge waits | the files with their state (`M`, `A`, `D`, `R`)         | Commit                  |
+| "**2** unpushed commits"                       | the commits with title, author and time                 | Push                    |
+| "**1** new commit on origin"                   | the same                                                | Pull, or Pull and merge |
+| "**5** new commits in main"                    | the files that both sides changed, and then the commits | Update branch           |
+
+The row opens and closes its list in place and is a button of its own, apart from the action beside it;
+both are 44 px high on touch. All rows start closed on a phone. Where the changes stand beside the page,
+the row that holds what is shown starts open; when the reader closes it, the row carries the mark of the
+hidden entry. [Why an action is held](#why-an-action-is-held) stands under its row and describes the button.
+
+- **Commit** opens the dialog of the Overview's Branch block
+  ([what the block says](specification-overview.md#what-the-branch-block-says)).
+- Under two or more commits **All changes** opens what they change together.
+- The row of new commits in `main` says "Conflict in 2 files" also while it is closed, and names them when it
+  opens: Git tries the merge without touching the checkout, and a file in conflict can be read before
+  anything is merged. When Git expects no conflict or could not find out, the open row says how many files
+  changed on both sides. While an update runs or waits on a conflict the row says "These commits are being
+  merged."
+
+What needs nothing is one quiet line at the end: "Everything is committed and pushed.", "The branch is up to
+date with main.", "All changes are in main." The second is said only after a fetch that succeeded, and none
+of them before its read. When `main` no longer has work that was merged, a second line says so with the
+attention icon: "main no longer has the changes from #80 in 2 files." It is there only when nothing else of the
+branch waits: no uncommitted files, no unpushed commits and no open pull request. The line is left out while an operation is open or runs. The answer of
+[an operation](#after-an-operation) takes the same place.
+
+### History and changes
+
+**Branch history and changes** ("149 commits, 38 files") opens one list in full. It has a search, and before
+the commits it answers two questions separately, because after a squash merge they differ:
+
+- how many files have changes that are not in `main`: **All changes**, or "38 files with changes that are not
+  in main" for a branch with merged work. When all of them are there it says "All changes are in main". When
+  that cannot be known, it says why and offers **Changes of the whole branch**. When `main` took merged work
+  back, for example with a revert, a row says in how many files;
+- how many commits the branch has in its history ("18 commits, 11 of them merged with #82").
+
+**Commits with their Tasks and agents** leads from here to the [commit history](#commit-history). A user who
+may not see the changes gets that history at once.
 
 ### Repository details
 
@@ -120,7 +159,7 @@ on another one. Three things are only here:
 
 ### The changes beside the page
 
-What is chosen in a section opens beside the page in the [Changes viewer](changes-viewer.md), or as the
+What is chosen opens beside the page in the [Changes viewer](changes-viewer.md), or as the
 [commit history](#commit-history). The pane is never empty: it has the changes, the shape of a diff while
 they load, or a sentence that says why there is nothing.
 
@@ -130,15 +169,15 @@ screen over the page, and Back returns to the page.
 
 **What is open first** is what needs a decision, in this order: the first conflict of a merge that waits,
 the first uncommitted file, new commits on `origin`, unpushed commits, a conflict that the update would
-meet, new commits in `main`, the open pull request, the changes of the branch, the last pull request, the
-history. Data that is read later does not replace what somebody already reads. When that is gone, the next
-one in this order takes its place.
+meet, the open pull request, the changes of the branch, the last pull request, the history. New commits in
+`main` open only when asked for, because they are not in the branch. Data that is read later does not
+replace what somebody already reads. When that is gone, the next one in this order takes its place.
 
-**Lists in full.** A list of eight or more rows shows the first five, or three when the page has more than
-one such list, and **Show all (120)**. That opens the whole list with a search in the place of the
-sections; **Repository** above it leads back to where it was opened. From 2 732 px the list stands in a
-column of its own between the page and the changes. A comparison with eight or more files opens with the
-list of them. Long lists of commits are read page by page.
+**Lists in full.** A list of eight or more rows shows the first five and **Show all (120)**; the files of a
+merge have [limits of their own](#files-of-a-merge). That opens the whole list with a search in the place
+of the page's parts; **Branch** above it leads back to where it was opened. Only a press or an address opens
+it, never the page by itself: the pull request and the status would be gone. From 2 732 px the list stands in
+a column of its own between the page and the changes. Long lists of commits are read page by page.
 
 ### Addresses
 
@@ -150,7 +189,7 @@ opens what needs a decision at that moment.
 | `show` | `uncommitted`, `commit`, `unpushed`, `origin`, `incoming`, `conflict`, `outside`, `pull`, `branch` or `history`                   |
 | `item` | the path of a file, the id of a commit or the number of a pull request; with `branch`, `taken-back` for the work `main` took back |
 | `file` | a file of the commit or of the comparison, where the changes open                                                                 |
-| `list` | a list in full: `uncommitted`, `unpushed`, `origin`, `incoming`, `conflict`, `outside`, `pull` or `branch`                        |
+| `list` | a list in full: `uncommitted`, `unpushed`, `origin`, `incoming`, `conflict`, `outside`, `pull`, `branch` or `history`             |
 
 A value the page does not know is ignored. When a file or a commit is no longer there, the pane says so and
 what to choose instead. Links to the former Changes page (`/specs/:specId/changes`) lead to the same changes
@@ -159,7 +198,7 @@ here: without a source or with `source=base` to `show=branch`, with `source=unco
 
 ## Why an action is held
 
-An action that cannot start keeps its place, and one reason stands under its heading. It names what to do
+An action that cannot start keeps its place, and one reason stands under its row or heading. It names what to do
 first and, where that is on another page, leads there:
 
 | Reason                                                  | Example                                                                  | Leads to    |
@@ -174,16 +213,18 @@ first and, where that is on another page, leads there:
 What holds the whole page is said once, above the branch, with the actions that wait: "The agent is
 working. Commit and push will be available when it finishes." The same place names a Git operation started
 outside SpecFlow, another operation of SpecFlow, an agent whose outcome is not known, and a user who may
-only view. A read that is on its way holds the button without a text.
+only view. While a merge or an update has its own part of the page, that line is not there, and the row says
+what it waits for: "You can push after the merge." A read that is on its way holds the button without a text.
 
 The Engine and the Runtime decide what can start and check it again when it does; the page only says it.
 
 ## After an operation
 
 An operation of the page ends with its answer: its dialog closes, or says why nothing happened, and nobody
-waits for what the page reads after it. The line under the branch then says what was done: "Pushed 3
+waits for what the page reads after it. The line at the end of the status then says what was done: "Pushed 3
 commits.", "Pull finished.", "Merged main. A push updates the PR.", "Merge of main aborted. The branch is
-back at 1a2b3c4."
+back at 1a2b3c4." It is always the last operation: a push or a pull after an update takes its place,
+also the push that a new pull request needed.
 
 Until the new state is read, commits that were just pushed, pulled or merged are not shown as if they
 still waited, and actions that depend on it are held. **Fetch** and the changes stay available; a fetch
@@ -195,10 +236,11 @@ When the reader started, finished or aborted an update here, the page leaves the
 anew: at the first conflict of a merge that stopped, or at the merge commit. Nothing that happens in the
 background does that.
 
-A dialog gives the focus back to the button that opened it. When that button is gone, the focus goes to the
-action of the merge that stopped, else to the branch.
+A dialog gives the focus back to the button that opened it. One that the CI/CD page asked for gives it to the
+same button here: **Update branch** in the row of new commits, or **Create PR**. When that button is gone, the
+focus goes to the action of the merge that stopped, else to the branch.
 
-**A read that fails** is not a failed operation. The line under the branch says what could not be read
+**A read that fails** is not a failed operation. The line under the name of the branch says what could not be read
 ("Couldn't read the files.", "Couldn't check the remote.", "Couldn't read the repository.") or how old the
 data is ("Couldn't refresh the data, this is from 10:42."), with **Refresh**, and it stays while the page
 reads again. Nothing is called committed, pushed or up to date without its read, and after an operation the
@@ -226,13 +268,13 @@ origin…". A fetch that fails keeps the last state and says why in one line ("C
 
 **Push.** The first push of a branch opens **Publish branch**: the branch, the remote repository ("origin ·
 github.com") and "5 commits to push", with the commits behind **Show commits**. A push that failed says
-under the heading what stopped it (the pre-push hook, the remote, no connection, no access), with Git's
+under its row what stopped it (the pre-push hook, the remote, no connection, no access), with Git's
 own text behind Details. The message goes with the next push, pull or fetch. When the remote has the branch
-at an older commit although none of the commits is new there, the section says "The branch on origin is
+at an older commit although none of the commits is new there, the row says "The branch on origin is
 behind." Nothing is pushed from the integration branch.
 
 **Pull** moves the branch forward when only the remote has new commits. When both sides have commits of their
-own, the section says "The pull merges them with your commits." and the action is **Pull and merge**: the
+own, the row says "The pull merges them with your commits." and the action is **Pull and merge**: the
 branch update with `origin/<branch>` as its source, so its conflicts, Finish and Abort are the ones below.
 Its confirmation says how many commits come from the remote, how many files changed on both sides, and
 that conflicts are resolved before the merge is finished. When somebody else changed this Specification's own
@@ -242,20 +284,45 @@ removed from this branch earlier can come back."
 
 ## Pull requests
 
-The pull requests of the Specification's branch, newest first, as the Git host has them ("Merge requests"
-on GitLab). A row opens the changes of the pull request beside the page. When its commits are not in this
-repository, the pane says so and links to its page on the host. Under the newest one stand
+The open pull request of the Specification's branch, or the one that ended last, as the Git host has it
+("Merge request" on GitLab). Its number and title open its changes beside the page. When its commits are not
+in this repository, the pane says so and links to its page on the host. The others are behind **Earlier PRs**
+near the end of the page.
 
-- what the host says of it, with its icon (the `headline` of
-  [ADR 0048](../../../architecture/decisions/0048-what-the-git-host-merges.md)), such as "CI running" or
-  "Can't merge: conflict with main". "PR ready to merge" is green only when the host has everything there
-  is; otherwise it says "The version on GitHub is ready to merge";
-- what a merge on the host would leave out: "The PR leaves out: 2 unpushed commits and 1 uncommitted file.",
-  with a note when those commits have only SpecFlow's own files;
-- **CI/CD**, which leads to its checks on the [CI/CD page](specification-ci.md).
+Under the title stand at most two lines with one icon, the more important one first. They answer whether it
+can be merged and what a merge would leave out:
+
+- **What it leaves out:** "The PR leaves out 2 commits and 3 files.", with a note when those commits have only
+  SpecFlow's own files. It is first, with a warning, and comes with nothing green.
+- **What the host says** (the `headline` of
+  [ADR 0048](../../../architecture/decisions/0048-what-the-git-host-merges.md)) with the result of CI, so
+  nobody has to open CI/CD to learn why it is not ready: "Waiting for review · CI passed", "CI running · 3 of
+  5 checks". It goes first when it prevents the merge: failed CI, a conflict, requested changes, open
+  conversations, or the host's rules.
+
+| The host has                                         | The page says                                                                                    |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| failed checks                                        | "CI failed · 1 of 5 checks failed" when only one check has not passed, else "CI failed"          |
+| failed checks and another reason                     | "CI failed · conflict with main", "CI failed · changes requested"                                |
+| everything, ready to merge                           | "PR ready to merge", the only green one                                                          |
+| a version ready to merge, while something is outside | "The version on GitHub is ready to merge."                                                       |
+| no result of CI                                      | nothing about CI                                                                                 |
+| a conflict that is being solved here                 | "The version on GitHub still conflicts with main."                                               |
+| not yet the commit that was just pushed              | "Checking the PR…", then "This is the PR before the push.", and nothing about what it leaves out |
+
+The read has the number of checks that passed and of all of them, not of the failed ones, because the rest can
+still run. The names of failed checks are on the CI/CD page. What it leaves out is said only when both the files and
+the remote were read: one half alone would look like all of it.
+
+The green one needs everything on the host as of now. It is not shown while a merge, an update or another Git
+operation is open, nor over data of an older read. The files of an update that SpecFlow lost sight of count as
+uncommitted ones; those of an open merge do not, as its own part of the page has them.
+
+**Open CI/CD** leads to its checks on the [CI/CD page](specification-ci.md) and is always in the same place.
 
 One that ended says how: "Merged yesterday", "Closed today", or "Merged into `release/1.4`" for another
-branch than the integration one.
+branch than the integration one. Work that is newer than it is "It leaves out 1 commit." The commits that a
+squash merge took over are never counted as waiting.
 
 **Create PR** stands beside the heading when the branch has something to propose
 ([below](#creating-a-pull-request)). When a new one has to wait, the reason is under the heading, as for
@@ -289,7 +356,7 @@ The Runtime decides when there is something to propose (`create` in [Change
 requests](../../../reference/api/change-requests.md#when-a-new-one-makes-sense)). While any pull request
 of the branch is open, whatever its base is, creating is not offered. One that was opened after the
 dialog read the form stops the request only when it goes into the same base. While the
-branch has to be pulled first the button is held, and the way on is in **New commits on origin**: **Pull**,
+branch has to be pulled first the button is held, and the way on is the row of new commits on `origin`: **Pull**,
 **Pull and merge** on a branch that diverged, or a merge in Git when the remote changed the records. When somebody pushed after
 the dialog opened, there is no form any more: "Cannot create a pull request", "The branch on origin has
 new commits. Check the branch status on this page."
@@ -327,7 +394,7 @@ when that is known, with the reason under it.
 
 | Answer                                          | Says                                                                                                                                                                                                                                                                                                                                                                                                                                        | Action                      |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
-| Created                                         | The dialog closes, and the new one is in the list at once, with the focus                                                                                                                                                                                                                                                                                                                                                                   |                             |
+| Created                                         | The dialog closes, and the new one is on the page at once, with the focus                                                                                                                                                                                                                                                                                                                                                                   |                             |
 | One into the same base is open already          | "The pull request already exists"                                                                                                                                                                                                                                                                                                                                                                                                           | **Open #82**                |
 | One into another base is open                   | "This branch already has an open pull request", "#82 goes into main."                                                                                                                                                                                                                                                                                                                                                                       | **Open #82**                |
 | Not created                                     | "Pull request not created", whether the push succeeded, and the reason                                                                                                                                                                                                                                                                                                                                                                      | The button of the form      |
@@ -393,7 +460,8 @@ While the update runs, the dialog shows a bar of three steps and the name of the
 (the Engine compares the branch with `main` again before it reserves the update, often the longest
 part), **Merging `main`** and **Committing the merge**. The dialog keeps its height from the first step to the last. The page asks only for the stage of this update, every half second and only while
 the request is in flight; the branch itself is not read meanwhile. A merge that stops in conflicts
-closes the dialog and shows them.
+closes the dialog and shows them. Behind the dialog, and after a reload, the page shows the same steps in the
+part **Updating the branch**, before the pull request.
 
 ### Update from start point
 
@@ -408,7 +476,7 @@ The owner confirms "I confirm the work of `<commit>` is already in `main`" befor
 
 ## Conflicts
 
-A merge that stops shows **Conflict with main** as the first section, with every file in conflict and its
+A merge that stops shows **Conflict with main** right under the branch, with the files in conflict and their
 state: To resolve, To choose, Chosen, Resolved or Staged. A file that Git left without markers says what
 happened ("One side deleted this file, the other changed it.") and has the answer under it: **Keep the
 file**, **Keep it deleted** or **Keep the version that is in the worktree now**. Another version is chosen in
@@ -431,6 +499,21 @@ dialog opens and when the owner comes back to the tab. The agent edits the confl
 project's checks; only the owner finishes or aborts. While it works the section leads to its Session. When
 the agent was stopped, or stopped by itself, the section says so and that its changes are still in the files.
 
+### Files of a merge
+
+The files that still need something stand first: to resolve, to choose, then the finished ones. So that a
+merge with many files does not push the pull request off the screen, a page in one column shows only a
+few, and **Show all (38)** opens the rest with a search:
+
+| The merge                                     | Files in conflict shown                                    | Changed outside the conflict |
+| --------------------------------------------- | ---------------------------------------------------------- | ---------------------------- |
+| Something is still to resolve or to choose    | 3, or 2 when one of the first needs a version to be chosen | one closed row               |
+| All are done, changes outside wait for a word | 1                                                          | an open row with 2 files     |
+| All are done, nothing outside waits           | 3                                                          | none, or the closed row      |
+
+Another line above the list, for example that the agent was stopped, takes one file from the longer of the two
+lists. The link never stands for one plain row. Beside the changes both lists have the usual five of eight.
+
 **Stop agent and abort merge…** asks for confirmation, stops the agent first and aborts only once its stop is
 confirmed. If that cannot be confirmed, the merge stays open: "It is not known whether the agent stopped. It
 may still change files." with **Stop again**.
@@ -440,10 +523,11 @@ may still change files." with **Stop again**.
 The Engine checks that no conflict markers are left and that nothing else goes into the merge commit.
 Whether the resolution is right is the owner's judgement.
 
-- **Changed outside the conflict** lists files that changed since the merge began and are not in conflict. Each can
+- The row "**1** file changed outside the conflict" lists files that changed since the merge began and are not
+  in conflict. It opens by itself when the last conflict is resolved. Each file can
   be included in the merge commit or undone. Files that are in the index already are taken out of it in Git.
 - **The resolved files are reviewed** is the owner's word about the content that the page shows at that
-  moment. It can be given only when the changes beside the page are as new as the files on the disk.
+  moment. It appears once nothing else is left to decide. It can be given only when the changes beside the page are as new as the files on the disk.
 
 **Finish merge** sends that word with what was shown of every file: the digest of its content, or that the
 file does not exist, that its content was not shown here, or that it is as in the last commit, so the list of
@@ -463,8 +547,8 @@ as a file kept earlier and staged since, is dropped before it is sent.
 ### Abort
 
 **Abort merge…** asks for confirmation and lists what it discards: the resolution of the conflicts, staged
-changes outside them and files changed since the merge. New (untracked) files stay. The line under the
-branch then says at which commit the branch is again, or that Git did not confirm it.
+changes outside them and files changed since the merge. New (untracked) files stay. The line at the end of
+the status then says at which commit the branch is again, or that Git did not confirm it.
 
 ## Recovery
 
@@ -475,8 +559,8 @@ named as such, and Check again records it without changing any file.
 
 ## Commit history
 
-**Commits on this branch (N)** opens from the row with the number of commits in **Branch against main**. It
-lists `main..HEAD`, read only, 50 entries and then Show more, on a timeline grouped by day. Each entry shows
+**Commits on this branch (N)** opens from **Commits with their Tasks and agents** in
+[Branch history and changes](#history-and-changes). It lists `main..HEAD`, read only, 50 entries and then Show more, on a timeline grouped by day. Each entry shows
 the Git author apart from the agent and model and the Task recorded for it (the Task links to the Task page
 when it exists). An agent attempt's commit (`Nevo-Action: attempt-commit`) has the agent mark and "Agent:
 Claude Code · Opus 4.7": its trailers record only the model, so the tool is the provider whose catalogue

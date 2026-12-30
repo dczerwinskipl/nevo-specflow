@@ -261,20 +261,35 @@ export const ArchivedDocumentBackFromDirectLink: Story = {
   },
 };
 
-/** The Repository screen in the app shell, at its real width (#264 layout review). */
+/** The Branch page in the app shell, at its real width (#264 layout review). */
 export const Repository: Story = {
   tags: ['contract'],
   args: { path: '/specs/admission/repository' },
-  play: async ({ canvas }) => {
-    await canvas.findByRole('heading', { name: 'New commits in main' }, { timeout: 10000 });
-    await canvas.findByRole('button', { name: 'Update branch' }, { timeout: 10000 });
+  play: async ({ canvas, userEvent }) => {
+    const action = await canvas.findByRole('button', { name: 'Update branch' }, { timeout: 10000 });
+    const row = within(action.closest<HTMLElement>('[data-repository-section]')!);
+    const name = row.getByRole('button', { name: /new commits? in\smain$/ });
+    await expect(name).toBeVisible();
+    // Its commits are not on the page before the row is opened.
+    const before = row.getAllByRole('button').length;
+    await userEvent.click(name);
+    await expect(name).toHaveAttribute('aria-expanded', 'true');
+    await waitFor(() => expect(row.getAllByRole('button').length).toBeGreaterThan(before));
   },
 };
 
+/** From the history of the branch to the changes of all of it. */
 export const RepositoryNavigation: Story = {
   tags: ['integration'],
   args: { path: '/specs/admission/repository' },
   play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole(
+        'button',
+        { name: /^Branch history and changes/ },
+        { timeout: 10000 },
+      ),
+    );
     await userEvent.click(
       await canvas.findByRole(
         'button',

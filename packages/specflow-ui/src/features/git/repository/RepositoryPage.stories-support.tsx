@@ -1,6 +1,10 @@
 import type { AuthSessionResponse } from '@nevo/specflow-contracts/authentication';
 import type { CommitFilePatch } from '@nevo/specflow-contracts/documents';
-import type { BranchUpdateErrorBody, ContinueReadiness } from '@nevo/specflow-contracts/specs';
+import type {
+  BranchUpdateErrorBody,
+  ContinueReadiness,
+  SpecChangeRequests,
+} from '@nevo/specflow-contracts/specs';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider, type RouterHistory } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -35,7 +39,7 @@ import {
   type PageStateName,
 } from './pageStates.stories-support';
 import { patchOf } from './patches.stories-support';
-import { chain, minutesAgo, SPEC } from './reads.stories-support';
+import { chain, minutesAgo, previewOf, SPEC, statusOf } from './reads.stories-support';
 
 const localSession: AuthSessionResponse = {
   authenticationRequired: false,
@@ -256,10 +260,27 @@ function createApplication({
       : { merges: props.updateStops !== true }),
   });
   const written = props.disk ? writtenOn(props.disk) : (readiness: ContinueReadiness) => readiness;
+  let isAborted = false;
   const branches: BranchUpdateApi = {
     ...answers,
+    abort: async (...input) => {
+      const report = await answers.abort(...input);
+      isAborted = true;
+
+      return report;
+    },
     status: async (...input) => {
       const read = await answers.status(...input);
+      // After an operation of the story it is still this branch.
+      if (read !== status && read.kind === 'preview' && input[2] === undefined) {
+        return statusOf(
+          previewOf({
+            ahead: comparison?.commits.total ?? 0,
+            behind: isAborted ? (lists?.incoming?.length ?? 0) : 0,
+            fingerprint: read.preview.fingerprint,
+          }),
+        );
+      }
 
       return read.kind === 'operation' && read.readiness
         ? { ...read, readiness: written(read.readiness) }
@@ -277,6 +298,44 @@ function createApplication({
 
   const changes = changesApi(state, props.disk);
   const remotes = fakeBranchRemoteApi(remote?.remote ? remote : undefined);
+  /** An update that ended does not hold the branch any more. */
+  const remoteState = async () => {
+    const read = await remotes.state(SPEC);
+    const isOver = status?.kind === 'operation' && (await branches.status(SPEC)).kind === 'preview';
+
+    return isOver && read.remote
+      ? {
+          ...read,
+          blockers: read.blockers.filter(({ kind }) => kind !== 'operation-in-progress'),
+        }
+      : read;
+  };
+
+  let wasPushed = false;
+  let listedAfterPush = 0;
+  /** The host has the pushed commit from its second answer on. */
+  const pulls = async (): Promise<SpecChangeRequests> => {
+    const read = await remotes.state(SPEC);
+    if (!wasPushed || !read.remote || requests?.status !== 'available') {
+      return requests!;
+    }
+
+    const headCommit = read.branch?.head;
+
+    listedAfterPush += 1;
+
+    return listedAfterPush === 1
+      ? requests
+      : {
+          ...requests,
+          changeRequests: requests.changeRequests.map((pull) =>
+            pull.state === 'open' && headCommit
+              ? { ...pull, headCommit, headline: 'ci-running' as const }
+              : pull,
+          ),
+        };
+  };
+
   const services = createSpecFlowAppServices({
     authStore: createAuthStore(
       {
@@ -334,16 +393,20 @@ function createApplication({
     branchRemoteApi: held(
       {
         ...remotes,
-        state: unlessFails('remote', (...input: Parameters<BranchRemoteApi['state']>) =>
-          remotes.state(...input),
-        ),
+        push: async (...input: Parameters<BranchRemoteApi['push']>) => {
+          const answer = await remotes.push(...input);
+          wasPushed = true;
+
+          return answer;
+        },
+        state: unlessFails('remote', remoteState),
       },
       'state',
     ),
     changeRequestsApi: held(
       {
         ...fakeChangeRequestsApi('running'),
-        list: unlessFails('pulls', () => Promise.resolve(requests!)),
+        list: unlessFails('pulls', pulls),
       },
       'list',
     ),

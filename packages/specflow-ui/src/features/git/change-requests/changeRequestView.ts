@@ -98,7 +98,7 @@ export const openText = ({ draft }: ChangeRequest): Message =>
   message(draft ? 'git.changeRequests.draft' : 'git.changeRequests.open');
 
 /** What the Runtime found most worth saying of an open one; the screen chooses only the words. */
-function headlineText(
+export function headlineText(
   headline: ChangeRequestHeadline,
   { base }: ChangeRequest,
   { name: provider }: HostingProvider,

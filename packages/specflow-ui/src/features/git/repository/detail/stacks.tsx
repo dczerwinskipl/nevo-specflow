@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { translateNow, useMessage } from '../../../../i18n/message';
 import { productIcons } from '../../../../shared/product-icons';
 import { readCheckoutAgain } from '../../read-model';
+import { commitHistoryStack } from '../../branch-update/CommitHistoryPanel';
 import { changesStack, type ChangesStackParams } from '../../changes/changesStack';
 import type { ListName } from '../address';
 import { FullList } from '../list/FullList';
@@ -93,6 +94,7 @@ function ListScreen({
           list={list}
           item={item}
           compared={compared}
+          isComparing={unread.has('comparison')}
           selected={undefined}
           query={place.query}
           onShow={(next, { query, commit }) => {
@@ -100,6 +102,8 @@ function ListScreen({
             const shown = shownFor(next, model, { unread, commit, texts }, true);
             if (shown.kind === 'changes') {
               void stack.navTo(changesStack, aboveThePage(shown.params));
+            } else if (shown.kind === 'history') {
+              void stack.navTo(commitHistoryStack, { specId });
             } else if (isNotThere(shown)) {
               void stack.navTo(notShownStack, { specId, shown });
             }

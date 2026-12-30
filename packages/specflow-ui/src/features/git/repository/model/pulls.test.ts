@@ -1,53 +1,231 @@
 import { describe, expect, it } from 'vitest';
-import type { ChangeRequest } from '@nevo/specflow-contracts/specs';
+import type { BranchUpdateOperation, ChangeRequest } from '@nevo/specflow-contracts/specs';
 import { createSpecFlowI18n } from '../../../../i18n';
 import { translateMessage } from '../../../../i18n/message';
+import { openOf, operationOf } from '../../branch-update/BranchUpdate.stories-support';
 import {
   BASE,
   HEAD,
   chain,
   filesOf,
   gitOf,
+  previewOf,
   pullOf,
   readsOf,
   remoteOf,
   requestsOf,
   shaOf,
+  statusOf,
 } from '../reads.stories-support';
 import { modelOf, type RepositoryReads } from './model';
-import { pullFacts, type PullContext } from './pulls';
+import { pullSummary, type PullContext } from './pulls';
 
-const pl = createSpecFlowI18n('pl');
-
-function factsOf(
+function said(
   pull: ChangeRequest,
   overrides: Partial<RepositoryReads> = {},
-  context: Partial<PullContext> = {},
+  { locale = 'pl', ...context }: Partial<PullContext> & { readonly locale?: 'pl' | 'en' } = {},
 ) {
+  const { t } = createSpecFlowI18n(locale);
   const requests = requestsOf([pull]);
-  const facts = pullFacts(modelOf(readsOf({ requests, ...overrides })), pull, {
+  const summary = pullSummary(modelOf(readsOf({ requests, ...overrides })), pull, {
     list: requests,
     now: Date.now(),
-    locale: 'pl',
+    locale,
     ...context,
   });
-  const say = (text: Parameters<typeof translateMessage>[1]) =>
-    translateMessage(pl.t, text, 'pl').replaceAll('\u00a0', ' ');
 
-  return {
-    isBlocked: facts.isBlocked,
-    kind: facts.state?.kind,
-    text: facts.state && say(facts.state.text),
-    leftOut:
-      facts.leftOut &&
-      [say(facts.leftOut.lead), ...facts.leftOut.parts.map(({ text }) => say(text))].join(' | '),
-    isOnlyRecords: facts.leftOut?.isOnlyRecords,
-  };
+  return (
+    summary && [
+      summary.icon,
+      ...[summary.first, summary.second].flatMap((text) =>
+        text ? [translateMessage(t, text, locale).replaceAll('\u00a0', ' ')] : [],
+      ),
+    ]
+  );
 }
 
-describe('what the page says of a pull request', () => {
+type Ci = NonNullable<ChangeRequest['ci']>;
+const ciOf = (result: Ci['result'], passed = 5, more: Partial<Ci> = {}): Ci => ({
+  result,
+  required: false,
+  passed,
+  total: 5,
+  ...more,
+});
+/** Two commits and three files that the pull request does not have. */
+const waiting = {
+  git: gitOf({ files: filesOf('a', 'b', 'c') }),
+  remote: remoteOf({ unpushed: chain(2, { base: BASE }) }),
+};
+const updateOf = (
+  stage: BranchUpdateOperation['stage'],
+  observed?: 'concluded-outside' | 'aborted-outside',
+) => openOf(operationOf({ stage }), undefined, observed);
+const MERGING = gitOf({
+  files: filesOf('a'),
+  operation: { kind: 'merge', startedBy: 'specflow' },
+});
+const LEAVES_OUT = 'PR nie obejmuje 2 commitów i 3 plików.';
+
+describe('what the host says of an open pull request', () => {
+  const failed = (blocker?: 'conflict' | 'changes-requested'): Partial<ChangeRequest> => ({
+    headline: 'ci-failed',
+    ci: ciOf('failed', 4),
+    ...(blocker
+      ? {
+          merge: {
+            state: 'blocked',
+            blockers: [{ kind: blocker }],
+            base: 'main',
+            headCommit: HEAD,
+            commits: 1,
+            methods: [{ method: 'squash' }],
+            via: 'merge',
+          },
+        }
+      : {}),
+  });
+
+  it.each<[string, Partial<ChangeRequest>, string, 'first' | 'second', string]>([
+    ['a failed check', failed(), 'CI nie przeszło · nieudane: 1 z 5', 'first', 'headline'],
+    [
+      'failed checks that nobody counted',
+      { headline: 'ci-failed', ci: ciOf('failed', 2) },
+      'CI nie przeszło',
+      'first',
+      'headline',
+    ],
+    [
+      'failed CI and a conflict',
+      failed('conflict'),
+      'CI nie przeszło · konflikt z main',
+      'first',
+      'headline',
+    ],
+    [
+      'failed CI and a review',
+      failed('changes-requested'),
+      'CI nie przeszło · review wymaga zmian',
+      'first',
+      'headline',
+    ],
+    [
+      'a review that asks for changes',
+      { headline: 'changes-requested', ci: ciOf('running', 3) },
+      'Review wymaga zmian · CI w toku',
+      'first',
+      'headline',
+    ],
+    [
+      'conversations',
+      { headline: 'conversations', ci: ciOf('passed') },
+      'Nierozwiązane rozmowy · CI przeszło',
+      'first',
+      'headline',
+    ],
+    [
+      'a block of the host',
+      { headline: 'blocked', ci: ciOf('passed') },
+      'GitHub blokuje merge · CI przeszło',
+      'first',
+      'headline',
+    ],
+    [
+      'running checks',
+      { headline: 'ci-running', ci: ciOf('running', 3) },
+      'CI w toku · 3 z 5 sprawdzeń',
+      'second',
+      'headline',
+    ],
+    [
+      'running required checks',
+      { headline: 'ci-running', ci: ciOf('running', 3, { required: true }) },
+      'CI w toku · 3 z 5 wymaganych sprawdzeń',
+      'second',
+      'headline',
+    ],
+    [
+      'checks that did not start',
+      { headline: 'ci-not-started' },
+      'CI jeszcze nie ruszyło',
+      'second',
+      'headline',
+    ],
+    [
+      'a branch behind',
+      { headline: 'behind', ci: ciOf('passed') },
+      'Branch w tyle za main · CI przeszło',
+      'second',
+      'headline',
+    ],
+    [
+      'a review that is awaited',
+      { headline: 'review', ci: ciOf('passed') },
+      'Czeka na review · CI przeszło',
+      'second',
+      'headline',
+    ],
+    [
+      'a review, with CI unknown',
+      { headline: 'review', ci: undefined },
+      'Czeka na review',
+      'second',
+      'headline',
+    ],
+    ['passed checks', { headline: 'ci-passed' }, 'CI przeszło', 'second', 'passed'],
+    ['no checks', { headline: 'no-checks' }, 'Brak sprawdzeń', 'second', 'headline'],
+    [
+      'a draft with running checks',
+      { headline: 'ci-running', draft: true, ci: ciOf('running', 3) },
+      'Draft, CI w toku · 3 z 5 sprawdzeń',
+      'second',
+      'headline',
+    ],
+    ['a draft alone', { headline: undefined, draft: true }, 'Draft', 'second', 'state'],
+  ])('%s', (_what, pull, text, line, icon) => {
+    // Alone it has its own icon and no period.
+    expect(said(pullOf(pull))).toEqual([icon, text]);
+    expect(said(pullOf({ ...pull, headCommit: BASE }), waiting)).toEqual(
+      line === 'first' ? [icon, `${text}.`, LEAVES_OUT] : ['attention', LEAVES_OUT, `${text}.`],
+    );
+  });
+
+  it('names a conflict with its CI, and says that it prevents the merge when CI is unknown', () => {
+    const conflict = (ci?: Ci) =>
+      said(pullOf({ headline: 'conflict', ci }), {
+        status: statusOf(previewOf({ behind: 1 })),
+      });
+
+    expect(conflict(ciOf('passed'))).toEqual(['headline', 'Konflikt z main · CI przeszło']);
+    expect(conflict()).toEqual(['headline', 'Nie można zmergować: konflikt z main']);
+  });
+
+  it('says less of a conflict that is solved here and only not pushed', () => {
+    const before = pullOf({ headline: 'conflict', headCommit: BASE });
+
+    expect(said(before, { remote: remoteOf({ unpushed: chain(1, { base: BASE }) }) })).toEqual([
+      'info',
+      'Wersja na GitHubie ma jeszcze konflikt z main.',
+      'PR nie obejmuje 1 commita.',
+    ]);
+  });
+
+  it('has the same words in English', () => {
+    expect(said(pullOf({ ...failed(), headCommit: BASE }), waiting, { locale: 'en' })).toEqual([
+      'headline',
+      'CI failed · 1 of 5 checks failed.',
+      'The PR leaves out 2 commits and 3 files.',
+    ]);
+  });
+});
+
+describe('a pull request that can be merged', () => {
   it('is green only when the host has everything there is', () => {
-    expect(factsOf(pullOf())).toMatchObject({ kind: 'ready', text: 'PR gotowy do merge' });
+    expect(said(pullOf())).toEqual(['ready', 'PR gotowy do merge']);
+    expect(said(pullOf({ ci: ciOf('none', 0, { total: 0 }) }))).toEqual([
+      'ready',
+      'PR gotowy do merge · brak sprawdzeń',
+    ]);
   });
 
   it.each([
@@ -55,130 +233,123 @@ describe('what the page says of a pull request', () => {
     ['a file without a commit', { git: gitOf({ files: filesOf('a') }) }, HEAD],
     ['files that could not be read', { areFilesRead: false }, HEAD],
     ['a remote that could not be read', { isRemoteRead: false }, HEAD],
+    ['pull requests of an older read', { arePullsRead: false }, HEAD],
+    ['an update that waits', { git: MERGING, status: updateOf('conflicts') }, HEAD],
+    ['an update without a changed file', { status: updateOf('conflicts') }, HEAD],
+    ['an update that runs', { git: MERGING, status: updateOf('merge-initiated') }, HEAD],
+    ['an update before its own read', { git: MERGING }, HEAD],
+    [
+      'an operation started in Git',
+      { git: gitOf({ operation: { kind: 'rebase', startedBy: 'git' } }) },
+      HEAD,
+    ],
   ] as const)('is not green with %s', (_what, overrides, headCommit) => {
-    expect(factsOf(pullOf({ headCommit }), overrides)).toMatchObject({
-      kind: 'ready-there',
-      text: 'Wersja na GitHubie jest gotowa do merge',
-    });
+    const [icon, ...lines] = said(pullOf({ headCommit }), overrides)!;
+
+    expect(icon).not.toBe('ready');
+    expect(lines.at(-1)).toMatch(/^Wersja na GitHubie jest gotowa do merge\.?$/);
   });
 
+  it.each([
+    ['cut off by a restart', updateOf('recovery-required')],
+    ['ended in Git', updateOf('conflicts', 'concluded-outside')],
+    ['aborted in Git', updateOf('conflicts', 'aborted-outside')],
+  ])('leaves out the files of an update that was %s', (_what, status) => {
+    expect(said(pullOf(), { git: gitOf({ files: filesOf('a', 'b', 'c') }), status })).toEqual([
+      'attention',
+      'PR nie obejmuje 3 niezacommitowanych plików.',
+      'Wersja na GitHubie jest gotowa do merge.',
+    ]);
+  });
+
+  it('is not green for a reader without the right, or old data', () => {
+    const list = requestsOf([]);
+    const there = ['passed', 'Wersja na GitHubie jest gotowa do merge'];
+
+    expect(said(pullOf(), {}, { list: { ...list, can: { push: true, merge: false } } })).toEqual(
+      there,
+    );
+    expect(said(pullOf(), {}, { list: { ...list, failure: { kind: 'unreachable' } } })).toEqual(
+      there,
+    );
+  });
+});
+
+describe('a pull request at another commit', () => {
   // Pushed from a terminal, by an agent, or before the page was opened again.
   it.each(['ready', 'ci-passed', 'conflict'] as const)(
     'gives no result of another commit than the pushed one: %s',
     (headline) => {
       const other = pullOf({ headline, headCommit: shaOf('older') });
 
-      expect(factsOf(other)).toMatchObject({
-        kind: 'old',
-        isBlocked: false,
-        text: 'Stan PR dotyczy innego commita niż ten na origin.',
-      });
+      expect(said(other)).toEqual(['info', 'Stan PR dotyczy innego commita niż ten na origin.']);
     },
   );
-
-  it('gives the result of the pushed commit beside commits that are not pushed', () => {
-    const pushed = pullOf({ headline: 'ci-passed', headCommit: BASE });
-
-    expect(factsOf(pushed, { remote: remoteOf({ unpushed: chain(2) }) })).toMatchObject({
-      text: 'CI przeszło',
-      leftOut: 'PR nie obejmuje: | 2 niewypchnięte commity',
-    });
-  });
 
   it('does not say that checks passed when nobody knows which commit was pushed', () => {
     const other = pullOf({ headline: 'ci-passed', headCommit: shaOf('older') });
 
-    expect(factsOf(other, { remote: undefined, isRemoteRead: false }).kind).toBeUndefined();
-  });
-
-  it('does not say what a merge leaves out while one half of it is unknown', () => {
-    const waiting = {
-      git: gitOf({ files: filesOf('a') }),
-      remote: remoteOf({ unpushed: chain(1) }),
-    };
-    const pull = pullOf({ headCommit: BASE });
-
-    expect(factsOf(pull, { ...waiting, areFilesRead: false }).leftOut).toBeUndefined();
-    expect(factsOf(pull, { ...waiting, isRemoteRead: false }).leftOut).toBeUndefined();
-  });
-
-  it('counts what the remote branch does not have, also when another remote branch does', () => {
-    const remote = remoteOf();
-    const branch = {
-      ...remote.branch!,
-      state: 'to-push' as const,
-      ahead: 3,
-      remoteHead: BASE,
-    };
-
-    expect(factsOf(pullOf({ headCommit: BASE }), { remote: { ...remote, branch } })).toMatchObject({
-      kind: 'ready-there',
-      leftOut: 'PR nie obejmuje: | 3 niewypchnięte commity',
-    });
-  });
-
-  it('is not green for a reader without the right, or old data', () => {
-    const list = requestsOf([]);
-
-    expect(
-      factsOf(pullOf(), {}, { list: { ...list, can: { push: true, merge: false } } }).kind,
-    ).toBe('ready-there');
-    expect(
-      factsOf(pullOf(), {}, { list: { ...list, failure: { kind: 'unreachable' } } }).kind,
-    ).toBe('ready-there');
+    expect(said(other, { remote: undefined, isRemoteRead: false })).toBeUndefined();
   });
 
   it('says nothing of the old version after a push, until the host has the pushed commit', () => {
     const before = pullOf({ headCommit: shaOf('older') });
 
-    expect(factsOf(before, {}, { pushed: 'reading' })).toMatchObject({
-      kind: 'reading',
-      text: 'Sprawdzanie stanu PR…',
-      leftOut: undefined,
-    });
-    expect(factsOf(before, {}, { pushed: 'failed' }).kind).toBe('old');
-    expect(factsOf(pullOf(), {}, { pushed: 'reading' }).kind).toBe('ready');
+    expect(said(before, waiting, { pushed: 'reading' })).toEqual([
+      'reading',
+      'Sprawdzanie stanu PR…',
+    ]);
+    expect(said(before, {}, { pushed: 'failed' })).toEqual(['info', 'To stan PR sprzed pusha.']);
+    expect(said(pullOf(), {}, { pushed: 'reading' })?.[0]).toBe('ready');
+
+    const created = pullOf({ headCommit: undefined, headline: undefined });
+    expect(said(created, {}, { pushed: 'reading' })?.[0]).toBe('reading');
+    expect(said(created, {}, { pushed: 'failed' })).toBeUndefined();
+  });
+});
+
+describe('what a merge would leave out', () => {
+  it('is not said while one half of it is unknown', () => {
+    const pull = pullOf({ headCommit: BASE });
+
+    for (const unknown of [{ areFilesRead: false }, { isRemoteRead: false }]) {
+      expect(said(pull, { ...waiting, ...unknown })).toHaveLength(2);
+    }
   });
 
-  it('names what a merge would leave out', () => {
-    expect(
-      factsOf(pullOf({ headCommit: BASE }), {
-        git: gitOf({ files: filesOf('a', 'b') }),
-        remote: remoteOf({ unpushed: chain(1) }),
-      }).leftOut,
-    ).toBe('PR nie obejmuje: | 1 niewypchnięty commit | 2 niezacommitowane pliki');
+  it('counts what the remote branch does not have, also when another remote branch does', () => {
+    const remote = remoteOf();
+    const branch = { ...remote.branch!, state: 'to-push' as const, ahead: 3, remoteHead: BASE };
+
+    expect(said(pullOf({ headCommit: BASE }), { remote: { ...remote, branch } })).toEqual([
+      'attention',
+      'PR nie obejmuje 3 commitów.',
+      'Wersja na GitHubie jest gotowa do merge.',
+    ]);
+  });
+
+  it('names files alone in full', () => {
+    expect(said(pullOf(), { git: waiting.git })?.[1]).toBe(
+      'PR nie obejmuje 3 niezacommitowanych plików.',
+    );
   });
 
   it('tells apart commits with nothing but the files of SpecFlow', () => {
     const [commit] = chain(1);
     const unpushed = [{ ...commit!, recordsOnly: true as const }];
 
-    expect(factsOf(pullOf(), { remote: remoteOf({ unpushed }) }).isOnlyRecords).toBe(true);
+    expect(said(pullOf({ headCommit: BASE }), { remote: remoteOf({ unpushed }) })?.[1]).toMatch(
+      /^PR nie obejmuje 1 commita \(tylko pliki SpecFlow\)\.$/,
+    );
   });
 
-  it('puts a conflict first, unless it is solved here and only not pushed', () => {
-    const conflict = pullOf({ headline: 'conflict' });
-    const before = pullOf({ headline: 'conflict', headCommit: BASE });
-    const [head] = chain(1);
+  it('stands under how a merged one ended', () => {
+    const [icon, first, second] = said(pullOf({ state: 'merged', headline: undefined }), {
+      remote: remoteOf({ unpushed: chain(3) }),
+    })!;
 
-    expect(factsOf(conflict)).toMatchObject({
-      isBlocked: true,
-      text: 'Nie można zmergować: konflikt z main',
-    });
-    expect(factsOf(before, { remote: remoteOf({ unpushed: [head!] }) })).toMatchObject({
-      isBlocked: false,
-      text: 'Wersja na GitHubie ma jeszcze konflikt z main',
-    });
-  });
-
-  it('counts what stayed outside a merged one, and gives it no state', () => {
-    expect(
-      factsOf(pullOf({ state: 'merged', headline: undefined }), {
-        remote: remoteOf({ unpushed: chain(3) }),
-      }),
-    ).toMatchObject({
-      kind: undefined,
-      leftOut: 'Poza #80 zostały: | 3 niewypchnięte commity',
-    });
+    expect(icon).toBe('state');
+    expect(first).toMatch(/^Zmergowany [^.]*$/);
+    expect(second).toBe('Nie obejmuje 3 commitów.');
   });
 });

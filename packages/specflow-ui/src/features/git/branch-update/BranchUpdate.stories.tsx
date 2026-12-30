@@ -3,7 +3,7 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { BranchUpdateFixture, branchUpdateScenarios } from './BranchUpdate.stories-support';
 
 /*
- * Updating a Specification branch from its integration branch (#264) on the Repository screen: the
+ * Updating a Specification branch from its integration branch (#264) on the Branch page: the
  * real page and commit history against an in-memory Runtime. Default switches
  * every status through Controls; one story per status, the dialogs opened the way the owner does.
  */
@@ -53,6 +53,7 @@ export const Behind: Story = {
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
     await expect(block.getByRole('button', { name: 'Update branch' })).toBeEnabled();
+    await userEvent.click(block.getByRole('button', { name: /new commits? in\smain$/ }));
     await expect(
       await block.findByText('fix(identity): keep the return URL after a session refresh (#409)'),
     ).toBeVisible();
@@ -517,7 +518,7 @@ export const AgentLimit: Story = {
 
 export const RenamedFrom: Story = {
   tags: ['contract'],
-  args: { scenario: 'choose-version' },
+  args: { scenario: 'choose-renamed' },
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
     await expect(
@@ -526,7 +527,7 @@ export const RenamedFrom: Story = {
   },
 };
 
-/** The commit history panel's content (the route shows it in the Repository's Secondary). */
+/** The commit history panel's content (the route shows it in the page's Secondary). */
 export const CommitHistoryNarrow: Story = {
   tags: ['contract'],
   args: { scenario: 'behind', historyOpen: true },

@@ -452,7 +452,7 @@ it('reads the Git state and commits every saved file together once an entry forg
   expect([...groups][0]).toBeDefined();
   await expect(commit(spec, [notes], state)).rejects.toMatchObject({
     code: 'MANUAL_COMMIT_SUBSET_INVALID',
-    message: expect.stringContaining('Repository → Commit → Select all') as string,
+    message: expect.stringContaining('Branch → Commit → Select all') as string,
     details: { cause: 'closure-unprovable', paths: [overview] },
   });
   expect(git(root, 'rev-parse', 'HEAD')).toBe(head);

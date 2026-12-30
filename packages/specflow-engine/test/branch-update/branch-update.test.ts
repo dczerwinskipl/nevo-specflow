@@ -1027,11 +1027,25 @@ describe('branch update against another process', () => {
     const { f, head, tip, id, readiness } = await conflicted();
     const write = (content: string) => () => writeFile(join(f.work, 'c.txt'), content);
 
-    // Before the last check: nothing is committed, and it is to be reviewed again.
+    // Another Git holds the index just after the staging: back to the owner, not stuck in between.
+    const lock = join(git(f.work, 'rev-parse', '--absolute-git-dir'), 'index.lock');
     await expect(
       continueBranchUpdate(
         f.engine,
         { ...id, ...confirm(readiness) },
+        { afterStaged: () => writeFile(lock, '') },
+      ),
+    ).rejects.toMatchObject({ code: 'GIT_OPERATION_FAILED' });
+    await rm(lock);
+    const status = await readBranchUpdateStatus(f.engine, f.specId);
+    expect(status).toMatchObject({ operation: { stage: 'conflicts', reason: 'staging-refused' } });
+
+    // Before the last check: nothing is committed, and it is to be reviewed again.
+    const unlocked = await readContinueReadiness(f.engine, id);
+    await expect(
+      continueBranchUpdate(
+        f.engine,
+        { ...id, ...confirm(unlocked) },
         { afterStaged: write('written while staged\n') },
       ),
     ).rejects.toMatchObject({ details: { reason: 'review-stale' } });
@@ -1153,6 +1167,17 @@ describe('branch update against another process', () => {
       stale('c.txt'),
     );
     git(f.work, 'checkout', 'HEAD', '--', 'c.txt');
+    // Git takes a text of the same length and time for the one of the last commit, so no list names it.
+    const longAgo = () => utimes(join(f.work, 'c.txt'), 1_700_000_000, 1_700_000_000);
+    git(f.work, 'config', 'core.trustctime', 'false');
+    await longAgo();
+    git(f.work, 'update-index', '--refresh');
+    await writeFile(join(f.work, 'c.txt'), 'BRANCH\n');
+    await longAgo();
+    await expect(conclude({ 'c.txt': 'unchanged', 'd.txt': both })).rejects.toMatchObject(
+      stale('c.txt'),
+    );
+    await writeFile(join(f.work, 'c.txt'), 'branch\n');
     expect(await conclude({ 'c.txt': 'unchanged', 'd.txt': both })).toMatchObject({
       stage: 'completed',
       outcome: 'merged',
@@ -1261,7 +1286,7 @@ describe('branch update against another process', () => {
 
   it('commits what Git makes of the shown content, whatever the configuration makes of it', async () => {
     const crlf = ['crlf.txt', 'filtered.txt'];
-    const names = [...crlf, 'flagged.txt', 'folder.txt', 'lf.txt', 'secret.txt'];
+    const names = [...crlf, 'flagged.txt', 'folder.txt', 'lf.txt', 'secret.txt', 'timed.txt'];
     const all = (text: string) =>
       Object.fromEntries(
         names.map((name) => [name, `${text}${crlf.includes(name) ? '\r' : ''}\n`]),
@@ -1285,8 +1310,19 @@ describe('branch update against another process', () => {
     await writeFile(join(f.work, 'flagged.txt'), 'staged\n');
     await writeFile(join(f.work, 'secret.txt'), 'SECRET=4711\n');
     // Long ago: Git looks at a file again that was written when it was staged.
-    await utimes(join(f.work, 'secret.txt'), 1_700_000_000, 1_700_000_000);
-    git(f.work, 'add', '--', 'flagged.txt', 'secret.txt');
+    const longAgo = (path: string) => utimes(join(f.work, path), 1_700_000_000, 1_700_000_000);
+    await longAgo('secret.txt');
+    await writeFile(join(f.work, 'timed.txt'), 'EVIL\n');
+    await longAgo('timed.txt');
+    git(f.work, 'add', '--', 'flagged.txt', 'secret.txt', 'timed.txt');
+    // Another text of the same length and time, which git add takes for the staged one (the default on
+    // Windows). The owner is shown this one.
+    git(f.work, 'config', 'core.trustctime', 'false');
+    await writeFile(join(f.work, 'timed.txt'), 'GOOD\n');
+    await longAgo('timed.txt');
+    // Git was told to overlook changes of it.
+    git(f.work, 'update-index', '--assume-unchanged', 'flagged.txt');
+    await writeFile(join(f.work, 'flagged.txt'), 'shown\n');
     // A folder in the place of a file: the file is deleted, and what is in it is included.
     await rm(join(f.work, 'folder.txt'));
     await mkdir(join(f.work, 'folder.txt'));
@@ -1305,12 +1341,11 @@ describe('branch update against another process', () => {
     await refuses(review, outdated);
     git(f.work, 'config', 'core.autocrlf', 'true');
 
-    // Staged without its filter: git add leaves the entry as it is, for the file has the same times.
+    // Staged without its filter: git add would leave the entry as it is.
     const cat = ['-c', 'filter.strip.clean=cat', '-c', 'filter.upper.clean=cat'];
     git(f.work, ...cat, 'add', '--renormalize', '--', 'secret.txt');
     expect(git(f.work, 'show', ':secret.txt')).toBe('SECRET=4711');
     await refuses(review, outdated);
-    git(f.work, 'add', '--renormalize', '--', 'secret.txt');
 
     // Without an answer of Git nothing can be confirmed, and nothing is staged.
     git(f.work, 'config', 'filter.upper.required', 'true');
@@ -1321,13 +1356,7 @@ describe('branch update against another process', () => {
     expect(git(f.work, 'ls-files', '--unmerged', '--', 'lf.txt')).not.toBe('');
     git(f.work, 'config', 'filter.upper.clean', 'tr a-z A-Z');
 
-    // Git was told to overlook changes of it, so it would commit the text that was staged.
-    git(f.work, 'update-index', '--assume-unchanged', 'flagged.txt');
-    await writeFile(join(f.work, 'flagged.txt'), 'shown\n');
-    const shown = await readContinueReadiness(f.engine, id);
-    await refuses({ ...id, ...confirm(shown) }, { ...outdated, paths: ['flagged.txt'] });
-    git(f.work, 'update-index', '--no-assume-unchanged', 'flagged.txt');
-
+    // The file is staged anew as the review says, whatever is in the index by now.
     const last = await readContinueReadiness(f.engine, id);
     expect(await continueBranchUpdate(f.engine, { ...id, ...confirm(last) })).toMatchObject({
       stage: 'completed',
@@ -1350,6 +1379,7 @@ describe('branch update against another process', () => {
       'folder.txt/in.txt': 'inside\n',
       'lf.txt': 'resolved\n',
       'secret.txt': 'SECRET=\n',
+      'timed.txt': 'GOOD\n',
     });
   }, 240000);
 

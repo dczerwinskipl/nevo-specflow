@@ -129,7 +129,7 @@ export function manualCommitError(
 /** How a refusal names the uncommitted files of a scope and the way to commit all of them together. */
 const WHOLE_SCOPE: Record<ManualCommitScope, string> = {
   specification:
-    "all of the Specification's uncommitted files together (Repository → Commit → Select all, or `nevo-specflow commit --spec <slug>`)",
+    "all of the Specification's uncommitted files together (Branch → Commit → Select all, or `nevo-specflow commit --spec <slug>`)",
   definitions:
     'all of the uncommitted definition files together (`nevo-specflow commit --scope definitions`)',
   all: 'all uncommitted files of the definitions and the Specification together (`nevo-specflow commit --scope all --spec <slug>`)',

@@ -658,7 +658,7 @@ describe('while a Git operation is unfinished', () => {
     renderNotice(attempt('stopped'), { gitOperation: { kind: 'rebase' } });
 
     expect(await screen.findByText(/^Rebase in progress/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Open repository' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open branch' })).toBeTruthy();
     expect(resume()).toBeNull();
   });
 
@@ -1447,7 +1447,7 @@ describe('after this Session’s attempt ended', () => {
     });
 
     expect(await screen.findByText(/^The confirmation could not be applied/)).toBeTruthy();
-    expect(buttons()).toEqual(['More actions', 'Done', 'Why', 'Open repository', 'Reject']);
+    expect(buttons()).toEqual(['More actions', 'Done', 'Why', 'Open branch', 'Reject']);
   });
 
   it('gives the focus of Withdraw to the row, and in the preview to its heading', async () => {

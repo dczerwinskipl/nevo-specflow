@@ -276,9 +276,7 @@ function RepositoryPane({ args }: { readonly args: SourceStoryArgs }) {
 
   return (
     <AppWorkspace fit="available" split="dynamic" primaryMaxPx={460}>
-      <AppWorkspace.Primary
-        header={<WorkspaceHeader title={args.locale === 'pl' ? 'Repozytorium' : 'Repository'} />}
-      >
+      <AppWorkspace.Primary header={<WorkspaceHeader title="Branch" />}>
         <div className="p-4" />
       </AppWorkspace.Primary>
       <AppWorkspace.Secondary header={<WorkspaceHeaderIdentity headingLevel={2} title={title} />}>

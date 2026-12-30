@@ -4,7 +4,7 @@
  * pinned paths, and `git merge --abort`. Commits go through the commit port. Every merge-changing
  * step runs with the user's Git configuration (merge drivers, `autocrlf`) but with hooks off.
  */
-import { copyFile, lstat, mkdtemp, open, readFile, rm, stat, utimes } from 'node:fs/promises';
+import { copyFile, lstat, mkdtemp, open, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 
@@ -504,8 +504,7 @@ async function workingFileIsBinary(root: string, path: string): Promise<boolean>
 
 /**
  * Runs `work` with the environment that makes Git use a copy of the index, so the user's index is not
- * touched. The copy keeps the time of the index: Git reads a file again when it was written as late as
- * the index, and would trust the times it noted for it in a newer copy. A little earlier only reads more.
+ * touched. Git trusts the times a copy has for a file even when they would not do in the index itself.
  */
 export async function withIndexCopy<T>(
   root: string,
@@ -515,14 +514,56 @@ export async function withIndexCopy<T>(
   const directory = await mkdtemp(join(tmpdir(), 'nevo-branch-update-'));
   try {
     const copy = join(directory, 'index');
-    const { mtimeNs } = await stat(indexPath!, { bigint: true });
     await copyFile(indexPath!, copy);
-    const written = Number(mtimeNs / 1000n - 1n) / 1e6;
-    await utimes(copy, written, written);
 
     return await work({ GIT_INDEX_FILE: copy });
   } finally {
     await rm(directory, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+/** A new shared index would be written to the repository, whatever index a command uses. */
+export const WHOLE_INDEX = ['-c', 'core.splitIndex=false'] as const;
+
+/**
+ * Runs `work` with the environment that makes Git compare each of `paths` as it is on disk, also a file
+ * {@link stageExactly} names that Git would take from the index. Only for `paths`: the copy is newer than
+ * the index, so Git trusts the times of another file changed right after it was staged. Nothing of the
+ * repository is written.
+ */
+export const withFilesReadAnew = <T>(
+  root: string,
+  paths: readonly string[],
+  work: (env?: { readonly GIT_INDEX_FILE: string }) => Promise<T>,
+): Promise<T> =>
+  paths.length === 0
+    ? work()
+    : withIndexCopy(root, async (env) => {
+        await forgetFileTimes(await readIndexRecords(root, paths, env), async (args, stdin) => {
+          const written = await executeGit(root, [...WHOLE_INDEX, ...args], { env, stdin });
+          if (written.exitCode !== 0) {
+            throw failed(args, written);
+          }
+        });
+
+        return work(env);
+      });
+
+/**
+ * Writes the same entries again: they have no times then, so Git compares their files. `S`
+ * (skip-worktree) stays as it is: the checkout does not have to hold such a file, and `git add`
+ * refuses it.
+ */
+async function forgetFileTimes(
+  indexed: readonly IndexRecord[],
+  write: (args: readonly string[], stdin: string) => Promise<void>,
+): Promise<void> {
+  const settled = indexed.filter(({ stage, tag }) => stage === '0' && tag !== 'S');
+  if (settled.length > 0) {
+    await write(
+      ['update-index', '-z', '--index-info'],
+      settled.map(({ mode, object, path }) => `${mode} ${object} 0\t${path}\0`).join(''),
+    );
   }
 }
 
@@ -690,18 +731,31 @@ export function runMergeAbort(root: string, hooks: string): Promise<GitStepOutco
 }
 
 /**
- * Stages exactly `paths` (deletions included) with literal pathspecs read from a file: never
- * `git add -A` on the checkout. `run`: runs the command elsewhere than on the index of the checkout.
+ * Stages exactly `paths` as they are on disk (deletions included), with literal pathspecs read from a
+ * file: never `git add -A` on the checkout. A file Git would not look at is read as well: one that has
+ * the length and the times it was staged with, and one Git was told to overlook (`--assume-unchanged`).
+ * `run`: runs the commands elsewhere than on the index of the checkout.
  */
 export async function stageExactly(
   root: string,
   paths: readonly string[],
-  run = (args: readonly string[]): Promise<GitCommandResult> =>
-    executeGitMutation(root, args, { timeoutMs: STAGE_TIMEOUT_MS }),
+  run = (args: readonly string[], stdin?: string): Promise<GitCommandResult> =>
+    executeGitMutation(root, args, {
+      timeoutMs: STAGE_TIMEOUT_MS,
+      ...(stdin !== undefined ? { stdin } : {}),
+    }),
 ): Promise<void> {
+  const stage = async (args: readonly string[], stdin?: string) => {
+    const result = await run(args, stdin);
+    if (result.exitCode !== 0) {
+      throw failed(args, result);
+    }
+  };
+
   // A path absent from both the index and the worktree is a deletion already staged (`git rm`):
   // `git add` would refuse it as a pathspec that matches nothing.
-  const tracked = new Set(await indexedPaths(root, paths));
+  const indexed = await readIndexRecords(root, paths);
+  const tracked = new Set(indexed.map(({ path }) => path));
   const present = await Promise.all(
     paths.map(async (path) => tracked.has(path) || (await exists(join(root, path)))),
   );
@@ -710,32 +764,10 @@ export async function stageExactly(
     return;
   }
 
-  await withPathspecFile(staged, async (fileArguments) => {
-    const args = ['--literal-pathspecs', 'add', '--all', ...fileArguments];
-    const result = await run(args);
-    if (result.exitCode !== 0) {
-      throw failed(args.slice(1), result);
-    }
-  });
-}
-
-/** Which of `paths` have an index entry (any stage). */
-async function indexedPaths(root: string, paths: readonly string[]): Promise<string[]> {
-  if (paths.length === 0) {
-    return [];
-  }
-
-  // `ls-files` takes no pathspec file: literal pathspecs on the command line, in bounded chunks.
-  const found: string[] = [];
-  for (const chunk of argumentChunks(paths)) {
-    found.push(
-      ...nul(
-        await gitRead(root, ['--literal-pathspecs', 'ls-files', '-z', '--cached', '--', ...chunk]),
-      ),
-    );
-  }
-
-  return found;
+  await forgetFileTimes(indexed, stage);
+  await withPathspecFile(staged, (fileArguments) =>
+    stage(['--literal-pathspecs', 'add', '--all', ...fileArguments]),
+  );
 }
 
 /** One entry of the index: its mode (`100644`, `100755`, `120000`, `160000`) and its object. */
@@ -753,21 +785,10 @@ export async function readIndexEntries(
   paths: readonly string[],
   env: GitReadOptions['env'] = undefined,
 ): Promise<ReadonlyMap<string, IndexEntry>> {
-  const wanted = new Set(paths);
   const stages = new Map<string, Map<string, IndexEntry>>();
-  for (const chunk of argumentChunks([...wanted])) {
-    const args = ['--literal-pathspecs', 'ls-files', '-z', '--stage', '--', ...chunk];
-    const maxOutputBytes = PATH_LIST_MAX_OUTPUT_BYTES;
-    const records = await gitRead(root, args, { maxOutputBytes, ...(env ? { env } : {}) });
-    for (const record of nul(records)) {
-      const tab = record.indexOf('\t');
-      const path = record.slice(tab + 1);
-      const [mode, object, stage] = record.slice(0, tab).split(' ');
-      if (wanted.has(path)) {
-        const entries = stages.get(path) ?? new Map<string, IndexEntry>();
-        stages.set(path, entries.set(stage!, { mode: mode!, object: object! }));
-      }
-    }
+  for (const { path, stage, mode, object } of await readIndexRecords(root, paths, env)) {
+    const entries = stages.get(path) ?? new Map<string, IndexEntry>();
+    stages.set(path, entries.set(stage, { mode, object }));
   }
 
   return new Map(
@@ -778,26 +799,65 @@ export async function readIndexEntries(
   );
 }
 
-/** Those of `paths` whose changes Git was told to overlook (`--assume-unchanged`). */
-export async function readOverlookedPaths(
+interface IndexRecord extends IndexEntry {
+  readonly path: string;
+  /** `0`, or `1` to `3` in a conflict. */
+  readonly stage: string;
+  /** The letter of `git ls-files -v`. */
+  readonly tag: string;
+}
+
+/** What the index has of `paths`, every stage of one in conflict. */
+async function readIndexRecords(
   root: string,
   paths: readonly string[],
-  env: GitReadOptions['env'],
-): Promise<readonly string[]> {
+  env: GitReadOptions['env'] = undefined,
+): Promise<readonly IndexRecord[]> {
   const wanted = new Set(paths);
-  const overlooked: string[] = [];
-  for (const chunk of argumentChunks(paths)) {
-    const args = ['--literal-pathspecs', 'ls-files', '-z', '-v', '--', ...chunk];
-    for (const record of nul(await gitRead(root, args, { env }))) {
-      const path = record.slice(2);
-      // A small letter says it, whatever else the letter says.
-      if (wanted.has(path) && /^[a-z]/u.test(record)) {
-        overlooked.push(path);
+  const records: IndexRecord[] = [];
+  // `ls-files` takes no pathspec file: literal pathspecs on the command line, in bounded chunks.
+  for (const chunk of argumentChunks([...wanted])) {
+    const args = ['--literal-pathspecs', 'ls-files', '-z', '-v', '--stage', '--', ...chunk];
+    const maxOutputBytes = PATH_LIST_MAX_OUTPUT_BYTES;
+    for (const record of nul(await gitRead(root, args, { maxOutputBytes, ...(env && { env }) }))) {
+      const tab = record.indexOf('\t');
+      const path = record.slice(tab + 1);
+      const [tag, mode, object, stage] = record.slice(0, tab).split(' ');
+      if (wanted.has(path)) {
+        records.push({ path, tag: tag!, mode: mode!, object: object!, stage: stage! });
       }
     }
   }
 
-  return overlooked;
+  return records;
+}
+
+/** Those of `paths` that have the entry `entryOf` names in the commit `commit` too. */
+export async function pathsAsIn(
+  root: string,
+  commit: string,
+  paths: readonly string[],
+  entryOf: (path: string) => IndexEntry | undefined,
+): Promise<ReadonlySet<string>> {
+  if (paths.length === 0) {
+    return new Set();
+  }
+
+  const committed = new Set(
+    nul(
+      await gitRead(root, ['ls-tree', '-r', '-z', '--full-tree', commit], {
+        maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES,
+      }),
+    ),
+  );
+
+  return new Set(
+    paths.filter((path) => {
+      const { mode, object } = entryOf(path) ?? {};
+
+      return committed.has(`${mode} ${mode === '160000' ? 'commit' : 'blob'} ${object}\t${path}`);
+    }),
+  );
 }
 
 /** Splits paths into command-line chunks well below the Windows command-line limit. */

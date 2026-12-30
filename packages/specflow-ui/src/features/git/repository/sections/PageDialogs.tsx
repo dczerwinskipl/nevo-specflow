@@ -21,7 +21,8 @@ export function PageDialogs({
   readonly page: RepositoryPageState;
   /** Of the Specification: the commit's prepared message names it. */
   readonly title: string;
-  readonly onCloseAutoFocus: (event: Event) => void;
+  /** `asked`: the section whose action the dialog is, when another page can ask for it. */
+  readonly onCloseAutoFocus: (event: Event, asked?: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const say = useMessage();
@@ -93,7 +94,7 @@ export function PageDialogs({
         willConflict={willConflict}
         fetching={fetching}
         fetchNotice={fetchNotice}
-        onCloseAutoFocus={onCloseAutoFocus}
+        onCloseAutoFocus={(event) => onCloseAutoFocus(event, 'incoming')}
       />
       <CreatePullRequest
         specId={specId}
@@ -104,7 +105,7 @@ export function PageDialogs({
             complete: !reads.git.incompleteCause || reads.worktree !== undefined,
           }
         }
-        onCloseAutoFocus={onCloseAutoFocus}
+        onCloseAutoFocus={(event) => onCloseAutoFocus(event, 'pulls')}
       />
     </>
   );

@@ -106,14 +106,14 @@ provider, model?}`. One immutable file per note: `<spec>/.execution/notes/<id>.y
      commits it with a pathspec of its batch, which holds only queued SpecFlow operations (another
      write of the checkout queued in the same settle window can share the batch, as for any queued
      write), never a file outside them, such as foreign work in the checkout; a commit the queue
-     cannot make keeps the note and is reported as any queued document commit (Repository; retry,
+     cannot make keeps the note and is reported as any queued document commit (Branch page; retry,
      abandon or recover there), and the queue's own retries complete it. A Git preflight that
      refuses the commit (a detached HEAD, a locked index, a protected branch) never refuses the
      note, unlike a document write: the note is recorded as with automatic commits off, its
      operation `uncommitted` with reason `commit-blocked` and the refusal in `blockedBy` (e.g.
      `detached`); the ledger entry keeps its own reason, `auto-commit-off`. With automatic
      commits on, no owner commit of execution state takes it (that path applies only with them
-     off): it stays in the ledger, listed as uncommitted in Repository, until the owner commits
+     off): it stays in the ledger, listed as uncommitted on the Branch page, until the owner commits
      it there. Automatic commits off: it stays in the ledger (`auto-commit-off`)
      and, its Turn holding no attempt commit, is an orphan note the next owner commit of execution
      state takes. Git off: nothing is committed. The broker's `notes.add` result carries that

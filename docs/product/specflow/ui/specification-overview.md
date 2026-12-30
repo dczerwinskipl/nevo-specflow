@@ -484,7 +484,9 @@ dashboard configuration). The Overview renders what the reads deliver.
 ### A closed Specification
 
 The line under the title ends with "Closed", with the green check icon. The Overview is in the archive
-collection and has no Now. CI/CD stays in the navigation. When the local integration branch cannot follow, a
+collection and has no Now. CI/CD stays in the navigation. Once its worktree is gone there is no Branch block
+and no Branch in the navigation, the address of the Branch page opens the Overview, and the Documentation
+workspace row says "Open the documentation". When the local integration branch cannot follow, a
 [notice](workflow-execution.md#closed-and-something-is-left) says what holds it.
 
 Details begin with these rows, each only when it is known:

@@ -121,6 +121,15 @@ function scenarioSource(scenario: ControlCenterScenario): ControlCenterSource {
   };
 }
 
+/** As the Runtime tells it: with Git on, an open Specification has a checkout. */
+async function workspaceOf({ workspace, git }: ControlCenterSource) {
+  const read = await workspace();
+
+  return git && read.closedAt === undefined
+    ? { checkout: { kind: 'linked' as const }, ...read }
+    : read;
+}
+
 function services(source: ControlCenterSource) {
   const defaults = createSpecFlowAppServices();
 
@@ -133,7 +142,7 @@ function services(source: ControlCenterSource) {
     }),
     runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
     specsOverviewApi: createFixtureSpecsOverviewApi(),
-    specificationApi: { getSpecificationWorkspace: source.workspace },
+    specificationApi: { getSpecificationWorkspace: () => workspaceOf(source) },
     taskApi: {
       getTask: source.task ? () => Promise.resolve(source.task!()) : never,
       getTaskList: (_specId, query) => Promise.resolve().then(() => source.taskList(query)),

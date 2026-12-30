@@ -569,7 +569,10 @@ export const SpecificationWorkspaceResponseSchema = Type.Object({
   /** The registered workspace (UUID) the Specification is bound to; its documentation corpus is read there. */
   workspaceId: WorkspaceIdSchema,
   recommendedSessionId: Type.Optional(SessionIdSchema),
-  /** Absent while Git is off (or its configuration is invalid), and from a source with no checkout. */
+  /**
+   * Absent while Git is off (or its configuration is invalid), from a source with no checkout, and for
+   * an archived Specification in the main folder: that folder is not a checkout of its work.
+   */
   checkout: Type.Optional(WorkspaceCheckoutSchema),
   /** It is being closed through a pull request; with `closedAt` it is closed. */
   closing: Type.Optional(SpecificationClosingSchema),

@@ -1,4 +1,4 @@
-import { createRoute, redirect, useRouterState } from '@tanstack/react-router';
+import { Navigate, createRoute, redirect, useRouterState } from '@tanstack/react-router';
 import { AppWorkspace, AppWorkspaceProvider } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { SpecificationAggregatePage } from '../specs';
@@ -86,6 +86,11 @@ function RepositoryRouteScreen() {
   const { specId } = repositoryRoute.useParams();
   const { collection } = repositoryRoute.useSearch();
   const navigate = repositoryRoute.useNavigate();
+  const { data } = useSpecificationWorkspace(specId);
+  if (data?.hasCheckout === false) {
+    // It has no branch to show, as after a Close that removed the worktree.
+    return <Navigate to="/specs/$specId" params={{ specId }} search={{ collection }} replace />;
+  }
 
   // `browserHistory`: on a phone Back (also Android's) returns from the changes to the list or page
   // they were opened from, before it leaves the page.

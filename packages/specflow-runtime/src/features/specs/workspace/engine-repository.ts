@@ -16,7 +16,9 @@ const notImplemented = {
  * not yet own a verified projection of Git state, so Repository is `not_implemented`
  * rather than guessed. The `checkout` is what the registry and the Git policy say about the
  * checkout the Specification is in (from the same canonical read, no Git process): it makes the
- * Repository screen reachable, and never stands in for the current branch or working tree. Tasks,
+ * Repository screen reachable, and never stands in for the current branch or working tree. An
+ * archived Specification read from the main folder has none: its worktree and branch are gone, and
+ * the state of the main folder is not its own. Tasks,
  * documents, Sessions, activity and the `startSession` action come from owner
  * contributions. The description is the overview's first paragraph as plain text, read as a bounded
  * prefix within the same canonical read; any overview problem is `''`, never a failed read, and the
@@ -48,10 +50,13 @@ export function createEngineWorkspaceRepository(
         throw new SpecsReadError('SPEC_MANIFEST_MISSING', 'The specification manifest is missing.');
       }
 
+      const isInMain =
+        source.specification.location === 'archive' && source.checkout?.kind === 'primary';
+
       return {
         revision: source.sourceRevision,
         workspaceId: source.workspaceId,
-        ...(source.checkout ? { checkout: source.checkout } : {}),
+        ...(source.checkout && !isInMain ? { checkout: source.checkout } : {}),
         specification: {
           id: source.specId,
           // The human key Create gave it (`nevo-2`): the Overview and the location name it.

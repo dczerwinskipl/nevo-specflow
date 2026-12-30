@@ -231,7 +231,8 @@ export interface SpecificationWorkspaceData {
   readonly isPreparing?: boolean;
   /**
    * The Specification has a Git checkout (the Repository destination): a registered checkout while
-   * Git is on, or a repository projection. Unknown while a temporarily unavailable source says nothing.
+   * Git is on, or a repository projection. `false` also for an archived one whose worktree is gone.
+   * Unknown while a temporarily unavailable source says nothing.
    */
   readonly hasCheckout?: boolean;
   /**

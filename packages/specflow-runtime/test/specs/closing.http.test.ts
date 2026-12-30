@@ -181,6 +181,7 @@ it('answers 202, tells everybody how it stands, and goes on after a restart whil
       `/api/specs/${specId}/workspace`,
     );
     expect(workspace.body.closing).toEqual(body.closing);
+    expect(workspace.body.checkout?.kind).toBe('linked');
     expect((await first.guest(`${operationUrl}/cancel`, {})).status).toBe(403);
   } finally {
     await first.app.close();
@@ -234,6 +235,8 @@ it('answers 202, tells everybody how it stands, and goes on after a restart whil
     expect(forViewer).not.toHaveProperty('archiveChangeRequest');
     expect(forViewer).not.toHaveProperty('branchChangeRequest');
     expect(existsSync(work)).toBe(false);
+    // The archive is read from the main folder, which is not a checkout of its work.
+    expect(forViewer).not.toHaveProperty('checkout');
     const again = await third.owner<CloseResult>(
       `/api/specs/${specId}/close/operations/${operationId}`,
     );

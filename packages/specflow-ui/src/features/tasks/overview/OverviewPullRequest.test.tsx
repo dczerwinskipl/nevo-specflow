@@ -691,6 +691,39 @@ describe('a Close through a pull request, on the Overview', () => {
     expect(screen.queryByRole('button', { name: 'Close specification' })).toBeNull();
   });
 
+  const archived = { phase: 'closing', pullRequest: 'merged-now', archived: true } as const;
+  const pages = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Open navigation' }));
+    const navigation = await screen.findByRole('navigation', { name: 'Product navigation' });
+    await within(navigation).findByRole('link', { name: 'CI/CD' });
+
+    return within(navigation)
+      .getAllByRole('link')
+      .map(({ textContent }) => textContent);
+  };
+
+  it('has no branch once its worktree is gone, whatever Git says of the main folder', async () => {
+    show(archived);
+
+    await screen.findByRole('link', { name: '#82' });
+    expect(repository()).toBeNull();
+    expect(await pages()).not.toContain('Branch');
+    cleanup();
+
+    // What is left to do is in the main folder: the worktree is still there.
+    show({ ...archived, closing: 'main-behind' });
+    await waitFor(() => expect(repository()).toBeTruthy());
+    expect(screen.queryByText(/^Merged PRs?$/)).toBeNull();
+    expect(await pages()).toContain('Branch');
+  });
+
+  it('opens the Overview for the address of its Branch page', async () => {
+    show(archived, {}, `/specs/${SPEC}/repository?collection=archive`);
+
+    expect(await screen.findByText('Archive PR')).toBeTruthy();
+    expect(document.querySelector('[data-page-kind]')?.textContent).toMatch(/· Closed$/);
+  });
+
   it.each(['none', 'unreachable', 'no-host'] as const)(
     'has no row for the work when no pull request is known: %s',
     async (pullRequest) => {

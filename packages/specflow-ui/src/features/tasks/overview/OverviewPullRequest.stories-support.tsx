@@ -97,7 +97,8 @@ async function workspaceOf(
 
   return {
     ...workspace,
-    // The Close removed the worktree, unless something of it is left to do.
+    // The Close removed the worktree, unless something of it is left to do: then it has no checkout,
+    // though the Git state that the Runtime reads for it is of the main folder (`MAIN_FOLDER`).
     ...(archived && !closing
       ? {}
       : {
@@ -144,6 +145,14 @@ const READING: ChangeRequestsApi = {
 };
 /** Everything of the branch is in `main`. */
 const INTEGRATED: ReadonlySet<string> = new Set(['merged', 'merged-now', 'merged-behind']);
+
+/** What the Runtime reads for one in the archive, where only the main folder is left. */
+const MAIN_FOLDER: Pick<ControlCenterSource, 'git'> = {
+  git: {
+    state: () => Promise.resolve(gitOf({ branch: 'main', head: REMOTE_HEAD, files: [] })),
+    commit: () => Promise.reject(new Error('Nothing is committed in this story')),
+  },
+};
 
 /** What the Runtime reads of the branch, so that it agrees with the pull requests of `pullRequest`. */
 function branchOf({
@@ -348,7 +357,7 @@ export function overviewPullRequestSource(props: OverviewPullRequestProps): Cont
     closes: closesOf(props, () => {
       shown = { ...props, ...(acceptedOf(props) ? { closing: acceptedOf(props)! } : {}) };
     }),
-    ...(props.archived && !props.closing ? {} : branchOf(props)),
+    ...(props.archived && !props.closing ? MAIN_FOLDER : branchOf(props)),
     changeRequests: requestsOf(props),
     ...(props.page ? { changes: changesApi({}) } : {}),
   };

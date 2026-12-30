@@ -232,8 +232,9 @@ When the reader started, finished or aborted an update here, the page leaves the
 anew: at the first conflict of a merge that stopped, or at the merge commit. Nothing that happens in the
 background does that.
 
-A dialog gives the focus back to the button that opened it. When that button is gone, the focus goes to the
-action of the merge that stopped, else to the branch.
+A dialog gives the focus back to the button that opened it. One that the CI/CD page asked for gives it to the
+same button here: **Update branch** in the row of new commits, or **Create PR**. When that button is gone, the
+focus goes to the action of the merge that stopped, else to the branch.
 
 **A read that fails** is not a failed operation. The line under the name of the branch says what could not be read
 ("Couldn't read the files.", "Couldn't check the remote.", "Couldn't read the repository.") or how old the

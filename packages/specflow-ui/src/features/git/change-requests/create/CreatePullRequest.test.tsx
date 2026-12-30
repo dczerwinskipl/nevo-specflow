@@ -145,6 +145,10 @@ describe('the form of a new pull request', () => {
     await screen.findByRole('dialog', { name: 'Create pull request' });
     expect(history.location.pathname).toBe('/specs/nevo-6/repository');
     await waitFor(() => expect(history.location.state.specflowCreateChangeRequest).toBeUndefined());
+
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Create PR'));
   });
 });
 

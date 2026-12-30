@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { canonicalJson } from '@nevo/workflow';
 import type { SpecFlowEngine } from '../../application';
 import { sha256Hex } from '../../hash';
-import { readSymbolicLink } from '../document-rules/working-file';
+import { isUnderLinkedFolder, readSymbolicLink } from '../document-rules/working-file';
 import {
   indexChangesAgainst,
   rerereResolvedPaths,
@@ -262,12 +262,19 @@ export async function assess(
   };
 }
 
-/** The content of a path whose bytes have `hash`: a symbolic link's is its own, never its target's. */
+/**
+ * The content of a path whose bytes have `hash`: a symbolic link's is its own, never its target's, and
+ * a path behind a linked folder has none.
+ */
 async function contentOf(
   root: string,
   path: string,
   hash: string | null,
 ): Promise<{ readonly content?: string }> {
+  if (await isUnderLinkedFolder(root, path)) {
+    return {};
+  }
+
   const content = (await readSymbolicLink(join(root, path)))?.sha256 ?? hash;
 
   return content === null ? {} : { content };

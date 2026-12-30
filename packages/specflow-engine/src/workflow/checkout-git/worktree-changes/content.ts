@@ -6,7 +6,7 @@ import { currentClientRead } from '../../../git/client-read';
 import { isBinaryContent } from '../../../specs/branch-update/markers';
 import { isAbsent } from '../../../specs/document-rules/errno';
 import { READ_OPEN_FLAGS } from '../../../specs/document-rules/verified-file';
-import { readSymbolicLink } from '../../../specs/document-rules/working-file';
+import { isUnderLinkedFolder, readSymbolicLink } from '../../../specs/document-rules/working-file';
 
 const CHUNK_BYTES = 64 * 1024;
 const NEWLINE = 0x0a;
@@ -16,6 +16,8 @@ export type HeldNow =
   | { readonly state: 'absent' }
   /** A folder, a special file or a file that cannot be opened. */
   | { readonly state: 'no-file' }
+  /** Behind a linked folder: not the checkout's, and never opened. */
+  | { readonly state: 'elsewhere' }
   | { readonly state: 'link'; readonly content: string; readonly target: string }
   | {
       readonly state: 'file';
@@ -28,10 +30,21 @@ export type HeldNow =
       readonly executable: boolean;
     };
 
-/** Reads a path of the checkout as a stream; a symbolic link is read itself and never followed. */
-export async function readHeldNow(root: string, path: string): Promise<HeldNow> {
+/**
+ * Reads a path of the checkout as a stream; a symbolic link is read itself and never followed, nor is
+ * a linked folder on the way. `folders`: as `known` of `isUnderLinkedFolder`.
+ */
+export async function readHeldNow(
+  root: string,
+  path: string,
+  folders?: Map<string, Promise<boolean>>,
+): Promise<HeldNow> {
   const absolute = join(root, path);
   try {
+    if (await isUnderLinkedFolder(root, path, folders)) {
+      return { state: 'elsewhere' };
+    }
+
     const link = await readSymbolicLink(absolute);
     if (link) {
       return { state: 'link', content: link.sha256, target: link.target };

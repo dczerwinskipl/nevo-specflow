@@ -229,6 +229,55 @@ it('keeps the content of a hidden file, and of one renamed from it, out of both 
   });
 }, 60_000);
 
+it('never opens a file through a linked folder, wherever the link leads', async () => {
+  const outside = await realpath(await mkdtemp(join(tmpdir(), 'specflow-outside-')));
+  try {
+    await writeFile(join(outside, 'secret.txt'), 'OUTSIDE\n');
+    await writeFile(join(outside, 'kept.txt'), 'OUTSIDE\n');
+    await write('.gitignore', 'private/\n');
+    await write('private/key.txt', 'PRIVATE\n');
+    await write('dir/kept.txt', 'inside\n');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'folder');
+    await rm(join(root, 'dir'), { recursive: true });
+    // Git on Windows goes through a junction as through a folder; elsewhere these are symbolic links.
+    await symlink(outside, join(root, 'dir'), 'junction');
+    await symlink(outside, join(root, 'jun'), 'junction');
+    await symlink(join(root, 'private'), join(root, 'pub'), 'junction');
+
+    const read = await manifest();
+
+    const named = read.files.filter(({ object }) => object === 'file');
+    expect(named.map(({ path }) => path)).toContain('dir/kept.txt');
+    for (const file of named) {
+      expect(file).toMatchObject({ additions: 0 });
+      expect(file).not.toHaveProperty('content');
+    }
+
+    const texts = await patches(read, [
+      ...read.files.map(({ path }) => path),
+      'jun/secret.txt',
+      'pub/key.txt',
+    ]);
+    expect(texts.map(textOf).join('')).not.toMatch(/OUTSIDE|PRIVATE/u);
+  } finally {
+    await rm(outside, { recursive: true, force: true });
+  }
+}, 60_000);
+
+it.runIf(process.platform === 'linux')(
+  'lists a file whose name is not UTF-8, without its content',
+  async () => {
+    await writeFile(Buffer.concat([Buffer.from(`${root}/na`), Buffer.from([0xff])]), 'new\n');
+
+    const read = await manifest();
+
+    expect(read.files).toMatchObject([{ path: 'na\ufffd', status: 'A', additions: 0 }]);
+    expect(await patches(read, ['na\ufffd'])).toEqual([{ path: 'na\ufffd', state: 'missing' }]);
+  },
+  60_000,
+);
+
 it.skipIf(!symlinksAvailable)(
   'shows the target of a symbolic link, never what it points to',
   async () => {

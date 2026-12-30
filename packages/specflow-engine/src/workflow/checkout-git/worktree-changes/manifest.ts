@@ -28,6 +28,9 @@ const linkTargetOf = (target: string): LinkTarget => ({
   truncated: target.length > LINK_TARGET_MAX,
 });
 
+/** What a name that is not UTF-8 has in place of its bytes: no file can be opened by it. */
+const NOT_UTF8 = '\ufffd';
+
 /** A file Git does not know yet, as the change that adds it; `undefined`: it is gone meanwhile. */
 function addedChange(
   path: string,
@@ -36,7 +39,10 @@ function addedChange(
 ): DiffTreeChange | undefined {
   switch (held.state) {
     case 'absent':
-      return undefined;
+      return path.includes(NOT_UTF8)
+        ? { status: 'A', path, additions: 0, deletions: 0, binary: false }
+        : undefined;
+    case 'elsewhere':
     case 'no-file':
       // A repository inside the checkout is a submodule for a reader: Git shows nothing of its files.
       return {
@@ -90,6 +96,15 @@ async function readTextAttributes(
   return declared;
 }
 
+/**
+ * A change without what Git counted in its file, where Git went through a linked folder to it (a
+ * junction on Windows). A deletion was counted in the last commit alone.
+ */
+const withoutElsewhere = (change: DiffTreeChange, held: HeldNow): DiffTreeChange =>
+  held.state === 'elsewhere' && change.status !== 'D'
+    ? { ...change, additions: 0, deletions: 0, binary: false }
+    : change;
+
 /** The new side of a change as the checkout holds it. */
 function heldOnDisk(change: DiffTreeChange, held: HeldNow): HeldSides {
   return {
@@ -125,11 +140,12 @@ export async function readWorktreeManifest(
   const read = [...changed.map(({ path }) => path), ...same, ...paths.untracked].filter(
     (path) => !isHidden(path),
   );
+  const folders = new Map<string, Promise<boolean>>();
   const [held, declared, heldInCommit] = await Promise.all([
     inBatches(
       read,
       FILE_CONCURRENCY,
-      async (path) => [path, await readHeldNow(root, path)] as const,
+      async (path) => [path, await readHeldNow(root, path, folders)] as const,
     ).then((entries) => new Map(entries)),
     readTextAttributes(
       root,
@@ -143,7 +159,7 @@ export async function readWorktreeManifest(
   ]);
   const heldNow = (path: string): HeldNow => held.get(path) ?? { state: 'no-file' };
   const changes: DiffTreeChange[] = [
-    ...changed,
+    ...changed.map((change) => withoutElsewhere(change, heldNow(change.path))),
     ...same.map((path): DiffTreeChange => {
       const isGone = heldNow(path).state === 'absent';
 

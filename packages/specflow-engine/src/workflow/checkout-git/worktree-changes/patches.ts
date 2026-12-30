@@ -82,7 +82,7 @@ export async function readWorktreeFilePatches(
     );
   }
 
-  const [{ tracked, untracked }, paired] = await Promise.all([
+  const [{ tracked, deleted, untracked }, paired] = await Promise.all([
     readUncommittedPaths(root),
     pathsPairedWithHidden(root, diffIndexOf(tree, ['-z', '--name-status']), isHidden),
   ]);
@@ -92,6 +92,11 @@ export async function readWorktreeFilePatches(
   const patchOf = (path: string, previousPath: string | undefined, held: HeldNow) =>
     readFilePatch(path, request.full === true, async (options) => {
       if (!added.has(path)) {
+        // Git could go through the linked folder; for a deletion it reads the last commit alone.
+        if (held.state === 'elsewhere' && !deleted.has(path)) {
+          return undefined;
+        }
+
         const args = [
           ...diffIndexOf(tree, ['-p', '-U3']),
           '--',

@@ -1,0 +1,230 @@
+/** The looks at a proposed archive until the integration branch has it, and its merge. */
+import type { CloseJournal } from '../model';
+import type { ClosingHost, ClosingRequest, HostAnswer } from './host';
+import { mergeWaitsFor } from './merge-gate';
+import { prepareAgain, wasJustRefused } from './propose';
+import {
+  goOn,
+  isStep,
+  moveTo,
+  noAnswer,
+  proposedOf,
+  seeMerged,
+  seeRemote,
+  timeOf,
+  wait,
+  waitFor,
+  type ClosingWorld,
+  type SeenRemote,
+  type Step,
+} from './step';
+
+/**
+ * How long a merge that was asked for may still run without a sign of it at the host. Nothing is asked
+ * for again before, and then only after every check.
+ */
+const MERGE_RUNS_MS = 60_000;
+
+/** `request-waiting`: judges the change request as it is now, and merges it when all of it is right. */
+export async function lookAtRequest(world: ClosingWorld, journal: CloseJournal): Promise<Step> {
+  const seen = await seeRemote(world, journal);
+  if (isStep(seen)) {
+    return seen;
+  }
+
+  const { changeRequest } = journal.request!;
+  const host = await world.port.host();
+  if (!host.capabilities.changeRequests) {
+    return (
+      (seen.head === undefined
+        ? await waitFor(world, journal, { kind: 'request-closed' })
+        : await judge(world, journal, { ...seen, head: seen.head })) ??
+      waitFor(world, journal, { kind: 'merge-by-hand' })
+    );
+  }
+
+  if (changeRequest === undefined) {
+    // The host could not be asked before, and now it can.
+    return goOn(await moveTo(world, journal, 'request-initiated', proposedOf(journal.request!)));
+  }
+
+  const answer = await requestNow(host, journal);
+  if (!answer.ok) {
+    return noAnswer(world, journal, answer);
+  }
+
+  const request = answer.value;
+  if (request === undefined) {
+    return noAnswer(world, journal, { reason: 'silent' });
+  }
+
+  if (request.base !== journal.plan.targetBranch) {
+    return waitFor(world, journal, { kind: 'other-base' });
+  }
+
+  if (request.state === 'merged') {
+    return (
+      (await seeMerged(world, journal, request, seen)) ??
+      waitFor(world, journal, { kind: 'other-changes' })
+    );
+  }
+
+  if (request.state === 'closed') {
+    return waitFor(world, journal, { kind: 'request-closed' });
+  }
+
+  if (seen.head !== request.headCommit) {
+    // The two were read around a push. Only one and the same commit is judged and merged.
+    return wait(journal);
+  }
+
+  return (
+    (await judge(world, journal, { ...seen, head: seen.head })) ??
+    mergeWhenReady(world, journal, host, request, { ...seen, head: seen.head })
+  );
+}
+
+/**
+ * Whether the head of the branch may become a part of the integration branch: `undefined`, it holds the
+ * archive and nothing else, and is the commit recorded as `pushed`.
+ */
+async function judge(
+  world: ClosingWorld,
+  journal: CloseJournal,
+  seen: Required<SeenRemote>,
+): Promise<Step | undefined> {
+  const { repository } = world;
+  const { main, head } = seen;
+  const request = journal.request!;
+  if (!(await repository.isSourceUnchanged())) {
+    return waitFor(world, journal, { kind: 'files-changed' });
+  }
+
+  if ((await repository.onMain(main)) !== 'to-archive') {
+    return waitFor(world, journal, { kind: 'specification-changed-in-main' });
+  }
+
+  const isKnown = head === request.pushed;
+  if (await repository.holdsOnlyArchive(main, head)) {
+    // Made by the host, which took the integration branch in ("Update branch").
+    return isKnown
+      ? undefined
+      : goOn(
+          await moveTo(world, journal, 'request-waiting', {
+            ...proposedOf(request),
+            pushed: head,
+            ...(request.standing !== undefined ? { standing: request.standing } : {}),
+          }),
+        );
+  }
+
+  // Right on an older integration branch, and wrong on this one: the archive has to be made on it.
+  const wasRight = isKnown || (await repository.heldOnlyArchive(main, head));
+
+  return wasRight && !(await repository.contains(head, main))
+    ? prepareAgain(world, journal, seen)
+    : waitFor(world, journal, { kind: 'other-changes' });
+}
+
+async function mergeWhenReady(
+  world: ClosingWorld,
+  journal: CloseJournal,
+  host: ClosingHost,
+  request: ClosingRequest,
+  seen: Required<SeenRemote>,
+): Promise<Step> {
+  const waitsFor = mergeWaitsFor(request, host.capabilities);
+  if (waitsFor === 'update') {
+    // With everything of the integration branch in it, the host has not looked again yet.
+    return (await world.repository.contains(seen.head, seen.main))
+      ? waitFor(world, journal, { kind: 'ci-running' })
+      : prepareAgain(world, journal, seen);
+  }
+
+  if (waitsFor !== undefined) {
+    return waitFor(world, journal, { kind: waitsFor });
+  }
+
+  if (wasJustRefused(world, journal, 'merge-refused')) {
+    return wait(journal);
+  }
+
+  // Written first: from here on nobody can cancel, and no other call sends it too.
+  const parts = proposedOf(journal.request!);
+  const asked = await moveTo(world, journal, 'merge-initiated', {
+    ...parts,
+    merge: { headCommit: seen.head, startedAt: timeOf(world) },
+  });
+  const answer = await host.merge({
+    number: request.number,
+    branch: journal.request!.branch,
+    base: request.base,
+    headCommit: seen.head,
+  });
+  if (!answer.ok) {
+    return noAnswer(world, await moveTo(world, asked, 'request-waiting', parts), answer);
+  }
+
+  if (answer.value.outcome === 'refused') {
+    // The next look says why, when the change request shows it.
+    return goOn(
+      await moveTo(world, asked, 'request-waiting', {
+        ...parts,
+        standing: { kind: 'merge-refused', reason: answer.value.reason, at: timeOf(world) },
+      }),
+    );
+  }
+
+  return goOn(asked);
+}
+
+/**
+ * `merge-initiated`: finds out what became of the merge. While it runs the host can call the change
+ * request open or closed, so neither is an end, and nothing is sent.
+ */
+export async function lookAtMerge(world: ClosingWorld, journal: CloseJournal): Promise<Step> {
+  const seen = await seeRemote(world, journal);
+  if (isStep(seen)) {
+    return seen;
+  }
+
+  const parts = proposedOf(journal.request!);
+  const host = await world.port.host();
+  if (host.capabilities.changeRequests) {
+    const answer = await requestNow(host, journal);
+    if (!answer.ok) {
+      return noAnswer(world, journal, answer);
+    }
+
+    const request = answer.value;
+    if (request?.state === 'merged') {
+      return (
+        (await seeMerged(world, journal, request, seen)) ??
+        waitFor(world, await moveTo(world, journal, 'request-waiting', parts), {
+          kind: 'other-changes',
+        })
+      );
+    }
+
+    if (request?.state === 'open' && request.merge?.state === 'underway') {
+      return wait(journal);
+    }
+  }
+
+  return world.now() - Date.parse(journal.request!.merge!.startedAt) < MERGE_RUNS_MS
+    ? wait(journal)
+    : goOn(await moveTo(world, journal, 'request-waiting', parts));
+}
+
+/** The change request of the closing as the host has it now; `undefined`: the host does not show it. */
+export async function requestNow(
+  host: ClosingHost,
+  { request }: CloseJournal,
+): Promise<HostAnswer<ClosingRequest | undefined>> {
+  const { branch, changeRequest } = request!;
+  const answer = await host.requests(branch);
+
+  return answer.ok
+    ? { ok: true, value: answer.value.find(({ number }) => number === changeRequest?.number) }
+    : answer;
+}

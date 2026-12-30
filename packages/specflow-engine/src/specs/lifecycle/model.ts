@@ -6,6 +6,7 @@ import type { SpecificationExitBlocker, SpecificationExitGuard } from './exit-gu
 import type { RemoteFailure } from '../../version-control/remote/port';
 import type { ClaimHolder } from '../durable';
 import type { UncommittedAttempt } from '../uncommitted/attempts';
+import type { CreationRefusal, MergeRefusal } from './closing/host';
 import type { CloseCleanup, WorktreeFiles } from './cleanup/model';
 import type { SetAsideBlocker } from '../../workflow/agent/work-snapshot/located';
 
@@ -209,22 +210,37 @@ export interface CloseArchiveEvidence extends CloseArchiveMove {
 
 /** What a Close through a change request waits for, or why it does not go on by itself. */
 export type CloseStandingKind =
+  /** The remote of the project cannot be read, for `reason`. */
+  | 'not-fetched'
+  /** The archive is not on the remote: `reason` says who refused it. */
+  | 'push-refused'
+  /** The host did not open the change request, for `reason`. */
+  | 'request-refused'
   | 'ci-running'
   | 'ci-failed'
+  /** The host does not say how the checks stand, and without that nothing is merged. */
+  | 'ci-unknown'
   | 'review'
   /** The host merges it only once some other rule of the repository is met. */
   | 'host-rules'
   /** The host has no API SpecFlow knows: somebody merges it there. */
   | 'merge-by-hand'
+  /** Everything looked right, and the host refused it for `reason`. */
   | 'merge-refused'
   | 'host-silent'
   | 'signed-out'
+  /** The host does not let this account read the repository, or it is not at this address. */
+  | 'no-access'
+  /** Git could not tell what the change request holds. */
+  | 'git-failed'
   /** The integration branch got another version of the Specification, active or archived. */
   | 'specification-changed-in-main'
   /** The change request holds more than the archive. */
   | 'other-changes'
+  /** Somebody pointed the change request at another branch. */
+  | 'other-base'
   | 'request-closed'
-  /** The files of the Specification in the worktree are not the archived ones any more. */
+  /** The worktree has a new commit, or other files of the Specification than the archived ones. */
   | 'files-changed'
   | 'not-allowed';
 
@@ -234,9 +250,25 @@ export interface CloseStanding {
   readonly at: string;
   /** The host is not asked again before. */
   readonly retryAt?: string;
-  /** How many looks in a row the host did not answer; `kind` is still the last known one. */
+  /** Looks in a row without an answer, counted to three; `kind` is still the last known one. */
   readonly failedLooks?: number;
+  readonly reason?: CloseStandingReason;
+  /** With `push-refused`: what the hook or the remote printed, bounded and without credentials. */
+  readonly detail?: string;
 }
+
+export type CloseStandingReason =
+  /** `not-fetched`. */
+  | 'auth'
+  | 'no-remote'
+  | 'no-integration-branch'
+  /** `push-refused`; the last one: Git would push to another repository than it fetches from. */
+  | 'pre-push-hook'
+  | 'remote'
+  | 'other-repository'
+  /** `request-refused` and `merge-refused`. */
+  | CreationRefusal
+  | MergeRefusal;
 
 /**
  * The archive of a Close with `via: 'pull-request'` on its way into the integration branch. Which part
@@ -468,6 +500,8 @@ export type CloseOperationErrorCode =
    */
   | 'CLOSE_EXTERNAL_MERGE_UNSUPPORTED'
   | 'CLOSE_RECOVERY_REQUIRED'
+  /** The merge of the archive was asked for: a Close through a change request cannot be cancelled. */
+  | 'CLOSE_ALREADY_MERGING'
   /**
    * The worktree has files the owner has to decide about, or the decision was made for another list:
    * refused before anything is written; `worktree` has the current list.

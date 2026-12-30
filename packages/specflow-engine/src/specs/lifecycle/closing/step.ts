@@ -1,0 +1,193 @@
+import { isDeepStrictEqual } from 'node:util';
+
+import type { CloseArchiveRequest, CloseJournal, CloseStage, CloseStanding } from '../model';
+import type { ClosingPort, ClosingRequest, HostAnswer } from './host';
+import type { ClosingRepository } from './repository';
+
+/** Everything outside of one closing. */
+export interface ClosingWorld {
+  readonly port: ClosingPort;
+  readonly repository: ClosingRepository;
+  readonly journal: {
+    /** Replaces exactly `expected`; throws {@link JournalMovedError} when it is another one by now. */
+    publish(expected: CloseJournal, next: CloseJournal): Promise<CloseJournal>;
+    /** Deletes exactly `expected`, and with it everything the closing holds. */
+    withdraw(expected: CloseJournal): Promise<void>;
+  };
+  now(): number;
+  /** When a person asked for this look: what was refused before is tried again at once. */
+  readonly askedAt?: number;
+}
+
+/** Another call moved the closing on. Its journal is right, and this call has nothing more to do. */
+export class JournalMovedError extends Error {}
+
+export interface Step {
+  /** `go-on`: the next stage can start now; `wait`: a later look goes on; `cancelled`: it is over. */
+  readonly then: 'go-on' | 'wait' | 'cancelled';
+  readonly journal: CloseJournal;
+}
+
+export const goOn = (journal: CloseJournal): Step => ({ then: 'go-on', journal });
+export const wait = (journal: CloseJournal): Step => ({ then: 'wait', journal });
+export const isStep = (value: object): value is Step => 'then' in value;
+
+type Parts = Omit<Partial<CloseArchiveRequest>, 'since' | 'archiveTree' | 'activeFiles' | 'branch'>;
+
+/** What every stage before and after the merge still knows of the proposed archive. */
+export const proposedOf = ({ prepared, pushed, changeRequest }: CloseArchiveRequest): Parts => ({
+  ...(prepared !== undefined ? { prepared } : {}),
+  ...(pushed !== undefined ? { pushed } : {}),
+  ...(changeRequest !== undefined ? { changeRequest } : {}),
+});
+
+/** Moves the closing to `stage` with exactly `parts`: what a stage does not name is over. */
+export function moveTo(
+  world: ClosingWorld,
+  journal: CloseJournal,
+  stage: CloseStage,
+  parts: Parts,
+): Promise<CloseJournal> {
+  const { startedAt, startedBy, since, archiveTree, activeFiles, branch } = journal.request!;
+
+  return world.journal.publish(journal, {
+    ...journal,
+    stage,
+    request: { startedAt, startedBy, since, archiveTree, activeFiles, branch, ...parts },
+  });
+}
+
+/** Waits for a reason, which is written only when it is another one. */
+export async function waitFor(
+  world: ClosingWorld,
+  journal: CloseJournal,
+  standing: Omit<CloseStanding, 'at'>,
+): Promise<Step> {
+  const request = journal.request!;
+  const before = request.standing;
+  const next: CloseStanding = {
+    ...standing,
+    at: before?.kind === standing.kind ? before.at : timeOf(world),
+  };
+
+  return wait(
+    isDeepStrictEqual(before, next)
+      ? journal
+      : await world.journal.publish(journal, {
+          ...journal,
+          request: { ...request, standing: next },
+        }),
+  );
+}
+
+export const timeOf = (world: ClosingWorld): string => new Date(world.now()).toISOString();
+
+/** Beyond it the host is said not to answer. */
+const FAILED_LOOKS_COUNTED = 3;
+
+/**
+ * A look without an answer. What was known stays, with the number of such looks; only what no later
+ * look can change by itself is said at once.
+ */
+export function noAnswer(
+  world: ClosingWorld,
+  journal: CloseJournal,
+  { reason, retryAt }: Omit<Extract<HostAnswer<never>, { readonly ok: false }>, 'ok'>,
+): Promise<Step> {
+  const later = retryAt !== undefined ? { retryAt } : {};
+  if (reason !== 'silent') {
+    return waitFor(world, journal, { kind: reason, ...later });
+  }
+
+  const {
+    at: _at,
+    retryAt: _retryAt,
+    failedLooks = 0,
+    ...known
+  } = journal.request!.standing ?? {
+    at: '',
+    kind: 'host-silent' as const,
+  };
+
+  return waitFor(world, journal, {
+    ...known,
+    failedLooks: Math.min(failedLooks + 1, FAILED_LOOKS_COUNTED),
+    ...later,
+  });
+}
+
+export interface SeenRemote {
+  readonly main: string;
+  readonly head?: string;
+}
+
+/**
+ * The remote as of a fetch made now. When its integration branch has the archive, by whatever way, the
+ * Specification is closed, and that is written before anything else is looked at.
+ */
+export async function seeRemote(
+  world: ClosingWorld,
+  journal: CloseJournal,
+): Promise<SeenRemote | Step> {
+  const fetched = await world.repository.fetch();
+  if (!fetched.ok) {
+    return notFetched(world, journal, fetched.reason);
+  }
+
+  const commit = await world.repository.findArchive(fetched.main);
+
+  return commit === undefined
+    ? fetched
+    : goOn(
+        await moveTo(world, journal, 'merge-confirmed', {
+          ...proposedOf(journal.request!),
+          merged: { commit, at: timeOf(world) },
+        }),
+      );
+}
+
+export function notFetched(
+  world: ClosingWorld,
+  journal: CloseJournal,
+  reason: Extract<
+    Awaited<ReturnType<ClosingRepository['fetch']>>,
+    { readonly ok: false }
+  >['reason'],
+): Promise<Step> {
+  switch (reason) {
+    case 'auth':
+    case 'no-remote':
+    case 'no-integration-branch':
+      return waitFor(world, journal, { kind: 'not-fetched', reason });
+    case 'unreachable':
+    case 'timeout':
+    case 'other':
+      return noAnswer(world, journal, { reason: 'silent' });
+  }
+}
+
+/**
+ * A change request the host calls merged, while {@link seeRemote} did not find the archive: the fetch
+ * was made before the merge, or what was merged does not archive the Specification (`undefined`).
+ */
+export async function seeMerged(
+  world: ClosingWorld,
+  journal: CloseJournal,
+  { mergeCommit }: ClosingRequest,
+  { main }: SeenRemote,
+): Promise<Step | undefined> {
+  if (mergeCommit === undefined) {
+    return wait(journal);
+  }
+
+  if (await world.repository.contains(main, mergeCommit)) {
+    return undefined;
+  }
+
+  const seen = await seeRemote(world, journal);
+  if (isStep(seen)) {
+    return seen;
+  }
+
+  return (await world.repository.contains(seen.main, mergeCommit)) ? undefined : wait(journal);
+}

@@ -616,7 +616,9 @@ const isStanding = (value: unknown): boolean =>
   value.kind !== '' &&
   isTime(value.at) &&
   (value.retryAt === undefined || isTime(value.retryAt)) &&
-  (value.failedLooks === undefined || isCount(value.failedLooks));
+  (value.failedLooks === undefined || isCount(value.failedLooks)) &&
+  (value.reason === undefined || typeof value.reason === 'string') &&
+  (value.detail === undefined || typeof value.detail === 'string');
 
 const isCommit = (value: unknown): boolean => typeof value === 'string' && COMMIT.test(value);
 

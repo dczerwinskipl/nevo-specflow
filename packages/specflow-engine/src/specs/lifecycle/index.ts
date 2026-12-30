@@ -63,6 +63,12 @@ export { KEEP_ONLY, previewWorktreeFiles } from './cleanup/decision';
 export type { CloseFilesChoice, WorktreeFiles } from './cleanup/model';
 export { withCheckoutQuiescence } from './checkout-quiescence';
 export { withClosing } from './closing/admission';
+export {
+  advanceClosing,
+  cancelClosing,
+  type AdvanceOptions,
+  type ClosingAdvance,
+} from './closing/advance';
 export type {
   ArchiveMergeInput,
   ArchiveRequestInput,

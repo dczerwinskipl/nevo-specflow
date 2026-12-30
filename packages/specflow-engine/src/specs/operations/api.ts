@@ -213,14 +213,15 @@ export async function closeSpecificationOperation(
 
 /**
  * Runs an unfinished Close again from where it stopped, mostly to finish the removal of its
- * worktree. `files` replaces the decision about its files.
+ * worktree. `files` replaces the decision about its files. `startedBy`: see `resumeClose`.
  */
 export async function resumeCloseOperation(
   engine: SpecFlowEngine,
   operationId: string,
   files?: CloseFilesChoice,
+  startedBy?: string,
 ): Promise<PublicCloseOperation | PublicWorkspaceCloseOperation> {
-  const result = await resumeClose(engine, operationId, files);
+  const result = await resumeClose(engine, operationId, files, startedBy);
 
   return result.journal.plan.kind === 'workspace-close'
     ? workspaceOperationOf(result.journal, cleanupOf(result))

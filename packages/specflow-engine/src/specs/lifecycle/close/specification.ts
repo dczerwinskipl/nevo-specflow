@@ -20,15 +20,15 @@ import {
 import { reserveCloseOperation } from '../reservation';
 import { pruneUncommitted } from '../../uncommitted';
 import { advanceCloseIntegration } from './integration';
-import { advanceClosing } from '../closing/advance';
+import { advanceClosing, type ClosingAdvance } from '../closing/advance';
 import { requireQuietCheckoutBeforeClose } from '../checkout-quiescence';
 import { releaseRefusedClose, type HeldClose } from './release';
 import { finishCloseWithoutGit } from './without-git';
 
 export type CloseSpecificationResult =
   | FinishedClose
-  /** Through a change request: it goes on by itself, and {@link CloseArchiveRequest.standing} says how it stands. */
-  | { readonly status: 'in-progress'; readonly journal: CloseJournal }
+  /** Through a change request: it goes on by itself, and `request.standing` says how it stands. */
+  | ClosingAdvance
   | {
       readonly status: 'requires-resolution';
       readonly journal: CloseJournal;
@@ -169,7 +169,7 @@ export async function closeSpecification(
     ...request,
   });
   if (admission.journal.plan.via !== undefined) {
-    return advanceClosing(engine, request.operationId, request.files);
+    return advanceClosing(engine, request.operationId, request);
   }
 
   // The reservation decided the repository mode once (or replays the mode it pinned).

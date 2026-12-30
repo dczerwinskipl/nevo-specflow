@@ -126,6 +126,7 @@ const TEXTS: Readonly<Record<KnownCode, Text>> = {
     'Only a worktree can be closed after an external merge.',
   ],
   CLOSE_RECOVERY_REQUIRED: INSPECT,
+  CLOSE_ALREADY_MERGING: ['changed-meanwhile', 'The archive is being merged already.'],
   CLOSE_FILES_NEED_DECISION: ['files-need-decision', 'The worktree has files that are not in Git.'],
   CLOSE_JOURNAL_CORRUPT: ['recovery', 'The record of a Close is damaged.'],
 

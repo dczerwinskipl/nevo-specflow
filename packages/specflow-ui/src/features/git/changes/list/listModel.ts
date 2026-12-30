@@ -1,3 +1,4 @@
+import type { CommitChangeStatus } from '@nevo/specflow-contracts/documents';
 import type { ChangedFile } from '../api';
 import { isLargeFile } from '../loading/patchNeed';
 import { isNestedRepository } from './pathShortening';
@@ -6,6 +7,16 @@ import { isNestedRepository } from './pathShortening';
 export const INITIAL_EXPANDED_FILES = 50;
 /** …and up to this many changed lines in them, large files left out. */
 export const INITIAL_EXPANDED_LINES = 3000;
+
+/** A changed file as a row says it, from any source: the counts where they were read. */
+export interface RowFile {
+  readonly path: string;
+  /** `U`: a file of a merge that waits. */
+  readonly status: CommitChangeStatus | 'U';
+  readonly additions?: number;
+  readonly deletions?: number;
+  readonly uncounted?: boolean;
+}
 
 /** The viewer's list of a commit: its cards, then the SpecFlow records group. */
 export interface ChangesListModel {

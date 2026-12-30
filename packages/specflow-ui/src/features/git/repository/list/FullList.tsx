@@ -1,19 +1,18 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { Skeleton } from '@nevo/ui';
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../i18n/message';
-import { productIcons } from '../../../../shared/product-icons';
-import type { Selection } from '../address';
+import { useCoarsePointer } from '../../../../shared/pointer/useCoarsePointer';
+import { FileList, useFileList } from '../../changes/list/FileList';
+import { FileRow, fileRowHeight } from '../../changes/list/FileRow';
 import { MergeFileList } from '../merge/MergeFileList';
-import { isCommitList, isCompared } from '../model/lists';
-import { canOpen } from '../model/model';
+import { isCommitList } from '../model/lists';
+import { canOpen, type PageFile } from '../model/model';
 import { useCommitList } from '../reads/commitLists';
-import { LabelRow } from '../sections/Row';
 import { Note } from '../sections/Section';
 import { CommitList } from './CommitList';
-import { FileList, useFileList } from './FileList';
 import { ListFrame, isChosen, type FullListProps } from './ListFrame';
 import { filesOf, listTitle } from './listOf';
+import { useListScroller } from './useListScroller';
 import { WholeBranch } from './WholeBranch';
 
 /** A search of commits reads from the Runtime: not for every letter. */
@@ -32,7 +31,7 @@ export function FullList(props: FullListProps) {
   return model.merge && (list === 'conflict' || list === 'outside') ? (
     <MergeFileList {...props} list={list} merge={model.merge} />
   ) : (
-    <Files {...props} />
+    <Names {...props} />
   );
 }
 
@@ -78,56 +77,36 @@ function Commits(
   );
 }
 
-function Files(props: FullListProps) {
-  const { model, list, item, compared, selected, onShow } = props;
+/** The names of the files, for somebody who may not see what changed in them: no row opens. */
+function Names(props: FullListProps) {
+  const { model, list } = props;
   const { t } = useTranslation();
   const say = useMessage();
   const [query, setQuery] = useState(props.query ?? '');
   // A keystroke updates the field at once; the list follows when React has time.
   const asked = useDeferredValue(query).trim().toLowerCase();
-  const all = isCompared(list) ? compared : filesOf(model, list);
   const files = useMemo(
-    () => (all ?? []).filter(({ path }) => path.toLowerCase().includes(asked)),
-    [all, asked],
+    () => filesOf(model, list).filter(({ path }) => path.toLowerCase().includes(asked)),
+    [model, list, asked],
   );
-  const lines = useFileList(files);
-  const whole: Selection = { show: list, ...(item === undefined ? {} : { item }) };
-  const entry = (to: Selection) => ({
-    selected: isChosen(selected, to),
-    onOpen: canOpen(model, to) ? () => onShow({ ...to, list }, { query }) : undefined,
-  });
+  const isTouch = useCoarsePointer();
+  const heightOf = useCallback(
+    ({ path }: PageFile) => fileRowHeight(path, isTouch, true),
+    [isTouch],
+  );
+  const lines = useFileList(files, heightOf);
+  const scroller = useListScroller();
 
   return (
     <ListFrame props={props} query={query} onQuery={setQuery} onKeyDown={lines.onKeyDown}>
-      {all === undefined ? (
-        <div className="grid gap-3 py-1" role="status" aria-label={t('git.page.loading')}>
-          {['w-64', 'w-56', 'w-72', 'w-48'].map((width) => (
-            <Skeleton key={width} className={`h-4 max-w-full ${width}`} />
-          ))}
-        </div>
+      {files.length === 0 ? (
+        <Note>{t('git.page.noMatch')}</Note>
       ) : (
-        <>
-          {isCompared(list) && !asked ? (
-            <div className="pb-3">
-              <LabelRow
-                icon={productIcons.changes}
-                label={t('git.page.allChanges')}
-                {...entry(whole)}
-              />
-            </div>
-          ) : null}
-          {files.length === 0 ? (
-            <Note>{t('git.page.noMatch')}</Note>
-          ) : (
-            <FileList
-              list={lines}
-              label={say(listTitle(model, list, item))}
-              entryOf={(path) =>
-                entry(isCompared(list) ? { ...whole, file: path } : { show: list, item: path })
-              }
-            />
-          )}
-        </>
+        <div className="-mx-2">
+          <FileList list={lines} scroller={scroller} label={say(listTitle(model, list))}>
+            {(file) => <FileRow isInFolder file={file} />}
+          </FileList>
+        </div>
       )}
     </ListFrame>
   );

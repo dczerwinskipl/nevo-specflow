@@ -1068,7 +1068,7 @@ describe('the Changes viewer', () => {
             '',
           ].join('\n'),
       });
-      renderShown(api, { ...conflict, splitByDefault: true });
+      renderShown(api, conflict);
 
       const headings = () =>
         [...document.querySelectorAll('tr[data-conflict="heading"]')].map((row) => row.textContent);
@@ -1125,7 +1125,7 @@ describe('the Changes viewer', () => {
     });
   });
 
-  it('splits by default where the host asks, until the owner chooses', async () => {
+  it('starts unified on every page, and keeps what was chosen last', async () => {
     viewerWidth = 1200;
     const api = createFakeCommitChangesApi({
       commits: { [FAKE_SHA]: fakeManifest([fakeChangedFile('src/a.ts')]) },
@@ -1134,13 +1134,11 @@ describe('the Changes viewer', () => {
       source: { kind: 'range', specId: 'spec-1', base: 'b'.repeat(40), head: FAKE_SHA },
       identity: { kind: 'pull-request', reference: '#80' },
     };
-    const { show } = renderShown(api, { ...pull, splitByDefault: true });
+    const { show } = renderShown(api, pull);
     const pressed = () =>
       screen.getByRole('button', { name: 'Split view' }).getAttribute('aria-pressed');
-    await waitFor(() => expect(pressed()).toBe('true'));
+    await waitFor(() => expect(pressed()).toBe('false'));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Split view' }));
-    expect(pressed()).toBe('false');
     fireEvent.click(screen.getByRole('button', { name: 'Split view' }));
     show(pull);
     expect(pressed()).toBe('true');

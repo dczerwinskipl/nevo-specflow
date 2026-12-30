@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { InlineNote } from '@nevo/ui';
+import { InlineNote, cn } from '@nevo/ui';
 import { Trans, useTranslation } from 'react-i18next';
 import { message, useMessage } from '../../../../i18n/message';
 import { TextAction } from '../../../../shared/actions';
@@ -16,6 +16,7 @@ import {
 } from '../model/merge';
 import type { OpenMerge, OutsideFile } from '../model/model';
 import { nextToReview, reviewFiles, unreadFirst } from '../model/review';
+import { statusOf } from '../model/selection';
 import { Counted, inPlace, type BranchPart } from '../sections/BranchState';
 import { entryOf } from '../sections/navigation';
 import { More, Said } from '../sections/Row';
@@ -286,22 +287,26 @@ function Lead({
 function Conflicts({ merge, view, page, navigation, files, shown }: ListProps<ConflictFile>) {
   const { t } = useTranslation();
   const conflicts = shown < files.length ? files : merge.conflicts;
+  const status = statusOf(page.model);
 
   return conflicts.length === 0 ? null : (
     <div>
-      {conflicts.slice(0, shown).map((file) => (
-        <ConflictRow
-          key={file.path}
-          file={file}
-          answer={{
-            isChosen: view.accepted.has(file.path),
-            isReviewed: view.reviewed.has(file.path),
-            isFinal: view.isFinishing === true,
-            onChange: merge.canAnswer ? page.update.actions.onAccept : undefined,
-          }}
-          {...entryOf(navigation, { show: 'conflict', item: file.path })}
-        />
-      ))}
+      <div className="-mx-2">
+        {conflicts.slice(0, shown).map((file) => (
+          <ConflictRow
+            key={file.path}
+            file={file}
+            status={status(file.path)}
+            answer={{
+              isChosen: view.accepted.has(file.path),
+              isReviewed: view.reviewed.has(file.path),
+              isFinal: view.isFinishing === true,
+              onChange: merge.canAnswer ? page.update.actions.onAccept : undefined,
+            }}
+            {...entryOf(navigation, { show: 'conflict', item: file.path })}
+          />
+        ))}
+      </div>
       {shown < conflicts.length && navigation.beside !== 'conflict' ? (
         <More list="conflict" onPress={() => navigation.onShow({ list: 'conflict' })}>
           {t('git.page.showAll', { count: conflicts.length })}
@@ -318,6 +323,9 @@ function Outside({ merge, view, page, navigation, rows, files, shown }: ListProp
   if (outside.length === 0) {
     return null;
   }
+
+  const status = statusOf(page.model);
+  const isCut = shown < outside.length && navigation.beside !== 'outside';
 
   const left = leftOf(merge, view);
   // Above the panel and not in it: the panel cuts what comes up to the heading.
@@ -344,21 +352,24 @@ function Outside({ merge, view, page, navigation, rows, files, shown }: ListProp
       {...inPlace(rows, 'outside')}
     >
       {/* The next row stands as close as to a closed one. */}
-      <div className="-mb-3 [&>:last-child]:pb-0">
-        {outside.slice(0, shown).map((file) => (
-          <OutsideRow
-            key={file.path}
-            file={file}
-            answer={{
-              isChosen: view.included.has(file.path),
-              isReviewed: view.reviewed.has(file.path),
-              isFinal: view.isFinishing === true,
-              onChange: merge.canAnswer ? page.update.actions.onInclude : undefined,
-            }}
-            {...entryOf(navigation, { show: 'outside', item: file.path })}
-          />
-        ))}
-        {shown < outside.length && navigation.beside !== 'outside' ? (
+      <div className="-mb-3">
+        <div className={cn('-mx-2', !isCut && '[&>:last-child]:pb-0')}>
+          {outside.slice(0, shown).map((file) => (
+            <OutsideRow
+              key={file.path}
+              file={file}
+              status={status(file.path)}
+              answer={{
+                isChosen: view.included.has(file.path),
+                isReviewed: view.reviewed.has(file.path),
+                isFinal: view.isFinishing === true,
+                onChange: merge.canAnswer ? page.update.actions.onInclude : undefined,
+              }}
+              {...entryOf(navigation, { show: 'outside', item: file.path })}
+            />
+          ))}
+        </div>
+        {isCut ? (
           <More list="outside" onPress={() => navigation.onShow({ list: 'outside' })}>
             {t('git.page.showAll', { count: outside.length })}
           </More>

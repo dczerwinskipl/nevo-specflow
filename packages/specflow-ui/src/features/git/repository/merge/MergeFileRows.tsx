@@ -1,10 +1,11 @@
 import { CheckboxField, Icon, cn } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../i18n/message';
+import { FileRow } from '../../changes/list/FileRow';
 import type { ConflictFile } from '../../branch-update/statusView';
 import { keepsWhat, whatHappened } from '../model/merge';
-import type { OutsideFile } from '../model/model';
-import { FileName, Row, type RowEntry } from '../sections/Row';
+import type { OutsideFile, PageFile } from '../model/model';
+import type { RowEntry } from '../sections/Row';
 import { Note } from '../sections/Section';
 
 /** What the owner answers about a file. */
@@ -72,11 +73,13 @@ function FileState({
 /** A file of the merge. One that Git left without markers has its question under it. */
 export function ConflictRow({
   file,
+  status,
   answer: { isChosen, isReviewed: wasRead, onChange, isFinal = false },
   isInList = false,
   ...entry
 }: RowEntry & {
   readonly file: ConflictFile;
+  readonly status: PageFile['status'];
   readonly answer: FileAnswer;
   /** In the list in full, whose lines have one height each: the sentence is cut to one line. */
   readonly isInList?: boolean;
@@ -90,8 +93,7 @@ export function ConflictRow({
   const isDone = state === 'resolved' || isKept || isChosen;
   const isReviewed = isDone && wasRead;
   const row = (
-    <Row {...entry} data-focus-key={path}>
-      <FileName path={path} />
+    <FileRow opensScreen file={{ path, status }} {...entry}>
       <FileState
         state={isReviewed ? 'reviewed' : isDone ? 'done' : 'waits'}
         label={t(
@@ -106,7 +108,7 @@ export function ConflictRow({
                   : 'git.page.merge.state.choice',
         )}
       />
-    </Row>
+    </FileRow>
   );
   if (!happened) {
     return row;
@@ -117,18 +119,20 @@ export function ConflictRow({
   return (
     <div className="pb-3">
       {row}
-      <div className={cn(isInList && '[&>p]:truncate')} title={isInList ? text : undefined}>
-        <Note>{text}</Note>
+      <div className="px-2">
+        <div className={cn(isInList && '[&>p]:truncate')} title={isInList ? text : undefined}>
+          <Note>{text}</Note>
+        </div>
+        {onChange ? (
+          <Choice
+            path={path}
+            label={say(keepsWhat(file))}
+            checked={isChosen || isKept}
+            disabled={isFinal || (isKept && !isChosen)}
+            onChange={(next) => onChange(path, next)}
+          />
+        ) : null}
       </div>
-      {onChange ? (
-        <Choice
-          path={path}
-          label={say(keepsWhat(file))}
-          checked={isChosen || isKept}
-          disabled={isFinal || (isKept && !isChosen)}
-          onChange={(next) => onChange(path, next)}
-        />
-      ) : null}
     </div>
   );
 }
@@ -136,11 +140,13 @@ export function ConflictRow({
 /** A file changed after the merge stopped: it opens as every other, and is taken in or not. */
 export function OutsideRow({
   file: { path, change },
+  status,
   answer: { isChosen, isReviewed, onChange, isFinal = false },
   isInFolder = false,
   ...entry
 }: RowEntry & {
   readonly file: OutsideFile;
+  readonly status: PageFile['status'];
   readonly answer: FileAnswer;
   readonly isInFolder?: boolean;
 }) {
@@ -149,8 +155,7 @@ export function OutsideRow({
 
   return (
     <div className="pb-2">
-      <Row {...entry} data-focus-key={path}>
-        <FileName path={isInFolder ? path.slice(path.lastIndexOf('/') + 1) : path} />
+      <FileRow opensScreen isInFolder={isInFolder} file={{ path, status }} {...entry}>
         {isStaged ? (
           <span className="shrink-0 text-body-sm text-content-secondary">
             {t('git.page.merge.state.staged')}
@@ -158,15 +163,17 @@ export function OutsideRow({
         ) : isChosen && isReviewed ? (
           <FileState state="reviewed" label={t('git.page.merge.state.reviewed')} />
         ) : null}
-      </Row>
+      </FileRow>
       {isStaged || !onChange ? null : (
-        <Choice
-          path={path}
-          label={t('git.page.merge.include')}
-          checked={isChosen}
-          disabled={isFinal}
-          onChange={(next) => onChange(path, next)}
-        />
+        <div className="px-2">
+          <Choice
+            path={path}
+            label={t('git.page.merge.include')}
+            checked={isChosen}
+            disabled={isFinal}
+            onChange={(next) => onChange(path, next)}
+          />
+        </div>
       )}
     </div>
   );

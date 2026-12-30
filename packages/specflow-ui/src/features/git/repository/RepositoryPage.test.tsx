@@ -4,7 +4,7 @@ import { createMemoryHistory } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
-import { manyPaths, pageStates, type PageStateName } from './pageStates.stories-support';
+import { pageStates, type PageStateName } from './pageStates.stories-support';
 import type { PageRead } from './pageStates.stories-support';
 import type { BranchUpdateCall } from '../branch-update/BranchUpdate.stories-support';
 import { SPEC, shaOf } from './reads.stories-support';
@@ -455,30 +455,49 @@ describe('beside the changes', () => {
     );
   });
 
-  it('goes back to the row that opened the list when what was chosen in it has no other', async () => {
-    const page = open('scale-all');
-    fireEvent.click(await (await opened('uncommitted')).findByRole('button', { name: /^Show/ }));
-    const field = await screen.findByRole('searchbox', { name: 'Find a file' });
-    const deep = manyPaths(1200)[900]!;
-    fireEvent.change(field, { target: { value: deep } });
-    const list = () => document.querySelector<HTMLElement>('[data-full-list="uncommitted"]')!;
-    const name = deep.slice(deep.lastIndexOf('/') + 1);
-    await waitFor(() => expect(within(list()).getAllByTitle(new RegExp(name))).toHaveLength(1));
-    fireEvent.click(within(list()).getByTitle(new RegExp(name)).closest('button')!);
-    await waitFor(() => expect(page.search().get('item')).toBe(deep));
+  it('keeps the list of the files of a merge, and goes back to the row that opened it', async () => {
+    const page = open('scale-conflict');
+    fireEvent.click(await (await section('conflict')).findByRole('button', { name: /^Show/ }));
+    const list = () => document.querySelector<HTMLElement>('[data-full-list="conflict"]')!;
+    const row = () =>
+      within(list())
+        .getAllByRole('button', { name: /To resolve/ })
+        .at(-1)!;
+    await waitFor(() => expect(row()).toBeTruthy());
+    const path = row().dataset.focusKey!;
+    fireEvent.click(row());
+    await waitFor(() => expect(page.search().get('item')).toBe(path));
+    expect(page.search().get('list')).toBe('conflict');
 
     fireEvent.click(screen.getByRole('button', { name: 'Branch' }));
-    await section('uncommitted');
+    await section('conflict');
     expect(document.activeElement?.textContent).toMatch(/^Show/);
   });
 
-  it('opens a long list at the file an address names', async () => {
-    const deep = manyPaths(1200)[900]!;
-    open('scale-all', `show=uncommitted&list=uncommitted&item=${encodeURIComponent(deep)}`);
+  it('shows all files of a list beside the page, at the chosen one', async () => {
+    const page = open('scale-all');
+    const files = await opened('uncommitted');
+    fireEvent.click(await files.findByRole('button', { name: 'Show all (1200)' }));
+    const pill = () => screen.findByRole('button', { name: /1200 files|1,200 files/ });
+    expect(await pill()).toBeTruthy();
+    expect(document.querySelector('[data-full-list]')).toBeNull();
+    expect(page.search().get('show')).toBe('uncommitted');
 
-    await waitFor(() =>
-      expect(marked()).toEqual([expect.stringContaining(deep.slice(deep.lastIndexOf('/') + 1))]),
-    );
+    // Two after each other: the pane is there already for the second.
+    const rows = [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-repository-section="uncommitted"] [data-focus-key]',
+      ),
+    ];
+    for (const row of [rows[1]!, rows[3]!]) {
+      const path = row.dataset.focusKey!;
+      fireEvent.click(row);
+      await waitFor(() =>
+        expect(document.querySelector(`[data-changes-card="${path}"] [data-jumped]`)).toBeTruthy(),
+      );
+    }
+
+    expect(await pill()).toBeTruthy();
   });
 
   it('has one place in the history, which keeps what is chosen for Back', async () => {
@@ -492,13 +511,6 @@ describe('beside the changes', () => {
     await waitFor(() => expect(marked()[0]).toMatch(PULL));
     expect(page.search().get('show')).toBe('pull');
     expect(page.history.canGoBack()).toBe(false);
-  });
-
-  it('opens a comparison of many files with the list of them', async () => {
-    open('scale-all', 'show=pull&item=80');
-
-    await waitFor(() => expect(document.querySelector('[data-full-list="pull"]')).toBeTruthy());
-    expect(screen.getByRole('searchbox', { name: 'Find a file' })).toBeTruthy();
   });
 });
 
@@ -684,6 +696,40 @@ describe('on a phone', () => {
     open('everything', 'show=pull&item=7', 'phone');
 
     expect(await screen.findByText('This pull request is not here')).toBeTruthy();
+  });
+
+  it('opens all changes of the pull request at once, however many files it has', async () => {
+    open('scale-all', '', 'phone');
+    fireEvent.click(await screen.findByRole('button', { name: PULL }));
+
+    await waitFor(() => expect(named()).toContain('Changes in #80'));
+    expect(document.querySelector('[data-full-list]')).toBeNull();
+  });
+
+  it('opens a file among all the others, at its place', async () => {
+    open('uncommitted', '', 'phone');
+    const files = await opened('uncommitted');
+    fireEvent.click(files.getByRole('button', { name: /SlotPicker\.tsx/ }));
+
+    await waitFor(() =>
+      expect(
+        document.querySelector('[data-changes-card$="SlotPicker.tsx"] [data-jumped]'),
+      ).toBeTruthy(),
+    );
+    expect(document.querySelectorAll('[data-changes-card]').length).toBeGreaterThan(1);
+  });
+
+  it.each([
+    ['list=uncommitted', 'Uncommitted files'],
+    ['show=uncommitted&list=uncommitted&item=src%2Fbooking%2FSlotPicker.tsx', 'Uncommitted files'],
+    ['list=pull', 'Changes in #80'],
+    ['show=pull&item=80&list=pull', 'Changes in #80'],
+    ['list=branch', 'Changes against main'],
+  ])('leads from an address with a list of files to the changes: %s', async (search, title) => {
+    open('everything', search, 'phone');
+
+    await waitFor(() => expect(named()).toContain(title));
+    expect(document.querySelector('[data-full-list]')).toBeNull();
   });
 
   it('opens a list from an address, and an entry of it over the list', async () => {

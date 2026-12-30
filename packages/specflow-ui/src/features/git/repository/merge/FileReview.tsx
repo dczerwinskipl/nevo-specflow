@@ -177,7 +177,7 @@ export function FileReviewProvider({
   const reviews: FileReviews = {
     current: currentOf(),
     of,
-    shown: ({ show, item }) => shownFor({ show, item }, model, { unread, texts: NO_TEXTS }, true),
+    shown: ({ show, item }) => shownFor({ show, item }, model, { unread, texts: NO_TEXTS }),
     onShown: (file, shown) => {
       setOnScreen(shown && { file, files: shown });
       if (shown && !isSameFile(left, file)) {

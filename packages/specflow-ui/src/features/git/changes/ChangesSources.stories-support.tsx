@@ -270,7 +270,7 @@ function RepositoryPane({ args }: { readonly args: SourceStoryArgs }) {
   useEffect(() => {
     if (measured && !supportsSplit && !pushed.current) {
       pushed.current = true;
-      void navigation.open(changesStack, { source, identity, namedByHost: true });
+      void navigation.open(changesStack, { source, identity });
     }
   }, [measured, supportsSplit, navigation, source, identity]);
 
@@ -281,7 +281,7 @@ function RepositoryPane({ args }: { readonly args: SourceStoryArgs }) {
       </AppWorkspace.Primary>
       <AppWorkspace.Secondary header={<WorkspaceHeaderIdentity headingLevel={2} title={title} />}>
         <div className="h-full" style={{ width: args.paneWidth }}>
-          <ChangesViewer namedByHost splitByDefault source={source} identity={identity} />
+          <ChangesViewer namedByHost source={source} identity={identity} />
         </div>
       </AppWorkspace.Secondary>
     </AppWorkspace>

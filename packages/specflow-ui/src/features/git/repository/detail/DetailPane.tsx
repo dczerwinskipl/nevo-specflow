@@ -94,7 +94,6 @@ export function DetailBody({
           openKey={openKey}
           keepsFocus
           namedByHost
-          splitByDefault
           onMovedBranch={onMovedBranch}
           afterFiles={reviewed && ((files) => <ReviewAfterFile file={reviewed} files={files} />)}
         />

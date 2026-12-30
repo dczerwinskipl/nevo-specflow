@@ -42,7 +42,7 @@ export function ViewerHead({
           pill={pill}
           actions={<ChangesToolbarActions {...actions} />}
         />
-        <ChangesHead facts={facts} spaced={frame.namedByHost} />
+        <ChangesHead facts={facts} />
       </>
     );
   }

@@ -20,7 +20,7 @@ import {
   statusOf,
 } from '../reads.stories-support';
 import { modelOf, type RepositoryReads } from './model';
-import { selectionOf, shownFor, type SelectionReads } from './selection';
+import { selectionOf, shownFor, withoutFileList, type SelectionReads } from './selection';
 
 const READ: SelectionReads = {
   unread: new Set(),
@@ -36,12 +36,12 @@ const select = (
 function show(
   asked: Selection,
   overrides: Partial<RepositoryReads> = {},
-  more: Partial<SelectionReads> & { readonly isListed?: boolean } = {},
+  more: Partial<SelectionReads> = {},
 ) {
   const model = modelOf(readsOf(overrides));
   const reads = { ...READ, ...more };
 
-  return shownFor(selectionOf(asked, model, reads.unread), model, reads, more.isListed === true);
+  return shownFor(selectionOf(asked, model, reads.unread), model, reads);
 }
 
 const dirty = { git: gitOf({ files: filesOf('src/a.ts', 'src/b.ts') }) };
@@ -224,15 +224,21 @@ describe('what the page opens with', () => {
 });
 
 describe('what an address shows', () => {
-  it('opens uncommitted files at the chosen one, and alone beside a full list', () => {
+  it('opens all files of a list, at the chosen one', () => {
     const asked = { show: 'uncommitted', item: 'src/b.ts' } as const;
 
     expect(show(asked, dirty)).toMatchObject({
       kind: 'changes',
       params: { source: { kind: 'worktree', specId: SPEC }, initialPath: 'src/b.ts' },
     });
-    expect(show(asked, dirty, { isListed: true })).toMatchObject({
-      params: { source: { kind: 'worktree', paths: ['src/b.ts'] } },
+    const behind = {
+      status: statusOf(previewOf({ behind: 3 })),
+      comparison: comparisonOf({
+        conflicts: { state: 'exact', paths: ['src/a.ts', 'src/b.ts'], total: 2 },
+      }),
+    };
+    expect(show({ show: 'conflict', item: 'src/b.ts' }, behind)).toMatchObject({
+      params: { source: { paths: ['src/a.ts', 'src/b.ts'] }, initialPath: 'src/b.ts' },
     });
   });
 
@@ -352,6 +358,26 @@ describe('what an address shows', () => {
     } as const;
 
     expect(show({}, isNew)).toEqual({ kind: 'nothing' });
+  });
+});
+
+describe('a list of an address', () => {
+  const opened = (asked: Selection, overrides: Partial<RepositoryReads> = {}) =>
+    withoutFileList(asked, modelOf(readsOf(overrides)));
+
+  it('opens as the changes of its files, and stays one of commits', () => {
+    expect(opened({ list: 'uncommitted' }, dirty)).toEqual({ show: 'uncommitted' });
+    expect(opened({ show: 'uncommitted', item: 'src/a.ts', list: 'uncommitted' }, dirty)).toEqual({
+      show: 'uncommitted',
+      item: 'src/a.ts',
+    });
+    expect(opened({ list: 'incoming' })).toEqual({ list: 'incoming' });
+  });
+
+  it('keeps the names for somebody who may not see the changes', () => {
+    const status = { ...statusOf(previewOf()), canCompare: false };
+
+    expect(opened({ list: 'uncommitted' }, { ...dirty, status })).toEqual({ list: 'uncommitted' });
   });
 });
 

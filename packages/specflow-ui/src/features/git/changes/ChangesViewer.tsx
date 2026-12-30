@@ -63,12 +63,9 @@ export interface ChangesViewerProps {
   readonly chrome?: ChangesChrome | undefined;
   /**
    * The host is a page whose pane header names what is open (`useChangesTitle`): the toolbar leaves
-   * the title out. A phone's header has the controls, so there the list names it, set apart from
-   * the files.
+   * the title out. A phone's header has the controls, so there the list names it as everywhere.
    */
   readonly namedByHost?: boolean | undefined;
-  /** Split where it is offered until the owner chooses; a conflict is never split. */
-  readonly splitByDefault?: boolean | undefined;
   /** The branches of a `conflict` source moved, or the owner asks again: read the comparison again. */
   readonly onMovedBranch?: (() => void) | undefined;
   /** What the host shows after the files: something to do once they were read. */
@@ -114,7 +111,6 @@ export function ChangesViewer({
   keepsFocus = false,
   chrome,
   namedByHost = false,
-  splitByDefault = false,
   onMovedBranch,
   afterFiles,
 }: ChangesViewerProps) {
@@ -167,7 +163,7 @@ export function ChangesViewer({
   const width = size.width;
   const narrow = width > 0 && width < WIDE_FROM;
   const splitOffered = width >= SPLIT_FROM && !markers && source.kind !== 'conflict';
-  const split = preferences.split ?? splitByDefault;
+  const split = preferences.split ?? false;
   const wrap = supportsSplit ? preferences.wrapWide : preferences.wrapNarrow;
   const readAt = manifest.data?.readAt;
   // The files of a merge that waits are read again by the page, which follows that merge.

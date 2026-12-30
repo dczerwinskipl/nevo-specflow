@@ -202,8 +202,19 @@ export function LoadedList({
   // can scroll; once per open, so a manifest read again or the entry shown again stays where it is.
   const [mountKey] = useState(() => ({}));
   const open = openKey ?? mountKey;
+  const [firstOpen] = useState(open);
   const goToInitialFile = useEffectEvent(() => {
-    if (!initialPath || shownOpens.has(open)) {
+    if (shownOpens.has(open)) {
+      return;
+    }
+
+    if (!initialPath) {
+      // The whole set asked for again, over the file that is read: from its beginning.
+      if (open !== firstOpen) {
+        shownOpens.add(open);
+        scroller?.scrollTo?.({ top: 0 });
+      }
+
       return;
     }
 
@@ -217,7 +228,7 @@ export function LoadedList({
     if (viewer && scroller) {
       goToInitialFile();
     }
-  }, [viewer, scroller]);
+  }, [viewer, scroller, open]);
 
   const jumpFiles: JumpFiles = useMemo(
     () => ({ model, totals: manifest.totals }),

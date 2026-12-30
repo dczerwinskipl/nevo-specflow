@@ -1,5 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useMemo, useState } from 'react';
-import type { ChangedFile } from '../api';
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { textMeasurer } from '../../../../shared/text-measure/measureText';
 import { folderOf, nameOf, shortenFolder, shortenName } from './pathShortening';
 
@@ -11,6 +10,13 @@ const COUNTS_INNER_GAP = 6;
 
 type Measure = (text: string) => number;
 
+/** What of a file takes room in its row. */
+interface Fitted {
+  readonly path: string;
+  readonly additions?: number;
+  readonly deletions?: number;
+}
+
 /**
  * What every file header needs to fit its path, measured once for the whole list: all headers
  * share one width, so one header is read (once per width and layout) instead of each header
@@ -19,12 +25,13 @@ type Measure = (text: string) => number;
  */
 export interface PathFit {
   readonly oneLine: boolean;
-  readonly boxWidth: (file: ChangedFile) => number;
+  readonly boxWidth: (file: Fitted) => number;
   readonly measureFolder: Measure;
   readonly measureName: Measure;
 }
 
-const PathFitContext = createContext<PathFit | null>(null);
+/** `undefined`: no cards around it, the row measures itself. */
+const PathFitContext = createContext<PathFit | null | undefined>(undefined);
 
 export const PathFitProvider = PathFitContext.Provider;
 
@@ -68,10 +75,10 @@ export function usePathFit(
       rowWidth -
       box.getBoundingClientRect().width -
       (counts ? counts.getBoundingClientRect().width + COUNTS_GAP : 0);
-    const countsWidth = (file: ChangedFile) => {
+    const countsWidth = ({ additions = 0, deletions = 0 }: Fitted) => {
       const sides = [
-        file.additions > 0 ? `+${String(file.additions)}` : '',
-        file.deletions > 0 ? `−${String(file.deletions)}` : '',
+        additions > 0 ? `+${String(additions)}` : '',
+        deletions > 0 ? `−${String(deletions)}` : '',
       ].filter(Boolean);
 
       return sides.length === 0
@@ -93,15 +100,102 @@ export function usePathFit(
   return fit;
 }
 
-/** The folder and the name one header shows in its width (the whole path until measured). */
-export function useFittedPath(file: ChangedFile): { folder: string; name: string } {
-  const fit = useContext(PathFitContext);
-
-  return useMemo(() => fittedPath(fit, file), [fit, file]);
+interface Tight extends Pick<PathFit, 'measureFolder' | 'measureName'> {
+  readonly width: number;
 }
 
-function fittedPath(fit: PathFit | null, file: ChangedFile) {
-  const folder = folderOf(file.path);
+/**
+ * Of a row outside the cards: the width of its line and how its texts measure, only once they do not
+ * fit, so that a list of short paths measures nothing. `kind`: another one is another element.
+ */
+function useTight<Element extends HTMLElement>(kind: string | undefined) {
+  const ref = useRef<Element | null>(null);
+  const [tight, setTight] = useState<Tight | undefined>(undefined);
+
+  useLayoutEffect(() => {
+    const line = ref.current;
+    if (!line || kind === undefined) {
+      return undefined;
+    }
+
+    const texts = line.closest('[data-changes-two-lines]') ?? line;
+    const name = texts.querySelector<HTMLElement>('[data-changes-name]') ?? line;
+    const folder = texts.querySelector<HTMLElement>('[data-changes-folder]') ?? line;
+    let measures: Pick<Tight, 'measureFolder' | 'measureName'> | undefined;
+    const read = () => {
+      const width = line.clientWidth;
+      const isCut = [line, name, folder].some(
+        ({ scrollWidth, clientWidth }) => scrollWidth > clientWidth,
+      );
+      if (width === 0 || (!measures && !isCut)) {
+        return;
+      }
+
+      const measureName = textMeasurer(name);
+      const measureFolder = textMeasurer(folder);
+      measures ??= measureName && measureFolder ? { measureFolder, measureName } : undefined;
+      setTight(measures && { ...measures, width });
+    };
+
+    read();
+    if (typeof ResizeObserver === 'undefined') {
+      return undefined;
+    }
+
+    // It reports the size once at the start, which was read already.
+    let last = line.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (line.clientWidth !== last) {
+        last = line.clientWidth;
+        read();
+      }
+    });
+    observer.observe(line);
+
+    return () => observer.disconnect();
+  }, [kind]);
+
+  return { ref, tight };
+}
+
+/**
+ * The folder and the name one row shows in its width: the whole path until it is measured. `ref` goes
+ * on the line of the name; the cards of a list share one measure and leave it out.
+ */
+export function useFittedPath(file: Fitted, isOneLine: boolean, isInFolder: boolean) {
+  const shared = useContext(PathFitContext);
+  const { ref, tight } = useTight<HTMLSpanElement>(
+    shared === undefined ? `${String(isOneLine)}:${String(isInFolder)}` : undefined,
+  );
+
+  return {
+    ...useMemo(
+      () =>
+        fittedPath(
+          shared ?? (tight ? { ...tight, oneLine: isOneLine, boxWidth: () => tight.width } : null),
+          file,
+          isInFolder,
+        ),
+      [shared, tight, isOneLine, file, isInFolder],
+    ),
+    ref,
+  };
+}
+
+/** A folder alone on its line, shortened as in a row. */
+export function useFittedFolder(folder: string) {
+  const { ref, tight } = useTight<HTMLSpanElement>(folder);
+  const text = useMemo(
+    () =>
+      tight ? shortenFolder(folder, (shown) => tight.measureFolder(shown) <= tight.width) : folder,
+    [tight, folder],
+  );
+
+  return { text, ref };
+}
+
+function fittedPath(fit: PathFit | null, file: Fitted, isInFolder: boolean) {
+  const folder = isInFolder ? '' : folderOf(file.path);
   const name = nameOf(file.path);
   if (!fit) {
     return { folder, name };
@@ -116,12 +210,16 @@ function fittedPath(fit: PathFit | null, file: ChangedFile) {
     };
   }
 
+  if (!folder) {
+    return { folder, name: shortenName(name, (text) => measureName(text) <= width) };
+  }
+
   const wholeName = measureName(name);
   const fitted = shortenFolder(
     folder,
     (text) => measureFolder(text) + FOLDER_GAP + wholeName <= width,
   );
-  if (!folder || measureFolder(fitted) + FOLDER_GAP + wholeName <= width) {
+  if (measureFolder(fitted) + FOLDER_GAP + wholeName <= width) {
     return { folder: fitted, name };
   }
 

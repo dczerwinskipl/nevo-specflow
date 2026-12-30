@@ -8,7 +8,7 @@ import { TreeSearchField } from '../../../../shared/document-tree';
 import type { BranchCommit } from '../../branch-update/api';
 import type { ListName, Selection } from '../address';
 import { isCommitList } from '../model/lists';
-import type { PageFile, RepositoryModel } from '../model/model';
+import type { RepositoryModel } from '../model/model';
 import { headingClassName } from '../sections/Section';
 import { listCount, listTitle } from './listOf';
 
@@ -21,10 +21,6 @@ interface Shown {
 export interface FullListProps {
   readonly model: RepositoryModel;
   readonly list: ListName;
-  /** Of a comparison: which pull request, or which part of the branch. */
-  readonly item?: string | undefined;
-  /** The files of a comparison; `undefined` while they are read. */
-  readonly compared: readonly PageFile[] | undefined;
   /** What the branch changed is still being compared with its target. */
   readonly isComparing?: boolean;
   readonly selected: Selection | undefined;
@@ -39,7 +35,7 @@ export interface FullListProps {
 
 /** Around every list in full: the way back, its name and its search, which stay in sight. */
 export function ListFrame({
-  props: { model, list, item, compared, onBack, isBeside = false },
+  props: { model, list, onBack, isBeside = false },
   query,
   onQuery,
   onKeyDown,
@@ -84,11 +80,9 @@ export function ListFrame({
             ) : null}
             <div className="flex min-w-0 items-center gap-2">
               <h2 ref={heading} tabIndex={-1} className={cn(headingClassName, 'outline-none')}>
-                {say(listTitle(model, list, item))}
+                {say(listTitle(model, list))}
               </h2>
-              <span className="text-body-sm text-content-muted">
-                {listCount(model, list, compared)}
-              </span>
+              <span className="text-body-sm text-content-muted">{listCount(model, list)}</span>
             </div>
           </div>
         ) : null}

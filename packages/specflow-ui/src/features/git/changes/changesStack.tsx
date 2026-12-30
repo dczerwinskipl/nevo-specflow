@@ -24,8 +24,6 @@ export interface ChangesStackParams {
    */
   readonly initialPath?: string;
   /** See `ChangesViewerProps`. */
-  readonly namedByHost?: boolean;
-  readonly splitByDefault?: boolean;
   readonly onMovedBranch?: () => void;
 }
 
@@ -62,11 +60,7 @@ function ChangesHeader({ data }: { readonly data: ChangesScreenData }) {
     // A commit's mark is the commit's, everything else's the comparison's (GitCompare).
     const icon = data.source.kind === 'commit' ? productIcons.commit : productIcons.changes;
 
-    return data.namedByHost ? (
-      <WorkspaceHeaderIdentity headingLevel={2} title={changesTitle(data.identity)} />
-    ) : (
-      <WorkspaceHeaderIdentity headingLevel={2} icon={icon} title={title} />
-    );
+    return <WorkspaceHeaderIdentity headingLevel={2} icon={icon} title={title} />;
   }
 
   return (
@@ -146,8 +140,6 @@ export const changesStack = defineSecondaryStack<
           initialPath={data.initialPath}
           openKey={data.opened}
           chrome={data.chrome}
-          namedByHost={data.namedByHost}
-          splitByDefault={data.splitByDefault}
           onMovedBranch={data.onMovedBranch}
         />
       ),

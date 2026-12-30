@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { InlineNote, Skeleton, cn } from '@nevo/ui';
 import { Trans, useTranslation } from 'react-i18next';
 import { useMessage, type MessageKey } from '../../../../i18n/message';
+import { FileRow } from '../../changes/list/FileRow';
 import { GitNotice } from '../../remote/GitNotice';
 import { leftOutOf } from '../../remote/leftOut';
 import type { RemoteNotice } from '../../remote/outcomes';
@@ -16,7 +17,7 @@ import type { BranchPageState } from '../page/useRepositoryPage';
 import { CommitsInPlace, FilesInPlace } from './InPlace';
 import type { PageNavigation } from './navigation';
 import { allInText, NextStepLink, stepOf } from './NextStep';
-import { FileRow, Said } from './Row';
+import { Said } from './Row';
 import { LINKS, Note, Section, type SectionAction } from './Section';
 import { PlainRow, StateRow, UNDER_NAME } from './StateRow';
 import { WayOutLink } from './WayOutLink';
@@ -245,21 +246,23 @@ function Met({
           {t('git.page.incoming.bothSides', { count: bothSides.count })}
         </Said>
       </div>
-      {isListed
-        ? bothSides.paths.map((path) => (
+      {isListed ? (
+        <div className="-mx-2">
+          {bothSides.paths.map((path) => (
+            // It opens all the changes at that file, so their row is the marked one.
             <FileRow
               key={path}
+              opensScreen
               file={{ path, status: 'M' }}
-              // It opens all the changes at that file, so their row is the marked one.
-              selected={false}
               onOpen={
                 navigation.canOpen({ show: 'incoming' })
                   ? () => navigation.onShow({ show: 'incoming', file: path })
                   : undefined
               }
             />
-          ))
-        : null}
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

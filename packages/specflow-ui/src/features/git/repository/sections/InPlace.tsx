@@ -1,9 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { productIcons } from '../../../../shared/product-icons';
+import { FileRow } from '../../changes/list/FileRow';
 import { isFolded, SHOWN } from '../model/lists';
 import type { Commits, PageFile } from '../model/model';
 import { entryOf, type PageNavigation } from './navigation';
-import { CommitRow, FileRow, LabelRow, More } from './Row';
+import { CommitRow, LabelRow, More } from './Row';
 
 /** The first files of a list, and the way to all of them. */
 export function FilesInPlace({
@@ -20,13 +21,16 @@ export function FilesInPlace({
 
   return (
     <div>
-      {(isLong ? files.slice(0, SHOWN) : files).map((file) => (
-        <FileRow
-          key={file.path}
-          file={file}
-          {...entryOf(navigation, { show: list, item: file.path })}
-        />
-      ))}
+      <div className="-mx-2">
+        {(isLong ? files.slice(0, SHOWN) : files).map((file) => (
+          <FileRow
+            key={file.path}
+            opensScreen
+            file={file}
+            {...entryOf(navigation, { show: list, item: file.path })}
+          />
+        ))}
+      </div>
       {isLong && navigation.beside !== list ? (
         <More list={list} onPress={() => navigation.onShow({ list })}>
           {t('git.page.showAll', { count: files.length })}

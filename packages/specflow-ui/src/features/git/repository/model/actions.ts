@@ -111,7 +111,10 @@ function pageHold(blocker: Pick<BranchUpdateBlocker, 'kind' | 'holder'>): Hold |
 
 /** The actions this state shows, in the order of the page's sections. */
 export function shownActions(model: RepositoryModel, reads: RepositoryReads): readonly ActionId[] {
-  const { requests } = reads;
+  const { requests, isClosed } = reads;
+  if (isClosed) {
+    return [];
+  }
 
   return [
     ...(model.files.length > 0 ? (['commit'] as const) : []),

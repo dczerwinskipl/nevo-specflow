@@ -2,19 +2,27 @@ import { DescriptionList } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../../shared/actions';
 import { WorkspaceSection } from '../../../../shared/workspace-section';
+import { ExternalLink } from '../../../git';
 import type { SpecificationWorkSectionContext } from '../../../specs';
+import { formatWhen } from '../../execution/presentation';
 import { useSpecificationWorkflow } from '../../execution/specification/SpecificationWorkflow';
 
 /**
  * The Overview's Details (spec §5.5, Secondary, last): the technical metadata a person rarely needs
  * first: the workflow the Specification runs (its title, which opens the Workflow inspector, and
- * its pinned revision, from the Specification projection) and the Specification's key. Nothing
- * without either.
+ * its pinned revision, from the Specification projection) and the Specification's key. Of one that was
+ * closed through a pull request first since when it is closed, and that pull request. Nothing without
+ * any of them.
  */
 export function SpecificationDetailsSection({ data, actions }: SpecificationWorkSectionContext) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const workflow = useSpecificationWorkflow()?.projection?.workflow;
-  if (!workflow && !data.key) {
+  // While its last steps go on, the closing itself says it.
+  const closedAt = data.closedAt ?? data.closing?.closedAt;
+  const archive =
+    data.archiveChangeRequest ??
+    (data.closing?.closedAt === undefined ? undefined : data.closing.changeRequest);
+  if (!workflow && !data.key && closedAt === undefined) {
     return null;
   }
 
@@ -27,6 +35,24 @@ export function SpecificationDetailsSection({ data, actions }: SpecificationWork
         icon="info"
       />
       <DescriptionList>
+        {closedAt === undefined ? null : (
+          <DescriptionList.Item>
+            <DescriptionList.Term>{t('specification.details.closed')}</DescriptionList.Term>
+            <DescriptionList.Detail emphasis="secondary">
+              <time dateTime={closedAt}>{formatWhen(t, closedAt, i18n.language)}</time>
+            </DescriptionList.Detail>
+          </DescriptionList.Item>
+        )}
+        {archive ? (
+          <DescriptionList.Item>
+            <DescriptionList.Term>{t('specification.details.archive')}</DescriptionList.Term>
+            <DescriptionList.Detail>
+              <ExternalLink href={archive.url} about={t('specification.details.archive')}>
+                {`#${archive.number}`}
+              </ExternalLink>
+            </DescriptionList.Detail>
+          </DescriptionList.Item>
+        ) : null}
         {workflow ? (
           <>
             <DescriptionList.Item>

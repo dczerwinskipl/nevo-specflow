@@ -295,6 +295,13 @@ describe('what the page can change', () => {
     ).toMatchObject({ wayOut: { kind: 'documents' } });
   });
 
+  it('offers nothing for a closed Specification', () => {
+    const open = actionsOf({ git: dirty });
+    expect(Object.keys(open.states)).toContain('commit');
+
+    expect(actionsOf({ git: dirty, isClosed: true }).states).toEqual({});
+  });
+
   it('does not offer a commit to somebody who may not make one', () => {
     const git = { ...dirty, canCommit: false };
 

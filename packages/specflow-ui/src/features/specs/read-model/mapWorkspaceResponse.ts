@@ -127,6 +127,8 @@ export function mapWorkspaceResponse(
     hasCheckout: dto.checkout ? true : hasRepository,
     ...(dto.checkout ? { checkout: dto.checkout } : {}),
     ...(dto.closing ? { closing: dto.closing } : {}),
+    ...(dto.closedAt !== undefined ? { closedAt: dto.closedAt } : {}),
+    ...(dto.archiveChangeRequest ? { archiveChangeRequest: dto.archiveChangeRequest } : {}),
     sectionAvailability: {
       tasks: sections.tasks.state,
       documents: sections.documents.state,

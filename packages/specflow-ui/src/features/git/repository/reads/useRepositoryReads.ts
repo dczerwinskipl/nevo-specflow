@@ -16,6 +16,7 @@ import {
   type AwaitedRead,
 } from '../../read-model';
 import { useRemoteRead } from '../../remote/queries';
+import { useSpecificationWorkspace } from '../../../specs/read-model';
 import type { ActionId } from '../model/actions';
 import type { RepositoryReads } from '../model/model';
 import type { SelectionReads } from '../model/selection';
@@ -67,6 +68,7 @@ export function useRepositoryReads(specId: string): PageReads {
   const status = useBranchUpdateStatus(specId);
   const remote = useRemoteRead(specId);
   const requests = useChangeRequests(specId, { follow: true });
+  const { closedAt, closing } = useSpecificationWorkspace(specId).data ?? {};
   const preview = status.data?.kind === 'preview' ? status.data.preview : undefined;
   const { behind = 0, ahead = 0 } = preview?.relation ?? {};
   const comparison = useBranchComparison(specId, {
@@ -173,6 +175,7 @@ export function useRepositoryReads(specId: string): PageReads {
     arePullsRead: !arePullsFailed,
     incoming: incoming.data,
     own: own.data?.pages[0],
+    isClosed: (closedAt ?? closing?.closedAt) !== undefined,
   };
 
   return {

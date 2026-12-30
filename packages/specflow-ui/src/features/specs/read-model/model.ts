@@ -241,6 +241,10 @@ export interface SpecificationWorkspaceData {
   readonly checkout?: WorkspaceCheckout;
   /** It is being closed through a pull request with its archive. */
   readonly closing?: SpecificationClosing;
+  /** Since when it is closed, for one that was closed through a pull request. */
+  readonly closedAt?: string;
+  /** The pull request that brought its archive, with `closedAt`. */
+  readonly archiveChangeRequest?: NonNullable<SpecificationClosing['changeRequest']>;
   /** Specification-owned entries only, not other features' Attention. */
   readonly attentionItems: readonly AttentionItem[];
   /** Facts provided by the owning Runtime feature sections. */

@@ -89,6 +89,17 @@ describe('Workspace response mapping', () => {
     expect(mapped.sessions[1]?.activityCode).toBeUndefined();
   });
 
+  it('keeps when it was closed, and the pull request with its archive', async () => {
+    const dto = await createWorkspaceIntegrationApi().getSpecificationWorkspace('api-integration');
+    const closed = {
+      closedAt: '2026-12-30T21:14:00.000Z',
+      archiveChangeRequest: { number: 83, url: 'https://example.test/pull/83' },
+    };
+
+    expect(mapWorkspaceResponse({ ...dto, ...closed })).toMatchObject(closed);
+    expect(mapWorkspaceResponse(dto)).not.toHaveProperty('closedAt');
+  });
+
   it('does not infer Git absence or zero documents when projections are temporarily unavailable', async () => {
     const dto = await createWorkspaceIntegrationApi().getSpecificationWorkspace('api-integration');
     const mapped = mapWorkspaceResponse({

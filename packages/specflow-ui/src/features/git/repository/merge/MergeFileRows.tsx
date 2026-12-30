@@ -36,7 +36,8 @@ export function Choice({
   return (
     <div className="flex min-h-7 items-center pointer-coarse:min-h-11">
       <CheckboxField
-        label={<span className="pointer-coarse:text-body-md">{label}</span>}
+        fieldClassName="pointer-coarse:text-body-md"
+        label={label}
         {...(path === undefined ? {} : { 'aria-label': `${label}: ${path}` })}
         checked={checked}
         disabled={disabled}

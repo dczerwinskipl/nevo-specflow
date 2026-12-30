@@ -209,6 +209,9 @@ Rules:
   `Link layout="standalone"`, and `Button size="sm"` (its 32px visual stays). `Link` defaults to
   `layout="inline"` (exempt, unchanged). In SpecFlow UI, `TextAction` and `DisclosureToggle` use
   `hitAreaClassName` (a short label is narrower than the target too).
+- `CheckboxField`, `RadioGroupOption`, `SwitchField` and `ChoiceList` keep the control level with the
+  first line of its label (`labelledControlClassName`). Set a larger text size on the field
+  (`fieldClassName`/`optionClassName`), not inside the label, and add no margin to the control.
 - An unavailable `SwitchField` (nothing to switch to) is `aria-disabled`, not `disabled`: it stays
   reachable, the label and the control are muted, and the description holds the reason at normal
   strength. Never fade the whole field with an opacity class; that also fades the reason. The owner

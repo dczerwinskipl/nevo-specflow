@@ -8,6 +8,7 @@ import {
   previewPublicWorkspaceCloseOperation,
   readBranchComparison,
   resumeCloseOperation,
+  type MergedChange,
   type PublicClosePreview,
   type PublicClosing,
   type SpecFlowEngine,
@@ -168,6 +169,56 @@ describe('Close preview routes', () => {
     expect(await named('integrated')).toEqual(open);
     expect(await named('changes')).toBeUndefined();
     expect(await named('integrated', ['repository.view'])).toBeUndefined();
+  });
+
+  it('name the merged pull request only to a person who may see the repository', async () => {
+    vi.mocked(previewPublicCloseOperation).mockResolvedValue({
+      operationId: '00000000-0000-4000-8000-000000000003',
+      specId: SPEC,
+      kind: 'specification-close',
+      location: 'active',
+      via: 'pull-request',
+      integrationRequired: true,
+      sourceWorkspace: { workspaceId: WORKSPACE, kind: 'linked' },
+      merge: { status: 'integrates', sourceBranch: 'a', targetBranch: 'main', commitsAhead: 0 },
+    });
+    const merged = [{ reference: '#4' }] as unknown as readonly MergedChange[];
+    for (const [denied, expected] of [
+      [[], { reference: '#4' }],
+      [['repository.view'], undefined],
+    ] as const) {
+      const app = appWithEngine(denied, { lastMergedChanges: () => Promise.resolve(merged) });
+      try {
+        const response = await app.inject(`/api/specs/${SPEC}/close/preview`);
+        expect(response.statusCode, response.body).toBe(200);
+        expect(response.json<ClosePreview>().mergedRequest).toEqual(expected);
+      } finally {
+        await app.close();
+      }
+    }
+  });
+
+  it('name the pull request to merge first only to a person who may see the repository', async () => {
+    const changeRequest = { number: 5, url: 'https://host.example/shop/pull/5' };
+    const facts = { reason: 'request-open', branch: 'main' } as const;
+    vi.mocked(previewPublicCloseOperation).mockRejectedValue(
+      new CloseOperationError('CLOSE_PREFLIGHT', 'It is not merged.', {
+        notIntegrated: { ...facts, changeRequest },
+      }),
+    );
+    for (const [denied, expected] of [
+      [[], { ...facts, changeRequest }],
+      [['repository.view'], facts],
+    ] as const) {
+      const app = appWithEngine(denied);
+      try {
+        const response = await app.inject(`/api/specs/${SPEC}/close/preview`);
+        expect(response.statusCode, response.body).toBe(422);
+        expect(response.json<CloseError>().notIntegrated).toEqual(expected);
+      } finally {
+        await app.close();
+      }
+    }
   });
 
   it('do not wait for a slow comparison to name it', async () => {

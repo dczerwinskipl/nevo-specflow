@@ -322,7 +322,10 @@ export const ClosePreviewSchema = Type.Object(
      * Close merges in the project folder, or merges nothing.
      */
     via: Type.Optional(Type.Literal('pull-request')),
-    /** With `via`: the pull request that brought the branch there, as the host said last. */
+    /**
+     * With `via`: the pull request that brought the branch there, as the host said last. Only for a
+     * person with `repository.view`.
+     */
     mergedRequest: Type.Optional(
       Type.Object({ reference: Type.String() }, { additionalProperties: false }),
     ),

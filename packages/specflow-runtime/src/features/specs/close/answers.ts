@@ -10,6 +10,7 @@ import {
   CloseErrorSchema,
   type CloseError,
   type CloseResult,
+  type NotIntegrated,
 } from '@nevo/specflow-contracts/specs';
 import {
   AuthenticationRequiredErrorResponseSchema,
@@ -25,7 +26,7 @@ import { contractRef } from '../../../server/shared-contracts';
 import { toWire } from '../../workflow/wire';
 import type { ViewableSessions } from '../../sessions';
 import type { Closings } from '../closing/closings';
-import { obstacleOf } from '../closing/shown';
+import { obstacleOf, seesRepository } from '../closing/shown';
 import { sessionTurnBlocker, viewableBlockers, WorkspaceBusyError } from './release-workspace';
 
 export const errors = {
@@ -84,16 +85,31 @@ export async function answerClose<Reply extends CloseReply>(
       throw error;
     }
 
-    const { blockers, ...body } = refusal.body;
+    const { blockers, notIntegrated, ...body } = refusal.body;
     reply.code(refusal.status).send({
       ...body,
       ...(blockers
         ? { blockers: await viewableBlockers(blockers, request, viewableSessions) }
         : {}),
+      ...(notIntegrated
+        ? {
+            notIntegrated: shownNotIntegrated(
+              notIntegrated,
+              seesRepository(request.authz, engine.context.project.projectId),
+            ),
+          }
+        : {}),
     });
   }
 
   return reply;
+}
+
+function shownNotIntegrated(
+  { changeRequest, ...facts }: NotIntegrated,
+  isRequestShown: boolean,
+): NotIntegrated {
+  return { ...facts, ...(changeRequest && isRequestShown ? { changeRequest } : {}) };
 }
 
 /** There is no Close with the operation ID of the request for its subject. */

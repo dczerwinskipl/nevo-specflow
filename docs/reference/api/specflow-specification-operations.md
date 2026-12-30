@@ -81,7 +81,8 @@ continued with a new Worktree Close instead, after a branch update when the merg
 
 In a project that merges its branches through pull requests, a Specification Close first needs the branch
 merged on the remote. Until then it is refused with `CLOSE_PREFLIGHT` (422), and `notIntegrated` names the
-one thing to do. Then SpecFlow opens a pull request with nothing but the archive, waits for the checks and
+one thing to do. Its `changeRequest`, like `mergedRequest` in the preview, is there only for a caller with
+`repository.view`. Then SpecFlow opens a pull request with nothing but the archive, waits for the checks and
 rules of the repository, merges it, brings the merge into the local integration branch and removes the
 worktree. The preview says so with `via: "pull-request"`.
 

@@ -502,7 +502,7 @@ export const Completed: Story = {
     );
     await press('Review files');
     for (let done = 0; done < 7; done += 1) {
-      await expect(await block.findByText(`${done} of 7`)).toBeVisible();
+      await expect(await block.findByText(`Reviewed: ${done} of 7`)).toBeVisible();
       await press('Mark as reviewed');
     }
 

@@ -234,11 +234,12 @@ function OpenPull({
   const leftOut = knownLeftOut(page, pull);
   const { isHostAwaited } = page;
   const openCi = () => page.links.onOpenPullRequest(pull.number);
+  const name = `${t(`git.changeRequests.one.${provider.term}`)} ${pull.reference}`;
 
   return (
     <Section
       marker="pulls"
-      title={`${t(`git.changeRequests.one.${provider.term}`)} ${pull.reference}`}
+      title={name}
       action={
         step === 'ci'
           ? { label: t('git.page.action.ci'), state: { kind: 'ready' }, onPress: openCi }
@@ -267,6 +268,8 @@ function OpenPull({
           {...entryOf(navigation, { show: 'pull', item: String(pull.number) })}
           data-pull-request={pull.number}
         >
+          {/* The focus comes here after it was created, past the heading that names it. */}
+          <span className="sr-only">{name},</span>{' '}
           <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere" title={pull.title}>
             {pull.title}
           </span>

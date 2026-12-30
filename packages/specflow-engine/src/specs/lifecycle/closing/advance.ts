@@ -164,9 +164,9 @@ export async function cancelClosing(
     journal.stage !== 'cancel-initiated' &&
     !isCloseEffective(journal.stage)
   ) {
-    throw explainedRefusal(
+    throw new CloseOperationError(
       'CLOSE_CONFLICT',
-      'The Close went on at the same moment and was not cancelled. Try again.',
+      'Other calls moved the Close on, and it was not cancelled.',
     );
   }
 

@@ -190,6 +190,7 @@ function statusForCloseError(code: CloseCode): 400 | 404 | 409 | 422 | 503 {
     case 'CLOSE_SECURED_WORK_CHANGED':
     case 'CLOSE_SET_ASIDE_WORK':
     case 'CLOSE_BLOCKED':
+    case 'CLOSE_ALREADY_MERGING':
     case 'CLOSE_SHARED_WORKTREE':
     case 'CLOSE_EXTERNAL_MERGE_MISMATCH':
     case 'CLOSE_FILES_NEED_DECISION':

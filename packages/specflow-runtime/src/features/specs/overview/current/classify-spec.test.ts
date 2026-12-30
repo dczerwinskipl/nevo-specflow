@@ -152,12 +152,13 @@ describe('Current Specs Overview classification', () => {
     expect(
       [
         { standing: { kind: 'ci-failed', at } },
+        { standing: { kind: 'ci-silent', at } },
         { standing: { kind: 'ci-running', at, failedLooks: 3 } },
         { standing: { kind: 'merge-not-in-main', at: '2026-12-30T07:00:00Z' } },
         { failedAt: now },
         { cancelling: true, failedAt: now },
         { cancelling: true, standing: { kind: 'signed-out', at } },
       ].map((change) => sectionOf(change as Partial<SpecificationClosing>)),
-    ).toEqual(Array(6).fill('requires-attention'));
+    ).toEqual(Array(7).fill('requires-attention'));
   });
 });

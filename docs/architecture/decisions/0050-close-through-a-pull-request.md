@@ -149,6 +149,12 @@ survive a restart, a lost answer and two programs that work on it.
 - **The Runtime refuses a resume while an agent works in the worktree**, also when the removal is not
   next. The background goes on in that time and waits only at the removal.
 - Each look at a waiting Close makes its own fetch.
+- **External CI can be missed.** A repository without workflows, whose external CI reports only on pull
+  requests and is not required, can be read as having no checks. The archive is merged without waiting
+  for that CI.
+- **A path filter can leave the archive without checks.** With `paths-ignore: ['specs/**']` no check starts
+  for its pull request. SpecFlow does not merge it then: after 3 minutes the Close asks for a person
+  (`ci-silent`).
 - **The open pull request of the branch can stay open** when the host does not answer. It is tried again
   only while the local integration branch is not up to date. After that it is left to a person.
 - **Closed through a pull request, reopened and then closed locally:** SpecFlow still shows the time and

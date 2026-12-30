@@ -1,14 +1,23 @@
 import type { ClosingHost, ClosingRequest, MergeBlockerKind } from './host';
 import type { CloseStandingKind } from '../model';
 
+/** A host starts the checks of a commit within seconds. After this time nobody expects them any more. */
+const CI_STARTS_MS = 3 * 60_000;
+
+/** No check runs and one is still missing: none has started, or a needed one says nothing. */
+export const isQuiet = (ci: ClosingRequest['ci']): boolean =>
+  ci === 'not-started' || ci === 'waiting';
+
 /**
  * What an open change request with nothing but the archive still waits for; `undefined`: it can be
  * merged. SpecFlow merges it by itself, so it wants more than the host does: checks that passed, or a
- * repository that surely has none. `update`: it needs what the integration branch got since.
+ * repository that surely has none. `update`: it needs what the integration branch got since. `quietMs`:
+ * for how long {@link isQuiet} is true of this commit.
  */
 export function mergeWaitsFor(
   { ci, merge }: Pick<ClosingRequest, 'ci' | 'merge'>,
   { boundMerge }: Pick<ClosingHost['capabilities'], 'boundMerge'>,
+  quietMs: number,
 ): CloseStandingKind | 'update' | undefined {
   const has = (...kinds: readonly MergeBlockerKind[]) =>
     merge?.blockers.some((blocker) => kinds.includes(blocker)) === true;
@@ -26,7 +35,11 @@ export function mergeWaitsFor(
     return 'review';
   }
 
-  if (ci === 'running' || ci === 'not-started' || ci === 'waiting') {
+  if (isQuiet(ci)) {
+    return quietMs >= CI_STARTS_MS ? 'ci-silent' : 'ci-running';
+  }
+
+  if (ci === 'running') {
     return 'ci-running';
   }
 

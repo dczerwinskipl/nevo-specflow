@@ -48,6 +48,11 @@ export const CLOSING_STANDINGS = [
   /** The host did not open the pull request, for `reason`. */
   'request-refused',
   'ci-running',
+  /**
+   * For about 3 minutes no check runs and one is missing: none started, or a needed one never reported
+   * or waits for somebody. It goes on by itself when one runs, or when somebody merges.
+   */
+  'ci-silent',
   'ci-failed',
   /** The account of the host may not read the checks, and without them nothing is merged. */
   'ci-unknown',
@@ -226,6 +231,7 @@ export const NotIntegratedSchema = Type.Object(
     reason: closedUnion(NOT_INTEGRATED_REASONS),
     /** The integration branch. */
     branch: Type.String(),
+    /** Only for a person with `repository.view`. */
     changeRequest: Type.Optional(ChangeRequestLink),
     /** With `not-fetched`. */
     failure: Type.Optional(closedUnion(['unreachable', 'auth', 'timeout', 'other'] as const)),

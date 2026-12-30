@@ -221,6 +221,8 @@ export type CloseStandingKind =
   /** The host did not open the change request, for `reason`. */
   | 'request-refused'
   | 'ci-running'
+  /** For minutes no check started, or one that is needed neither runs nor ends. */
+  | 'ci-silent'
   | 'ci-failed'
   /** The host does not say how the checks stand, and without that nothing is merged. */
   | 'ci-unknown'
@@ -353,6 +355,11 @@ export interface CloseArchiveRequest {
     readonly at: string;
     readonly reason: MergeRefusal | 'not-confirmed';
   };
+  /**
+   * `request-waiting` only: since when no check of `pushed` runs and one is still missing. Every other
+   * commit gets there through a new stage, which does not have it.
+   */
+  readonly quietSince?: string;
   /** The commit with which the integration branch of the remote got the archive. */
   readonly merged?: { readonly commit: string; readonly at: string };
   /** `main-level-initiated` only: the move of the local branch in the main folder, `workspaceId`. */

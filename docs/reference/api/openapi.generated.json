@@ -13528,6 +13528,12 @@
                       {
                         "type": "string",
                         "enum": [
+                          "ci-silent"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
                           "ci-failed"
                         ]
                       },
@@ -74300,6 +74306,12 @@
                                           {
                                             "type": "string",
                                             "enum": [
+                                              "ci-silent"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
                                               "ci-failed"
                                             ]
                                           },
@@ -76338,6 +76350,12 @@
                                             "type": "string",
                                             "enum": [
                                               "ci-running"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "ci-silent"
                                             ]
                                           },
                                           {
@@ -98425,6 +98443,12 @@
                                         {
                                           "type": "string",
                                           "enum": [
+                                            "ci-silent"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
                                             "ci-failed"
                                           ]
                                         },
@@ -99636,6 +99660,12 @@
                                   "type": "string",
                                   "enum": [
                                     "ci-running"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "ci-silent"
                                   ]
                                 },
                                 {
@@ -168563,6 +168593,12 @@
                                   "type": "string",
                                   "enum": [
                                     "ci-running"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "ci-silent"
                                   ]
                                 },
                                 {

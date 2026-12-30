@@ -1,7 +1,7 @@
 /** The looks at a proposed archive until the integration branch has it, and its merge. */
 import type { CloseArchiveRequest, CloseJournal } from '../model';
 import type { ClosingHost, ClosingRequest, HostAnswer } from './host';
-import { mergeWaitsFor } from './merge-gate';
+import { isQuiet, mergeWaitsFor } from './merge-gate';
 import { isTooSoonAfter, prepareAgain } from './propose';
 import {
   goOn,
@@ -129,14 +129,34 @@ async function judge(
     : waitFor(world, journal, { kind: 'other-changes' });
 }
 
-async function mergeWhenReady(
+/** Writes when the checks fell silent, or that one runs again. A restart does not start the time anew. */
+async function noteQuiet(
   world: ClosingWorld,
   journal: CloseJournal,
+  { ci }: ClosingRequest,
+): Promise<CloseJournal> {
+  const { quietSince, ...request } = journal.request!;
+  if (isQuiet(ci) === (quietSince !== undefined)) {
+    return journal;
+  }
+
+  return world.journal.publish(journal, {
+    ...journal,
+    request: isQuiet(ci) ? { ...request, quietSince: timeOf(world) } : request,
+  });
+}
+
+async function mergeWhenReady(
+  world: ClosingWorld,
+  before: CloseJournal,
   host: ClosingHost,
   request: ClosingRequest,
   seen: Required<SeenRemote>,
 ): Promise<Step> {
-  const waitsFor = mergeWaitsFor(request, host.capabilities);
+  const journal = await noteQuiet(world, before, request);
+  const { quietSince } = journal.request!;
+  const quietMs = quietSince === undefined ? 0 : world.now() - Date.parse(quietSince);
+  const waitsFor = mergeWaitsFor(request, host.capabilities, quietMs);
   if (waitsFor === 'update') {
     // With everything of the integration branch in it, the host has not looked again yet.
     return (await world.repository.contains(seen.head, seen.main))

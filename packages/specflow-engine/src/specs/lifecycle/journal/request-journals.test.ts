@@ -151,6 +151,14 @@ describe('the journal of a Close through a change request', () => {
     }
   });
 
+  it('remembers since when no check runs, only while it waits for them', () => {
+    const quietSince = '2026-12-30T10:16:00.000Z';
+
+    expect(isValid(changed('request-waiting', { quietSince }))).toBe(true);
+    expect(isValid(changed('request-waiting', { quietSince: 'now' }))).toBe(false);
+    expect(isValid(changed('merge-initiated', { quietSince }))).toBe(false);
+  });
+
   it('names the files that are in the way in the main folder', () => {
     const at = '2026-12-30T10:16:00.000Z';
     const dirty = { kind: 'main-not-level', reason: 'dirty', at, paths: ['README.md'], count: 1 };

@@ -487,7 +487,7 @@ const REQUEST_PARTS: Readonly<Record<string, readonly string[]>> = {
   reserved: [],
   'archive-prepared': ['prepared', 'pushed?', 'changeRequest?'],
   'request-initiated': ['prepared', 'pushed'],
-  'request-waiting': ['prepared', 'pushed', 'changeRequest?'],
+  'request-waiting': ['prepared', 'pushed', 'changeRequest?', 'quietSince?'],
   'merge-initiated': ['prepared', 'pushed', 'changeRequest', 'merge'],
   'merge-confirmed': MERGED_PARTS,
   'main-level-initiated': [...MERGED_PARTS, 'level'],
@@ -504,6 +504,7 @@ const REQUEST_PART_NAMES = [
   'merged',
   'level',
   'closedAt',
+  'quietSince',
 ];
 
 /**
@@ -606,6 +607,7 @@ function isArchiveRequest(
         typeof level.workspaceId === 'string' &&
         CLOSE_UUID.test(level.workspaceId))) &&
     (request.closedAt === undefined || isTime(request.closedAt)) &&
+    (request.quietSince === undefined || isTime(request.quietSince)) &&
     (standing === undefined || isStanding(standing))
   );
 }

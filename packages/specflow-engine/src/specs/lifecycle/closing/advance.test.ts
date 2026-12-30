@@ -59,11 +59,11 @@ describe('what an archive waits for before SpecFlow merges it', () => {
     ['in its queue', { ci: 'passed', merge: { state: 'underway', blockers: [] } }, 'ci-running'],
     ['a state of later', { ci: 'passed', merge: { state: 'other', blockers: [] } }, 'host-rules'],
   ])('%s', (_name, request, expected) => {
-    expect(mergeWaitsFor(request, { boundMerge: true })).toBe(expected);
+    expect(mergeWaitsFor(request, { boundMerge: true }, 0)).toBe(expected);
   });
 
   it('somebody at a host that cannot merge one commit only', () => {
-    expect(mergeWaitsFor({ ci: 'passed', merge: ready }, { boundMerge: false })).toBe(
+    expect(mergeWaitsFor({ ci: 'passed', merge: ready }, { boundMerge: false }, 0)).toBe(
       'merge-by-hand',
     );
   });
@@ -215,6 +215,53 @@ describe('while the change request waits', () => {
     await closing.look({ after: MINUTE });
     expect(closing.stage).toBe('merge-confirmed');
     expect(closing.host.requestsMade).toHaveLength(1);
+  });
+
+  it.each(['not-started', 'waiting'] as const)(
+    'checks that say nothing (%s) become a matter for somebody, and it still goes on by itself',
+    async (ci) => {
+      const closing = await waiting();
+      closing.host.change(80, { ci, merge: ready });
+      await closing.look({ after: 60 * MINUTE });
+      // Only now: before it a check was running.
+      expect(closing.standing?.kind).toBe('ci-running');
+      await closing.look({ after: 2 * MINUTE });
+      expect(closing.standing?.kind).toBe('ci-running');
+      // Each look of the test reads the journal anew, as after a restart.
+      await closing.look({ after: MINUTE });
+      expect(closing.standing?.kind).toBe('ci-silent');
+      const { length } = closing.writes;
+      await closing.look({ after: MINUTE });
+      expect(closing.writes).toHaveLength(length);
+
+      closing.host.change(80, { ci: 'running' });
+      await closing.look({ after: MINUTE });
+      expect(closing.standing?.kind).toBe('ci-running');
+      closing.host.change(80, { ci });
+      await closing.look({ after: MINUTE });
+      expect(closing.standing?.kind).toBe('ci-running');
+
+      pass(closing);
+      await closing.look({ after: MINUTE });
+      expect(closing.stage).toBe('merge-confirmed');
+      expect(closing.journal?.request).not.toHaveProperty('quietSince');
+    },
+  );
+
+  it('a new commit gets its own time for the checks to start', async () => {
+    const closing = await waiting();
+    closing.host.change(80, { ci: 'not-started' });
+    await closing.look({ after: MINUTE });
+    await closing.look({ after: 3 * MINUTE });
+    expect(closing.standing?.kind).toBe('ci-silent');
+
+    closing.moveMain();
+    closing.moveBranch({ withMain: true });
+    await closing.look({ after: MINUTE });
+    expect(closing.standing?.kind).toBe('ci-running');
+    closing.host.mergeNow(80);
+    await closing.look({ after: MINUTE });
+    expect(closing.stage).toBe('merge-confirmed');
   });
 
   it('a commit that only took main in is accepted', async () => {

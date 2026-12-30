@@ -228,8 +228,9 @@ Where nothing was read yet there is no time. How long a check has been running i
 
 When a pull request changed only files in `specs/` and CI still ran for long, a closed line says so.
 Opened, it shows what to add to which workflow file. Required checks need a condition on the job: one
-that a path filter leaves out never reports, and the pull request cannot be merged. Dismissing the
-line is remembered for the project in the browser.
+that a path filter leaves out never reports, and the pull request cannot be merged. For optional ones
+a path filter is enough, and the line adds that a Close then merges the archive by itself after 3
+minutes without a check. Dismissing the line is remembered for the project in the browser.
 
 ## When it reads again
 

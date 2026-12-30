@@ -5439,7 +5439,7 @@
       "skipHint": {
         "text": "Only files in specs/ changed, and CI ran for {{duration}}",
         "required": "Skip required checks with a condition on the job:",
-        "optional": "Skip these runs with a path filter:"
+        "optional": "Skip these runs with a path filter. When CI skips the archive, SpecFlow merges it by itself after 3 minutes."
       },
       "host": {
         "signIn": {

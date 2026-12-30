@@ -5439,7 +5439,7 @@
       "skipHint": {
         "text": "Zmieniły się tylko pliki w specs/, a CI trwało {{duration}}",
         "required": "Wymagane sprawdzenia pomijaj warunkiem w zadaniu:",
-        "optional": "Takie uruchomienia pomijaj filtrem ścieżek:"
+        "optional": "Takie uruchomienia pomijaj filtrem ścieżek. Gdy CI pominie archiwum, SpecFlow zmerguje je sam po 3 minutach."
       },
       "host": {
         "signIn": {

@@ -75,6 +75,7 @@ describe('the journal of a Close through a change request', () => {
     ['with Git off', { plan: { gitOff: true } }],
     ['with the evidence of an archive commit here', { archive: {} }],
     ['with the evidence of a merge here', { integration: {} }],
+    ['without a decision about the files of its worktree', { cleanup: undefined }],
     ['with an outcome before its end', { outcome: 'integrated-and-removed' }],
   ])('is refused %s', (_name, { plan, ...top }) => {
     const journal = journalIn('request-waiting');

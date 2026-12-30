@@ -81,7 +81,9 @@ import {
   readSpecificationListings,
 } from './operations/execution-read';
 import { guardCloseReservations } from './state/close-guard';
-import { isCloseEffective, isLevelPending, listCloseJournals } from '../specs/lifecycle';
+// Not the lifecycle entry point: a Close through a change request compares branches, which reads this.
+import { listCloseJournals } from '../specs/lifecycle/journal/store';
+import { isCloseEffective, isLevelPending } from '../specs/lifecycle/model';
 import { readAutomation } from './automation';
 import { listAgentNotes, readAgentNote } from './notes';
 

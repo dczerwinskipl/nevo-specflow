@@ -79,11 +79,22 @@ describe('checkout quiescence', () => {
     expect(
       checkoutRemovedByClose(plan({ kind: 'specification-close', integrateToTargetBranch: true })),
     ).toEqual(checkout);
+    // Through a change request it has no target, and still removes the worktree.
+    const through = {
+      kind: 'specification-close',
+      integrateToTargetBranch: true,
+      target: undefined,
+      via: 'pull-request',
+    } as const;
+    expect(checkoutRemovedByClose(plan(through))).toEqual(checkout);
+    expect(checkoutRemovedByClose(plan(through), 'request-waiting')).toEqual(checkout);
+    expect(checkoutRemovedByClose(plan(through), 'merge-confirmed')).toBeUndefined();
     for (const ignored of [
       plan({ kind: 'specification-close', integrateToTargetBranch: false }),
       plan({ kind: 'specification-close' }),
       plan({ source: { workspaceId: 'linked-1', root: '/repo/linked' } }),
       plan({ target: undefined }),
+      { ...plan(through), source: { workspaceId: 'linked-1', root: '/repo/linked' } },
     ]) {
       expect(checkoutRemovedByClose(ignored)).toBeUndefined();
     }

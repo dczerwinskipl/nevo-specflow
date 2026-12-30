@@ -17,6 +17,8 @@ export {
   isLevelPending,
   resourcesForClosePlan,
   type CloseRepositoryBlocker,
+  type NotIntegrated,
+  type NotIntegratedReason,
   type IntegrationBranchCandidate,
   type IntegrationBranchFact,
   type CloseCheckoutRole,
@@ -60,6 +62,19 @@ export { cleanUpClosedWorktree, type FinishedClose, type PendingCleanup } from '
 export { KEEP_ONLY, previewWorktreeFiles } from './cleanup/decision';
 export type { CloseFilesChoice, WorktreeFiles } from './cleanup/model';
 export { withCheckoutQuiescence } from './checkout-quiescence';
+export { withClosing } from './closing/admission';
+export type {
+  ArchiveMergeInput,
+  ArchiveRequestInput,
+  Closing,
+  ClosingHost,
+  ClosingPort,
+  ClosingRequest,
+  Creation,
+  HostAnswer,
+  MergeBlockerKind,
+  Merging,
+} from './closing/host';
 export type {
   CheckoutQuiescence,
   CheckoutQuiescenceVerdict,

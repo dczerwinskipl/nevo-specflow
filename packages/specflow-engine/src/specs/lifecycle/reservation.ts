@@ -24,6 +24,7 @@ import { readCloseJournal, publishCloseJournal } from './journal/store';
 import { assertResourcesAvailable } from './resources';
 import { checkoutRemovedByClose, requireQuietCheckout } from './checkout-quiescence';
 import { decideCleanup } from './cleanup/decision';
+import { requireSourceUnchanged, startArchiveRequest } from './closing/admission';
 import {
   previewCloseOperation,
   siblingSpecificationDirectories,
@@ -121,6 +122,14 @@ async function admitClosePlan(
   await options.hooks?.afterFlush?.();
   // The removal of the worktree inspects it again; this refuses before anything is written.
   const cleanup = await decideCleanup(engine, plan, request.files);
+  const archiveRequest =
+    !plan.gitOff && plan.via !== undefined
+      ? await startArchiveRequest(
+          engine,
+          plan,
+          request.kind === 'specification-close' ? request.startedBy : undefined,
+        )
+      : undefined;
 
   return withProjectControlLock(engine.context, async () => {
     const previous = await readCloseJournal(engine.context, request.operationId);
@@ -158,6 +167,10 @@ async function admitClosePlan(
     // since the preview can slip past the exit gate.
     if (plan.kind === 'specification-close') {
       await assertSpecificationExit(engine.specificationExit, plan.specId);
+    }
+
+    if (!plan.gitOff && plan.via !== undefined) {
+      await requireSourceUnchanged(plan);
     }
 
     // A manual-mode save writes no claim: one that landed after the flush above is judged here.
@@ -202,6 +215,7 @@ async function admitClosePlan(
       plan,
       ...(securedWork !== undefined ? { securedWork } : {}),
       ...(cleanup ? { cleanup } : {}),
+      ...(archiveRequest ? { request: archiveRequest } : {}),
     };
     await publishCloseJournal(engine.context, journal);
     const stored = await readCloseJournal(engine.context, plan.operationId);

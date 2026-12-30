@@ -1,0 +1,179 @@
+// A Close through a change request in real repositories, with the host in memory.
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { withClosing } from '../../src';
+import { FakeHost } from '../../src/specs/lifecycle/closing/host.test-support';
+import {
+  bootstrapProjectHome,
+  createSpecificationForTesting,
+  listCloseJournals,
+  previewCloseOperation,
+  reserveCloseOperation,
+} from '../../src/testing';
+
+const CONFIG = 'runtime: {}\ngit:\n  enabled: true\n  integrationTargetBranch: main\n';
+const created: string[] = [];
+afterEach(async () => {
+  for (const root of created.splice(0).reverse()) {
+    await rm(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 });
+  }
+});
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe', windowsHide: true }).trim();
+
+const headOf = (root: string, revision = 'HEAD') => git(root, 'rev-parse', revision);
+
+async function commit(root: string, path: string, content = `${path}\n`): Promise<string> {
+  await writeFile(join(root, path), content);
+  git(root, 'add', '--', path);
+  git(root, 'commit', '-q', '-m', `change ${path}`);
+
+  return headOf(root);
+}
+
+/** A project with a remote, a Specification in a worktree with one commit of code, and its host. */
+async function project() {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), 'nevo-closing-')));
+  created.push(directory);
+  const bare = join(directory, 'origin.git');
+  git(directory, 'init', '-q', '--bare', '-b', 'main', bare);
+  const clone = (name: string) => {
+    const root = join(directory, name);
+    const settings = ['core.autocrlf=false', 'user.name=Test', 'user.email=test@example.org'];
+    git(directory, 'clone', '-q', ...settings.flatMap((setting) => ['-c', setting]), bare, root);
+
+    return root;
+  };
+
+  const root = clone('shop');
+  git(root, 'checkout', '-q', '-B', 'main');
+  await commit(root, '.gitignore', '.nevo/local/\nlocal.env\n');
+  await mkdir(join(root, '.nevo'));
+  await commit(root, '.nevo/config.yaml', CONFIG);
+  git(root, 'push', '-q', '-u', 'origin', 'main');
+  const bootstrapped = await bootstrapProjectHome(root);
+
+  /** The host works on a clone of its own. */
+  const there = clone('host');
+  const host = new FakeHost({
+    headOf: (branch) => headOf(bare, branch),
+    merge: ({ branch, base, number }) => {
+      git(there, 'fetch', '-q', 'origin');
+      git(there, 'checkout', '-q', '-B', base, `origin/${base}`);
+      git(there, 'merge', '-q', '--squash', `origin/${branch}`);
+      git(there, 'commit', '-q', '-m', `${branch} (#${String(number)})`);
+      git(there, 'push', '-q', 'origin', base);
+
+      return headOf(there);
+    },
+  });
+  const engine = withClosing(bootstrapped, host);
+  const spec = await createSpecificationForTesting(engine, {
+    operationId: randomUUID(),
+    title: 'Checkout',
+    created: '2026-12-30',
+    archetype: { id: 'minimal', version: 1 },
+    target: { kind: 'new-worktree', baseRef: 'HEAD' },
+  });
+  const work = spec.workspaceRoot;
+  created.push(dirname(work));
+  git(work, 'add', '-A');
+  git(work, 'commit', '-q', '--allow-empty', '-m', 'specification');
+  await commit(work, 'code.txt');
+  const branch = git(work, 'symbolic-ref', '--short', 'HEAD');
+
+  return {
+    root,
+    work,
+    there,
+    bare,
+    host,
+    engine,
+    spec,
+    branch,
+    request: () => ({
+      kind: 'specification-close' as const,
+      operationId: randomUUID(),
+      specId: spec.specId,
+      startedBy: 'local:owner',
+    }),
+    /** The change request with the code of the Specification, merged by the host. */
+    mergeCode: () => {
+      git(work, 'push', '-q', 'origin', branch);
+      host.mergeNow(host.open({ branch, base: 'main' }).number);
+    },
+  };
+}
+
+describe('the start of a Close through a change request', () => {
+  it('needs everything of the branch in main of the remote, and holds nothing of the main folder', async () => {
+    const { root, work, host, engine, spec, branch, request, mergeCode } = await project();
+    const plan = await previewCloseOperation(engine, request());
+    expect(plan).toMatchObject({ via: 'pull-request', targetBranch: 'main' });
+    expect(plan.target).toBeUndefined();
+    expect(plan.resources).toEqual(
+      [
+        `checkout:${plan.source.workspaceId}`,
+        `ref:refs/heads/${branch.toLowerCase()}`,
+        `spec:${spec.specId}`,
+      ].sort(),
+    );
+
+    const reserve = () => reserveCloseOperation(engine, request());
+    await expect(reserve()).rejects.toMatchObject({ notIntegrated: { reason: 'request-missing' } });
+    host.silence = { ok: false, reason: 'signed-out' };
+    await expect(reserve()).rejects.toMatchObject({ notIntegrated: { reason: 'signed-out' } });
+    host.silence = undefined;
+    expect(await listCloseJournals(engine.context)).toEqual([]);
+
+    mergeCode();
+    // Work since the merge is not in main.
+    await commit(work, 'later.txt');
+    await expect(reserve()).rejects.toMatchObject({ code: 'CLOSE_PREFLIGHT' });
+    git(work, 'reset', '-q', '--hard', 'HEAD^');
+
+    const before = [headOf(root), git(work, 'status', '--porcelain'), git(work, 'show-ref')];
+    const { journal } = await reserve();
+    expect([headOf(root), git(work, 'status', '--porcelain')]).toEqual(before.slice(0, 2));
+    expect(journal).toMatchObject({
+      stage: 'reserved',
+      cleanup: {},
+      request: {
+        startedBy: 'local:owner',
+        since: headOf(work, 'origin/main'),
+        activeFiles: [
+          { relativePath: `specs/active/${spec.slug}/overview.md` },
+          { relativePath: `specs/active/${spec.slug}/specification.yaml` },
+        ],
+      },
+    });
+    expect(journal.request?.branch).toMatch(/^specflow\/archive-nevo-1-[0-9a-f]{8}$/u);
+  });
+
+  it('merges here when the project says so, and never in place of a change request that cannot be', async () => {
+    const { root, engine, request } = await project();
+    const setting = async (value: string) => {
+      await commit(root, '.nevo/config.yaml', `${CONFIG}  integration: ${value}\n`);
+      git(root, 'push', '-q', 'origin', 'main');
+    };
+
+    await setting('local');
+    expect(await previewCloseOperation(engine, request())).toMatchObject({
+      target: { branch: 'main' },
+    });
+
+    await setting('pull-request');
+    git(root, 'remote', 'remove', 'origin');
+    await expect(previewCloseOperation(engine, request())).rejects.toMatchObject({
+      message: 'The project has no remote SpecFlow can use.',
+      notIntegrated: { reason: 'no-remote' },
+    });
+  });
+});

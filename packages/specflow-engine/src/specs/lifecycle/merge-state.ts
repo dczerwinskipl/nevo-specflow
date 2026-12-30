@@ -1,5 +1,5 @@
 import { executeGit } from '../../git/process';
-import { isCleanupPending, type CloseJournal } from './model';
+import { isCleanupPending, isCloseEffective, type CloseJournal } from './model';
 
 /** `done`: the target has the commit, also when it was merged outside this Close. */
 export type CloseMergeState = 'pending' | 'done';
@@ -12,6 +12,10 @@ export async function readCloseMergeState(
   journal: CloseJournal,
 ): Promise<CloseMergeState | undefined> {
   const { plan, stage } = journal;
+  if (plan.via !== undefined) {
+    return isCloseEffective(stage) ? 'done' : 'pending';
+  }
+
   if (
     !plan.target ||
     (plan.kind === 'specification-close' && plan.integrateToTargetBranch !== true)

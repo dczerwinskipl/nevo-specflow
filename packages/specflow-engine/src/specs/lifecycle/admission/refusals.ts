@@ -2,6 +2,8 @@ import {
   CloseOperationError,
   REPOSITORY_PATHS_NAMED,
   type CloseRepositoryBlocker,
+  type NotIntegrated,
+  type NotIntegratedReason,
   type SpecificationFolderProblem,
 } from '../model';
 
@@ -84,6 +86,32 @@ export function specificationFolderRefusal(
   path: string,
 ): CloseOperationError {
   return refusal(FOLDER_PROBLEMS[reason], { kind: 'specification-folder', reason, path });
+}
+
+const NOT_INTEGRATED: Readonly<Record<NotIntegratedReason, (branch: string) => string>> = {
+  'no-remote': () => 'The project has no remote SpecFlow can use.',
+  'not-fetched': () => 'The remote cannot be read. Try again.',
+  'no-integration-branch': (branch) => `The remote has no branch ${branch}.`,
+  'signed-out': () => 'SpecFlow is not signed in to the Git host.',
+  'host-silent': () => 'The Git host does not answer. Try again.',
+  'request-open': () => 'The pull request of the branch is not merged.',
+  'push-first': (branch) => `The branch has work that is not in ${branch}. Push it.`,
+  'pull-first': () => 'The branch on the remote has commits that are not here. Pull them.',
+  'update-first': (branch) => `Update the branch from ${branch}.`,
+  'agent-working': () => 'An agent is still working.',
+  'request-missing': (branch) =>
+    `The branch has work that is not in ${branch}. Create a pull request.`,
+  'merge-by-hand': (branch) => `Merge the branch into ${branch} on the Git host.`,
+  unknown: (branch) =>
+    `SpecFlow cannot tell whether everything is in ${branch}. Update the branch from it.`,
+  'taken-back': (branch) => `Work of the branch was taken back in ${branch}.`,
+  'specification-changed-in-main': (branch) => `The Specification was changed in ${branch}.`,
+};
+
+export function notIntegrated(facts: NotIntegrated): CloseOperationError {
+  return new CloseOperationError('CLOSE_PREFLIGHT', NOT_INTEGRATED[facts.reason](facts.branch), {
+    notIntegrated: facts,
+  });
 }
 
 /** One refusal with everything `problems` (at least one) report. */

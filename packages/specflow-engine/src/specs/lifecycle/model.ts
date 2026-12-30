@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { validateOperationId } from '../create/journal';
 import { isValidSpecificationId } from '../model';
 import type { SpecificationExitBlocker, SpecificationExitGuard } from './exit-guard';
+import type { RemoteFailure } from '../../version-control/remote/port';
 import type { ClaimHolder } from '../durable';
 import type { UncommittedAttempt } from '../uncommitted/attempts';
 import type { CloseCleanup, WorktreeFiles } from './cleanup/model';
@@ -621,6 +622,46 @@ export const OTHER_BRANCHES_NAMED = 200;
 /** How many unclean paths a repository blocker names. */
 export const REPOSITORY_PATHS_NAMED = 10;
 
+/**
+ * Why a Close through a change request does not start: the branch is not proved to be in the integration
+ * branch of the remote. Each reason is one thing to do; nothing was changed.
+ */
+export type NotIntegratedReason =
+  /** The project wants a change request and has no remote SpecFlow can use. */
+  | 'no-remote'
+  | 'not-fetched'
+  /** The remote does not have the integration branch. */
+  | 'no-integration-branch'
+  | 'signed-out'
+  | 'host-silent'
+  /** `changeRequest` is open and has all code of the branch: it has to be merged. */
+  | 'request-open'
+  /** The branch has code that is not on the remote. */
+  | 'push-first'
+  | 'pull-first'
+  | 'update-first'
+  | 'agent-working'
+  | 'request-missing'
+  /** The branch is on the remote, and somebody has to merge it at a host SpecFlow cannot read. */
+  | 'merge-by-hand'
+  /** Whether everything is merged cannot be told; it can after an update of the branch. */
+  | 'unknown'
+  /** The integration branch does not have it, for none of the other reasons: it was taken back there. */
+  | 'taken-back'
+  /** The integration branch got another version of the Specification, active or archived. */
+  | 'specification-changed-in-main';
+
+export interface NotIntegrated {
+  readonly reason: NotIntegratedReason;
+  /** The integration branch. */
+  readonly branch: string;
+  readonly changeRequest?: { readonly number: number; readonly url: string };
+  /** With `not-fetched`. */
+  readonly failure?: RemoteFailure['kind'];
+  /** With `signed-out` and `host-silent`: the host is not asked again before. */
+  readonly retryAt?: string;
+}
+
 /** The Close goes on once the checkout of `branch` is clean and on `commit`. */
 export interface UnfinishedMerge {
   readonly branch: string;
@@ -648,6 +689,8 @@ export class CloseOperationError extends Error {
   readonly heldBy?: ClaimHolder;
   /** `CLOSE_RECOVERY_REQUIRED`: the merge whose effect is not proven. */
   readonly unfinishedMerge?: UnfinishedMerge;
+  /** `CLOSE_PREFLIGHT` of a Close through a change request that has nothing else in the way. */
+  readonly notIntegrated?: NotIntegrated;
   /** `message` is written for the person who closes; without it, it is a diagnostic. */
   readonly explained: boolean;
 
@@ -662,6 +705,7 @@ export class CloseOperationError extends Error {
       readonly setAside?: readonly SetAsideBlocker[];
       readonly heldBy?: ClaimHolder;
       readonly unfinishedMerge?: UnfinishedMerge;
+      readonly notIntegrated?: NotIntegrated;
       readonly explained?: boolean;
     } = {},
   ) {
@@ -672,13 +716,20 @@ export class CloseOperationError extends Error {
     this.paths = details.paths ?? [];
     this.repository = details.repository ?? [];
     this.setAside = details.setAside ?? [];
-    this.explained = details.explained === true || this.repository.length > 0;
+    this.explained =
+      details.explained === true ||
+      this.repository.length > 0 ||
+      details.notIntegrated !== undefined;
     if (details.heldBy) {
       this.heldBy = details.heldBy;
     }
 
     if (details.unfinishedMerge) {
       this.unfinishedMerge = details.unfinishedMerge;
+    }
+
+    if (details.notIntegrated) {
+      this.notIntegrated = details.notIntegrated;
     }
 
     if (details.worktree) {

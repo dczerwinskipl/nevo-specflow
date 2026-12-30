@@ -535,6 +535,8 @@ function isRequestCloseJournal(
     value.archive !== undefined ||
     value.integration !== undefined ||
     value.scratch !== undefined ||
+    // It removes a worktree, so the files there were decided about.
+    value.cleanup === undefined ||
     !isRecord(request) ||
     !isArchiveRequest(request, plan, operationId) ||
     REQUEST_PART_NAMES.some((name) =>

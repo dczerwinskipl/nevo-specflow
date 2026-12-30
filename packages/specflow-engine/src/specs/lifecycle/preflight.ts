@@ -13,6 +13,7 @@ import type {
   WorkspaceRegistry,
 } from '../../project/workspace/registry/types';
 import { runGitFreeMutation } from '../../project/request-verification-memo';
+import { readProjectRemote } from '../../version-control/remote/branches';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import type { GitWorktreePolicy } from '../../version-control/worktrees/policy';
 import { resolveSpecification } from '../discovery';
@@ -38,12 +39,12 @@ import {
   type UncommittedPath,
 } from './model';
 import { checkoutRemovedByClose } from './checkout-quiescence';
+import { closeIntegration } from './close-integration';
 import type { CloseFilesChoice } from './cleanup/model';
 import { specificationFolders } from './cleanup/plan';
-import { sortedResources } from './resources';
 import { assertVersionedArchiveSource, inspectArchiveSource } from './admission/archive-source';
 import { branchProblems } from './admission/checks';
-import { combinedRefusal } from './admission/refusals';
+import { combinedRefusal, notIntegrated } from './admission/refusals';
 import { inspectDisabledHooksDirectory } from './git/scratch-directories';
 import { readIntegrationCandidates } from './integration-candidates';
 import { closeRepositoryMode, type CloseRepositoryMode } from './repository-mode';
@@ -84,6 +85,11 @@ export type CloseRequest =
        */
       readonly securedWork?: readonly { readonly ref: string; readonly sha: string }[];
       readonly files?: CloseFilesChoice;
+      /**
+       * The person who closes. Needed to start a Close through a change request, which goes on later
+       * with their rights.
+       */
+      readonly startedBy?: string;
     };
 
 const TARGET_MISSING =
@@ -829,7 +835,11 @@ async function previewGitClose(
     }
   }
 
-  const needsTarget = integrate || !linked;
+  const via =
+    integrate && request.kind === 'specification-close'
+      ? await throughRequest(engine, repository.policy, sourceWorkspace)
+      : undefined;
+  const needsTarget = (integrate || !linked) && via === undefined;
   const pinned =
     integrate && sourceWorkspace.kind === 'linked'
       ? sourceWorkspace.integrationDestination
@@ -867,7 +877,12 @@ async function previewGitClose(
   let target: CloseWorkspaceEvidence | undefined;
   let targetBranch: string | undefined;
   let configRevision: string | undefined;
-  if (needsTarget && pinned) {
+  if (via !== undefined) {
+    // It waits without the main folder, so nothing of that is checked, and the branch is compared with
+    // the one of the remote when it is admitted.
+    targetBranch = via.targetBranch;
+    configRevision = repository.revision;
+  } else if (needsTarget && pinned) {
     if (pinned.workspaceId === sourceWorkspace.workspaceId) {
       throw invalid('Integration source and destination are the same physical checkout.');
     }
@@ -949,7 +964,7 @@ async function previewGitClose(
     });
   }
 
-  if (integrate && targetBranch && !finishesAfterExternalMerge(request)) {
+  if (needsTarget && integrate && targetBranch && !finishesAfterExternalMerge(request)) {
     // The commits are compared even when a checkout was refused above, so the owner sees both.
     const root = sourceWorkspace.root;
     const sourceCommit = source?.head ?? (await commitOf(root, 'HEAD'));
@@ -974,6 +989,13 @@ async function previewGitClose(
     throw invalid('The checkout of the Specification was not verified.');
   }
 
+  if (via?.targetBranch === source.branch) {
+    throw explainedRefusal(
+      'CLOSE_PREFLIGHT',
+      `The worktree is on ${source.branch}. Switch it to a branch of its own.`,
+    );
+  }
+
   const binding = registry.specBindings.find((item) => item.specId === request.specId);
   // Specification Close never carries finishAfterExternalMerge (owner decision 2026-11-20; refused
   // unconditionally by `assertNoExternalMergeForSpecificationClose` before this function ever runs):
@@ -994,19 +1016,9 @@ async function previewGitClose(
           integrateToTargetBranch: linked ? (request.integrateToTargetBranch ?? true) : false,
         };
 
-  const resources = sortedResources([
-    'spec:' + request.specId,
-    'checkout:' + source.workspaceId,
-    'ref:refs/heads/' + source.branch.toLowerCase(),
-    ...(target && target.workspaceId !== source.workspaceId
-      ? ['checkout:' + target.workspaceId, 'ref:refs/heads/' + target.branch.toLowerCase()]
-      : []),
-    ...(linked && integrate ? ['git-worktree-admin:' + engine.context.project.projectId] : []),
-  ]);
-
   // A revision is only a snapshot: journal reservation MUST revalidate it
   // while holding the existing Project Home short lock.
-  return {
+  const plan: GitClosePlan = {
     kind: request.kind,
     operationId,
     specId: request.specId,
@@ -1023,8 +1035,38 @@ async function previewGitClose(
       : {}),
     ...(finishAfterExternalMerge ? { finishAfterExternalMerge: true as const } : {}),
     ...(configRevision ? { configRevision } : {}),
-    resources,
+    ...(via !== undefined ? { via: 'pull-request' as const } : {}),
+    resources: [],
   };
+
+  return { ...plan, resources: resourcesForClosePlan(plan, engine.context.project.projectId) };
+}
+
+/**
+ * The integration branch when the archive of a worktree goes there through a change request;
+ * `undefined`: the Close merges here. Decided once, so a later change of the setting does not turn a
+ * Close that runs.
+ */
+async function throughRequest(
+  engine: SpecFlowEngine,
+  policy: GitWorktreePolicy,
+  workspace: WorkspaceRegistration,
+): Promise<{ readonly targetBranch: string } | undefined> {
+  const targetBranch = policy.integrationTargetBranch;
+  // Without one the checks of a local Close say what to set.
+  if (targetBranch === undefined) {
+    return undefined;
+  }
+
+  const remote = await readProjectRemote(engine.context.project.homeRoot, targetBranch);
+  switch (closeIntegration(policy, workspace, remote !== undefined)) {
+    case 'local':
+      return undefined;
+    case 'no-remote':
+      throw notIntegrated({ reason: 'no-remote', branch: targetBranch });
+    case 'pull-request':
+      return { targetBranch };
+  }
 }
 
 /**

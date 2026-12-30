@@ -204,6 +204,8 @@ export async function closeSpecificationOperation(
     /** The secured work the owner confirmed from the preview, ref and sha (`closeSpecification`). */
     readonly securedWork?: readonly { readonly ref: string; readonly sha: string }[];
     readonly files?: CloseFilesChoice;
+    /** The person who closes; needed for a Close through a change request. */
+    readonly startedBy?: string;
   },
 ): Promise<PublicCloseOperation> {
   return projectResult(await closeSpecification(engine, request));

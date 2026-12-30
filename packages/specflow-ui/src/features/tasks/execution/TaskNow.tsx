@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Button } from '@nevo/ui';
+import { Button, Typography } from '@nevo/ui';
 import type { TaskResourceFacts } from '@nevo/specflow-contracts/tasks';
 import type { ActiveWork, RecentResult } from '@nevo/specflow-contracts/specs/workspace';
 import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
@@ -8,7 +8,7 @@ import { RefusalAlert } from '../authoring/RefusalAlert';
 import type { GateAction } from './GateList';
 import { goToHeading } from './goToHeading';
 import { documentGateFix, notesGateFix } from './presentation';
-import { taskStepPositionOf, useTaskStepTitles } from '../read-model';
+import { taskStepPositionOf, useIsBeingClosed, useTaskStepTitles } from '../read-model';
 import { WorkflowNow } from './WorkflowNow';
 import type { FeedbackRef } from './feedback/feedbackRef';
 import type { NamedFindings } from './findings/findingsModel';
@@ -111,6 +111,7 @@ export function TaskNow({
 }: TaskNowProps) {
   const { t } = useTranslation();
   const documents = useTaskDocumentOperations(specId, taskId);
+  const isBeingClosed = useIsBeingClosed(specId);
   // The Task's projection read (the page's own query): two failed reads in a row make NOW stale
   // (F6); one changes nothing.
   const read = useTaskActions(specId, taskId);
@@ -215,6 +216,11 @@ export function TaskNow({
               <Button onClick={primary.onPress} disabled={primary.busy}>
                 {primary.label}
               </Button>
+            ) : isBeingClosed && position.kind !== 'terminal' ? (
+              // Why there is nothing to do.
+              <Typography as="p" variant="body-sm" className="text-content-muted">
+                {t('git.next.closing.title')}
+              </Typography>
             ) : undefined
           }
           firstStart={{

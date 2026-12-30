@@ -51,6 +51,10 @@ the folder again after it was renamed. Do not delete a source branch automatical
 force-remove a worktree
 ([removal of the worktree](../../architecture/runtime/specification-worktree-integration.md#removal-of-the-worktree)).
 
+Effects on a Git host follow the same rule: the stage is written before the call, and a call without an
+answer is followed by a read, never by a guess
+([Close through a pull request](../../architecture/runtime/specification-close-through-pull-request.md)).
+
 An operation that is refused before any effect deletes its journal. A Close that is merged and bound
 is done: what stops the removal of its worktree is recorded as a reason and tried again, never
 reported as a failed Close.

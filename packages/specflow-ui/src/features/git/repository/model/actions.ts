@@ -12,10 +12,14 @@ import { openPullOf, type RepositoryModel, type RepositoryReads } from './model'
 export const ACTIONS = ['commit', 'push', 'pull', 'update', 'create'] as const;
 export type ActionId = (typeof ACTIONS)[number];
 
-/** Where the thing is that a reason names; `compare`: the comparison that failed, once again. */
+/**
+ * Where the thing is that a reason names; `overview`: how far the Close got; `compare`: the comparison
+ * that failed, once again.
+ */
 export type WayOut =
   | { readonly kind: 'session'; readonly sessionId: string }
   | { readonly kind: 'documents' }
+  | { readonly kind: 'overview' }
   | { readonly kind: 'compare' };
 
 export type ActionState =
@@ -30,7 +34,7 @@ export type ActionState =
   | { readonly kind: 'running'; readonly label: Message };
 
 export interface PageCause {
-  readonly kind: PageCauseKind;
+  readonly kind: PageCauseKind | 'closing' | 'closing-stopped';
   readonly text: Message;
   readonly wayOut?: WayOut | undefined;
 }
@@ -54,6 +58,8 @@ export interface PageActions {
   readonly cause: PageCause | undefined;
   /** Of the actions the page shows. */
   readonly states: Partial<Record<ActionId, ActionState>>;
+  /** Whether an open pull request can be merged from here; what the host says of it comes on top. */
+  readonly mayMerge: boolean;
 }
 
 /**
@@ -111,7 +117,10 @@ function pageHold(blocker: Pick<BranchUpdateBlocker, 'kind' | 'holder'>): Hold |
 
 /** The actions this state shows, in the order of the page's sections. */
 export function shownActions(model: RepositoryModel, reads: RepositoryReads): readonly ActionId[] {
-  const { requests } = reads;
+  const { requests, close } = reads;
+  if (close) {
+    return [];
+  }
 
   return [
     ...(model.files.length > 0 ? (['commit'] as const) : []),
@@ -397,11 +406,29 @@ export function pageActions(
   /** What holds a merge with the branch of the same name on the remote. */
   upstream: Upstream = { preview: undefined, isFailed: false },
 ): PageActions {
+  // It holds the checkout as an operation does, but nothing goes on from here after it.
+  if (reads.close === 'going-on' || reads.close === 'stopped') {
+    const kind = reads.close === 'stopped' ? 'closing-stopped' : 'closing';
+
+    return {
+      cause: {
+        kind,
+        text: message(`git.page.cause.${kind}`),
+        wayOut: { kind: 'overview' },
+      },
+      states: {},
+      mayMerge: false,
+    };
+  }
+
   const shown = shownActions(model, reads);
+  const mayMerge =
+    reads.close === undefined && reads.requests?.status === 'available' && reads.requests.can.merge;
   if (isReadOnly(reads)) {
     return {
       cause: { kind: 'access', text: causeText('access', shown, reads) },
       states: Object.fromEntries(shown.map((id) => [id, { kind: 'held' }])),
+      mayMerge,
     };
   }
 
@@ -476,5 +503,6 @@ export function pageActions(
       ...(wayOut ? { wayOut } : {}),
     },
     states,
+    mayMerge,
   };
 }

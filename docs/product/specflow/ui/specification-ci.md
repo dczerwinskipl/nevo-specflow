@@ -105,7 +105,8 @@ request goes to another branch than the integration one, as the update would mer
 
 A user without `spec.merge-change-request` sees "You do not have permission to merge in SpecFlow" in
 place of a line with **Merge**. Without `spec.push-branch` a draft has no button, and the line says so.
-**Mark as ready** asks nothing. When it did not work, the reason stands under "Draft" and the button
+While the Specification is being closed an open pull request has only "The specification is being closed."
+in this place, without an action. **Mark as ready** asks nothing. When it did not work, the reason stands under "Draft" and the button
 stays.
 
 When required CI is the only thing missing the line is absent, because the result above says it. It
@@ -160,6 +161,7 @@ Everything else stays in the dialog, or in the line of the page when the dialog 
 | Still open after that              | "GitHub did not confirm the merge", "#82 is still open."                                                  | **Retry**       |
 | The host or SpecFlow does not tell | "It is not known whether it was merged"; the dialog adds who does not answer                              | **Check again** |
 | Another merge of it runs           | "#82 is already being merged"                                                                             | none            |
+| The Specification is being closed  | "Not merged", "The specification is being closed."                                                        | none            |
 | It changed since the confirmation  | "Pull request has new commits", "Pull request has changed" or "The CI result has changed", nothing merged | **Check again** |
 | The host blocks it                 | "Not merged" and the reasons                                                                              | none            |
 | The host refused it                | "GitHub refused the merge" with a link to the reason                                                      | none            |
@@ -175,7 +177,9 @@ under the result names it.
 ## After a merge
 
 The Specification's current pull request, merged into its integration branch, has one line about what
-is next:
+is next. When the workflow ended, it is the line and the action that
+[Now has](specification-overview.md#actions-of-finished-work); with everything integrated there is none,
+as Close is on the Overview. While the workflow goes on:
 
 | Branch                                                 | Says                                   | Action                         |
 | ------------------------------------------------------ | -------------------------------------- | ------------------------------ |
@@ -224,8 +228,9 @@ Where nothing was read yet there is no time. How long a check has been running i
 
 When a pull request changed only files in `specs/` and CI still ran for long, a closed line says so.
 Opened, it shows what to add to which workflow file. Required checks need a condition on the job: one
-that a path filter leaves out never reports, and the pull request cannot be merged. Dismissing the
-line is remembered for the project in the browser.
+that a path filter leaves out never reports, and the pull request cannot be merged. For optional ones
+a path filter is enough, and the line adds that a Close then merges the archive by itself after 3
+minutes without a check. Dismissing the line is remembered for the project in the browser.
 
 ## When it reads again
 

@@ -94,8 +94,11 @@ describe('an invalid Git policy section degrades reads and keeps mutations fail-
       ]) {
         const read = await app.inject(url);
         expect(read.statusCode, `${url}: ${read.body}`).toBe(200);
-        // An invalid policy says nothing about a checkout: none is described.
-        expect(read.json()).not.toHaveProperty('checkout');
+        // The checkout is still told, without what only the policy says, so that the reads of its
+        // Git state are asked and the error is seen.
+        expect(read.json<{ checkout?: object }>().checkout).toEqual(
+          url.endsWith('/workspace') ? { kind: 'primary' } : undefined,
+        );
       }
 
       const document = await readCanonicalSpecDocument(engine, created.specId, 'overview');

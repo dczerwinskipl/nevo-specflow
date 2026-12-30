@@ -1409,6 +1409,7 @@
       "related": [
         "architecture.runtime.specification-create-lifecycle",
         "architecture.runtime.specification-close-lifecycle",
+        "architecture.runtime.specification-close-through-pull-request",
         "architecture.runtime.specification-worktree-integration",
         "engineering.shared.specification-create-recovery",
         "architecture.runtime.specification-documents",
@@ -1459,6 +1460,7 @@
       "related": [
         "architecture.runtime.specflow-lifecycle",
         "reference.api.specflow-specification-operations",
+        "architecture.runtime.specification-close-through-pull-request",
         "architecture.runtime.specification-documents",
         "reference.api.sessions",
         "reference.configuration.specflow-git-worktrees"
@@ -1492,6 +1494,7 @@
       "related": [
         "architecture.runtime.specflow-lifecycle",
         "architecture.runtime.specification-close-admission",
+        "architecture.runtime.specification-close-through-pull-request",
         "architecture.workflow.workflow-kernel"
       ],
       "scope": "specflow",
@@ -1499,6 +1502,40 @@
         "runtime",
         "cli",
         "security"
+      ]
+    },
+    {
+      "id": "architecture.runtime.specification-close-through-pull-request",
+      "type": "architecture",
+      "title": "Specification Close through a pull request",
+      "status": "current",
+      "file": "docs/architecture/runtime/specification-close-through-pull-request.md",
+      "read_when": [
+        "changing how a Close opens, watches or merges the pull request of an archive",
+        "explaining why a Close waits, or what continues and cancels it",
+        "reviewing how the local integration branch is brought up to date after the merge"
+      ],
+      "summary": "Stages of a Close through a pull request, what it waits for, when it merges the archive, what it holds, and how the local integration branch and the worktree follow.",
+      "related": [
+        "adr.0050-close-through-a-pull-request",
+        "architecture.runtime.specification-close-admission",
+        "architecture.runtime.specification-worktree-integration",
+        "reference.api.specflow-specification-operations",
+        "reference.configuration.specflow-git-worktrees"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "cli",
+        "workflow"
+      ],
+      "tags": [
+        "specification",
+        "close",
+        "archive",
+        "pull-request",
+        "merge",
+        "recovery"
       ]
     },
     {
@@ -3927,6 +3964,40 @@
         "automation",
         "recovery",
         "concurrency"
+      ]
+    },
+    {
+      "id": "adr.0050-close-through-a-pull-request",
+      "type": "adr",
+      "title": "A Specification is closed through a pull request that holds nothing but its archive",
+      "status": "current",
+      "file": "docs/architecture/decisions/0050-close-through-a-pull-request.md",
+      "read_when": [],
+      "summary": "In a project that merges through pull requests, Close needs the branch in the remote integration branch, then opens a pull request with nothing but the archive, waits for CI and the rules of the repository, merges it bound to its commit, brings local main up to date and removes the worktree. The Engine keeps the state in the Close journal, the Runtime goes on by itself, and every doubt stops with a reason. git.integration can keep the local merge.",
+      "related": [
+        "adr.0013-engine-owned-commits-and-protected-branches",
+        "adr.0044-git-remote",
+        "adr.0045-close-ends-before-its-worktree-is-removed",
+        "adr.0046-pull-requests-of-the-git-host",
+        "adr.0048-what-the-git-host-merges",
+        "architecture.runtime.specification-close-through-pull-request",
+        "reference.configuration.specflow-git-worktrees"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "cli",
+        "workflow",
+        "security"
+      ],
+      "tags": [
+        "specification",
+        "close",
+        "archive",
+        "pull-request",
+        "merge",
+        "worktree",
+        "recovery"
       ]
     },
     {
@@ -8033,6 +8104,7 @@
         "changing the one/two-column arrangement, its threshold or focus behaviour",
         "changing Activity history placement or its open/closed default",
         "changing the Overview Tasks section (the full grouped list) and its links to the Tasks page",
+        "changing the next action of finished work, a Close that goes on, or what a closed Specification shows",
         "changing what the Overview shows on a project Runtime (Now, Requires attention, Activity events, description)"
       ],
       "summary": "Specification Overview as the control center of one Specification: summary, Now, Sessions and the full grouped Task list in Main; Documents, Documentation, Agent notes, Branch and Details in Secondary; Main + Secondary from 1040 px of content width (320 px Secondary, 16 px hysteresis), focus kept across a crossing, Activity history as an on-demand Secondary and the preparation block. The separate Task inventory contract owns full-page filters and shared row status presentation.",
@@ -8177,7 +8249,7 @@
         "deciding what a Specification row may show or link to",
         "adding a state or a responsive rule to the Specifications list"
       ],
-      "summary": "The Specifications list at \"/\": backend-owned Current sections from where each Specification's workflow run stands (Requires attention, In progress, Not started, Ended) or a flat list when the Runtime has no work status, the row anatomy (the current step, as the Overview's Now names it) and its information budget, Archive milestones, search with filtered counts and forced disclosure, responsive behaviour and states.",
+      "summary": "The Specifications list at \"/\": backend-owned Current sections from where each Specification's workflow run stands (Requires attention, In progress, Not started, Ended) or a flat list when the Runtime has no work status, the row anatomy (the current step, as the Overview's Now names it) and its information budget, Archive rows, search with filtered counts and forced disclosure, responsive behaviour and states.",
       "related": [
         "product.specflow.ui.interaction-model",
         "product.specflow.ui.shell-geometry",
@@ -8977,6 +9049,7 @@
       "summary": "How SpecFlow finds the Git host it reads pull requests and checks from, how to sign in with the GitHub CLI or an environment variable, and the keys of git.hosting in the project and the local file.",
       "related": [
         "adr.0046-pull-requests-of-the-git-host",
+        "adr.0050-close-through-a-pull-request",
         "reference.api.change-requests",
         "reference.configuration.specflow-git-worktrees",
         "architecture.runtime.configuration"
@@ -9005,11 +9078,12 @@
         "editing committed git policy",
         "implementing branch and integration destination choices"
       ],
-      "summary": "Exact implemented E2 Git configuration defaults and their Create versus Close meanings.",
+      "summary": "Exact implemented E2 Git configuration defaults and their Create versus Close meanings, with the choice between a local merge and a pull request.",
       "related": [
         "adr.0018-engine-commit-policy-and-manual-commit",
         "architecture.runtime.specflow-project-home",
         "architecture.runtime.specflow-lifecycle",
+        "architecture.runtime.specification-close-through-pull-request",
         "reference.configuration.git-hosting"
       ],
       "scope": "specflow",

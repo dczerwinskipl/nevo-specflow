@@ -133,6 +133,7 @@ function renderNow(
       pendingClose: vi.fn(never),
       closeOperation: vi.fn(never),
       resumeClose: vi.fn(never),
+      cancelClose: vi.fn(never),
       ...api,
     },
   });

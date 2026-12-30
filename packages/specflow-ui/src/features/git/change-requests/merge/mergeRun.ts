@@ -16,13 +16,14 @@ import {
   readCheckoutAndHostAgain,
   type ChangeRequestsApi,
 } from '../../read-model';
-import { branchRemoteRefusal } from '../../remote/outcomes';
+import { branchRemoteRefusal, isRefusedByClosing } from '../../remote/outcomes';
 
 type NotMerged = Extract<MergeChangeRequestResult, { result: 'not-merged' }>;
 
 /** Why nothing was merged: the answer of the Runtime, or that the request did not get that far. */
 export type MergeRefusal =
-  Omit<NotMerged, 'result'> | { readonly reason: 'not-permitted' | 'not-found' | 'not-sent' };
+  | Omit<NotMerged, 'result'>
+  | { readonly reason: 'closing' | 'not-permitted' | 'not-found' | 'not-sent' };
 
 /**
  * A merge the user confirmed, until its result shows. One request lasts up to about two minutes and
@@ -245,6 +246,10 @@ function outcomeOf(answer: MergeChangeRequestResult): Outcome {
 
 /** Only an answer that says so, or a request that was not sent, means that nothing was merged. */
 function outcomeOfError(error: unknown): Outcome {
+  if (isRefusedByClosing(error)) {
+    return { refusal: { reason: 'closing' } };
+  }
+
   if (branchRemoteRefusal(error)?.code === 'CHANGE_REQUEST_BUSY') {
     return { until: Date.now() + WATCH_MS, other: {} };
   }

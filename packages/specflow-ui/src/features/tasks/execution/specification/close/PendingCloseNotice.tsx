@@ -1,28 +1,39 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { SpecificationClosing } from '@nevo/specflow-contracts/specs';
 import { AccentBlock, Button, InlineNote, Typography, type IconGlyph } from '@nevo/ui';
 import { useRuntimeMode } from '../../../../../app/useRuntimeMode';
+import { message, useMessage } from '../../../../../i18n/message';
 import { DisclosureToggle } from '../../../../../shared/actions';
+import { useNow } from '../../../../../shared/operations/panel/relativeTime';
 import { productIcons } from '../../../../../shared/product-icons';
+import {
+  closingAction,
+  isClosingStopped,
+  mainNotLevelHelp,
+  useMergesThroughRequests,
+} from '../../../../git';
+import type { CloseOperation } from '../../api';
 import {
   CloseSpecificationDialog,
   type CloseSpecificationDialogProps,
 } from '../CloseSpecificationDialog';
 import { SessionLinks, useSessionsEnd } from './AgentWorking';
 import { asksAboutFiles, CleanupActions, pendingStatus, workingSessions } from './CleanupPending';
+import { ClosingRefusal } from './ClosingAction';
+import { PathList } from './PathList';
 import { Behind } from '../../../../../shared/dialog-status';
 import { pendingStateOf, type PendingState } from './pendingState';
-import { useContinueClose, usePendingClose } from './usePendingClose';
+import { useContinueClose, usePendingClose, type ContinuedClose } from './usePendingClose';
 
-/** Closed at first, as in the dialogs: an instruction with a commit id or a command. */
-function WhatToDo({ children }: { readonly children: ReactNode }) {
-  const { t } = useTranslation();
+/** Closed at first, as in the dialogs: an instruction with a commit id or a command, or files. */
+function Disclosed({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   const [open, setOpen] = useState(false);
 
   return (
     <>
       <DisclosureToggle expanded={open} onClick={() => setOpen(!open)}>
-        {t('workflowExecution.close.whatToDo')}
+        {label}
       </DisclosureToggle>
       {open ? <Behind>{children}</Behind> : null}
     </>
@@ -38,6 +49,7 @@ function Band({
   title,
   detail,
   how,
+  files,
   note,
   actions,
 }: {
@@ -45,9 +57,12 @@ function Band({
   readonly title: string;
   readonly detail?: ReactNode;
   readonly how?: ReactNode;
+  readonly files?: ReactNode;
   readonly note?: ReactNode;
   readonly actions: ReactNode;
 }) {
+  const { t } = useTranslation();
+
   return (
     <AccentBlock bleed="narrow" className="border-status-attention" data-close-pending="">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
@@ -62,7 +77,13 @@ function Band({
             </Typography>
           }
           actions={note}
-          details={how ? <WhatToDo>{how}</WhatToDo> : undefined}
+          details={
+            how ? (
+              <Disclosed label={t('workflowExecution.close.whatToDo')}>{how}</Disclosed>
+            ) : files ? (
+              <Disclosed label={t('workflowExecution.close.showFiles')}>{files}</Disclosed>
+            ) : undefined
+          }
         >
           {detail}
         </InlineNote>
@@ -88,7 +109,8 @@ interface Subject {
 /**
  * On the Overview of an archived Specification whose Close is not finished: the branch waits for its
  * merge, only the worktree is left, or the Close stopped on its way ({@link pendingStateOf}). The
- * files nobody decided about are asked in the dialog. Nothing without such a Close or without a
+ * files nobody decided about are asked in the dialog. After a Close through a pull request also what
+ * keeps the local integration branch behind. Nothing without such a Close or without a
  * repository (the demo), and nothing for a person who cannot close.
  */
 export function PendingCloseNotice(subject: Subject) {
@@ -104,6 +126,78 @@ function iconOf(state: PendingState): IconGlyph {
     default:
       return 'folder';
   }
+}
+
+/** Goes on with the Close; what a pull request merges is not merged here but in the branch. */
+function Finish({
+  specId,
+  onOpenRepository,
+  isMerge,
+  isPending,
+  onPress,
+  children,
+}: Pick<Subject, 'specId' | 'onOpenRepository'> & {
+  readonly isMerge: boolean;
+  readonly isPending: boolean;
+  readonly onPress: () => void;
+  readonly children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const isByRequest = useMergesThroughRequests(specId, { enabled: isMerge });
+
+  return isMerge && isByRequest && onOpenRepository ? (
+    <Button onClick={onOpenRepository}>{t('git.repository.openRepository')}</Button>
+  ) : (
+    <Button disabled={isPending} aria-busy={isPending || undefined} onClick={onPress}>
+      {children}
+    </Button>
+  );
+}
+
+/** Closed through a pull request, and the local integration branch cannot follow by itself. */
+function MainBehind({
+  integrationBranch,
+  operation,
+  closing,
+  continued,
+}: Subject & {
+  readonly operation: CloseOperation;
+  readonly closing: SpecificationClosing;
+  readonly continued: ContinuedClose;
+}) {
+  const { t } = useTranslation();
+  const say = useMessage();
+  const now = useNow();
+  if (closing.closedAt === undefined || !isClosingStopped(closing, now)) {
+    return null;
+  }
+
+  const target = integrationBranch ?? t('git.next.target');
+  const { line } = closingAction(closing, { host: message('git.next.host'), target, now });
+  const help =
+    closing.standing?.kind === 'main-not-level' && mainNotLevelHelp(closing.standing, target);
+  const paths = 'obstacle' in operation ? operation.obstacle?.paths : undefined;
+
+  return (
+    <Band
+      icon={productIcons.repository}
+      title={line ? say(line.text) : t('workflowExecution.close.unfinished.title')}
+      detail={[help && say(help), t('workflowExecution.close.closedLine')]
+        .filter(Boolean)
+        .join(' ')}
+      files={paths?.length ? <PathList paths={paths} count={closing.standing?.count} /> : undefined}
+      note={<ClosingRefusal refusal={continued.refusal} />}
+      actions={
+        <Button
+          disabled={continued.isPending}
+          aria-busy={continued.isPending || undefined}
+          onClick={() => continued.send(operation)}
+        >
+          {t('git.changeRequests.checkAgain')}
+        </Button>
+      }
+    />
+  );
 }
 
 function UnfinishedClose(subject: Subject) {
@@ -122,6 +216,13 @@ function UnfinishedClose(subject: Subject) {
 
   if (!pending || pending.status === 'completed') {
     return null;
+  }
+
+  const isGoingOn = pending.status === 'in-progress' || pending.status === 'main-pending';
+  if (isGoingOn && 'closing' in pending && pending.closing) {
+    return (
+      <MainBehind {...subject} operation={pending} closing={pending.closing} {...{ continued }} />
+    );
   }
 
   const state = pendingStateOf(pending);
@@ -143,10 +244,11 @@ function UnfinishedClose(subject: Subject) {
           {...status}
           note={note}
           actions={
-            <Button
-              disabled={continued.isPending}
-              aria-busy={continued.isPending || undefined}
-              onClick={() => (plans ? setMerging(true) : continued.send(pending))}
+            <Finish
+              {...subject}
+              isMerge={state === 'not-merged'}
+              isPending={continued.isPending}
+              onPress={() => (plans ? setMerging(true) : continued.send(pending))}
             >
               {continued.refusal?.unfinishedMerge
                 ? t('workflowExecution.close.tryAgain')
@@ -155,7 +257,7 @@ function UnfinishedClose(subject: Subject) {
                     ? t('workflowExecution.close.pending.removing')
                     : t('workflowExecution.close.pending.remove')
                   : t('workflowExecution.close.unfinished.finish')}
-            </Button>
+            </Finish>
           }
         />
         <CloseSpecificationDialog

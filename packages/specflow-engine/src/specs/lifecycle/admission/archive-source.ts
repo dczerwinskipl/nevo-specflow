@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 
 import { executeGit } from '../../../git/process';
+import { sha256Hex } from '../../../hash';
 import { isExecutionStatePathOf, isHistoryPathOf } from '../../execution-paths';
 import { ARCHIVE_FILES_MAX, ARCHIVE_FILE_MAX_BYTES, CLOSE_JOURNAL_GUARD_BYTES } from '../limits';
 import { CloseOperationError } from '../model';
@@ -95,6 +96,8 @@ export async function inspectArchiveSource(
   readonly destinationPath: string;
   readonly files: readonly string[];
   readonly archivedManifest: string;
+  /** Of the bytes `archivedManifest` is made of. */
+  readonly manifestSha256: string;
 }> {
   const oldPath = 'specs/active/' + plan.slug;
   const newPath = 'specs/archive/' + plan.slug;
@@ -111,8 +114,8 @@ export async function inspectArchiveSource(
     throw invalid('Obsolete change.yaml cannot be archived.');
   }
 
-  const sourceManifest = await readFile(join(root, oldPath, 'specification.yaml'), 'utf8');
-  const parsed = parse(sourceManifest) as unknown;
+  const sourceManifest = await readFile(join(root, oldPath, 'specification.yaml'));
+  const parsed = parse(sourceManifest.toString('utf8')) as unknown;
   if (
     typeof parsed !== 'object' ||
     parsed === null ||
@@ -130,6 +133,7 @@ export async function inspectArchiveSource(
     destinationPath: newPath,
     files,
     archivedManifest: archivedManifestText(parsed),
+    manifestSha256: sha256Hex(sourceManifest),
   };
 }
 

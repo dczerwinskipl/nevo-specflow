@@ -1,9 +1,9 @@
 import type { TFunction } from 'i18next';
 import { Trans, useTranslation } from 'react-i18next';
-import type { CloseMerge, WorktreeFiles } from '@nevo/specflow-contracts/specs';
+import type { CloseMerge, ClosePreview, WorktreeFiles } from '@nevo/specflow-contracts/specs';
 import type { SecuredWorkSummary } from '@nevo/specflow-contracts/workflow';
 import { documentStateLabel } from '../../../../documents';
-import type { IntegrationPull } from '../../../../git';
+import { ExternalLink, type IntegrationPull } from '../../../../git';
 import type { DocumentItem } from '../../../../specs/read-model';
 import { TextAction } from '../../../../../shared/actions';
 import { ITEMS_SHOWN, type BlockerTask } from '../BlockerGroups';
@@ -98,6 +98,7 @@ export function readyStatus(
  */
 export function ReadyRows({
   behind,
+  openRequest,
   abandoned,
   reason,
   documents,
@@ -116,6 +117,8 @@ export function ReadyRows({
         readonly onPulled: () => void;
       }
     | undefined;
+  /** The pull request of the work that is still open, with all of it integrated: the Close closes it. */
+  readonly openRequest?: ClosePreview['openChangeRequest'];
   readonly abandoned: boolean;
   /** Why it was abandoned. */
   readonly reason?: string | undefined;
@@ -140,6 +143,7 @@ export function ReadyRows({
   );
   if (
     !behind &&
+    !openRequest &&
     !abandoned &&
     !worktree &&
     [initialOnly, notDelivered, securedWork].every(({ length }) => length === 0)
@@ -156,6 +160,18 @@ export function ReadyRows({
           })}
           action={pullAction(t, behind.pull, behind.onPulled, behind.disabled)}
           outcome={behind.pull.notice}
+        />
+      ) : null}
+      {openRequest ? (
+        <Row
+          name={t('workflowExecution.close.throughRequest.closesOpen', {
+            number: openRequest.number,
+          })}
+          link={
+            <ExternalLink href={openRequest.url} about={`#${openRequest.number}`}>
+              {t('git.page.action.openPull')}
+            </ExternalLink>
+          }
         />
       ) : null}
       {worktree ? <WorktreeRow files={worktree} keeps={keepsWorktree} /> : null}

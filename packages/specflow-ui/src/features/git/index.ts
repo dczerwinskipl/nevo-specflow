@@ -20,11 +20,28 @@ export { uncommittedDecision } from './commit/decisionCommit';
 export { useFreshIntegration, type IntegrationPull } from './remote/useFreshIntegration';
 /** The pull request of a Specification in a list of Specifications. */
 export { ListedPullRequest, useListedPullRequests } from './change-requests/ListedPullRequest';
-/** The pull request in Now, once the Tasks are finished; and of finished work, before Close. */
+/** The next action of finished work, up to its Close: one rule for every place that names it. */
 export {
-  CloseAfterIntegration,
-  LeftToIntegrateLine,
-} from './change-requests/CloseAfterIntegration';
+  ClosingProgress,
+  NextActionButton,
+  NextLine,
+  NextStepButton,
+  RefusedCloseAction,
+  RefusedCloseStatus,
+  closingAction,
+  isClosingStopped,
+  mainNotLevelHelp,
+  useMergesThroughRequests,
+  useNextAction,
+  type ClosingCommands,
+} from './next-action';
+/** A page of the host, in a new tab. */
+export { ExternalLink } from './change-requests/ExternalLink';
+/** The merged pull requests of a closed Specification. */
+export { useWorkRequest } from './change-requests/useWorkRequest';
+export { useMergedPullRequests } from './change-requests/useMergedPullRequests';
+export { MergedPullRequestLinks } from './change-requests/MergedPullRequestLinks';
+/** The pull request in Now once the Tasks are finished, while the workflow has steps left. */
 export { PullRequestInNow } from './change-requests/CurrentPullRequest';
 /** One file's difference, from its patch. */
 export { DiffPane } from './changes/diff/DiffPane';

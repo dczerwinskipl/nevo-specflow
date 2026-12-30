@@ -158,7 +158,7 @@ export function situationOf(
     case 'ended':
       return workflow.outcome === 'completed'
         ? {
-            title: t('workflowExecution.now.terminal.completed'),
+            title: t('workflowExecution.now.terminal.workDone'),
             icon: { name: 'circle-check', className: 'text-status-success' },
             tone: 'success',
           }

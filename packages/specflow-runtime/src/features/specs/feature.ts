@@ -1,6 +1,6 @@
 import { ProjectGitCapabilities, SpecCapabilities } from '@nevo/specflow-contracts/specs';
 import type { FirstStepNotStarted } from '@nevo/specflow-contracts/workflow';
-import type { SpecFlowEngine } from '@nevo/specflow-engine';
+import { withClosing, type ClosingHost, type SpecFlowEngine } from '@nevo/specflow-engine';
 
 import type { RuntimeFeature } from '../runtime-feature';
 import type { ProjectIdSource } from './scope';
@@ -14,6 +14,7 @@ import {
   type FirstStepStarter,
 } from './create/first-step';
 import { specsCloseEndpoint, type ReleaseWorkspace, type RunningSessions } from './close/endpoint';
+import type { OpenChangeRequestOf } from './close/open-request';
 import { specsBranchComparisonEndpoint } from './branch-update/comparison-endpoint';
 import { specsBranchUpdateEndpoint } from './branch-update/endpoint';
 import type { BranchReads, LastMergedChangesOf, MergedChangesOf } from './branch-update/reads';
@@ -24,6 +25,9 @@ import {
   type OverviewExecution,
 } from './overview/repository/engine-repository';
 import type { OverviewRowAttentionSources } from './overview/current/row-attention';
+import { mayCloseThroughRequest } from './close/authorization';
+import { createClosings, type Closings, type ReadClosings } from './closing/closings';
+import { specificationClosingEndpoint } from './closing/endpoint';
 import { specificationWorkspaceEndpoint } from './workspace/endpoint';
 import { createEngineWorkspaceRepository } from './workspace/engine-repository';
 import type {
@@ -37,6 +41,10 @@ import type { OperationEventsStreamOptions, OperationProgressRegistry } from '..
 export interface SpecsFeatureDependencies {
   readonly overviewRepository?: SpecsOverviewRepository;
   readonly engine?: SpecFlowEngine;
+  /** Whether this Runtime has the project, and goes on with its closings. Absent: it does not. */
+  readonly ownsProject?: () => boolean;
+  /** The project's Git host for a Close through a pull request; without it such a Close is refused. */
+  readonly closingHost?: () => Promise<ClosingHost>;
   readonly workspaceRepository?: SpecificationWorkspaceRepository;
   readonly contributions?: WorkspaceContributions;
   /** The workflow owner's execution facts of each listed Specification (project mode Overview). */
@@ -63,6 +71,7 @@ export interface SpecsFeatureDependencies {
   /** The merged change requests of a Specification's branch, from its Git host (ADR 0048). */
   readonly mergedChanges?: MergedChangesOf;
   readonly lastMergedChanges?: LastMergedChangesOf;
+  readonly openChangeRequest?: OpenChangeRequestOf;
   /** Explicit reads of a Specification's branch where there is no Engine (the demo). */
   readonly branchReads?: BranchReads;
   /**
@@ -83,6 +92,8 @@ export interface SpecsFeatureDependencies {
   };
 }
 
+const NO_CLOSINGS: ReadClosings = { closings: new Map(), closed: new Map() };
+
 export interface CreateSpecsFeatureOptions {
   readonly config?: SpecsFeatureConfig;
   readonly dependencies?: SpecsFeatureDependencies;
@@ -98,15 +109,19 @@ export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): Run
     authz?: RequestAuthorization,
   ): Promise<FirstStepNotStarted | undefined>;
 } {
+  const engine = closingEngine(options.dependencies);
   // Demo data is available only through an explicit injected repository.
   // Production composition supplies the Engine; absent Engine is an unavailable
   // source, never a synthetic list of example specifications.
+  /** Exists from the registration on: its loop runs with the server. */
+  let closings: Closings | undefined;
   const repository =
     options.dependencies?.overviewRepository ??
     (options.dependencies?.engine
       ? createEngineSpecsOverviewRepository(
           options.dependencies.engine,
           options.dependencies.overviewExecution,
+          async () => (closings ? closings.readIfReadable() : NO_CLOSINGS),
         )
       : undefined);
   // Same rule for the workspace identity: an injected repository (demo) wins, the Engine is the
@@ -119,7 +134,6 @@ export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): Run
   const config = options.config ?? defaultSpecsFeatureConfig();
   const projectId: ProjectIdSource = () =>
     options.dependencies?.projectId?.() ?? options.dependencies?.engine?.context.project.projectId;
-  const engine = options.dependencies?.engine;
   const starter = options.dependencies?.firstStepStarter;
   const firstStep =
     options.dependencies?.firstStep ??
@@ -131,6 +145,29 @@ export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): Run
     firstStepNotStarted: async (specId, authz) => firstStep?.notStartedOf(specId, authz),
     authorizationResources: [SpecCapabilities, ProjectGitCapabilities],
     register(app) {
+      if (engine) {
+        const active = createClosings({
+          engine,
+          ...(options.dependencies?.releaseWorkspace
+            ? { releaseWorkspace: options.dependencies.releaseWorkspace }
+            : {}),
+          log: app.log,
+        });
+        closings = active;
+        app.addHook('onListen', (done) => {
+          if (options.dependencies?.ownsProject?.() === true) {
+            active.start();
+          }
+
+          done();
+        });
+        app.addHook('preClose', (done) => {
+          active.stop();
+          done();
+        });
+      }
+
+      const shown = closings ? { closings } : {};
       app.register(specsCreateEndpoint, {
         engine: options.dependencies?.engine,
         ...(firstStep ? { firstStep } : {}),
@@ -166,7 +203,7 @@ export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): Run
       }
 
       app.register(specsCloseEndpoint, {
-        engine: options.dependencies?.engine,
+        ...(engine ? { engine } : {}),
         ...(options.dependencies?.releaseWorkspace
           ? { releaseWorkspace: options.dependencies.releaseWorkspace }
           : {}),
@@ -176,7 +213,15 @@ export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): Run
         ...(options.dependencies?.viewableSessions
           ? { viewableSessions: options.dependencies.viewableSessions }
           : {}),
+        ...(options.dependencies?.lastMergedChanges
+          ? { lastMergedChanges: options.dependencies.lastMergedChanges }
+          : {}),
+        ...(options.dependencies?.openChangeRequest
+          ? { openChangeRequest: options.dependencies.openChangeRequest }
+          : {}),
+        ...shown,
       });
+      app.register(specificationClosingEndpoint, { ...(engine ? { engine } : {}), ...shown });
       app.register(specsBranchUpdateEndpoint, {
         engine: options.dependencies?.engine,
         projectId,
@@ -206,13 +251,35 @@ export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): Run
         ...(options.dependencies?.overviewRowAttention
           ? { rowAttention: options.dependencies.overviewRowAttention }
           : {}),
+        ...shown,
       });
       app.register(specificationWorkspaceEndpoint, {
         repository: workspaceRepository,
         contributions: options.dependencies?.contributions,
         sessions: options.dependencies?.sessions,
         projectId,
+        ...shown,
       });
     },
   };
+}
+
+/** The Engine that can close through a pull request, for the person who asked for it. */
+function closingEngine({ engine, closingHost, authorizePrincipal }: SpecsFeatureDependencies = {}):
+  SpecFlowEngine | undefined {
+  if (!engine || !closingHost) {
+    return engine;
+  }
+
+  return withClosing(engine, {
+    host: closingHost,
+    mayClose: (person, specId) => {
+      const authz = authorizePrincipal?.(person);
+
+      return Promise.resolve(
+        authz !== undefined &&
+          mayCloseThroughRequest(authz, engine.context.project.projectId, specId),
+      );
+    },
+  });
 }

@@ -283,6 +283,8 @@ export function refusalText(
       return notMerged(...(failure ? [hostRefusalText(failure, provider, now, locale).text] : []));
     }
 
+    case 'closing':
+      return notMerged(message('git.page.cause.closing'));
     case 'not-permitted':
       return notMerged(message('git.changeRequests.mergeRun.notPermitted'));
     case 'not-found':

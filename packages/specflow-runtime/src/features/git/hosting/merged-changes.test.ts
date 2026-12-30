@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { createMergedChanges } from './merged-changes';
 import type { HostedChangeRequest } from './port';
 import type { HostedBranch, HostingRead, LastRead } from './reads';
+import { NO_CAPABILITIES } from './registry';
 import type { ChangeRequestHost, ChangeRequestSource } from './source';
 
 const merged = {
@@ -55,6 +56,24 @@ it('are the merged change requests, also from before a read that failed', async 
 
   expect(await mergedAt(host).read('spec', { fresh: true })).toEqual([fact]);
   expect(asked).toHaveBeenCalledExactlyOnceWith('feature/a', { fresh: true });
+});
+
+it('tells the one of the branch into its integration branch that is still open', async () => {
+  const url = 'https://host.example/shop/pull/5';
+  const open = { ...merged, number: 5, url, state: 'open' } as HostedChangeRequest;
+  const stillOpen = (...changes: HostedChangeRequest[]) => {
+    const { host } = hostOf(never, { value: { changes, fork: false } });
+
+    return mergedAt(host, {
+      branchOf: () => Promise.resolve({ branch: 'feature/a', integration: 'main' }),
+    }).stillOpen('spec');
+  };
+
+  expect(await stillOpen({ ...open, number: 6, base: 'release' }, open)).toEqual({
+    number: 5,
+    url,
+  });
+  expect(await stillOpen({ ...open, state: 'closed' }, merged)).toBeUndefined();
 });
 
 it('fetches the commits they brought for an operation, never for a screen', async () => {
@@ -121,7 +140,9 @@ it('are none without a host or a branch', async () => {
 
   for (const source of [
     mergedAt(host, { branchOf: () => Promise.reject(new Error('no checkout')) }),
-    mergedAt(host, { host: () => Promise.resolve({ status: 'no-remote' }) }),
+    mergedAt(host, {
+      host: () => Promise.resolve({ status: 'no-remote', capabilities: NO_CAPABILITIES }),
+    }),
     mergedAt(host, { branchOf: () => Promise.resolve({}) }),
   ]) {
     expect(await source.read('spec')).toEqual([]);
@@ -135,7 +156,7 @@ it('are unknown for a strict read when a remote is there that cannot be read', a
   const { host } = hostOf(() => Promise.resolve(answer));
   const strict = { fresh: false, strict: true };
   const other = (status: 'unsupported' | 'unknown-host' | 'switched-off' | 'no-remote') =>
-    mergedAt(host, { host: () => Promise.resolve({ status }) });
+    mergedAt(host, { host: () => Promise.resolve({ status, capabilities: NO_CAPABILITIES }) });
 
   for (const source of [
     other('unsupported'),

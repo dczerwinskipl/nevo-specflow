@@ -5,6 +5,7 @@ import type {
 
 import type { RequestAuthorization } from '../../../auth';
 import type { ArchivedSpecRecord } from '../repository/model';
+import type { ShowClosing } from '../../closing/closings';
 import { canViewSpec, filterAuthorizedSpecs } from '../filter-authorized-specs';
 import type { SpecsOverviewRepository } from '../repository/read-repository';
 
@@ -12,6 +13,8 @@ export interface GetArchiveOverviewDependencies {
   readonly authorization: RequestAuthorization;
   readonly repository: SpecsOverviewRepository;
   readonly projectId?: string | undefined;
+  /** A closing as the caller may see it. */
+  readonly showClosing?: ShowClosing;
 }
 
 export async function getArchiveOverview(
@@ -24,16 +27,20 @@ export async function getArchiveOverview(
     dependencies.authorization,
     dependencies.projectId,
     snapshot.items,
-  ).map(toOverviewItem);
+  ).map((spec) => toOverviewItem(spec, dependencies.showClosing));
 
   return {
     revision: snapshot.revision,
     collection: 'archive',
     items,
+    ...(snapshot.closingsUnreadable ? { closingsUnreadable: true } : {}),
   };
 }
 
-function toOverviewItem(spec: ArchivedSpecRecord): ArchivedSpecOverviewItem {
+function toOverviewItem(
+  spec: ArchivedSpecRecord,
+  showClosing: ShowClosing | undefined,
+): ArchivedSpecOverviewItem {
   return {
     id: spec.id,
     title: spec.title,
@@ -41,6 +48,7 @@ function toOverviewItem(spec: ArchivedSpecRecord): ArchivedSpecOverviewItem {
     ...(spec.pullRequests === undefined ? {} : { pullRequests: [...spec.pullRequests] }),
     ...(spec.tags === undefined ? {} : { tags: [...spec.tags] }),
     updatedAt: spec.updatedAt,
+    ...(spec.closing && showClosing ? { closing: showClosing(spec.closing) } : {}),
     progress: spec.progress,
     ...(spec.completedAt === undefined ? {} : { completedAt: spec.completedAt }),
     ...(spec.archivedAt === undefined ? {} : { archivedAt: spec.archivedAt }),

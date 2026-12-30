@@ -505,7 +505,7 @@ export const CurrentContract: Story = {
     await expect(situationOf(canvasElement, 'localization')).toBe(
       'Not started | 7 steps | First step · Gather requirements',
     );
-    await expect(situationOf(canvasElement, 'delivery')).toBe('Completed');
+    await expect(situationOf(canvasElement, 'delivery')).toBe('Work completed');
     if (canvasElement.textContent?.includes('In preparation')) {
       throw new Error('The manifest status is not progress.');
     }
@@ -899,7 +899,7 @@ export const WorkflowPhases: Story = {
       ['changes', 'Break the solution down | Step 4 of 7 | Changes requested'],
       ['next', 'Review the breakdown | Step 5 of 7 | Ready to start'],
       ['new', 'Not started | 7 steps | First step · Gather requirements'],
-      ['done', 'Completed'],
+      ['done', 'Work completed'],
       ['unreadable', 'Could not read this Specification | Its workflow files are not valid.'],
       ['dropped', /^Abandoned \| \S/],
     ] as const) {
@@ -1445,7 +1445,6 @@ export const InvalidArchiveDates: Story = {
             id: 'invalid-completed',
             title: 'Malformed completion date',
             completedAt: 'invalid',
-            archivedAt: '2026-10-01',
           }),
           createArchiveItem({
             id: 'invalid-archived',
@@ -1460,10 +1459,8 @@ export const InvalidArchiveDates: Story = {
   play: ({ canvas, canvasElement }) => {
     canvas.getAllByText('Date unavailable');
     const row = canvasElement.querySelector('[data-spec-id="invalid-completed"]')!;
-    if (!row.textContent?.includes('Completed') || row.querySelector('time')) {
-      throw new Error(
-        'Completion evidence survives an invalid date without manufacturing another milestone.',
-      );
+    if (!row.textContent?.includes('Closed') || row.querySelector('time')) {
+      throw new Error('An invalid date is not replaced with another one.');
     }
 
     if (
@@ -1636,14 +1633,14 @@ export const ArchiveLifecycle: Story = {
     if (
       !history('completed')?.textContent?.includes('Sep 22, 2026') ||
       !history('archived')?.textContent?.includes('Sep 25, 2026') ||
-      !history('both')?.textContent?.includes('Sep 22, 2026') ||
-      !history('both')?.textContent?.includes('Completed') ||
+      !history('both')?.textContent?.includes('Sep 25, 2026') ||
+      !history('both')?.textContent?.includes('Closed') ||
       rows[0]?.getAttribute('data-spec-id') !== 'archived'
     ) {
       throw new Error('Authoritative lifecycle timestamps must drive Archive history.');
     }
 
-    if (rows[3]?.querySelector('time') || !rows[3]?.textContent?.includes('Archived')) {
+    if (rows[3]?.querySelector('time') || !rows[3]?.textContent?.includes('Closed')) {
       throw new Error('Undated Archive membership must not invent completion/date.');
     }
 

@@ -223,11 +223,24 @@ describe('Push', () => {
 
 describe('Pull', () => {
   const stays = (reason: 'dirty' | 'busy') => ({ pull: { moved: false as const, reason } });
+  const overwrites = (paths: string[], count = paths.length) => ({
+    pull: { moved: false as const, reason: 'ignored-file-in-the-way' as const, paths, count },
+  });
 
   it.each<[string, Parameters<typeof fakeBranchRemoteApi>[1], string]>([
     ['the branch moved', {}, 'Everything is committed and pushed.'],
     ['uncommitted files', stays('dirty'), 'There are uncommitted changes. Commit or discard them.'],
     ['a branch in use', stays('busy'), 'The branch is in use. Pull when the work has finished.'],
+    [
+      'one file in the way',
+      overwrites(['local.env']),
+      'Pull would overwrite local.env. Move or rename it.',
+    ],
+    [
+      'several files in the way',
+      overwrites(['local.env', 'cache/a.bin'], 60),
+      'Pull would overwrite 60 files. Move or rename them.',
+    ],
     [
       'a branch that moved here',
       {
@@ -252,6 +265,15 @@ describe('Pull', () => {
 
     expect(await screen.findByText(text)).toBeTruthy();
     expect(pulls()).toEqual([SEEN]);
+  });
+
+  it('names several files it would overwrite behind Details', async () => {
+    renderScreen(remoteOf('to-pull'), overwrites(['local.env', 'cache/a.bin']));
+    await press('Pull');
+    await screen.findByText(/^Pull would overwrite/);
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+
+    expect(screen.getByText(/local\.env\s+cache\/a\.bin/)).toBeTruthy();
   });
 
   it('names the local integration branch it shows', async () => {

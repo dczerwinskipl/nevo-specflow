@@ -13,6 +13,7 @@ summary: >-
 related:
   - architecture.runtime.specflow-lifecycle
   - architecture.runtime.specification-close-admission
+  - architecture.runtime.specification-close-through-pull-request
   - architecture.workflow.workflow-kernel
 ---
 
@@ -20,13 +21,14 @@ related:
 
 ## Explicit Close intents
 
-| Operation                                                | Effect                                                                                                                                                                                                                                      |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Specification Close with `integrateToTargetBranch:false` | Archive only the selected Spec with one Engine-owned scoped commit; preserve shared siblings, bindings and workspace                                                                                                                        |
-| Spec-scoped integrated Close / legacy Worktree Close     | Integrate and retire an **exclusive** managed source; reject shared sources with `CLOSE_SHARED_WORKTREE`                                                                                                                                    |
-| Workspace Close                                          | Separate `workspace-close(workspaceId,operationId)`; preview every bound Spec, integrate the **entire source branch** and CAS-rebind all occupants in one registry revision                                                                 |
-| Worktree Close with `finishAfterExternalMerge:true`      | Person-initiated, never inferred: proves by content (not ancestry) that the destination already has everything the source branch changed, then finishes through the already-integrated disposal path with no new merge commit (#157, below) |
-| Specification Close with `finishAfterExternalMerge:true` | `CLOSE_EXTERNAL_MERGE_UNSUPPORTED`: refused unconditionally, before any Git inspection or mutation — only Worktree Close may finish this way (below)                                                                                        |
+| Operation                                                     | Effect                                                                                                                                                                                                                                      |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Specification Close with `integrateToTargetBranch:false`      | Archive only the selected Spec with one Engine-owned scoped commit; preserve shared siblings, bindings and workspace                                                                                                                        |
+| Spec-scoped integrated Close / legacy Worktree Close          | Integrate and retire an **exclusive** managed source; reject shared sources with `CLOSE_SHARED_WORKTREE`                                                                                                                                    |
+| Specification Close of a worktree, project with pull requests | Propose the archive in [a pull request of its own](specification-close-through-pull-request.md), then retire the **exclusive** managed source; no local merge                                                                               |
+| Workspace Close                                               | Separate `workspace-close(workspaceId,operationId)`; preview every bound Spec, integrate the **entire source branch** and CAS-rebind all occupants in one registry revision                                                                 |
+| Worktree Close with `finishAfterExternalMerge:true`           | Person-initiated, never inferred: proves by content (not ancestry) that the destination already has everything the source branch changed, then finishes through the already-integrated disposal path with no new merge commit (#157, below) |
+| Specification Close with `finishAfterExternalMerge:true`      | `CLOSE_EXTERNAL_MERGE_UNSUPPORTED`: refused unconditionally, before any Git inspection or mutation — only Worktree Close may finish this way (below)                                                                                        |
 
 Workspace Close derives the full occupant set from verified registry and canonical manifests.
 It records exact IDs, locations, statuses and binding generations in its durable journal.
@@ -114,7 +116,8 @@ untracked or removed), the archive inventory admits them as untracked or removed
 and its proof expect the paths of the source directory at the pinned commit plus every archived file. Any other
 staged, modified or untracked path still refuses with `CLOSE_PREFLIGHT`, and the refusal names the paths.
 The archive takes the files as they are on disk, so a version that was staged before the file was changed,
-removed or put back is replaced, as `git commit --only` does. An entry staged after this check, for a path
+removed or put back is replaced, as `git commit --only` does. A Close through a
+pull request records the same files in the archive and leaves them uncommitted in the worktree. An entry staged after this check, for a path
 the pinned commit lacks, stays in the index, and the Close stops with `CLOSE_RECOVERY_REQUIRED`.
 Worktree and Workspace Close archive nothing and keep the strict check. In a Close that removes the
 worktree, untracked files outside the Specification's folder are

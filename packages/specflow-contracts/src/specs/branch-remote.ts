@@ -89,6 +89,12 @@ export const BranchRemoteStateSchema = Type.Union([
           closed,
         ),
       ),
+      /**
+       * A Close brings the branch into the integration branch here, without a pull request: the
+       * project says so (`git.integration`), the Specification is in the main folder, or it is
+       * pinned to another branch. Without a remote it always does.
+       */
+      closesLocally: Type.Optional(Type.Literal(true)),
       /** The checkout's branch against the same name on the remote; absent on a detached HEAD. */
       branch: Type.Optional(
         Type.Object(
@@ -220,6 +226,20 @@ export const FastForwardSchema = Type.Union([
     },
     closed,
   ),
+  Type.Object(
+    {
+      moved: Type.Literal(false),
+      /**
+       * The remote's branch has files whose place other files of the checkout take: ones Git ignores,
+       * or was told not to compare. A pull never overwrites them.
+       */
+      reason: Type.Literal('ignored-file-in-the-way'),
+      /** At most 50 of `count`. */
+      paths: Type.Array(Type.String(), { maxItems: 50 }),
+      count: Type.Integer({ minimum: 1 }),
+    },
+    closed,
+  ),
 ]);
 export type FastForward = Static<typeof FastForwardSchema>;
 
@@ -256,6 +276,10 @@ export const BranchRemoteErrorSchema = Type.Object(
     error: Type.String(),
     code: Type.String(),
     message: Type.Optional(Type.String()),
+    /**
+     * With `CHANGE_REQUEST_BUSY`: `closing` while the Specification is being closed; absent while another
+     * request writes. With `CHANGE_REQUEST_UNAVAILABLE`: why none can be created.
+     */
     reason: Type.Optional(Type.String()),
     blocker: Type.Optional(RepositoryBlockerSchema),
     blockers: Type.Optional(Type.Array(BranchUpdateBlockerSchema)),

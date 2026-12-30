@@ -307,6 +307,21 @@ describe('what an address shows', () => {
     ).toMatchObject({ kind: 'pull-unreadable' });
   });
 
+  it.each([
+    ['of the commit that is here', { headCommit: HEAD }, { allIn: 'main' }],
+    ['of a commit that is not', { headCommit: shaOf('there') }, {}],
+    ['into another branch', { headCommit: HEAD, base: 'release/1.x' }, {}],
+  ])('knows a pull request that brings nothing: %s', (_name, of, more) => {
+    const requests = requestsOf([pullOf({ range: undefined, ...of })]);
+    const comparison = comparisonOf({ integration: { state: 'integrated' } });
+
+    expect(show({ show: 'pull' }, { requests, comparison })).toEqual({
+      kind: 'pull-unreadable',
+      url: pullOf({}).url,
+      ...more,
+    });
+  });
+
   it('shows of the branch the files that are not integrated, and what was taken back apart', () => {
     const comparison = comparisonOf({
       commits: { total: 9, merged: [{ reference: '#80', count: 8 }], rest: 1 },

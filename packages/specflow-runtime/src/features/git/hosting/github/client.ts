@@ -26,6 +26,11 @@ export function gitHubApi(host: string): { readonly graphql: string; readonly re
   return { graphql: `https://${host}/api/graphql`, rest: `https://${host}/api/v3` };
 }
 
+interface RestContent {
+  readonly method: 'GET' | 'PATCH' | 'POST' | 'PUT';
+  readonly body?: object;
+}
+
 interface Exchange {
   readonly response: Response;
   readonly answer: ReturnType<typeof parse>;
@@ -40,7 +45,7 @@ interface Exchange {
 async function exchange(
   token: string,
   url: string,
-  { method, body }: { readonly method: 'GET' | 'POST' | 'PUT'; readonly body?: object },
+  { method, body }: RestContent,
   now: () => number,
 ): Promise<HostingResult<Exchange>> {
   let response: Response;
@@ -133,7 +138,7 @@ export interface GitHubReply {
 export async function sendToGitHub(
   { repository, token }: HostingRequest,
   path: string,
-  content: { readonly method: 'GET' | 'POST' | 'PUT'; readonly body?: object },
+  content: RestContent,
   now: () => number,
 ): Promise<HostingResult<GitHubReply | 'no-answer'>> {
   const url = `${gitHubApi(repository.host).rest}/repos/${repository.path}/${path}`;

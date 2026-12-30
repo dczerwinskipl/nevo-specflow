@@ -13,6 +13,8 @@ export async function resumeClose(
   engine: SpecFlowEngine,
   operationId: string,
   files?: CloseFilesChoice,
+  /** The person who asks: a Close through a change request goes on with their rights. */
+  startedBy?: string,
 ): Promise<CloseSpecificationResult> {
   const plan = (await readCloseJournal(engine.context, operationId))?.plan;
   if (!plan) {
@@ -31,6 +33,7 @@ export async function resumeClose(
     case 'specification-close':
       return closeSpecification(engine, {
         ...request,
+        ...(startedBy !== undefined ? { startedBy } : {}),
         ...(plan.source.instanceId
           ? { integrateToTargetBranch: plan.integrateToTargetBranch === true }
           : {}),

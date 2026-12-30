@@ -1094,6 +1094,7 @@ function services(
     pendingClose: () => Promise.resolve({}),
     closeOperation: never,
     resumeClose: never,
+    cancelClose: never,
     worktreeClosePreview: never,
     closeWorktree: never,
   };
@@ -1121,7 +1122,13 @@ function services(
         }
       : {}),
     specsOverviewApi: createFixtureSpecsOverviewApi(),
-    specificationApi: { getSpecificationWorkspace: () => specificationWorkspace(scenario) },
+    specificationApi: {
+      getSpecificationWorkspace: async () => ({
+        ...(await specificationWorkspace(scenario)),
+        // As the Runtime tells it: only with Git on.
+        ...(git === GIT_OFF ? {} : { checkout: { kind: 'linked' } }),
+      }),
+    },
     // Where the checkouts are (`workspace.view`); refused without that capability.
     workspaceApi: {
       list: () =>

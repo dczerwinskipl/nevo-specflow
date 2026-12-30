@@ -80,6 +80,11 @@ export const GitSettingsSchema = Type.Union([
       /** Ignored files and folders a Close deletes with the worktree without asking. */
       buildOutput: settingSchema(Type.Array(Type.String())),
       integrationTargetBranch: text(),
+      /**
+       * How a finished specification gets into the target. The default is `pull-request` in a project
+       * with a remote and `local` in one without, where `pull-request` cannot work.
+       */
+      integration: settingSchema(closedUnion(['pull-request', 'local'] as const)),
       /** `unset`: the configured folder is refused (it is inside the repository). */
       worktreesRoot: text(),
       protectedBranches: settingSchema(Type.Array(Type.String())),

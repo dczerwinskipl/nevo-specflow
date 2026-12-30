@@ -38,6 +38,28 @@ function makeScrollable(scroller: HTMLElement, minHeight = 1600): void {
   }
 }
 
+/**
+ * The Overview once nothing moves its lines any more: everything is read, and the panes have followed
+ * the width of the story. They do that a few frames after the window, and a line that wraps anew
+ * above the reader moves the scroll position with it.
+ */
+async function settledOverview(root: HTMLElement): Promise<HTMLElement> {
+  return waitFor(async () => {
+    const scroller = findScroller(root, 'specification-overview');
+    await expect(scroller).not.toBeNull();
+    await expect(scroller!.querySelector('[aria-busy="true"]')).toBeNull();
+
+    const workspace = scroller!.closest('[data-layout]')!;
+    const panes = [...workspace.children].reduce(
+      (width, pane) => width + pane.getBoundingClientRect().width,
+      0,
+    );
+    await expect(panes).toBeCloseTo(workspace.getBoundingClientRect().width, 0);
+
+    return scroller!;
+  });
+}
+
 async function exerciseTasksAndTaskScroll(
   canvasElement: HTMLElement,
   viewport: { width: number; height: number },
@@ -178,13 +200,7 @@ export const OverviewRestoreAndSpecSwitch: Story = {
   play: async ({ canvasElement }) => {
     await settleViewport(1280, 800);
 
-    const overviewScroller = await waitFor(async () => {
-      const el = findScroller(canvasElement, 'specification-overview');
-      await expect(el).not.toBeNull();
-
-      return el!;
-    });
-
+    const overviewScroller = await settledOverview(canvasElement);
     makeScrollable(overviewScroller, 1800);
     overviewScroller.scrollTop = 280;
     overviewScroller.dispatchEvent(new Event('scroll', { bubbles: false }));

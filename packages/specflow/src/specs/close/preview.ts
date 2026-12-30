@@ -28,6 +28,11 @@ export function contentOnTargetLine(targetBranch: string): string {
   return `${targetBranch} already has the content of this branch: only the archive is new, and a merge commit is created.`;
 }
 
+/** The human line of a Specification Close in a project that merges through pull requests. */
+export function throughPullRequestLine(targetBranch: string): string {
+  return `The archive goes into ${targetBranch} through a pull request of its own, which SpecFlow merges once its CI has passed.`;
+}
+
 /**
  * `specs close --preview` and `specs worktree close --preview`: the read-only plan, refused with
  * `CLOSE_BLOCKED` exactly where Close would refuse, listing the workflow blockers and the agent

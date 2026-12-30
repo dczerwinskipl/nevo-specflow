@@ -143,6 +143,8 @@ declare module '@tanstack/react-router' {
     specflowUpdateBranch?: true;
     /** The Repository page opens with Create pull request; dropped in the same way. */
     specflowCreateChangeRequest?: true;
+    /** The CI/CD page opens the merge of the pull request in its address; dropped in the same way. */
+    specflowMergeChangeRequest?: true;
     /** A Back reached this screen by navigating: its title takes the focus. */
     specflowFocusTitle?: boolean;
     /** The place of Settings a link was followed from, with the history index of that visit. */

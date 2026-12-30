@@ -6,15 +6,27 @@ import { followCheckout } from './followCheckout';
 import { readCheckoutAgain } from './readAgain';
 
 const SPEC = 'nevo-6';
-const checkout = (revision: string): CheckoutGitState => ({
+const checkout = (revision: string, branch = 'feature/nevo-6'): CheckoutGitState => ({
   git: 'on',
   canCommit: true,
   canViewWorktree: true,
-  branch: 'feature/nevo-6',
+  branch,
   revision,
   files: [],
   attempts: [],
   waits: {},
+});
+
+it('reads the workspace again when the checkout is on another branch', () => {
+  const client = new QueryClient();
+  const workspace = ['specifications', SPEC, 'workspace'];
+  client.setQueryData(workspace, {});
+  const isOld = () => client.getQueryState(workspace)?.isInvalidated;
+
+  followCheckout(client, SPEC, checkout('r1'), checkout('r2'));
+  expect(isOld()).toBe(false);
+  followCheckout(client, SPEC, checkout('r2'), checkout('r3', 'main'));
+  expect(isOld()).toBe(true);
 });
 
 describe('the diff of the uncommitted files', () => {

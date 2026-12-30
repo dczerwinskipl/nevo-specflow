@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { GitCapabilityError } from '../../git/errors';
 import { DocumentError } from '../document-rules/errors';
 import { CloseOperationError } from '../lifecycle';
+import { notIntegrated } from '../lifecycle/admission/refusals';
 import { describeCloseRefusal } from './refusal';
 
 const ROOT = 'C:\\work\\repo';
@@ -28,6 +29,17 @@ it('keeps a message written for the person, with the facts of the refusal', () =
   expect(
     describeCloseRefusal(new CloseOperationError('CLOSE_PREFLIGHT', message, { repository })),
   ).toEqual({ code: 'CLOSE_PREFLIGHT', reason: 'repository', message, repository });
+});
+
+it('names the one thing to do before a Close through a change request', () => {
+  const error = notIntegrated({ reason: 'no-remote', branch: 'main' });
+
+  expect(describeCloseRefusal(error)).toEqual({
+    code: 'CLOSE_PREFLIGHT',
+    reason: 'repository',
+    message: 'The project has no remote SpecFlow can use.',
+    notIntegrated: { reason: 'no-remote', branch: 'main' },
+  });
 });
 
 it.each([

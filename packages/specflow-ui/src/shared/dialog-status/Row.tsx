@@ -34,6 +34,7 @@ export function Row({
   attention = false,
   show,
   action,
+  link,
   outcome,
   children,
 }: {
@@ -45,6 +46,8 @@ export function Row({
   /** What the disclosure of `children` is called when it is all the row offers. */
   readonly show?: string;
   readonly action?: RowAction | undefined;
+  /** Where the row leads, in place of an action. */
+  readonly link?: ReactNode;
   /** Why the action did not work. */
   readonly outcome?: ReactNode;
   /** Files, commands, reasons: closed at first. */
@@ -104,6 +107,9 @@ export function Row({
           >
             {show}
           </DisclosureToggle>
+        ) : link ? (
+          // As tall as a disclosure, so the rows stand at the same distance.
+          <span className="inline-flex min-h-6 shrink-0 items-center">{link}</span>
         ) : null}
       </div>
       {outcome}

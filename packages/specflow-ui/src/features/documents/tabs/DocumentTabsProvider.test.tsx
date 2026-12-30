@@ -17,10 +17,12 @@ import {
   useDocumentEditor,
   useDocumentSaveOwner,
   useDocumentSession,
+  type DocumentEditorSession,
 } from '../editor/DocumentEditorProvider';
 import type { DocumentSaveOwner } from '../editor/useDocumentSave';
 import { createDocumentDraftStore, draftFor } from '../editor/documentDraftStore';
 import type { DocumentApi, DocumentsApi } from '../api';
+import { specificationKeys } from '../../specs/read-model';
 import { DocumentTabsProvider, useDocumentRecord } from './DocumentTabsProvider';
 
 /** Every save carries a fresh `operationId` (idempotency key). */
@@ -37,28 +39,34 @@ function setup(documentId: string | undefined, strict = false, treeFails = false
   };
   const getDocument = vi.fn((_spec: string, id: string) => Promise.resolve(docs[id]!));
   const save = vi.fn(() => Promise.resolve({ document: { revision: 'b2' } }));
+  const documentTree = vi.fn(() =>
+    treeFails
+      ? Promise.reject(new Error('Tree unavailable'))
+      : Promise.resolve(
+          documentTreeFixture({
+            revision: 't',
+            documents: [
+              { id: 'a', path: 'docs/a.md' },
+              { id: 'b', path: 'docs/b.md' },
+            ],
+          }),
+        ),
+  );
   const services = createSpecFlowAppServices({
     documentApi: { getDocument } as unknown as DocumentApi,
     demoDocumentsApi: {
-      documentTree: () =>
-        treeFails
-          ? Promise.reject(new Error('Tree unavailable'))
-          : Promise.resolve(
-              documentTreeFixture({
-                revision: 't',
-                documents: [
-                  { id: 'a', path: 'docs/a.md' },
-                  { id: 'b', path: 'docs/b.md' },
-                ],
-              }),
-            ),
+      documentTree,
       save,
     } as unknown as DocumentsApi,
   });
   const store = createDocumentDraftStore();
   const queryClient = createSpecFlowQueryClient();
   queryClient.setDefaultOptions({ queries: { retry: false } });
-  const seen: { ops?: DocumentSaveOwner; sessionOfB?: unknown; sessionOfA?: unknown } = {};
+  const seen: {
+    ops?: DocumentSaveOwner;
+    sessionOfB?: unknown;
+    sessionOfA?: DocumentEditorSession | null;
+  } = {};
   function Probe() {
     const session = useDocumentEditor();
     const state = useDocumentRecord();
@@ -86,7 +94,7 @@ function setup(documentId: string | undefined, strict = false, treeFails = false
   );
   render(strict ? <StrictMode>{tree}</StrictMode> : tree);
 
-  return { getDocument, save, store, seen, docs };
+  return { getDocument, documentTree, queryClient, save, store, seen, docs };
 }
 
 afterEach(cleanup);
@@ -105,6 +113,23 @@ describe('DocumentTabsProvider', () => {
     const t = setup('a', false, true);
     await waitFor(() => expect(screen.getByTestId('probe').textContent).toBe('a|a|success'));
     expect(t.getDocument).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes no more changes once a Close that went on is done, and reads the tree again', async () => {
+    const t = setup('a');
+    await waitFor(() => expect(screen.getByTestId('probe').textContent).toBe('a|a|success'));
+    const inWorkspace = (data: object) =>
+      act(async () => {
+        t.queryClient.setQueryData(specificationKeys.detail(SPEC), data);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+    await inWorkspace({ closing: { step: 'waiting' } });
+    expect(t.seen.sessionOfA?.readOnlyReason).toBeUndefined();
+    expect(t.documentTree).toHaveBeenCalledOnce();
+
+    await inWorkspace({ closedAt: '2026-12-30T15:00:00.000Z' });
+    expect(t.seen.sessionOfA).toMatchObject({ readOnlyReason: 'archived', saveBlocked: true });
+    expect(t.documentTree).toHaveBeenCalledTimes(2);
   });
 
   it('loads nothing without a route document', () => {

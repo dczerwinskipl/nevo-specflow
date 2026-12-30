@@ -12,7 +12,11 @@ import {
   type CloseJournal,
   type GitClosePlan,
 } from '../src/testing';
-import { publishCloseCheckpoint } from '../src/specs/lifecycle/close/checkpoint';
+import {
+  publishCheckpointUnderLock,
+  publishCloseCheckpoint,
+} from '../src/specs/lifecycle/close/checkpoint';
+import { requestJournal } from '../src/specs/lifecycle/closing/request-journal.test-support';
 import { isCloseJournal } from '../src/specs/lifecycle/journal/codec';
 import { readWorkspaceRegistry } from '../src/project/workspace/registry/registry';
 import {
@@ -172,5 +176,24 @@ describe('Q01 pure Close journal codec and durable store boundary', () => {
     expect(await readCloseJournal(context, operationId)).toEqual(proposed);
     expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
     expect((await engine.readRegistry()).revision).toBe(registryRevision);
+  }, 120000);
+
+  it('lets a caller that holds the control lock move a journal on', async () => {
+    const root = await createGitTestProject('close-checkpoint-under-lock-', 'runtime: {}\n');
+    roots.push(root);
+    const engine = await bootstrapProjectHome(root);
+    const { context } = engine;
+    const merged = requestJournal(context.project, 'merge-confirmed');
+    const levelling = requestJournal(context.project, 'main-level-initiated');
+    const guard = { onConflict: 'Stale.', onReadbackFailure: 'Lost.' };
+    await withProjectControlLock(context, async () => {
+      await publishCloseJournal(context, merged);
+      expect(await publishCheckpointUnderLock(engine, merged, levelling, guard)).toEqual(levelling);
+      await expect(
+        publishCheckpointUnderLock(engine, merged, levelling, guard),
+      ).rejects.toMatchObject({ code: 'CLOSE_CONFLICT', message: 'Stale.' });
+    });
+
+    expect(await readCloseJournal(context, merged.plan.operationId)).toEqual(levelling);
   }, 120000);
 });

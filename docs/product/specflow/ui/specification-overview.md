@@ -11,6 +11,7 @@ read_when:
   - changing the one/two-column arrangement, its threshold or focus behaviour
   - changing Activity history placement or its open/closed default
   - changing the Overview Tasks section (the full grouped list) and its links to the Tasks page
+  - changing the next action of finished work, a Close that goes on, or what a closed Specification shows
   - changing what the Overview shows on a project Runtime (Now, Requires attention, Activity events, description)
 summary: >
   Specification Overview as the control center of one Specification: summary, Now, Sessions and the
@@ -55,7 +56,8 @@ description. Below it the page has two regions ([One or two columns](#one-or-two
   Git, ADR 0029; absent while Git is off) and **Details** (the workflow the Specification runs, its
   pinned revision, and the Specification's key; absent when neither is known). The workflow's title
   is a link ("›") to the
-  [Workflow inspector](workflow-execution.md#workflow-inspector), as Now's "Workflow ›" is.
+  [Workflow inspector](workflow-execution.md#workflow-inspector), as Now's "Workflow ›" is. Of a
+  [closed Specification](#a-closed-specification) Details also say when it was closed and where its work is.
 
 One column keeps that order with Secondary last. **Tasks**, **Sessions** and **Documents** always
 keep their place: an empty one is its header and the design system's inline empty state
@@ -235,35 +237,78 @@ dashboard configuration). The Overview renders what the reads deliver.
   Tasks: one neutral line under the Tasks' summary, "Pull request #82 · CI running ›" ("CI failed" or "Waiting for review" the same way, in the
   words of the [Branch page](specification-repository.md#pull-requests)), which leads to the
   [CI/CD page](specification-ci.md). It has no status icon or colour of its own, as Now has a status
-  and a primary action already. A merged or closed one is left out: Now is then about the next action alone.
-  While the workflow has steps left and there is work to propose, the same line is
+  and a primary action already. A merged or closed one is left out while the workflow has steps left.
+  When there is work to propose then, the same line is
   "Create pull request ›" and opens [that dialog](specification-repository.md#creating-a-pull-request)
   on the Branch page. What a new one waits for is not said then: Now is about the next step.
 
-  <a id="actions-of-finished-work"></a>**The actions of finished work** (the workflow ended) put the
-  changes before Close. When a new pull request has to wait, the line of the open one says for what
-  instead, in the words of the Branch page, and leads there. There is never more than one: the
-  first row that applies wins, so an agent that resolves conflicts comes before the merge it resolves, and
-  that merge before the update that started it.
+  <a id="actions-of-finished-work"></a>**The next action of finished work** (the workflow ended, and
+  the Specification has a checkout): Now reads "Work completed", then one line and one primary button.
+  The first row that applies wins. The Branch block, the
+  [CI/CD page after a merge](specification-ci.md#after-a-merge), the
+  [Branch page](specification-repository.md#the-next-step), a refused Close and Now read the same rule
+  (`nextAction`).
 
-  | What the list of pull requests and the checkout say                                     | Line                                                                                                                                                                                                        | Actions                                                |
-  | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-  | a new one can be created                                                                | none                                                                                                                                                                                                        | **Create pull request** (primary), Close specification |
-  | one is open                                                                             | "Pull request #82 · CI running ›"                                                                                                                                                                           | Close specification, not primary                       |
-  | an agent works                                                                          | "New pull request after the agent finishes ›"                                                                                                                                                               | Close specification, not primary                       |
-  | not read yet                                                                            | none                                                                                                                                                                                                        | their place is held; Close is in the page's menu       |
-  | a Git operation is unfinished                                                           | "Rebase in progress ›", with the [name of the operation](workflow-execution.md#while-a-git-operation-is-unfinished); none without a Git host, without the right to push, or when the list could not be read | Close specification, not primary                       |
-  | the branch has to be updated first                                                      | "Update the branch before a new pull request ›"                                                                                                                                                             | Close specification, not primary                       |
-  | the branch has to be pulled first                                                       | "Get this branch's new commits before a new pull request ›"                                                                                                                                                 | Close specification, not primary                       |
-  | nothing left to integrate, no Git host, no right to push, or the list could not be read | none                                                                                                                                                                                                        | **Close specification** (primary)                      |
+  | What is known                                               | Line                                                                                          | Button                                               |
+  | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+  | a [Close goes on](#a-close-that-goes-on)                    | what it waits for: "PR #83 with the archive is waiting for CI ›"                              | none while it goes on by itself, else what helps     |
+  | a Git operation is unfinished                               | its [name](workflow-execution.md#while-a-git-operation-is-unfinished): "Rebase in progress ›" | Open branch                                          |
+  | an agent works in the checkout                              | "An agent is working ›"                                                                       | none                                                 |
+  | uncommitted files                                           | "2 uncommitted files ›"                                                                       | Commit                                               |
+  | a Close merges the branch here, and no pull request is open | none                                                                                          | Close specification                                  |
+  | the first reads have not answered                           | its place is held                                                                             | its place is held                                    |
+  | the host does not answer, or nobody is signed in            | the reason: "GitHub does not answer ›"                                                        | Check again; none before the time a rate limit names |
+  | everything is integrated, and the remote's branch has more  | "The branch on origin has new commits ›"                                                      | Pull                                                 |
+  | everything is integrated, and a pull request is open        | "All of the work is already in main ›"                                                        | Close specification, which closes that one too       |
+  | everything is in the integration branch                     | "Pull request #82 · Merged today at 08:29 ›"                                                  | Close specification                                  |
+  | an open pull request, and newer commits with code           | "Pull request #82 leaves out 20 commits ›"                                                    | Push                                                 |
+  | an open one with a conflict, or behind its base             | "Pull request #82 · Conflict with main ›"                                                     | Update branch                                        |
+  | an open one whose CI runs or failed                         | "Pull request #82 · CI running ›"                                                             | Open CI/CD                                           |
+  | an open one that waits for something on the host            | "Pull request #82 · Waiting for review ›"                                                     | Open PR #82                                          |
+  | an open one that is ready                                   | "Pull request #82 · Ready to merge ›"                                                         | Merge…, the dialog of the CI/CD page                 |
+  | the branch on the remote has newer commits                  | "The branch on origin has new commits ›"                                                      | Pull                                                 |
+  | not integrated, and the branch has to be updated first      | "7 commits are not in main ›"                                                                 | Update branch                                        |
+  | not integrated, and a pull request can be created           | "7 commits are not in main ›"                                                                 | Create pull request                                  |
+  | a host that SpecFlow cannot ask                             | "Merge the branch into main on the Git host ›"                                                | Push first, then Check again, which fetches          |
+  - Whether everything is integrated is the [comparison](specification-repository.md) of the branch
+    with the integration branch, never the identity of a commit. When it cannot tell, the line says why
+    and the button is Update branch: Close is not the next action.
+  - Only a pull request into the integration branch counts as open here. The Branch page shows the open one
+    of the branch, whatever its target, so only for one into another branch the two can name different steps.
+  - Newer commits that hold only SpecFlow's records do not ask for a push. Commits that only another
+    branch of the remote has do, as the Branch page counts them.
+  - An action that the Branch page holds, or that this person may not take, becomes **Open branch**: that
+    page says why.
+  - A read that failed reads "Couldn't read the state of the branch", with **Check again**: a failed read
+    of the checkout before any Close, one of the remote or of the pull requests before a merge. When only
+    the pull requests cannot be read, the comparison still proves that everything is integrated.
+  - After an operation, and while the checkout has another commit than the one compared, nothing is offered
+    until that is read. Push and Pull stay in place meanwhile, disabled, with what they answered.
+  - Close specification stays in the page's ⋯ menu in every row.
+  - While Push is the next action the Branch block reads "20 unpushed commits" in place of "All changes
+    committed", and its pull request says only how CI ended: "Ready to merge" is about the commits the
+    host has. While Commit is, the Commit of the block is not primary.
+  - Nothing moves while the reads arrive: the line and the button come from one answer.
 
-  Create pull request opens the same dialog. An open pull request that the list of Specifications
-  already gave counts before the answer, so no action changes its colour or place while the list and the
-  checkout are read: the line and Close come from one answer and show together.
-  After a change of the checkout, such as the end of a Git operation, Close is not primary until the
-  list is read again or that read fails.
-  A push that can never send the branch (it is protected, or the push address is another one) has no line
-  either: the list does not say it, and Close is primary.
+  <a id="a-close-that-goes-on"></a>**A Close that goes on** (a project that merges through pull requests,
+  [how it works](../../../architecture/runtime/specification-close-through-pull-request.md)). Now reads
+  "Closing the specification", then a bar with its five parts: the pull request with the archive, CI and the
+  rules of the repository, the merge, the local integration branch, the worktree. Under it stands one line:
+  what it does or waits for. The line is a link only when it names the pull request with the archive.
+  - Now has only this, also when the workflow has not ended: no step, no Tasks and no Last completed. The
+    Runtime refuses every change of the workflow and its Tasks and every start of a Session, so nothing of it
+    is offered: New task, New session, automation and the actions of a Task are gone, and the Task's Now reads
+    "Closing the specification". They are back once the Close is cancelled: every visible page of the
+    Specification reads it again every 10 s until the archive is merged. The workflow, the Tasks and the
+    documents can be read.
+  - SpecFlow goes on by itself, and nobody has to keep the page open. There is a button only when somebody has
+    to act. Where only that is missing (a review, CI results, a merge by hand, a sign-in, a permission) the icon of
+    the line is amber and the bar stays as it was. Where something went wrong (failed CI, a refused push or
+    merge, a conflict, an error) the icon and the part it is at are red. The button is **Open PR #83** for what is settled at
+    the host, **Cancel closing** when the files of the Specification changed, **Resume closing** when the person
+    who started it no longer has permission, else **Check again**.
+  - The ⋯ menu has **Cancel closing** in place of Close specification until the merge of the archive begins.
+  - A refused button or cancel says why under the line, until the Specification is closed.
 
   **Last completed** closes Now: the newest completed result of the Specification or one of its
   Tasks (the workspace's `recentResults`): the Task's title (a link to the Task), then "step ·
@@ -412,7 +457,7 @@ dashboard configuration). The Overview renders what the reads deliver.
   answer the section is its header (no false empty state); an unreadable list says so in place with
   **Retry**. Without Tasks the section keeps its place with one inline line,
   `The "Break the solution down" step (4 of 7) creates the tasks.` when the run is certain to get to
-  a step that produces Tasks (`outline.tasksStep`), else "No tasks yet"; once the workflow ended it
+  a step that produces Tasks (`outline.tasksStep`), else "No tasks yet"; once the workflow ended, or the Specification is closed or being closed, it
   reads "No tasks were created", never "yet". No checkboxes and no bulk actions.
 - **Sessions** — the Specification's newest four Sessions by last activity, as the workspace read
   orders them; the same row as in the [Specification Sessions list](specification-sessions.md#rows). A
@@ -437,6 +482,30 @@ dashboard configuration). The Overview renders what the reads deliver.
   opens a stacked preview with Back to Overview. The header shows the file path when available.
   The document body keeps its
   own headings and uses the shared reading width. **Open full document** opens the Documents editor.
+
+### A closed Specification
+
+The line under the title ends with "Closed", with the green check icon. The Overview is in the archive
+collection and has no Now. CI/CD stays in the navigation. Once its worktree is gone there is no Branch block
+and no Branch in the navigation, the address of the Branch page opens the Overview, and the Documentation
+workspace row says "Open the documentation". When the local integration branch cannot follow, a
+[notice](workflow-execution.md#closed-and-something-is-left) says what holds it.
+
+Details begin with these rows, each only when it is known:
+
+| Row            | Says                                                                                             |
+| -------------- | ------------------------------------------------------------------------------------------------ |
+| **Closed**     | when the integration branch got the archive                                                      |
+| **Merged PRs** | the merged pull requests of the branch, "#80 › #82 ›", each a link to it on the CI/CD page       |
+| **Work PR**    | the pull request that was still open at the Close, with a link to the host and what became of it |
+| **Archive PR** | the pull request with the archive, with a link to the host                                       |
+
+- "Merged PR" is singular for one, and "Merged MR" on a host that calls it a merge request. The row waits
+  until the worktree is gone: before that the Branch block names the pull request.
+- **Work PR** says "Closed", "Open, it has new commits" with the warning icon, or "Not
+  confirmed as closed" when the host did not answer or refused. The row goes when the host's list says
+  something else by now: merged, reopened, or closed since.
+- The numbers need `repository.view`.
 
 ## Automation
 

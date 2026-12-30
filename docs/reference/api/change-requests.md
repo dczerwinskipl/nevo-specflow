@@ -70,6 +70,13 @@ All but the last one need `spec.push-branch` and the last one `spec.merge-change
 Specification of the checkout, and all need `repository.view`. `can` in the list of a Specification
 says which of the two the caller has (`push`, `merge`).
 
+From the start of a [Close](specflow-specification-operations.md#close) until it is cancelled or over,
+SpecFlow alone settles the pull requests of the branch. `can` and `create` offer nothing then, and
+creating, ending a draft and merging are 409 `CHANGE_REQUEST_BUSY` with `reason: "closing"` before the host
+is asked. A Close through a pull request is over in this sense when the local integration branch has the
+archive, and a local one also when it ended as `archived-not-merged`. When the state of the Closes cannot
+be read, nothing is refused for this reason.
+
 ## Nothing to read
 
 `status: unavailable` has a `reason`, and nothing was sent: `git-off`, `no-remote`, `switched-off`,
@@ -277,7 +284,7 @@ or after `PUSH_FAILED` it is not known.
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `CHANGE_REQUEST_STALE`       | The branch, its commit or the integration branch is another one now, here or on the host. Read the form again                                                                                                                                   |
 | `CHANGE_REQUEST_UNAVAILABLE` | None makes sense now. `reason` is a state of `create`, `fork` or why there is no host. It is `pull-first` also when new commits of the host's branch are found only now; SpecFlow has fetched them. Without it a push could not send the branch |
-| `CHANGE_REQUEST_BUSY`        | Another request creates one of the branch                                                                                                                                                                                                       |
+| `CHANGE_REQUEST_BUSY`        | Another request creates one of the branch, or with the `reason` `closing` the Specification is being closed                                                                                                                                     |
 | `PUSH_CONFIRMATION_REQUIRED` | It needs a push that `push` does not allow                                                                                                                                                                                                      |
 | `PUSH_…`                     | The push failed, as in a push of the branch. 503 `PUSH_FAILED` also when the host has another commit and the remote cannot be fetched, then with `pushed: true` if that was after the push                                                      |
 
@@ -361,9 +368,11 @@ another read. It is absent when it could not be read.
 
 The merge is asked for once and then watched, so the request can last over two minutes. After
 `not-confirmed` or `unknown` the same request can be sent again: a merge that still runs is found and
-not asked for twice. While one runs in SpecFlow, another request is 409 `CHANGE_REQUEST_BUSY`. After
+not asked for twice. While one runs in SpecFlow, another request is 409 `CHANGE_REQUEST_BUSY`; while the
+Specification is being closed it is the same code with `reason: "closing"`. After
 `merged` the remote is fetched, so `behind` counts the merge. No branch is deleted and the
-Specification stays open.
+Specification stays open. The pull request of an archive is not merged by this route: the
+[Close](specflow-specification-operations.md#close) does it by itself.
 
 ## Checks
 

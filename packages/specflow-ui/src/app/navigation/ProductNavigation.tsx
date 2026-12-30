@@ -93,7 +93,8 @@ export function ProductNavigation({
   );
   // Read when the navigation opens a Specification and on return; the screens follow the checks.
   const changeRequests = useChangeRequests(activeSpecId ?? '', {
-    enabled: activeSpecId !== null && identity?.hasCheckout === true,
+    enabled:
+      activeSpecId !== null && (identity?.hasCheckout === true || identity?.isClosed === true),
   }).data;
   const views = productNavigationItems(
     specId,

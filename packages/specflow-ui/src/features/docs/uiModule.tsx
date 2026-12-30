@@ -3,7 +3,12 @@ import { specificationWorkSections, type SpecificationWorkSectionContext } from 
 import { SpecificationDocsSection } from './contributions/specification-work/SpecificationDocsSection';
 
 function SpecificationDocs({ data }: SpecificationWorkSectionContext) {
-  return data.workspaceId ? <SpecificationDocsSection workspaceId={data.workspaceId} /> : null;
+  return data.workspaceId ? (
+    <SpecificationDocsSection
+      workspaceId={data.workspaceId}
+      isOfProject={data.closedAt !== undefined && data.hasCheckout !== true}
+    />
+  ) : null;
 }
 
 export const docsUiModule: UiModule = {

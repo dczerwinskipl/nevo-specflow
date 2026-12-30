@@ -11,6 +11,7 @@ import {
   workflowFixtures,
 } from '../../../../../test-support/specs/overview/fixtures';
 import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
+import { closings } from '../../../git/next-action/closing.stories-support';
 import { archiveRow, currentRow } from '../presentation';
 import { SpecListRow, type SpecListRowProps } from './SpecListRow';
 
@@ -154,6 +155,47 @@ describe('SpecListRow situation', () => {
     expect(document.querySelector('[data-task-progress-side]')?.textContent).toBe('5 ready');
   });
 
+  it('says how its Close stands in place of a finished workflow', () => {
+    expect(
+      situation({
+        closing: closings['ci-running'](),
+        classification: { section: 'in-progress' },
+      }),
+    ).toBe('Closing | Step 2 of 5 | PR #83 with the archive is waiting for CI');
+    cleanup();
+
+    expect(
+      situation({
+        closing: closings['ci-failed'](),
+        classification: { section: 'requires-attention' },
+      }),
+    ).toBe('PR #83 with the archive: CI failed | Closing | Step 2 of 5');
+  });
+
+  it('leads with what the workflow needs also during a Close', () => {
+    expect(
+      situation({
+        closing: closings['ci-running'](),
+        workflow: waitingForTasks(),
+        attention: startReviewAttention,
+        classification: { section: 'requires-attention' },
+      }),
+    ).not.toContain('Closing');
+  });
+
+  it('says of a closed one only what waits for the person', () => {
+    const closed = (scenario: 'worktree' | 'main-behind') => {
+      renderRow({ item: archiveRow({ ...createArchiveItem(), closing: closings[scenario]() }) });
+      const left = document.querySelector('[data-closing-stopped]')?.textContent ?? '';
+      cleanup();
+
+      return left.replaceAll('\u00a0', ' ');
+    };
+
+    expect(closed('worktree')).toBe('');
+    expect(closed('main-behind')).toContain('has 2 unpushed commits');
+  });
+
   it('shows no bar and no zero counts when every Task was cancelled', () => {
     const line = situation({
       workflow: waitingForTasks({ open: 0, total: 0, readyToStart: 0 }),
@@ -259,7 +301,7 @@ describe('SpecListRow situation', () => {
         classification: { section: 'ended' },
         progress: { completed: 12, total: 12 },
       }),
-    ).toBe('Completed');
+    ).toBe('Work completed');
     expect(progress()).toBe('Tasks: 12 of 12');
     expect(screen.getByRole('img', { name: /12 of 12 tasks done/ })).toBeTruthy();
     cleanup();

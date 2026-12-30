@@ -3,7 +3,8 @@
 const ACTIONS = { databaseId: 15368, name: 'GitHub Actions' };
 
 /** The suite of a run that `event` started. */
-export const suite = (event = 'pull_request', file = 'ci.yml') => ({
+export const suite = (event = 'pull_request', file = 'ci.yml', status = 'COMPLETED') => ({
+  status,
   app: ACTIONS,
   workflowRun: {
     event,

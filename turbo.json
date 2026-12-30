@@ -39,7 +39,7 @@
     },
     "test": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "$TURBO_ROOT$/.prettierignore"],
       "outputs": ["coverage/**"]
     },
     "dev": {

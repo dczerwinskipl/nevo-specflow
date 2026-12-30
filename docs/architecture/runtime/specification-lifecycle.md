@@ -13,6 +13,7 @@ summary: >-
 related:
   - architecture.runtime.specification-create-lifecycle
   - architecture.runtime.specification-close-lifecycle
+  - architecture.runtime.specification-close-through-pull-request
   - architecture.runtime.specification-worktree-integration
   - engineering.shared.specification-create-recovery
   - architecture.runtime.specification-documents
@@ -32,7 +33,7 @@ Specification Close archives a selected Specification; Worktree Close may integr
 
 ## Explicit Close intents
 
-[Specification Close](specification-close-lifecycle.md) defines archive-only and integration intents, exit gates and Abandon; Git-disabled Close is archive-only. For physically integrating or disposing a workspace, see [Worktree Close](specification-worktree-integration.md).
+[Specification Close](specification-close-lifecycle.md) defines archive-only and integration intents, exit gates and Abandon; Git-disabled Close is archive-only. In a project that merges through pull requests it proposes the archive as a [pull request of its own](specification-close-through-pull-request.md). For physically integrating or disposing a workspace, see [Worktree Close](specification-worktree-integration.md).
 
 ## Safe integration, rebind and disposal
 

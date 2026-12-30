@@ -98,18 +98,11 @@ export function readProposedBranch(
       return undefined;
     }
 
-    const withoutOwnCode = async () => {
-      const heads = await Promise.all(
-        merged.map(async (change) =>
-          change.base === integration && (await hasHead(root, change)) ? [change.headCommit] : [],
-        ),
-      );
-      const known = [head, baseCommit, ...heads.flat()];
-
-      return isBehind && (await hasCodeCommits(root, published, known))
+    const withoutOwnCode = async () =>
+      isBehind &&
+      (await hasCodeElsewhere(root, published, { head, integration, baseCommit, merged }))
         ? 'pull-first'
         : 'nothing-new';
-    };
 
     const notInBranch = await withScratchObjects(root, () =>
       mergedWithoutHistory(root, head, integration, baseCommit, merged),
@@ -152,6 +145,33 @@ export function readProposedBranch(
 
     return others.length === 0 && blocker.kind === 'agent-turn' ? 'agent-working' : undefined;
   });
+}
+
+/** What is known of a branch: its commit here, and what is in its integration branch. */
+interface Known {
+  readonly head: string;
+  /** The name of the integration branch, and its commit on the remote. */
+  readonly integration: string;
+  readonly baseCommit: string;
+  readonly merged: readonly MergedChange[];
+}
+
+/**
+ * Whether `published`, the branch on the remote, has code that neither the branch here, the
+ * integration branch nor a merged change request has: work somebody pushed from elsewhere.
+ */
+export async function hasCodeElsewhere(
+  root: string,
+  published: string,
+  { head, integration, baseCommit, merged }: Known,
+): Promise<boolean> {
+  const heads = await Promise.all(
+    merged.map(async (change) =>
+      change.base === integration && (await hasHead(root, change)) ? [change.headCommit] : [],
+    ),
+  );
+
+  return hasCodeCommits(root, published, [head, baseCommit, ...heads.flat()]);
 }
 
 /**

@@ -4,6 +4,7 @@ import type { ResolvedProjectHome } from '../../../project/home/home';
 import { MAX_MANAGED_WORKSPACE_SPECIFICATIONS } from '../../../project/workspace/registry/registry';
 import { validateSpecificationSlug } from '../../model';
 import { isHistoryPathOf } from '../../execution-paths';
+import { isFullRef } from '../../../version-control/git/refs';
 import { ARCHIVE_FILES_MAX } from '../limits';
 import type { CloseCleanupReason } from '../cleanup/model';
 import { isClosedFolderName } from '../cleanup/plan';
@@ -12,6 +13,7 @@ import { fingerprintCloseIntent, resourcesForClosePlan, type CloseJournal } from
 export const CLOSE_UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const SHA = /^[a-f0-9]{64}$/iu;
+const COMMIT = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u;
 
 export function isCloseJournal(
   context: ResolvedProjectHome,
@@ -40,6 +42,10 @@ export function isCloseJournal(
 
   if (value.cleanup !== undefined && !isCleanup(value.cleanup, plan, String(value.stage))) {
     return false;
+  }
+
+  if (plan.via !== undefined || value.request !== undefined) {
+    return isRequestCloseJournal(context, value, plan, operationId);
   }
 
   if (plan.gitOff !== undefined || value.archiveMove !== undefined) {
@@ -207,6 +213,16 @@ export function isCloseJournal(
     return false;
   }
 
+  return isPlanOfThisClose(context, value, plan, operationId);
+}
+
+/** The identity, the intent and the resources of a Close with Git, whatever its stage. */
+function isPlanOfThisClose(
+  context: ResolvedProjectHome,
+  value: Record<string, unknown>,
+  plan: Record<string, unknown>,
+  operationId: string,
+): boolean {
   if (
     value.version !== 1 ||
     value.projectId !== context.project.projectId ||
@@ -307,14 +323,24 @@ function isCoherentCloseScope(plan: Record<string, unknown>): boolean {
   }
 
   const linked = plan.source.instanceId !== undefined;
+  if (plan.via !== undefined) {
+    return (
+      plan.via === 'pull-request' &&
+      plan.kind === 'specification-close' &&
+      plan.location === 'active' &&
+      linked &&
+      plan.integrateToTargetBranch === true &&
+      plan.finishAfterExternalMerge === undefined &&
+      plan.target === undefined &&
+      typeof plan.targetBranch === 'string' &&
+      plan.targetBranch !== '' &&
+      plan.targetBranch !== plan.source.branch &&
+      plan.configRevision !== undefined
+    );
+  }
+
   if (plan.kind === 'worktree-close' || plan.kind === 'workspace-close') {
     if (!linked || plan.integrateToTargetBranch !== undefined) {
-      return false;
-    }
-
-    // A workspace-level Close never supports finishAfterExternalMerge; its own CloseIntent variant
-    // has no such field at all.
-    if (plan.kind === 'workspace-close' && plan.finishAfterExternalMerge !== undefined) {
       return false;
     }
   } else if (plan.kind === 'specification-close') {
@@ -454,6 +480,177 @@ function isGitOffCloseJournal(
   );
 }
 
+const MERGED_PARTS = ['prepared', 'pushed?', 'changeRequest?', 'merged'];
+
+/** The parts of `request` each stage has to have or may have (`?`). Any other is not coherent. */
+const REQUEST_PARTS: Readonly<Record<string, readonly string[]>> = {
+  reserved: [],
+  'archive-prepared': ['prepared', 'pushed?', 'changeRequest?'],
+  'request-initiated': ['prepared', 'pushed'],
+  'request-waiting': ['prepared', 'pushed', 'changeRequest?', 'quiet?'],
+  'merge-initiated': ['prepared', 'pushed', 'changeRequest', 'merge', 'quiet?'],
+  'merge-confirmed': MERGED_PARTS,
+  'main-level-initiated': [...MERGED_PARTS, 'level'],
+  'binding-rebound': MERGED_PARTS,
+  'disposal-initiated': MERGED_PARTS,
+  completed: MERGED_PARTS,
+  'cancel-initiated': ['prepared', 'pushed?', 'changeRequest?', 'closedAt?'],
+};
+const REQUEST_PART_NAMES = [
+  'prepared',
+  'pushed',
+  'changeRequest',
+  'merge',
+  'merged',
+  'level',
+  'closedAt',
+  'quiet',
+];
+
+/**
+ * A Specification Close through a change request (`plan.via`). It never carries the evidence of a merge
+ * made here, and nothing it carries is accepted without `via`: a journal of either way stays one.
+ */
+function isRequestCloseJournal(
+  context: ResolvedProjectHome,
+  value: Record<string, unknown>,
+  plan: Record<string, unknown>,
+  operationId: string,
+): boolean {
+  const { stage, request } = value;
+  const parts =
+    typeof stage === 'string' && Object.hasOwn(REQUEST_PARTS, stage)
+      ? REQUEST_PARTS[stage]
+      : undefined;
+  if (
+    parts === undefined ||
+    plan.via !== 'pull-request' ||
+    plan.gitOff !== undefined ||
+    value.archiveMove !== undefined ||
+    value.archive !== undefined ||
+    value.integration !== undefined ||
+    value.scratch !== undefined ||
+    // It removes a worktree, so the files there were decided about.
+    value.cleanup === undefined ||
+    !isRecord(request) ||
+    !isArchiveRequest(request, plan, operationId) ||
+    REQUEST_PART_NAMES.some((name) =>
+      request[name] === undefined
+        ? parts.includes(name)
+        : !parts.includes(name) && !parts.includes(name + '?'),
+    )
+  ) {
+    return false;
+  }
+
+  const isRebound =
+    stage === 'binding-rebound' || stage === 'disposal-initiated' || stage === 'completed';
+  const outcome =
+    stage !== 'completed'
+      ? undefined
+      : keepsWorktree(value.cleanup)
+        ? 'integrated-worktree-kept'
+        : 'integrated-and-removed';
+
+  return (
+    value.outcome === outcome &&
+    (isRebound
+      ? Number.isSafeInteger(value.reboundRevision) &&
+        (value.reboundRevision as number) > (plan.registryRevision as number)
+      : value.reboundRevision === undefined) &&
+    isPlanOfThisClose(context, value, plan, operationId)
+  );
+}
+
+/** The shape of every part; which of them a stage has is {@link REQUEST_PARTS}. */
+function isArchiveRequest(
+  request: Record<string, unknown>,
+  plan: Record<string, unknown>,
+  operationId: string,
+): boolean {
+  const {
+    prepared,
+    changeRequest,
+    branchRequest,
+    merge,
+    refusedMerge,
+    merged,
+    level,
+    quiet,
+    standing,
+  } = request;
+
+  return (
+    isTime(request.startedAt) &&
+    typeof request.startedBy === 'string' &&
+    request.startedBy !== '' &&
+    isCommit(request.since) &&
+    isCommit(request.archiveTree) &&
+    isInventoryOf(request.activeFiles, 'specs/active/' + String(plan.slug)) &&
+    typeof request.branch === 'string' &&
+    // Pushed to: never a branch that somebody else works on.
+    request.branch.startsWith('specflow/archive-') &&
+    request.branch.endsWith('-' + operationId.slice(0, 8)) &&
+    isFullRef('refs/heads/' + request.branch) &&
+    (prepared === undefined ||
+      (isRecord(prepared) && isCommit(prepared.commit) && isCommit(prepared.base))) &&
+    (request.pushed === undefined || isCommit(request.pushed)) &&
+    (changeRequest === undefined || isRequestLink(changeRequest)) &&
+    (branchRequest === undefined ||
+      (isRequestLink(branchRequest) &&
+        isCommit(branchRequest.headCommit) &&
+        (branchRequest.outcome === undefined ||
+          ['closed', 'new-commits', 'not-closed'].includes(branchRequest.outcome as string)))) &&
+    (merge === undefined ||
+      (isRecord(merge) && merge.headCommit === request.pushed && isTime(merge.startedAt))) &&
+    (refusedMerge === undefined ||
+      (isRecord(refusedMerge) &&
+        isCommit(refusedMerge.headCommit) &&
+        isTime(refusedMerge.at) &&
+        typeof refusedMerge.reason === 'string')) &&
+    (merged === undefined || (isRecord(merged) && isCommit(merged.commit) && isTime(merged.at))) &&
+    (level === undefined ||
+      (isRecord(level) &&
+        isCommit(level.from) &&
+        isCommit(level.to) &&
+        typeof level.workspaceId === 'string' &&
+        CLOSE_UUID.test(level.workspaceId))) &&
+    (request.closedAt === undefined || isTime(request.closedAt)) &&
+    (quiet === undefined ||
+      (isRecord(quiet) &&
+        ['not-started', 'waiting'].includes(quiet.ci as string) &&
+        isTime(quiet.since))) &&
+    (standing === undefined || isStanding(standing))
+  );
+}
+
+const isRequestLink = (value: unknown): value is Record<string, unknown> =>
+  isRecord(value) &&
+  isCount(value.number) &&
+  typeof value.url === 'string' &&
+  /^https?:\/\//u.test(value.url);
+
+/** It is only shown, so a `kind` this code does not know is no reason to refuse every journal. */
+const isStanding = (value: unknown): boolean =>
+  isRecord(value) &&
+  typeof value.kind === 'string' &&
+  value.kind !== '' &&
+  isTime(value.at) &&
+  (value.retryAt === undefined || isTime(value.retryAt)) &&
+  (value.failedLooks === undefined || isCount(value.failedLooks)) &&
+  (value.reason === undefined || typeof value.reason === 'string') &&
+  (value.detail === undefined || typeof value.detail === 'string') &&
+  (value.paths === undefined ||
+    (Array.isArray(value.paths) && value.paths.every((path) => typeof path === 'string'))) &&
+  (value.count === undefined || isCount(value.count));
+
+const isCommit = (value: unknown): boolean => typeof value === 'string' && COMMIT.test(value);
+
+const isCount = (value: unknown): boolean => Number.isSafeInteger(value) && (value as number) > 0;
+
+const isTime = (value: unknown): boolean =>
+  typeof value === 'string' && !Number.isNaN(Date.parse(value));
+
 function isArchiveEvidence(value: unknown, plan: Record<string, unknown>, stage: string): boolean {
   if (
     plan.kind !== 'specification-close' ||
@@ -574,27 +771,33 @@ function isArchiveMove(
     typeof value.archivedManifestSha256 !== 'string' ||
     !SHA.test(value.archivedManifestSha256) ||
     typeof value.sourcePath !== 'string' ||
-    typeof value.destinationPath !== 'string' ||
-    !Array.isArray(value.files) ||
-    value.files.length === 0
+    typeof value.destinationPath !== 'string'
   ) {
     return false;
   }
 
-  const files: readonly unknown[] = value.files;
+  return isInventoryOf(value.files, value.sourcePath);
+}
+
+/** The ordered files of the Specification folder `sourcePath`, its manifest among them. */
+function isInventoryOf(value: unknown, sourcePath: string): boolean {
+  if (!Array.isArray(value) || value.length === 0) {
+    return false;
+  }
+
+  const files: readonly unknown[] = value;
   const counted = files.filter(
     (file) =>
       !(
         isRecord(file) &&
         typeof file.relativePath === 'string' &&
-        isHistoryPathOf(String(value.sourcePath), file.relativePath)
+        isHistoryPathOf(sourcePath, file.relativePath)
       ),
   );
   if (counted.length > ARCHIVE_FILES_MAX) {
     return false;
   }
 
-  const sourcePath = String(value.sourcePath);
   const manifestPath = sourcePath + '/specification.yaml';
   const valid = files.every((file, index) => {
     if (

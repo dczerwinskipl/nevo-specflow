@@ -79,7 +79,38 @@ successful Close (200) whose worktree is still on disk. A Close with `reason: "a
 continued with a new Worktree Close instead, after a branch update when the merge conflicts
 ([continuing a Close](../../architecture/runtime/specification-close-admission.md#continuing-a-close)).
 
+In a project that merges its branches through pull requests, a Specification Close first needs the branch
+merged on the remote. Until then it is refused with `CLOSE_PREFLIGHT` (422), and `notIntegrated` names the
+one thing to do. Its `changeRequest`, like `mergedRequest` in the preview, is there only for a caller with
+`repository.view`. Then SpecFlow opens a pull request with nothing but the archive, waits for the checks and
+rules of the repository, merges it, brings the merge into the local integration branch and removes the
+worktree. The preview says so with `via: "pull-request"`.
+
+- The Close answers 202 while it waits, and the Runtime that has the project goes on with it: it looks
+  about once a minute, also after a restart, and never before `standing.retryAt`. Before each write it
+  checks that the person who started the Close still may.
+- `closing` says how it stands: its `step`, what it waits for (`standing`), and `closedAt` once the
+  integration branch has the archive. It is in the answers of Close, in the Specifications list, in the
+  workspace view and in `GET /api/specs/{specId}/closing`, which needs only `spec.view`. The pull request
+  is there only for a caller with `repository.view`. File names and the output of a refused push are in
+  `obstacle` of the answers that need the permission to close.
+- A pull request of the branch that is still open although all of its work is merged is closed after the
+  archive. The preview names it as `openChangeRequest`. `branchChangeRequest` has its `outcome`
+  ([values](../../architecture/runtime/specification-close-through-pull-request.md#the-open-pull-request-of-the-branch)):
+  in `closing`, then in the result of the Close and in the workspace view. All of them need
+  `repository.view`.
+- From `closedAt` on the Specification is closed: the list has it in `archive`, and the Close answers 200
+  with `main-pending` or `cleanup-pending` while the last steps go on.
+- `POST .../close/operations/{operationId}/resume` looks now. Whoever calls it becomes the person the
+  Close is for. `files` of that request is used only when the worktree is removed next; otherwise the
+  answer has `filesNotUsed`.
+- `POST .../close/operations/{operationId}/cancel` closes the pull request and leaves the Specification
+  open: 200 `cancelled`, or 202 while the host has not confirmed it. Once the merge was asked for it is
+  refused with `CLOSE_ALREADY_MERGING` (409).
+
 See [Close admission and refusals](../../architecture/runtime/specification-close-admission.md)
-for blockers and required confirmation, and
+for blockers and required confirmation,
+[Close through a pull request](../../architecture/runtime/specification-close-through-pull-request.md)
+for its stages and what each `standing` waits for, and
 [Specification lifecycle](../../architecture/runtime/specification-lifecycle.md)
 for Git effects, journal recovery and rebind guarantees.

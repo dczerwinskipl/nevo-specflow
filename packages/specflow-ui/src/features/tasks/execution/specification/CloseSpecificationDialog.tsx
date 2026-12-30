@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type JSX, type ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -18,12 +18,13 @@ import type {
   CloseMerge,
   CloseResult,
   RepositoryBlocker,
+  SpecificationClosing,
 } from '@nevo/specflow-contracts/specs';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../../app/useAppServices';
-import { useFreshIntegration } from '../../../git';
+import { RefusedCloseAction, RefusedCloseStatus, useFreshIntegration } from '../../../git';
 import { useCheckoutGitState } from '../../../git/read-model';
-import type { DocumentItem } from '../../../specs/read-model';
+import { useSpecificationWorkspace, type DocumentItem } from '../../../specs/read-model';
 import { taskKeys } from '../../queries';
 import { workflowRefusalOf } from '../refusal';
 import type { CloseOperation, ClosePreviewResult } from '../api';
@@ -33,6 +34,7 @@ import type { BlockerTask } from './BlockerGroups';
 import {
   DOCUMENT_COMMIT_RECHECK,
   closeDialogOutcome,
+  followed,
   readsRecordedClose,
   waitsForDocumentCommits,
   type CloseDialogOutcome,
@@ -51,9 +53,13 @@ import {
 import { AgentWorking, type SpecificationSession } from './close/AgentWorking';
 import { closeKeys, invalidateAfterClose } from './close/closeQueries';
 import { pendingStateOf } from './close/pendingState';
+import { ClosingAction, ClosingRefusal } from './close/ClosingAction';
+import { GoingOn } from './close/GoingOn';
 import { mergesNothing, ReadyRows, readyStatus } from './close/ReadyFacts';
 import { RepositoryActions } from './close/RepositoryActions';
 import { SetAsideBlockers } from './close/SecuredWork';
+import { ThroughRequestStatus } from './close/ThroughRequestStatus';
+import { useClosingCommands } from './close/useClosingCommands';
 import { StatusFact, type DialogStatus } from '../../../../shared/dialog-status';
 import {
   useContinueClose,
@@ -127,6 +133,9 @@ export interface CloseSpecificationDialogProps {
  * refused with, and Check again for the repository ones. Ready: what closing does and, for files of
  * the worktree that are not in Git, what to do with them. Closed with the worktree still on disk:
  * why, and how to finish. A refused or failed check says what to do and checks again on request.
+ * In a project whose branches are merged through pull requests: what of the branch is not merged and
+ * the next action of the screen, and after the start how far the closing got. It goes on without the
+ * dialog.
  */
 export function CloseSpecificationDialog(props: CloseSpecificationDialogProps) {
   return props.open ? <OpenCloseDialog {...props} /> : null;
@@ -298,6 +307,12 @@ function OpenCloseDialog({
     },
   });
   const continued = useContinueClose(specId, closed);
+  const workspace = useSpecificationWorkspace(specId).data;
+  const [readClosing, setReadClosing] = useState(workspace?.closing?.operationId);
+  if (workspace?.closing && workspace.closing.operationId !== readClosing) {
+    setReadClosing(workspace.closing.operationId);
+  }
+
   const checkAgain = () => {
     setRechecksFrom(preview.errorUpdateCount);
     integration.forgetPull();
@@ -317,7 +332,7 @@ function OpenCloseDialog({
   // document commits keep their own checking line.
   const rereading =
     preview.isFetching && !(previewRefusal && waitsForDocumentCommits(previewRefusal));
-  const settled = closeDialogOutcome({
+  const answered = closeDialogOutcome({
     ...(workflowBlockers ? { workflowBlockers } : {}),
     ...(occupancy.data ? { occupancyBlockers: occupancy.data.blockers } : {}),
     preview: rereading
@@ -343,6 +358,14 @@ function OpenCloseDialog({
         ? { status: 'success', ...recorded.data }
         : { status: recorded.isError && !recorded.isFetching ? 'error' : 'pending' },
   });
+  // The screen reads it again while it goes on.
+  const settled = followed(answered, {
+    closing: workspace?.closing,
+    closedAt: workspace?.closedAt,
+    wasRead: answered.kind === 'going-on' && answered.closing.operationId === readClosing,
+  });
+  const goingOn = settled.kind === 'going-on' ? settled.closing : undefined;
+  const closingCommands = useClosingCommands(specId, goingOn);
   // A refused attempt to go on may have changed whether it is merged: what is recorded now.
   const latest = usePendingClose(specId, { enabled: settled.kind === 'unfinished' }).data
     ?.operation;
@@ -373,6 +396,7 @@ function OpenCloseDialog({
     merging ||
     outcome.kind === 'cleanup-pending' ||
     outcome.kind === 'not-merged' ||
+    (outcome.kind === 'going-on' && goingOn?.closedAt !== undefined) ||
     (outcome.kind === 'agent-working' && outcome.archived === true) ||
     (outcome.kind === 'unfinished' && archivedMeanwhile);
   const dismiss = () => {
@@ -427,7 +451,19 @@ function OpenCloseDialog({
     action();
   };
 
-  const title = titleOf(t, outcome, { archived, onlyWorktree: removesOnly });
+  const isThroughRequest = preview.data?.via === 'pull-request';
+  // The answer takes a while: until then the dialog says already what goes on.
+  const starting: SpecificationClosing | undefined =
+    outcome.kind === 'closing' && isThroughRequest && close.variables
+      ? {
+          operationId: close.variables.plan.operationId,
+          step: 'request',
+          startedAt: new Date(close.submittedAt).toISOString(),
+        }
+      : undefined;
+  const title = starting
+    ? t('git.next.closing.title')
+    : titleOf(t, outcome, { archived, onlyWorktree: removesOnly });
 
   const leave = () => onOpenChange(false);
   const footerOf = (action: ReactNode) => (
@@ -456,7 +492,7 @@ function OpenCloseDialog({
   const setAsideWork = outcome.kind === 'ready' ? (preview.data?.setAsideWork ?? []) : [];
   const view = ((): {
     /** What is going on, first under the title. */
-    status: DialogStatus;
+    status: DialogStatus | JSX.Element;
     body?: ReactNode;
     footer: ReactNode;
   } => {
@@ -739,6 +775,42 @@ function OpenCloseDialog({
             </Button>
           ),
         };
+      case 'not-integrated':
+        return {
+          status: <RefusedCloseStatus specId={specId} refusal={outcome.refusal} />,
+          footer: (
+            <>
+              <DialogDismiss data-initial-focus="" onClick={dismiss}>
+                {t('common.cancel')}
+              </DialogDismiss>
+              <RefusedCloseAction
+                specId={specId}
+                refusal={outcome.refusal}
+                title={specTitle}
+                onCheckAgain={checkAgain}
+              />
+            </>
+          ),
+        };
+      case 'going-on': {
+        const { closing } = outcome;
+
+        return {
+          status: <GoingOn specId={specId} closing={closing} isAccepted />,
+          body: <ClosingRefusal refusal={closingCommands.refusal} />,
+          footer: footerOf(
+            closing.closedAt === undefined ? (
+              <ClosingAction
+                specId={specId}
+                title={specTitle}
+                closing={closing}
+                commands={closingCommands}
+              />
+            ) : null,
+          ),
+        };
+      }
+
       case 'cleanup-pending': {
         const { operation, cleanup } = outcome;
         const left = pendingStatus(t, operation, continued);
@@ -836,17 +908,35 @@ function OpenCloseDialog({
 
       case 'ready':
       case 'closing': {
+        if (starting) {
+          return {
+            status: <GoingOn specId={specId} closing={starting} isAccepted={false} />,
+            // Dismissed now, the dialog could not say that the Close was refused.
+            footer: <DialogDismiss disabled>{t('workflowExecution.exit.dismiss')}</DialogDismiss>,
+          };
+        }
+
         const closing = outcome.kind === 'closing';
         // Then the worktree is what the status is about, and has no row of its own.
         const removes = removesOnly && !choice.keeps && files?.keepOnly === undefined;
-        const pull = removesOnly ? undefined : integration.pullOf(targetOf(outcome.merge));
+        // A Close through a pull request brings the local branch up to date itself.
+        const pull =
+          removesOnly || isThroughRequest ? undefined : integration.pullOf(targetOf(outcome.merge));
 
         return {
-          status: readyStatus(t, {
-            merge: outcome.merge,
-            archives: !merging,
-            removes: removes ? files : undefined,
-          }),
+          status: isThroughRequest ? (
+            <ThroughRequestStatus
+              specId={specId}
+              branch={targetOf(outcome.merge) || (integrationBranch ?? '')}
+              merged={preview.data?.mergedRequest?.reference}
+            />
+          ) : (
+            readyStatus(t, {
+              merge: outcome.merge,
+              archives: !merging,
+              removes: removes ? files : undefined,
+            })
+          ),
           body: (
             <>
               {/* The discarded work is named by the preview: Close is offered only once it was read. */}
@@ -859,6 +949,7 @@ function OpenCloseDialog({
                     onPulled: checkAgain,
                   }
                 }
+                openRequest={preview.data?.openChangeRequest}
                 abandoned={position?.kind === 'terminal' && position.outcome === 'abandoned'}
                 reason={abandonment?.reason}
                 documents={documents}
@@ -910,6 +1001,7 @@ function OpenCloseDialog({
   // Only beside what was read from the integration branch.
   const aboutIntegration =
     setAsideWork.length === 0 &&
+    starting === undefined &&
     (outcome.kind === 'ready' ||
       outcome.kind === 'closing' ||
       (outcome.kind === 'blocked' && outcome.repository.length > 0));
@@ -931,11 +1023,9 @@ function OpenCloseDialog({
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <DialogBody className="grid gap-4">
-          {/* Its text is announced, also when it changes by itself: the same element in every state. */}
+          {/* `StatusFact` and `GoingOn` announce what changes in them by itself. */}
           <DialogDescription asChild className="text-content-primary">
-            <div>
-              <StatusFact {...view.status} />
-            </div>
+            <div>{'title' in view.status ? <StatusFact {...view.status} /> : view.status}</div>
           </DialogDescription>
           {/* How old what stops the branch says is comes after it. */}
           {outcome.kind === 'blocked' ? view.body : null}
@@ -966,6 +1056,14 @@ function titleOf(
     outcome.kind === 'not-merged' ? outcome.merged : onlyWorktree && outcome.kind !== 'unfinished'
   ) {
     return t('workflowExecution.close.pending.remove');
+  }
+
+  if (outcome.kind === 'going-on') {
+    return t(
+      outcome.closing.closedAt === undefined
+        ? 'git.next.closing.title'
+        : 'workflowExecution.close.closed',
+    );
   }
 
   const left =

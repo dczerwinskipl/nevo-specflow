@@ -1,6 +1,16 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { cp, mkdir, mkdtemp, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -634,7 +644,9 @@ describe.concurrent('push and pull', { timeout: 120_000 }, () => {
     expect(git(root, 'merge-base', 'HEAD', published)).toBe(published);
     expect(await update('integration')).toMatchObject(completed);
     expect(await readNewChangeRequest(engine, specId, merged)).toBe('available');
-    expect((await push()).state).toMatchObject({ branch: { state: 'in-sync' } });
+    const { state } = await push();
+    expect(state).toMatchObject({ branch: { state: 'in-sync' } });
+    expect(state).not.toHaveProperty('closesLocally');
 
     // Put back by somebody else, a version this branch once had is not its own.
     git(colleague, 'fetch', 'origin');
@@ -683,6 +695,7 @@ describe.concurrent('push and pull', { timeout: 120_000 }, () => {
     await fetchProjectRemote(engine);
     expect(await readBranchRemoteState(engine, specId, { commits: false })).toMatchObject({
       integration: { branch: feature, pinned: true, local: { ahead: 0, behind: 1 } },
+      closesLocally: true,
     });
     await expect(pullIntegrationBranch(engine, { branch: feature })).rejects.toMatchObject({
       code: 'PULL_STALE',
@@ -696,7 +709,11 @@ describe.concurrent('push and pull', { timeout: 120_000 }, () => {
     expect(refs()).toEqual(before);
 
     const own = await readBranchRemoteState(engine, parent.specId, { commits: false });
-    expect(own).toMatchObject({ integration: { branch: 'main', local: { behind: 1 } } });
+    // In the main folder, so a Close has no branch to propose.
+    expect(own).toMatchObject({
+      integration: { branch: 'main', local: { behind: 1 } },
+      closesLocally: true,
+    });
     expect(own).not.toHaveProperty('integration.pinned');
   });
 
@@ -748,6 +765,30 @@ describe.concurrent('push and pull', { timeout: 120_000 }, () => {
     git(bare, 'update-ref', '-d', 'refs/heads/main');
     expect(await pull()).toEqual({ moved: false, reason: 'not-on-remote' });
     expect(await inspectCreateOptions(engine)).toMatchObject({ defaultBaseRef: 'HEAD' });
+  });
+
+  it('leaves an ignored file alone that the integration branch of the remote now has', async () => {
+    const { engine, work, colleague } = await openProject();
+    const from = git(work, 'rev-parse', 'main');
+    await writeFile(join(work, '.git', 'info', 'exclude'), 'local.env\n');
+    await writeFile(join(work, 'local.env'), 'mine\n');
+    await commit(colleague, 'local.env', 'theirs\n');
+    git(colleague, 'push', 'origin', 'main');
+    const pull = async () => (await pullIntegrationBranch(engine, { branch: 'main' })).result;
+
+    const refused = {
+      moved: false,
+      reason: 'ignored-file-in-the-way',
+      paths: ['local.env'],
+      count: 1,
+    };
+    expect(await pull()).toEqual(refused);
+    expect(await readFile(join(work, 'local.env'), 'utf8')).toBe('mine\n');
+    expect(git(work, 'rev-parse', 'HEAD')).toBe(from);
+    expect(git(work, 'status', '--porcelain')).toBe('');
+
+    await rm(join(work, 'local.env'));
+    expect(await pull()).toMatchObject({ moved: true, from });
   });
 });
 

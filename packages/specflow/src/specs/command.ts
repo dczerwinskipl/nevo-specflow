@@ -13,6 +13,8 @@ import {
   previewPublicWorkspaceCloseOperation,
   inspectPublicWorkspaceCloseOperation,
   resumeCloseOperation,
+  inspectPublicCloseOperation,
+  pendingCloseOperation,
   inspectCloseWithoutGitOperation,
   resumeCloseWithoutGitOperation,
   discoverSpecifications,
@@ -20,14 +22,20 @@ import {
   openSpecFlowEngine,
   resolveSpecification,
   withCheckoutQuiescence,
+  withClosing,
   type CreateSpecificationRequest,
   type DiscoveredSpecification,
+  type PublicCloseOperation,
   type SpecFlowEngine,
   type WorktreeFiles,
 } from '@nevo/specflow-engine';
 import { inspectCloseOperationDiagnostic } from '@nevo/specflow-engine/diagnostics';
-import { sessionStoreCheckoutQuiescence } from '@nevo/specflow-runtime';
-import { Command, InvalidArgumentError } from 'commander';
+import {
+  localClosingPort,
+  sessionStoreCheckoutQuiescence,
+  TRUSTED_LOCAL_SUBJECT,
+} from '@nevo/specflow-runtime';
+import { Command, InvalidArgumentError, Option } from 'commander';
 
 import { createDocumentsCommand, type DocumentsCommandContext } from '../documents/command';
 import { createBranchCommand } from './branch';
@@ -44,10 +52,12 @@ import {
   ARCHIVED_WITHOUT_GIT,
   contentOnTargetLine,
   previewCloseForCli,
+  throughPullRequestLine,
   withoutGitLines,
 } from './close/preview';
 import { reportingCloseRefusals, type RefusedClose } from './close/refusal';
 import { closeResultLines } from './close/result';
+import { createValidateCommand } from './validate';
 import { runExecution } from '../execution-session';
 import { localOwner } from '../local-actor';
 import {
@@ -108,6 +118,43 @@ async function mergeAsReported<T>(
 
   return refusedAsReported(context, json, { ...close, ...fetched }, body);
 }
+
+/** Continues a Close, one through a pull request for the person who started it. */
+async function resumeAsReported(
+  context: SpecsCommandContext,
+  engine: SpecFlowEngine,
+  operationId: string,
+  options: CliFileOptions & { readonly projectRoot?: string; readonly json?: boolean },
+): Promise<void> {
+  const { projectRoot, json } = options;
+  const result = await refusedAsReported(
+    context,
+    json,
+    { operationId, projectRoot, again: resumeCommand(operationId, projectRoot) },
+    async () => {
+      const startedBy = (await inspectPublicCloseOperation(engine, operationId))?.closing
+        ?.startedBy;
+
+      return closeWithFiles(options, (files) =>
+        resumeCloseOperation(engine, operationId, files, startedBy),
+      );
+    },
+  );
+  if (json) {
+    output(context, result);
+
+    return;
+  }
+
+  closeResultLines('Close', result, projectRoot).forEach((line) => context.stdout(line));
+  const decided = [options.copyFiles, options.deleteFile, options.keepWorktree].some(Boolean);
+  if (decided && result.kind !== 'workspace-close' && isBeforeRemoval(result)) {
+    stderrOf(context)('The choice about the files was not used: the worktree is not removed yet.');
+  }
+}
+
+const isBeforeRemoval = ({ closing }: PublicCloseOperation): boolean =>
+  closing !== undefined && closing.step !== 'worktree';
 
 /** The Close of this call; its command repeats it with the same options, but for the files. */
 function closeOf(
@@ -397,6 +444,12 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
     .option('--project-root <path>', 'Require this verified Project Home root')
     .option('--archive-only', 'Archive linked Specification without merging or removing worktree')
     .option('--preview', 'Inspect the Close plan without writing')
+    .addOption(
+      new Option(
+        '--resume',
+        'Continue the unfinished Close of this Specification, for example one that waited for its pull request',
+      ).conflicts(['preview', 'archiveOnly', 'operationId']),
+    )
     .option(
       '--secured-work <ref=sha>',
       "Confirm one ref of the agents' discarded work the preview named, as <ref>=<sha> (repeat for each); Close deletes exactly these and refuses when the work differs. Close never deletes set-aside work: it refuses while any exists",
@@ -410,10 +463,22 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
         specId: string,
         options: CliCloseOptions & {
           archiveOnly?: boolean;
+          resume?: boolean;
           securedWork: { ref: string; sha: string }[];
         },
       ) => {
         const engine = await engineForClose(context.cwd, options.projectRoot);
+        if (options.resume) {
+          const pending = await pendingCloseOperation(engine, specId);
+          if (!pending) {
+            throw new Error('There is no unfinished Close of this Specification.');
+          }
+
+          await resumeAsReported(context, engine, pending.operationId, options);
+
+          return;
+        }
+
         const operationId = options.operationId ?? randomUUID();
         const request = {
           kind: 'specification-close' as const,
@@ -440,6 +505,10 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
               plan.merge.reason === 'git-off'
             ) {
               withoutGitLines(plan.merge.checkout).forEach(stderrOf(context));
+            }
+
+            if (!options.json && plan.merge.status === 'integrates' && plan.via !== undefined) {
+              stderrOf(context)(throughPullRequestLine(plan.merge.targetBranch));
             }
 
             if (!options.json && plan.merge.status === 'integrates' && plan.merge.contentOnTarget) {
@@ -475,6 +544,7 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
             closeSpecificationOperation(engine, {
               ...request,
               securedWork: options.securedWork,
+              startedBy: TRUSTED_LOCAL_SUBJECT,
               ...(files ? { files } : {}),
             }),
           ),
@@ -485,7 +555,10 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
           closeResultLines('Specification Close', result, options.projectRoot).forEach((line) =>
             context.stdout(line),
           );
-          context.stdout('Outcome: ' + (result.outcome ?? result.status));
+          if (!result.closing) {
+            context.stdout('Outcome: ' + (result.outcome ?? result.status));
+          }
+
           if (result.outcome === 'archived-without-git') {
             context.stdout(ARCHIVED_WITHOUT_GIT);
           }
@@ -585,24 +658,7 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
         options: CliFileOptions & { projectRoot?: string; json?: boolean },
       ) => {
         const engine = await engineForClose(context.cwd, options.projectRoot);
-        const result = await refusedAsReported(
-          context,
-          options.json,
-          {
-            operationId,
-            projectRoot: options.projectRoot,
-            again: resumeCommand(operationId, options.projectRoot),
-          },
-          () =>
-            closeWithFiles(options, (files) => resumeCloseOperation(engine, operationId, files)),
-        );
-        if (options.json) {
-          output(context, result);
-        } else {
-          closeResultLines('Close', result, options.projectRoot).forEach((line) =>
-            context.stdout(line),
-          );
-        }
+        await resumeAsReported(context, engine, operationId, options);
       },
     );
 
@@ -677,6 +733,8 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
       }
     });
 
+  specs.addCommand(createValidateCommand(context));
+
   specs
     .command('resolve')
     .description('Resolve a canonical Spec ID and its verified source workspace')
@@ -729,7 +787,7 @@ function collectSecuredWork(
 /**
  * Closing the caller's own linked checkout must not invalidate Engine's control workspace. The CLI
  * does not own the Session store, so its Close asks the store's owner record whether an agent can
- * work in a checkout it removes.
+ * work in a checkout it removes. A Close through a pull request asks the project's Git host itself.
  */
 async function engineForClose(cwd: string, projectRoot?: string): Promise<SpecFlowEngine> {
   const selected = await engineAt(cwd, projectRoot);
@@ -738,7 +796,10 @@ async function engineForClose(cwd: string, projectRoot?: string): Promise<SpecFl
     projectRoot: selected.context.project.homeRoot,
   });
 
-  return withCheckoutQuiescence(engine, sessionStoreCheckoutQuiescence(engine));
+  return withClosing(
+    withCheckoutQuiescence(engine, sessionStoreCheckoutQuiescence(engine)),
+    localClosingPort(engine),
+  );
 }
 
 interface CliCloseOptions extends CliFileOptions {

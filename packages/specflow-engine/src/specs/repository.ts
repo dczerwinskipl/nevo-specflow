@@ -6,6 +6,7 @@ import {
   SpecificationError,
   parseSpecificationManifestText,
   validateSpecificationSlug,
+  type SpecificationLocation,
   type SpecificationManifest,
 } from './model';
 
@@ -29,16 +30,55 @@ export async function listWorkspaceSpecifications(
   /** Only Create admission may omit directories owned by manifest-writing journals. */
   skipActiveSlugs?: ReadonlySet<string>,
 ): Promise<readonly WorkspaceSpecification[]> {
+  const specifications: WorkspaceSpecification[] = [];
+  const seenIds = new Set<string>();
+  const seenSlugs = new Set<string>();
+
+  for (const folder of await listSpecificationFolders(workspaceRoot)) {
+    // Other directories still undergo strict manifest validation. The caller
+    // may exclude only journal-owned incomplete Create publications.
+    const isSkipped =
+      folder.location === 'active' && !folder.isLink && skipActiveSlugs?.has(folder.name);
+    if (isSkipped) {
+      continue;
+    }
+
+    const specification = await readSpecificationFolder(workspaceRoot, folder);
+    const { specId, slug } = specification;
+    if (seenIds.has(specId) || seenSlugs.has(slug)) {
+      throw new SpecificationError(
+        'SPEC_CONFLICT',
+        'Duplicate specification ID or slug in one checkout: ' + slug,
+      );
+    }
+
+    seenIds.add(specId);
+    seenSlugs.add(slug);
+    specifications.push(specification);
+  }
+
+  return specifications;
+}
+
+/** An entry of `specs/active` or `specs/archive` that has to be a Specification. */
+export interface SpecificationFolder {
+  readonly location: SpecificationLocation;
+  readonly name: string;
+  /** Refused when it is read. */
+  readonly isLink: boolean;
+}
+
+/** The active ones first, each by name; plain files beside them (a README) are none. */
+export async function listSpecificationFolders(
+  workspaceRoot: string,
+): Promise<readonly SpecificationFolder[]> {
   await assertWorkspaceRoot(workspaceRoot);
   const specsRoot = join(workspaceRoot, SPECIFICATION_ROOT);
   if (!(await physicalDirectoryExists(specsRoot))) {
     return [];
   }
 
-  const specifications: WorkspaceSpecification[] = [];
-  const seenIds = new Set<string>();
-  const seenSlugs = new Set<string>();
-
+  const folders: SpecificationFolder[] = [];
   for (const location of ['active', 'archive'] as const) {
     const directory = join(specsRoot, location);
     if (!(await physicalDirectoryExists(directory))) {
@@ -47,86 +87,77 @@ export async function listWorkspaceSpecifications(
 
     const entries = await readdir(directory, { withFileTypes: true });
     entries.sort((a, b) => a.name.localeCompare(b.name));
-
-    for (const entry of entries) {
-      if (entry.isSymbolicLink()) {
-        throw new SpecificationError(
-          'SPEC_SOURCE_INVALID',
-          'Specification entry must not be a symbolic link: ' + entry.name,
-        );
-      }
-
-      if (!entry.isDirectory()) {
-        continue;
-      }
-
-      let slug: string;
-      try {
-        slug = validateSpecificationSlug(entry.name);
-      } catch {
-        throw new SpecificationError(
-          'SPEC_SOURCE_INVALID',
-          'Invalid specification directory name: ' + entry.name,
-        );
-      }
-
-      // Other directories still undergo strict manifest validation. The caller
-      // may exclude only journal-owned incomplete Create publications.
-      if (location === 'active' && skipActiveSlugs?.has(slug)) {
-        continue;
-      }
-
-      const base = join(directory, slug);
-      await requirePhysicalDirectory(base);
-      // Fail closed for a deprecated manifest, duplicate candidate or case alias
-      // by preferring the new filename. Exactly one physical source is allowed.
-      const manifestEntries = (await readdir(base, { withFileTypes: true })).filter((item) =>
-        /^(?:change|specification)\.yaml$/iu.test(item.name),
-      );
-      const manifestEntry = manifestEntries[0];
-      if (manifestEntries.length !== 1 || manifestEntry?.name !== 'specification.yaml') {
-        throw new SpecificationError(
-          'SPEC_SOURCE_INVALID',
-          'Specification directory must contain exactly one canonical manifest filename.',
-        );
-      }
-
-      const manifestName = manifestEntry.name;
-      const relativeManifestPath = 'specs/' + location + '/' + slug + '/' + manifestName;
-      const relativeOverviewPath = 'specs/' + location + '/' + slug + '/overview.md';
-      const manifestPath = join(base, manifestName);
-      await requirePhysicalFile(manifestPath);
-
-      let content: string;
-      try {
-        const handle = await open(manifestPath, 'r');
-        try {
-          content = await readManifestTextBounded(handle);
-        } finally {
-          await handle.close();
-        }
-      } catch {
-        throw new SpecificationError(
-          'SPEC_SOURCE_INVALID',
-          `Specification "${slug}" manifest could not be read.`,
-        );
-      }
-
-      const manifest = parseSpecificationManifestText(content, slug, location);
-      if (seenIds.has(manifest.specId) || seenSlugs.has(slug)) {
-        throw new SpecificationError(
-          'SPEC_CONFLICT',
-          'Duplicate specification ID or slug in one checkout: ' + slug,
-        );
-      }
-
-      seenIds.add(manifest.specId);
-      seenSlugs.add(slug);
-      specifications.push({ ...manifest, relativeManifestPath, relativeOverviewPath });
-    }
+    folders.push(
+      ...entries
+        .filter((entry) => entry.isSymbolicLink() || entry.isDirectory())
+        .map((entry) => ({ location, name: entry.name, isLink: entry.isSymbolicLink() })),
+    );
   }
 
-  return specifications;
+  return folders;
+}
+
+/** The manifest of one folder, strictly validated. */
+export async function readSpecificationFolder(
+  workspaceRoot: string,
+  { location, name, isLink }: SpecificationFolder,
+): Promise<WorkspaceSpecification> {
+  if (isLink) {
+    throw new SpecificationError(
+      'SPEC_SOURCE_INVALID',
+      'Specification entry must not be a symbolic link: ' + name,
+    );
+  }
+
+  let slug: string;
+  try {
+    slug = validateSpecificationSlug(name);
+  } catch {
+    throw new SpecificationError(
+      'SPEC_SOURCE_INVALID',
+      'Invalid specification directory name: ' + name,
+    );
+  }
+
+  const base = join(workspaceRoot, SPECIFICATION_ROOT, location, slug);
+  await requirePhysicalDirectory(base);
+  // Fail closed for a deprecated manifest, duplicate candidate or case alias
+  // by preferring the new filename. Exactly one physical source is allowed.
+  const manifestEntries = (await readdir(base, { withFileTypes: true })).filter((item) =>
+    /^(?:change|specification)\.yaml$/iu.test(item.name),
+  );
+  const manifestEntry = manifestEntries[0];
+  if (manifestEntries.length !== 1 || manifestEntry?.name !== 'specification.yaml') {
+    throw new SpecificationError(
+      'SPEC_SOURCE_INVALID',
+      'Specification directory must contain exactly one canonical manifest filename.',
+    );
+  }
+
+  const manifestName = manifestEntry.name;
+  const manifestPath = join(base, manifestName);
+  await requirePhysicalFile(manifestPath);
+
+  let content: string;
+  try {
+    const handle = await open(manifestPath, 'r');
+    try {
+      content = await readManifestTextBounded(handle);
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    throw new SpecificationError(
+      'SPEC_SOURCE_INVALID',
+      `Specification "${slug}" manifest could not be read.`,
+    );
+  }
+
+  return {
+    ...parseSpecificationManifestText(content, slug, location),
+    relativeManifestPath: 'specs/' + location + '/' + slug + '/' + manifestName,
+    relativeOverviewPath: 'specs/' + location + '/' + slug + '/overview.md',
+  };
 }
 
 /** Explicit scope; not an active-first fallback that can hide duplicates. */

@@ -27,6 +27,7 @@ semantics live under [workflow architecture](../workflow/).
 - [Specification Create/Close lifecycle](specification-lifecycle.md)
   - [Create admission and Git selection](specification-create-lifecycle.md)
   - [Specification Close archive](specification-close-lifecycle.md)
+  - [Specification Close through a pull request](specification-close-through-pull-request.md)
   - [Worktree integration and rebind](specification-worktree-integration.md)
 - [Specification documents](specification-documents.md)
   - [Manifest, registry and validation](document-manifest-and-registry.md)

@@ -1,8 +1,19 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { ApiError } from '../../../api';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
+import { fakeChangeRequestsApi } from '../../git/change-requests/changeRequests.stories-support';
+import {
+  closings,
+  refusedAs,
+  type ClosingScenario,
+} from '../../git/next-action/closing.stories-support';
 import type { ChangeRequestsApi } from '../../git/read-model';
+import { HOOK_REFUSAL, remoteRefusal } from '../../git/remote/remote.stories-support';
+import { CLOSING_REFRESH_MS } from '../../specs/read-model';
+import { SPEC } from '../execution/projections.stories-support';
+import { TASK, taskProjection, taskResponse } from '../pages/ProjectTaskAuthoring.stories-support';
 import { controlCenterProjection } from './controlCenter.stories-support';
 import {
   RoutedSpecificationApp,
@@ -19,19 +30,63 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function show(props: OverviewPullRequestProps) {
-  const source = overviewPullRequestSource(props);
+type List = ChangeRequestsApi['list'];
+
+function show(
+  props: OverviewPullRequestProps,
+  change: Partial<ControlCenterSource> = {},
+  path?: string,
+) {
+  const source = { ...overviewPullRequestSource(props), ...change };
   const api = source.changeRequests!;
-  const list = vi.fn<ChangeRequestsApi['list']>((...args) => api.list(...args));
-  render(<RoutedSpecificationApp source={{ ...source, changeRequests: { ...api, list } }} />);
+  const list = vi.fn<List>((...args) => api.list(...args));
+  render(
+    <RoutedSpecificationApp
+      source={{ ...source, changeRequests: { ...api, list } }}
+      {...(path ? { path } : {})}
+    />,
+  );
 
   return { list };
+}
+
+/** `read` answers only when the test says so. */
+function held<Input extends readonly unknown[], Answer>(
+  read: (...input: Input) => Promise<Answer>,
+) {
+  let release: (() => void) | undefined;
+
+  return {
+    read: async (...input: Input) => {
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+
+      return read(...input);
+    },
+    answer: () => act(() => release?.()),
+  };
 }
 
 const now = () => document.querySelector<HTMLElement>('[data-workflow-now]')!;
 const repository = () => document.querySelector<HTMLElement>('[data-git-repository]')!;
 const linkIn = (section: HTMLElement) =>
   within(section).queryByRole<HTMLAnchorElement>('link', { name: /#\d+ · / });
+/** What Now says to do: `line > page | button`, the blue button with a `*`. */
+const next = () => {
+  const line = now().querySelector<HTMLElement>('[data-next-line]');
+  const href =
+    line?.closest('a')?.getAttribute('href') ?? line?.querySelector('a')?.getAttribute('href');
+  const page = href ? ` > ${/(repository|ci)\?/.exec(href)?.[1] ?? 'host'}` : '';
+  const buttons = [...now().querySelectorAll('[data-slot="workflow-actions"] button')].map(
+    (one) => `${one.className.includes('bg-action-primary') ? '*' : ''}${one.textContent}`,
+  );
+
+  return [line ? `${line.textContent}${page}`.replaceAll('\u00a0', ' ') : '', ...buttons];
+};
+
+const CREATE = ['7 commits are not in main > repository', '*Create pull request'];
+const REBASE = ['Rebase in progress > repository', '*Open branch'];
 
 describe('the pull request on the Overview', () => {
   it('is only in the Branch block while Tasks are open', async () => {
@@ -43,296 +98,185 @@ describe('the pull request on the Overview', () => {
     expect(linkIn(now())).toBeNull();
   });
 
-  it.each([
-    ['running', 'CI running'],
-    ['failed', 'CI failed'],
+  // Every rule and its order: `nextAction.test.ts`.
+  it.each<[string, Omit<OverviewPullRequestProps, 'phase'>, string[]]>([
+    ['CI runs', { pullRequest: 'running' }, ['Pull request #82 · CI running > ci', '*Open CI/CD']],
+    [
+      'ready to merge',
+      { pullRequest: 'passed' },
+      ['Pull request #82 · Ready to merge > ci', '*Merge…'],
+    ],
+    [
+      'commits that were not pushed',
+      { pullRequest: 'passed', checkout: 'unpushed' },
+      ['Pull request #82 leaves out 20 commits > repository', '*Push'],
+    ],
     // An old result is not repeated as if it were current.
-    ['unreachable', 'Open'],
-  ] as const)('is in Now too once all Tasks are finished: %s', async (pullRequest, state) => {
-    show({ phase: 'closing', pullRequest });
+    [
+      'the host does not answer',
+      { pullRequest: 'unreachable' },
+      ['GitHub does not answer > ci', '*Check again'],
+    ],
+    ['nothing proposed yet', { pullRequest: 'first-available' }, CREATE],
+    [
+      'main has the merge, the branch does not',
+      { pullRequest: 'update-first' },
+      ['7 commits are not in main > repository', '*Update branch'],
+    ],
+    [
+      'merged',
+      { pullRequest: 'merged' },
+      ['Pull request #80 · Merged yesterday > ci', '*Close specification'],
+    ],
+    [
+      'everything is in main another way',
+      { pullRequest: 'running', inMain: true },
+      ['All of the work is already in main > ci', '*Close specification'],
+    ],
+    [
+      'uncommitted files',
+      { pullRequest: 'passed', checkout: 'uncommitted' },
+      ['2 uncommitted files > repository', '*Commit'],
+    ],
+    [
+      'an agent works',
+      { pullRequest: 'passed', checkout: 'agent-working' },
+      ['An agent is working > repository'],
+    ],
+    ['a Git operation', { pullRequest: 'running', operation: 'rebase' }, REBASE],
+    [
+      'a Close that merges here',
+      { pullRequest: 'none', checkout: 'closes-here' },
+      ['', '*Close specification'],
+    ],
+    [
+      'an accepted Close',
+      { pullRequest: 'merged', closing: 'ci-running' },
+      ['PR #83 with the archive is waiting for CI > host'],
+    ],
+    [
+      'an accepted Close that stopped',
+      { pullRequest: 'merged', closing: 'ci-failed' },
+      ['PR #83 with the archive: CI failed', '*Open PR #83'],
+    ],
+  ])('has one next action in Now: %s', async (_, props, expected) => {
+    show({ phase: 'closing', ...props });
 
-    const link = await screen.findByRole('link', { name: `Pull request #82 · ${state}` });
-    expect(now().contains(link)).toBe(true);
-    expect(linkIn(repository())?.textContent).toBe(`#82 · ${state}`);
+    await waitFor(() => expect(next()).toEqual(expected));
   });
 
-  it('has no way to create one while Tasks are open', async () => {
-    const { list } = show({ phase: 'working', pullRequest: 'first-available' });
+  it.each(['none', 'cancelled'] as const)('has the same one without Tasks: %s', async (tasks) => {
+    show({ phase: 'closing', pullRequest: 'first-available', tasks });
 
-    await waitFor(() => expect(list).toHaveBeenCalled());
-    await waitFor(() => expect(repository().querySelectorAll('dt').length).toBeGreaterThan(1));
-    expect(within(now()).queryByText('Create pull request')).toBeNull();
+    await waitFor(() => expect(next()).toEqual(CREATE));
   });
 
-  /** The actions of finished work: the blue one has a `*`. */
-  const actions = () =>
-    [...now().querySelectorAll('[data-slot="workflow-actions"] button')].map(
-      (one) => `${one.className.includes('bg-action-primary') ? '*' : ''}${one.textContent}`,
-    );
-
-  it.each([
-    ['first-available', ['*Create pull request', 'Close specification']],
-    // Changes that are not in main, and something else comes first.
-    ['running', ['Close specification']],
-    // Nothing to integrate, or nobody can tell.
-    ['merged', ['*Close specification']],
-  ] as const)('puts first what the finished work needs: %s', async (pullRequest, expected) => {
-    show({ phase: 'closing', pullRequest });
-
-    await waitFor(() => expect(actions()).toEqual(expected));
-    expect(within(now()).queryByRole('link', { name: 'Create pull request' })).toBeNull();
-  });
-
-  describe.each(['none', 'cancelled'] as const)('without finished Tasks: %s', (tasks) => {
-    it.each([
-      ['first-available', ['*Create pull request', 'Close specification']],
-      ['update-first', ['Close specification']],
-      ['merged', ['*Close specification']],
-    ] as const)('puts the changes before Close too: %s', async (pullRequest, expected) => {
-      show({ phase: 'closing', pullRequest, tasks });
-
-      await waitFor(() => expect(actions()).toEqual(expected));
-    });
-
-    it('names the open pull request', async () => {
-      show({ phase: 'closing', pullRequest: 'running', tasks });
-
-      const link = await screen.findByRole('link', { name: 'Pull request #82 · CI running' });
-      expect(now().contains(link)).toBe(true);
-      expect(actions()).toEqual(['Close specification']);
-    });
-  });
-
-  /** The lines about a pull request in Now, by what they say and where they lead. */
-  const lines = () =>
-    within(now())
-      .queryAllByRole<HTMLAnchorElement>('link')
-      .filter((one) => /\/(repository|ci)\?/.test(one.getAttribute('href') ?? ''))
-      .map((one) => `${one.textContent} > ${/(repository|ci)\?/.exec(one.href)?.[1]}`);
-
-  // Every reason, and when there is none: `leftToIntegrate.test.ts`.
-  it('says what a new one waits for, and leads there', async () => {
-    show({ phase: 'closing', pullRequest: 'update-first' });
-
-    await waitFor(() =>
-      expect(lines()).toEqual(['Update the branch before a new pull request > repository']),
-    );
-    expect(actions()).toEqual(['Close specification']);
-  });
-
-  it('names the open one also during a Git operation', async () => {
-    show({ phase: 'closing', pullRequest: 'running', operation: 'rebase' });
-
-    await waitFor(() => expect(lines()).toEqual(['Pull request #82 · CI running > ci']));
-    expect(actions()).toEqual(['Close specification']);
-  });
-
-  it.each<[OverviewPullRequestProps['pullRequest'], string[]]>([
-    ['first-available', ['Create pull request > repository']],
-    ['running', ['Pull request #82 · CI running > ci']],
-    ['update-first', []],
-  ])(
-    'leaves Now to the next step while the workflow has some: %s',
-    async (pullRequest, expected) => {
-      const source = overviewPullRequestSource({ phase: 'closing', pullRequest });
-      const api = source.changeRequests!;
-      const list = vi.fn<ChangeRequestsApi['list']>((...args) => api.list(...args));
-      render(
-        <RoutedSpecificationApp
-          source={{
-            ...source,
-            projection: () => controlCenterProjection('waiting'),
-            changeRequests: { ...api, list },
-          }}
-        />,
+  it.each(['first-available', 'running'] as const)(
+    'has none while the workflow has a next step: %s',
+    async (pullRequest) => {
+      const { list } = show(
+        { phase: 'closing', pullRequest },
+        { projection: () => controlCenterProjection('waiting') },
       );
 
       await waitFor(() => expect(list).toHaveBeenCalled());
       await screen.findByRole('link', { name: /^#8\d · |Create pull request/ });
-      await waitFor(() => expect(lines()).toEqual(expected));
+      expect(now().querySelector('[data-next-line], [data-next-waits]')).toBeNull();
     },
   );
 
-  it('shows the reason and Close together, so that Close does not move', async () => {
-    let answer: (() => void) | undefined;
-    const source = overviewPullRequestSource({
-      phase: 'closing',
-      pullRequest: 'none',
-      operation: 'rebase',
-    });
-    const api = source.changeRequests!;
-    const list = vi.fn<ChangeRequestsApi['list']>(async (...args) => {
-      await new Promise<void>((resolve) => {
-        answer = resolve;
-      });
-
-      return api.list(...args);
-    });
-    render(<RoutedSpecificationApp source={{ ...source, changeRequests: { ...api, list } }} />);
-
-    await waitFor(() => expect(list).toHaveBeenCalled());
-    await waitFor(() => expect(repository().textContent).toContain('Rebase in progress'));
-    expect(actions()).toEqual([]);
-    expect(lines()).toEqual([]);
-    act(() => answer?.());
-    await waitFor(() => expect(lines()).toEqual(['Rebase in progress > repository']));
-    expect(actions()).toEqual(['Close specification']);
-  });
-
-  it('waits for the checkout before Close is the main action', async () => {
-    let answer: (() => void) | undefined;
-    const source = overviewPullRequestSource({
-      phase: 'closing',
-      pullRequest: 'none',
-      operation: 'rebase',
-    });
-    const git = source.git!;
-    const state: typeof git.state = async (...args) => {
-      await new Promise<void>((resolve) => {
-        answer = resolve;
-      });
-
-      return git.state(...args);
-    };
-
-    const api = source.changeRequests!;
-    const list = vi.fn<ChangeRequestsApi['list']>((...args) => api.list(...args));
-    render(
-      <RoutedSpecificationApp
-        source={{ ...source, git: { ...git, state }, changeRequests: { ...api, list } }}
-      />,
+  it('holds the place of the line and the button until the first answers', async () => {
+    const source = overviewPullRequestSource({ phase: 'closing', pullRequest: 'first-available' });
+    const { read, answer } = held((...args: Parameters<List>) =>
+      source.changeRequests!.list(...args),
+    );
+    show(
+      { phase: 'closing', pullRequest: 'first-available' },
+      { changeRequests: { ...source.changeRequests!, list: read } },
     );
 
-    await waitFor(() => expect(list).toHaveBeenCalled());
-    await waitFor(() => expect(now().querySelector('[data-close-waits]')).not.toBeNull());
+    await waitFor(() => expect(now().querySelector('[data-next-waits]')).not.toBeNull());
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-    expect(actions()).toEqual([]);
-    act(() => answer?.());
-    await waitFor(() => expect(actions()).toEqual(['Close specification']));
+    expect(next().slice(1)).toEqual([]);
+    answer();
+    await waitFor(() => expect(next()).toEqual(CREATE));
   });
 
-  /** A page whose checkout and pull requests can change in a terminal; the user returns to it after. */
-  function showChanging(before: OverviewPullRequestProps, head: string) {
-    let world = { source: overviewPullRequestSource(before), head };
-    const { git, changeRequests, ...source } = world.source;
-    const state: NonNullable<ControlCenterSource['git']>['state'] = async (...args) => {
-      const { source: shown, head: at } = world;
-      const answer = await shown.git!.state(...args);
+  it('names a Git operation before the host answers', async () => {
+    show({ phase: 'closing', pullRequest: 'reading', operation: 'rebase' });
 
-      return answer.git === 'on' ? { ...answer, head: at } : answer;
-    };
+    await waitFor(() => expect(next()).toEqual(REBASE));
+  });
 
-    const list = vi.fn<ChangeRequestsApi['list']>((...args) =>
-      world.source.changeRequests!.list(...args),
-    );
-    render(
-      <RoutedSpecificationApp
-        source={{
-          ...source,
-          git: { ...git!, state },
-          changeRequests: { ...changeRequests!, list },
-        }}
-      />,
+  it('does not offer Close when the pull requests cannot be read', async () => {
+    const source = overviewPullRequestSource({ phase: 'closing', pullRequest: 'first-available' });
+    const list = vi
+      .fn<List>((...args) => source.changeRequests!.list(...args))
+      .mockRejectedValueOnce(new Error('offline'));
+    show(
+      { phase: 'closing', pullRequest: 'first-available' },
+      { changeRequests: { ...source.changeRequests!, list } },
     );
 
-    return {
-      list,
-      change: (after: OverviewPullRequestProps, next: string) => {
-        world = { source: overviewPullRequestSource(after), head: next };
-        fireEvent.blur(window);
-        fireEvent.focus(window);
-      },
-    };
-  }
-
-  it('offers a new one by itself once the branch was updated in a terminal', async () => {
-    const { change } = showChanging({ phase: 'closing', pullRequest: 'update-first' }, 'a1');
     await waitFor(() =>
-      expect(lines()).toEqual(['Update the branch before a new pull request > repository']),
+      expect(next()).toEqual(["Couldn't read the state of the branch", '*Check again']),
     );
-
-    change({ phase: 'closing', pullRequest: 'next-available' }, 'b2');
-    await waitFor(() => expect(actions()).toEqual(['*Create pull request', 'Close specification']));
-    expect(lines()).toEqual([]);
+    fireEvent.click(within(now()).getByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(next()).toEqual(CREATE));
   });
 
-  it('does not make Close the main action between the end of a rebase and the new list', async () => {
-    const { list, change } = showChanging(
+  it('never shows Close between the end of a rebase and the new list', async () => {
+    let world = overviewPullRequestSource({
+      phase: 'closing',
+      pullRequest: 'none',
+      operation: 'rebase',
+    });
+    const { git, changeRequests } = world;
+    const host: { wait?: Promise<void> } = {};
+    show(
       { phase: 'closing', pullRequest: 'none', operation: 'rebase' },
-      'a1',
+      {
+        git: { ...git!, state: (...args) => world.git!.state(...args) },
+        changeRequests: {
+          ...changeRequests!,
+          list: async (...args) => {
+            await host.wait;
+
+            return world.changeRequests!.list(...args);
+          },
+        },
+      },
     );
-    await waitFor(() => expect(lines()).toEqual(['Rebase in progress > repository']));
+    await waitFor(() => expect(next()).toEqual(REBASE));
     const seen = new Set<string>();
-    const observer = new MutationObserver(() => now() && seen.add(actions().join(', ')));
+    const observer = new MutationObserver(() => now() && seen.add(next().slice(1).join()));
     observer.observe(document.body, { subtree: true, childList: true, attributes: true });
     onTestFinished(() => observer.disconnect());
     let answer: (() => void) | undefined;
-    const read = list.getMockImplementation()!;
-    list.mockImplementation(async (...args) => {
-      await new Promise<void>((resolve) => {
-        answer = resolve;
-      });
-
-      return read(...args);
+    host.wait = new Promise((resolve) => {
+      answer = resolve;
     });
 
-    change({ phase: 'closing', pullRequest: 'first-available' }, 'b2');
-    await waitFor(() => expect(lines()).toEqual([]));
-    expect(actions()).toEqual(['Close specification']);
-    act(() => answer?.());
-    await waitFor(() => expect(actions()).toEqual(['*Create pull request', 'Close specification']));
-    expect([...seen]).toEqual(['Close specification', '*Create pull request, Close specification']);
-  });
-
-  it('holds the place of the actions until the first answer, and goes straight to the right ones', async () => {
-    let answer: (() => void) | undefined;
-    const source = overviewPullRequestSource({ phase: 'closing', pullRequest: 'first-available' });
-    const api = source.changeRequests!;
-    const list = vi.fn<ChangeRequestsApi['list']>(async (...args) => {
-      await new Promise<void>((resolve) => {
-        answer = resolve;
-      });
-
-      return api.list(...args);
-    });
-    render(<RoutedSpecificationApp source={{ ...source, changeRequests: { ...api, list } }} />);
-
-    await waitFor(() => expect(list).toHaveBeenCalled());
-    await waitFor(() => expect(now().querySelector('[data-close-waits]')).not.toBeNull());
-    expect(actions()).toEqual([]);
-    act(() => answer?.());
-    await waitFor(() => expect(actions()).toEqual(['*Create pull request', 'Close specification']));
-  });
-
-  it('offers Close when the list cannot be read', async () => {
-    const source = overviewPullRequestSource({ phase: 'closing', pullRequest: 'none' });
-    const list = vi
-      .fn<ChangeRequestsApi['list']>(() => new Promise(() => undefined))
-      .mockRejectedValueOnce(new Error('offline'));
-    render(
-      <RoutedSpecificationApp
-        source={{ ...source, changeRequests: { ...source.changeRequests!, list } }}
-      />,
-    );
-
-    await waitFor(() => expect(actions()).toEqual(['*Close specification']));
-    // Read again when the user comes back: Close stays.
+    world = overviewPullRequestSource({ phase: 'closing', pullRequest: 'first-available' });
     fireEvent.blur(window);
     fireEvent.focus(window);
-    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-    expect(actions()).toEqual(['*Close specification']);
+    await waitFor(() => expect(next()).not.toEqual(REBASE));
+    act(() => answer?.());
+    await waitFor(() => expect(next()).toEqual(CREATE));
+    expect([...seen].filter((one) => one.includes('Close'))).toEqual([]);
   });
 
-  it('keeps Close the main action while the list is read again after a failed read', async () => {
+  it('keeps the action while the list is read again after a failed read', async () => {
     vi.useFakeTimers();
     const source = overviewPullRequestSource({ phase: 'closing', pullRequest: 'merged' });
-    const api = source.changeRequests!;
     const list = vi
-      .fn<ChangeRequestsApi['list']>(() => new Promise(() => undefined))
-      .mockImplementationOnce((...args) => api.list(...args))
+      .fn<List>(() => new Promise(() => undefined))
+      .mockImplementationOnce((...args) => source.changeRequests!.list(...args))
       .mockRejectedValueOnce(new Error('offline'));
-    render(<RoutedSpecificationApp source={{ ...source, changeRequests: { ...api, list } }} />);
+    show(
+      { phase: 'closing', pullRequest: 'merged' },
+      { changeRequests: { ...source.changeRequests!, list } },
+    );
     const comeBack = async () => {
       await act(() => vi.advanceTimersByTimeAsync(20_000));
       fireEvent.blur(window);
@@ -341,12 +285,12 @@ describe('the pull request on the Overview', () => {
     };
 
     await act(() => vi.advanceTimersByTimeAsync(2_000));
-    expect(actions()).toEqual(['*Close specification']);
+    expect(next()[1]).toBe('*Close specification');
     await comeBack();
     expect(list).toHaveBeenCalledTimes(2);
     await comeBack();
     expect(list).toHaveBeenCalledTimes(3);
-    expect(actions()).toEqual(['*Close specification']);
+    expect(next()[1]).toBe('*Close specification');
   });
 
   it('opens the dialog of a new one on the Branch page', async () => {
@@ -356,12 +300,97 @@ describe('the pull request on the Overview', () => {
     expect(await screen.findByRole('dialog', { name: /pull request/i })).toBeTruthy();
   });
 
-  it('leaves Now to the next action once it is merged', async () => {
-    show({ phase: 'closing', pullRequest: 'merged' });
+  it('opens the dialog of the merge on the CI/CD page, once', async () => {
+    show({ phase: 'closing', pullRequest: 'passed' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Merge…' }));
 
-    await screen.findByRole('link', { name: '#80 · Merged yesterday' });
-    expect(linkIn(now())).toBeNull();
-    expect(within(now()).getByRole('button', { name: 'Close specification' })).toBeTruthy();
+    const dialog = await screen.findByRole('dialog', { name: /merge/i });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it.each([
+    ['update-first', '7 commits are not in mainUpdate branch'],
+    // Close is on the Overview.
+    ['merged-now', undefined],
+  ] as const)('is the same after a merge on the CI/CD page: %s', async (pullRequest, expected) => {
+    const source = overviewPullRequestSource({ phase: 'closing', pullRequest });
+    const comparison = vi.spyOn(source.branchUpdate!, 'comparison');
+    render(
+      <RoutedSpecificationApp source={source} path="/specs/sso/ci?collection=current&number=82" />,
+    );
+
+    const line = () => document.querySelector('[data-next-after-merge]');
+    await waitFor(() => expect(comparison).toHaveBeenCalled());
+    await screen.findByText(/^Merged/);
+    await waitFor(() => expect(line()?.textContent?.replaceAll('\u00a0', ' ')).toBe(expected));
+  });
+
+  it('pushes from Now', async () => {
+    show({ phase: 'closing', pullRequest: 'passed', checkout: 'unpushed' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Push' }));
+
+    await waitFor(() =>
+      expect(next()).toEqual(['Pull request #82 · Ready to merge > ci', '*Merge…']),
+    );
+  });
+
+  it('says why a push was refused, also while the list is slow', async () => {
+    const props = {
+      phase: 'closing',
+      pullRequest: 'passed',
+      checkout: 'unpushed',
+    } as const;
+    const source = overviewPullRequestSource(props);
+    const push = vi.fn(() => Promise.reject(remoteRefusal(HOOK_REFUSAL)));
+    const list = vi
+      .fn<List>(() => new Promise(() => undefined))
+      .mockImplementationOnce((...args) => source.changeRequests!.list(...args));
+    show(props, {
+      branchRemote: { ...source.branchRemote!, push },
+      changeRequests: { ...source.changeRequests!, list },
+    });
+    const line = 'Pull request #82 leaves out 20 commits > repository';
+    fireEvent.click(await screen.findByRole('button', { name: 'Push' }));
+
+    await waitFor(() => expect(now().textContent).toContain('hook'));
+    expect(next()[0]).toBe(line);
+    // Nothing starts from what was read before.
+    expect(within(now()).getByRole<HTMLButtonElement>('button', { name: 'Push' }).disabled).toBe(
+      true,
+    );
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not offer Close for a commit that nobody compared', async () => {
+    const props = { phase: 'closing', pullRequest: 'merged' } as const;
+    const source = overviewPullRequestSource(props);
+    const state = await source.git!.state('sso', new AbortController().signal);
+    show(props, {
+      git: { ...source.git!, state: () => Promise.resolve({ ...state, head: 'e'.repeat(40) }) },
+    });
+
+    await waitFor(() => expect(next()[0]).toBe("Couldn't read the state of the branch"));
+    expect(next()).not.toContain('*Close specification');
+  });
+
+  it('does not say in the Branch block that all is in order before a push', async () => {
+    show({ phase: 'closing', pullRequest: 'passed', checkout: 'unpushed' });
+
+    await waitFor(() => expect(repository().textContent).toMatch(/20\s+unpushed commits/));
+    expect(repository().textContent).not.toContain('Everything is committed');
+    // Ready is what the host says of the commits it has.
+    expect(linkIn(repository())?.textContent).toBe('#82 · CI passed');
+  });
+
+  it('leaves the main Commit to Now', async () => {
+    show({ phase: 'closing', pullRequest: 'passed', checkout: 'uncommitted' });
+
+    await waitFor(() => expect(next()[1]).toBe('*Commit'));
+    const button = within(repository()).getByRole('button', { name: /^Commit/ });
+    expect(button.className).not.toContain('bg-action-primary');
   });
 
   it.each(['none', 'no-host'] as const)('takes no place without one: %s', async (pullRequest) => {
@@ -382,5 +411,519 @@ describe('the pull request on the Overview', () => {
     expect(list).toHaveBeenCalledOnce();
     await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(list).toHaveBeenCalledTimes(5);
+  });
+});
+
+describe('the same next action on the Branch page', () => {
+  const showBranch = (
+    props: Omit<OverviewPullRequestProps, 'phase'>,
+    phase: 'closing' | 'working',
+  ) => show({ phase, ...props }, {}, `/specs/${SPEC}/repository`);
+  const pulls = () => document.querySelector<HTMLElement>('[data-repository-section="pulls"]')!;
+
+  it('is the Close where everything is in main, whatever the open pull request waits for', async () => {
+    showBranch({ pullRequest: 'running', inMain: true }, 'closing');
+
+    const step = await screen.findByRole('button', { name: 'Next step: Close specification' });
+    expect(within(pulls()).getByText('All of the work is already in main')).toBeTruthy();
+    expect(pulls().querySelector('[data-section-action]')).toBeNull();
+    // The state of the branch does not say it again.
+    expect(screen.queryByText(/changes are in main|no changes/i)).toBeNull();
+    fireEvent.click(step);
+    await waitFor(() => expect(next()[1]).toBe('*Close specification'));
+  });
+
+  it('is the Close after the merge, and not an update of the branch', async () => {
+    const merged = { pullRequest: 'merged-behind' } as const;
+    showBranch(merged, 'working');
+    expect(await screen.findByRole('button', { name: 'Update branch' })).toBeTruthy();
+    cleanup();
+
+    showBranch(merged, 'closing');
+    const step = await screen.findByRole('button', { name: 'Next step: Close specification' });
+    expect(step.closest('[data-repository-section="state"]')!.textContent).toMatch(/in main/);
+    expect(screen.queryByRole('button', { name: 'Update branch' })).toBeNull();
+    expect(screen.queryByText(/new commit/)).toBeNull();
+    fireEvent.click(step);
+    await waitFor(() => expect(next()[1]).toBe('*Close specification'));
+  });
+
+  it('is only to look at the Close while it goes on', async () => {
+    showBranch({ pullRequest: 'merged-behind', closing: 'ci-running' }, 'closing');
+
+    const overview = await screen.findByRole('button', { name: 'Open Overview' });
+    expect(overview.closest('[data-page-cause]')!.textContent).toBe(
+      'The specification is being closed. Open Overview',
+    );
+    expect(screen.queryByRole('button', { name: /^(Update branch|Next step)/ })).toBeNull();
+    // What the pull request brought can still be read.
+    expect(await screen.findByRole('button', { name: /^#82/ })).toBeTruthy();
+    fireEvent.click(overview);
+    await waitFor(() => expect(next()[0]).toContain('waiting for CI'));
+  });
+
+  it.each(['repository', 'ci'])(
+    'offers no merge of the open pull request while the Close goes on: %s',
+    async (view) => {
+      const name = /^Merge/;
+      const props = { phase: 'closing', pullRequest: 'passed', inMain: true } as const;
+      show(props, {}, `/specs/${SPEC}/${view}`);
+      expect(await screen.findByRole('button', { name })).toBeTruthy();
+      cleanup();
+
+      show({ ...props, closing: 'ci-running' }, {}, `/specs/${SPEC}/${view}`);
+      await screen.findByText('CI passed');
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    },
+  );
+
+  it.each(['passed', 'draft'] as const)(
+    'says on the CI/CD page why nothing can be merged: %s',
+    async (pullRequest) => {
+      const props = { phase: 'closing', pullRequest, inMain: true, closing: 'ci-failed' } as const;
+      show(props, {}, `/specs/${SPEC}/ci`);
+
+      await screen.findByText('The specification is being closed.');
+      expect(screen.queryByText(/permission/)).toBeNull();
+      expect(screen.queryByRole('button', { name: /^(Merge|Mark)/ })).toBeNull();
+    },
+  );
+
+  it('says that the Close stopped, and leads to what it waits for', async () => {
+    showBranch({ pullRequest: 'merged-behind', closing: 'ci-failed' }, 'closing');
+
+    const overview = await screen.findByRole('button', { name: 'Open Overview' });
+    const cause = overview.closest('[data-page-cause]')!;
+    expect(cause.textContent).toBe('The closing needs attention. Open Overview');
+    expect(cause.getAttribute('data-page-cause')).toBe('closing-stopped');
+    fireEvent.click(overview);
+    await waitFor(() => expect(next()[0]).toContain('CI failed'));
+  });
+
+  it('says that the open pull request brings nothing where its changes would be', async () => {
+    const props = { phase: 'closing', pullRequest: 'running', inMain: true } as const;
+    show(props, {}, `/specs/${SPEC}/repository?show=pull&item=82`);
+
+    const text = await screen.findByText('See the changes of this PR on its page.');
+    expect(text.parentElement!.textContent).toContain('All of the work is already in main');
+    expect(screen.getByRole('link', { name: 'Open PR' })).toBeTruthy();
+  });
+
+  it('leaves its own state to a pull request into another branch', async () => {
+    showBranch({ pullRequest: 'conflict-other-base', inMain: true }, 'closing');
+
+    await waitFor(() => expect(pulls().textContent).toContain('conflict with release/1.4'));
+    expect(pulls().textContent).not.toContain('already in main');
+    // So the state of the branch says it.
+    expect(screen.getByText(/^(All changes are in main|The branch changes no files)/)).toBeTruthy();
+  });
+
+  it('names no Close while the work goes on', async () => {
+    showBranch({ pullRequest: 'running', inMain: true }, 'working');
+
+    await screen.findByText('All of the work is already in main');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(screen.queryByRole('button', { name: /^Next step/ })).toBeNull();
+  });
+});
+
+describe('a Close through a pull request, on the Overview', () => {
+  const said = (element: HTMLElement) => element.textContent?.replaceAll('\u00a0', ' ');
+  const openDialog = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Close specification' }));
+
+    return screen.findByRole('dialog');
+  };
+
+  const ALONE = 'You can dismiss this dialog. The closing goes on in the background.';
+
+  it.each([
+    ['ci-silent', 'has no CI results', 'triangle-alert'],
+    ['merge-by-hand', 'PR #83', 'triangle-alert'],
+    ['ci-failed', 'CI failed', 'circle-alert'],
+  ] as const)(
+    'does not say in the dialog that it goes on alone once it stopped: %s',
+    async (closing, why, icon) => {
+      const props = { phase: 'closing', pullRequest: 'merged-now' } as const;
+      const { closes } = overviewPullRequestSource(props);
+      const stopped = closings[closing]();
+      const close = () =>
+        Promise.resolve({
+          operationId: stopped.operationId,
+          specId: SPEC,
+          kind: 'specification-close' as const,
+          status: 'in-progress' as const,
+          closing: stopped,
+        });
+      show(props, { closes: { ...closes, close } });
+      const dialog = await openDialog();
+      fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
+
+      await waitFor(() => expect(said(dialog)).toContain(why));
+      expect(said(dialog)).not.toContain(ALONE);
+      // In red only where something went wrong.
+      expect(dialog.querySelector(`[data-closing-line] .lucide-${icon}`)).toBeTruthy();
+    },
+  );
+
+  it('announces in the dialog how far it got, in one live region', async () => {
+    const props = { phase: 'closing', pullRequest: 'merged-now' } as const;
+    let answer: (result: never) => void = () => undefined;
+    const close = () => new Promise<never>((resolve) => (answer = resolve));
+    show(props, { closes: { ...overviewPullRequestSource(props).closes, close } });
+    const dialog = await openDialog();
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
+    await waitFor(() => expect(said(dialog)).toContain('PR with the archive'));
+    const region = dialog.querySelector<HTMLElement>('[aria-live="polite"]')!;
+
+    const closing = closings['ci-running']();
+    const { operationId } = closing;
+    act(() => answer({ operationId, specId: SPEC, status: 'in-progress', closing } as never));
+    await waitFor(() => expect(said(region)).toContain('is waiting for CI'));
+    expect(said(region)).toContain(ALONE);
+    expect(region.isConnected).toBe(true);
+  });
+
+  it('is confirmed for what is merged, then followed in the dialog and in Now', async () => {
+    const props = { phase: 'closing', pullRequest: 'merged-now', close: 'accepted' } as const;
+    const source = overviewPullRequestSource(props);
+    const close = vi.fn(source.closes!.close);
+    show(props, { workspace: source.workspace, closes: { ...source.closes, close } });
+    const dialog = await openDialog();
+
+    await waitFor(() => expect(said(dialog)).toContain('PR #82 is merged'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close specification' }));
+    await waitFor(() =>
+      expect(said(dialog)).toContain('PR #83 with the archive is waiting for CI'),
+    );
+    expect(said(dialog)).toContain(ALONE);
+    // Now follows behind the dialog.
+    await waitFor(() =>
+      expect(next()).toEqual(['PR #83 with the archive is waiting for CI > host']),
+    );
+    expect(within(dialog).getByRole('button', { name: 'Dismiss' })).toBeTruthy();
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('shows the parts of the Close from the confirmation on, and what refused it', async () => {
+    const props = { phase: 'closing', pullRequest: 'merged-now' } as const;
+    let refuse: (reason: unknown) => void = () => undefined;
+    const close = () => new Promise<never>((_resolve, reject) => (refuse = reject));
+    show(props, { closes: { ...overviewPullRequestSource(props).closes, close } });
+    const dialog = await openDialog();
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Closing the specification' })).toBe(dialog);
+    expect(within(dialog).getByRole('img', { name: /^Step 1 of 5/ })).toBeTruthy();
+    expect(said(dialog)).toContain('PR with the archive');
+    expect(said(dialog)).not.toContain('PR #82 is merged');
+    expect(said(dialog)).not.toContain(ALONE);
+    const dismiss = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Dismiss' });
+    expect(dismiss.disabled).toBe(true);
+    // A refusal would have nowhere to be said.
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(screen.getByRole('dialog')).toBe(dialog);
+
+    act(() => refuse(refusedAs({ reason: 'host-silent', branch: 'main' })));
+    expect(await screen.findByRole('dialog', { name: 'Close specification' })).toBe(dialog);
+    expect(within(dialog).queryByRole('img', { name: /^Step/ })).toBeNull();
+  });
+
+  it('closes the open pull request of work that is in main, and says so before', async () => {
+    show({ phase: 'closing', pullRequest: 'running', inMain: true });
+    const dialog = await openDialog();
+
+    await waitFor(() => expect(said(dialog)).toContain('PR #82 will be closed'));
+    expect(said(dialog)).toContain('All of the work is already in main');
+    expect(within(dialog).getByRole('link', { name: 'Open PR, #82' }).getAttribute('href')).toMatch(
+      /\/pull\/82$/,
+    );
+  });
+
+  it.each([
+    ['new-commits', 'PR #82 stays open: it has new commits', 'Open, it has new commits'],
+    ['not-closed', 'PR #82 is not confirmed as closed', 'Not confirmed as closed'],
+  ] as const)('says how it left the pull request: %s', async (outcome, text, inDetails) => {
+    const props = { phase: 'closing', pullRequest: 'running', inMain: true, outcome } as const;
+    show({ ...props, close: 'done' });
+    const dialog = await openDialog();
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
+    await waitFor(() => expect(said(dialog)).toContain(text));
+    cleanup();
+
+    show({ ...props, archived: true });
+    expect(await screen.findByText(inDetails)).toBeTruthy();
+    cleanup();
+
+    // It ended on the host since.
+    const { list } = show({ ...props, pullRequest: 'merged-now', archived: true });
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByText(inDetails)).toBeNull());
+  });
+
+  it('says in Details that it closed the pull request, until somebody opens it again', async () => {
+    const props = {
+      phase: 'closing',
+      pullRequest: 'running',
+      archived: true,
+      outcome: 'closed',
+    } as const;
+    show(props);
+    const link = await screen.findByRole('link', { name: '#82, Work PR' });
+    expect(link.getAttribute('href')).toMatch(/\/pull\/82$/);
+    expect(link.closest('[data-work-request]')?.textContent).toMatch(/Closed$/);
+    cleanup();
+
+    const { list } = show(props, { changeRequests: fakeChangeRequestsApi('running') });
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole('link', { name: '#82, Work PR' })).toBeNull());
+  });
+
+  it('says in the dialog that it is closed once the archive arrived', async () => {
+    show({ phase: 'closing', pullRequest: 'merged-now', close: 'done' });
+    const dialog = await openDialog();
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
+
+    expect(await screen.findByRole('dialog', { name: 'The Specification is closed' })).toBeTruthy();
+    expect(said(dialog)).toContain('The archive is in main');
+    expect(said(dialog)).not.toContain('Closing the specification');
+  });
+
+  it('names in a refused dialog what Now would do', async () => {
+    show({ phase: 'closing', pullRequest: 'update-first', close: 'missing' });
+    await waitFor(() => expect(next()[1]).toBe('*Update branch'));
+    fireEvent.keyDown(await screen.findByRole('button', { name: 'More actions' }), {
+      key: 'Enter',
+    });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Close specification' }));
+    const dialog = await screen.findByRole('dialog');
+
+    expect(await within(dialog).findByRole('button', { name: 'Update branch' })).toBeTruthy();
+    expect(said(dialog)).toContain('7 commits are not in main');
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Show' }));
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(7);
+    expect(within(dialog).queryByRole('button', { name: 'Close specification' })).toBeNull();
+  });
+
+  it('is cancelled from the menu while it waits', async () => {
+    const props = { phase: 'closing', pullRequest: 'merged-now', closing: 'ci-running' } as const;
+    const cancelClose = vi.fn(() => new Promise<never>(() => undefined));
+    show(props, { closes: { ...overviewPullRequestSource(props).closes, cancelClose } });
+    await waitFor(() => expect(next()[0]).toContain('waiting for CI'));
+
+    fireEvent.keyDown(await screen.findByRole('button', { name: 'More actions' }), {
+      key: 'Enter',
+    });
+    const items = await screen.findAllByRole('menuitem');
+    const names = items.map((one) => one.textContent);
+    expect(names).toContain('Cancel closing');
+    expect(names).not.toContain('Close specification');
+    fireEvent.click(items[names.indexOf('Cancel closing')]!);
+    await waitFor(() => expect(cancelClose).toHaveBeenCalledOnce());
+  });
+
+  describe('before the workflow ended', () => {
+    const props = { phase: 'not-started', pullRequest: 'merged-now' } as const;
+    const changes = () =>
+      screen
+        .queryAllByRole('button', {
+          name: /^(Run with|Start|Execute|New task|New session|Automat)/i,
+        })
+        .map((one) => one.textContent || one.getAttribute('aria-label'));
+
+    it.each<[ClosingScenario, string[]]>([
+      ['ci-running', ['PR #83 with the archive is waiting for CI > host']],
+      ['ci-silent', ['PR #83 with the archive has no CI results', '*Open PR #83']],
+      ['ci-failed', ['PR #83 with the archive: CI failed', '*Open PR #83']],
+      ['cancelling', ['The closing is being cancelled']],
+    ])('is alone in Now, and nothing else can be started: %s', async (closing, said) => {
+      show({ ...props, closing });
+
+      await waitFor(() => expect(next()).toEqual(said));
+      expect(await screen.findByRole('heading', { name: 'Tasks' })).toBeTruthy();
+      expect(
+        within(now())
+          .getAllByRole('button')
+          .map((one) => one.textContent),
+      ).toEqual(['Workflow', ...said.slice(1).map((one) => one.slice(1))]);
+      expect(now().textContent).not.toContain('Gather requirements');
+      expect(changes()).toEqual([]);
+    });
+
+    it('gives the step back once it is cancelled', async () => {
+      let shown = overviewPullRequestSource({ ...props, closing: 'ci-running' });
+      const cancelClose = vi.fn(() => {
+        shown = overviewPullRequestSource(props);
+
+        return Promise.resolve({} as never);
+      });
+      show(
+        { ...props, closing: 'ci-running' },
+        { workspace: () => shown.workspace(), closes: { ...shown.closes, cancelClose } },
+      );
+      await waitFor(() => expect(next()[0]).toContain('waiting for CI'));
+
+      fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'Enter' });
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Cancel closing' }));
+      await waitFor(() => expect(next()).toEqual(['', '*Run with agent…', '*']));
+      expect(document.querySelector('[data-now-closing]')).toBeNull();
+      expect(changes()).toContain('New task');
+    });
+
+    it('gives the actions of a Task back once it is cancelled, without a reload', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      let shown = overviewPullRequestSource({ ...props, closing: 'cancelling' });
+      show(
+        props,
+        {
+          workspace: () => shown.workspace(),
+          task: () => taskResponse('not-started'),
+          taskActions: () => taskProjection('not-started'),
+        },
+        `/specs/${SPEC}/tasks/${TASK}`,
+      );
+      expect(await screen.findByText('Closing the specification')).toBeTruthy();
+      expect(changes()).toEqual([]);
+
+      shown = overviewPullRequestSource(props);
+      await act(() => vi.advanceTimersByTimeAsync(CLOSING_REFRESH_MS));
+      await waitFor(() => expect(changes()).not.toEqual([]));
+      expect(screen.queryByText('Closing the specification')).toBeNull();
+    });
+
+    it('names nothing to do next on the CI/CD page', async () => {
+      const page = (closing?: ClosingScenario) =>
+        show(
+          { ...props, pullRequest: 'merged-behind', ...(closing ? { closing } : {}) },
+          {},
+          `/specs/${SPEC}/ci?collection=current&number=82`,
+        );
+      page();
+      expect(await screen.findByRole('button', { name: 'Update branch' })).toBeTruthy();
+      cleanup();
+
+      page('ci-running');
+      await screen.findAllByText(/#82/);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(document.querySelector('[data-next-after-merge]')).toBeNull();
+    });
+
+    it('offers no change on the Tasks page', async () => {
+      const page = (closing?: ClosingScenario) =>
+        show(
+          { phase: 'working', pullRequest: 'merged-now', ...(closing ? { closing } : {}) },
+          {},
+          `/specs/${SPEC}/tasks`,
+        );
+      page();
+      expect(await screen.findByRole('button', { name: 'New task' })).toBeTruthy();
+      cleanup();
+
+      page('ci-running');
+      await screen.findAllByText('T-05');
+      await waitFor(() => expect(changes()).toEqual([]));
+    });
+  });
+
+  it('shows when it was closed and the pull request with the archive', async () => {
+    show({ phase: 'closing', pullRequest: 'merged-now', archived: true });
+
+    const link = await screen.findByRole('link', { name: /#83/ });
+    const work = await screen.findByRole('link', { name: '#82' });
+    expect(work.getAttribute('href')).toContain('/ci?collection=archive&number=82');
+    expect(link.getAttribute('href')).toBe('https://github.com/nevo/nevo-crm/pull/83');
+    expect(screen.getByText('Archive PR')).toBeTruthy();
+    expect(screen.getByText(/^Merged PRs?$/)).toBeTruthy();
+    expect(document.querySelector('[data-page-kind]')?.textContent).toMatch(/· Closed$/);
+    expect(screen.queryByRole('button', { name: 'Close specification' })).toBeNull();
+  });
+
+  const archived = { phase: 'closing', pullRequest: 'merged-now', archived: true } as const;
+  const pages = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Open navigation' }));
+    const navigation = await screen.findByRole('navigation', { name: 'Product navigation' });
+    await within(navigation).findByRole('link', { name: 'CI/CD' });
+
+    return within(navigation)
+      .getAllByRole('link')
+      .map(({ textContent }) => textContent);
+  };
+
+  it('has no branch once its worktree is gone, whatever Git says of the main folder', async () => {
+    show(archived);
+
+    await screen.findByRole('link', { name: '#82' });
+    expect(repository()).toBeNull();
+    expect(await pages()).not.toContain('Branch');
+    cleanup();
+
+    // What is left to do is in the main folder: the worktree is still there.
+    show({ ...archived, closing: 'main-behind' });
+    await waitFor(() => expect(repository()).toBeTruthy());
+    expect(screen.queryByText(/^Merged PRs?$/)).toBeNull();
+    expect(await pages()).toContain('Branch');
+  });
+
+  it('says that the Git state of an open one cannot be read, there and on the Branch page', async () => {
+    const props = { phase: 'working', pullRequest: 'running' } as const;
+    const { git } = overviewPullRequestSource(props);
+    const state = () =>
+      Promise.reject(
+        new ApiError({
+          kind: 'unavailable',
+          operation: 'documents.checkoutGit',
+          outcome: 'not-applied',
+          retryable: false,
+          code: 'GIT_POLICY_INVALID',
+        }),
+      );
+    show(props, { git: { ...git!, state } });
+
+    await waitFor(() => expect(repository()).toBeTruthy());
+    expect(within(repository()).getByRole('button', { name: 'Retry' })).toBeTruthy();
+    cleanup();
+
+    show(props, { git: { ...git!, state } }, `/specs/${SPEC}/repository?collection=current`);
+    expect(await screen.findByRole('heading', { name: 'Branch' })).toBeTruthy();
+  });
+
+  it('opens the Overview for the address of its Branch page', async () => {
+    show(archived, {}, `/specs/${SPEC}/repository?collection=archive`);
+
+    expect(await screen.findByText('Archive PR')).toBeTruthy();
+    expect(document.querySelector('[data-page-kind]')?.textContent).toMatch(/· Closed$/);
+  });
+
+  it.each(['none', 'unreachable', 'no-host'] as const)(
+    'has no row for the work when no pull request is known: %s',
+    async (pullRequest) => {
+      const { list } = show({ phase: 'closing', pullRequest, archived: true });
+
+      expect(await screen.findByRole('link', { name: /#83/ })).toBeTruthy();
+      await waitFor(() => expect(list).toHaveBeenCalled());
+      expect(screen.queryByText(/^Merged PRs?$/)).toBeNull();
+    },
+  );
+
+  it('stays where a person went when it ends', async () => {
+    const props = { phase: 'closing', pullRequest: 'merged-now', closing: 'worktree' } as const;
+    show({ ...props, archived: true }, {}, `/specs/${SPEC}/ci?collection=current&number=82`);
+
+    expect(await screen.findByRole('heading', { name: 'CI/CD' })).toBeTruthy();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(document.querySelector('[data-workflow-now]')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'CI/CD' })).toBeTruthy();
+  });
+
+  it('moves to the archive once it is closed, also while the local branch waits', async () => {
+    const props = { phase: 'closing', pullRequest: 'merged-now', archived: true } as const;
+    show({ ...props, closing: 'main-behind' });
+
+    expect(await screen.findByRole('button', { name: 'Check again' })).toBeTruthy();
+    expect(document.querySelector('[data-page-kind]')?.textContent).toMatch(/· Closed$/);
+    await waitFor(() =>
+      expect(document.querySelector('a[href^="/specs/"][href*="collection=archive"]')).toBeTruthy(),
+    );
   });
 });

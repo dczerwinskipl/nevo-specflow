@@ -149,6 +149,7 @@ export const repositorySettings: Settings = {
     baseRef: byDefault('origin/main'),
     buildOutput: byDefault(BUILD_OUTPUT),
     integrationTargetBranch: project('main'),
+    integration: byDefault('pull-request'),
     worktreesRoot: byDefault('C:\\repos\\nevo-specflow-worktrees'),
     protectedBranches: project(['main'], []),
     allowedBranches: unset,
@@ -279,6 +280,7 @@ export const minimalSettings: Settings = {
     baseRef: byDefault('HEAD'),
     buildOutput: byDefault(BUILD_OUTPUT),
     integrationTargetBranch: unset,
+    integration: unset,
     worktreesRoot: byDefault('/home/anna/notes-worktrees'),
     protectedBranches: byDefault([]),
     allowedBranches: unset,
@@ -357,6 +359,7 @@ export const fullSettings: Settings = {
     baseRef: project('origin/develop', 'HEAD'),
     buildOutput: byDefault(BUILD_OUTPUT),
     integrationTargetBranch: host('release/2027.1-long-term-support', 'develop'),
+    integration: project('local', 'pull-request'),
     worktreesRoot: host(
       '/mnt/fast-storage/specflow/worktrees/customer-relationship-platform',
       undefined,
@@ -381,6 +384,7 @@ export const fullSettings: Settings = {
         git: {
           enabled: true,
           integrationTargetBranch: 'develop',
+          integration: 'local',
           worktrees: {
             branchPattern: 'team/platform/specifications/{key}-{slug}',
             baseRef: 'origin/develop',
@@ -787,6 +791,19 @@ const refusedWorktrees: Settings = {
       : git,
 };
 
+/** The project wants pull requests and has no remote for them. */
+const pullRequestWithoutRemote: Settings = {
+  ...repositorySettings,
+  git:
+    git.status === 'available'
+      ? {
+          ...git,
+          integration: project('pull-request', 'local'),
+          yaml: yaml({ git: { enabled: true, integration: 'pull-request' } }),
+        }
+      : git,
+};
+
 /** The documentation folder the project names is not there. */
 const missingDocsFolder: Settings = {
   ...repositorySettings,
@@ -829,6 +846,7 @@ export const settingsSetups = {
   'refused-project-value': refusedProjectValue,
   'hidden-addresses': hiddenAddresses,
   'refused-worktrees-folder': refusedWorktrees,
+  'pull-request-without-remote': pullRequestWithoutRemote,
   'missing-docs-folder': missingDocsFolder,
   'refused-docs-settings': refusedDocsSettings,
   'agents-file': agentsFile,

@@ -194,6 +194,26 @@ describe('checks', () => {
     expect(change.ci).toMatchObject({ result: 'passed', required: false, passed: 2, total: 2 });
   });
 
+  it('are not passed between two jobs: the next one is reported when its turn comes', async () => {
+    const between = (checkSuite: object, fields: object = {}) =>
+      read(pull([run('build', { checkSuite, ...fields })]));
+    const { change } = await between(suite('pull_request', 'ci.yml', 'QUEUED'));
+
+    expect(change.ci).toMatchObject({ result: 'running', passed: 1, total: 1 });
+    expect(change.merge).toMatchObject({ state: 'allowed-without-ci', ci: 'unfinished' });
+    const required = await between(suite('pull_request', 'ci.yml', 'IN_PROGRESS'), {
+      isRequired: true,
+    });
+    expect(required.change).toMatchObject({
+      ci: { result: 'passed' },
+      merge: { state: 'ready' },
+      moreChecksMayCome: true,
+    });
+    // Its job that waits for an approval is a check too, and may wait for ever.
+    const waits = await between(suite('pull_request', 'ci.yml', 'WAITING'), { isRequired: true });
+    expect(waits.change).not.toHaveProperty('moreChecksMayCome');
+  });
+
   it('that ran twice count once, by the newer run of the same workflow', async () => {
     const again = {
       databaseId: 2,
@@ -201,7 +221,10 @@ describe('checks', () => {
       completedAt: '2026-12-26T18:07:00Z',
     };
     const other = (databaseId: number, name: string) =>
-      run('title', { databaseId, checkSuite: { app: { databaseId, name }, workflowRun: null } });
+      run('title', {
+        databaseId,
+        checkSuite: { status: 'COMPLETED', app: { databaseId, name }, workflowRun: null },
+      });
     const { checks } = await read(
       pull([
         run('title', again),
@@ -242,7 +265,11 @@ describe('checks', () => {
   it.each(['.github/workflows/../../secret.yml', 'ci.yml', '.github/workflows/a/b.yml'])(
     'name no file outside the folder of the workflows: %s',
     async (path) => {
-      const checkSuite = { app: null, workflowRun: { event: 'push', file: { path } } };
+      const checkSuite = {
+        status: 'COMPLETED',
+        app: null,
+        workflowRun: { event: 'push', file: { path } },
+      };
 
       expect((await read(pull([run('x', { checkSuite })]))).checks![0]).not.toHaveProperty(
         'definition',
@@ -489,6 +516,63 @@ describe('the merge', () => {
     expect(await ci({ earlier: { nodes: [{ commit: reported }] } })).toBe('not-started');
     expect(await ci({ baseRef: { ...base.none, target: reported } })).toBe('not-started');
     expect(await ci({}, [{ type: 'FORBIDDEN', path: ['about', 'workflows'] }])).toBe('not-started');
+  });
+
+  describe('without any check', () => {
+    const rules = (...types: readonly (string | null)[]) => ({
+      ...base.none,
+      rules: { nodes: types.map((type) => (type === null ? null : { type, parameters: {} })) },
+    });
+    const at = (part: string) => ['repository', 'pullRequest', 'baseRef', part];
+    const without = async (fields: object, errors?: readonly object[]) =>
+      (await read(pull(null, { isMergeQueueEnabled: false, ...fields }), errors)).change;
+
+    it.each<[string, object, (readonly object[])?]>([
+      ['no rules', {}],
+      ['rules about other things', { baseRef: rules('PULL_REQUEST', 'DELETION') }],
+      ['classic protection without checks', { baseRef: base.classic(false) }],
+      [
+        'protection only an administrator may read',
+        { baseRef: base.updateRule() },
+        [{ type: 'FORBIDDEN', path: at('branchProtectionRule') }],
+      ],
+    ])('needs none with %s', async (_name, fields, errors) => {
+      const change = await without(fields, errors);
+
+      expect(change).toMatchObject({ needsNoChecks: true, ci: { result: 'not-started' } });
+      // A person is still told that CI has not started.
+      expect(change.merge).toMatchObject({ state: 'allowed-without-ci', ci: 'unfinished' });
+    });
+
+    it.each<[string, object, (readonly object[])?]>([
+      ['a run that waits for an approval', { mergeStateStatus: 'UNSTABLE' }],
+      ['a merge GitHub still works out', { mergeStateStatus: 'UNKNOWN' }],
+      ['a merge GitHub refuses', { mergeStateStatus: 'BLOCKED' }],
+      ['a check of a ruleset', { baseRef: base.ruleset('build') }],
+      ['a check of classic protection', { baseRef: base.classic(true, 'build') }],
+      ['a check only the update rule names', { baseRef: base.updateRule('build') }],
+      ['a merge queue', { isMergeQueueEnabled: true }],
+      ['a merge queue in the rules', { baseRef: rules('MERGE_QUEUE') }],
+      ['nothing about a merge queue', { isMergeQueueEnabled: null }],
+      ['a required workflow', { baseRef: rules('WORKFLOWS') }],
+      ['a rule of later', { baseRef: rules('PULL_REQUEST', 'SOMETHING_NEW') }],
+      ['a rule that is left out', { baseRef: rules('PULL_REQUEST', null) }],
+      ['more rules than a page', { baseRef: rules(...Array<string>(100).fill('DELETION')) }],
+      ['no rules read', { baseRef: { ...base.none, rules: null } }],
+      ['no base branch', { baseRef: null }],
+      ['an error at the rules', {}, [{ type: 'INTERNAL', path: at('rules') }]],
+      ['an error at the update rule', {}, [{ type: 'FORBIDDEN', path: at('refUpdateRule') }]],
+      ['an error that does not say where', {}, [{ type: 'INTERNAL' }]],
+      ['a failure at the protection', {}, [{ type: 'INTERNAL', path: at('branchProtectionRule') }]],
+    ])('is not said to need none with %s', async (_name, fields, errors) => {
+      expect(await without(fields, errors)).not.toHaveProperty('needsNoChecks');
+    });
+
+    it('is not said to need none once one is there', async () => {
+      const { change } = await read(pull([status('build')], { isMergeQueueEnabled: false }));
+
+      expect(change).not.toHaveProperty('needsNoChecks');
+    });
   });
 
   it('keeps its checks when the branch was deleted and cannot be compared', async () => {

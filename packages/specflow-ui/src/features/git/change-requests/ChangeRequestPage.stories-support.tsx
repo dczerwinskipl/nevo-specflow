@@ -1,4 +1,5 @@
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
+import type { SpecificationClosing } from '@nevo/specflow-contracts/specs';
 import type { AuthSessionResponse } from '@nevo/specflow-contracts/authentication';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider, type RouterHistory } from '@tanstack/react-router';
@@ -28,6 +29,7 @@ import {
   remoteScenarios,
   type RemoteScenario,
 } from '../remote/remote.stories-support';
+import { isClosingStopped } from '../next-action/closing';
 import type { RemoteState } from '../remote/remoteView';
 import type { ReadHold } from '../readHold.stories-support';
 import {
@@ -106,6 +108,8 @@ export interface ChangeRequestPageProps {
   readonly rebasing?: boolean;
   /** Files of the checkout no commit has. */
   readonly uncommitted?: boolean;
+  /** Of the list: how the Close of one Specification stands. */
+  readonly closing?: SpecificationClosing;
   /** Keeps what the page reads after its own operation, to show it before. */
   readonly hold?: ReadHold;
   readonly locale?: AppLocale;
@@ -139,6 +143,23 @@ const LISTED = {
   ],
 };
 
+const listedWith = (one: SpecificationClosing) => ({
+  ...LISTED,
+  items: LISTED.items.map((item) =>
+    item.id === 'calendar'
+      ? {
+          ...item,
+          closing: one,
+          classification: {
+            section: isClosingStopped(one, Date.now())
+              ? ('requires-attention' as const)
+              : ('in-progress' as const),
+          },
+        }
+      : item,
+  ),
+});
+
 function createApplication({
   page,
   scenario,
@@ -148,6 +169,7 @@ function createApplication({
   answer,
   uncommitted = false,
   rebasing = false,
+  closing: ofCalendar,
   hold,
   history,
 }: ChangeRequestPageProps) {
@@ -179,7 +201,9 @@ function createApplication({
       localSession,
     ),
     runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
-    specsOverviewApi: { getOverview: () => Promise.resolve(LISTED) },
+    specsOverviewApi: {
+      getOverview: () => Promise.resolve(ofCalendar ? listedWith(ofCalendar) : LISTED),
+    },
     // An operation reads the Specification again too; here it stays as it is above.
     specificationApi: { getSpecificationWorkspace: () => new Promise(() => undefined) },
     workspaceApi: { list: () => Promise.resolve({ projectFolderId: 'project', workspaces: [] }) },

@@ -7,6 +7,7 @@ import type {
   CloseError,
   CloseRefusalBlocker,
   CloseRefusalReason,
+  NotIntegrated,
   RepositoryBlocker,
   WorktreeFiles,
 } from '@nevo/specflow-contracts/specs';
@@ -56,6 +57,8 @@ export interface WorkflowRefusal {
   readonly blockers: readonly CloseRefusalBlocker[];
   /** `CLOSE_PREFLIGHT`: the repository preconditions of a Close (`repository`). */
   readonly repository: readonly RepositoryBlocker[];
+  /** `CLOSE_PREFLIGHT` of a Close through a pull request: why the branch is not proved to be merged. */
+  readonly notIntegrated?: NotIntegrated;
   /** A refused Close: what the person can do about it (`reason`), whatever its code. */
   readonly closeReason?: CloseRefusalReason;
   /** `CLOSE_CONFLICT`: what uses the checkout or the branch the Close needs (`heldBy`). */
@@ -180,6 +183,7 @@ export function workflowRefusalOf(error: unknown): WorkflowRefusal {
     repository: Array.isArray(body?.repository)
       ? (body.repository as readonly RepositoryBlocker[])
       : [],
+    ...(typeof close?.notIntegrated === 'object' ? { notIntegrated: close.notIntegrated } : {}),
     ...(typeof close?.reason === 'string' ? { closeReason: close.reason } : {}),
     ...(typeof close?.heldBy === 'object' ? { heldBy: close.heldBy.kind } : {}),
     ...(typeof close?.unfinishedMerge === 'object'

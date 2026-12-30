@@ -3,8 +3,10 @@ import { createHash } from 'node:crypto';
 import { validateOperationId } from '../create/journal';
 import { isValidSpecificationId } from '../model';
 import type { SpecificationExitBlocker, SpecificationExitGuard } from './exit-guard';
+import type { RemoteFailure } from '../../version-control/remote/port';
 import type { ClaimHolder } from '../durable';
 import type { UncommittedAttempt } from '../uncommitted/attempts';
+import type { CreationRefusal, MergeRefusal } from './closing/host';
 import type { CloseCleanup, WorktreeFiles } from './cleanup/model';
 import type { SetAsideBlocker } from '../../workflow/agent/work-snapshot/located';
 
@@ -53,7 +55,28 @@ export type CloseStage =
   | 'disposal-initiated'
   | 'completed'
   | 'archived-linked-awaiting-integration'
-  | 'recovery-required';
+  | 'recovery-required'
+  | CloseThroughRequestStage;
+
+/**
+ * The stages only a Close through a change request has ({@link CloseArchiveRequest}). It starts with
+ * `reserved` and, once the local integration branch has the archive, ends like every Close that
+ * removes a worktree: `binding-rebound`, `disposal-initiated`, `completed`.
+ */
+export type CloseThroughRequestStage =
+  /** The archive commit is made; whether the remote has it is not known. */
+  | 'archive-prepared'
+  /** The remote has the commit; whether its change request exists is not known. */
+  | 'request-initiated'
+  | 'request-waiting'
+  /** Whether the host merged it is not known. */
+  | 'merge-initiated'
+  /** The integration branch of the remote has the archive: the Specification is closed. */
+  | 'merge-confirmed'
+  /** Whether the local integration branch moved is not known. */
+  | 'main-level-initiated'
+  /** Whether the change request is closed without a merge is not known. */
+  | 'cancel-initiated';
 
 export type CloseOutcome =
   | 'integrated-and-removed'
@@ -108,9 +131,18 @@ export interface GitClosePlan extends ClosePlanIdentity {
   readonly target?: CloseWorkspaceEvidence;
   readonly targetBranch?: string;
   readonly integrateToTargetBranch?: boolean;
-  /** Person-initiated: finish after the content was already merged externally (#157). */
+  /**
+   * Finish after the content was already merged externally (#157), proved by content and without a
+   * merge. A Worktree Close does it only when the person asks; a Workspace Close when the project
+   * brings branches into the target through change requests, where nothing else is possible.
+   */
   readonly finishAfterExternalMerge?: boolean;
   readonly configRevision?: string;
+  /**
+   * The Specification Close of a worktree whose archive goes into `targetBranch` through a change
+   * request: it has no `target`, because it waits without the main folder. Absent: merged here.
+   */
+  readonly via?: 'pull-request';
 }
 
 /**
@@ -130,6 +162,7 @@ export interface GitOffClosePlan extends ClosePlanIdentity {
   readonly integrateToTargetBranch?: false;
   readonly finishAfterExternalMerge?: never;
   readonly configRevision: string;
+  readonly via?: never;
 }
 
 export type ClosePlan = GitClosePlan | GitOffClosePlan;
@@ -179,6 +212,164 @@ export interface CloseArchiveEvidence extends CloseArchiveMove {
   readonly committedTree?: string;
 }
 
+/** What a Close through a change request waits for, or why it does not go on by itself. */
+export type CloseStandingKind =
+  /** The remote of the project cannot be read, for `reason`. */
+  | 'not-fetched'
+  /** The archive is not on the remote: `reason` says who refused it. */
+  | 'push-refused'
+  /** The host did not open the change request, for `reason`. */
+  | 'request-refused'
+  | 'ci-running'
+  /** For minutes a result of the checks is missing, and nothing is known to run. */
+  | 'ci-silent'
+  | 'ci-failed'
+  /** The host does not say how the checks stand, and without that nothing is merged. */
+  | 'ci-unknown'
+  | 'review'
+  /** The host merges it only once some other rule of the repository is met. */
+  | 'host-rules'
+  /** The host has no API SpecFlow knows: somebody merges it there. */
+  | 'merge-by-hand'
+  /** Everything looked right, and the host refused it for `reason`. */
+  | 'merge-refused'
+  | 'host-silent'
+  | 'signed-out'
+  /** The host does not let this account read the repository, or it is not at this address. */
+  | 'no-access'
+  /** Git could not tell what the change request holds. */
+  | 'git-failed'
+  /** The integration branch got another version of the Specification, active or archived. */
+  | 'specification-changed-in-main'
+  /** The change request holds more than the archive. */
+  | 'other-changes'
+  /** Somebody pointed the change request at another branch. */
+  | 'other-base'
+  | 'request-closed'
+  /** The host calls the change request merged, and the integration branch does not have it. */
+  | 'merge-not-in-main'
+  /** The worktree has a new commit, or other files of the Specification than the archived ones. */
+  | 'files-changed'
+  | 'not-allowed'
+  /** Closed: only the main folder does not have the archive yet, for `reason`. */
+  | 'main-not-level';
+
+export interface CloseStanding {
+  readonly kind: CloseStandingKind;
+  /** Since when. */
+  readonly at: string;
+  /** The host is not asked again before. */
+  readonly retryAt?: string;
+  /** Looks in a row without an answer, counted to three; `kind` is still the last known one. */
+  readonly failedLooks?: number;
+  readonly reason?: CloseStandingReason;
+  /** With `main-not-level`: the first files in the way, and how many files or own commits there are. */
+  readonly paths?: readonly string[];
+  readonly count?: number;
+  /** With `push-refused`: what the hook or the remote printed, bounded and without credentials. */
+  readonly detail?: string;
+}
+
+export type CloseStandingReason =
+  /** `not-fetched`. */
+  | 'auth'
+  | 'no-remote'
+  | 'no-integration-branch'
+  /** `push-refused`; the last one: Git would push to another repository than it fetches from. */
+  | 'pre-push-hook'
+  | 'remote'
+  | 'other-repository'
+  /** `request-refused` and `merge-refused`. */
+  | CreationRefusal
+  | MergeRefusal
+  /** `merge-refused`: it was asked for, and nothing at the host says that it runs or happened. */
+  | 'not-confirmed'
+  | LevelStop;
+
+/** `main-not-level`: the obstacles of `levelMain`, and what else keeps the archive out of the main folder. */
+export type LevelStop =
+  | 'not-fetched'
+  | 'not-on-remote'
+  | 'main-folder-elsewhere'
+  | 'busy'
+  | 'unfinished-operation'
+  | 'dirty'
+  | 'host-silent'
+  | 'own-commits'
+  | 'ignored-file-in-the-way'
+  | 'changed-meanwhile'
+  | 'git-failed'
+  /** The integration branch does not have the archive any more. */
+  | 'archive-missing'
+  /** The main folder has a Specification that cannot be read, this one or another. */
+  | 'specification-unreadable'
+  /** The Specification is not registered in the worktree any more as it was when the Close started. */
+  | 'binding-changed';
+
+/**
+ * The change request of the branch itself into the integration branch that was still open at the start,
+ * although all of its work is there. The closing closes it once the archive is merged.
+ */
+export interface CloseBranchRequest {
+  readonly number: number;
+  readonly url: string;
+  /** The commit of the remote branch that was compared: with another one it is left open. */
+  readonly headCommit: string;
+  /**
+   * Absent until it is settled. `closed`: it is not open any more, whoever did it. `new-commits`: left
+   * open, they came after the comparison. `not-closed`: not known to be closed, for any other reason;
+   * the answer to a close that was sent can be lost.
+   */
+  readonly outcome?: 'closed' | 'new-commits' | 'not-closed';
+}
+
+/**
+ * The archive of a Close with `via: 'pull-request'` on its way into the integration branch. Which part
+ * is there follows from the stage; what is written before an outside call is there from that stage on.
+ */
+export interface CloseArchiveRequest {
+  /** Also the time of the archive commit, so that making it again gives the same commit. */
+  readonly startedAt: string;
+  /** The person who closes: it goes on in the background only with their rights. */
+  readonly startedBy: string;
+  /** The integration branch of the remote at the start: an archive in it is of an earlier Close. */
+  readonly since: string;
+  /** What `specs/archive/<slug>` gets, recorded once and never computed again. */
+  readonly archiveTree: string;
+  /** The files of the worktree it was made from. */
+  readonly activeFiles: readonly CloseArchiveInventory[];
+  /** The branch of the change request. It is on the remote only. */
+  readonly branch: string;
+  readonly branchRequest?: CloseBranchRequest;
+  /** The archive commit made last, and the commit of the integration branch it stands on. */
+  readonly prepared?: { readonly commit: string; readonly base: string };
+  /** The head of `branch` last known to be right: a commit SpecFlow pushed, or one it accepted. */
+  readonly pushed?: string;
+  /** Absent also on a host without an API. */
+  readonly changeRequest?: { readonly number: number; readonly url: string };
+  /** `merge-initiated` only: the merge that was asked for, bound to one commit. */
+  readonly merge?: { readonly headCommit: string; readonly startedAt: string };
+  /** The last merge that was asked for and did not happen: the same commit waits before the next one. */
+  readonly refusedMerge?: {
+    readonly headCommit: string;
+    readonly at: string;
+    readonly reason: MergeRefusal | 'not-confirmed';
+  };
+  /**
+   * `request-waiting` and the merge that follows: since when the host says `ci` of the checks of
+   * `pushed`, and nothing is known to run. Another commit starts without it.
+   */
+  readonly quiet?: { readonly ci: 'not-started' | 'waiting'; readonly since: string };
+  /** The commit with which the integration branch of the remote got the archive. */
+  readonly merged?: { readonly commit: string; readonly at: string };
+  /** `main-level-initiated` only: the move of the local branch in the main folder, `workspaceId`. */
+  readonly level?: { readonly from: string; readonly to: string; readonly workspaceId: string };
+  /** `cancel-initiated` only: when the host first said that the change request is closed. */
+  readonly closedAt?: string;
+  /** Written only when it changes: a reader needs no host. */
+  readonly standing?: CloseStanding;
+}
+
 export interface CloseJournal {
   readonly version: 1;
   readonly projectId: string;
@@ -192,6 +383,8 @@ export interface CloseJournal {
   readonly archiveMove?: CloseArchiveMove;
   readonly integration?: CloseIntegrationPreparation;
   readonly scratch?: CloseIntegrationScratch;
+  /** Exactly with `plan.via`. */
+  readonly request?: CloseArchiveRequest;
   readonly outcome?: CloseOutcome;
   readonly reason?: string;
   /** Only a Close that removes a linked worktree. */
@@ -272,14 +465,27 @@ export function normalizeCloseIntent(input: CloseIntent): CloseIntent {
 
 /**
  * Whether the Close has done what it is for: the Specification is closed, or bound to the checkout
- * its branch was merged into. The removal of the old worktree may still be pending.
+ * its branch was merged into. What {@link isFollowUpPending} names may still be pending.
  */
 export function isCloseEffective(stage: CloseStage): boolean {
   return (
     stage === 'completed' ||
     stage === 'archived-linked-awaiting-integration' ||
-    isCleanupPending(stage)
+    isFollowUpPending(stage)
   );
+}
+
+/** Whether an effective Close still has work of its own to do, and so holds the old worktree. */
+export function isFollowUpPending(stage: CloseStage): boolean {
+  return isLevelPending(stage) || isCleanupPending(stage);
+}
+
+/**
+ * The Specification is closed on the remote, and the local integration branch does not have it yet:
+ * it is still bound to its worktree, whose files must stay as they were archived.
+ */
+export function isLevelPending(stage: CloseStage): boolean {
+  return stage === 'merge-confirmed' || stage === 'main-level-initiated';
 }
 
 export function isCleanupPending(stage: CloseStage): boolean {
@@ -309,7 +515,10 @@ export function resourcesForClosePlan(plan: ClosePlan, projectId: string): reado
           'ref:refs/heads/' + plan.target.branch.toLowerCase(),
         ]
       : []),
-    ...(plan.source.instanceId && integrate ? ['git-worktree-admin:' + projectId] : []),
+    // A Close through a change request can wait for days, and nobody may wait with it.
+    ...(plan.source.instanceId && integrate && plan.via === undefined
+      ? ['git-worktree-admin:' + projectId]
+      : []),
   ];
 
   return [...new Set(values)].sort();
@@ -356,6 +565,8 @@ export type CloseOperationErrorCode =
    */
   | 'CLOSE_EXTERNAL_MERGE_UNSUPPORTED'
   | 'CLOSE_RECOVERY_REQUIRED'
+  /** The merge of the archive was asked for: a Close through a change request cannot be cancelled. */
+  | 'CLOSE_ALREADY_MERGING'
   /**
    * The worktree has files the owner has to decide about, or the decision was made for another list:
    * refused before anything is written; `worktree` has the current list.
@@ -380,13 +591,17 @@ export type CloseOperationErrorCode =
  * - `project-config-changed`: the branch would bring a changed `.nevo/config.yaml` to the target;
  * - `merge-conflict`: the branch does not merge cleanly into the target, or the target changed files
  *   of the closing Specification that the branch does not have;
+ * - `ignored-file-in-the-way`: the merge would overwrite files in the checkout of the target that Git
+ *   ignores or was told not to compare. Only the merge itself finds them, never the preview;
  * - `specification-folder`: the Specification folder cannot be archived as it is;
  * - `several-merge-bases`: the branch and the target were merged into each other, and the branch needs
  *   the current target before it can be merged;
  * - `target-behind-upstream`: the last fetched `upstream` has changes that are on the branch and not on
  *   the local target `branch`: all of the branch, or what a Close must not bring;
  * - `already-merged`: Worktree Close only, the target already has the changes of the branch but not
- *   its commits (`finishAfterExternalMerge` closes it).
+ *   its commits (`finishAfterExternalMerge` closes it);
+ * - `merged-through-request`: Worktree and Workspace Close only, always alone: the project brings
+ *   branches into the target through change requests, so the branch is merged there and not here.
  * `paths` holds at most {@link REPOSITORY_PATHS_NAMED} of `count`. `checkout` names which checkout:
  * the Specification's own or the one it is integrated into.
  */
@@ -421,7 +636,7 @@ export type CloseRepositoryBlocker =
   | { readonly kind: 'git-operation-in-progress'; readonly checkout: CloseCheckoutRole }
   | { readonly kind: 'branch-detached'; readonly checkout: CloseCheckoutRole }
   | {
-      readonly kind: 'other-specification-changes' | 'merge-conflict';
+      readonly kind: 'other-specification-changes' | 'merge-conflict' | 'ignored-file-in-the-way';
       readonly paths: readonly string[];
       readonly count: number;
     }
@@ -438,7 +653,8 @@ export type CloseRepositoryBlocker =
       readonly upstream: string;
     }
   | { readonly kind: 'several-merge-bases' }
-  | { readonly kind: 'already-merged' };
+  | { readonly kind: 'already-merged' }
+  | { readonly kind: 'merged-through-request' };
 
 /** Why a Specification folder cannot be archived. */
 export type SpecificationFolderProblem =
@@ -508,6 +724,66 @@ export const OTHER_BRANCHES_NAMED = 200;
 /** How many unclean paths a repository blocker names. */
 export const REPOSITORY_PATHS_NAMED = 10;
 
+/**
+ * Why a Close through a change request does not start: the branch is not proved to be in the integration
+ * branch of the remote. Each reason is one thing to do; nothing was changed.
+ */
+export type NotIntegratedReason =
+  /** The project wants a change request and has no remote SpecFlow can use. */
+  | 'no-remote'
+  | 'not-fetched'
+  /** The remote does not have the integration branch. */
+  | 'no-integration-branch'
+  | 'signed-out'
+  /** The account may not read the repository, or the remote's address is not the one of today. */
+  | 'no-access'
+  | 'host-silent'
+  /** `changeRequest` is open and has all code of the branch: it has to be merged. */
+  | 'request-open'
+  /** The branch has work that is not on the remote. */
+  | 'push-first'
+  /** Nothing can be pushed now, for the reason of `blocker`. */
+  | 'push-blocked'
+  | 'pull-first'
+  | 'update-first'
+  | 'agent-working'
+  | 'request-missing'
+  /**
+   * The branch is on the remote, and somebody has to merge it at a host SpecFlow cannot read. Merged
+   * already, it needs an update of the branch, which then shows it.
+   */
+  | 'merge-by-hand'
+  /** Whether everything is merged cannot be told; it can after an update of the branch. */
+  | 'unknown'
+  /** It was merged and taken back there. An update of the branch asks what becomes of that work. */
+  | 'taken-back'
+  /** Only `paths` in the folder of the Specifications are missing, which SpecFlow proposes to nobody. */
+  | 'records-missing'
+  /** The integration branch got another version of the Specification; an update brings it here. */
+  | 'specification-changed-in-main'
+  /** The integration branch has an archive of it with other content. */
+  | 'other-archive-in-main';
+
+export interface NotIntegrated {
+  readonly reason: NotIntegratedReason;
+  /** The integration branch. */
+  readonly branch: string;
+  readonly changeRequest?: { readonly number: number; readonly url: string };
+  /** With `not-fetched`. */
+  readonly failure?: RemoteFailure['kind'];
+  /** Of an answer of the host that did not come: it is not asked again before. */
+  readonly retryAt?: string;
+  /** With `push-blocked`. */
+  readonly blocker?: {
+    readonly kind: string;
+    readonly summary: string;
+    readonly remedy: string;
+  };
+  /** With `records-missing`: the first ones, and how many there are. */
+  readonly paths?: readonly string[];
+  readonly count?: number;
+}
+
 /** The Close goes on once the checkout of `branch` is clean and on `commit`. */
 export interface UnfinishedMerge {
   readonly branch: string;
@@ -535,6 +811,8 @@ export class CloseOperationError extends Error {
   readonly heldBy?: ClaimHolder;
   /** `CLOSE_RECOVERY_REQUIRED`: the merge whose effect is not proven. */
   readonly unfinishedMerge?: UnfinishedMerge;
+  /** `CLOSE_PREFLIGHT` of a Close through a change request that has nothing else in the way. */
+  readonly notIntegrated?: NotIntegrated;
   /** `message` is written for the person who closes; without it, it is a diagnostic. */
   readonly explained: boolean;
 
@@ -549,6 +827,7 @@ export class CloseOperationError extends Error {
       readonly setAside?: readonly SetAsideBlocker[];
       readonly heldBy?: ClaimHolder;
       readonly unfinishedMerge?: UnfinishedMerge;
+      readonly notIntegrated?: NotIntegrated;
       readonly explained?: boolean;
     } = {},
   ) {
@@ -559,13 +838,20 @@ export class CloseOperationError extends Error {
     this.paths = details.paths ?? [];
     this.repository = details.repository ?? [];
     this.setAside = details.setAside ?? [];
-    this.explained = details.explained === true || this.repository.length > 0;
+    this.explained =
+      details.explained === true ||
+      this.repository.length > 0 ||
+      details.notIntegrated !== undefined;
     if (details.heldBy) {
       this.heldBy = details.heldBy;
     }
 
     if (details.unfinishedMerge) {
       this.unfinishedMerge = details.unfinishedMerge;
+    }
+
+    if (details.notIntegrated) {
+      this.notIntegrated = details.notIntegrated;
     }
 
     if (details.worktree) {

@@ -190,7 +190,12 @@ export function fakeBranchRemoteApi(
   const record = (name: string, input?: unknown) => options.calls?.push({ name, input });
   const known = () => state ?? ({ remote: null } as const);
   const moveTo = (branch: Branch['state']) => {
-    state = state && { ...state, branch: remoteBranchOf(branch) };
+    // The same branch and commit as before, and the remote has it now.
+    const { name, head } = state?.branch ?? {};
+    state = state && {
+      ...state,
+      branch: remoteBranchOf(branch, name && head ? { name, head, remoteHead: head } : {}),
+    };
 
     return known();
   };

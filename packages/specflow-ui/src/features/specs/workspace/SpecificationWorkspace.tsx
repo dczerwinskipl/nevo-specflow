@@ -89,7 +89,7 @@ export interface SpecificationWorkspaceProps {
   /** Opens the Notes page on the open notes, or on one note (an unmet `notes` gate in NOW). */
   readonly onOpenNotes?: (noteId?: string, action?: NoteAction) => void;
   readonly onOpenSessions?: () => void;
-  readonly onOpenRepository?: () => void;
+  readonly onOpenRepository?: (show?: 'uncommitted') => void;
   readonly onOpenTask?: (taskId: string, section?: TaskSection) => void;
   readonly onOpenTasks?: (target?: TasksPageTarget) => void;
   readonly onOpenFullDocument?: (documentId: string) => void;
@@ -290,6 +290,7 @@ function SpecificationWorkspaceInner({
           }
         : {}),
       openRepository: () => onOpenRepository?.(),
+      openUncommittedFiles: () => onOpenRepository?.('uncommitted'),
       openHistory: handleOpenHistory,
       openWorkflow: handleOpenWorkflow,
       openFeedback: handleOpenFeedback,

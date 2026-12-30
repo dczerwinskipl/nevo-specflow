@@ -146,6 +146,31 @@ describe('what the page opens with', () => {
     expect(select({})).toEqual({ show: 'branch' });
   });
 
+  it('is the open pull request before anything that waits on the branch, but not before a merge', () => {
+    const requests = requestsOf([pullOf()]);
+    const pull = { show: 'pull', item: '80' };
+    const origin = chain(2, { head: shaOf('review') });
+
+    expect(select({}, { ...dirty, ...toPush, requests })).toEqual(pull);
+    expect(select({}, { remote: remoteOf({ unpushed: chain(3), origin }), requests })).toEqual(
+      pull,
+    );
+    expect(select({}, { ...dirty, requests, status: openOf(operationOf()) })).toMatchObject({
+      show: 'conflict',
+    });
+    // The commits of it are not here, or it is not open any more.
+    for (const other of [{ range: undefined }, { state: 'merged' as const }]) {
+      expect(select({}, { ...dirty, requests: requestsOf([pullOf(other)]) })).toMatchObject({
+        show: 'uncommitted',
+      });
+    }
+
+    // What an address names stays.
+    expect(select({ show: 'uncommitted' }, { ...dirty, requests })).toEqual({
+      show: 'uncommitted',
+    });
+  });
+
   it('is the last pull request once everything was merged, also when some was removed since', () => {
     const merged = { requests: requestsOf([pullOf({ state: 'merged' })]) };
     const integrated = comparisonOf({ integration: { state: 'integrated' } });
@@ -168,9 +193,9 @@ describe('what the page opens with', () => {
   });
 
   it('waits only for the reads that can change it', () => {
-    expect(select({}, dirty, new Set(['pulls', 'comparison']))).toMatchObject({
-      show: 'uncommitted',
-    });
+    expect(select({}, dirty, new Set(['comparison']))).toMatchObject({ show: 'uncommitted' });
+    // Local files would give way to the pull request as soon as it is read.
+    expect(select({}, dirty, new Set(['pulls']))).toBe('loading');
     expect(select({}, {}, new Set(['pulls']))).toBe('loading');
     expect(select({}, { git: undefined }, new Set(['files']))).toBe('loading');
   });

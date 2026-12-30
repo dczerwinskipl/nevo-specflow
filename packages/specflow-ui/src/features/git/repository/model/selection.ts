@@ -129,7 +129,8 @@ export function firstOfList(model: RepositoryModel, list: ListName): Selection {
 }
 
 /**
- * What needs a decision first; without anything of that kind, the pull request or the branch. New
+ * An open merge first, then the open pull request: it is what the page is about, and nothing is shown
+ * until it is known whether there is one. Without it, what waits on the branch, or the branch. New
  * commits of the integration branch are not on the page until somebody takes them, so they open only
  * when asked for.
  */
@@ -154,13 +155,23 @@ export function firstSelection(
     return next ? { show: 'conflict', item: next.path } : { show: 'uncommitted' };
   }
 
-  if (files[0] && model.canViewWorktree) {
-    return { show: 'uncommitted', item: files[0].path };
-  }
-
   // Of an update that SpecFlow lost sight of, what it left on the disk is the thing to read.
   if (held.length > 0 && model.canViewWorktree) {
     return { show: 'uncommitted' };
+  }
+
+  if (unread.has('pulls')) {
+    return 'loading';
+  }
+
+  // One whose commits are not in this repository has nothing to read.
+  const open = openPullOf(model);
+  if (open?.range) {
+    return { show: 'pull', item: String(open.number) };
+  }
+
+  if (files[0] && model.canViewWorktree) {
+    return { show: 'uncommitted', item: files[0].path };
   }
 
   // Without the right to see commits only their number is known.
@@ -177,15 +188,6 @@ export function firstSelection(
   // The comparison of a large branch takes long: what is known already is not held up by it.
   if (willConflict[0]) {
     return { show: 'conflict', item: willConflict[0] };
-  }
-
-  if (unread.has('pulls')) {
-    return 'loading';
-  }
-
-  const open = openPullOf(model);
-  if (open) {
-    return { show: 'pull', item: String(open.number) };
   }
 
   // Whether the branch has a difference of its own is known only from the comparison.

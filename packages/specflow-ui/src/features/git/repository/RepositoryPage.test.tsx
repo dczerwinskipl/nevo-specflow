@@ -185,7 +185,7 @@ describe('a row of the branch status', () => {
   });
 
   it('is open beside its first file, and carries the mark once the reader closes it', async () => {
-    open('local-work');
+    open('no-pull');
     const row = await rowOf(/^3 uncommitted files$/);
     await waitFor(() => expect(isOpen(row)).toBe(true));
     expect(marked()).toEqual([expect.stringContaining('SlotPicker.tsx')]);
@@ -195,7 +195,7 @@ describe('a row of the branch status', () => {
   });
 
   it('shows five of a long list, and its first entry never replaces the page', async () => {
-    open('local-files');
+    open('local-files', 'show=uncommitted');
     const files = await section('uncommitted');
 
     await waitFor(() => expect(files.getAllByTitle(/^src\//)).toHaveLength(5));
@@ -232,8 +232,21 @@ describe('a row of the branch status', () => {
 });
 
 describe('beside the changes', () => {
+  it('opens with the pull request, and every row of the branch is closed', async () => {
+    open('local-work');
+
+    await waitFor(() => expect(marked()).toEqual([expect.stringMatching(/^Pull request #80/)]));
+    const rows = (await section('state')).getAllByRole('button', { expanded: false });
+    expect(rows.map(({ textContent }) => textContent)).toEqual([
+      '3 uncommitted files',
+      '2 unpushed commits',
+      expect.stringMatching(/^5 new commits/),
+    ]);
+    expect((await section('state')).queryAllByRole('button', { expanded: true })).toEqual([]);
+  });
+
   it('opens with the first file and leaves the address alone', async () => {
-    const page = open('uncommitted');
+    const page = open('no-pull');
 
     expect(await heading('Uncommitted files')).toBeTruthy();
     expect(marked()[0]).toContain('SlotPicker.tsx');
@@ -276,7 +289,7 @@ describe('beside the changes', () => {
   it('opens as without an address for a value it does not know', async () => {
     open('uncommitted', 'show=everything&list=all');
 
-    await waitFor(() => expect(marked()[0]).toContain('SlotPicker.tsx'));
+    await waitFor(() => expect(marked()[0]).toMatch(/^Pull request #80/));
   });
 
   it('does not wait for a comparison that takes long, and keeps what it opened with', async () => {
@@ -417,7 +430,7 @@ describe('somebody who may not read the uncommitted files', () => {
     expect(files.getByTitle('src/booking/SlotPicker.tsx')).toBeTruthy();
     expect(files.queryByRole('button', { name: /SlotPicker/ })).toBeNull();
     // The page opens with what can be read.
-    await waitFor(() => expect(marked()).toEqual([expect.stringContaining(LATEST)]));
+    await waitFor(() => expect(marked()).toEqual([expect.stringMatching(/^Pull request #80/)]));
     expect(screen.queryByText(CLOSED)).toBeNull();
     fireEvent.click((await inTheHistory()).getByRole('button', { name: /^All changes/ }));
     await waitFor(() => expect(page.search().get('show')).toBe('branch'));

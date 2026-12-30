@@ -167,10 +167,12 @@ The page's column is 384 px wide, 460 px from 1 532 px of workspace width and 52
 changes have the rest. On a phone, and wherever the workspace does not split, a row opens the changes as a
 screen over the page, and Back returns to the page.
 
-**What is open first** is what needs a decision, in this order: the first conflict of a merge that waits,
-the first uncommitted file, new commits on `origin`, unpushed commits, a conflict that the update would
-meet, the open pull request, the changes of the branch, the last pull request, the history. New commits in
-`main` open only when asked for, because they are not in the branch. Data that is read later does not
+**What is open first**, in this order: a merge that waits, the files that a lost update left, the open pull
+request, the first uncommitted file, new commits on `origin`, unpushed commits, a conflict that the update
+would meet, the changes of the branch, the last pull request, the history. Until it is known whether there
+is an open pull request, the pane loads and opens nothing else; one that could not be read, or whose commits
+are not in this repository, does not hold up the rest. New commits in `main` open only when asked for,
+because they are not in the branch. Data that is read later does not
 replace what somebody already reads. When that is gone, the next one in this order takes its place.
 
 **Lists in full.** A list of eight or more rows shows the first five and **Show all (120)**; the files of a

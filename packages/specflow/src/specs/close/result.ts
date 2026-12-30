@@ -5,7 +5,7 @@ import {
   type PublicWorkspaceCloseOperation,
 } from '@nevo/specflow-engine';
 
-import { closingLines } from './closing';
+import { branchRequestLine, closingLines } from './closing';
 import { resumeCommand, specsCommandLine } from './command-line';
 import { fileDecisionLines } from './files';
 
@@ -23,7 +23,8 @@ export function closeResultLines(
   projectRoot?: string,
 ): string[] {
   const { operationId, status, cleanup } = result;
-  const closing = result.kind === 'workspace-close' ? undefined : result.closing;
+  const { closing, branchRequest = closing?.branchRequest } =
+    result.kind === 'workspace-close' ? {} : result;
 
   return [
     ...(cleanup
@@ -31,6 +32,7 @@ export function closeResultLines(
       : closing
         ? closingLines(title, closing, projectRoot)
         : [`${title}: ${status}`]),
+    ...(branchRequest && (cleanup || !closing) ? [branchRequestLine(branchRequest)] : []),
     ...(result.kind === 'workspace-close' ? [] : notMergedLines(result, projectRoot)),
     'Operation ID: ' + operationId,
   ];

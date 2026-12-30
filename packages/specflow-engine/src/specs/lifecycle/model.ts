@@ -314,8 +314,9 @@ export interface CloseBranchRequest {
   /** The commit of the remote branch that was compared: with another one it is left open. */
   readonly headCommit: string;
   /**
-   * Absent until it is settled. `closed`: it is not open any more, whoever did it. Left open:
-   * `new-commits` came after the comparison, or it is `not-closed` for any other reason.
+   * Absent until it is settled. `closed`: it is not open any more, whoever did it. `new-commits`: left
+   * open, they came after the comparison. `not-closed`: not known to be closed, for any other reason;
+   * the answer to a close that was sent can be lost.
    */
   readonly outcome?: 'closed' | 'new-commits' | 'not-closed';
 }

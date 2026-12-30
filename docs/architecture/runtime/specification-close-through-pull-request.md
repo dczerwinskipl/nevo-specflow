@@ -125,11 +125,11 @@ Somebody who merges the pull request by hand only shortens the wait.
 At `merge-confirmed`, before the main folder is touched, SpecFlow closes the recorded pull request of the
 branch, without a comment. The branch stays on the remote. `outcome` says what came of it:
 
-| `outcome`     | Meaning                                                                                                             |
-| ------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `closed`      | It is not open any more, whoever closed or merged it                                                                |
-| `new-commits` | Left open: its head is another commit than the compared one                                                         |
-| `not-closed`  | Left open: it goes into another branch by now, the person has no right to close, the host refused or did not answer |
+| `outcome`     | Meaning                                                                                                                          |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `closed`      | It is not open any more, whoever closed or merged it                                                                             |
+| `new-commits` | Left open: its head is another commit than the compared one                                                                      |
+| `not-closed`  | Not known to be closed: it goes into another branch by now, the person has no right to close, the host refused or did not answer |
 
 This has no stage and no `standing`, and never holds the closing. Without an answer of the host the next
 look tries again, as long as the local integration branch is not up to date. Then it becomes
@@ -139,8 +139,8 @@ look tries again, as long as the local integration branch is not up to date. The
 
 - **The Runtime** that has the project looks at each open Close about once a minute, also after a restart.
   Each look fetches from the remote and asks the host on its own.
-- **A request to resume** looks at once, but not before `retryAt`. The caller becomes the person the Close
-  is for. The Runtime refuses it while an agent works in the worktree.
+- **A request to resume** looks at once, but not before `retryAt`. Until the
+  archive is merged, the caller becomes the person the Close is for. The Runtime refuses it while an agent works in the worktree.
 - **The CLI** makes one pass. A Close that it starts is for the local user, so a Runtime where people sign
   in stops it with `not-allowed` until somebody resumes it there. `--resume` keeps the person.
 

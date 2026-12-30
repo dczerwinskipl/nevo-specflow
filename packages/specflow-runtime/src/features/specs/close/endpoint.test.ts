@@ -8,6 +8,7 @@ import {
   previewPublicWorkspaceCloseOperation,
   readBranchComparison,
   resumeCloseOperation,
+  type PublicClosePreview,
   type PublicClosing,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
@@ -26,6 +27,7 @@ import { registerSharedContracts } from '../../../server/shared-contracts';
 import { AuthorizationForbiddenError } from '../../auth';
 import type { RequestAuthorization } from '../../auth/authorization/request-authorization';
 import { createClosings } from '../closing/closings';
+import { requestToClose } from './open-request';
 import { specsCloseEndpoint, WorkspaceBusyError, type SpecsCloseEndpointOptions } from './endpoint';
 
 // Only the Close operations of the Engine are replaced: the routes are the unit under test.
@@ -166,6 +168,14 @@ describe('Close preview routes', () => {
     expect(await named('integrated')).toEqual(open);
     expect(await named('changes')).toBeUndefined();
     expect(await named('integrated', ['repository.view'])).toBeUndefined();
+  });
+
+  it('do not wait for a slow comparison to name it', async () => {
+    vi.mocked(readBranchComparison).mockReturnValue(new Promise(() => undefined));
+    const open = { number: 5, url: 'https://host.example/shop/pull/5' };
+    expect(
+      await requestToClose(engine, { specId: SPEC } as PublicClosePreview, open, [], 5),
+    ).toBeUndefined();
   });
 
   it('take the archive-only choice of a Specification Close as text', async () => {

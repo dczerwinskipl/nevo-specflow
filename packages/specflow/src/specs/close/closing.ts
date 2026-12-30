@@ -1,4 +1,4 @@
-import type { CloseStanding, PublicClosing } from '@nevo/specflow-engine';
+import type { CloseStanding, PublicBranchRequest, PublicClosing } from '@nevo/specflow-engine';
 
 import { specsCommandLine } from './command-line';
 
@@ -29,10 +29,22 @@ const STANDINGS: Readonly<Record<CloseStanding['kind'], string>> = {
   'main-not-level': 'The local integration branch cannot be brought up to date.',
 };
 
+const BRANCH_REQUEST: Readonly<Record<NonNullable<PublicBranchRequest['outcome']>, string>> = {
+  closed: 'closed',
+  'new-commits': 'left open, it has new commits',
+  'not-closed': 'not known to be closed, check it there',
+};
+
+/** The pull request of the branch itself, which was still open although its work is merged. */
+export const branchRequestLine = ({ number, url, outcome }: PublicBranchRequest): string =>
+  `Pull request of the branch #${String(number)}: ${url} (${
+    outcome === undefined ? 'closed after the archive is merged' : BRANCH_REQUEST[outcome]
+  })`;
+
 /** How a Close through a pull request stands after one pass of the CLI, and how it goes on. */
 export function closingLines(
   title: string,
-  { specId, changeRequest, standing, closedAt, isCancelling }: PublicClosing,
+  { specId, changeRequest, branchRequest, standing, closedAt, isCancelling }: PublicClosing,
   projectRoot: string | undefined,
 ): string[] {
   return [
@@ -42,6 +54,7 @@ export function closingLines(
     ...(changeRequest
       ? [`Pull request #${String(changeRequest.number)}: ${changeRequest.url}`]
       : []),
+    ...(branchRequest ? [branchRequestLine(branchRequest)] : []),
     ...(standing ? standingLines(standing) : []),
     'A running SpecFlow goes on with it. Without one: ' +
       specsCommandLine(projectRoot, 'close', specId, '--resume'),

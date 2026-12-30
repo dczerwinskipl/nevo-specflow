@@ -294,6 +294,34 @@ describe('specs close through a pull request', () => {
     ]);
   });
 
+  it('says what came of the open pull request of the branch', async () => {
+    const branchRequest = { number: 80, url: 'https://host.example/shop/pull/80' };
+    const linesOf = async (result: object) => {
+      vi.mocked(closeSpecificationOperation).mockReset();
+      vi.mocked(closeSpecificationOperation).mockResolvedValue({ ...operation, ...result });
+      const { command, stdout } = specsCommand();
+      await command.parseAsync(['close', SPEC, '--yes'], { from: 'user' });
+
+      return stdout.filter((line) => line.includes('#80'));
+    };
+
+    const line = `Pull request of the branch #80: ${branchRequest.url}`;
+    expect(await linesOf({ closing: { ...closing, branchRequest } })).toEqual([
+      `${line} (closed after the archive is merged)`,
+    ]);
+    const left = { ...branchRequest, outcome: 'new-commits' };
+    expect(await linesOf({ status: 'completed', closing: undefined, branchRequest: left })).toEqual(
+      [`${line} (left open, it has new commits)`],
+    );
+    expect(
+      await linesOf({
+        status: 'cleanup-pending',
+        cleanup: { reason: 'interrupted', worktree: 'nevo-1' },
+        closing: { ...closing, branchRequest: left },
+      }),
+    ).toEqual([`${line} (left open, it has new commits)`]);
+  });
+
   it('resumes the one of the Specification for the person who started it', async () => {
     vi.mocked(pendingCloseOperation).mockResolvedValueOnce(undefined);
     await expect(

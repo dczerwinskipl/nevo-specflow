@@ -23,7 +23,7 @@ export async function closeBranchRequest(
     : world.journal.publish(journal, settled(journal, branchRequest, outcome));
 }
 
-/** No later stage looks at it again: what is not known to be closed is said to be open. */
+/** No later stage looks at it again: without an answer until now it is not known to be closed. */
 export function settleBranchRequest(journal: CloseJournal): CloseJournal {
   const { branchRequest } = journal.request!;
 

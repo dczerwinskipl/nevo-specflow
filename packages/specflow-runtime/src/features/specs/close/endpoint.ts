@@ -221,11 +221,17 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
           }
 
           await assertNoRunningTurns(options.runningSessions, preview.sourceWorkspace);
-          const merged =
-            preview.via === undefined ? [] : ((await options.lastMergedChanges?.(specId)) ?? []);
-          const open = seesRepository(request.authz, projectId())
-            ? await requestToClose(engine, preview, merged, options.openChangeRequest)
-            : undefined;
+          // Together: each can wait a moment for the host.
+          const [merged = [], stillOpen] =
+            preview.via === undefined
+              ? []
+              : await Promise.all([
+                  options.lastMergedChanges?.(specId),
+                  seesRepository(request.authz, projectId())
+                    ? options.openChangeRequest?.(specId)
+                    : undefined,
+                ]);
+          const open = await requestToClose(engine, preview, stillOpen, merged);
 
           return reply.code(200).send({
             ...toWire(preview),

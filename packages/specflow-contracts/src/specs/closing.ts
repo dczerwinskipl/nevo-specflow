@@ -21,9 +21,9 @@ export const BranchChangeRequestSchema = Type.Object(
     number: Type.Integer({ minimum: 1 }),
     url: Type.String(),
     /**
-     * Absent: not settled yet. `closed`: it is not open any more. `new-commits` (it got commits after
-     * the comparison) and `not-closed` (no right, no answer or a refusal): SpecFlow left it open, and
-     * somebody can have closed it since.
+     * Absent: not settled yet. `closed`: it is not open any more. `new-commits`: left open, because it
+     * got commits after the comparison. `not-closed`: not known to be closed, after a refusal, without
+     * the right or without an answer. Somebody can have closed it since.
      */
     outcome: Type.Optional(closedUnion(['closed', 'new-commits', 'not-closed'] as const)),
   },

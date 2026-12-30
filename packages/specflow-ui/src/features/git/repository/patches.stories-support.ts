@@ -71,7 +71,133 @@ const CHANGES: Readonly<Record<string, readonly [number, string]>> = {
  }
 `,
   ],
+  'src/booking/CalendarPage.tsx': [
+    9,
+    ` export function CalendarPage() {
+-  const [day, setDay] = useState(today());
++  const { day = today() } = useParams();
++  const navigate = useNavigate();
++  const setDay = (next: Day) => navigate(\`/calendar/\${next}\`);
+   const slots = useSlots(day);
+`,
+  ],
+  'src/booking/legacyFormat.ts': [
+    3,
+    ` export function formatHour(hour: number): string {
+-  return \`\${hour}:00\`;
++  const padded = String(hour).padStart(2, '0');
++
++  return \`\${padded}:00\`;
+ }
+`,
+  ],
+  'src/rooms/RoomPicker.tsx': [
+    14,
+    `   return (
+     <Select label={t('rooms.pick')} value={room?.id} onChange={onPick}>
+-      {rooms.map(({ id, name }) => <Option key={id}>{name}</Option>)}
++      {rooms.map(({ id, name, seats }) => (
++        <Option key={id} description={t('rooms.seats', { count: seats })}>{name}</Option>
++      ))}
+     </Select>
+`,
+  ],
+  'src/rooms/index.ts': [
+    1,
+    ` export { RoomsPage } from './RoomsPage';
+-export { RoomSelect } from './RoomSelect';
++export { RoomPage } from './RoomPage';
++export { RoomPicker } from './RoomPicker';
++export { matching } from './matching';
+ export type { Room } from './model';
+`,
+  ],
 };
+
+/** The same for the files of a large branch, by how their names end. */
+const CHANGES_BY_KIND: readonly (readonly [string, readonly [number, string]])[] = [
+  [
+    'List.tsx',
+    [
+      18,
+      `   const items = useItems(day);
+-  if (items.length === 0) return null;
++  if (items.length === 0) {
++    return <EmptyState title={t('list.empty')} />;
++  }
+ 
+   return (
+`,
+    ],
+  ],
+  [
+    'Editor.tsx',
+    [
+      42,
+      `     <Form onSubmit={save}>
+-      <TextField label={t('editor.note')} {...register('note')} />
++      <TextField label={t('editor.note')} maxLength={NOTE_MAX} {...register('note')} />
++      <TimeZoneField label={t('editor.timeZone')} {...register('timeZone')} />
++      {errors.root ? <FormError>{errors.root.message}</FormError> : null}
+       <Button type="submit">{t('editor.save')}</Button>
+`,
+    ],
+  ],
+  [
+    'model.test.ts',
+    [
+      27,
+      `   it('ends at midnight of the guest', () => {
+-    expect(endOf(day)).toBe('2026-03-29T23:00:00.000Z');
++    expect(endOf(day, 'Europe/Warsaw')).toBe('2026-03-29T22:00:00.000Z');
++    expect(endOf(day, 'Europe/London')).toBe('2026-03-29T23:00:00.000Z');
++    expect(endOf(day, 'UTC')).toBe('2026-03-30T00:00:00.000Z');
+   });
+`,
+    ],
+  ],
+  [
+    'model.ts',
+    [
+      11,
+      ` export interface Item {
+   readonly id: string;
+-  readonly startsAt: Date;
++  readonly startsAt: string;
++  readonly timeZone: string;
++  readonly note?: string;
+ }
+`,
+    ],
+  ],
+  [
+    'queries.ts',
+    [
+      8,
+      ` export const useItems = (day: Day) =>
+   useQuery({
+-    queryKey: ['items'],
++    queryKey: ['items', day],
++    staleTime: 30_000,
++    placeholderData: keepPreviousData,
+     queryFn: ({ signal }) => api.items(day, signal),
+`,
+    ],
+  ],
+  [
+    'format.ts',
+    [
+      5,
+      ` export function formatTime(at: string, timeZone: string): string {
+-  return new Date(at).toLocaleTimeString();
++  const format = new Intl.DateTimeFormat('pl', { timeStyle: 'short', timeZone });
++
++  return format.format(new Date(at));
+ }
+`,
+    ],
+  ],
+];
 
 /** As a merge leaves the file: what the branch and `main` have in the same place. */
 const CONFLICTS: Readonly<Record<string, readonly [number, string]>> = {
@@ -103,14 +229,33 @@ const CONFLICTS: Readonly<Record<string, readonly [number, string]>> = {
   ],
 };
 
+/** A change as a merge leaves it: the old line is the branch's, the new ones are what `main` has. */
+function inConflict([at, text]: readonly [number, string]): readonly [number, string] {
+  const isAdded = (line: string) => line.startsWith('+');
+  const lines = text.split('\n');
+  const added = lines.filter(isAdded);
+  const kept = lines.filter((line) => !isAdded(line));
+
+  return [
+    at,
+    kept
+      .flatMap((line) =>
+        line.startsWith('-')
+          ? ['+<<<<<<< HEAD', ` ${line.slice(1)}`, '+=======', ...added, '+>>>>>>> main']
+          : [line],
+      )
+      .join('\n'),
+  ];
+}
+
 /** The patch of a file of the story; a small one of any lines for a file without a text of its own. */
 export function patchOf(path: string, hasMarkers = false): string {
-  const change = (hasMarkers ? CONFLICTS[path] : undefined) ?? CHANGES[path];
-  if (!change) {
+  const known = CHANGES[path] ?? CHANGES_BY_KIND.find(([ending]) => path.endsWith(ending))?.[1];
+  if (!known) {
     return samplePatch(fakeChangedFile(path));
   }
 
-  const [at, text] = change;
+  const [at, text] = hasMarkers ? (CONFLICTS[path] ?? inConflict(known)) : known;
   const lines = text.split('\n').slice(0, -1);
   const count = (other: string) => lines.filter((line) => !line.startsWith(other)).length;
 

@@ -36,6 +36,9 @@ export const BASE = shaOf('merge-base');
 
 const NOW = Date.now();
 
+/** The one clock of the page: the last fetch two minutes ago, and everything it brought before it. */
+export const minutesAgo = (count: number) => new Date(NOW - count * 60_000).toISOString();
+
 /** `count` commits, the newest first, each the child of the next; the last one's parent is `base`. */
 export function chain(
   count: number,
@@ -50,7 +53,7 @@ export function chain(
     shortSha: sha.slice(0, 7),
     subject: subject?.(index) ?? SUBJECTS[index % SUBJECTS.length]!,
     author: { name: AUTHORS[index % AUTHORS.length]!, email: 'dev@example.invalid' },
-    authoredAt: new Date(NOW - (index * 47 + 12) * 60_000).toISOString(),
+    authoredAt: minutesAgo(index * 47 + 12),
     parents: [ids[index + 1] ?? base],
     merge: false,
   }));
@@ -145,7 +148,7 @@ export function remoteOf({
 
   return {
     remote: { name: 'origin', host: 'github.com' },
-    fetch: { at: new Date(NOW - 2 * 60_000).toISOString() },
+    fetch: { at: minutesAgo(2) },
     integration: { branch: 'main', ref: 'origin/main', local: { ahead: 0, behind: 0 } },
     branch: {
       name: PAGE_BRANCH,
@@ -190,7 +193,7 @@ export const pullOf = (overrides: Partial<ChangeRequest> = {}): ChangeRequest =>
   base: 'main',
   headCommit: HEAD,
   range: { base: BASE, head: HEAD },
-  openedAt: new Date(NOW - 26 * 3_600_000).toISOString(),
+  openedAt: minutesAgo(26 * 60),
   headline: 'ready',
   ...overrides,
 });
@@ -201,7 +204,7 @@ export const requestsOf = (
 ): Extract<SpecChangeRequests, { status: 'available' }> => ({
   status: 'available',
   provider: { id: 'github', name: 'GitHub', term: 'pull-request' },
-  readAt: new Date(NOW - 60_000).toISOString(),
+  readAt: minutesAgo(1),
   changeRequests: [...changeRequests],
   integration: 'main',
   can: { push: true, merge: true },

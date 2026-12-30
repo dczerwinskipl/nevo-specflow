@@ -35,7 +35,7 @@ import {
   type PageStateName,
 } from './pageStates.stories-support';
 import { patchOf } from './patches.stories-support';
-import { chain, SPEC } from './reads.stories-support';
+import { chain, minutesAgo, SPEC } from './reads.stories-support';
 
 const localSession: AuthSessionResponse = {
   authenticationRequired: false,
@@ -159,6 +159,7 @@ function changesApi(state: PageState, disk?: MergeDisk): CommitChangesApi {
                 ? undefined
                 : FIRST,
           })),
+        minutesAgo(0),
       );
     },
     worktreePatches: async (_spec, { files }) => {

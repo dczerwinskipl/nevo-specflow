@@ -16,6 +16,7 @@ import {
   comparisonOf,
   filesOf,
   gitOf,
+  minutesAgo,
   previewOf,
   pullOf,
   readsOf,
@@ -209,7 +210,7 @@ const ENDED = [
   }),
 ];
 const merged = {
-  requests: requestsOf([pullOf({ state: 'merged', endedAt: new Date().toISOString() })], {
+  requests: requestsOf([pullOf({ state: 'merged', endedAt: minutesAgo(5) })], {
     create: 'nothing-new',
   }),
 };
@@ -223,7 +224,7 @@ const OPEN_UPDATE = {
 } satisfies BranchUpdateBlocker;
 const RESOLVER: BranchUpdateOperation['resolvers'][number] = {
   sessionId: 'recent',
-  recordedAt: '2026-12-30T20:00:00.000Z',
+  recordedAt: minutesAgo(8),
   agents: [{ provider: 'claude', model: 'claude-opus-4-7' }],
   turnId: '00000000-0000-4000-8000-0000000000ab',
 };
@@ -364,7 +365,7 @@ export const pageStates = {
           total: 1,
         },
       }),
-      requests: requestsOf([pullOf({ state: 'merged', endedAt: new Date().toISOString() })], {
+      requests: requestsOf([pullOf({ state: 'merged', endedAt: minutesAgo(5) })], {
         create: 'update-first',
       }),
     }),
@@ -518,7 +519,7 @@ export const pageStates = {
       remote: remoteOf({
         unpushed: latest,
         fetch: {
-          at: new Date(Date.now() - 34 * 60_000).toISOString(),
+          at: minutesAgo(34),
           failure: {
             kind: 'unreachable',
             detail: 'fatal: unable to access: Could not resolve host: github.com',

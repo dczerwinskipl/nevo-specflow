@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect } from 'storybook/test';
 import { branchUpdateScenarios } from '../branch-update/BranchUpdate.stories-support';
-import { closings } from '../next-action/closing.stories-support';
+import { fixedClock } from '../../../app/fixedClock.stories-support';
+import { CLOSING_CLOCK, closings } from '../next-action/closing.stories-support';
 import { remoteScenarios } from '../remote/remote.stories-support';
 import { changeRequestScenarios } from './changeRequests.stories-support';
 import { ChangeRequestPage } from './ChangeRequestPage.stories-support';
@@ -97,10 +98,12 @@ export const SpecificationsAfterFailedRead: Story = {
 /** What a Close does by itself stands in the row; what stopped asks for attention. */
 export const SpecificationsClosing: Story = {
   ...visual,
+  beforeEach: fixedClock(CLOSING_CLOCK),
   args: { ...list, closing: closings['ci-running']() },
 };
 export const SpecificationsClosingStopped: Story = {
   ...visual,
+  beforeEach: fixedClock(CLOSING_CLOCK),
   args: { ...list, closing: closings['ci-failed']() },
   globals: phone,
 };

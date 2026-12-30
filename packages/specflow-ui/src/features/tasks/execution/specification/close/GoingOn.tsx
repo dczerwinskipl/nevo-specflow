@@ -3,10 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../../i18n/message';
 import { StatusFact } from '../../../../../shared/dialog-status';
 import { ClosingProgress, useNextAction } from '../../../../git';
+import { useSpecificationWorkspace } from '../../../../specs/read-model';
 
 /**
  * How far a Close through a pull request got. Once the integration branch has the archive the
- * Specification is closed, and only the local branch may still be behind.
+ * Specification is closed, which the title of the dialog says, and only the local branch may still be
+ * behind.
  */
 export function GoingOn({
   specId,
@@ -17,6 +19,7 @@ export function GoingOn({
 }) {
   const { t } = useTranslation();
   const say = useMessage();
+  const target = useSpecificationWorkspace(specId).data?.checkout?.integrationBranch?.branch;
   const { kind, line } = useNextAction(specId, closing).next;
 
   return closing.closedAt === undefined ? (
@@ -24,7 +27,7 @@ export function GoingOn({
   ) : (
     <StatusFact
       tone="success"
-      title={t('workflowExecution.close.closed')}
+      title={t('git.next.closing.arrived', { target: target ?? t('git.next.target') })}
       detail={kind === 'main-not-level' && line ? say(line.text) : undefined}
     />
   );

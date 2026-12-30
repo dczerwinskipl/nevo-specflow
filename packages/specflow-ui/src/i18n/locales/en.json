@@ -5853,7 +5853,7 @@
         "merge-arrives": "{{request}} is merged, fetching it",
         "merge-not-in-main": "{{request}} is merged, but {{target}} does not have it",
         "files-changed": "The files of the specification changed",
-        "not-allowed": "You do not have permission to close it",
+        "not-allowed": "The person who started the closing no longer has permission",
         "because": {
           "auth": "Git cannot sign in to the repository",
           "no-remote": "The repository has no remote",
@@ -5866,13 +5866,14 @@
           "new-commits": "{{request}} has new commits",
           "changed": "{{request}} changed during the merge",
           "not-confirmed": "{{host}} did not confirm the merge"
-        }
+        },
+        "arrived": "The archive is in {{target}}"
       },
       "main": {
-        "own-commits_one": "The local copy of {{target}} has {{count}} commit of its own",
-        "own-commits_few": "The local copy of {{target}} has {{count}} commits of its own",
-        "own-commits_many": "The local copy of {{target}} has {{count}} commits of its own",
-        "own-commits_other": "The local copy of {{target}} has {{count}} commits of its own",
+        "own-commits_one": "The local copy of {{target}} has {{count}} unpushed commit",
+        "own-commits_few": "The local copy of {{target}} has {{count}} unpushed commits",
+        "own-commits_many": "The local copy of {{target}} has {{count}} unpushed commits",
+        "own-commits_other": "The local copy of {{target}} has {{count}} unpushed commits",
         "dirty_one": "The main folder has {{count}} uncommitted file",
         "dirty_few": "The main folder has {{count}} uncommitted files",
         "dirty_many": "The main folder has {{count}} uncommitted files",

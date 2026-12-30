@@ -193,7 +193,7 @@ describe('SpecListRow situation', () => {
     };
 
     expect(closed('worktree')).toBe('');
-    expect(closed('main-behind')).toContain('has 2 commits of its own');
+    expect(closed('main-behind')).toContain('has 2 unpushed commits');
   });
 
   it('shows no bar and no zero counts when every Task was cancelled', () => {

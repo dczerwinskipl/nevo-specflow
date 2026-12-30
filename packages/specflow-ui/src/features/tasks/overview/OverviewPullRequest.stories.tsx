@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, screen, within } from 'storybook/test';
+import { fixedClock } from '../../../app/fixedClock.stories-support';
+import { CLOSING_CLOCK } from '../../git/next-action/closing.stories-support';
 import { OverviewPullRequest } from './OverviewPullRequest.stories-support';
 
 const meta = {
@@ -8,6 +10,8 @@ const meta = {
   parameters: { layout: 'fullscreen' },
   args: { phase: 'closing', pullRequest: 'running', locale: 'pl' },
   argTypes: { locale: { control: 'inline-radio', options: ['pl', 'en'] } },
+  // The times are on the page: a snapshot says the same in every build.
+  beforeEach: fixedClock(CLOSING_CLOCK),
   render: (args) => <OverviewPullRequest key={JSON.stringify(args)} {...args} />,
 } satisfies Meta<typeof OverviewPullRequest>;
 
@@ -78,6 +82,11 @@ export const CloseStopped: Story = {
 export const CloseStoppedForGood: Story = {
   args: { pullRequest: 'merged-now', closing: 'files-changed' },
 };
+/** The person who closed it lost the right: somebody else goes on. */
+export const CloseToTakeOver: Story = {
+  ...visual,
+  args: { pullRequest: 'merged-now', closing: 'not-allowed' },
+};
 export const CloseCancelling: Story = {
   args: { pullRequest: 'merged-now', closing: 'cancelling' },
 };
@@ -94,6 +103,14 @@ const opensClose: NonNullable<Story['play']> = async ({ canvas, userEvent }) => 
     await canvas.findByRole('button', { name: /^(Close specification|Zamknij specyfikację)$/ }),
   );
   await expect(await screen.findByRole('dialog')).toBeVisible();
+};
+
+const confirmsClose: NonNullable<Story['play']> = async (context) => {
+  await opensClose(context);
+  const open = within(await screen.findByRole('dialog'));
+  await context.userEvent.click(
+    await open.findByRole('button', { name: /^(Close specification|Zamknij specyfikację)$/ }),
+  );
 };
 
 /** The menu offers the Close while Now names another step. */
@@ -118,12 +135,23 @@ export const CloseDialogAccepted: Story = {
   tags: ['contract', 'visual'],
   args: { pullRequest: 'merged-now', close: 'accepted' },
   play: async (context) => {
-    await opensClose(context);
+    await confirmsClose(context);
     const dialog = within(await screen.findByRole('dialog'));
-    await context.userEvent.click(
-      await dialog.findByRole('button', { name: /^(Close specification|Zamknij specyfikację)$/ }),
-    );
     await expect(await dialog.findByText(/#83 z archiwum|#83 with the archive/)).toBeVisible();
+  },
+};
+/** The archive arrived while the dialog was open: it says that the Specification is closed. */
+export const CloseDialogClosed: Story = {
+  ...visual,
+  tags: ['contract', 'visual'],
+  args: { pullRequest: 'merged-now', close: 'done' },
+  play: async (context) => {
+    await confirmsClose(context);
+    await expect(
+      await screen.findByRole('dialog', {
+        name: /^(The Specification is closed|Specyfikacja jest zamknięta)$/i,
+      }),
+    ).toBeVisible();
   },
 };
 /** The pull request is open: nothing to confirm, one thing to do. */

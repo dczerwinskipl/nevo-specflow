@@ -1035,7 +1035,11 @@ function titleOf(
   }
 
   if (outcome.kind === 'going-on') {
-    return t('git.next.closing.title');
+    return t(
+      outcome.closing.closedAt === undefined
+        ? 'git.next.closing.title'
+        : 'workflowExecution.close.closed',
+    );
   }
 
   const left =

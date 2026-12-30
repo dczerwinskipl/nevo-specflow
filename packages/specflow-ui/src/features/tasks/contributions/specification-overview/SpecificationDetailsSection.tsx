@@ -2,7 +2,7 @@ import { DescriptionList } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../../shared/actions';
 import { WorkspaceSection } from '../../../../shared/workspace-section';
-import { ExternalLink } from '../../../git';
+import { ExternalLink, MergedPullRequestLinks, useMergedPullRequests } from '../../../git';
 import type { SpecificationWorkSectionContext } from '../../../specs';
 import { formatWhen } from '../../execution/presentation';
 import { useSpecificationWorkflow } from '../../execution/specification/SpecificationWorkflow';
@@ -11,10 +11,14 @@ import { useSpecificationWorkflow } from '../../execution/specification/Specific
  * The Overview's Details (spec §5.5, Secondary, last): the technical metadata a person rarely needs
  * first: the workflow the Specification runs (its title, which opens the Workflow inspector, and
  * its pinned revision, from the Specification projection) and the Specification's key. Of one that was
- * closed through a pull request first since when it is closed, and that pull request. Nothing without
- * any of them.
+ * closed first since when, the pull requests with its work, and the one with its archive. Nothing
+ * without any of them.
  */
-export function SpecificationDetailsSection({ data, actions }: SpecificationWorkSectionContext) {
+export function SpecificationDetailsSection({
+  specId,
+  data,
+  actions,
+}: SpecificationWorkSectionContext) {
   const { t, i18n } = useTranslation();
   const workflow = useSpecificationWorkflow()?.projection?.workflow;
   // While its last steps go on, the closing itself says it.
@@ -22,6 +26,10 @@ export function SpecificationDetailsSection({ data, actions }: SpecificationWork
   const archive =
     data.archiveChangeRequest ??
     (data.closing?.closedAt === undefined ? undefined : data.closing.changeRequest);
+  // While there is a checkout the Branch block has them.
+  const work = useMergedPullRequests(specId, {
+    enabled: closedAt !== undefined && data.hasCheckout !== true,
+  });
   if (!workflow && !data.key && closedAt === undefined) {
     return null;
   }
@@ -43,6 +51,16 @@ export function SpecificationDetailsSection({ data, actions }: SpecificationWork
             </DescriptionList.Detail>
           </DescriptionList.Item>
         )}
+        {work ? (
+          <DescriptionList.Item>
+            <DescriptionList.Term>
+              {t(`git.changeRequests.one.${work.provider.term}`)}
+            </DescriptionList.Term>
+            <DescriptionList.Detail>
+              <MergedPullRequestLinks specId={specId} merged={work.merged} />
+            </DescriptionList.Detail>
+          </DescriptionList.Item>
+        ) : null}
         {archive ? (
           <DescriptionList.Item>
             <DescriptionList.Term>{t('specification.details.archive')}</DescriptionList.Term>

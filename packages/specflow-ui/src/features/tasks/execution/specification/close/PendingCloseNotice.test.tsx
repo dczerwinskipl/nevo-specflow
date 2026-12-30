@@ -254,7 +254,7 @@ it('says that it is closed while the local branch waits for the person, and trie
   renderNotice(operation, resumeClose);
 
   expect((await screen.findByRole('heading')).textContent?.replaceAll('\u00a0', ' ')).toBe(
-    'The local copy of main has 2 commits of its own',
+    'The local copy of main has 2 unpushed commits',
   );
   expect(
     screen.getByText('Move them to another branch. The Specification is closed.'),

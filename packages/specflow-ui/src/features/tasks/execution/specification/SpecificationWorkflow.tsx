@@ -104,7 +104,12 @@ function ProjectSpecificationWorkflow({
   const isClosed = (workspace?.closedAt ?? closing?.closedAt) !== undefined;
   const isDialogOpen = dialog === 'close';
   const toArchive = useEffectEvent(
-    () => void navigate({ to: '.', search: { collection: 'archive' }, replace: true }),
+    () =>
+      void navigate({
+        to: '.',
+        search: (search) => ({ ...search, collection: 'archive' }),
+        replace: true,
+      }),
   );
   useEffect(() => {
     if (isClosed && !isDialogOpen) {

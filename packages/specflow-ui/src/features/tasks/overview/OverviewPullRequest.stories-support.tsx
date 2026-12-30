@@ -10,6 +10,7 @@ import {
 } from '../../git/change-requests/changeRequests.stories-support';
 import {
   ARCHIVE_REQUEST,
+  beforeClosing,
   closings,
   refusedAs,
   type ClosingScenario,
@@ -21,7 +22,6 @@ import {
   comparisonOf,
   filesOf,
   gitOf,
-  minutesAgo,
   previewOf,
   remoteOf,
   statusOf,
@@ -60,8 +60,8 @@ export interface OverviewPullRequestProps {
   readonly closing?: ClosingScenario;
   /** It is closed: its Overview in the archive. */
   readonly archived?: boolean;
-  /** What the Close dialog is answered with. */
-  readonly close?: 'accepted' | 'request-open' | 'missing';
+  /** What the Close dialog is answered with; `done`: the archive was merged at once. */
+  readonly close?: 'accepted' | 'done' | 'request-open' | 'missing';
   readonly locale?: AppLocale;
 }
 
@@ -86,7 +86,7 @@ async function workspaceOf(
           },
         }),
     ...(closing ? { closing: closings[closing]() } : {}),
-    ...(archived ? { closedAt: minutesAgo(12), archiveChangeRequest: ARCHIVE_REQUEST } : {}),
+    ...(archived ? { closedAt: beforeClosing(12), archiveChangeRequest: ARCHIVE_REQUEST } : {}),
     ...(without && tasks.state === 'available'
       ? {
           sections: {
@@ -206,7 +206,17 @@ const closed = (more: Partial<CloseResult>): CloseResult => ({
   ...more,
 });
 
-function closesOf({ close, closing }: OverviewPullRequestProps): Partial<WorkflowExecutionApi> {
+/** How a Close stands once the dialog confirmed it. */
+const ACCEPTED = { accepted: 'ci-running', done: 'worktree' } as const;
+const acceptedOf = ({ close }: OverviewPullRequestProps) =>
+  close === 'accepted' || close === 'done' ? ACCEPTED[close] : undefined;
+
+function closesOf(
+  props: OverviewPullRequestProps,
+  onAccepted: () => void,
+): Partial<WorkflowExecutionApi> {
+  const { close, closing } = props;
+  const accepted = acceptedOf(props);
   const { operationId } = closings.worktree();
 
   return {
@@ -239,27 +249,56 @@ function closesOf({ close, closing }: OverviewPullRequestProps): Partial<Workflo
               },
               worktree: quietWorktree,
             }),
-    ...(close === 'accepted'
-      ? { close: () => Promise.resolve(closed({ closing: closings['ci-running']() })) }
+    ...(accepted
+      ? {
+          close: () => {
+            onAccepted();
+
+            return Promise.resolve(closed({ closing: closings[accepted]() }));
+          },
+        }
       : {}),
   };
 }
 
+/** The merge by the clock of these stories. */
+const mergedByClock = (api: ChangeRequestsApi): ChangeRequestsApi => ({
+  ...api,
+  list: async (...input) => {
+    const list = await api.list(...input);
+
+    return list.status === 'available'
+      ? {
+          ...list,
+          changeRequests: list.changeRequests.map((one, index) =>
+            index === 0 && one.state === 'merged' ? { ...one, endedAt: beforeClosing(48) } : one,
+          ),
+        }
+      : list;
+  },
+});
+
 export function overviewPullRequestSource(props: OverviewPullRequestProps): ControlCenterSource {
   const { phase, pullRequest, tasks } = props;
   const scenario = phase === 'closing' ? 'completed' : 'waiting';
+  let shown = props;
 
   return {
-    workspace: () => workspaceOf(scenario, tasks, props),
+    workspace: () => workspaceOf(scenario, tasks, shown),
     projection: () => controlCenterProjection(scenario),
     taskList: (query) => controlCenterTaskList(scenario, query),
     history: () => controlCenterHistory(scenario),
-    closes: closesOf(props),
+    // The Runtime has the closing from the moment it accepts it.
+    closes: closesOf(props, () => {
+      shown = { ...props, ...(acceptedOf(props) ? { closing: acceptedOf(props)! } : {}) };
+    }),
     ...(props.archived && !props.closing ? {} : branchOf(props)),
     changeRequests:
       pullRequest === 'reading'
         ? READING
-        : fakeChangeRequestsApi(pullRequest === 'no-host' ? undefined : pullRequest),
+        : pullRequest === 'merged-now'
+          ? mergedByClock(fakeChangeRequestsApi(pullRequest))
+          : fakeChangeRequestsApi(pullRequest === 'no-host' ? undefined : pullRequest),
   };
 }
 

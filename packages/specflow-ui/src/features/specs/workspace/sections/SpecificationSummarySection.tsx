@@ -7,7 +7,7 @@ export interface SpecificationSummarySectionProps {
   readonly title: string;
   /** The Specification's key (`nevo-2`); without one the line under the title names only the type. */
   readonly specificationKey?: string;
-  /** Said under the title: its documents and Tasks look the same as before. */
+  /** A status under the title: its documents and Tasks look the same as before. */
   readonly isClosed?: boolean;
   readonly intro?: string;
   readonly overviewDocumentId?: string;
@@ -106,7 +106,8 @@ export function SpecificationSummarySection({
             {isClosed ? (
               <>
                 {' · '}
-                <span className="font-medium text-content-secondary">
+                <span className="inline-flex items-center gap-1 font-medium text-status-success">
+                  <Icon name="circle-check" size="sm" />
                   {t('specifications.closed')}
                 </span>
               </>

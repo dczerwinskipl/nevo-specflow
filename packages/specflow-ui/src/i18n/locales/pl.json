@@ -5853,7 +5853,7 @@
         "merge-arrives": "{{request}} jest zmergowany, trwa fetch",
         "merge-not-in-main": "{{request}} jest zmergowany, ale nie ma go w {{target}}",
         "files-changed": "Pliki specyfikacji zmieniły się",
-        "not-allowed": "Brak uprawnień do zamknięcia",
+        "not-allowed": "Osoba, która zamykała, nie ma już uprawnień",
         "because": {
           "auth": "Git nie może się zalogować do repozytorium",
           "no-remote": "Repozytorium nie ma remote'a",
@@ -5866,13 +5866,14 @@
           "new-commits": "{{request}} ma nowe commity",
           "changed": "{{request}} zmienił się w trakcie merge",
           "not-confirmed": "{{host}} nie potwierdził merge"
-        }
+        },
+        "arrived": "Archiwum jest w {{target}}"
       },
       "main": {
-        "own-commits_one": "W lokalnym {{target}} jest {{count}} własny commit",
-        "own-commits_few": "W lokalnym {{target}} są {{count}} własne commity",
-        "own-commits_many": "W lokalnym {{target}} jest {{count}} własnych commitów",
-        "own-commits_other": "W lokalnym {{target}} jest {{count}} własnego commita",
+        "own-commits_one": "W lokalnym {{target}} jest {{count}} niewypchnięty commit",
+        "own-commits_few": "W lokalnym {{target}} są {{count}} niewypchnięte commity",
+        "own-commits_many": "W lokalnym {{target}} jest {{count}} niewypchniętych commitów",
+        "own-commits_other": "W lokalnym {{target}} jest {{count}} niewypchniętego commita",
         "dirty_one": "Główny folder ma {{count}} niezacommitowany plik",
         "dirty_few": "Główny folder ma {{count}} niezacommitowane pliki",
         "dirty_many": "Główny folder ma {{count}} niezacommitowanych plików",

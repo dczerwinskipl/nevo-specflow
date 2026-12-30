@@ -998,6 +998,35 @@ describe('branch update against another process', () => {
     return { f, head, tip, id, workspaceId: preview.workspaceId, reviewFingerprint };
   }
 
+  it('commits only what was reviewed when a file changes while Continue runs', async () => {
+    const { f, head, tip, id, reviewFingerprint } = await conflicted();
+    const write = (content: string) => () => writeFile(join(f.work, 'c.txt'), content);
+
+    // Before the last check: nothing is committed, and it is to be reviewed again.
+    await expect(
+      continueBranchUpdate(
+        f.engine,
+        { ...id, reviewFingerprint },
+        { afterStaged: write('written while staged\n') },
+      ),
+    ).rejects.toMatchObject({ details: { reason: 'review-stale' } });
+    expect(git(f.work, 'rev-parse', 'HEAD')).toBe(head);
+
+    // After it: the merge commit has the content that was reviewed, the change stays uncommitted.
+    const again = await readContinueReadiness(f.engine, id);
+    const view = await continueBranchUpdate(
+      f.engine,
+      { ...id, reviewFingerprint: again.reviewFingerprint },
+      { afterCommitInitiated: write('written after the check\n') },
+    );
+    expect(view).toMatchObject({ stage: 'completed', outcome: 'merged' });
+    expect(git(f.work, 'log', '-1', '--format=%P')).toBe(`${head} ${tip}`);
+    expect(git(f.work, 'show', 'HEAD:c.txt')).toBe('written while staged');
+    expect(await readFile(join(f.work, 'c.txt'), 'utf8')).toBe('written after the check\n');
+    expect(git(f.work, 'diff', '--name-only')).toBe('c.txt');
+    expect(git(f.work, 'diff', '--cached', '--name-only')).toBe('');
+  }, 240000);
+
   it('refuses the resolver Turn another process admits while Continue stages', async () => {
     const { f, head, tip, id, workspaceId } = await conflicted();
     await recordBranchUpdateResolver(f.engine, { ...id, sessionId: 'session-1' });

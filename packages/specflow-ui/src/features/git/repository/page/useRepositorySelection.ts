@@ -48,17 +48,6 @@ const comparisonOf = (selection: Selection | 'loading' | undefined) => {
   return show === 'pull' || show === 'branch' ? { show, item } : undefined;
 };
 
-/** The first file is at the top anyway: going to it would take the focus as the page opens. */
-function withoutPath(shown: Shown): Shown {
-  if (shown.kind !== 'changes') {
-    return shown;
-  }
-
-  const { initialPath: _first, ...params } = shown.params;
-
-  return { ...shown, params };
-}
-
 /**
  * What the page opens with, once: reads that come later (the comparison of a large branch) or new
  * files do not take away what somebody already reads. When it is gone, the next one takes its place.
@@ -198,8 +187,6 @@ export function useRepositorySelection(
     onSelect(next);
   };
 
-  const isAsked = (asked.show ?? asked.list) !== undefined;
-
   return {
     navigation: {
       selected: isSplit && selection !== 'loading' ? selection : undefined,
@@ -213,7 +200,7 @@ export function useRepositorySelection(
         }
       },
     },
-    shown: isAsked ? shown : withoutPath(shown),
+    shown,
     openKey,
     list: list && {
       name: list,

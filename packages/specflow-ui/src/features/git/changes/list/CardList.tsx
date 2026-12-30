@@ -14,12 +14,13 @@ const SHARED_BORDER = 1;
 /** A card to bring under the toolbar; a new object each time, also for the same file. */
 export interface CardTarget {
   readonly path: string;
+  readonly isFocused: boolean;
 }
 
 /**
  * The cards of one group of the list (its files, or its SpecFlow records), of which only those
  * near the viewport are mounted (`useListWindow`): a commit of thousands of files costs what one
- * of a few dozen does. `target` is mounted wherever it is, brought under the toolbar and focused.
+ * of a few dozen does. `target` is mounted wherever it is, brought under the toolbar and, where it says so, focused.
  */
 export function CardList({
   files,
@@ -83,8 +84,8 @@ export function CardList({
   });
   useLayoutEffect(() => anchoring.followResizes(remeasure), [anchoring, remeasure]);
 
-  const reveal = useEffectEvent((path: string) => {
-    revealCard(frame, path);
+  const reveal = useEffectEvent(({ path, isFocused }: CardTarget) => {
+    revealCard(frame, path, isFocused);
     anchoring.record();
     follow();
     onRevealed();
@@ -96,7 +97,7 @@ export function CardList({
     }
 
     // The next frame: a picker that closes with the choice has given the focus back by then.
-    const next = requestAnimationFrame(() => reveal(target.path));
+    const next = requestAnimationFrame(() => reveal(target));
 
     return () => cancelAnimationFrame(next);
   }, [target, found]);

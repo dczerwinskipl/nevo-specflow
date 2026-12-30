@@ -72,6 +72,7 @@ export function DetailBody({
           key={sourceKey(shown.params.source)}
           {...shown.params}
           openKey={openKey}
+          keepsFocus
           namedByHost
           splitByDefault
           onMovedBranch={onMovedBranch}

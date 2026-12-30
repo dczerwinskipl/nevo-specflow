@@ -1,11 +1,4 @@
-import {
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   AppContent,
   cn,
@@ -15,6 +8,7 @@ import {
   useWorkspaceLayout,
   useWorkspaceScrollMemory,
 } from '@nevo/ui';
+import { useCoarsePointer } from '../../../shared/pointer/useCoarsePointer';
 import { filteredManifest, type ChangesManifest } from './api';
 import { IdentityFacts } from './identity/IdentityFacts';
 import type { ChangesIdentity } from './identity/identity';
@@ -60,6 +54,8 @@ export interface ChangesViewerProps {
    * manifest is read again. Without it, once per mount.
    */
   readonly openKey?: object | undefined;
+  /** The list the file was chosen from stays beside the viewer: the focus stays there too. */
+  readonly keepsFocus?: boolean | undefined;
   /**
    * The screen's header and floating row on a stacked layout (`changesStack`): the files pill and
    * the diff actions are shown there instead of a toolbar in the list.
@@ -75,28 +71,6 @@ export interface ChangesViewerProps {
   readonly splitByDefault?: boolean | undefined;
   /** The branches of a `conflict` source moved, or the owner asks again: read the comparison again. */
   readonly onMovedBranch?: (() => void) | undefined;
-}
-
-const COARSE_POINTER = '(pointer: coarse)';
-
-function subscribeCoarsePointer(onChange: () => void): () => void {
-  if (typeof matchMedia !== 'function') {
-    return () => undefined;
-  }
-
-  const query = matchMedia(COARSE_POINTER);
-  query.addEventListener('change', onChange);
-
-  return () => query.removeEventListener('change', onChange);
-}
-
-function coarsePointer(): boolean {
-  return typeof matchMedia === 'function' && matchMedia(COARSE_POINTER).matches;
-}
-
-/** A touch-first pointer, followed as it changes (a tablet's keyboard attached or removed). */
-function useCoarsePointer(): boolean {
-  return useSyncExternalStore(subscribeCoarsePointer, coarsePointer, () => false);
 }
 
 const NOTHING_COVERED = () => 0;
@@ -135,6 +109,7 @@ export function ChangesViewer({
   onOpenCurrentVersion,
   initialPath,
   openKey,
+  keepsFocus = false,
   chrome,
   namedByHost = false,
   splitByDefault = false,
@@ -278,6 +253,7 @@ export function ChangesViewer({
         onOpenCurrentVersion={onOpenCurrentVersion}
         initialPath={initialPath}
         openKey={openKey}
+        keepsFocus={keepsFocus}
         conflictWith={identity.kind === 'conflict' ? identity.target : undefined}
         onMovedBranch={onMovedBranch}
       />

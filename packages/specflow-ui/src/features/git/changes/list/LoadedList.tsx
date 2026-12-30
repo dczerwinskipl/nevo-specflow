@@ -49,6 +49,7 @@ export function LoadedList({
   onOpenCurrentVersion,
   initialPath,
   openKey,
+  keepsFocus,
   conflictWith,
   onMovedBranch,
 }: {
@@ -61,6 +62,7 @@ export function LoadedList({
   readonly onOpenCurrentVersion?: ((path: string) => void) | undefined;
   readonly initialPath?: string | undefined;
   readonly openKey?: object | undefined;
+  readonly keepsFocus: boolean;
   /** See `DiffPresentation.conflictWith`. */
   readonly conflictWith?: string | undefined;
   readonly onMovedBranch?: (() => void) | undefined;
@@ -180,7 +182,7 @@ export function LoadedList({
     [updateTab, hydration],
   );
 
-  const choose = (file: ChangedFile) => {
+  const choose = (file: ChangedFile, isFocused = true) => {
     // A record chosen while the records are closed opens them: it is found in the list they make.
     const opening = file.kind === 'specflow-record' && !recordsOpen;
     if (opening) {
@@ -189,7 +191,7 @@ export function LoadedList({
 
     setExpanded([file.path], true);
     hydration.request(file, loaded.has(file.path));
-    setTarget({ path: file.path });
+    setTarget({ path: file.path, isFocused });
   };
 
   // Opened at a file (a history's file row): that file, as Jump to file chooses it, once the list
@@ -204,7 +206,7 @@ export function LoadedList({
     shownOpens.add(open);
     const file = manifest.files.find((candidate) => candidate.path === initialPath);
     if (file) {
-      choose(file);
+      choose(file, !keepsFocus);
     }
   });
   useEffect(() => {
@@ -247,7 +249,7 @@ export function LoadedList({
     const next = files[at + (event.key === 'ArrowDown' ? 1 : -1)];
     if (at >= 0 && next) {
       event.preventDefault();
-      setTarget({ path: next.path });
+      setTarget({ path: next.path, isFocused: true });
     }
   };
 
@@ -275,7 +277,7 @@ export function LoadedList({
             currentFile={() => cardAtTop(scrollFrame)}
             sheet={frame.sheet}
             viewerWidth={frame.width}
-            onChoose={choose}
+            onChoose={(file) => choose(file)}
           />
         }
         pill={
@@ -295,7 +297,7 @@ export function LoadedList({
           open={sheet.open}
           current={sheet.current}
           onOpenChange={(open) => setSheet((state) => ({ ...state, open }))}
-          onChoose={choose}
+          onChoose={(file) => choose(file)}
         />
       ) : null}
       {model.onlyRecords ? (

@@ -103,7 +103,7 @@ describe('beside the changes', () => {
   it('does not wait for a comparison that takes long, and keeps what it opened with', async () => {
     open('comparing');
 
-    await heading('Incoming changes');
+    await heading('New changes in main');
     expect(
       (await section('incoming')).getByRole('button', { name: 'Update branch' }),
     ).toHaveProperty('disabled', false);

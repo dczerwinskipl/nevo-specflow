@@ -335,7 +335,7 @@ export function shownFor(
                 kind: 'range',
                 direction: 'incoming',
                 headRef: model.targetRef ?? target,
-                integration: model.targetRef ?? target,
+                integration: target,
               },
               one,
               file,

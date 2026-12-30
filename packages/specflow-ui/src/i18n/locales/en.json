@@ -6257,6 +6257,7 @@
       "rangeNotFoundDescription": "The range {{base}} → {{head}} is not in this checkout any more, for example after a rewrite of a branch.",
       "rangeEmptyDescription": "No file differs between {{base}} and {{head}}.",
       "againstTitle": "Changes against {{target}}",
+      "newChangesTitle": "New changes in {{target}}",
       "pullRequestTitle": "Changes in {{reference}}",
       "uncommittedTitle": "Uncommitted files",
       "outsideConflictTitle": "Changed outside the conflict",

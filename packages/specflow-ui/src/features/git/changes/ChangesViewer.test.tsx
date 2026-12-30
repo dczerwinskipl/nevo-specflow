@@ -132,7 +132,11 @@ function renderViewer(
   sha = FAKE_SHA,
   chrome?: ChangesChrome,
   client = createSpecFlowQueryClient(),
-  opened?: { readonly initialPath: string; readonly openKey?: object },
+  opened?: {
+    readonly initialPath: string;
+    readonly openKey?: object;
+    readonly keepsFocus?: boolean;
+  },
 ) {
   const commit = commitFixture(sha);
 
@@ -146,6 +150,7 @@ function renderViewer(
         chrome={chrome}
         initialPath={opened?.initialPath}
         openKey={opened?.openKey}
+        keepsFocus={opened?.keepsFocus}
       />
     </InApp>,
   );
@@ -299,6 +304,22 @@ describe('the Changes viewer', () => {
     // Read in its own explicit request, not behind the queued background.
     const call = api.calls.find((candidate) => candidate.paths.includes('src/f42.ts'));
     expect(call?.paths.length).toBeLessThanOrEqual(2);
+  });
+
+  it('leaves the focus where a list beside it has it, and still goes to the file', async () => {
+    const api = createFakeCommitChangesApi({
+      commits: { [FAKE_SHA]: fakeManifest(manyFiles(51)) },
+    });
+    renderViewer(api, FAKE_SHA, undefined, undefined, {
+      initialPath: 'src/f42.ts',
+      keepsFocus: true,
+    });
+
+    await waitFor(() =>
+      expect(document.querySelector('[data-changes-file-header][data-jumped]')).toBeTruthy(),
+    );
+    expect(expandedPaths()).toEqual(['src/f00.ts', 'src/f42.ts']);
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('opened at a path the commit does not change, opens at its top', async () => {
@@ -574,7 +595,7 @@ describe('the Changes viewer', () => {
       </LocalizationProvider>,
     );
 
-    expect(screen.getByText('Przychodzące zmiany')).toBeTruthy();
+    expect(screen.getByText('Nowe zmiany w main')).toBeTruthy();
     expect(document.querySelector('[data-changes-range="incoming"]')?.textContent).toContain(
       `baza${base.slice(0, 7)}→main${FAKE_SHA.slice(0, 7)}`,
     );

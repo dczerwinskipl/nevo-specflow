@@ -6257,6 +6257,7 @@
       "rangeNotFoundDescription": "Zakresu {{base}} → {{head}} nie ma już w tym repozytorium, na przykład po przepisaniu brancha.",
       "rangeEmptyDescription": "Między {{base}} a {{head}} nie różni się żaden plik.",
       "againstTitle": "Zmiany względem {{target}}",
+      "newChangesTitle": "Nowe zmiany w {{target}}",
       "pullRequestTitle": "Zmiany w {{reference}}",
       "uncommittedTitle": "Niezacommitowane pliki",
       "outsideConflictTitle": "Zmienione poza konfliktem",

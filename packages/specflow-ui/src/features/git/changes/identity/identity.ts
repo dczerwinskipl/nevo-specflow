@@ -45,7 +45,7 @@ export interface BranchCommitChangesIdentity {
 /**
  * A comparison of the branch with its integration branch from their merge base (#428 B4):
  * `branch`, the branch's own changes ("Branch changes"); `against`, the same named by the
- * integration branch ("Changes against main"); `incoming`, the integration branch's. The refs are only
+ * integration branch ("Changes against main"); `incoming`, the integration branch's ("New changes in main"). The refs are only
  * words: the source's pinned commits decide what is read.
  */
 export interface RangeChangesIdentity {
@@ -84,7 +84,7 @@ export interface ConflictChangesIdentity {
 
 /**
  * The viewer's title of what it shows: "Implementation · attempt 2" / "Implementation · próba 2"
- * for an attempt, the commit's subject for a branch commit, "Branch changes" / "Incoming changes"
+ * for an attempt, the commit's subject for a branch commit, "Branch changes" / "New changes in main"
  * for a range, "Uncommitted files", "Conflict with main".
  */
 export function changesTitle(identity: ChangesIdentity): string {
@@ -114,7 +114,7 @@ function titleOf(identity: ChangesIdentity): Message | string {
         ? message('git.changes.againstTitle', { target: identity.integration })
         : identity.direction === 'branch'
           ? message('git.changes.branchChangesTitle')
-          : message('git.changes.incomingChangesTitle');
+          : message('git.changes.newChangesTitle', { target: identity.integration });
     case 'pull-request':
       return message('git.changes.pullRequestTitle', { reference: identity.reference });
     case 'worktree':

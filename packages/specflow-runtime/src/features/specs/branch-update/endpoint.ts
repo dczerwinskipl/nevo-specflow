@@ -8,16 +8,11 @@ import {
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 import {
-  AuthenticationRequiredErrorResponseSchema,
-  AuthorizationForbiddenErrorResponseSchema,
-} from '@nevo/specflow-contracts/authorization';
-import {
   BranchCommitPageSchema,
   BranchCommitsQuerySchema,
   BranchUpdateAbortReportSchema,
   BranchUpdateAbortRequestSchema,
   BranchUpdateContinueRequestSchema,
-  BranchUpdateErrorSchema,
   BranchUpdateOperationParamsSchema,
   BranchUpdateOperationSchema,
   BranchUpdateProgressSchema,
@@ -49,10 +44,9 @@ import {
   requireStartSession,
   type SessionCoordinator,
 } from '../../sessions';
-import { contractRef } from '../../../server/shared-contracts';
 import { specScope, type ProjectIdSource } from '../scope';
+import { answerOfBranch, BRANCH_ERRORS } from './answer';
 import { authorizeCheckout } from './authorize-checkout';
-import { branchUpdateRefusal } from './errors';
 import {
   engineBranchReads,
   type BranchReads,
@@ -80,16 +74,6 @@ export interface SpecsBranchUpdateEndpointOptions {
   /** Replaces the resolver (tests). */
   readonly resolver?: BranchUpdateResolver;
 }
-
-const errors = {
-  400: contractRef(BranchUpdateErrorSchema),
-  401: contractRef(AuthenticationRequiredErrorResponseSchema),
-  403: contractRef(AuthorizationForbiddenErrorResponseSchema),
-  404: contractRef(BranchUpdateErrorSchema),
-  409: contractRef(BranchUpdateErrorSchema),
-  422: contractRef(BranchUpdateErrorSchema),
-  503: contractRef(BranchUpdateErrorSchema),
-} as const;
 
 const tags = ['Specifications'];
 const BASE = '/api/specs/:specId/branch-update';
@@ -194,39 +178,11 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
   const answer = <T>(
     reply: FastifyReply,
     action: (engine: SpecFlowEngine, resolver: BranchUpdateResolver) => Promise<T>,
-  ) => respond(reply, engine && resolver && (() => action(engine, resolver)));
+  ) => answerOfBranch(reply, engine && resolver && (() => action(engine, resolver)));
 
   /** As {@link answer} for a read of the branch. */
   const answerRead = <T>(reply: FastifyReply, action: (reads: BranchReads) => Promise<T>) =>
-    respond(reply, reads && (() => action(reads)));
-
-  async function respond(
-    reply: FastifyReply,
-    action: (() => Promise<unknown>) | undefined,
-  ): Promise<void> {
-    reply.header('Cache-Control', 'no-store');
-    if (!action) {
-      await reply.code(503).send({ code: 'ENGINE_UNAVAILABLE', error: 'ENGINE_UNAVAILABLE' });
-
-      return;
-    }
-
-    let result: unknown;
-    try {
-      result = await action();
-    } catch (error) {
-      const refusal = branchUpdateRefusal(error);
-      if (!refusal) {
-        throw error;
-      }
-
-      await reply.code(refusal.status).send(refusal.body);
-
-      return;
-    }
-
-    await reply.code(200).send(result);
-  }
+    answerOfBranch(reply, reads && (() => action(reads)));
 
   // Updates a crash left in a stage the Engine was changing Git in are decided from Git evidence
   // once the server listens; `conflicts` and `recovery-required` wait for the owner.
@@ -251,7 +207,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
           REFUSALS,
         params: BranchUpdateSpecParamsSchema,
         querystring: BranchUpdateStatusQuerySchema,
-        response: { 200: BranchUpdateStatusSchema, ...errors },
+        response: { 200: BranchUpdateStatusSchema, ...BRANCH_ERRORS },
       },
     },
     (request, reply) =>
@@ -287,7 +243,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
           REFUSALS,
         params: BranchUpdateSpecParamsSchema,
         body: BranchUpdateRequestSchema,
-        response: { 200: BranchUpdateResultSchema, ...errors },
+        response: { 200: BranchUpdateResultSchema, ...BRANCH_ERRORS },
       },
     },
     (request, reply) =>
@@ -328,7 +284,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
           'For the progress of an update while its request is in flight: only the durable stage, without the preview and without a Git process, so it can be read often. No `stage`: the update is not reserved (the Engine still checks the branch, refused the request, found the branch up to date or never got the request; an update that ended is known for 7 days). An update that has just ended answers its last stage with `outcome`; one that stopped in conflicts answers `conflicts`. After a restart in the middle the stage is the one written before the Runtime stopped, with `running: false` until the Runtime decides the update from Git evidence; when it cannot, the stage stays and the owner recovers the update. The status read says the rest.' +
           REFUSALS,
         params: BranchUpdateStageParamsSchema,
-        response: { 200: BranchUpdateProgressSchema, ...errors },
+        response: { 200: BranchUpdateProgressSchema, ...BRANCH_ERRORS },
       },
     },
     (request, reply) => answerRead(reply, (current) => current.progress(request.params)),
@@ -346,7 +302,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
           REFUSALS,
         params: BranchUpdateOperationParamsSchema,
         querystring: BranchUpdateReadinessQuerySchema,
-        response: { 200: ContinueReadinessSchema, ...errors },
+        response: { 200: ContinueReadinessSchema, ...BRANCH_ERRORS },
       },
     },
     (request, reply) =>
@@ -374,7 +330,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
           REFUSALS,
         params: BranchUpdateOperationParamsSchema,
         body: BranchUpdateContinueRequestSchema,
-        response: { 200: BranchUpdateOperationSchema, ...errors },
+        response: { 200: BranchUpdateOperationSchema, ...BRANCH_ERRORS },
       },
     },
     (request, reply) =>
@@ -405,7 +361,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
           REFUSALS,
         params: BranchUpdateOperationParamsSchema,
         body: BranchUpdateAbortRequestSchema,
-        response: { 200: BranchUpdateAbortReportSchema, ...errors },
+        response: { 200: BranchUpdateAbortReportSchema, ...BRANCH_ERRORS },
       },
     },
     (request, reply) =>
@@ -434,7 +390,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
           REFUSALS,
         params: BranchUpdateOperationParamsSchema,
         body: BranchUpdateRecoverRequestSchema,
-        response: { 200: BranchUpdateOperationSchema, ...errors },
+        response: { 200: BranchUpdateOperationSchema, ...BRANCH_ERRORS },
       },
     },
     (request, reply) =>
@@ -464,7 +420,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
           REFUSALS,
         params: BranchUpdateOperationParamsSchema,
         body: BranchUpdateResolverRequestSchema,
-        response: { 200: BranchUpdateResolverResultSchema, ...errors },
+        response: { 200: BranchUpdateResolverResultSchema, ...BRANCH_ERRORS },
       },
     },
     (request, reply) =>
@@ -497,7 +453,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
           REFUSALS,
         params: BranchUpdateOperationParamsSchema,
         body: BranchUpdateStopAndAbortRequestSchema,
-        response: { 200: BranchUpdateAbortReportSchema, ...errors },
+        response: { 200: BranchUpdateAbortReportSchema, ...BRANCH_ERRORS },
       },
     },
     (request, reply) =>
@@ -538,7 +494,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
           REFUSALS,
         params: BranchUpdateSpecParamsSchema,
         querystring: BranchCommitsQuerySchema,
-        response: { 200: BranchCommitPageSchema, ...errors },
+        response: { 200: BranchCommitPageSchema, ...BRANCH_ERRORS },
       },
     },
     (request, reply) =>

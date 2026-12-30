@@ -103,6 +103,30 @@ export function createDemoBranchReads(
         },
       };
     },
+    async comparison(specId) {
+      await Promise.resolve();
+      const { head, integration, commits } = branchOf(specId);
+      const base = integration.commit;
+      // A file for each commit: the demo has none behind them.
+      const paths = commits.map(({ shortSha }) => `src/${shortSha}.ts`).sort();
+      const total = commits.length;
+
+      return {
+        head,
+        tip: base,
+        conflicts: { state: 'none' },
+        commits: { total, merged: [], rest: total },
+        integration:
+          total === 0 ? { state: 'integrated' } : { state: 'changes', base, paths, total },
+      };
+    },
+    // No conflict is predicted, so there is none to show.
+    conflictPatches: (_specId, _merged, { head, tip, paths }) =>
+      Promise.resolve({
+        head,
+        tip,
+        files: paths.map((path) => ({ path, state: 'missing' as const })),
+      }),
     // The demo updates no branch.
     progress: ({ operationId }) => Promise.resolve({ operationId, running: false }),
     async commits({ specId, range }) {

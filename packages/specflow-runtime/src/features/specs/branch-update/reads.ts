@@ -1,12 +1,21 @@
+import type {
+  BranchComparison,
+  ConflictPatches,
+  ConflictPatchesRequest,
+} from '@nevo/specflow-contracts/specs';
 import {
   readBranchCommits,
+  readBranchComparison,
   readBranchUpdateProgress,
   readBranchUpdateStatus,
+  readConflictPatches,
   runBranchRead,
   type MergedChange,
   type MergedFacts,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
+
+import { hiddenCommitPaths } from '../../workspaces';
 
 type Read<T extends (engine: SpecFlowEngine, ...rest: never[]) => unknown> = T extends (
   engine: SpecFlowEngine,
@@ -32,10 +41,19 @@ export interface BranchReads {
   readonly status: Read<typeof readBranchUpdateStatus>;
   readonly progress: Read<typeof readBranchUpdateProgress>;
   readonly commits: Read<typeof readBranchCommits>;
+  readonly comparison: (specId: string, merged: MergedFacts) => Promise<BranchComparison>;
+  readonly conflictPatches: (
+    specId: string,
+    merged: MergedFacts,
+    request: ConflictPatchesRequest,
+  ) => Promise<ConflictPatches>;
 }
 
 export const engineBranchReads = (engine: SpecFlowEngine): BranchReads => ({
   status: (...input) => runBranchRead(() => readBranchUpdateStatus(engine, ...input)),
   progress: (...input) => readBranchUpdateProgress(engine, ...input),
   commits: (...input) => runBranchRead(() => readBranchCommits(engine, ...input)),
+  comparison: (...input) => runBranchRead(() => readBranchComparison(engine, ...input)),
+  conflictPatches: (...input) =>
+    runBranchRead(() => readConflictPatches(engine, ...input, hiddenCommitPaths)),
 });

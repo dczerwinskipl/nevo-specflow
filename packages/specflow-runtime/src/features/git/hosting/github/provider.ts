@@ -17,6 +17,7 @@ import {
   type PullRequest,
 } from './answers';
 import { askGitHub, withoutPullRequest } from './client';
+import { closePullRequest } from './closing';
 import { changeRequestOf, checksOf } from './mapping';
 import { hasNoChecks, mergeFactsOf } from './merge';
 import { mergeNow, readMergeResult, requestMerge } from './merging';
@@ -130,6 +131,8 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
 
       return /^[a-z0-9-]+\.ghe\.com$/u.test(host) ? host : undefined;
     },
+    // Enterprise Server too: its merge takes the commit, and it keeps `refs/pull/<number>/head`.
+    capabilities: { changeRequests: true, boundMerge: true, mergedHeads: true },
     program: {
       command: 'gh',
       name: 'GitHub CLI',
@@ -178,6 +181,13 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
         : mergeNow(request, input, now);
     },
     mergeResult: (request, number, id) => readMergeResult(request, number, id, now),
+    close: (request, number, headCommit) => {
+      const repository = repositoryVariables(request);
+
+      return repository
+        ? closePullRequest(request, repository, number, headCommit, now)
+        : Promise.resolve(failure('not-found'));
+    },
     async list(request, branches, limit) {
       const repository = repositoryVariables(request);
       if (repository === undefined) {

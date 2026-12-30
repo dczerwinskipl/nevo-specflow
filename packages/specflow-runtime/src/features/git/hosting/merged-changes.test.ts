@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { createMergedChanges } from './merged-changes';
 import type { HostedChangeRequest } from './port';
 import type { HostedBranch, HostingRead, LastRead } from './reads';
+import { NO_CAPABILITIES } from './registry';
 import type { ChangeRequestHost, ChangeRequestSource } from './source';
 
 const merged = {
@@ -121,7 +122,9 @@ it('are none without a host or a branch', async () => {
 
   for (const source of [
     mergedAt(host, { branchOf: () => Promise.reject(new Error('no checkout')) }),
-    mergedAt(host, { host: () => Promise.resolve({ status: 'no-remote' }) }),
+    mergedAt(host, {
+      host: () => Promise.resolve({ status: 'no-remote', capabilities: NO_CAPABILITIES }),
+    }),
     mergedAt(host, { branchOf: () => Promise.resolve({}) }),
   ]) {
     expect(await source.read('spec')).toEqual([]);
@@ -135,7 +138,7 @@ it('are unknown for a strict read when a remote is there that cannot be read', a
   const { host } = hostOf(() => Promise.resolve(answer));
   const strict = { fresh: false, strict: true };
   const other = (status: 'unsupported' | 'unknown-host' | 'switched-off' | 'no-remote') =>
-    mergedAt(host, { host: () => Promise.resolve({ status }) });
+    mergedAt(host, { host: () => Promise.resolve({ status, capabilities: NO_CAPABILITIES }) });
 
   for (const source of [
     other('unsupported'),

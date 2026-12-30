@@ -26,7 +26,9 @@ import {
 
 import type { RuntimeEnvironment } from '../../../config/local-environment';
 import type {
+  HostCapabilities,
   HostedChangeRequest,
+  HostedClosing,
   HostedDetails,
   HostedMerge,
   HostedRepository,
@@ -48,6 +50,7 @@ import { chooseHosting, type HostingChoice } from './registry';
 export interface ChangeRequestHost {
   readonly status: 'ready';
   readonly provider: HostingProvider;
+  readonly capabilities: HostCapabilities;
   readonly repository: HostedRepository;
   /** See `HostingReads`. */
   ofBranch(
@@ -78,6 +81,10 @@ export interface ChangeRequestHost {
   markReady(number: number, branch: string): Promise<HostAnswer<HostWrite<'ready'> | undefined>>;
   merge(input: MergeInput): Promise<HostAnswer<HostWrite<HostedMerge>>>;
   mergeResult(number: number, id: string): Promise<HostAnswer<HostWrite<HostedMerge>>>;
+  close(
+    number: number,
+    headCommit: string,
+  ): Promise<HostAnswer<HostWrite<HostedClosing> | undefined>>;
   /** What was read before is old: every next read is sent. */
   expire(): void;
 }
@@ -186,6 +193,7 @@ export function createEngineChangeRequestSource(
       return {
         status: 'ready',
         provider: provider.identity,
+        capabilities: choice.capabilities,
         repository,
         ofBranch: (branch, options) => reads.ofBranch(target, branch, options),
         lastOfBranch: (branch) => reads.lastOfBranch(target, branch),
@@ -201,6 +209,8 @@ export function createEngineChangeRequestSource(
           reads.write(target, (provider, request) => provider.merge(request, input)),
         mergeResult: (number, id) =>
           reads.ask(target, (provider, request) => provider.mergeResult(request, number, id)),
+        close: (number, headCommit) =>
+          reads.write(target, (provider, request) => provider.close(request, number, headCommit)),
         expire: () => {
           reads.expire();
         },

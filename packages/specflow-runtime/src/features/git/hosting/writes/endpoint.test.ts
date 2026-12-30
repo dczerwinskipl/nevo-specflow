@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FOREIGN, gitAppFor, PROJECT } from '../app.test-support';
 import type { HostedChangeRequest } from '../port';
+import { NO_CAPABILITIES } from '../registry';
 import type { ChangeRequestHost, ChangeRequestSource } from '../source';
 
 const occupants = vi.hoisted(() => vi.fn<() => Promise<readonly { readonly specId: string }[]>>());
@@ -49,6 +50,7 @@ function setUp(granted: readonly string[] = DEVELOPER) {
   const host = {
     status: 'ready' as const,
     provider,
+    capabilities: { changeRequests: true, boundMerge: true, mergedHeads: true },
     repository: { host: 'github.com', path: 'team/app' },
     lastOfBranch: vi.fn(),
     details: vi.fn<ChangeRequestHost['details']>(),
@@ -64,6 +66,7 @@ function setUp(granted: readonly string[] = DEVELOPER) {
     markReady: vi.fn<ChangeRequestHost['markReady']>(),
     merge: vi.fn<ChangeRequestHost['merge']>(),
     mergeResult: vi.fn<ChangeRequestHost['mergeResult']>(),
+    close: vi.fn<ChangeRequestHost['close']>(),
     expire: vi.fn<ChangeRequestHost['expire']>(),
   };
   const source = {
@@ -189,7 +192,10 @@ describe('the form of a new pull request', () => {
     const failure = { kind: 'timeout' } as const;
     host.ofBranch.mockResolvedValueOnce({ value: { changes: [], fork: false }, readAt, failure });
     expect((await form()).json()).toEqual({ ...none, failure });
-    source.host.mockResolvedValueOnce({ status: 'no-remote' });
+    source.host.mockResolvedValueOnce({
+      status: 'no-remote',
+      capabilities: NO_CAPABILITIES,
+    });
     expect((await form()).json()).toEqual({ status: 'unavailable', reason: 'no-remote' });
   });
 });
@@ -212,7 +218,7 @@ describe('creating', () => {
 
   it('answers what is missing with a code, before anything is sent', async () => {
     const { host, source, create } = setUp();
-    source.host.mockResolvedValueOnce({ status: 'switched-off' });
+    source.host.mockResolvedValueOnce({ status: 'switched-off', capabilities: NO_CAPABILITIES });
     const unavailable = await create();
     expect([unavailable.statusCode, unavailable.json()]).toEqual([
       409,

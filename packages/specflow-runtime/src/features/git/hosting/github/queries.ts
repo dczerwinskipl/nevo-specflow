@@ -86,6 +86,10 @@ export const READY_MUTATION = `mutation($id: ID!) {
   markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { isDraft } }
 }`;
 
+export const STATE_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) { state headRefOid } }
+}`;
+
 /** How far the pull request's branch is behind its base branch now. */
 const behind = (variable: string) => `baseRef { compare(headRef: ${variable}) { behindBy } }`;
 

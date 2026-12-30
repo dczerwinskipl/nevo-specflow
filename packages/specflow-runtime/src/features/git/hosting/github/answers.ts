@@ -288,6 +288,20 @@ export const ReadyAnswerSchema = Type.Object({
   }),
 });
 
+export const StateAnswerSchema = Type.Object({
+  repository: Maybe(
+    Type.Object({
+      pullRequest: Maybe(Type.Object({ state: Type.String(), headRefOid: Type.String() })),
+    }),
+  ),
+});
+
+/** A pull request that was just closed, over REST. `merged` when somebody had merged it before. */
+export const ClosedSchema = Type.Object({
+  state: Type.Literal('closed'),
+  merged: Type.Boolean(),
+});
+
 /** A new pull request, over REST. */
 export const CreatedSchema = Type.Object({
   number: Type.Integer({ minimum: 1 }),

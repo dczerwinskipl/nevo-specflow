@@ -14,7 +14,12 @@ import {
   type StateEffect,
 } from '@codemirror/state';
 import { codeLanguageExtensions, type CodeLanguage } from './codeLanguages';
-import { codeViewTheme, containerScrollingTheme, gutterlessTheme } from './codeViewTheme';
+import {
+  codeViewTheme,
+  containerScrollingTheme,
+  containerUnwrappedTheme,
+  gutterlessTheme,
+} from './codeViewTheme';
 
 /** Read once, when the view is created; the owner's own behaviour on top of the shared code view. */
 export interface CodeViewSetup {
@@ -54,6 +59,14 @@ export interface CodeViewProps {
   mountProps?: Omit<HTMLAttributes<HTMLDivElement>, 'className' | 'children'> &
     Record<`data-${string}`, string>;
 }
+
+const lineWrappingOf = (wrap: boolean, scrolling: 'own' | 'container'): Extension => {
+  if (wrap) {
+    return EditorView.lineWrapping;
+  }
+
+  return scrolling === 'container' ? Prec.highest(containerUnwrappedTheme) : [];
+};
 
 /**
  * The one code view of the product (CodeMirror): line-number gutter, DS mono type, DS-token syntax
@@ -101,7 +114,7 @@ export function CodeView({
             : []),
           drawSelection(),
           ...codeLanguageExtensions(language),
-          wrapping.of(wrapAtCreation.current ? EditorView.lineWrapping : []),
+          wrapping.of(lineWrappingOf(wrapAtCreation.current, scrolling)),
           EditorState.readOnly.of(readOnly),
           EditorView.contentAttributes.of({ 'aria-label': label, tabindex: '0' }),
           ...(owner.extensions ?? []),
@@ -136,8 +149,8 @@ export function CodeView({
     }
 
     wrapAtCreation.current = wrapLines;
-    editor.dispatch({ effects: wrapping.reconfigure(wrapLines ? EditorView.lineWrapping : []) });
-  }, [wrapLines, wrapping]);
+    editor.dispatch({ effects: wrapping.reconfigure(lineWrappingOf(wrapLines, scrolling)) });
+  }, [wrapLines, wrapping, scrolling]);
   useEffect(() => {
     const editor = view.current;
     if (!editor) {

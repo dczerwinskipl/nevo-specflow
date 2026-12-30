@@ -72,11 +72,18 @@ export const gutterlessTheme = EditorView.theme({
 });
 
 /**
- * A view scrolled by an ancestor (`scrolling="container"`): it grows to its whole text, both ways,
- * and lets the ancestor scroll it. It is as wide as its longest line (at least its box), so the
- * sticky line-number gutter stays pinned however far the ancestor scrolls sideways.
+ * A view scrolled by an ancestor (`scrolling="container"`): it grows to its whole text and lets the
+ * ancestor scroll it.
  */
 export const containerScrollingTheme = EditorView.theme({
-  '&': { width: 'max-content', minWidth: '100%' },
   '.cm-scroller': { overflow: 'visible' },
+});
+
+/**
+ * The same view without line wrapping: as wide as its longest line (at least its box), so the
+ * sticky line-number gutter stays pinned however far the ancestor scrolls sideways. Wrapped lines
+ * need the width of the box instead: in a view as wide as its longest line nothing wraps.
+ */
+export const containerUnwrappedTheme = EditorView.theme({
+  '&': { width: 'max-content', minWidth: '100%' },
 });

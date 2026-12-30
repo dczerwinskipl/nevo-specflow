@@ -36,7 +36,7 @@ describe('RadioGroup', () => {
     );
 
     expect(html).toContain('consumer-option');
-    expect(html).toContain('mt-0.5 consumer-control');
+    expect(html).toMatch(/<button[^>]*class="[^"]* consumer-control"/);
   });
   it('keeps a disabled description readable while the label shows the disabled role', () => {
     const html = renderToStaticMarkup(

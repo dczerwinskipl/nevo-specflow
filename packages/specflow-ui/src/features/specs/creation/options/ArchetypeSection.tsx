@@ -216,7 +216,6 @@ export function ArchetypeSection({
                   return (
                     <CheckboxField
                       key={`${archetype.id}:${template.id}`}
-                      className="mt-0"
                       checked={checked}
                       disabled={locked}
                       onCheckedChange={(value) =>

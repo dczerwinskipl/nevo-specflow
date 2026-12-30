@@ -6571,7 +6571,7 @@
       "merge": {
         "outside": "Changed outside the conflict",
         "outsideHint": "Include these changes or undo them.",
-        "stagedHint": "Take the staged files out of the index: <command>git restore --staged</command>.",
+        "stagedHint": "Unstage the files: <command>git restore --staged</command>.",
         "include": "Include in the merge commit",
         "state": {
           "open": "To resolve",
@@ -6620,7 +6620,7 @@
         "chooseFirst_many": "Decide about {{count}} files first. Another version is chosen in Git (git add, git rm).",
         "chooseFirst_other": "Decide about {{count}} files first. Another version is chosen in Git (git add, git rm).",
         "outsideFirst": "Include or undo the changes outside the conflict to finish the merge.",
-        "stagedFirst": "Take the changes outside the conflict out of the index to finish the merge.",
+        "stagedFirst": "Unstage the changes outside the conflict to finish the merge.",
         "unread": "Could not check whether the merge can be finished.",
         "readingChanges": "The files changed. Loading the new changes.",
         "oldChanges": "The changes shown are older than the files.",

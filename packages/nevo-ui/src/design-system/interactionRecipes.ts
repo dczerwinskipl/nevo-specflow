@@ -31,3 +31,12 @@ export const hitAreaClassName =
 /** Same as `hitAreaClassName` but expands only the block axis (text-width labels already span the row). */
 export const hitAreaBlockClassName =
   "relative after:absolute after:inset-x-0 after:top-1/2 after:h-[max(100%,var(--target-size))] after:-translate-y-1/2 after:content-['']";
+
+/**
+ * Holds a checkbox, radio or switch beside its label, in an `items-baseline` row that sets the text
+ * size. The empty character gives the control a line of text to stand in the middle of, so its
+ * centre meets the first line of the label at every text size, whatever that line starts with (a
+ * badge, an icon), and stays there when the label wraps. `String.raw` keeps the escape the way
+ * Tailwind reads it here.
+ */
+export const labelledControlClassName = String.raw`inline-flex shrink-0 items-center before:content-['\200b']`;

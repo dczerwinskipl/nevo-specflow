@@ -28,6 +28,13 @@ describe('closeIntegration', () => {
     expect(closeIntegration(policy(setting), worktree('main'), hasRemote)).toBe(expected);
   });
 
+  it('without a target branch in the project is local only for a pinned worktree', () => {
+    const noTarget = parseGitWorktreePolicy({ git: { enabled: true } });
+    expect(closeIntegration(noTarget, worktree('main'), true)).toBe('local');
+    // Close refuses the missing target itself.
+    expect(closeIntegration(noTarget, worktree(), true)).toBe('pull-request');
+  });
+
   it.each([true, false])(
     'is local for work in the main folder and for another destination, with a remote %s',
     (hasRemote) => {

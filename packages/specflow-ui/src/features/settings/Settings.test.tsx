@@ -210,18 +210,8 @@ describe('Settings', () => {
   });
 
   it('says that a pull request needs a remote', async () => {
-    const { git } = repositorySettings;
-    if (git.status !== 'available') {
-      throw new Error('The project has Git settings.');
-    }
-
-    const integration = {
-      value: 'pull-request',
-      source: 'project',
-      defaultValue: 'local',
-    } as const;
     await renderAt('/settings/git', {
-      read: () => Promise.resolve({ ...repositorySettings, git: { ...git, integration } }),
+      read: () => Promise.resolve(settingsSetups['pull-request-without-remote']),
     });
     await title('Git');
     expect(row('Closing a specification').getByText('Through a pull request')).toBeTruthy();

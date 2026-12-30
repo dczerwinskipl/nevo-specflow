@@ -7712,7 +7712,7 @@
       "closingPullRequest": "Through a pull request",
       "closingLocal": "Local merge",
       "closingLocalHelp": "SpecFlow does not push.",
-      "closingNoRemote": "The project has no remote. Add one or choose the local merge.",
+      "closingNoRemote": "The project has no remote SpecFlow can use. Add origin or choose the local merge.",
       "worktreesFolder": "Folder for worktrees",
       "worktreesNotUsed": "Folder rejected",
       "worktreesRefused": "It is inside the project repository. Choose a folder outside it.",

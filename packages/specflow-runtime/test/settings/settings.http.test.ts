@@ -483,6 +483,38 @@ describe('GET /api/settings', () => {
     );
   });
 
+  it('gives how a specification is closed with the default Git decides', async () => {
+    const integrationOf = async (setting: string, defaultIntegration: 'pull-request' | 'local') => {
+      await write('.nevo/local/config.yaml', NO_LOCAL_SETTING);
+      await write('.nevo/config.yaml', `${NO_SETTING}\ngit: { enabled: true${setting} }`);
+      let git: Settings['git'] | undefined;
+      const app: typeof projectApp = (loaded, store) => {
+        const source = projectSource(loaded);
+
+        return projectApp(loaded, store, {
+          source: { ...source, git: async () => ({ ...(await source.git()), defaultIntegration }) },
+        });
+      };
+
+      await withApp(app, async (running) => {
+        ({ git } = await settingsOf(running));
+      });
+
+      return git?.status === 'available' ? git.integration : undefined;
+    };
+
+    expect(await integrationOf('', 'pull-request')).toEqual({
+      value: 'pull-request',
+      source: 'default',
+    });
+    // What the page needs to say that there is no remote.
+    expect(await integrationOf(', integration: pull-request', 'local')).toEqual({
+      value: 'pull-request',
+      source: 'project',
+      defaultValue: 'local',
+    });
+  });
+
   it('shows the users and the steps of a workflow with their roles', async () => {
     await withApp(projectApp, async (running) => {
       const { users, definitions } = await settingsOf(running);

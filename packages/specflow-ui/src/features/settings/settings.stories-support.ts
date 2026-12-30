@@ -791,6 +791,19 @@ const refusedWorktrees: Settings = {
       : git,
 };
 
+/** The project wants pull requests and has no remote for them. */
+const pullRequestWithoutRemote: Settings = {
+  ...repositorySettings,
+  git:
+    git.status === 'available'
+      ? {
+          ...git,
+          integration: project('pull-request', 'local'),
+          yaml: yaml({ git: { enabled: true, integration: 'pull-request' } }),
+        }
+      : git,
+};
+
 /** The documentation folder the project names is not there. */
 const missingDocsFolder: Settings = {
   ...repositorySettings,
@@ -833,6 +846,7 @@ export const settingsSetups = {
   'refused-project-value': refusedProjectValue,
   'hidden-addresses': hiddenAddresses,
   'refused-worktrees-folder': refusedWorktrees,
+  'pull-request-without-remote': pullRequestWithoutRemote,
   'missing-docs-folder': missingDocsFolder,
   'refused-docs-settings': refusedDocsSettings,
   'agents-file': agentsFile,

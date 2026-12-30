@@ -7712,7 +7712,7 @@
       "closingPullRequest": "Przez pull request",
       "closingLocal": "Lokalny merge",
       "closingLocalHelp": "SpecFlow nie robi push.",
-      "closingNoRemote": "Projekt nie ma remote. Dodaj go albo ustaw lokalny merge.",
+      "closingNoRemote": "Projekt nie ma remote'a, którego SpecFlow może użyć. Dodaj origin albo ustaw lokalny merge.",
       "worktreesFolder": "Folder na worktree",
       "worktreesNotUsed": "Folder odrzucony",
       "worktreesRefused": "Jest w repozytorium projektu. Wybierz folder poza nim.",

@@ -68,13 +68,16 @@ requests are read from ([Git host configuration](git-hosting.md)).
 | -------------- | ---------- | -------------------------------------------------------- |
 | unset          | none       | local                                                    |
 | unset          | any        | through a pull request                                   |
-| `pull-request` | none       | refused: the project has no remote                       |
+| `pull-request` | none       | refused: no remote SpecFlow can use                      |
 | `pull-request` | any        | through a pull request                                   |
 | `local`        | any, none  | merges into the local integration branch, pushes nothing |
 
 Only a worktree that goes into `git.integrationTargetBranch` can use a pull request. A Specification in
-the main folder, or in a worktree pinned to another branch, is always closed locally. Git decides
-whether there is a remote, not the Git host: a remote without a supported host counts too.
+the main folder, or in a worktree pinned to another branch, is always closed locally.
+
+The remote is the one the integration branch tracks, else `origin`, else the only one. With several
+remotes and none of these SpecFlow has no remote to use, as in a project without one. A remote without
+a supported Git host counts.
 
 ## Engine commits and protected branches
 

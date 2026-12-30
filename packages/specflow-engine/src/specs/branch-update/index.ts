@@ -78,9 +78,11 @@ export {
 export { type BranchUpdateOperationView } from './operation-view';
 export {
   readContinueReadiness,
+  reviewedAsItIs,
   type ConflictPathState,
   type ContinueReadiness,
   type OutsideChange,
+  type ReviewedFile,
 } from './readiness';
 export { recoverBranchUpdate, resumeBranchUpdates } from './recover';
 export {

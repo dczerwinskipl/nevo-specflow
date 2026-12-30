@@ -22,6 +22,7 @@ import {
   readBranchCommits,
   readContinueReadiness,
   readUpdateCommits,
+  reviewedAsItIs,
   updateBranch,
 } from '../../src/specs/branch-update';
 import { readNewChangeRequest } from '../../src/specs/change-requests';
@@ -529,8 +530,12 @@ describe.concurrent('push and pull', { timeout: 120_000 }, () => {
     });
     await writeFile(join(root, 'theirs.txt'), 'both\n');
     const id = { specId, operationId: stopped.operationId };
-    const { reviewFingerprint } = await readContinueReadiness(engine, id);
-    expect(await continueBranchUpdate(engine, { ...id, reviewFingerprint })).toMatchObject({
+    const readiness = await readContinueReadiness(engine, id);
+    const { reviewFingerprint } = readiness;
+    const reviewed = reviewedAsItIs(readiness);
+    expect(
+      await continueBranchUpdate(engine, { ...id, reviewFingerprint, reviewed }),
+    ).toMatchObject({
       stage: 'completed',
       outcome: 'merged',
     });

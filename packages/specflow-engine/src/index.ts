@@ -261,6 +261,7 @@ export {
   recordBranchUpdateResolverAgentInLock,
   recoverBranchUpdate,
   resumeBranchUpdates,
+  reviewedAsItIs,
   updateBranch,
   type BranchCommit,
   type BranchCommitPage,
@@ -288,6 +289,7 @@ export {
   type ContinueReadiness,
   type ContinueRequest,
   type ResolverAgentInput,
+  type ReviewedFile,
   type SkippedFile,
 } from './specs/branch-update';
 export {

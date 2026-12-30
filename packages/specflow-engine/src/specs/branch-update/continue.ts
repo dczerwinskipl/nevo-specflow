@@ -10,7 +10,6 @@ import {
   unmergedPaths,
   worktreeChanges,
   writeIndexTree,
-  workingFileHash,
 } from './git';
 import {
   BranchUpdateMovedError,
@@ -26,7 +25,13 @@ import {
   type BranchUpdateHooks,
 } from './steps';
 import { type BranchUpdateOperationView, inProcess, openJournal, viewOf } from './operation-view';
-import { assess } from './readiness';
+import {
+  assess,
+  reviewedAsItIs,
+  workingDigest,
+  type ContinueReadiness,
+  type ReviewedFile,
+} from './readiness';
 
 /**
  * Inside the commit-initiated publication: what is staged is what the owner reviewed. The index
@@ -58,7 +63,7 @@ async function assertStagedAsReviewed(
   const worktree = await worktreeChanges(root);
   const changed = new Set([...worktree.modified, ...worktree.untracked]);
   for (const path of paths) {
-    if (changed.has(path) || (await workingFileHash(root, path)) !== reviewed.get(path)) {
+    if (changed.has(path) || (await workingDigest(root, path)) !== reviewed.get(path)) {
       throw blockedContinue(
         'review-stale',
         'The files changed while they were staged: review them again.',
@@ -87,6 +92,39 @@ export interface ContinueRequest {
   readonly acceptedAsIs?: readonly string[];
   /** The owner's confirmation that the resolution is correct: the reviewed state's fingerprint. */
   readonly reviewFingerprint: string;
+  /** What the owner was shown of every file of the review, once each. */
+  readonly reviewed: readonly ReviewedFile[];
+  /** The files whose content the host may not show the owner; absent: none. */
+  readonly cannotShow?: (path: string) => boolean;
+}
+
+/**
+ * The files of which `reviewed` does not say what the commit would take: another content, one left out,
+ * named twice or not of the review, and `not-shown` for one that could be shown. The fingerprint does
+ * not tell this: a client can read it for content it never showed. Of a file that cannot be shown a
+ * digest is refused whatever it is, so nobody can test one here.
+ */
+function notReviewed(
+  readiness: ContinueReadiness,
+  { reviewed, cannotShow = () => false }: Pick<ContinueRequest, 'reviewed' | 'cannotShow'>,
+): readonly string[] {
+  const awaited = new Map(
+    reviewedAsItIs(readiness).map(({ path, shown }) => [
+      path,
+      shown !== 'absent' && cannotShow(path) ? 'not-shown' : shown,
+    ]),
+  );
+  const wrong = new Set<string>();
+  for (const { path, shown } of reviewed) {
+    if (awaited.get(path) !== shown) {
+      wrong.add(path);
+    }
+
+    // Found again, it is named twice; one that is left at the end was left out.
+    awaited.delete(path);
+  }
+
+  return [...new Set([...wrong, ...awaited.keys()])].sort();
 }
 
 /**
@@ -182,6 +220,15 @@ export async function continueBranchUpdate(
         'index-changed',
         `${String(staged.length)} files outside the conflicts were staged since the merge: include them, or unstage them.`,
         staged.map((entry) => entry.path),
+      );
+    }
+
+    const unseen = notReviewed(readiness, request);
+    if (unseen.length > 0) {
+      throw blockedContinue(
+        'review-stale',
+        `${String(unseen.length)} files are not what you were shown: review them again.`,
+        unseen,
       );
     }
 

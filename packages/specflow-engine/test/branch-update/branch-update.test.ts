@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -23,8 +24,10 @@ import {
   recordBranchUpdateResolver,
   recordBranchUpdateResolverAgentInLock,
   recoverBranchUpdate,
+  reviewedAsItIs,
   updateBranch,
   type BranchUpdateHooks,
+  type ContinueReadiness,
 } from '../../src/specs/branch-update';
 import { workspaceRegistryPath } from '../../src/project/workspace/registry/registry';
 import { createJournalPath, listCreateJournals } from '../../src/specs/create/journal';
@@ -149,6 +152,12 @@ async function start(f: Fixture, hooks: BranchUpdateHooks = {}, operationId = ra
 
   return { operationId, preview, result };
 }
+
+/** The owner confirms what they were shown: every file as `readiness` names it. */
+const confirm = (readiness: ContinueReadiness) => ({
+  reviewFingerprint: readiness.reviewFingerprint,
+  reviewed: reviewedAsItIs(readiness),
+});
 
 describe('branch update against real Git', () => {
   it('merges a clean update, refusing a stale preview first, and lists the commits', async () => {
@@ -350,7 +359,7 @@ describe('branch update against real Git', () => {
       choiceRequired: ['bin.dat', 'dm.txt', 'r-branch.txt', 'r-main.txt', 'r.txt'],
     });
     await expect(
-      continueBranchUpdate(f.engine, { ...id, reviewFingerprint: readiness.reviewFingerprint }),
+      continueBranchUpdate(f.engine, { ...id, ...confirm(readiness) }),
     ).rejects.toMatchObject({
       code: 'BRANCH_UPDATE_CONTINUE_BLOCKED',
       details: { reason: 'markers-remaining' },
@@ -368,7 +377,7 @@ describe('branch update against real Git', () => {
       continueBranchUpdate(f.engine, {
         ...id,
         include: ['extra.txt'],
-        reviewFingerprint: readiness.reviewFingerprint,
+        ...confirm(readiness),
       }),
     ).rejects.toMatchObject({
       details: { reason: 'choice-required', paths: ['bin.dat', 'dm.txt'] },
@@ -385,7 +394,7 @@ describe('branch update against real Git', () => {
       continueBranchUpdate(f.engine, {
         ...id,
         ...choice,
-        reviewFingerprint: readiness.reviewFingerprint,
+        ...confirm(readiness),
       }),
     ).rejects.toMatchObject({ details: { reason: 'review-stale' } });
     readiness = await readContinueReadiness(f.engine, { ...id, ...choice });
@@ -397,7 +406,7 @@ describe('branch update against real Git', () => {
       continueBranchUpdate(f.engine, {
         ...id,
         ...choice,
-        reviewFingerprint: readiness.reviewFingerprint,
+        ...confirm(readiness),
       }),
     ).rejects.toMatchObject({ details: { reason: 'review-stale' } });
     readiness = await readContinueReadiness(f.engine, { ...id, ...choice });
@@ -407,7 +416,7 @@ describe('branch update against real Git', () => {
     await expect(
       continueBranchUpdate(
         f.engine,
-        { ...id, ...choice, reviewFingerprint: readiness.reviewFingerprint },
+        { ...id, ...choice, ...confirm(readiness) },
         { afterStaged: () => Promise.reject(new Error('simulated crash')) },
       ),
     ).rejects.toThrow('simulated crash');
@@ -422,7 +431,7 @@ describe('branch update against real Git', () => {
     const done = await continueBranchUpdate(f.engine, {
       ...id,
       include: ['extra.txt'],
-      reviewFingerprint: readiness.reviewFingerprint,
+      ...confirm(readiness),
     });
     expect(done).toMatchObject({ stage: 'completed', outcome: 'merged' });
     expect(git(f.work, 'status', '--porcelain')).toBe('');
@@ -513,7 +522,7 @@ describe('branch update against real Git', () => {
       ],
     });
     await expect(
-      continueBranchUpdate(f.engine, { ...id, reviewFingerprint: untouched.reviewFingerprint }),
+      continueBranchUpdate(f.engine, { ...id, ...confirm(untouched) }),
     ).rejects.toMatchObject({ details: { reason: 'choice-required', paths: ['deps.lock'] } });
 
     // The owner's own setting for every submodule holds too, up to Continue.
@@ -531,7 +540,7 @@ describe('branch update against real Git', () => {
     await continueBranchUpdate(f.engine, {
       ...id,
       acceptedAsIs: ['deps.lock'],
-      reviewFingerprint: kept.reviewFingerprint,
+      ...confirm(kept),
     });
     expect(git(f.work, 'show', 'HEAD:deps.lock')).toBe('branch');
     expect(git(f.work, 'log', '-1', '--format=%b')).toContain('deps.lock (content)');
@@ -570,7 +579,7 @@ describe('branch update against real Git', () => {
       },
     ]);
     await expect(
-      continueBranchUpdate(f.engine, { ...id, reviewFingerprint: readiness.reviewFingerprint }),
+      continueBranchUpdate(f.engine, { ...id, ...confirm(readiness) }),
     ).rejects.toMatchObject({ details: { reason: 'index-changed', paths: ['extra.txt'] } });
 
     // A path staged in an IDE while Continue stages never rides along in the merge commit.
@@ -581,7 +590,7 @@ describe('branch update against real Git', () => {
     await expect(
       continueBranchUpdate(
         f.engine,
-        { ...id, reviewFingerprint: clean.reviewFingerprint },
+        { ...id, ...confirm(clean) },
         {
           afterStaged: async () => {
             await writeFile(join(f.work, 'ide.txt'), 'staged elsewhere');
@@ -686,11 +695,7 @@ describe('branch update against real Git', () => {
     await writeFile(join(f.work, 'c.txt'), 'resolved\n');
     const reviewed = await readContinueReadiness(f.engine, id);
     await expect(
-      continueBranchUpdate(
-        f.engine,
-        { ...id, reviewFingerprint: reviewed.reviewFingerprint },
-        { afterStaged: crash },
-      ),
+      continueBranchUpdate(f.engine, { ...id, ...confirm(reviewed) }, { afterStaged: crash }),
     ).rejects.toThrow('simulated crash');
     expect(await recoverBranchUpdate(f.engine, id)).toMatchObject({
       stage: 'conflicts',
@@ -700,7 +705,7 @@ describe('branch update against real Git', () => {
     expect(again).toMatchObject({ ready: true, outsideChanges: [] });
     expect(again.reviewFingerprint).not.toBe(reviewed.reviewFingerprint);
     await expect(
-      continueBranchUpdate(f.engine, { ...id, reviewFingerprint: reviewed.reviewFingerprint }),
+      continueBranchUpdate(f.engine, { ...id, ...confirm(reviewed) }),
     ).rejects.toMatchObject({ details: { reason: 'review-stale' } });
 
     // Abort cut before `git merge --abort` ran: Recover aborts again.
@@ -993,20 +998,20 @@ describe('branch update against another process', () => {
     const { operationId, preview } = await start(f);
     const id = { specId: f.specId, operationId };
     await writeFile(join(f.work, 'c.txt'), 'resolved\n');
-    const { reviewFingerprint } = await readContinueReadiness(f.engine, id);
+    const readiness = await readContinueReadiness(f.engine, id);
 
-    return { f, head, tip, id, workspaceId: preview.workspaceId, reviewFingerprint };
+    return { f, head, tip, id, workspaceId: preview.workspaceId, readiness };
   }
 
   it('commits only what was reviewed when a file changes while Continue runs', async () => {
-    const { f, head, tip, id, reviewFingerprint } = await conflicted();
+    const { f, head, tip, id, readiness } = await conflicted();
     const write = (content: string) => () => writeFile(join(f.work, 'c.txt'), content);
 
     // Before the last check: nothing is committed, and it is to be reviewed again.
     await expect(
       continueBranchUpdate(
         f.engine,
-        { ...id, reviewFingerprint },
+        { ...id, ...confirm(readiness) },
         { afterStaged: write('written while staged\n') },
       ),
     ).rejects.toMatchObject({ details: { reason: 'review-stale' } });
@@ -1016,7 +1021,7 @@ describe('branch update against another process', () => {
     const again = await readContinueReadiness(f.engine, id);
     const view = await continueBranchUpdate(
       f.engine,
-      { ...id, reviewFingerprint: again.reviewFingerprint },
+      { ...id, ...confirm(again) },
       { afterCommitInitiated: write('written after the check\n') },
     );
     expect(view).toMatchObject({ stage: 'completed', outcome: 'merged' });
@@ -1027,15 +1032,84 @@ describe('branch update against another process', () => {
     expect(git(f.work, 'diff', '--cached', '--name-only')).toBe('');
   }, 240000);
 
+  it('commits only the content that was shown, whatever the fingerprint says', async () => {
+    const f = await fixture({ 'c.txt': 'line\n', 'bin.dat': Buffer.from([0, 1]) });
+    await put(f.work, { 'c.txt': 'branch\n', 'bin.dat': Buffer.from([0, 2]) });
+    await put(f.root, { 'c.txt': 'main\n', 'bin.dat': Buffer.from([0, 3]) });
+    const head = git(f.work, 'rev-parse', 'HEAD');
+    const { operationId } = await start(f);
+    const id = { specId: f.specId, operationId };
+    const choice = { include: ['extra.txt'], acceptedAsIs: ['bin.dat'] };
+    const write = (path: string, content: string) => writeFile(join(f.work, path), content);
+    await write('c.txt', 'shown\n');
+    await write('extra.txt', 'shown too\n');
+    const shown = reviewedAsItIs(await readContinueReadiness(f.engine, { ...id, ...choice }));
+    expect(shown.map(({ path }) => path)).toEqual(['bin.dat', 'c.txt', 'extra.txt']);
+    /** The page sends the fingerprint of now with what it showed before. */
+    const refusal = async (
+      reviewed = shown,
+      options: Partial<Parameters<typeof continueBranchUpdate>[1]> = choice,
+    ) => {
+      const now = await readContinueReadiness(f.engine, { ...id, ...options });
+      expect(now.ready).toBe(true);
+      const { reviewFingerprint } = now;
+      const request = { ...id, ...options, reviewFingerprint, reviewed };
+      const error: unknown = await continueBranchUpdate(f.engine, request).catch((e: unknown) => e);
+      expect(error).toMatchObject({ details: { reason: 'review-stale' } });
+
+      return (error as { details: { paths?: readonly string[] } }).details.paths;
+    };
+
+    await write('c.txt', 'never shown\n');
+    expect(await refusal()).toEqual(['c.txt']);
+    await rm(join(f.work, 'c.txt'));
+    expect(await refusal()).toEqual(['c.txt']);
+    await write('c.txt', 'shown\n');
+    await write('extra.txt', 'never shown\n');
+    expect(await refusal()).toEqual(['extra.txt']);
+    await write('extra.txt', 'shown too\n');
+    await writeFile(join(f.work, 'bin.dat'), Buffer.from([0, 4]));
+    expect(await refusal()).toEqual(['bin.dat']);
+    await writeFile(join(f.work, 'bin.dat'), Buffer.from([0, 2]));
+    await write('late.txt', 'never shown\n');
+    const withLate = { ...choice, include: ['extra.txt', 'late.txt'] };
+    expect(await refusal(shown, withLate)).toEqual(['late.txt']);
+    await rm(join(f.work, 'late.txt'));
+
+    // Nothing is left out, named twice, or called not shown when it could have been.
+    const [first, ...others] = shown;
+    expect(await refusal(others)).toEqual([first!.path]);
+    expect(await refusal([...shown, first!])).toEqual([first!.path]);
+    expect(await refusal([...shown, { path: 'gone.txt', shown: 'absent' }])).toEqual(['gone.txt']);
+    const unseen = [{ ...first!, shown: 'not-shown' }, ...others];
+    expect(await refusal(unseen)).toEqual([first!.path]);
+    // A content that the caller cannot be shown is never confirmed by its digest.
+    const cannotShow = (path: string) => path === first!.path;
+    expect(await refusal(shown, { ...choice, cannotShow })).toEqual([first!.path]);
+    expect(git(f.work, 'rev-parse', 'HEAD')).toBe(head);
+
+    const { reviewFingerprint } = await readContinueReadiness(f.engine, { ...id, ...choice });
+    const done = await continueBranchUpdate(f.engine, {
+      ...{ ...id, ...choice, reviewFingerprint, reviewed: unseen, cannotShow },
+    });
+    expect(done).toMatchObject({ stage: 'completed', outcome: 'merged' });
+    const committed = shown.map(({ path }) =>
+      execFileSync('git', ['show', `HEAD:${path}`], { cwd: f.work }),
+    );
+    expect(committed.map((bytes) => createHash('sha256').update(bytes).digest('hex'))).toEqual(
+      shown.map((file) => file.shown),
+    );
+  }, 240000);
+
   it('refuses the resolver Turn another process admits while Continue stages', async () => {
     const { f, head, tip, id, workspaceId } = await conflicted();
     await recordBranchUpdateResolver(f.engine, { ...id, sessionId: 'session-1' });
-    const { reviewFingerprint } = await readContinueReadiness(f.engine, id);
+    const readiness = await readContinueReadiness(f.engine, id);
 
     let admission: Other | undefined;
     const view = await continueBranchUpdate(
       f.engine,
-      { ...id, reviewFingerprint },
+      { ...id, ...confirm(readiness) },
       {
         afterStaged: async () => {
           admission = await (await other(f, 'admit', id.operationId, workspaceId)).outcome();
@@ -1051,14 +1125,14 @@ describe('branch update against another process', () => {
   }, 240000);
 
   it('lets exactly one of Continue and an Abort in another process win', async () => {
-    const { f, head, tip, id, workspaceId, reviewFingerprint } = await conflicted();
+    const { f, head, tip, id, workspaceId, readiness } = await conflicted();
     const go = join(await mkdtemp(join(tmpdir(), 'branch-update-go-')), 'go');
     cleanup.push(dirname(go));
     const abort = await other(f, 'abort', id.operationId, workspaceId, go);
     await abort.ready();
 
     await writeFile(go, '');
-    const continued = await continueBranchUpdate(f.engine, { ...id, reviewFingerprint }).then(
+    const continued = await continueBranchUpdate(f.engine, { ...id, ...confirm(readiness) }).then(
       (view) => ({ won: true as const, stage: view.stage }),
       (error: unknown) => ({ won: false as const, error }),
     );

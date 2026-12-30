@@ -1,11 +1,12 @@
 /**
  * What Continue checks (#264): where each conflict stands, the changes outside them and the review fingerprint.
  */
-import { readFile } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { canonicalJson } from '@nevo/workflow';
 import type { SpecFlowEngine } from '../../application';
 import { sha256Hex } from '../../hash';
+import { isAbsent } from '../document-rules/errno';
 import { isUnderLinkedFolder, readSymbolicLink } from '../document-rules/working-file';
 import {
   indexChangesAgainst,
@@ -41,7 +42,7 @@ export interface ConflictPathState {
   readonly markers: boolean;
   /** Git still has unmerged index entries for it (the Engine stages it at Continue). */
   readonly unmerged: boolean;
-  /** The working file exists (absent: deleted, as chosen or not). */
+  /** A file or a symbolic link is there (absent: deleted, as chosen or not). */
   readonly present: boolean;
   /**
    * Changed since the conflicts were pinned: the working file differs (a deletion included) or its
@@ -60,6 +61,8 @@ export interface OutsideChange {
   readonly path: string;
   /** `staged`: its index entry changed; `modified`: its working file; `untracked`: a new file. */
   readonly change: 'staged' | 'modified' | 'untracked';
+  /** Something is there, a folder too; `false`: deleted. */
+  readonly present: boolean;
   /** As {@link ConflictPathState.content}. */
   readonly content?: string;
 }
@@ -107,6 +110,25 @@ export interface ContinueChoice {
   readonly acceptedAsIs?: readonly string[];
 }
 
+/**
+ * What a reader of the review was shown of one file: its content (`content` of the readiness), that it
+ * is deleted, or nothing, because its content could not be shown.
+ */
+export interface ReviewedFile {
+  readonly path: string;
+  readonly shown: string;
+}
+
+/** Every file whose content the merge commit takes from the checkout, as the readiness names it. */
+export const reviewedAsItIs = ({
+  conflicts,
+  included,
+}: Pick<ContinueReadiness, 'conflicts' | 'included'>): ReviewedFile[] =>
+  [...conflicts, ...included].map(({ path, content, present }) => ({
+    path,
+    shown: content ?? (present ? 'not-shown' : 'absent'),
+  }));
+
 export async function readinessOf(
   engine: SpecFlowEngine,
   journal: BranchUpdateJournal,
@@ -115,7 +137,7 @@ export async function readinessOf(
   return (await assess(engine, journal, choice)).readiness;
 }
 
-/** The readiness, and the working file hash of every path its review fingerprint covers. */
+/** The readiness, and the digest of what every path its review fingerprint covers holds. */
 export async function assess(
   engine: SpecFlowEngine,
   journal: BranchUpdateJournal,
@@ -136,6 +158,7 @@ export async function assess(
   const kept = new Map(await readKeptConflicts(engine.context, journal));
   const states: ConflictPathState[] = [];
   const hashes: [string, string | null][] = [];
+  const digests: [string, string | null][] = [];
   for (const entry of conflicts) {
     let bytes: Buffer | undefined;
     try {
@@ -147,6 +170,7 @@ export async function assess(
     const hash = bytes !== undefined ? sha256Hex(bytes) : null;
     const unmerged = unmergedNow.has(entry.path);
     const markers = bytes !== undefined && hasConflictMarkers(bytes);
+    const { digest, kind, content } = await heldAt(root, entry.path, hash);
     // A text file its markers, or an edit since the merge, speak for; any other needs a choice.
     const text = entry.kind === 'content' && (markers || hash === null || hash !== entry.pinned);
     states.push({
@@ -165,11 +189,12 @@ export async function assess(
             : 'choice-required',
       markers,
       unmerged,
-      present: bytes !== undefined,
+      present: kind === 'file',
       edited: hash !== entry.pinned || !unmerged,
-      ...(await contentOf(root, entry.path, hash)),
+      ...content,
     });
     hashes.push([entry.path, hash]);
+    digests.push([entry.path, digest]);
   }
 
   const outside = new Map<string, OutsideChange['change']>();
@@ -194,11 +219,11 @@ export async function assess(
 
   const includeSet = new Set(choice.include ?? []);
   const changes: OutsideChange[] = [];
-  const outsideHashes: [string, string, string | null][] = [];
+  const outsideDigests: [string, string, string | null][] = [];
   for (const [path, change] of [...outside].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-    const hash = await workingFileHash(root, path);
-    changes.push({ path, change, ...(await contentOf(root, path, hash)) });
-    outsideHashes.push([path, change, hash]);
+    const { digest, kind, content } = await heldAt(root, path, await workingFileHash(root, path));
+    changes.push({ path, change, present: kind !== 'nothing', ...content });
+    outsideDigests.push([path, change, digest]);
   }
 
   const outsideChanges = changes.filter((entry) => !includeSet.has(entry.path));
@@ -246,9 +271,9 @@ export async function assess(
           // Every move of the record (a resolver recorded, a Continue that was interrupted or
           // refused) asks for a fresh review.
           revision: journal.updatedAt,
-          conflicts: hashes,
+          conflicts: digests,
           unmerged: states.filter((state) => state.unmerged).map((state) => state.path),
-          outside: outsideHashes,
+          outside: outsideDigests,
           include: [...includeSet].sort(),
           accepted: acceptedAsIs,
         }),
@@ -256,29 +281,51 @@ export async function assess(
     },
     kept: acceptedAsIs.map((path): KeptConflict => [path, hashOf.get(path) ?? null]),
     reviewed: new Map([
-      ...hashes,
-      ...outsideHashes.map(([path, , hash]): [string, string | null] => [path, hash]),
+      ...digests,
+      ...outsideDigests.map(([path, , digest]): [string, string | null] => [path, digest]),
     ]),
   };
 }
 
 /**
- * The content of a path whose bytes have `hash`: a symbolic link's is its own, never its target's, and
- * a path behind a linked folder has none.
+ * What a path holds whose bytes have `hash`. The `digest` of a symbolic link is its own, never its
+ * target's. The `content` is the digest a reader may know: none for a path behind a linked folder.
  */
-async function contentOf(
+async function heldAt(
   root: string,
   path: string,
   hash: string | null,
-): Promise<{ readonly content?: string }> {
-  if (await isUnderLinkedFolder(root, path)) {
-    return {};
-  }
+): Promise<{
+  readonly digest: string | null;
+  readonly kind: 'file' | 'folder' | 'nothing';
+  readonly content: { readonly content?: string };
+}> {
+  const digest = (await readSymbolicLink(join(root, path)))?.sha256 ?? hash;
+  const isNamed = digest !== null && !(await isUnderLinkedFolder(root, path));
 
-  const content = (await readSymbolicLink(join(root, path)))?.sha256 ?? hash;
-
-  return content === null ? {} : { content };
+  return {
+    digest,
+    kind: digest !== null ? 'file' : await kindAt(join(root, path)),
+    content: isNamed ? { content: digest } : {},
+  };
 }
+
+/** Of a path whose bytes were not read: also a file that cannot be opened is one. */
+async function kindAt(absolutePath: string): Promise<'file' | 'folder' | 'nothing'> {
+  try {
+    return (await lstat(absolutePath)).isDirectory() ? 'folder' : 'file';
+  } catch (error) {
+    if (isAbsent(error)) {
+      return 'nothing';
+    }
+
+    throw error;
+  }
+}
+
+/** The digest of what `path` holds now, as {@link assess} answers it. */
+export const workingDigest = async (root: string, path: string): Promise<string | null> =>
+  (await heldAt(root, path, await workingFileHash(root, path))).digest;
 
 /** The readiness of Continue for an include set (the UI asks it again when the include set changes). */
 export async function readContinueReadiness(

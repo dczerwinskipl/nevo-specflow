@@ -8,6 +8,7 @@ import { endedText } from '../../change-requests/changeRequestView';
 import { ChangeRequestIcon } from '../../change-requests/stateIcons';
 import { branchState } from '../model/integration';
 import { earlierPullsOf } from '../model/model';
+import { rowOf } from '../model/rows';
 import { inPlace, type BranchPart } from './BranchState';
 import { entryOf } from './navigation';
 import { PullName } from './PullRequest';
@@ -36,7 +37,13 @@ function WholeBranch({ page: { model, unread }, navigation }: Omit<BranchPart, '
         ...(files === undefined ? [] : [t('git.page.files', { count: files })]),
       ].join(', ')}
       list="history"
-      selected={beside === 'history' || selected?.show === 'branch' || selected?.show === 'history'}
+      selected={
+        beside === 'history' ||
+        selected?.show === 'branch' ||
+        selected?.show === 'history' ||
+        // A commit that no other row has was opened from here.
+        (selected?.show === 'commit' && rowOf(model, selected) === undefined)
+      }
       // Without the right to see the changes there is the history alone, by names.
       onOpen={() => navigation.onShow(canView ? { list: 'history' } : { show: 'history' })}
     />

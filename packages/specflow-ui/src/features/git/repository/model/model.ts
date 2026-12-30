@@ -88,6 +88,11 @@ export interface BranchModel {
   readonly files: readonly PageFile[];
   /** The ones an open update holds: what it merged, and what was changed since. */
   readonly held: readonly PageFile[];
+  /**
+   * An unfinished Git operation, of whoever started it. `lost`: SpecFlow does not know how its update
+   * ended, so the files it holds are uncommitted ones like any other.
+   */
+  readonly operation: 'open' | 'lost' | undefined;
   readonly unpushed: Commits;
   readonly origin: Commits;
   readonly incoming: Commits;
@@ -176,6 +181,11 @@ function mergeOf(status: BranchUpdateStatusView | undefined): OpenMerge | undefi
   };
 }
 
+const isLost = (status: BranchUpdateStatusView | undefined): boolean =>
+  status?.kind === 'operation' &&
+  (status.operation.stage === 'recovery-required' ||
+    (status.operation.stage === 'conflicts' && status.observed !== undefined));
+
 /** The commits that an open merge brings, or that an update would. */
 function incomingOf(
   { status, incoming }: RepositoryReads,
@@ -240,6 +250,11 @@ export function modelOf(reads: RepositoryReads): RepositoryModel {
     isRemoteKnown,
     files: isHeld ? [] : listed,
     held: isHeld ? listed : [],
+    operation: isLost(status)
+      ? 'lost'
+      : isHeld || git?.operation !== undefined
+        ? 'open'
+        : undefined,
     unpushed: remote?.remote
       ? {
           range: 'outgoing',

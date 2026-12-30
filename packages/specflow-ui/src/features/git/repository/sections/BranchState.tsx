@@ -329,7 +329,7 @@ export function BranchState({
           return <StateOf key={name} {...part} />;
         })}
         {order.lines.length > 0 ? (
-          <div className={cn(names.length > 0 && 'pointer-coarse:pt-2.5')}>
+          <div className={cn('pb-1', names.length > 0 && 'pointer-coarse:pt-2.5')}>
             <InOrderLine state={order} />
           </div>
         ) : null}

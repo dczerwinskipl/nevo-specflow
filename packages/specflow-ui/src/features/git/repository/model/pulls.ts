@@ -45,12 +45,14 @@ const beside = (first: Message, second: Message) =>
 
 /** The commits and the files that are here and not in the pull request. */
 function outsideOf(model: BranchModel, { state }: ChangeRequest): readonly Message[] {
-  const { unpushed, files, notPublished, areFilesKnown, isRemoteKnown } = model;
+  const { unpushed, notPublished, areFilesKnown, isRemoteKnown } = model;
   // One half alone would read as all of it.
   if (!areFilesKnown || !isRemoteKnown) {
     return [];
   }
 
+  // Of an open update they are the merge itself; one that SpecFlow lost sight of only left them there.
+  const files = model.operation === 'lost' ? model.held : model.files;
   // Commits that another branch of the remote has are not in this pull request either.
   const count = unpushed.total || (state === 'open' ? notPublished : 0);
   const commits = message('git.page.pulls.outsideCommits', { count });
@@ -141,14 +143,17 @@ function hostText(pull: ChangeRequest, { list: { provider } }: PullContext): Mes
   }
 }
 
-/** The host has everything there is, and would merge it for this reader. */
+/** The host has everything there is, as of now, and would merge it for this reader. */
 const isEverythingReady = (
   model: BranchModel,
   { headCommit }: ChangeRequest,
   { list }: PullContext,
 ) =>
+  model.arePullsRead &&
   model.areFilesKnown &&
   model.files.length === 0 &&
+  model.held.length === 0 &&
+  model.operation === undefined &&
   model.isPushed &&
   headCommit !== undefined &&
   headCommit === model.head &&

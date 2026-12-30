@@ -63,11 +63,11 @@ themselves open beside the page. The rules of the operations are in
 [ADR 0048](../../../architecture/decisions/0048-what-the-git-host-merges.md) (what the host merged);
 this page describes what the screen shows and offers.
 
-The name **Repository** is kept for the repository of the project; the address of this page and its code
-still say `repository`.
+The name **Repository** is kept for the repository of the project. The address of this page and its code still
+say `repository`.
 
 The page is reached from the Specification's navigation (**Branch**) and from the Overview's
-Repository block (**Open repository**; the Task page's block has it only while a Git operation is
+Branch block (**Open branch**; the Task page's block has it only while a Git operation is
 unfinished) whenever the Specification has a Git checkout. Without one (Git off) neither is offered.
 
 `main` below is the branch the update really merges: `origin/main` where the remote has the integration
@@ -116,8 +116,8 @@ both are 44 px high on touch. All rows start closed on a phone. Where the change
 the row that holds what is shown starts open; when the reader closes it, the row carries the mark of the
 hidden entry. [Why an action is held](#why-an-action-is-held) stands under its row and describes the button.
 
-- **Commit** opens the dialog of the Overview's Repository block
-  ([what the block says](specification-overview.md#what-the-repository-block-says)).
+- **Commit** opens the dialog of the Overview's Branch block
+  ([what the block says](specification-overview.md#what-the-branch-block-says)).
 - Under two or more commits **All changes** opens what they change together.
 - The row of new commits in `main` says "Conflict in 2 files" also while it is closed, and names them when it
   opens: Git tries the merge without touching the checkout, and a file in conflict can be read before
@@ -308,6 +308,10 @@ can be merged and what a merge would leave out:
 The read has the number of checks that passed and of all of them, not of the failed ones, because the rest can
 still run. The names of failed checks are on the CI/CD page. What it leaves out is said only when both the files and
 the remote were read: one half alone would look like all of it.
+
+The green one needs everything on the host as of now. It is not shown while a merge, an update or another Git
+operation is open, nor over data of an older read. The files of an update that SpecFlow lost sight of count as
+uncommitted ones; those of an open merge do not, as its own part of the page has them.
 
 **Open CI/CD** leads to its checks on the [CI/CD page](specification-ci.md) and is always in the same place.
 

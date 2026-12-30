@@ -211,7 +211,7 @@ export function PullRequest({ page, navigation }: Props) {
       }
     >
       {last && list ? (
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 pb-1">
           <Row
             {...entryOf(navigation, { show: 'pull', item: String(last.number) })}
             data-pull-request={last.number}

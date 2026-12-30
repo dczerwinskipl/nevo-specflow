@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { ChangeRequest } from '@nevo/specflow-contracts/specs';
+import type { BranchUpdateOperation, ChangeRequest } from '@nevo/specflow-contracts/specs';
 import { createSpecFlowI18n } from '../../../../i18n';
 import { translateMessage } from '../../../../i18n/message';
+import { openOf, operationOf } from '../../branch-update/BranchUpdate.stories-support';
 import {
   BASE,
   HEAD,
@@ -56,6 +57,14 @@ const waiting = {
   git: gitOf({ files: filesOf('a', 'b', 'c') }),
   remote: remoteOf({ unpushed: chain(2, { base: BASE }) }),
 };
+const updateOf = (
+  stage: BranchUpdateOperation['stage'],
+  observed?: 'concluded-outside' | 'aborted-outside',
+) => openOf(operationOf({ stage }), undefined, observed);
+const MERGING = gitOf({
+  files: filesOf('a'),
+  operation: { kind: 'merge', startedBy: 'specflow' },
+});
 const LEAVES_OUT = 'PR nie obejmuje 2 commitów i 3 plików.';
 
 describe('what the host says of an open pull request', () => {
@@ -224,11 +233,33 @@ describe('a pull request that can be merged', () => {
     ['a file without a commit', { git: gitOf({ files: filesOf('a') }) }, HEAD],
     ['files that could not be read', { areFilesRead: false }, HEAD],
     ['a remote that could not be read', { isRemoteRead: false }, HEAD],
+    ['pull requests of an older read', { arePullsRead: false }, HEAD],
+    ['an update that waits', { git: MERGING, status: updateOf('conflicts') }, HEAD],
+    ['an update without a changed file', { status: updateOf('conflicts') }, HEAD],
+    ['an update that runs', { git: MERGING, status: updateOf('merge-initiated') }, HEAD],
+    ['an update before its own read', { git: MERGING }, HEAD],
+    [
+      'an operation started in Git',
+      { git: gitOf({ operation: { kind: 'rebase', startedBy: 'git' } }) },
+      HEAD,
+    ],
   ] as const)('is not green with %s', (_what, overrides, headCommit) => {
     const [icon, ...lines] = said(pullOf({ headCommit }), overrides)!;
 
     expect(icon).not.toBe('ready');
     expect(lines.at(-1)).toMatch(/^Wersja na GitHubie jest gotowa do merge\.?$/);
+  });
+
+  it.each([
+    ['cut off by a restart', updateOf('recovery-required')],
+    ['ended in Git', updateOf('conflicts', 'concluded-outside')],
+    ['aborted in Git', updateOf('conflicts', 'aborted-outside')],
+  ])('leaves out the files of an update that was %s', (_what, status) => {
+    expect(said(pullOf(), { git: gitOf({ files: filesOf('a', 'b', 'c') }), status })).toEqual([
+      'attention',
+      'PR nie obejmuje 3 niezacommitowanych plików.',
+      'Wersja na GitHubie jest gotowa do merge.',
+    ]);
   });
 
   it('is not green for a reader without the right, or old data', () => {

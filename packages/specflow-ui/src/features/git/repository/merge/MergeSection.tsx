@@ -62,7 +62,12 @@ export function MergeSection({ merge, view, page, navigation, shown, refusal }: 
             disabled={!finish.canReview}
             onChange={actions.onReviewed}
           />
-          {isFinishing ? null : <Note>{t('git.page.merge.notChecked')}</Note>}
+          {isFinishing ? null : (
+            // The row of the tick is as high as a finger needs: its sentence still belongs to it.
+            <div className="pointer-coarse:-mt-2">
+              <Note>{t('git.page.merge.notChecked')}</Note>
+            </div>
+          )}
         </div>
       ) : null}
       {canAct ? (

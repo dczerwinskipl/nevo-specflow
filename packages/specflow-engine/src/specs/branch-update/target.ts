@@ -9,7 +9,8 @@ import type {
 } from '../../project/workspace/registry/types';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import type { GitWorktreePolicy } from '../../version-control/worktrees/policy';
-import { resolveSpecification } from '../discovery';
+import { resolveSpecification, resolveSpecificationForRead } from '../discovery';
+import { DocumentError } from '../document-rules/errors';
 import type { CloseRepositoryBlocker } from '../lifecycle/model';
 import { findCloseAwaitingMerge, isUnmergedArchive } from '../lifecycle/pending';
 import { targetMissingBlocker } from '../lifecycle/preflight';
@@ -59,6 +60,33 @@ export async function readBranchUpdateOccupants(
   specId: string,
 ): Promise<readonly BranchUpdateOccupant[]> {
   return (await resolveBranchUpdateTarget(engine, specId)).occupants;
+}
+
+/**
+ * The ids of the Specifications whose uncommitted work the checkout of `specId` can hold: `specId` and
+ * the occupants {@link readBranchUpdateOccupants} names. Whatever the state of its branch, and also
+ * with Git off.
+ */
+export async function readCheckoutSpecifications(
+  engine: SpecFlowEngine,
+  specId: string,
+): Promise<readonly string[]> {
+  const found = await resolveSpecificationForRead(engine, specId);
+  const registry = await engine.readRegistry();
+  const workspace = registry.workspaces.find(
+    ({ workspaceId }) => workspaceId === found.workspaceId,
+  );
+  if (found.status !== 'available' || !workspace) {
+    throw new DocumentError(
+      'SPEC_SOURCE_UNAVAILABLE',
+      'The checkout of the Specification is unavailable.',
+      { cause: 'checkout-unavailable' },
+    );
+  }
+
+  const occupants = await occupantsOf(engine, registry, workspace, found.workspaceRoot, specId);
+
+  return [...new Set([specId, ...occupants.map((occupant) => occupant.specId)])];
 }
 
 /**

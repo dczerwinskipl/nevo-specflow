@@ -113,6 +113,7 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
           waits: {},
         };
       },
+      specifications: (specId) => Promise.resolve([specId]),
       commit: unavailable,
       commitChanges: unavailable,
       commitPatches: unavailable,

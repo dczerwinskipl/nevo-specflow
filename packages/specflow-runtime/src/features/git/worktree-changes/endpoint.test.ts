@@ -27,6 +27,7 @@ const { ajv, schemaController } = RUNTIME_FASTIFY_OPTIONS;
 
 const PROJECT = 'project-1';
 const SPEC = '00000000-0000-4000-8000-000000000001';
+const OTHER_SPEC = '00000000-0000-4000-8000-000000000002';
 const KEY = 'c'.repeat(32);
 const CONTENT = 'd'.repeat(64);
 const CHANGES_URL = `/api/specs/${SPEC}/git/worktree/changes`;
@@ -64,14 +65,23 @@ const request = {
   files: [{ path: 'src/Program.cs', content: CONTENT }, { path: 'moved.txt' }],
 };
 
-type Source = Pick<CheckoutGitSource, 'worktreeChanges' | 'worktreePatches'>;
+type Source = Pick<CheckoutGitSource, 'specifications' | 'worktreeChanges' | 'worktreePatches'>;
+type Scope = Readonly<Record<string, string>>;
+
+/** The built-in roles, and one for each right alone. */
+const roles = {
+  ...specFlowRoleCapabilities(),
+  'spec-reader': ['spec.view'],
+  'repository-reader': ['repository.view'],
+  'worktree-reader': ['repository.view-worktree'],
+};
 
 const apps: FastifyInstance[] = [];
 afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
 });
 
-function listenAs(role: string, scope: Readonly<Record<string, string>>) {
+function listenAs(grants: readonly (readonly [role: string, scope: Scope])[], checkout = [SPEC]) {
   const subject = { kind: 'user' as const, id: 'someone' };
   const authorization = createAuthorization({
     resources: [
@@ -83,10 +93,11 @@ function listenAs(role: string, scope: Readonly<Record<string, string>>) {
       ProjectGitCapabilities,
       RepositoryCapabilities,
     ],
-    roles: specFlowRoleCapabilities(),
-    assignments: [{ subject, role, scope }],
+    roles,
+    assignments: grants.map(([role, scope]) => ({ subject, role, scope })),
   });
   const source = {
+    specifications: vi.fn<Source['specifications']>(() => Promise.resolve(checkout)),
     worktreeChanges: vi.fn<Source['worktreeChanges']>(() => Promise.resolve(changes)),
     worktreePatches: vi.fn<Source['worktreePatches']>(() => Promise.resolve(patches)),
   };
@@ -103,35 +114,91 @@ function listenAs(role: string, scope: Readonly<Record<string, string>>) {
 }
 
 describe('the routes of the uncommitted files', () => {
-  it('answer who may read the repository of the project', async () => {
-    const { app, source } = listenAs('developer', { projectId: PROJECT });
+  const project = { projectId: PROJECT };
+  const read = async (app: FastifyInstance) => [
+    await app.inject(CHANGES_URL),
+    await app.inject({ method: 'POST', url: PATCHES_URL, payload: request }),
+  ];
 
-    const manifest = await app.inject(CHANGES_URL);
-    const batch = await app.inject({ method: 'POST', url: PATCHES_URL, payload: request });
+  it.each([
+    [[['developer', project]]],
+    [[['admin', project]]],
+    [
+      [
+        ['spec-reader', { projectId: PROJECT, specId: SPEC }],
+        ['repository-reader', project],
+        ['worktree-reader', project],
+      ],
+    ],
+  ] as const)('answer %j', async (grants) => {
+    const { app, source } = listenAs(grants);
 
-    expect(manifest.statusCode, manifest.body).toBe(200);
-    expect(manifest.json()).toEqual(changes);
-    expect(batch.statusCode, batch.body).toBe(200);
-    expect(batch.json()).toEqual(patches);
+    const answers = await read(app);
+
+    expect(answers.map((answer) => answer.statusCode)).toEqual([200, 200]);
+    expect(answers.map((answer) => answer.json<unknown>())).toEqual([changes, patches]);
     expect(source.worktreePatches).toHaveBeenCalledWith(SPEC, request);
   });
 
+  // No right implies another, and one at the Specification says nothing about the project.
   it.each([
-    ['viewer', { projectId: PROJECT }],
-    ['developer', { projectId: PROJECT, specId: SPEC }],
-  ])('refuse a %s of %j before anything is read', async (role, scope) => {
-    const { app, source } = listenAs(role, scope);
+    [[['viewer', project]]],
+    [[['developer', { projectId: PROJECT, specId: SPEC }]]],
+    [
+      [
+        ['spec-reader', project],
+        ['repository-reader', project],
+      ],
+    ],
+    [
+      [
+        ['spec-reader', project],
+        ['worktree-reader', project],
+      ],
+    ],
+    [
+      [
+        ['repository-reader', project],
+        ['worktree-reader', project],
+      ],
+    ],
+    [
+      [
+        ['viewer', project],
+        ['repository-reader', project],
+        ['worktree-reader', { projectId: PROJECT, specId: SPEC }],
+      ],
+    ],
+  ] as const)('refuse %j before anything is read', async (grants) => {
+    const { app, source } = listenAs(grants);
 
-    const manifest = await app.inject(CHANGES_URL);
-    const batch = await app.inject({ method: 'POST', url: PATCHES_URL, payload: request });
-
-    expect([manifest.statusCode, batch.statusCode]).toEqual([403, 403]);
+    expect((await read(app)).map((answer) => answer.statusCode)).toEqual([403, 403]);
+    expect(source.specifications).not.toHaveBeenCalled();
     expect(source.worktreeChanges).not.toHaveBeenCalled();
     expect(source.worktreePatches).not.toHaveBeenCalled();
   });
 
+  it('answer for a shared checkout only who may see every Specification in it', async () => {
+    const repository = [
+      ['repository-reader', project],
+      ['worktree-reader', project],
+    ] as const;
+    const one = ['spec-reader', { projectId: PROJECT, specId: SPEC }] as const;
+    const other = ['spec-reader', { projectId: PROJECT, specId: OTHER_SPEC }] as const;
+    const shared = [SPEC, OTHER_SPEC];
+
+    const alone = listenAs([...repository, one], shared);
+    expect((await read(alone.app)).map((answer) => answer.statusCode)).toEqual([403, 403]);
+    expect(alone.source.worktreeChanges).not.toHaveBeenCalled();
+    expect(alone.source.worktreePatches).not.toHaveBeenCalled();
+
+    const both = listenAs([...repository, one, other], shared);
+    expect((await read(both.app)).map((answer) => answer.statusCode)).toEqual([200, 200]);
+    expect(both.source.specifications).toHaveBeenCalledWith(SPEC);
+  });
+
   it('refuse a batch over 15 files and a content that is no digest', async () => {
-    const { app, source } = listenAs('developer', { projectId: PROJECT });
+    const { app, source } = listenAs([['developer', project]]);
     const sixteen = Array.from({ length: 16 }, (_, index) => ({ path: `f${String(index)}.txt` }));
 
     for (const files of [sixteen, [], [{ path: 'a.txt', content: 'HEAD' }]]) {

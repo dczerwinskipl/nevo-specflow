@@ -15,6 +15,7 @@ import {
   readBranchUpdateStatus,
   readContinueReadiness,
   recoverBranchUpdate,
+  reviewedAsItIs,
   updateBranch,
   type BranchRemoteState,
   type BranchUpdateBlocker,
@@ -623,20 +624,19 @@ export function createBranchCommand(context: BranchCommandContext): Command {
           const engine = await engineAt(context.cwd, options.projectRoot);
           const operationId = await openOperationId(engine, specId, options.operationId);
           const id = { specId, operationId };
-          const reviewFingerprint =
-            options.fingerprint ??
-            (
-              await readContinueReadiness(engine, {
-                ...id,
-                include: options.include,
-                acceptedAsIs: options.accept,
-              })
-            ).reviewFingerprint;
+          // The owner reads the files in the checkout itself. The fingerprint they pass names what each
+          // of them held then, so a file that changed since refuses.
+          const readiness = await readContinueReadiness(engine, {
+            ...id,
+            include: options.include,
+            acceptedAsIs: options.accept,
+          });
           const done = await continueBranchUpdate(engine, {
             ...id,
             include: options.include,
             acceptedAsIs: options.accept,
-            reviewFingerprint,
+            reviewFingerprint: options.fingerprint ?? readiness.reviewFingerprint,
+            reviewed: reviewedAsItIs(readiness),
           });
           print(options.json, done, () => operationLines(done));
         });

@@ -60,6 +60,7 @@ export {
 } from './model';
 export {
   readBranchUpdateOccupants,
+  readCheckoutSpecifications,
   resolveBranchUpdateTarget,
   type BranchUpdateOccupant,
   type BranchUpdateTarget,

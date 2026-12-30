@@ -106,7 +106,7 @@ evidence and ledger heads. Any update has to keep those SHAs valid.
    running Turn, an `index.lock`, the invalid includes and acceptances, and the review
    fingerprint. `ready` means only that the merge can be concluded; whether it was resolved
    correctly is the owner's judgement, confirmed by the review fingerprint, which changes with any
-   file or with the include set.
+   file or with the include set, and by what the owner was shown (point 6).
 6. **Continue stages exactly what the owner chose.** It reconciles first (a merge committed or
    aborted with plain Git is recorded, not continued), checks the readiness, then claims the update
    exclusively by writing `staging` under the lock that admits Turns, before it stages anything.
@@ -120,6 +120,21 @@ evidence and ledger heads. Any update has to keep those SHAs valid.
    no longer accepted. A conflict without markers is settled either way: kept as Git left it (the
    Repository page's Keep this version or Keep deletion, the CLI's `--accept <path>`), or by staging
    the version to keep with Git.
+
+   **It commits only the content the owner was shown** (owner decision, 2026-12-30). The owner
+   confirms a particular version of the content, not the fact that the conflicts are solved, so every
+   later change invalidates the confirmation, whoever made it: the owner, an agent, an IDE. The Engine
+   enforces it, because a client can show an old diff beside a fresh fingerprint. Continue therefore
+   carries `reviewed`: for every conflict and every included file the digest of the content that was
+   shown, `absent` for a deleted file, or `not-shown`. The Engine compares each with the bytes in the
+   checkout and refuses (`review-stale`, naming the files) one with another content, one that was left
+   out and one that is not of the review. `not-shown` is accepted only for a file whose content the
+   caller could not be shown: a hidden file, one behind a linked folder, or any file for a caller
+   without the rights of [ADR 0039](0039-branch-commits-readable-with-repository-view.md), point 8. The
+   Runtime decides that with the function that leaves the content out of the readiness, never the client.
+   The fingerprint is checked as well: it covers what `not-shown` cannot. A client confirms with the
+   digests of the diffs it rendered, not with those of the readiness it reads before sending.
+
 7. **The merge commit** is `spec(update): merge <integration> into <branch>`, with a body that
    names the conflicts, who resolved them and each accepted conflict with its kind, and trailers
    `Nevo-Action: branch-update`, `Nevo-Spec` (each occupant), `Nevo-Integration`,

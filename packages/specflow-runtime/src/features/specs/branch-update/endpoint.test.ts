@@ -12,6 +12,7 @@ import {
   readBranchUpdateOccupants,
   readBranchUpdateProgress,
   readBranchUpdateStatus,
+  readCheckoutSpecifications,
   readContinueReadiness,
   resolveSpecificationForRead,
   SpecificationError,
@@ -51,6 +52,7 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   readBranchUpdateOccupants: vi.fn(),
   readBranchUpdateProgress: vi.fn(),
   readBranchUpdateStatus: vi.fn(),
+  readCheckoutSpecifications: vi.fn(() => Promise.resolve([SPEC])),
   readContinueReadiness: vi.fn(),
   resolveSpecificationForRead: vi.fn(),
   updateBranch: vi.fn(),
@@ -197,7 +199,7 @@ describe('branch update routes', () => {
       const change = await app.inject({
         method: 'POST',
         url: `/api/specs/${SPEC}/branch-update/${OPERATION}/continue`,
-        payload: { reviewFingerprint: 'f'.repeat(64) },
+        payload: { reviewFingerprint: 'f'.repeat(64), reviewed: [] },
       });
       expect(change.statusCode).toBe(404);
       expect(checks.map((check) => check.capability)).toEqual(['spec.update-branch']);
@@ -333,7 +335,7 @@ describe('branch update routes', () => {
       ...{ path, kind: 'content', resolution: 'open', content },
       ...{ markers: true, unmerged: true, present: true, edited: false },
     });
-    const outside = (path: string) => ({ path, change: 'untracked', content });
+    const outside = (path: string) => ({ path, change: 'untracked', present: true, content });
     const readiness = {
       conflicts: [conflict('app.txt'), conflict('private/a.txt')],
       markersRemaining: ['app.txt', 'private/a.txt'],
@@ -357,17 +359,35 @@ describe('branch update routes', () => {
       status: 'available',
       workspaceRoot: root,
     } as never);
-    const read = async (canRead: boolean) => {
+    vi.mocked(readBranchUpdateOccupants).mockResolvedValue([occupant(SPEC)]);
+    vi.mocked(continueBranchUpdate).mockResolvedValue(OPEN_OPERATION as never);
+    const everyRight = ['repository.view', 'repository.view-worktree', 'spec.view'];
+    const reviewed = [{ path: 'app.txt', shown: content }];
+    let unshown: string[] = [];
+    const read = async (rights: readonly string[], others = true) => {
       const app = appWithEngine(
         authz().require,
         undefined,
-        ({ capability }) => canRead && capability === 'repository.view',
+        ({ capability, scope }) =>
+          rights.includes(capability) && (others || (scope?.specId ?? SPEC) === SPEC),
       );
       const base = `/api/specs/${SPEC}/branch-update`;
       try {
         const own = await app.inject({ url: `${base}/${OPERATION}/readiness` });
         const status = await app.inject({ url: base });
         expect([own.statusCode, status.statusCode], own.body + status.body).toEqual([200, 200]);
+
+        const confirmed = await app.inject({
+          method: 'POST',
+          url: `${base}/${OPERATION}/continue`,
+          payload: { reviewFingerprint: readiness.reviewFingerprint, reviewed },
+        });
+        expect(confirmed.statusCode, confirmed.body).toBe(200);
+        // Continue is told of the same files that the reads gave without their content.
+        const request = vi.mocked(continueBranchUpdate).mock.lastCall![1];
+        expect(request.reviewed).toEqual(reviewed);
+        const paths = ['app.txt', 'private/a.txt', '.env', 'new.txt', 'private/b.txt', 'also.txt'];
+        unshown = paths.filter((path) => request.cannotShow?.(path));
 
         return [own.json<object>(), status.json<{ readiness: object }>().readiness];
       } finally {
@@ -376,7 +396,7 @@ describe('branch update routes', () => {
     };
 
     try {
-      for (const answer of await read(true)) {
+      for (const answer of await read(everyRight)) {
         expect(answer).toMatchObject({ reviewFingerprint: readiness.reviewFingerprint });
         const { conflicts, outsideChanges, included } = answer as typeof readiness;
         const named = [...conflicts, ...outsideChanges, ...included].map((file) => [
@@ -393,12 +413,28 @@ describe('branch update routes', () => {
         ]);
       }
 
-      const withoutRight = await read(false);
+      expect(unshown).toEqual(['private/a.txt', '.env', 'private/b.txt']);
+
+      const withoutRight = [];
+      for (const right of everyRight) {
+        withoutRight.push(...(await read(everyRight.filter((other) => other !== right))));
+        expect(unshown).toHaveLength(6);
+      }
+
+      // A checkout that holds the work of another Specification, which the caller may not see.
+      vi.mocked(readCheckoutSpecifications).mockResolvedValue([SPEC, OTHER_SPEC]);
+      withoutRight.push(...(await read(everyRight, false)));
+      expect(unshown).toHaveLength(6);
+      vi.mocked(readCheckoutSpecifications).mockResolvedValue([SPEC]);
       // Continue and Abort need the status also when the rules cannot be read.
       const denied = Object.assign(new Error('permission denied'), { code: 'EACCES' });
-      vi.mocked(hiddenCommitPaths).mockRejectedValueOnce(denied).mockRejectedValueOnce(denied);
-      const withoutRules = await read(true);
-      expect(hiddenCommitPaths).toHaveBeenCalledTimes(4);
+      vi.mocked(hiddenCommitPaths)
+        .mockRejectedValueOnce(denied)
+        .mockRejectedValueOnce(denied)
+        .mockRejectedValueOnce(denied);
+      const withoutRules = await read(everyRight);
+      expect(unshown).toHaveLength(6);
+      expect(hiddenCommitPaths).toHaveBeenCalledTimes(6);
       for (const answer of [...withoutRight, ...withoutRules]) {
         expect(answer).toMatchObject({ reviewFingerprint: readiness.reviewFingerprint });
         expect(JSON.stringify(answer)).not.toContain(content);
@@ -416,7 +452,7 @@ describe('branch update routes', () => {
       const response = await app.inject({
         method: 'POST',
         url: `/api/specs/${SPEC}/branch-update/${OPERATION}/continue`,
-        payload: { reviewFingerprint: 'f'.repeat(64) },
+        payload: { reviewFingerprint: 'f'.repeat(64), reviewed: [] },
       });
       expect(response.statusCode).toBe(403);
       expect(checks.at(-1)).toMatchObject({
@@ -511,7 +547,7 @@ describe('branch update routes', () => {
       const response = await app.inject({
         method: 'POST',
         url: `/api/specs/${SPEC}/branch-update/${OPERATION}/continue`,
-        payload: { reviewFingerprint: 'f'.repeat(64) },
+        payload: { reviewFingerprint: 'f'.repeat(64), reviewed: [] },
       });
       expect(response.statusCode).toBe(409);
       expect(response.json()).toEqual({

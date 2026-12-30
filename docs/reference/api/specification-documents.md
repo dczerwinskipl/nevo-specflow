@@ -102,7 +102,7 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
   either does not make a commit stale, as `revision` identifies only the files.
   `incompleteCause` is there only when the files could not be read in full, so nothing can be
   committed: `too-many-files`, `records-unreadable` (SpecFlow's own records of what it wrote) or
-  `status-unreadable`. `canCommit` says whether the caller may commit them: `spec.manage`.
+  `status-unreadable`. `canCommit` says whether the caller may commit them: `spec.manage`. `canViewWorktree` says whether they may read what the files hold.
   `POST /api/specs/{specId}/git/commit` commits chosen
   files of it as the owner, a failed or taken-over agent attempt's work included
   ([ADR 0029](../../architecture/decisions/0029-owner-commit-of-checkout-files.md)).
@@ -191,8 +191,9 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
   Specification's checkout against its last commit: staged or not, and files Git does not know yet
   (ignored ones are left out). Shapes, limits, batch size and causes are those of the commit reads,
   with these differences:
-  - They need `spec.view` and `repository.view` at `{projectId}`; without it they are a 403, as
-    nothing here depends on an id the caller names
+  - They need `repository.view` and `repository.view-worktree` at `{projectId}`, and `spec.view` on
+    every Specification of the checkout; without them they are a 403, as nothing here depends on an id
+    the caller names. `canViewWorktree` of the state of the checkout says it beforehand
     ([ADR 0039](../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)).
     Git attributes come from the checkout, as `git status` reads them.
   - The manifest has `readAt` in place of a commit, and lists every file: there is no limit.
@@ -209,8 +210,13 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
     the `readKey` names.
   - The readiness of a branch update (`conflicts`, `outsideChanges`, `included`) carries the same
     `content`, so a client can tell whether the text it shows is the one the review fingerprint
-    covers. It is absent without `repository.view` at `{projectId}` and for a hidden file; the
-    fingerprint covers those files too.
+    covers. It is absent for a caller these reads refuse and for a hidden file; the
+    fingerprint covers those files too. Continue sends it back in `reviewed`, for every conflict and
+    included file: the `content` of the diff that was shown, `absent` when the file is gone
+    (`present: false`), or `not-shown` when a present file has no `content` in the readiness. The
+    Engine commits only when each is what the file holds now, else it is a 409 with the reason
+    `review-stale` and the `paths`
+    ([ADR 0038](../../architecture/decisions/0038-specification-branch-update.md), point 6).
 - `GET /api/specs/{specId}/branch/comparison` compares the branch with its integration branch as of the
   last fetch, and `POST /api/specs/{specId}/branch/comparison/conflict-patches` reads the predicted
   conflicts ([ADR 0048](../../architecture/decisions/0048-what-the-git-host-merges.md), decisions 21 and

@@ -32,7 +32,14 @@ const CHANGED: CheckoutStateRead = {
   waits: {},
 };
 
-async function stateFor(role: string, state: CheckoutStateRead = CHANGED) {
+const AT_SPEC = { projectId: PROJECT, specId: SPEC };
+const AT_PROJECT = { projectId: PROJECT };
+
+async function stateFor(
+  role: string,
+  scope: Readonly<Record<string, string>>,
+  state: CheckoutStateRead = CHANGED,
+) {
   const subject = { kind: 'user' as const, id: 'someone' };
   const authorization = createAuthorization({
     resources: [
@@ -45,7 +52,7 @@ async function stateFor(role: string, state: CheckoutStateRead = CHANGED) {
       RepositoryCapabilities,
     ],
     roles: specFlowRoleCapabilities(),
-    assignments: [{ subject, role, scope: { projectId: PROJECT, specId: SPEC } }],
+    assignments: [{ subject, role, scope }],
   });
   const app = Fastify({ ajv, schemaController });
   registerSharedContracts(app);
@@ -53,7 +60,10 @@ async function stateFor(role: string, state: CheckoutStateRead = CHANGED) {
   app.decorateRequest('authz', {
     getter: () => createRequestAuthorization({ mode: 'subject', subject }, authorization),
   });
-  const source = { state: () => Promise.resolve(state) } as Pick<CheckoutGitSource, 'state'>;
+  const source: Pick<CheckoutGitSource, 'specifications' | 'state'> = {
+    specifications: () => Promise.resolve([SPEC]),
+    state: () => Promise.resolve(state),
+  };
   void app.register(checkoutGitRoutes, {
     source: source as CheckoutGitSource,
     projectId: () => PROJECT,
@@ -68,11 +78,18 @@ async function stateFor(role: string, state: CheckoutStateRead = CHANGED) {
   }
 }
 
-it('says whether the caller may commit', async () => {
-  expect(await stateFor('developer')).toEqual({ ...CHANGED, canCommit: true });
-  expect(await stateFor('viewer')).toEqual({ ...CHANGED, canCommit: false });
+it('says whether the caller may commit the files and read what they hold', async () => {
+  const says = (canCommit: boolean, canViewWorktree: boolean) => ({
+    ...CHANGED,
+    canCommit,
+    canViewWorktree,
+  });
+
+  expect(await stateFor('developer', AT_PROJECT)).toEqual(says(true, true));
+  expect(await stateFor('developer', AT_SPEC)).toEqual(says(true, false));
+  expect(await stateFor('viewer', AT_PROJECT)).toEqual(says(false, false));
 });
 
 it('says nothing of it while Git is off', async () => {
-  expect(await stateFor('developer', { git: 'off' })).toEqual({ git: 'off' });
+  expect(await stateFor('developer', AT_PROJECT, { git: 'off' })).toEqual({ git: 'off' });
 });

@@ -107,7 +107,7 @@ The current feature-owned resources are:
   checked at the project scope `{ projectId }`: a grant bounded to a Specification or a Session
   admits no project documentation). `docs.view` and `workspace.view` MUST be checked at the project
   scope, never in any scope;
-- `repository`: `repository.view` (may read the project's repository content and history; granted
+- `repository`: `repository.view` (may read the project's committed content and history; granted
   to `developer` and `admin`, never to `viewer`). It MUST be checked at the project scope
   `{ projectId }` only, so a `{projectId, specId}`, `{specId}` or `{sessionId}` assignment never
   satisfies it. Today it lets a Specification's commit changes reads open every commit reachable
@@ -116,6 +116,12 @@ The current feature-owned resources are:
   require `spec.view` ([ADR 0039](../../decisions/0039-branch-commits-readable-with-repository-view.md)).
   It also lists the commits to push and to pull, and admits the pull requests of a Specification and
   their checks together with `spec.view` ([ADR 0046](../../decisions/0046-pull-requests-of-the-git-host.md)).
+  `repository.view-worktree` (read what the uncommitted files of a checkout hold, and the digests of
+  their content in the readiness of a branch update) has the same roles and the same scope rule. It is
+  checked together with `repository.view`, and with `spec.view` on every Specification of the checkout,
+  because the files can be the work of any of them. The names and kinds of these files need only
+  `spec.view`, and `canViewWorktree` beside them says whether the caller may read more
+  ([ADR 0039](../../decisions/0039-branch-commits-readable-with-repository-view.md), point 8).
   `repository.fetch` (fetch from the project's Git
   remote) has the same roles and the same scope rule ([ADR 0044](../../decisions/0044-git-remote.md)).
 

@@ -13,7 +13,8 @@ summary: >
   history of the HEAD of the Specification's checkout, of its integration branch or of its counterpart
   on the remote, and every range inside these. Every other commit, whether it exists
   elsewhere or the caller lacks the capability, is the same 404 COMMIT_NOT_FOUND as an unknown sha.
-  The content of the uncommitted files of the checkout needs the same capability.
+  The content of the uncommitted files of the checkout needs a capability of its own,
+  repository.view-worktree, and spec.view on every Specification of the checkout.
 related:
   - adr.0029-owner-commit-of-checkout-files
   - adr.0038-specification-branch-update
@@ -69,11 +70,23 @@ Specification-scoped grant or a viewer can read, and without rebuilding the auth
 7. **UI.** The commit list answers `canViewChanges`, computed by the Runtime (true with
    `repository.view` at `{projectId}`); each entry then offers the shared
    View changes action, and the viewer names the commit by its subject and its Task.
-8. **Uncommitted files** (owner decision, 2026-12-29). The content of the uncommitted files of the
-   Specification's checkout (`/git/worktree/changes` and `/patches`) needs `spec.view` and
-   `repository.view` at `{projectId}`, checked in one place in the Runtime. Without it the reads are
-   a 403: they name no commit, so there is nothing to probe. The Git state keeps naming the files
-   and their kinds under `spec.view` alone, as before.
+8. **Uncommitted files** (owner decision, 2026-12-30; it replaces the one of 2026-12-29, which put
+   them under `repository.view`). What the uncommitted files of a checkout hold is another kind of data
+   than the repository: local configuration, test data, secrets, the unfinished work of other people.
+   Nobody chose to publish it with a commit. So it has a capability of its own,
+   `repository.view-worktree`, granted to the built-in `developer` and `admin`, never to `viewer`.
+   - The reads (`/git/worktree/changes` and `/patches`) need `repository.view` and
+     `repository.view-worktree`, both at `{projectId}`, and `spec.view` on **every** Specification of the
+     checkout. No capability implies another. Without them the reads are a 403: they name no commit, so
+     there is nothing to probe.
+   - **Shared checkouts.** Several Specifications can work in one checkout, and Git does not say whose a
+     changed file is. Whoever may see only one of them must not read the work of the others through it.
+     The rule is the one branch changes already have (ADR 0038, point 13): the capability on every
+     Specification of the checkout, here `spec.view`. Filtering the files by Specification was not
+     chosen, because only some of them have a known owner.
+   - The Git state keeps naming the files and their kinds under `spec.view` alone, as before, and tells
+     the client with `canViewWorktree` whether the caller may read what they hold. The rule is in one
+     place in the Runtime, which the reads, this flag and the branch update share.
    - The rules of point 6 hide the same files. A hidden file is listed without its patch, as in a
      commit.
    - The reads never write to the repository: no index refresh, no `git add`, no temporary index.
@@ -83,11 +96,11 @@ Specification-scoped grant or a viewer can read, and without rebuilding the auth
      the checkout or outside. The same holds for a linked folder on the way to a file: Git for Windows
      goes through a junction, so such a file is named without its content and line counts.
    - The digest of a file's content in the readiness of a branch update follows the same rules: only
-     with `repository.view`, and never for a hidden file. When the rules for hidden files cannot be
+     for a caller these reads admit, and never for a hidden file. When the rules for hidden files cannot be
      read, no file has it, and the readiness is still answered.
-   - Known limit: the `reviewFingerprint` of that readiness covers hidden files too. While an update is
-     open, a reader with `repository.view` could test guesses of a short, guessable content of a hidden
-     file that is uncommitted and not ignored by Git. A random value in the update's journal, included
+   - Known limit: the `reviewFingerprint` of that readiness covers every file, and everybody with
+     `spec.view` gets it. While an update is open, somebody who knows the content of all the other files
+     of the review could test guesses of a short, guessable content of one they may not read. A random value in the update's journal, included
      in the hash, would close it.
 
 ## Consequences

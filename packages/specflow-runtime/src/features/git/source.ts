@@ -14,6 +14,7 @@ import type {
 import {
   commitCheckoutFiles,
   readCheckoutGitState,
+  readCheckoutSpecifications,
   readCommitChanges,
   readCommitPatches,
   readRangeChanges,
@@ -32,7 +33,7 @@ import { hiddenCommitPaths } from '../workspaces';
 /** The state of the checkout before the route says what its caller may do with it. */
 export type CheckoutStateRead =
   | Extract<CheckoutGitState, { git: 'off' }>
-  | Omit<Extract<CheckoutGitState, { git: 'on' }>, 'canCommit'>;
+  | Omit<Extract<CheckoutGitState, { git: 'on' }>, 'canCommit' | 'canViewWorktree'>;
 
 /**
  * What the Git routes ask: the Engine's checkout Git state, the owner's commit, and the changes of a
@@ -40,6 +41,8 @@ export type CheckoutStateRead =
  */
 export interface CheckoutGitSource {
   state(specId: string): Promise<CheckoutStateRead>;
+  /** The Specifications of the checkout of `specId`, itself included. */
+  specifications(specId: string): Promise<readonly string[]>;
   /** `principal`: who commits (the authenticated subject), recorded in the commit's journal. */
   commit(
     specId: string,
@@ -118,6 +121,7 @@ export function createEngineCheckoutGitSource(
         ...(uncommittedDecisions ? { uncommittedDecisions: [...uncommittedDecisions] } : {}),
       };
     },
+    specifications: (specId) => readCheckoutSpecifications(engine, specId),
     async commit(specId, input, principal) {
       const result = await commitCheckoutFiles(engine, await openAttempts(), {
         specId,

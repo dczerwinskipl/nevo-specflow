@@ -12,6 +12,7 @@ export {
 
 export { ProjectGitCapabilities, SpecCapabilities } from '@nevo/specflow-contracts/specs';
 export { specScope, type ProjectIdSource } from './scope';
+export { canViewWorktree, requireViewWorktree } from './worktree-access';
 export { authorizeCheckout } from './branch-update/authorize-checkout';
 export { branchUpdateRefusal } from './branch-update/errors';
 export type { FirstStepStarter } from './create/first-step';

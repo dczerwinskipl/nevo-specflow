@@ -1,5 +1,6 @@
 import {
   continueBranchUpdate,
+  readCheckoutSpecifications,
   readContinueReadiness,
   recoverBranchUpdate,
   resumeBranchUpdates,
@@ -45,6 +46,7 @@ import {
   type SessionCoordinator,
 } from '../../sessions';
 import { specScope, type ProjectIdSource } from '../scope';
+import { canViewWorktree } from '../worktree-access';
 import { answerOfBranch, BRANCH_ERRORS } from './answer';
 import { authorizeCheckout } from './authorize-checkout';
 import {
@@ -53,7 +55,7 @@ import {
   type LastMergedChangesOf,
   type MergedChangesOf,
 } from './reads';
-import { readableReadiness } from './readable-readiness';
+import { readableReadiness, unshownFiles } from './readable-readiness';
 import {
   createBranchUpdateResolver,
   engineBranchUpdatePort,
@@ -77,6 +79,8 @@ export interface SpecsBranchUpdateEndpointOptions {
 }
 
 const tags = ['Specifications'];
+/** The files of a review, a path and a digest each. */
+const CONTINUE_BODY_LIMIT_BYTES = 4 * 1024 * 1024;
 const BASE = '/api/specs/:specId/branch-update';
 const OPERATION = `${BASE}/:operationId`;
 const REFUSALS =
@@ -123,6 +127,16 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
   /** Never without a project: its files are the project's. */
   const mayReadRepository = (request: FastifyRequest) =>
     projectId() !== undefined && request.authz.can(repositoryView());
+  /** The files of a checkout whose content the caller may not be shown. */
+  const unshownFor = async (request: FastifyRequest, specId: string) =>
+    unshownFiles(
+      engine,
+      specId,
+      engine !== undefined &&
+        (await canViewWorktree(request.authz, projectId(), () =>
+          readCheckoutSpecifications(engine, specId),
+        )),
+    );
   const reads = options.reads ?? (engine ? engineBranchReads(engine) : undefined);
   const preHandler = requireCapability({
     resource: SpecCapabilities,
@@ -233,7 +247,9 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
         return {
           ...status,
           ...(status.kind === 'operation' && status.readiness !== undefined
-            ? { readiness: await readableReadiness(engine, specId, status.readiness, canCompare) }
+            ? {
+                readiness: readableReadiness(status.readiness, await unshownFor(request, specId)),
+              }
             : {}),
           canUpdate,
           canCompare,
@@ -308,7 +324,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
         tags,
         summary: 'Read the readiness of a branch update to continue',
         description:
-          'What the Engine checks before Continue with the given `include` paths: markers left, conflicts waiting for a choice (with `accept` paths kept as Git left them), changed paths outside the conflicts, a running agent Turn, and the `reviewFingerprint` Continue sends back. `content` of a file is a digest of what it holds, only for a caller with `repository.view` at the project scope `{projectId}` and never for a file hidden from the changes reads; the fingerprint covers those files all the same. It says the merge CAN be concluded, never that it was resolved correctly.' +
+          'What the Engine checks before Continue with the given `include` paths: markers left, conflicts waiting for a choice (with `accept` paths kept as Git left them), changed paths outside the conflicts, a running agent Turn, and the `reviewFingerprint` Continue sends back. `content` of a file is a digest of what it holds, only for a caller who may read the uncommitted changes (`canViewWorktree` of the state of the checkout) and never for a file hidden there; the fingerprint covers those files all the same. It says the merge CAN be concluded, never that it was resolved correctly.' +
           REFUSALS,
         params: BranchUpdateOperationParamsSchema,
         querystring: BranchUpdateReadinessQuerySchema,
@@ -326,12 +342,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
           ...(accept !== undefined ? { acceptedAsIs: list(accept) } : {}),
         });
 
-        return readableReadiness(
-          current,
-          request.params.specId,
-          readiness,
-          mayReadRepository(request),
-        );
+        return readableReadiness(readiness, await unshownFor(request, request.params.specId));
       }),
   );
 
@@ -339,11 +350,12 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
     `${OPERATION}/continue`,
     {
       preHandler,
+      bodyLimit: CONTINUE_BODY_LIMIT_BYTES,
       schema: {
         tags,
         summary: 'Continue a branch update after its conflicts are resolved',
         description:
-          'The owner confirms the reviewed result with its `reviewFingerprint`; the Engine stages exactly the conflicts and the included paths and commits the merge. Conflicts without markers that Git left unresolved (binary, delete/modify, rename, text files Git does not merge) need their version staged, or `acceptedAsIs` (recorded in the commit). Refused (BRANCH_UPDATE_CONTINUE_BLOCKED) with `turn-running`, `markers-remaining`, `choice-required`, `outside-changes`, `index-changed`, `unmerged-remaining` or `review-stale`.' +
+          'The owner confirms the reviewed result with its `reviewFingerprint` and with `reviewed`, what was shown of every conflict and included file: the `content` its diff had, `absent` for a deleted file, or `not-shown` where the readiness names no `content` of a present file. The Engine compares it with what it commits, and refuses `review-stale` with the `paths` of the files that have another content, were left out, are not of the review, or were not shown although the caller may read them. It stages exactly the conflicts and the included paths and commits the merge. Conflicts without markers that Git left unresolved (binary, delete/modify, rename, text files Git does not merge) need their version staged, or `acceptedAsIs` (recorded in the commit). Refused (BRANCH_UPDATE_CONTINUE_BLOCKED) with `turn-running`, `markers-remaining`, `choice-required`, `outside-changes`, `index-changed`, `unmerged-remaining` or `review-stale`.' +
           REFUSALS,
         params: BranchUpdateOperationParamsSchema,
         body: BranchUpdateContinueRequestSchema,
@@ -358,6 +370,8 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
         return continueBranchUpdate(current, {
           ...request.params,
           reviewFingerprint: request.body.reviewFingerprint,
+          reviewed: request.body.reviewed,
+          cannotShow: await unshownFor(request, request.params.specId),
           ...(request.body.include !== undefined ? { include: request.body.include } : {}),
           ...(request.body.acceptedAsIs !== undefined
             ? { acceptedAsIs: request.body.acceptedAsIs }

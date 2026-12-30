@@ -37,9 +37,9 @@ export interface GitFeatureDependencies {
 /**
  * The owner's Git of a Specification's checkout (ADR 0029): the state behind the Repository block,
  * the commit of chosen files, the changes of a commit and of the uncommitted files (ADR 0039, which
- * owns `repository.view`), the
- * project's remote (ADR 0044) and the pull requests on its host (ADR 0046). Without an Engine the
- * routes are unavailable; the demo Runtime brings sources of its own for the ones it can answer.
+ * owns `repository.view` and `repository.view-worktree`), the project's remote (ADR 0044) and the
+ * pull requests on its host (ADR 0046). Without an Engine the routes are unavailable; the demo
+ * Runtime brings sources of its own for the ones it can answer.
  */
 export function createGitFeature(dependencies: GitFeatureDependencies = {}): RuntimeFeature {
   return {

@@ -7,28 +7,37 @@ import {
 import { hiddenCommitPaths } from '../../workspaces';
 
 /**
- * The readiness as its reader may see it. `content` tells what a file holds to who can guess it, so
- * it needs what the changes of the uncommitted files need (`mayRead`, ADR 0039), and a hidden file has
- * none. The review fingerprint stays: it covers every file at once.
+ * The files whose content the caller may not be shown: all of them without the right to read the
+ * uncommitted files (`mayRead`, ADR 0039), else the hidden ones. The readiness and Continue both ask it,
+ * so a page confirms without its content only a file that was sent to it without one. Rules that cannot
+ * be read hide every file: Continue and Abort need the readiness, not the content.
  */
-export async function readableReadiness(
+export async function unshownFiles(
   engine: SpecFlowEngine | undefined,
   specId: string,
-  readiness: ContinueReadiness,
   mayRead: boolean,
-): Promise<ContinueReadiness> {
+): Promise<(path: string) => boolean> {
   const found = engine && mayRead ? await resolveSpecificationForRead(engine, specId) : undefined;
   const everyFile = () => true;
-  // Continue and Abort need the readiness, not this field: rules that cannot be read hide every file.
-  const isHidden =
-    found?.status === 'available'
-      ? await hiddenCommitPaths(found.workspaceRoot).catch(() => everyFile)
-      : everyFile;
+
+  return found?.status === 'available'
+    ? hiddenCommitPaths(found.workspaceRoot).catch(() => everyFile)
+    : everyFile;
+}
+
+/**
+ * The readiness without the `content` of the files `cannotShow` names: it tells what a file holds to
+ * who can guess it. The review fingerprint stays: it covers every file at once.
+ */
+export function readableReadiness(
+  readiness: ContinueReadiness,
+  cannotShow: (path: string) => boolean,
+): ContinueReadiness {
   const readable = <T extends { readonly path: string; readonly content?: string }>(
     files: readonly T[],
   ) =>
     files.map(({ content, ...file }) =>
-      content === undefined || isHidden(file.path) ? file : { ...file, content },
+      content === undefined || cannotShow(file.path) ? file : { ...file, content },
     );
 
   return {

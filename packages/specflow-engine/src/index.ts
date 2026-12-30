@@ -256,6 +256,7 @@ export {
   readBranchUpdateProgress,
   readBranchUpdateStatus,
   readBranchUpdateTurn,
+  readCheckoutSpecifications,
   readContinueReadiness,
   recordBranchUpdateResolver,
   recordBranchUpdateResolverAgentInLock,

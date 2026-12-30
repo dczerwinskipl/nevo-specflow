@@ -13,8 +13,8 @@ const readOnlyNavigation = (): CodeViewSetup => ({ extensions: [keymap.of(defaul
 
 /**
  * A tool's parameters or response on the product's one code view — the same mono type, DS-token
- * colouring and field surface as a document's source — read-only, with lines never re-wrapped so
- * indentation and columns survive. Parameters and response look the same; only the `language`
+ * colouring and field surface as a document's source — read-only, with long lines wrapped only when
+ * asked (`wrap`), so indentation and columns survive. Parameters and response look the same; only the `language`
  * differs (JSON coloured as JSON, anything else plain).
  *
  * Line numbers (`lineNumbers`) only where the product produced the text's lines itself — JSON it
@@ -68,7 +68,7 @@ export function ToolDetailCode({
         wrapLines={wrap}
         activeLine={false}
         lineNumbers={lineNumbers}
-        scrolling={wrap ? 'own' : 'container'}
+        scrolling="container"
         setup={readOnlyNavigation}
       />
     </ScrollArea>

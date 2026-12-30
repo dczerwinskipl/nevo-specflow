@@ -168,7 +168,6 @@ describe('Engine-backed specification workspace read', () => {
             },
           },
           repository: unavailable,
-          changes: unavailable,
         });
         expect(manifestCreated).toMatch(/^\d{4}-\d{2}-\d{2}$/u);
 

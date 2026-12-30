@@ -50,7 +50,6 @@ export function createWorkspaceIntegrationApi(): SpecificationApi {
       },
       sessions: { state: 'available', data: { items: [], attention: [] } },
       activity: { state: 'available', data: { items: [] } },
-      changes: { state: 'unavailable', reason: 'not_implemented' },
       repository: { state: 'unavailable', reason: 'not_implemented' },
     },
     actions: {

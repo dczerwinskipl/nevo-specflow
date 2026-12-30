@@ -85,7 +85,6 @@ describe('composeWorkspaceActivity', () => {
         sessions: { state: 'unavailable', reason: 'source_unavailable' },
         activity: composed,
         repository: { state: 'unavailable', reason: 'not_implemented' },
-        changes: { state: 'unavailable', reason: 'not_implemented' },
       },
       actions: {
         startSession: { available: false },

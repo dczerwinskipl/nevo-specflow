@@ -573,7 +573,6 @@ export async function earlyWorkspace(
       ...base.sections,
       // A project Runtime does not project Git yet.
       repository: notImplemented,
-      changes: notImplemented,
       activity: { state: 'available', data: { items: [] } },
       documents: {
         state: 'available',

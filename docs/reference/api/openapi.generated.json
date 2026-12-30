@@ -165326,8 +165326,7 @@
                         "documents",
                         "sessions",
                         "activity",
-                        "repository",
-                        "changes"
+                        "repository"
                       ],
                       "properties": {
                         "tasks": {
@@ -174682,110 +174681,6 @@
                                             }
                                           }
                                         }
-                                      }
-                                    }
-                                  }
-                                }
-                              }
-                            },
-                            {
-                              "type": "object",
-                              "required": [
-                                "state",
-                                "reason"
-                              ],
-                              "properties": {
-                                "state": {
-                                  "type": "string",
-                                  "enum": [
-                                    "unavailable"
-                                  ]
-                                },
-                                "reason": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string",
-                                      "enum": [
-                                        "not_implemented"
-                                      ]
-                                    },
-                                    {
-                                      "type": "string",
-                                      "enum": [
-                                        "source_unavailable"
-                                      ]
-                                    },
-                                    {
-                                      "type": "string",
-                                      "enum": [
-                                        "source_busy"
-                                      ]
-                                    },
-                                    {
-                                      "type": "string",
-                                      "enum": [
-                                        "source_recovery"
-                                      ]
-                                    }
-                                  ]
-                                }
-                              }
-                            },
-                            {
-                              "type": "object",
-                              "required": [
-                                "state"
-                              ],
-                              "properties": {
-                                "state": {
-                                  "type": "string",
-                                  "enum": [
-                                    "forbidden"
-                                  ]
-                                }
-                              }
-                            }
-                          ]
-                        },
-                        "changes": {
-                          "anyOf": [
-                            {
-                              "type": "object",
-                              "required": [
-                                "state",
-                                "data"
-                              ],
-                              "properties": {
-                                "state": {
-                                  "type": "string",
-                                  "enum": [
-                                    "available"
-                                  ]
-                                },
-                                "data": {
-                                  "type": "object",
-                                  "required": [
-                                    "base",
-                                    "uncommitted",
-                                    "mr"
-                                  ],
-                                  "properties": {
-                                    "base": {
-                                      "type": "array",
-                                      "items": {
-                                        "type": "string"
-                                      }
-                                    },
-                                    "uncommitted": {
-                                      "type": "array",
-                                      "items": {
-                                        "type": "string"
-                                      }
-                                    },
-                                    "mr": {
-                                      "type": "array",
-                                      "items": {
-                                        "type": "string"
                                       }
                                     }
                                   }

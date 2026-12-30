@@ -51,7 +51,6 @@ function buildSpecification(record: DemoSpec): SpecificationReadModel {
     },
     sections: {
       repository: { state: 'unavailable', reason: 'not_implemented' },
-      changes: { state: 'unavailable', reason: 'not_implemented' },
     },
     actions: {
       startSession: { available: false, reason: 'not_implemented' },

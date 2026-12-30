@@ -13,7 +13,7 @@ const notImplemented = {
  * Workspace identity of a specification read from its Engine-verified canonical manifest.
  *
  * The Engine owns the manifest (key, title, task list, creation date) and its provenance; it does
- * not yet own a verified projection of Git state, so Repository and Changes are `not_implemented`
+ * not yet own a verified projection of Git state, so Repository is `not_implemented`
  * rather than guessed. The `checkout` is what the registry and the Git policy say about the
  * checkout the Specification is in (from the same canonical read, no Git process): it makes the
  * Repository screen reachable, and never stands in for the current branch or working tree. Tasks,
@@ -68,7 +68,6 @@ export function createEngineWorkspaceRepository(
           : {}),
         sections: {
           repository: notImplemented,
-          changes: notImplemented,
         },
         actions: {
           // The Session association contribution decides; without one there are no Sessions.

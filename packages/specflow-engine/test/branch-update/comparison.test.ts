@@ -1,7 +1,8 @@
-import { readdir } from 'node:fs/promises';
+import { mkdir, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { askGitOnce } from '../../src/git/ask-once';
 import { withScratchObjects } from '../../src/git/scratch-objects';
@@ -15,7 +16,10 @@ import { removeRepositories, repository, text, WORK, type Files } from '../suppo
  * `integrated`: every case below in which `main` lacks work of the branch expects another one.
  */
 
-afterEach(removeRepositories);
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await removeRepositories();
+});
 
 type Repository = Awaited<ReturnType<typeof repository>>;
 
@@ -290,14 +294,20 @@ it('writes nothing to the repository and leaves no folder', { timeout: 60_000 },
   const linked = `${f.root}-linked`;
   git(f.root, 'worktree', 'add', '-q', '--detach', linked, 'work');
   const objects = () => git(f.root, 'count-objects', '-v');
-  const folders = async () =>
-    (await readdir(tmpdir())).filter((name) => name.startsWith('nevo-objects-'));
-  const before = { objects: objects(), folders: await folders() };
+  const before = objects();
+  // Other test files make such folders at the same time.
+  const temporary = join(f.root, '.git', 'temporary');
+  await mkdir(temporary);
+  for (const name of ['TMPDIR', 'TMP', 'TEMP']) {
+    vi.stubEnv(name, temporary);
+  }
+
+  expect(tmpdir()).toBe(temporary);
 
   const inLinked = await compare({ ...f, root: linked }, [change]);
   expect(inLinked).toMatchObject({ conflicts: { state: 'exact' } });
   expect(await compare(f, [change])).toEqual(inLinked);
-  expect(objects()).toBe(before.objects);
-  expect(await folders()).toEqual(before.folders);
+  expect(objects()).toBe(before);
+  expect(await readdir(temporary)).toEqual([]);
   git(f.root, 'worktree', 'remove', '--force', linked);
 });

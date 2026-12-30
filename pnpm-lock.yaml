@@ -15,6 +15,9 @@ patchedDependencies:
   '@yornaath/batshit@0.14.0':
     hash: 9594698807f4e2a480cb96350fe2f330a8f60c04c032664ebb01f1b8f9fe5abb
     path: patches/@yornaath__batshit@0.14.0.patch
+  rolldown-plugin-dts@0.31.3:
+    hash: 8959ac50def53681275b908617386a45cde850f40015ad1d24805c2a4fc83be4
+    path: patches/rolldown-plugin-dts@0.31.3.patch
 
 importers:
 
@@ -9207,7 +9210,7 @@ snapshots:
 
   rfdc@1.4.1: {}
 
-  rolldown-plugin-dts@0.31.3(rolldown@1.6.0)(typescript@6.0.3):
+  rolldown-plugin-dts@0.31.3(patch_hash=8959ac50def53681275b908617386a45cde850f40015ad1d24805c2a4fc83be4)(rolldown@1.6.0)(typescript@6.0.3):
     dependencies:
       get-tsconfig: 5.0.0-beta.7
       obug: 3.0.0
@@ -9464,7 +9467,7 @@ snapshots:
       obug: 3.0.0
       picomatch: 4.0.7
       rolldown: 1.6.0
-      rolldown-plugin-dts: 0.31.3(rolldown@1.6.0)(typescript@6.0.3)
+      rolldown-plugin-dts: 0.31.3(patch_hash=8959ac50def53681275b908617386a45cde850f40015ad1d24805c2a4fc83be4)(rolldown@1.6.0)(typescript@6.0.3)
       tinyexec: 1.6.0
       tinyglobby: 0.2.17
       tinyps: 0.5.2

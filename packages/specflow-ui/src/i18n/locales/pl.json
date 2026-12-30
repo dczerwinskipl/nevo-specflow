@@ -6851,8 +6851,6 @@
       "nothingYet": "Nie ma jeszcze zmian",
       "nothingYetText": "Zobaczysz je tutaj, gdy Ty albo agent zmienicie pliki.",
       "gone": {
-        "file": "Tego pliku nie ma już na liście",
-        "fileText": "Został zacommitowany albo zmiany cofnięto. Wybierz inny plik lub commit.",
         "files": "Nie ma niezacommitowanych plików",
         "filesText": "Wszystko jest w commitach. Wybierz commit albo zmiany całego brancha.",
         "commit": "Tego commita nie ma już na liście",
@@ -6861,8 +6859,10 @@
         "pullText": "Wybierz commit albo zmiany całego brancha.",
         "changes": "Nie ma tu już zmian do pokazania",
         "changesText": "Wybierz commit albo plik z listy.",
-        "conflictText": "Nie jest już w konflikcie. Wybierz inny plik.",
-        "outsideText": "Nie ma już zmian poza konfliktem. Wybierz inny plik."
+        "conflict": "Nie ma plików w konflikcie",
+        "conflictText": "Wybierz commit albo plik z listy.",
+        "outside": "Nie ma zmian poza konfliktem",
+        "outsideText": "Wybierz commit albo plik z listy."
       },
       "pullUnreadable": "Commitów tego PR nie ma w tym repozytorium",
       "pullUnreadableText": "Zrób fetch albo zobacz zmiany na stronie PR.",

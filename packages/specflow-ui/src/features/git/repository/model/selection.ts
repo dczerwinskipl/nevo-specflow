@@ -54,10 +54,13 @@ export type Shown =
   | { readonly kind: 'pull-unreadable'; readonly url: string; readonly allIn?: string }
   /** Changes that this person may not see; `worktree`: only those of uncommitted files. */
   | { readonly kind: 'no-right'; readonly what: 'repository' | 'worktree' }
-  /** What the address asks for is not there any more; `conflict`, `outside`: a file of a merge. */
+  /**
+   * What the address asks for is not there any more. Of files only when none of the set is left: without
+   * the chosen one the others stay, and the reader where they are.
+   */
   | {
       readonly kind: 'gone';
-      readonly what: 'commit' | 'file' | 'files' | 'conflict' | 'outside' | 'pull' | 'changes';
+      readonly what: 'commit' | 'files' | 'conflict' | 'outside' | 'pull' | 'changes';
     }
   /** It could not be read: it can be there. */
   | { readonly kind: 'unread'; readonly what: 'commit' | 'files' | 'pull' | 'changes' }
@@ -347,14 +350,8 @@ export function shownFor(
         return LOADING;
       }
 
-      const isListed =
-        item === undefined
-          ? uncommitted(model).length > 0
-          : uncommitted(model).some(({ path }) => path === item);
-      if (!isListed) {
-        return !model.areFilesKnown
-          ? unreadable('files')
-          : gone(uncommitted(model).length === 0 ? 'files' : 'file');
+      if (uncommitted(model).length === 0) {
+        return model.areFilesKnown ? gone('files') : unreadable('files');
       }
 
       const identity = { kind: 'worktree', view: 'uncommitted' } as const;
@@ -364,11 +361,10 @@ export function shownFor(
 
     case 'outside': {
       const outside = knownPaths(model, 'outside');
-      const isListed = item === undefined ? outside.length > 0 : outside.includes(item);
 
       return unread.has('branch')
         ? LOADING
-        : !isListed
+        : outside.length === 0
           ? gone('outside')
           : changes(
               { kind: 'worktree', specId, paths: outside, pathsOf: 'outside' },
@@ -499,9 +495,8 @@ function conflict(
   const { specId, merge, willConflict, head, tip } = model;
   if (merge) {
     const paths = merge.conflicts.map(({ path }) => path);
-    const isListed = item === undefined ? paths.length > 0 : paths.includes(item);
 
-    return !isListed
+    return paths.length === 0
       ? gone('conflict')
       : changes(
           { kind: 'worktree', specId, paths, pathsOf: 'conflict' },
@@ -520,9 +515,7 @@ function conflict(
     return LOADING;
   }
 
-  const isThere = item === undefined ? willConflict.length > 0 : willConflict.includes(item);
-
-  return !isThere || !head || !tip
+  return willConflict.length === 0 || !head || !tip
     ? gone('conflict')
     : changes(
         { kind: 'conflict', specId, head, tip, paths: willConflict },

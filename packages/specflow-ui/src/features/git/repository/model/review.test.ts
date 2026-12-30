@@ -68,6 +68,7 @@ describe('the next file to answer for', () => {
   const next = (states: readonly ReviewState[], after?: number) =>
     nextToReview(
       states.map((state, index) => file(String(index), state)),
+      () => 'code',
       after === undefined ? undefined : { show: 'conflict', item: String(after) },
     )?.item;
 
@@ -85,7 +86,18 @@ describe('the next file to answer for', () => {
 
   it('is the next one down, not the next one of the page', () => {
     const files = ['src/b.ts', 'src/a.ts', 'src/deep/c.ts'].map((path) => file(path, 'ready'));
-    expect(nextToReview(files, { show: 'conflict', item: 'src/deep/c.ts' })?.item).toBe('src/a.ts');
+    const after = { show: 'conflict', item: 'src/deep/c.ts' } as const;
+    expect(nextToReview(files, () => 'code', after)?.item).toBe('src/a.ts');
+  });
+
+  it('is a record of SpecFlow only after the other files, as the changes have it', () => {
+    const files = ['.nevo/specs/a.json', 'src/a.ts', 'src/b.ts'].map((path) => file(path, 'ready'));
+    const kindOf = (path: string) => (path.startsWith('.nevo/') ? 'specflow-record' : undefined);
+    const after = (item: string) => nextToReview(files, kindOf, { show: 'conflict', item })?.item;
+
+    expect(nextToReview(files, kindOf)?.item).toBe('src/a.ts');
+    expect(after('src/b.ts')).toBe('.nevo/specs/a.json');
+    expect(after('.nevo/specs/a.json')).toBe('src/a.ts');
   });
 });
 

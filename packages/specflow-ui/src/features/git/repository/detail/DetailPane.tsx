@@ -5,7 +5,7 @@ import { CommitHistoryPanel, useCommitHistoryTitle } from '../../branch-update/C
 import { ChangesViewer } from '../../changes/ChangesViewer';
 import { changesStack, type ChangesStackParams } from '../../changes/changesStack';
 import { useChangesTitle } from '../../changes/identity/identity';
-import { sourceKey, type ChangesSource } from '../../changes/source';
+import { isOfMerge, sourceKey } from '../../changes/source';
 import { readCheckoutAgain } from '../../read-model';
 import { MergeFileFooter } from '../merge/FileReview';
 import type { Shown } from '../model/selection';
@@ -14,10 +14,6 @@ import { NothingYet, NotShown, ShownLoading } from './ShownState';
 const ChangesHeading = ({ identity }: Pick<ChangesStackParams, 'identity'>) => (
   <WorkspaceHeader headingLevel={2} title={useChangesTitle(identity)} />
 );
-
-/** The files of a merge that waits: each is answered for on its own. */
-const isOfMerge = (source: ChangesSource) =>
-  source.kind === 'worktree' && source.pathsOf !== undefined;
 
 const HistoryHeading = ({ specId }: { readonly specId: string }) => (
   <WorkspaceHeader headingLevel={2} title={useCommitHistoryTitle(specId)} />

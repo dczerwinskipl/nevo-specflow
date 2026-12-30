@@ -32,6 +32,8 @@ import { PathFitProvider, usePathFit } from './pathFit';
 
 const NO_FILES: ReadonlySet<string> = new Set();
 const NO_TOGGLES: ReadonlyMap<string, boolean> = new Map();
+/** What a person moves in the list with; the list itself scrolls too, so a scroll alone tells nothing. */
+const OWN_MOVES = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const;
 
 /**
  * The opens whose initial file was shown (`ChangesViewerProps.openKey`). Weak: an open is
@@ -42,6 +44,7 @@ const shownOpens = new WeakSet<object>();
 export function LoadedList({
   source,
   manifest,
+  isReading,
   frame,
   facts,
   mode,
@@ -56,6 +59,8 @@ export function LoadedList({
 }: {
   readonly source: ChangesSource;
   readonly manifest: ChangesManifest;
+  /** The list is of before: it is being read again. */
+  readonly isReading: boolean;
   readonly frame: ViewerFrame;
   readonly facts: ReactNode;
   readonly mode: DiffPresentation['mode'];
@@ -184,7 +189,10 @@ export function LoadedList({
     [updateTab, hydration],
   );
 
+  const [mountKey] = useState(() => ({}));
+  const open = openKey ?? mountKey;
   const choose = (file: ChangedFile, isFocused = true) => {
+    shownOpens.add(open);
     // A record chosen while the records are closed opens them: it is found in the list they make.
     const opening = file.kind === 'specflow-record' && !recordsOpen;
     if (opening) {
@@ -198,9 +206,11 @@ export function LoadedList({
 
   // Opened at a file (a history's file row): that file, as Jump to file chooses it, once the list
   // can scroll; once per open, so a manifest read again or the entry shown again stays where it is.
-  const [mountKey] = useState(() => ({}));
-  const open = openKey ?? mountKey;
   const [firstOpen] = useState(open);
+  const initialFile = useMemo(
+    () => manifest.files.find(({ path }) => path === initialPath),
+    [manifest, initialPath],
+  );
   const goToInitialFile = useEffectEvent(() => {
     if (shownOpens.has(open)) {
       return;
@@ -216,17 +226,35 @@ export function LoadedList({
       return;
     }
 
-    shownOpens.add(open);
-    const file = manifest.files.find((candidate) => candidate.path === initialPath);
-    if (file) {
-      choose(file, !keepsFocus);
+    if (initialFile) {
+      choose(initialFile, !keepsFocus);
+    } else if (!isReading) {
+      shownOpens.add(open);
     }
   });
   useEffect(() => {
     if (viewer && scroller) {
       goToInitialFile();
     }
-  }, [viewer, scroller, open]);
+  }, [viewer, scroller, open, manifest, isReading]);
+  // A list kept from before may not have the file yet. Whoever moves in it meanwhile stays there.
+  const isAwaited = initialPath !== undefined && !initialFile && isReading;
+  useEffect(() => {
+    if (!isAwaited || !scroller) {
+      return undefined;
+    }
+
+    const stay = () => shownOpens.add(open);
+    for (const move of OWN_MOVES) {
+      scroller.addEventListener(move, stay, { passive: true });
+    }
+
+    return () => {
+      for (const move of OWN_MOVES) {
+        scroller.removeEventListener(move, stay);
+      }
+    };
+  }, [isAwaited, scroller, open]);
 
   const jumpFiles: JumpFiles = useMemo(
     () => ({ model, totals: manifest.totals }),

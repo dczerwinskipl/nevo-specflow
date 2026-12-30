@@ -379,18 +379,22 @@ describe('beside the changes', () => {
 
   it.each([
     ['a commit', 'show=commit&item=abc', 'This commit is no longer in the list'],
-    ['a file', 'show=uncommitted&item=src%2Fnot-there.ts', 'This file is no longer in the list'],
     ['a pull request', 'show=pull&item=7', 'This pull request is not here'],
-    [
-      'a file of a conflict',
-      'show=conflict&item=a.ts',
-      'It is no longer in conflict. Choose another file.',
-    ],
+    ['a conflict', 'show=conflict&item=a.ts', 'No files in conflict'],
   ])('says that %s is not there any more, and the page stays', async (_what, search, text) => {
     open('everything', search);
 
     expect(await screen.findByText(text)).toBeTruthy();
     await section('uncommitted');
+  });
+
+  it('shows the other files when the one of an address is not there any more', async () => {
+    open('everything', 'show=uncommitted&item=src%2Fnot-there.ts');
+
+    expect(await heading('Uncommitted files')).toBeTruthy();
+    await waitFor(() =>
+      expect(document.querySelector('[data-changes-file-toggle$="SlotPicker.tsx"]')).toBeTruthy(),
+    );
   });
 
   it('opens as without an address for a value it does not know', async () => {
@@ -1061,6 +1065,26 @@ describe('a merge that waits', () => {
         { path: ROUTES, shown: 'absent' },
         { path: WEEK, shown },
       ],
+    });
+  });
+
+  it('takes in a file outside the conflict that is again as in the last commit', async () => {
+    const calls: BranchUpdateCall[] = [];
+    open('conflict-outside', '', 'desktop', {
+      calls,
+      disk: { files: new Map(), unchanged: new Set([WEEK]) },
+    });
+    await review(API, ROUTES);
+    await openFile(WEEK);
+    expect(await screen.findByText('This file is the same as in the last commit.')).toBeTruthy();
+    await pressFile(WEEK, 'Include in the merge commit');
+    await waitFor(() => expect(finish().disabled).toBe(false));
+    fireEvent.click(finish());
+
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]!.input).toMatchObject({
+      include: [WEEK],
+      reviewed: expect.arrayContaining([{ path: WEEK, shown: 'unchanged' }]) as unknown,
     });
   });
 

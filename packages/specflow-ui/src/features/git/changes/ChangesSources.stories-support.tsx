@@ -154,7 +154,7 @@ function shown({ show }: SourceStoryArgs): { source: ChangesSource; identity: Ch
     case 'gone':
       return { source: { ...worktree, paths: ['src/gone.ts'] }, identity: uncommitted };
     case 'unmerged':
-      return { source: { ...worktree, paths: [API] }, identity: conflict };
+      return { source: { ...worktree, paths: [API], pathsOf: 'conflict' }, identity: conflict };
     case 'conflict':
     case 'long-conflict':
     case 'binary':

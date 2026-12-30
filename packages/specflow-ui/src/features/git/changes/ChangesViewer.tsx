@@ -15,7 +15,7 @@ import type { ChangesIdentity } from './identity/identity';
 import { LoadedList } from './list/LoadedList';
 import { LoadingList } from './list/LoadingList';
 import { useChangesManifest } from './queries';
-import { sourceKey, type ChangesSource } from './source';
+import { isOfMerge, sourceKey, type ChangesSource } from './source';
 import { CommitState, commitStateOf } from './states/CommitState';
 import { ChangesHead } from './toolbar/ChangesHead';
 import type { ChangesFreshness } from './toolbar/Freshness';
@@ -88,12 +88,12 @@ function shownManifest(
     return manifest;
   }
 
-  if (!conflict || !source.paths) {
+  if (!isOfMerge(source)) {
     return filteredManifest(manifest, source.paths);
   }
 
   const listed = new Map(manifest.files.map((file) => [file.path, file]));
-  const withMarkers = new Set(conflict.withMarkers?.split('\n') ?? source.paths);
+  const withMarkers = new Set(conflict && (conflict.withMarkers?.split('\n') ?? source.paths));
   const files = source.paths.map((path): ChangedFile => {
     const file = listed.get(path);
     if (!file) {
@@ -274,6 +274,7 @@ export function ChangesViewer({
         key={key}
         source={source}
         manifest={list}
+        isReading={manifest.isFetching}
         frame={frame}
         facts={facts(list.totals)}
         mode={splitOffered && split ? 'split' : 'unified'}

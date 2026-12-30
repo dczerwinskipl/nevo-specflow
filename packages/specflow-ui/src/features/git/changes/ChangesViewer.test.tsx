@@ -916,6 +916,82 @@ describe('the Changes viewer', () => {
       });
     });
 
+    describe('opened at a file that the list kept from before does not have', () => {
+      const listOf = (count: number) => fakeWorktree(manyFiles(count));
+      const jumped = () =>
+        document
+          .querySelector<HTMLElement>('[data-changes-file-header][data-jumped]')
+          ?.closest('[data-changes-card]');
+
+      /** The first visit left a list of 51 files; the second one reads it again and waits for it. */
+      async function openedAt(initialPath: string) {
+        const api = createFakeCommitChangesApi({ commits: {}, worktree: () => listOf(52) });
+        const read = Promise.withResolvers<ReturnType<typeof listOf>>();
+        const reads = vi.spyOn(api, 'worktreeManifest');
+        reads.mockResolvedValueOnce(listOf(51)).mockReturnValueOnce(read.promise);
+        const props = { ...uncommitted, initialPath, openKey: {}, keepsFocus: true };
+        const client = createSpecFlowQueryClient();
+        const tree = (
+          <InApp api={api} client={client}>
+            <ChangesViewer namedByHost {...props} />
+          </InApp>
+        );
+        const first = render(
+          <InApp api={api} client={client}>
+            <ChangesViewer namedByHost {...uncommitted} />
+          </InApp>,
+        );
+        await waitFor(() => expect(screen.getByText('51 files')).toBeTruthy());
+        await waitFor(() => expect(client.isFetching()).toBe(0));
+        first.unmount();
+        render(tree);
+        await waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
+        expect(screen.getByText('51 files')).toBeTruthy();
+
+        return {
+          client,
+          answer: async (count: number) => {
+            await act(async () => {
+              read.resolve(listOf(count));
+              await read.promise;
+            });
+            await waitFor(() => expect(screen.getByText(`${String(count)} files`)).toBeTruthy());
+            await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+          },
+        };
+      }
+
+      it('goes to it once the list has it', async () => {
+        const { answer } = await openedAt('src/f51.ts');
+        expect(jumped()).toBeUndefined();
+
+        await answer(52);
+        expect(jumped()?.getAttribute('data-changes-card')).toBe('src/f51.ts');
+      });
+
+      it.each(['wheel', 'touchMove', 'pointerDown', 'keyDown'] as const)(
+        'leaves a reader where they are who moved in it meanwhile: %s',
+        async (move) => {
+          const { answer } = await openedAt('src/f51.ts');
+          fireEvent[move](toggle('src/f00.ts')!);
+
+          await answer(52);
+          expect(toggle('src/f51.ts')?.getAttribute('aria-expanded')).not.toBe('true');
+          expect(jumped()).toBeUndefined();
+        },
+      );
+
+      it('does not go to it later, when the list was read without it', async () => {
+        const { answer, client } = await openedAt('src/f51.ts');
+        await answer(50);
+
+        await act(() => client.invalidateQueries());
+        await waitFor(() => expect(screen.getByText('52 files')).toBeTruthy());
+        await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+        expect(jumped()).toBeUndefined();
+      });
+    });
+
     it('keeps the toggles of each Specification apart', async () => {
       const api = createFakeCommitChangesApi({
         commits: {},

@@ -189,7 +189,7 @@ export function MergeSection({ refusal, ...part }: Props) {
             label: t('git.page.merge.reviewFiles'),
             state: finish.action,
             onPress: () => {
-              const next = nextToReview(files);
+              const next = nextToReview(files, mergeDiff.kindOf);
               if (next) {
                 navigation.onShow(next);
               }

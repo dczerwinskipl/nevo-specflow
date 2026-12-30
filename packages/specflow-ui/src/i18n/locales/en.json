@@ -6851,8 +6851,6 @@
       "nothingYet": "No changes yet",
       "nothingYetText": "They appear here when you or an agent change files.",
       "gone": {
-        "file": "This file is no longer in the list",
-        "fileText": "It was committed or its changes were undone. Choose another file or commit.",
         "files": "No uncommitted files",
         "filesText": "Everything is committed. Choose a commit or the changes of the whole branch.",
         "commit": "This commit is no longer in the list",
@@ -6861,8 +6859,10 @@
         "pullText": "Choose a commit or the changes of the whole branch.",
         "changes": "No changes to show here any more",
         "changesText": "Choose a commit or a file from the list.",
-        "conflictText": "It is no longer in conflict. Choose another file.",
-        "outsideText": "It has no changes outside the conflict any more. Choose another file."
+        "conflict": "No files in conflict",
+        "conflictText": "Choose a commit or a file from the list.",
+        "outside": "No changes outside the conflict",
+        "outsideText": "Choose a commit or a file from the list."
       },
       "pullUnreadable": "The commits of this PR are not in this repository",
       "pullUnreadableText": "Fetch, or see the changes on the page of the PR.",

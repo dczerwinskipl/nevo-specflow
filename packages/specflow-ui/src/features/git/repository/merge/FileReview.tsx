@@ -215,7 +215,7 @@ export function FileReviewProvider({
           chosen: state === 'choice' ? 'accepted' : state === 'left' ? 'included' : undefined,
         },
       ]);
-      const next = nextToReview(files, file);
+      const next = nextToReview(files, mergeDiff.kindOf, file);
       const { done, all } = reviewProgress(
         files.map((one) => (isSameFile(one, file) ? { ...one, state: 'reviewed' } : one)),
       );

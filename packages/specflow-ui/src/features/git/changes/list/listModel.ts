@@ -57,10 +57,21 @@ export function compareTreeOrder(left: string, right: string): number {
   return a.length - b.length;
 }
 
+interface ListedFile {
+  readonly path: string;
+  readonly kind?: string | undefined;
+}
+
+const isRecord = ({ kind }: ListedFile) => kind === 'specflow-record';
+
+/** The order of the list from top to bottom: tree order, the SpecFlow records after everything else. */
+export const compareListOrder = (left: ListedFile, right: ListedFile): number =>
+  Number(isRecord(left)) - Number(isRecord(right)) || compareTreeOrder(left.path, right.path);
+
 export function changesListModel(files: readonly ChangedFile[]): ChangesListModel {
-  const ordered = [...files].sort((left, right) => compareTreeOrder(left.path, right.path));
-  const code = ordered.filter((file) => file.kind !== 'specflow-record');
-  const records = ordered.filter((file) => file.kind === 'specflow-record');
+  const ordered = [...files].sort(compareListOrder);
+  const code = ordered.filter((file) => !isRecord(file));
+  const records = ordered.filter(isRecord);
 
   return { code, records, onlyRecords: code.length === 0 && records.length > 0 };
 }

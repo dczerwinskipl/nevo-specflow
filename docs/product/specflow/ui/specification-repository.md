@@ -204,9 +204,11 @@ opens what needs a decision at that moment.
 | `list` | a list of commits in full: `unpushed`, `origin`, `incoming` or `history`                                                          |
 
 A value the page does not know is ignored. A link with a list of files (`uncommitted`, `conflict`,
-`outside`, `pull`, `branch`) opens the changes of these files. When a file or a commit is no longer there, the pane says so and
-what to choose instead. Links to the former Changes page (`/specs/:specId/changes`) lead to the same changes
-here: without a source or with `source=base` to `show=branch`, with `source=uncommitted` to
+`outside`, `pull`, `branch`) opens the changes of these files. A file that is no longer in its set does
+not take the others away: the changes stay open where they are, or open at the top. When nothing of the
+set is left, or a commit or a pull request is not there, the pane says so and what to choose instead. Links
+to the former Changes page (`/specs/:specId/changes`) lead to the same changes here: without a source or
+with `source=base` to `show=branch`, with `source=uncommitted` to
 `show=uncommitted`, with `source=mr` to `show=pull`.
 
 ## Why an action is held

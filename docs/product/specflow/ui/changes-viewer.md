@@ -101,8 +101,9 @@ history by [the Branch page](specification-repository.md#commit-history).
   [choosing it in Jump to file](#jump-to-file) does: the records group opens when needed, the file
   is expanded, its patch read first, its header scrolled under the toolbar and focused. This happens
   once per open: the same viewer shown again (its tab activated, Back to it) or its manifest read
-  again stays where the owner left it. A file the commit does not change opens the viewer at its
-  top.
+  again stays where the owner left it. A list kept from before may lack a file that is new: the viewer
+  goes to it when the read under way brings it, unless the owner scrolled or chose another file
+  meanwhile. A file the commit does not change opens the viewer at its top.
 - **Open current version** in a file's ⋯ menu opens the file in the Session's file viewer. It is
   offered only from a Session host, and never for a deleted file.
 
@@ -130,7 +131,9 @@ The host opens the viewer on a source; the viewer has one layout for all of them
 A host can **limit** any source to some of its files: the files of a merge, or the files of a range
 that are not integrated yet. The files pill, the counts and Jump to file are then those of these
 files. One file chosen in the host's list is no limit: the viewer shows its whole set and goes to
-that file. When no file of the list is left, it reads "This file is no longer on the list"
+that file. The files of a merge are all shown, in conflict or outside it, also the ones that are the
+same as in the last commit: each has to be answered for. Otherwise a file without changes is left out.
+When no file of the list is left, it reads "This file is no longer on the list"
 ([States](#states)).
 
 A host can also put something of its own **under each open file**, and is told there whether the diff of that

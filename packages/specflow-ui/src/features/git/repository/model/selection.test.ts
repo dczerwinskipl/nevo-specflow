@@ -20,7 +20,13 @@ import {
   statusOf,
 } from '../reads.stories-support';
 import { modelOf, type RepositoryReads } from './model';
-import { selectionOf, shownFor, withoutFileList, type SelectionReads } from './selection';
+import {
+  selectionOf,
+  shownFor,
+  withoutFileList,
+  type SelectionReads,
+  type Shown,
+} from './selection';
 
 const READ: SelectionReads = {
   unread: new Set(),
@@ -43,6 +49,8 @@ function show(
 
   return shownFor(selectionOf(asked, model, reads.unread), model, reads);
 }
+
+const sourceOf = (shown: Shown) => (shown.kind === 'changes' ? shown.params.source : undefined);
 
 const dirty = { git: gitOf({ files: filesOf('src/a.ts', 'src/b.ts') }) };
 const toPush = { remote: remoteOf({ unpushed: chain(3) }) };
@@ -118,7 +126,6 @@ describe('a read that failed', () => {
     expect(show({ show: 'uncommitted', item: 'src/a.ts' }, failed)).toMatchObject({
       kind: 'changes',
     });
-    expect(show({ show: 'uncommitted', item: 'src/c.ts' }, failed)).toEqual(unread('files'));
   });
 });
 
@@ -243,10 +250,6 @@ describe('what an address shows', () => {
   });
 
   it('says what is gone, and not before the reads that would have it', () => {
-    expect(show({ show: 'uncommitted', item: 'src/gone.ts' }, dirty)).toEqual({
-      kind: 'gone',
-      what: 'file',
-    });
     expect(show({ show: 'uncommitted' })).toEqual({ kind: 'gone', what: 'files' });
     expect(show({ show: 'uncommitted' }, {}, { unread: new Set(['files']) })).toEqual({
       kind: 'loading',
@@ -261,6 +264,33 @@ describe('what an address shows', () => {
     expect(show({ show: 'incoming' })).toEqual({ kind: 'gone', what: 'changes' });
     expect(show({ show: 'conflict', item: 'src/a.ts' })).toMatchObject({ what: 'conflict' });
     expect(show({ show: 'outside', item: 'src/a.ts' })).toMatchObject({ what: 'outside' });
+  });
+
+  it('keeps the other files of a set when the chosen one is not in it any more', () => {
+    const item = 'src/gone.ts';
+    const outside = [{ path: 'src/week.ts', change: 'modified' as const, present: true }];
+    const conflict = { path: 'src/a.ts', kind: 'content' as const };
+    const readiness = { ...readinessOf([conflict], []), outsideChanges: outside };
+    const merge = { status: openOf(operationOf({ conflicts: [conflict] }), readiness) };
+    const behind = {
+      status: statusOf(previewOf({ behind: 3 })),
+      comparison: comparisonOf({ conflicts: { state: 'exact', paths: ['src/a.ts'], total: 1 } }),
+    };
+
+    for (const [set, reads] of [
+      ['uncommitted', dirty],
+      ['uncommitted', { ...dirty, areFilesRead: false }],
+      ['conflict', merge],
+      ['conflict', behind],
+      ['outside', merge],
+    ] as const) {
+      const shown = show({ show: set, item }, reads);
+      expect(shown.kind).toBe('changes');
+      // The same changes as with a file that is there: the viewer stays where it is.
+      expect(shown).toMatchObject({
+        params: { source: sourceOf(show({ show: set }, reads)) },
+      });
+    }
   });
 
   it('finds a commit in the lists, or asks for it, or says that it is gone', () => {

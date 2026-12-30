@@ -10,10 +10,9 @@ import {
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
 import { Typography } from '@nevo/ui';
 import { OperationalGroupHeader } from '../../../../shared/operational-list';
-import type { ChangesManifest } from '../api';
+import type { ChangedFile, ChangesManifest } from '../api';
 import { FilesPill, JumpToFile, JumpToFileSheet, type JumpFiles } from '../jump-to-file/JumpToFile';
 import { diffLayout } from '../loading/rendererWindow';
 import { useScrollAnchoring } from '../loading/scrollAnchoring';
@@ -62,6 +61,8 @@ export function LoadedList({
   onOpenCurrentVersion,
   initialPath,
   openKey,
+  conflictWith,
+  onMovedBranch,
 }: {
   readonly source: ChangesSource;
   readonly manifest: ChangesManifest;
@@ -72,6 +73,9 @@ export function LoadedList({
   readonly onOpenCurrentVersion?: ((path: string) => void) | undefined;
   readonly initialPath?: string | undefined;
   readonly openKey?: object | undefined;
+  /** See `DiffPresentation.conflictWith`. */
+  readonly conflictWith?: string | undefined;
+  readonly onMovedBranch?: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
   const { viewer, scroller, covered } = frame;
@@ -95,6 +99,7 @@ export function LoadedList({
     loaded,
     root: scroller,
     geometry: tab.geometry,
+    onMovedBranch,
   });
   // The window's measurements stay with the tab: shown again, its placeholders keep their heights
   // before the workspace puts the scroll offset back.
@@ -128,8 +133,9 @@ export function LoadedList({
       lineHeight: CODE_LINE_HEIGHT,
       viewportLines: frame.viewportLines,
       layout: diffLayout(manifest.readKey, frame.width, mode, wrap),
+      conflictWith,
     }),
-    [mode, wrap, frame.viewportLines, manifest.readKey, frame.width],
+    [mode, wrap, frame.viewportLines, manifest.readKey, frame.width, conflictWith],
   );
 
   const layout: CardLayout = useMemo(
@@ -155,7 +161,7 @@ export function LoadedList({
   }, [expanded, loaded]);
 
   const toggle = useCallback(
-    (file: CommitChangedFile) => {
+    (file: ChangedFile) => {
       const opening = !current.current.expanded.has(file.path);
       setExpanded([file.path], opening);
       if (opening) {
@@ -166,7 +172,7 @@ export function LoadedList({
   );
 
   const loadDiff = useCallback(
-    (file: CommitChangedFile) => {
+    (file: ChangedFile) => {
       updateTab((current) => ({
         ...current,
         loaded: toggled(current.loaded ?? NO_FILES, [file.path], true),
@@ -176,7 +182,7 @@ export function LoadedList({
     [updateTab, hydration],
   );
 
-  const choose = (file: CommitChangedFile) => {
+  const choose = (file: ChangedFile) => {
     // A record chosen while the records are closed opens them: it is found in the list they make.
     const opening = file.kind === 'specflow-record' && !recordsOpen;
     if (opening) {

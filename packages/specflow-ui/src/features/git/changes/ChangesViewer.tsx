@@ -1,5 +1,11 @@
-import { useState, useSyncExternalStore, type ReactNode } from 'react';
-import type { CommitChanges } from '@nevo/specflow-contracts/documents';
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import {
   AppContent,
   cn,
@@ -9,14 +15,16 @@ import {
   useWorkspaceLayout,
   useWorkspaceScrollMemory,
 } from '@nevo/ui';
+import { filteredManifest, type ChangesManifest } from './api';
 import { IdentityFacts } from './identity/IdentityFacts';
 import type { ChangesIdentity } from './identity/identity';
 import { LoadedList } from './list/LoadedList';
 import { LoadingList } from './list/LoadingList';
-import { useCommitManifest } from './queries';
-import type { ChangesSource } from './source';
+import { useChangesManifest } from './queries';
+import { sourceKey, type ChangesSource } from './source';
 import { CommitState, commitStateOf } from './states/CommitState';
 import { ChangesHead } from './toolbar/ChangesHead';
+import type { ChangesFreshness } from './toolbar/Freshness';
 import type { ChangesChrome } from './toolbar/stackedChrome';
 import { CHANGES_TOOLBAR_HEIGHT_CLASS } from './toolbar/toolbarFrame';
 import {
@@ -24,6 +32,7 @@ import {
   useChangesViewerPreferences,
 } from './toolbar/viewerPreferences';
 import { useElementSize } from './useElementSize';
+import { useSameSource } from './useSameSource';
 import { CODE_LINE_HEIGHT, type ViewerFrame } from './viewerFrame';
 
 /** Viewer widths (changes-viewer.md, "Diff presentation"): Split is offered from 1 100 px, one-line headers from 640 px. */
@@ -56,6 +65,16 @@ export interface ChangesViewerProps {
    * the diff actions are shown there instead of a toolbar in the list.
    */
   readonly chrome?: ChangesChrome | undefined;
+  /**
+   * The host is a page whose pane header names what is open (`useChangesTitle`): the toolbar leaves
+   * the title out. A phone's header has the controls, so there the list names it, set apart from
+   * the files.
+   */
+  readonly namedByHost?: boolean | undefined;
+  /** Split where it is offered until the owner chooses; a conflict is never split. */
+  readonly splitByDefault?: boolean | undefined;
+  /** The branches of a `conflict` source moved, or the owner asks again: read the comparison again. */
+  readonly onMovedBranch?: (() => void) | undefined;
 }
 
 const COARSE_POINTER = '(pointer: coarse)';
@@ -82,6 +101,27 @@ function useCoarsePointer(): boolean {
 
 const NOTHING_COVERED = () => 0;
 
+/** The files of the source the viewer shows, without their counts where these say nothing. */
+function shownManifest(
+  manifest: ChangesManifest,
+  source: ChangesSource,
+  markers: boolean,
+): ChangesManifest {
+  const filtered = source.kind === 'conflict' ? manifest : filteredManifest(manifest, source.paths);
+  if (!markers) {
+    return filtered;
+  }
+
+  return {
+    ...filtered,
+    totals: { ...filtered.totals, additions: 0, deletions: 0 },
+    // One the same as in the last commit keeps its zero lines: there is no patch to read.
+    files: filtered.files.map((file) =>
+      file.additions + file.deletions > 0 ? { ...file, uncounted: true as const } : file,
+    ),
+  };
+}
+
 /**
  * The Changes viewer (docs/product/specflow/ui/changes-viewer.md): the commit's identity, its
  * controls and the scrolling list of collapsible file diffs, then the SpecFlow records group. In a
@@ -90,13 +130,17 @@ const NOTHING_COVERED = () => 0;
  * source's manifest and patches; it adapts to its own width.
  */
 export function ChangesViewer({
-  source,
+  source: givenSource,
   identity,
   onOpenCurrentVersion,
   initialPath,
   openKey,
   chrome,
+  namedByHost = false,
+  splitByDefault = false,
+  onMovedBranch,
 }: ChangesViewerProps) {
+  const source = useSameSource(givenSource);
   const [viewer, setViewer] = useState<HTMLDivElement | null>(null);
   // A stacked workspace scrolls its whole page (its header collapses into the floating navigation
   // row): there the viewer is part of that page. Elsewhere it fills its pane and scrolls itself.
@@ -113,9 +157,26 @@ export function ChangesViewer({
   const coarse = useCoarsePointer();
   // Full width belongs to the shown viewer: leaving it (another tab, Back, Close) restores the split.
   const [fullWidth, setFullWidth] = useState(false);
-  const split = layout.mode === 'split';
-  useSecondaryPresentation({ primaryHidden: split && fullWidth });
-  const manifest = useCommitManifest(source);
+  const beside = layout.mode === 'split';
+  useSecondaryPresentation({ primaryHidden: beside && fullWidth });
+  const manifest = useChangesManifest(source);
+  // Both versions of an open conflict are added lines to Git: its counts would not be the reader's.
+  const markers = identity.kind === 'conflict' && identity.state === 'markers';
+  const list = useMemo(
+    () => (manifest.data ? shownManifest(manifest.data, source, markers) : undefined),
+    [manifest.data, source, markers],
+  );
+  // Another source in the same viewer starts at its top; the page around a phone's list is the host's.
+  const key = sourceKey(source);
+  const shownKey = useRef(key);
+  useLayoutEffect(() => {
+    if (shownKey.current !== key) {
+      shownKey.current = key;
+      if (viewer) {
+        viewer.scrollTop = 0;
+      }
+    }
+  }, [viewer, key]);
   // Where the viewer scrolls itself, the workspace remembers it (a tab shown again, Back from a
   // file). The list's height is known once the manifest answers and the viewer's width is measured
   // (the layout its diffs' heights were kept in): every card is laid out from then (a skeleton
@@ -126,8 +187,20 @@ export function ChangesViewer({
 
   const width = size.width;
   const narrow = width > 0 && width < WIDE_FROM;
-  const splitOffered = width >= SPLIT_FROM;
+  const splitOffered = width >= SPLIT_FROM && !markers && source.kind !== 'conflict';
+  const split = preferences.split ?? splitByDefault;
   const wrap = supportsSplit ? preferences.wrapWide : preferences.wrapNarrow;
+  const readAt = manifest.data?.readAt;
+  // The files of a merge that waits are read again by the page, which follows that merge.
+  const freshness: ChangesFreshness | undefined =
+    readAt && identity.kind !== 'conflict'
+      ? {
+          readAt,
+          refreshing: manifest.isFetching,
+          failed: manifest.isError,
+          onRefresh: () => void manifest.refetch(),
+        }
+      : undefined;
   const frame: ViewerFrame = {
     viewer,
     scroller,
@@ -140,34 +213,41 @@ export function ChangesViewer({
     identity,
     source,
     showSha: chrome?.headerWithoutCommit ?? false,
+    namedByHost,
+    freshness,
     toolbar: {
       splitOffered,
-      split: preferences.split,
-      onSplit: () => updateChangesViewerPreferences({ split: !preferences.split }),
+      split,
+      onSplit: () => updateChangesViewerPreferences({ split: !split }),
       wrap,
       onWrap: () =>
         updateChangesViewerPreferences(supportsSplit ? { wrapWide: !wrap } : { wrapNarrow: !wrap }),
-      fullWidthOffered: split,
+      fullWidthOffered: beside,
       fullWidth,
       onFullWidth: () => setFullWidth((current) => !current),
     },
   };
 
-  const facts = (totals?: CommitChanges['totals'], loading = false) => (
+  const facts = (totals?: ChangesManifest['totals'], loading = false) => (
     <IdentityFacts
       source={source}
       identity={identity}
       totals={totals}
+      freshness={totals ? freshness : undefined}
       loading={loading}
       oneLine={narrow}
     />
   );
 
+  const denied = manifest.isError && commitStateOf(manifest.error) === 'denied';
+  // In a pane whose header names what is open, a state has nothing to repeat.
+  const stateHead = namedByHost && !stacked ? null : <ChangesHead facts={facts()} />;
   let content: ReactNode;
-  if (manifest.isError) {
+  // Uncommitted files that could not be read again stay, with when they were read.
+  if (manifest.isError && (!readAt || denied)) {
     content = (
       <>
-        <ChangesHead facts={facts()} />
+        {stateHead}
         <CommitState
           kind={commitStateOf(manifest.error)}
           source={source}
@@ -176,27 +256,30 @@ export function ChangesViewer({
         />
       </>
     );
-  } else if (!manifest.data) {
+  } else if (!list) {
     content = <LoadingList frame={frame} facts={facts(undefined, true)} />;
-  } else if (manifest.data.files.length === 0) {
+  } else if (list.files.length === 0) {
     content = (
       <>
-        <ChangesHead facts={facts()} />
+        {stateHead}
         <CommitState kind="empty" source={source} onRetry={() => undefined} />
       </>
     );
   } else {
     content = (
       <LoadedList
+        key={key}
         source={source}
-        manifest={manifest.data}
+        manifest={list}
         frame={frame}
-        facts={facts(manifest.data.totals)}
-        mode={splitOffered && preferences.split ? 'split' : 'unified'}
+        facts={facts(list.totals)}
+        mode={splitOffered && split ? 'split' : 'unified'}
         wrap={wrap}
         onOpenCurrentVersion={onOpenCurrentVersion}
         initialPath={initialPath}
         openKey={openKey}
+        conflictWith={identity.kind === 'conflict' ? identity.target : undefined}
+        onMovedBranch={onMovedBranch}
       />
     );
   }

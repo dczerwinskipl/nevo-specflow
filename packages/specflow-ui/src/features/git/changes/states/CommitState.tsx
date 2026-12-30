@@ -50,6 +50,27 @@ export function CommitState({
       : undefined;
   const short = source.kind === 'commit' ? shortSha(source.sha) : '';
 
+  // A list with files left out names what is missing in the host's words, not the whole source's.
+  if (kind === 'empty' && (source.paths || source.kind === 'worktree')) {
+    const isWholeCheckout = !source.paths;
+
+    return (
+      <EmptyState
+        variant="pane"
+        icon={productIcons.changes}
+        title={isWholeCheckout ? t('git.changes.worktreeEmptyTitle') : t('git.changes.goneTitle')}
+        description={
+          isWholeCheckout
+            ? t('git.changes.worktreeEmptyDescription')
+            : source.kind === 'worktree'
+              ? t('git.changes.goneUncommittedDescription')
+              : t('git.changes.goneDescription')
+        }
+        data-changes-state={kind}
+      />
+    );
+  }
+
   switch (kind) {
     case 'not-found':
       return (

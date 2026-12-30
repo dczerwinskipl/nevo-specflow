@@ -67,6 +67,9 @@ function heldApi(manifest: CommitChanges) {
   const api: CommitChangesApi = {
     manifest: () => Promise.resolve(manifest),
     rangeManifest: () => Promise.reject(new Error('not a range')),
+    worktreeManifest: () => Promise.reject(new Error('not the worktree')),
+    worktreePatches: () => Promise.reject(new Error('not the worktree')),
+    conflictPatches: () => Promise.reject(new Error('not a conflict')),
     rangePatches: () => Promise.reject(new Error('not a range')),
     patches: (_specId, sha, request, signal) =>
       new Promise<CommitPatches>((resolve) => {

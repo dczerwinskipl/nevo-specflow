@@ -1,4 +1,4 @@
-import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
+import type { ChangedFile } from '../api';
 import { patchNeed } from '../loading/patchNeed';
 import type { RendererGeometry } from '../loading/rendererWindow';
 import { expectedDiffHeight } from '../loading/skeleton';
@@ -23,7 +23,7 @@ export interface CardLayout {
 
 /** A card's height before it was ever mounted; exact for a collapsed one. */
 export function expectedCardHeight(
-  file: CommitChangedFile,
+  file: ChangedFile,
   { presentation, narrow, expanded, loaded }: CardLayout,
 ): number {
   const header = narrow && folderOf(file.path) !== '' ? TWO_LINE_HEADER_HEIGHT : HEADER_HEIGHT;
@@ -66,7 +66,7 @@ export class CardHeights {
     return this.mounted.get(path) ?? null;
   }
 
-  heightOf(file: CommitChangedFile, layout: CardLayout): number {
+  heightOf(file: ChangedFile, layout: CardLayout): number {
     const key = `${layout.presentation.layout}:${String(layout.expanded.has(file.path))}`;
     const card = this.mounted.get(file.path);
     if (card) {

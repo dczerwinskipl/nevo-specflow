@@ -6736,11 +6736,11 @@
       "status": "draft",
       "file": "docs/ideas/specflow-ui/changes-viewer.md",
       "read_when": [
-        "adding a source of changes beyond one attempt commit (a branch range, the working tree, a Session's commits, a Turn)",
+        "adding a source of changes beyond one attempt commit (a Session's commits, a Turn, the start-point dialog's files)",
         "deciding the deferred Changes viewer items (hidden context, opening a file from the history)",
         "fixing a known limitation of the shipped Changes viewer"
       ],
-      "summary": "Proposal: what remains open after the Changes viewer of an attempt commit shipped (#418): future sources (branch range, uncommitted working tree, a Session's commits, a Turn), the deferred hidden-context expansion and per-file history links, design-system gaps (root tab description, app navigation collapse), the commit-wording cleanup, and the known limitations of scroll anchoring, find in page and patch caching.",
+      "summary": "Proposal: what remains open after the Changes viewer of an attempt commit shipped (#418): future sources (a Session's commits, a Turn), the deferred hidden-context expansion and per-file history links, design-system gaps (root tab description, app navigation collapse), the commit-wording cleanup, and the known limitations of scroll anchoring, find in page and patch caching.",
       "related": [
         "ideas.specflow-ui",
         "product.specflow.ui.changes-viewer",
@@ -6757,7 +6757,6 @@
         "changes",
         "commit",
         "range",
-        "working-tree",
         "hidden-context"
       ]
     },
@@ -7551,9 +7550,9 @@
       "read_when": [
         "changing the Changes viewer of an agent attempt commit or a branch commit, or one of its entry points",
         "changing how a commit's file diffs are listed, rendered, loaded or cached in the UI",
-        "adding a new source of changes (the working tree, a Session's commits) or changing the range source"
+        "adding a new source of changes (a Session's commits), or changing how a range, the uncommitted files or a conflict is shown"
       ],
-      "summary": "The Changes viewer of an agent attempt commit, or of a commit of the Specification's branch, compared with its first parent, or of a pinned range of the branch against its integration branch (Branch changes, Incoming changes): where it opens (Session root tab \"Changes · sha7\", pushed over Task, Activity and the Repository's commit history, replacing the Secondary from Now), the pane's one compact toolbar row (narrow panes move actions into ⋯), the phone controls (files pill and actions in the header and the floating row), the list of collapsible file diffs with hairline separation, Jump to file, the SpecFlow records group, Load diff for large files, commit and file states, progressive loading, cache identity, scroll anchoring and wrap rules.",
+      "summary": "The Changes viewer of an agent attempt commit, or of a commit of the Specification's branch, compared with its first parent, or of a pinned range of the branch against its integration branch (Branch changes, Incoming changes), of the uncommitted files (with the time they were read and Refresh) and of the conflict of a merge (each version under its name): where it opens (Session root tab \"Changes · sha7\", pushed over Task, Activity and the Repository's commit history, replacing the Secondary from Now), the pane's one compact toolbar row (narrow panes move actions into ⋯), the phone controls (files pill and actions in the header and the floating row), the list of collapsible file diffs with hairline separation, Jump to file, the SpecFlow records group, Load diff for large files, commit and file states, progressive loading, cache identity, scroll anchoring and wrap rules.",
       "related": [
         "product.specflow.ui.full-session",
         "product.specflow.ui.workflow-execution",
@@ -7572,6 +7571,8 @@
         "changes",
         "commit",
         "attempt",
+        "uncommitted",
+        "conflict",
         "jump-to-file",
         "load-diff",
         "progressive-loading",

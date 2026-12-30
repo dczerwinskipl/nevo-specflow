@@ -1,6 +1,7 @@
 import type { ChangesIdentity } from './identity/identity';
 import type { ChangesSource } from './source';
 import type { ChangesToolbarActionsProps } from './toolbar/ChangesHead';
+import type { ChangesFreshness } from './toolbar/Freshness';
 import type { ChangesChrome } from './toolbar/stackedChrome';
 
 /** One code line (`text-code-md`'s line height, 1.25rem), in px. */
@@ -32,4 +33,8 @@ export interface ViewerFrame extends ScrollFrame {
   readonly source: ChangesSource;
   /** The pane's header names only the screen (no tab names the commit): the toolbar shows the sha. */
   readonly showSha: boolean;
+  /** See `ChangesViewerProps.namedByHost`. */
+  readonly namedByHost: boolean;
+  /** A live source's: when it was read, and Refresh. */
+  readonly freshness: ChangesFreshness | undefined;
 }

@@ -266,8 +266,14 @@ export function storyCommitChangesApi(
     });
   };
 
+  // The uncommitted files and a conflict have stories of their own (`sources.stories-support.tsx`).
+  const notServed = () => Promise.reject(new Error('not served by this story'));
+
   // A range is read as the fixture commit of its head, under the range's shas.
   return {
+    worktreeManifest: notServed,
+    worktreePatches: notServed,
+    conflictPatches: notServed,
     calls,
     inFlight: () => inFlight,
     manifest: (_specId, sha) => manifest(sha),
@@ -377,12 +383,12 @@ function StoryWorkspace({ args }: { readonly args: ChangesStoryArgs }) {
   );
 }
 
-function StoryProviders({
+export function StoryProviders({
   args,
   api,
   children,
 }: {
-  readonly args: ChangesStoryArgs;
+  readonly args: Pick<ChangesStoryArgs, 'locale' | 'theme'>;
   readonly api: CommitChangesApi;
   readonly children: React.ReactNode;
 }) {

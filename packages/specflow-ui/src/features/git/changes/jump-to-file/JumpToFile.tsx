@@ -9,7 +9,7 @@ import {
   type ComponentProps,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CommitChangedFile, CommitChanges } from '@nevo/specflow-contracts/documents';
+import type { CommitChanges } from '@nevo/specflow-contracts/documents';
 import {
   Button,
   Drawer,
@@ -26,6 +26,7 @@ import {
 import { TreeSearchBar, TreeSearchEmpty, TreeSearchField } from '../../../../shared/document-tree';
 import { WindowedRows, useRowKeys, type WindowedRow } from '../../../../shared/windowed-list';
 import { textMeasurer } from '../../../../shared/text-measure/measureText';
+import type { ChangedFile } from '../api';
 import { Counts, StatusLetter } from '../list/fileParts';
 import type { ChangesListModel } from '../list/listModel';
 import { folderOf, nameOf, shortenFolder } from '../list/pathShortening';
@@ -39,7 +40,7 @@ export interface JumpFiles {
   readonly totals: CommitChanges['totals'];
 }
 
-function matches(file: CommitChangedFile, query: string): boolean {
+function matches(file: ChangedFile, query: string): boolean {
   const needle = query.trim().toLowerCase();
 
   return (
@@ -49,8 +50,8 @@ function matches(file: CommitChangedFile, query: string): boolean {
   );
 }
 
-function byFolder(files: readonly CommitChangedFile[]) {
-  const groups = new Map<string, CommitChangedFile[]>();
+function byFolder(files: readonly ChangedFile[]) {
+  const groups = new Map<string, ChangedFile[]>();
   for (const file of files) {
     const folder = folderOf(file.path);
     const group = groups.get(folder);
@@ -90,7 +91,7 @@ function FittedFolder({ folder }: { readonly folder: string }) {
 type JumpItem =
   | { readonly kind: 'folder'; readonly folder: string }
   | { readonly kind: 'records'; readonly count: number }
-  | { readonly kind: 'file'; readonly file: CommitChangedFile };
+  | { readonly kind: 'file'; readonly file: ChangedFile };
 
 /** The heights of the picker's lines, in px: a file (`h-8`, on a sheet `h-11`) and a heading. */
 const ROW_HEIGHT = 32;
@@ -98,8 +99,8 @@ const SHEET_ROW_HEIGHT = 44;
 const HEADING_HEIGHT = 28;
 
 function jumpItems(
-  code: readonly (readonly [string, readonly CommitChangedFile[]])[],
-  records: readonly CommitChangedFile[],
+  code: readonly (readonly [string, readonly ChangedFile[]])[],
+  records: readonly ChangedFile[],
 ): readonly JumpItem[] {
   const items: JumpItem[] = [];
   for (const [folder, files] of code) {
@@ -138,10 +139,10 @@ const JumpRow = memo(function JumpRow({
   sheet,
   onChoose,
 }: {
-  readonly file: CommitChangedFile;
+  readonly file: ChangedFile;
   readonly current: boolean;
   readonly sheet: boolean;
-  readonly onChoose: (file: CommitChangedFile) => void;
+  readonly onChoose: (file: ChangedFile) => void;
 }) {
   return (
     <button
@@ -159,7 +160,7 @@ const JumpRow = memo(function JumpRow({
     >
       <StatusLetter status={file.status} />
       <span className="min-w-0 flex-1 truncate text-content-primary">{nameOf(file.path)}</span>
-      {file.additions + file.deletions > 0 ? (
+      {file.additions + file.deletions > 0 && !file.uncounted ? (
         <Counts additions={file.additions} deletions={file.deletions} className="text-body-sm" />
       ) : null}
     </button>
@@ -183,7 +184,7 @@ function JumpList({
   readonly sheet: boolean;
   readonly autoFocusSearch: boolean;
   readonly onQuery: (query: string) => void;
-  readonly onChoose: (file: CommitChangedFile) => void;
+  readonly onChoose: (file: ChangedFile) => void;
 }) {
   const { t } = useTranslation();
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
@@ -218,7 +219,7 @@ function JumpList({
   useLayoutEffect(() => {
     choose.current = onChoose;
   }, [onChoose]);
-  const onRow = useCallback((file: CommitChangedFile) => choose.current(file), []);
+  const onRow = useCallback((file: ChangedFile) => choose.current(file), []);
 
   return (
     <div className="flex min-h-0 flex-col" onKeyDown={onKeyDown}>
@@ -328,7 +329,7 @@ export function JumpToFileSheet({
   /** The file at the top of the viewer when the sheet opened: marked as current. */
   readonly current: string | undefined;
   readonly onOpenChange: (open: boolean) => void;
-  readonly onChoose: (file: CommitChangedFile) => void;
+  readonly onChoose: (file: ChangedFile) => void;
 }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
@@ -443,7 +444,7 @@ export interface JumpToFileProps {
   readonly sheet: boolean;
   /** The viewer's width: the popover's width follows it. */
   readonly viewerWidth: number;
-  readonly onChoose: (file: CommitChangedFile) => void;
+  readonly onChoose: (file: ChangedFile) => void;
 }
 
 /**

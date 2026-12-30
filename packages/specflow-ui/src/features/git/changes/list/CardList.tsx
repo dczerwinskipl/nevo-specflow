@@ -1,5 +1,5 @@
 import { useCallback, useEffectEvent, useLayoutEffect, useMemo, useState } from 'react';
-import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
+import type { ChangedFile } from '../api';
 import { useListWindow } from '../../../../shared/windowed-list';
 import type { ScrollAnchoring } from '../loading/scrollAnchoring';
 import type { FileHydration } from '../loading/useFileHydration';
@@ -35,7 +35,7 @@ export function CardList({
   onToggle,
   onLoadDiff,
 }: {
-  readonly files: readonly CommitChangedFile[];
+  readonly files: readonly ChangedFile[];
   readonly label: string;
   /** Keep the object while nothing in it changes: it decides the heights. */
   readonly layout: CardLayout;
@@ -46,8 +46,8 @@ export function CardList({
   readonly heights: CardHeights;
   readonly target: CardTarget | null;
   readonly onRevealed: () => void;
-  readonly onToggle: (file: CommitChangedFile) => void;
-  readonly onLoadDiff: (file: CommitChangedFile) => void;
+  readonly onToggle: (file: ChangedFile) => void;
+  readonly onLoadDiff: (file: ChangedFile) => void;
 }) {
   const [list, setList] = useState<HTMLUListElement | null>(null);
   const heightOf = useCallback(

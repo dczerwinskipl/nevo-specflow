@@ -1,13 +1,16 @@
 import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
 import { Button, InlineNote, Skeleton, Typography, cn } from '@nevo/ui';
+import type { ChangedFile } from '../api';
+import { withConflictHeadings } from '../diff/conflictHeadings';
 import { DiffPane, type DiffMemory } from '../diff/DiffPane';
+import { StaleFileError, isMovedBranch } from '../loading/patchReader';
 import { isTypeChange } from '../loading/patchNeed';
 import { typeChangeAsOneSection } from '../loading/typeChangePatch';
 import { useFilePatch, type FileHydration } from '../loading/useFileHydration';
 import { SKELETON_BAR, estimatedDiffRows, expectedDiffHeight } from '../loading/skeleton';
+import { TextAction } from '../../../../shared/actions';
 import { formatFileSize } from '../../../../shared/file-size/formatFileSize';
 
 /** How every diff of the list is shown: decided once by the viewer. */
@@ -20,6 +23,8 @@ export interface DiffPresentation {
   readonly viewportLines: number;
   /** The layout the diffs are measured in (`diffLayout`): the read, the list's width, mode, Wrap. */
   readonly layout: string;
+  /** What a conflict merges into the branch ("main"), named over its version; absent: not known. */
+  readonly conflictWith?: string | undefined;
 }
 
 /**
@@ -38,7 +43,7 @@ function DiffSkeleton({
   narrow,
   presentation,
 }: {
-  readonly file: CommitChangedFile;
+  readonly file: ChangedFile;
   readonly narrow: boolean;
   readonly presentation: DiffPresentation;
 }) {
@@ -83,7 +88,7 @@ function BodyPlaceholder({
   presentation,
   height,
 }: {
-  readonly file: CommitChangedFile;
+  readonly file: ChangedFile;
   readonly presentation: DiffPresentation;
   readonly height?: number | undefined;
 }) {
@@ -127,7 +132,7 @@ function BodyLine({
 const shortId = (id: string | undefined) => (id ? id.slice(0, 7) : '—');
 
 /** The line of a file whose change has no text diff: the manifest alone says what changed. */
-function lineOf(file: CommitChangedFile, t: TFunction, locale?: string) {
+function lineOf(file: ChangedFile, t: TFunction, locale?: string) {
   if (file.hidden) {
     return t('git.changes.hidden');
   }
@@ -187,7 +192,7 @@ export function FileBody({
   presentation,
   onLoadDiff,
 }: {
-  readonly file: CommitChangedFile;
+  readonly file: ChangedFile;
   readonly loaded: boolean;
   readonly narrow: boolean;
   readonly hydration: FileHydration;
@@ -209,6 +214,19 @@ export function FileBody({
     }),
     [rendererWindow, file.path, layout],
   );
+  const { conflictWith } = presentation;
+  const read = query.data?.state === 'patch' ? query.data.patch : undefined;
+  const conflict = useMemo(
+    () =>
+      read !== undefined && (file.unmerged || file.uncounted)
+        ? withConflictHeadings(read, {
+            ours: t('git.changes.conflictOurs'),
+            base: t('git.changes.conflictBase'),
+            theirs: conflictWith ?? t('git.changes.incomingChangesTitle'),
+          })
+        : undefined,
+    [read, file.unmerged, file.uncounted, conflictWith, t],
+  );
   const loadDiff = (
     <Button variant="secondary" size="sm" onClick={onLoadDiff}>
       {t('git.changes.loadDiff')}
@@ -229,6 +247,22 @@ export function FileBody({
             count: lines,
             lines: new Intl.NumberFormat(locale).format(lines),
           })}
+        </BodyLine>
+      );
+    }
+
+    if (query.error instanceof StaleFileError || isMovedBranch(query.error)) {
+      return (
+        <BodyLine
+          action={
+            <TextAction className="text-body-sm" onClick={() => hydration.refresh(file)}>
+              {t('git.changes.refresh')}
+            </TextAction>
+          }
+        >
+          {isMovedBranch(query.error)
+            ? t('git.changes.conflictMoved')
+            : t('git.changes.fileChangedSince')}
         </BodyLine>
       );
     }
@@ -279,12 +313,28 @@ export function FileBody({
       );
     }
 
+    // Counts would have told that there is nothing to show, or that it is binary.
+    if (file.uncounted && !patch.patch.includes('\n@@ ')) {
+      return (
+        <BodyLine>
+          {/^(?:Binary files|GIT binary patch)/m.test(patch.patch)
+            ? t('git.changes.binaryNoSize')
+            : t('git.changes.noContentChange')}
+        </BodyLine>
+      );
+    }
+
     return (
       <DiffPane
         path={file.path}
         previousPath={file.previousPath}
-        patch={isTypeChange(file) ? typeChangeAsOneSection(patch.patch) : patch.patch}
-        mode={presentation.mode}
+        patch={
+          conflict?.patch ??
+          (isTypeChange(file) ? typeChangeAsOneSection(patch.patch) : patch.patch)
+        }
+        conflictRows={conflict?.rows}
+        // The two versions of a conflict are one after the other in the file: no side beside a side.
+        mode={conflict ? 'unified' : presentation.mode}
         wrap={presentation.wrap}
         narrow={narrow}
         label={t('git.changes.diffOf', { path: file.path })}

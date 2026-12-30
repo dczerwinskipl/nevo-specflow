@@ -9,12 +9,13 @@ export const CHANGES_VIEWER_PREFERENCES_KEY = 'nevo-specflow.changes.viewer';
  * differently, so it starts off on wide layouts and on on narrow ones.
  */
 export interface ChangesViewerPreferences {
-  readonly split: boolean;
+  /** Absent until the owner chooses: the host's default applies. */
+  readonly split?: boolean;
   readonly wrapWide: boolean;
   readonly wrapNarrow: boolean;
 }
 
-const DEFAULTS: ChangesViewerPreferences = { split: false, wrapWide: false, wrapNarrow: true };
+const DEFAULTS: ChangesViewerPreferences = { wrapWide: false, wrapNarrow: true };
 
 function parse(value: unknown): ChangesViewerPreferences {
   if (typeof value !== 'object' || value === null) {
@@ -22,10 +23,14 @@ function parse(value: unknown): ChangesViewerPreferences {
   }
 
   const stored = value as Record<string, unknown>;
-  const flag = (key: keyof ChangesViewerPreferences) =>
+  const flag = (key: 'wrapWide' | 'wrapNarrow') =>
     typeof stored[key] === 'boolean' ? stored[key] : DEFAULTS[key];
 
-  return { split: flag('split'), wrapWide: flag('wrapWide'), wrapNarrow: flag('wrapNarrow') };
+  return {
+    ...(typeof stored.split === 'boolean' ? { split: stored.split } : {}),
+    wrapWide: flag('wrapWide'),
+    wrapNarrow: flag('wrapNarrow'),
+  };
 }
 
 const preferences = createLocalPreference<ChangesViewerPreferences>({

@@ -5,15 +5,28 @@ title: Changes viewer
 status: current
 scope: specflow
 areas: [ui, workflow]
-tags: [diff, changes, commit, attempt, jump-to-file, load-diff, progressive-loading, secondary]
+tags:
+  [
+    diff,
+    changes,
+    commit,
+    attempt,
+    uncommitted,
+    conflict,
+    jump-to-file,
+    load-diff,
+    progressive-loading,
+    secondary,
+  ]
 read_when:
   - changing the Changes viewer of an agent attempt commit or a branch commit, or one of its entry points
   - changing how a commit's file diffs are listed, rendered, loaded or cached in the UI
-  - adding a new source of changes (the working tree, a Session's commits) or changing the range source
+  - adding a new source of changes (a Session's commits), or changing how a range, the uncommitted files or a conflict is shown
 summary: >
   The Changes viewer of an agent attempt commit, or of a commit of the Specification's branch,
   compared with its first parent, or of a pinned range of the branch against its integration branch
-  (Branch changes, Incoming changes): where it opens (Session root tab "Changes · sha7", pushed over
+  (Branch changes, Incoming changes), of the uncommitted files (with the time they were read and
+  Refresh) and of the conflict of a merge (each version under its name): where it opens (Session root tab "Changes · sha7", pushed over
   Task, Activity and the Repository's commit history, replacing the Secondary from Now), the pane's one compact toolbar row (narrow panes move actions into ⋯), the phone controls (files pill and actions
   in the header and the floating row), the list of collapsible file diffs with hairline separation,
   Jump to file, the SpecFlow records group, Load diff for large files,
@@ -42,8 +55,9 @@ whose commit is `committed` with a `sha`, and on the Repository's commit history
 Runtime says the user may read its commits. No entry point is rendered without one, so the viewer
 never opens onto nothing. A commit is immutable: the viewer never refreshes and has no stale state.
 
-It also shows a **range**: the branch's own changes, or the integration branch's incoming
-changes, from their merge base ([Sources](#sources)).
+It also shows a **range** (the branch's own changes, or the integration branch's incoming changes,
+from their merge base), the **uncommitted files** and the **conflict** of a merge
+([Sources](#sources)). Only the uncommitted files can change while they are read.
 
 The viewer reads nothing of the workflow. The host gives it the commit and how to name it: the
 attempt that made it (step title, attempt number, whether the commit holds work in progress), or,
@@ -104,6 +118,46 @@ The host opens the viewer on a source; the viewer has one layout for all of them
   range only to a user with `repository.view` on the project, and only where `head` is the
   branch's or the integration branch's and `base` is a common ancestor of both
   ([ADR 0039](../../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)).
+  A host names a range by its direction, by the integration branch ("Changes against main" /
+  "Zmiany względem main") or by the pull request it is ("Changes in #80" / "Zmiany w #80").
+- **Uncommitted files** (`worktree:current`): the files of the checkout against its last commit,
+  staged or not, new ones too. See [Uncommitted files](#uncommitted-files).
+- **Conflict** (`conflict:<head>..<tip>`): what merging `tip` into `head` would leave in the files
+  that the branch comparison names, before anything is merged. See [Conflicts](#conflicts).
+
+A host can **limit** any source to some of its files: one file chosen in the host's own list, or
+the files of a range that are not integrated yet. The files pill, the counts and Jump to file are
+then those of these files. The whole list is read once and kept, so the next file opens at once;
+the viewer starts it at its top. A file that is not in the list any more reads "This file is no
+longer on the list" ([States](#states)).
+
+### Uncommitted files
+
+- **As of 22:14 · Refresh** ("Stan z 22:14 · Odśwież"; the day too when it was not today) says when
+  the list was read, on the left of the toolbar and on a phone after the counts. The list is read
+  when the viewer opens and on Refresh, never by itself: what the owner reads does not move or
+  change under them. When it cannot be read again it stays, and the line says "Could not refresh
+  the list. It is from 22:14."
+- **A file that changed after the list was read** says so on its card alone: "This file changed
+  after the list was read." with **Refresh**. The others keep their diffs. Each patch is asked for
+  the content the list was read with, so a list and a diff from two moments are never mixed.
+- **After Refresh** only the files whose content changed are read again. Another commit made
+  meanwhile reads the whole list again by itself, because every diff has another base then.
+
+### Conflicts
+
+- **Each version stands under its name:** "Your branch", what is merged ("main") and, where Git
+  writes it, "Merge base" take the place of Git's marker lines, as headings in the interface's font.
+  Both versions are text of the file, not additions: no tint, no `+`, no counts. What the merge
+  changed around the conflict keeps its tint.
+- **Always unified**, without Split view: the versions follow each other in the file.
+- The same holds for a file of a merge that waits in the checkout: the host opens the uncommitted
+  file under the conflict's name. Once resolved, or where Git left one version and asks which to
+  keep, it is an ordinary diff with its counts. The merge's page follows the merge itself, so the
+  toolbar has no time and no Refresh there.
+- **A conflict before the merge** has no line counts, sizes or statuses until its files are read:
+  every file reads as modified. When a branch moves meanwhile, the file says "The branch changed
+  after the conflict was checked." with **Refresh**, and the host reads the comparison again.
 
 ## Identity and toolbar
 
@@ -141,6 +195,12 @@ its top, 44 px on every pointer:
   commit id**. In a row of its own (a phone, the range-level states) it reads "base 3c1a2b4 →
   feature/x a1a1a1a" with both commits copyable. A root tab reads the title alone; a pushed
   screen's header shows the compare icon.
+- **On a page whose header names what is open** (the Repository page) the row leaves the title out
+  and keeps the facts: a commit's short sha with who made it and when, a range's base and branch
+  (not for a pull request, nor for one file of it), when the uncommitted files were read. On a phone
+  the title is the list's first line, set apart from the files.
+- **The uncommitted files and a conflict** have no commit id: ⋯ is shown only when the diff actions
+  are in it.
 - **Inset:** the row, the file headers' chevrons and the SpecFlow records group start on one 16 px
   inset, the body inset of the sibling screens. The diff itself runs edge to edge.
 - **Separation:** the toolbar is part of the surface, with no border or band of its own. Only once
@@ -151,7 +211,8 @@ its top, 44 px on every pointer:
 - **Remembered per device:** Split view; Wrap lines separately for wide and narrow layouts (the
   Documents source editor's rule), off on wide and on on narrow by default. When the viewer narrows
   below 1 100 px Split leaves and the diff shows unified; the remembered Split comes back with the
-  width.
+  width. A host may start with Split where it is offered (the Repository page does); the owner's
+  choice, once made, wins everywhere.
 
 ## Phone layout
 
@@ -274,7 +335,9 @@ A range has the same states in its own words: "These changes are not in the repo
 Runtime refuses the range (no Retry; the range is not in this checkout any more, for example after
 a rewrite of a branch; opening the comparison again pins the current commits), and "No files
 changed" with "No file differs between `<base>` and `<head>`" when the two commits have the same
-files.
+files. With nothing uncommitted the viewer says "No uncommitted files" and points to a commit or
+the changes of the whole branch; one uncommitted file that is gone says that it was committed or
+its changes undone.
 
 **File states** are one muted line in place of the diff:
 
@@ -283,6 +346,7 @@ files.
 | Patch loading                                | skeleton lines in the gutter band at the height the diff is expected to take (at most one viewport) |
 | Patch failed                                 | "The diff of this file could not be loaded." and **Retry**                                          |
 | Patch missing                                | "The diff of this file is not available."                                                           |
+| Changed after the list was read              | "This file changed after the list was read." and **Refresh** (uncommitted files only)               |
 | Large, larger than 256 KiB, more than 16 MiB | as in [Large files and Load diff](#large-files-and-load-diff)                                       |
 | Hidden file                                  | "Hidden file.": a sensitive or `.nevoignore`d path on either side; no counts, never read            |
 | Binary                                       | "Binary file, no text diff." with the sizes when known ("12 kB → 14 kB")                            |
@@ -333,7 +397,7 @@ closed records group, large files before Load diff and files without a text diff
 - **Cache identity:** a patch is kept per repository, local diff settings (the manifest's read
   key), commit and path (a full read apart from a batched one), so two Specifications of one
   repository share a commit's patches and two repositories never do; a range is keyed by both of
-  its commits (`<base>..<head>`). A manifest is kept per Specification and commit (or range) and is read again each time the viewer opens, the cached one shown
+  its commits (`<base>..<head>`), and an uncommitted file by its content. A manifest is kept per Specification and commit (or range) and is read again each time the viewer opens, the cached one shown
   meanwhile: changed local diff settings give it a new read key, whose patches are read again;
   under the same key the cached patches stay. A patch stays cached while its file is mounted and
   for five minutes after the viewer closes.

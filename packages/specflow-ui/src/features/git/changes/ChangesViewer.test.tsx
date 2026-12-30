@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
 import { ThemeProvider } from '@nevo/ui';
@@ -13,9 +14,11 @@ import {
   createFakeCommitChangesApi,
   fakeChangedFile,
   fakeManifest,
+  fakeRefusal,
+  fakeWorktree,
   FAKE_SHA,
 } from './api.stories-support';
-import { ChangesViewer } from './ChangesViewer';
+import { ChangesViewer, type ChangesViewerProps } from './ChangesViewer';
 import { IdentityFacts } from './identity/IdentityFacts';
 import { identityOf, manifestOf, storyCommitChangesApi } from './ChangesViewer.stories-support';
 import {
@@ -133,26 +136,56 @@ function renderViewer(
   const commit = commitFixture(sha);
 
   return render(
+    <InApp api={api} client={client}>
+      <ChangesViewer
+        source={{ kind: 'commit', specId: 'spec-1', sha }}
+        identity={
+          commit ? identityOf(commit) : { kind: 'attempt', step: 'Implementation', attempt: 2 }
+        }
+        chrome={chrome}
+        initialPath={opened?.initialPath}
+        openKey={opened?.openKey}
+      />
+    </InApp>,
+  );
+}
+
+function InApp({
+  api,
+  client,
+  children,
+}: {
+  readonly api: CommitChangesApi;
+  readonly client: QueryClient;
+  readonly children: ReactNode;
+}) {
+  const [services] = useState(() => createSpecFlowAppServices({ commitChangesApi: api }));
+  const [i18n] = useState(() => createSpecFlowI18n('en'));
+
+  return (
     <QueryClientProvider client={client}>
-      <TestServicesRouterContext services={createSpecFlowAppServices({ commitChangesApi: api })}>
-        <LocalizationProvider instance={createSpecFlowI18n('en')}>
+      <TestServicesRouterContext services={services}>
+        <LocalizationProvider instance={i18n}>
           <ThemeProvider defaultPreference="light" storageKey="changes-viewer-test">
-            <ChangesViewer
-              source={{ kind: 'commit', specId: 'spec-1', sha }}
-              identity={
-                commit
-                  ? identityOf(commit)
-                  : { kind: 'attempt', step: 'Implementation', attempt: 2 }
-              }
-              chrome={chrome}
-              initialPath={opened?.initialPath}
-              openKey={opened?.openKey}
-            />
+            {children}
           </ThemeProvider>
         </LocalizationProvider>
       </TestServicesRouterContext>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+}
+
+/** The viewer of the Repository page; `show` gives the same viewer other props. */
+function renderShown(api: CommitChangesApi, props: ChangesViewerProps) {
+  const client = createSpecFlowQueryClient();
+  const tree = (shown: ChangesViewerProps) => (
+    <InApp api={api} client={client}>
+      <ChangesViewer namedByHost {...shown} />
+    </InApp>
+  );
+  const view = render(tree(props));
+
+  return { show: (shown: ChangesViewerProps) => view.rerender(tree(shown)) };
 }
 
 const toggle = (path: string) =>
@@ -718,6 +751,174 @@ describe('the Changes viewer', () => {
       await waitFor(() => expect(document.activeElement).toBe(toggle('src/f1199.ts')));
       expect(cards()).toBeLessThan(120);
     });
+  });
+
+  describe('the uncommitted files', () => {
+    const NEWER = '2'.repeat(64);
+    const uncommitted: ChangesViewerProps = {
+      source: { kind: 'worktree', specId: 'spec-1' },
+      identity: { kind: 'worktree', view: 'uncommitted' },
+    };
+    const card = (path: string) =>
+      within(document.querySelector<HTMLElement>(`[data-changes-card="${path}"]`)!);
+    const CHANGED = 'This file changed after the list was read.';
+
+    it('says a file changed since, and on Refresh reads only that file again', async () => {
+      const listed = fakeWorktree([{ path: 'src/a.ts' }, { path: 'src/b.ts' }]);
+      const now = fakeWorktree([{ path: 'src/a.ts' }, { path: 'src/b.ts', content: NEWER }]);
+      const api = createFakeCommitChangesApi({ commits: {}, worktree: () => now });
+      vi.spyOn(api, 'worktreeManifest').mockResolvedValueOnce(listed);
+      const patches = vi.spyOn(api, 'worktreePatches');
+      renderShown(api, uncommitted);
+
+      await waitFor(() => expect(card('src/b.ts').getByText(CHANGED)).toBeTruthy());
+      expect(card('src/a.ts').queryByText(CHANGED)).toBeNull();
+      patches.mockClear();
+
+      fireEvent.click(card('src/b.ts').getByRole('button', { name: 'Refresh' }));
+
+      await waitFor(() => expect(card('src/b.ts').queryByText(CHANGED)).toBeNull());
+      await waitFor(() =>
+        expect(patches.mock.calls.map(([, { files }]) => files)).toEqual([
+          [{ path: 'src/b.ts', content: NEWER }],
+        ]),
+      );
+    });
+
+    it('reads a file again that is back to the content it had', async () => {
+      const api = createFakeCommitChangesApi({
+        commits: {},
+        worktree: () => fakeWorktree([{ path: 'src/a.ts' }], new Date().toISOString()),
+      });
+      const patches = vi.spyOn(api, 'worktreePatches');
+      patches.mockResolvedValue({ files: [{ path: 'src/a.ts', state: 'stale' }] });
+      renderShown(api, uncommitted);
+      await waitFor(() => expect(card('src/a.ts').getByText(CHANGED)).toBeTruthy());
+      patches.mockRestore();
+
+      fireEvent.click(card('src/a.ts').getByRole('button', { name: 'Refresh' }));
+
+      await waitFor(() => expect(card('src/a.ts').queryByText(CHANGED)).toBeNull());
+    });
+
+    it('keeps the list when it could not be read again, and says from when it is', async () => {
+      const api = createFakeCommitChangesApi({
+        commits: {},
+        worktree: () => fakeWorktree([{ path: 'src/a.ts' }]),
+      });
+      renderShown(api, uncommitted);
+      const refresh = await screen.findByRole('button', { name: 'Refresh' });
+      expect(screen.getByText(/^As of /)).toBeTruthy();
+      await waitFor(() => expect(refresh.hasAttribute('disabled')).toBe(false));
+
+      vi.spyOn(api, 'worktreeManifest').mockRejectedValue(new Error('unreadable'));
+      fireEvent.click(refresh);
+
+      expect(await screen.findByText(/^Could not refresh the list. It is from /)).toBeTruthy();
+      expect(toggle('src/a.ts')).not.toBeNull();
+    });
+
+    it('shows one file of the list, then another without reading the list again', async () => {
+      const api = createFakeCommitChangesApi({
+        commits: {},
+        worktree: () => fakeWorktree([{ path: 'src/a.ts' }, { path: 'src/b.ts' }]),
+      });
+      const manifest = vi.spyOn(api, 'worktreeManifest');
+      const only = (path: string): ChangesViewerProps => ({
+        ...uncommitted,
+        source: { kind: 'worktree', specId: 'spec-1', paths: [path] },
+      });
+      const { show } = renderShown(api, only('src/a.ts'));
+      await waitFor(() => expect(expandedPaths()).toEqual(['src/a.ts']));
+      expect(screen.getByRole('button', { name: /^1 file, jump to file/ })).toBeTruthy();
+
+      show(only('src/b.ts'));
+      expect(expandedPaths()).toEqual(['src/b.ts']);
+
+      show(only('src/gone.ts'));
+      expect(screen.getByText('This file is no longer on the list')).toBeTruthy();
+      expect(manifest).toHaveBeenCalledTimes(1);
+      expect(api.calls.flatMap((call) => call.paths)).not.toContain('src/gone.ts');
+    });
+  });
+
+  describe('a conflict', () => {
+    const conflict: ChangesViewerProps = {
+      source: {
+        kind: 'conflict',
+        specId: 'spec-1',
+        head: FAKE_SHA,
+        tip: 'c'.repeat(40),
+        paths: ['src/a.ts'],
+      },
+      identity: { kind: 'conflict', target: 'main', state: 'markers' },
+    };
+
+    it('names both versions, without counts, and never beside each other', async () => {
+      viewerWidth = 1200;
+      const api = createFakeCommitChangesApi({
+        commits: {},
+        conflictPatch: (path) =>
+          [
+            `diff --git a/${path} b/${path}`,
+            `--- a/${path}`,
+            `+++ b/${path}`,
+            '@@ -1,1 +1,5 @@',
+            '+<<<<<<< HEAD',
+            ' const ours = 1;',
+            '+=======',
+            '+const theirs = 2;',
+            '+>>>>>>> origin/main',
+            '',
+          ].join('\n'),
+      });
+      renderShown(api, { ...conflict, splitByDefault: true });
+
+      const headings = () =>
+        [...document.querySelectorAll('tr[data-conflict="heading"]')].map((row) => row.textContent);
+      await waitFor(() =>
+        expect(headings()).toEqual([
+          expect.stringContaining('Your branch'),
+          expect.stringContaining('main'),
+        ]),
+      );
+      expect(document.body.textContent).not.toContain('<<<<<<<');
+      expect(document.querySelector('[data-changes-counts]')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Split view' })).toBeNull();
+    });
+
+    it('asks its host for the comparison again once the branches moved', async () => {
+      const api = createFakeCommitChangesApi({ commits: {} });
+      vi.spyOn(api, 'conflictPatches').mockRejectedValue(fakeRefusal('BRANCH_UPDATE_STALE'));
+      const onMovedBranch = vi.fn();
+      renderShown(api, { ...conflict, onMovedBranch });
+
+      expect(
+        await screen.findByText('The branch changed after the conflict was checked.'),
+      ).toBeTruthy();
+      expect(onMovedBranch).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('splits by default where the host asks, until the owner chooses', async () => {
+    viewerWidth = 1200;
+    const api = createFakeCommitChangesApi({
+      commits: { [FAKE_SHA]: fakeManifest([fakeChangedFile('src/a.ts')]) },
+    });
+    const pull: ChangesViewerProps = {
+      source: { kind: 'range', specId: 'spec-1', base: 'b'.repeat(40), head: FAKE_SHA },
+      identity: { kind: 'pull-request', reference: '#80' },
+    };
+    const { show } = renderShown(api, { ...pull, splitByDefault: true });
+    const pressed = () =>
+      screen.getByRole('button', { name: 'Split view' }).getAttribute('aria-pressed');
+    await waitFor(() => expect(pressed()).toBe('true'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Split view' }));
+    expect(pressed()).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'Split view' }));
+    show(pull);
+    expect(pressed()).toBe('true');
   });
 
   it('turns the fixture commits into manifests that add up', () => {

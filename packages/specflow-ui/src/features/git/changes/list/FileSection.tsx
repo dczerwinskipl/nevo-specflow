@@ -1,8 +1,8 @@
 import { memo, useCallback, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Copy } from 'lucide-react';
-import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
 import { Icon, IconButton, cn } from '@nevo/ui';
+import type { ChangedFile } from '../api';
 import { copyText } from '../../../../shared/clipboard/copyText';
 import type { ScrollAnchoring } from '../loading/scrollAnchoring';
 import { CHANGES_FILE_HEADER_TOP } from '../toolbar/toolbarFrame';
@@ -22,7 +22,7 @@ const FileActions = memo(function FileActions({
   file,
   narrow,
 }: {
-  readonly file: CommitChangedFile;
+  readonly file: ChangedFile;
   readonly narrow: boolean;
 }) {
   const { t } = useTranslation();
@@ -52,7 +52,7 @@ function FileHeader({
   sticky,
   onToggle,
 }: {
-  readonly file: CommitChangedFile;
+  readonly file: ChangedFile;
   /** The toggle's id: it names the file's section. */
   readonly toggleId: string;
   readonly expanded: boolean;
@@ -62,7 +62,7 @@ function FileHeader({
 }) {
   const fitted = useFittedPath(file);
   const folder = folderOf(file.path);
-  const changed = file.additions + file.deletions > 0;
+  const changed = file.additions + file.deletions > 0 && !file.uncounted;
   // The toggle's name is its text: the status, the whole folder (a shortened one is shown, the
   // whole one read) and the name; its counts follow in the row and `aria-expanded` its state.
   const fullFolder = folder ? <span className="sr-only">{folder}</span> : null;
@@ -164,7 +164,7 @@ function FileHeader({
 }
 
 export interface FileSectionProps {
-  readonly file: CommitChangedFile;
+  readonly file: ChangedFile;
   /** Its place among the `total` cards of its group, from 1: they are not all in the page. */
   readonly position: number;
   readonly total: number;
@@ -181,8 +181,8 @@ export interface FileSectionProps {
   readonly stickyHeader: boolean;
   readonly hydration: FileHydration;
   readonly presentation: DiffPresentation;
-  readonly onToggle: (file: CommitChangedFile) => void;
-  readonly onLoadDiff: (file: CommitChangedFile) => void;
+  readonly onToggle: (file: ChangedFile) => void;
+  readonly onLoadDiff: (file: ChangedFile) => void;
   /** The list knows the card's height while it is mounted, and keeps what is read in place. */
   readonly heights: CardHeights;
   readonly anchoring: ScrollAnchoring;

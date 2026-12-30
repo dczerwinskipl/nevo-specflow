@@ -181,7 +181,7 @@ describe('createPatchReader', () => {
     const range = { kind: 'range', specId: 'spec-1', base, head: SHA } as const;
     const reader = createPatchReader(api, range, manifestOf(files), noStale);
 
-    expect(reader.revision).toBe(`${base}..${SHA}`);
+    expect(reader.revisionOf('src/f0.ts')).toBe(`${base}..${SHA}`);
     const read = reader.read(files[0]!, false);
     await vi.advanceTimersByTimeAsync(20);
 

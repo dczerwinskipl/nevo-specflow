@@ -1,4 +1,4 @@
-import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
+import type { ChangedFile } from '../api';
 import { isLargeFile } from '../loading/patchNeed';
 
 /** Every card starts expanded up to this many non-record files (changes-viewer.md, "The list of file diffs")… */
@@ -9,9 +9,9 @@ export const INITIAL_EXPANDED_LINES = 3000;
 /** The viewer's list of a commit: its cards, then the SpecFlow records group. */
 export interface ChangesListModel {
   /** Every non-record file, in tree order: one card each. */
-  readonly code: readonly CommitChangedFile[];
+  readonly code: readonly ChangedFile[];
   /** The SpecFlow records, in tree order: the group's cards. */
-  readonly records: readonly CommitChangedFile[];
+  readonly records: readonly ChangedFile[];
   /** The commit changed SpecFlow records only: the group starts open. */
   readonly onlyRecords: boolean;
 }
@@ -42,7 +42,7 @@ export function compareTreeOrder(left: string, right: string): number {
   return a.length - b.length;
 }
 
-export function changesListModel(files: readonly CommitChangedFile[]): ChangesListModel {
+export function changesListModel(files: readonly ChangedFile[]): ChangesListModel {
   const ordered = [...files].sort((left, right) => compareTreeOrder(left.path, right.path));
   const code = ordered.filter((file) => file.kind !== 'specflow-record');
   const records = ordered.filter((file) => file.kind === 'specflow-record');

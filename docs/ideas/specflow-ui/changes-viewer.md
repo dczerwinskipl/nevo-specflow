@@ -12,15 +12,14 @@ tags:
   - changes
   - commit
   - range
-  - working-tree
   - hidden-context
 read_when:
-  - adding a source of changes beyond one attempt commit (a branch range, the working tree, a Session's commits, a Turn)
+  - adding a source of changes beyond one attempt commit (a Session's commits, a Turn, the start-point dialog's files)
   - deciding the deferred Changes viewer items (hidden context, opening a file from the history)
   - fixing a known limitation of the shipped Changes viewer
 summary: >
   Proposal: what remains open after the Changes viewer of an attempt commit shipped (#418): future
-  sources (branch range, uncommitted working tree, a Session's commits, a Turn), the deferred
+  sources (a Session's commits, a Turn), the deferred
   hidden-context expansion and per-file history links, design-system gaps (root tab description,
   app navigation collapse), the commit-wording cleanup, and the known limitations of scroll
   anchoring, find in page and patch caching.
@@ -42,17 +41,16 @@ This note keeps only what is still open.
 ## Future sources
 
 The viewer takes a **source** and a host-supplied **identity**; the list, file sections, Jump to
-file, loading, states and keyboard do not depend on the source. `commit` and `range` exist today.
+file, loading, states and keyboard do not depend on the source. `commit`, `range`,
+`worktree` (the uncommitted files) and `conflict` exist today.
 
 | Source                    | Identity                                                                                   | Freshness                                                | Later entry points                                                                                              |
 | ------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `range` (base → head)     | **Delivered (#428 B4).** `GitCompare` icon, "base 3c1a2b4 → feature/x", both shas copyable | immutable: both pinned to shas when the action is chosen | Repository's Branch status (View branch changes, View incoming changes); the start-point dialog's files not yet |
-| `working-tree`            | `FileDiff` icon, "Uncommitted · <branch>", "Read 10:42"                                    | live: re-read on focus, with the read time               | Repository's Working tree **View changes**, the Specification's Changes area (`/specs/:specId/changes`)         |
 | `commits` (Session total) | Session icon, "All changes of this session", "3 commits" under a disclosure                | immutable by its shas                                    | Session Context's Changes section header ("All changes")                                                        |
 | `turn`                    | needs its own design: no historical file contents are stored per Turn                      | —                                                        | a Turn's Work block                                                                                             |
 
-The tab identity is the source key (`commit:<sha>`, `range:<base>..<head>`, …). A full-width
-host (the Changes area) would use the same component. Each new source needs its own Runtime read;
+The tab identity is the source key (`commit:<sha>`, `range:<base>..<head>`, …). Each new source needs its own Runtime read;
 the commit read serves attempt commits and, with `repository.view`, the branch's commits; the range
 read serves only a range of the branch against its integration branch from a common ancestor
 ([ADR 0039](../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)). A

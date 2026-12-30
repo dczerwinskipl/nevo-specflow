@@ -1,5 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useMemo, useState } from 'react';
-import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
+import type { ChangedFile } from '../api';
 import { textMeasurer } from '../../../../shared/text-measure/measureText';
 import { folderOf, nameOf, shortenFolder, shortenName } from './pathShortening';
 
@@ -19,7 +19,7 @@ type Measure = (text: string) => number;
  */
 export interface PathFit {
   readonly oneLine: boolean;
-  readonly boxWidth: (file: CommitChangedFile) => number;
+  readonly boxWidth: (file: ChangedFile) => number;
   readonly measureFolder: Measure;
   readonly measureName: Measure;
 }
@@ -68,7 +68,7 @@ export function usePathFit(
       rowWidth -
       box.getBoundingClientRect().width -
       (counts ? counts.getBoundingClientRect().width + COUNTS_GAP : 0);
-    const countsWidth = (file: CommitChangedFile) => {
+    const countsWidth = (file: ChangedFile) => {
       const sides = [
         file.additions > 0 ? `+${String(file.additions)}` : '',
         file.deletions > 0 ? `−${String(file.deletions)}` : '',
@@ -94,13 +94,13 @@ export function usePathFit(
 }
 
 /** The folder and the name one header shows in its width (the whole path until measured). */
-export function useFittedPath(file: CommitChangedFile): { folder: string; name: string } {
+export function useFittedPath(file: ChangedFile): { folder: string; name: string } {
   const fit = useContext(PathFitContext);
 
   return useMemo(() => fittedPath(fit, file), [fit, file]);
 }
 
-function fittedPath(fit: PathFit | null, file: CommitChangedFile) {
+function fittedPath(fit: PathFit | null, file: ChangedFile) {
   const folder = folderOf(file.path);
   const name = nameOf(file.path);
   if (!fit) {

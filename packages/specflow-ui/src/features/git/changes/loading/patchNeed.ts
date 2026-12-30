@@ -1,7 +1,5 @@
-import {
-  COMMIT_PATCH_LARGE_LINES,
-  type CommitChangedFile,
-} from '@nevo/specflow-contracts/documents';
+import { COMMIT_PATCH_LARGE_LINES } from '@nevo/specflow-contracts/documents';
+import type { ChangedFile } from '../api';
 
 /**
  * What a file's card needs from the patches read:
@@ -15,12 +13,12 @@ import {
 export type PatchNeed = 'none' | 'batch' | 'load-diff' | 'full';
 
 /** A file whose manifest line counts are over the large threshold. */
-export function isLargeFile(file: CommitChangedFile): boolean {
-  return file.additions + file.deletions > COMMIT_PATCH_LARGE_LINES;
+export function isLargeFile(file: ChangedFile): boolean {
+  return !file.uncounted && file.additions + file.deletions > COMMIT_PATCH_LARGE_LINES;
 }
 
 /** What a Git mode holds: a symbolic link (`120000`), a submodule (`160000`) or a file. */
-function objectOfMode(mode: string): CommitChangedFile['object'] {
+function objectOfMode(mode: string): ChangedFile['object'] {
   return mode === '120000' ? 'symlink' : mode === '160000' ? 'submodule' : 'file';
 }
 
@@ -30,7 +28,7 @@ function objectOfMode(mode: string): CommitChangedFile['object'] {
  * so the removed lines are read like any text change; the manifest's `object` names only the new
  * side.
  */
-export function isTypeChange(file: CommitChangedFile): boolean {
+export function isTypeChange(file: ChangedFile): boolean {
   return (
     file.status === 'T' ||
     (file.oldMode !== undefined &&
@@ -41,15 +39,15 @@ export function isTypeChange(file: CommitChangedFile): boolean {
 
 /**
  * `loaded`: the owner pressed Load diff for this file (a large file, or one whose batched read
- * answered `too-large`). A symbolic link's target change and a submodule's commit change are one
+ * answered `too-large`). A file without counts is read to know what it holds. A symbolic link's target change and a submodule's commit change are one
  * line from the manifest; a type change is read as a patch.
  */
-export function patchNeed(file: CommitChangedFile, loaded: boolean): PatchNeed {
+export function patchNeed(file: ChangedFile, loaded: boolean): PatchNeed {
   if (
     file.hidden ||
     file.binary ||
     (file.object !== 'file' && !isTypeChange(file)) ||
-    file.additions + file.deletions === 0
+    (!file.uncounted && file.additions + file.deletions === 0)
   ) {
     return 'none';
   }

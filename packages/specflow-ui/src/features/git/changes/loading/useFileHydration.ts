@@ -1,13 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
-import type { ChangesManifest } from '../api';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ChangedFile, ChangesManifest } from '../api';
 import { useAppServices } from '../../../../app/useAppServices';
-import { commitChangesKeys, patchQueryOptions } from '../queries';
-import { sourceKey, sourceRevision, type ChangesSource } from '../source';
+import { commitChangesKeys, patchKey, patchQueryOptions } from '../queries';
+import { sourceRevision, type ChangesSource } from '../source';
+import { useSameSource } from '../useSameSource';
 import { BackgroundPreload } from './backgroundPreload';
 import { patchNeed, type PatchNeed } from './patchNeed';
-import { createPatchReader, type PatchReader } from './patchReader';
+import { StaleFileError, createPatchReader, type PatchReader } from './patchReader';
 import { RendererWindow, type RendererGeometry } from './rendererWindow';
 
 export interface FileHydrationInput {
@@ -18,7 +18,7 @@ export interface FileHydrationInput {
    * array, `expanded` and `loaded` stable between renders that do not change them: a new value is
    * a new set, scanned again from its start by the background preload.
    */
-  readonly files: readonly CommitChangedFile[];
+  readonly files: readonly ChangedFile[];
   readonly expanded: ReadonlySet<string>;
   /** Files whose Load diff the owner pressed. */
   readonly loaded: ReadonlySet<string>;
@@ -26,6 +26,8 @@ export interface FileHydrationInput {
   readonly root: Element | null;
   /** What an earlier window of this list measured (its tab shown again); read once. */
   readonly geometry?: RendererGeometry | undefined;
+  /** A conflict's branches moved: the host reads its comparison again. Called once per source. */
+  readonly onMovedBranch?: (() => void) | undefined;
 }
 
 /**
@@ -45,7 +47,12 @@ export interface FileHydration {
   /** Which expanded cards render their diff (near the viewport), with what far ones keep. */
   readonly window: RendererWindow;
   /** Priority 1. `full`: Load diff (the file alone, past the size threshold). */
-  readonly request: (file: CommitChangedFile, full?: boolean) => void;
+  readonly request: (file: ChangedFile, full?: boolean) => void;
+  /**
+   * The owner asks for a file that changed after the list was read: the list is read again, or a
+   * conflict's comparison by the host.
+   */
+  readonly refresh: (file: ChangedFile) => void;
 }
 
 export function useFileHydration(input: FileHydrationInput): FileHydration {
@@ -53,9 +60,20 @@ export function useFileHydration(input: FileHydrationInput): FileHydration {
   const source = useSameSource(input.source);
   const { commitChangesApi } = useAppServices();
   const queryClient = useQueryClient();
+  const { onMovedBranch } = input;
+  const movedBranch = useRef(onMovedBranch);
+  useLayoutEffect(() => {
+    movedBranch.current = onMovedBranch;
+  }, [onMovedBranch]);
   const reader = useMemo(
     () =>
       createPatchReader(commitChangesApi, source, manifest, () => {
+        if (source.kind === 'conflict') {
+          movedBranch.current?.();
+
+          return;
+        }
+
         void queryClient.invalidateQueries({
           queryKey: commitChangesKeys.manifest(source.specId, sourceRevision(source)),
         });
@@ -63,20 +81,13 @@ export function useFileHydration(input: FileHydrationInput): FileHydration {
     [commitChangesApi, queryClient, source, manifest],
   );
   useStoppedReads(reader);
+  useStaleFilesReadAgain(reader, source);
   const [rendererWindow] = useState(() => new RendererWindow(geometry));
   const preload = useMemo(
     () =>
       new BackgroundPreload({
         unread: (file) => {
-          const state = queryClient.getQueryState(
-            commitChangesKeys.patch(
-              reader.repository,
-              reader.readKey,
-              reader.revision,
-              file.path,
-              false,
-            ),
-          );
+          const state = queryClient.getQueryState(patchKey(reader, file.path, false));
 
           return (
             state === undefined || (state.status === 'pending' && state.fetchStatus === 'idle')
@@ -117,7 +128,7 @@ export function useFileHydration(input: FileHydrationInput): FileHydration {
   }, [preload, wanted]);
 
   const request = useCallback(
-    (file: CommitChangedFile, full = false) => {
+    (file: ChangedFile, full = false) => {
       const need = patchNeed(file, full);
       if (need === 'batch' || need === 'full') {
         void queryClient.prefetchQuery(patchQueryOptions(reader, file, need === 'full'));
@@ -126,9 +137,26 @@ export function useFileHydration(input: FileHydrationInput): FileHydration {
     [queryClient, reader],
   );
 
+  const refresh = useCallback(
+    (file: ChangedFile) => {
+      if (source.kind === 'conflict') {
+        movedBranch.current?.();
+        // The comparison may answer the same: then only this file is read again.
+        request(file);
+
+        return;
+      }
+
+      void queryClient.invalidateQueries({
+        queryKey: commitChangesKeys.manifest(source.specId, sourceRevision(source)),
+      });
+    },
+    [queryClient, source, request],
+  );
+
   return useMemo(
-    () => ({ reader, window: rendererWindow, request }),
-    [reader, rendererWindow, request],
+    () => ({ reader, window: rendererWindow, request, refresh }),
+    [reader, rendererWindow, request, refresh],
   );
 }
 
@@ -139,7 +167,7 @@ export function useFileHydration(input: FileHydrationInput): FileHydration {
  * turns false again once the body went far); the patch stays in its query either way. `ref` goes
  * on the body element.
  */
-export function useFilePatch(hydration: FileHydration, file: CommitChangedFile, loaded: boolean) {
+export function useFilePatch(hydration: FileHydration, file: ChangedFile, loaded: boolean) {
   const need: PatchNeed = patchNeed(file, loaded);
   const [near, setNear] = useState(false);
   const [reached, setReached] = useState(false);
@@ -182,30 +210,35 @@ function useStoppedReads(reader: PatchReader): void {
           return;
         }
 
-        const keyOf = (path: string, full: boolean) =>
-          commitChangesKeys.patch(reader.repository, reader.readKey, reader.revision, path, full);
         reader.stop(
           (path, full) =>
             (queryClient
               .getQueryCache()
-              .find({ queryKey: keyOf(path, full), exact: true })
+              .find({ queryKey: patchKey(reader, path, full), exact: true })
               ?.getObserversCount() ?? 0) > 0,
           // The query first: it goes back to unread, and keeps no failure.
           (path, full) =>
-            void queryClient.cancelQueries({ queryKey: keyOf(path, full), exact: true }),
+            void queryClient.cancelQueries({ queryKey: patchKey(reader, path, full), exact: true }),
         );
       });
     };
   }, [reader, queryClient]);
 }
 
-/** The first of equal sources a host passes: a new object naming the same changes keeps the reader. */
-function useSameSource(source: ChangesSource): ChangesSource {
-  const [held, setHeld] = useState(source);
-  const same = held.specId === source.specId && sourceKey(held) === sourceKey(source);
-  if (!same) {
-    setHeld(source);
-  }
+/**
+ * A list of uncommitted files read again gives a changed file a new content, and so a new read. One
+ * that came back to the content it had would keep its refusal: those are read again too.
+ */
+function useStaleFilesReadAgain(reader: PatchReader, source: ChangesSource): void {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (source.kind !== 'worktree') {
+      return;
+    }
 
-  return same ? held : source;
+    void queryClient.resetQueries({
+      queryKey: commitChangesKeys.patches(reader.repository, reader.readKey),
+      predicate: (query) => query.state.error instanceof StaleFileError,
+    });
+  }, [queryClient, reader, source]);
 }

@@ -42,7 +42,7 @@ export function ViewerHead({
           pill={pill}
           actions={<ChangesToolbarActions {...actions} />}
         />
-        <ChangesHead facts={facts} />
+        <ChangesHead facts={facts} spaced={frame.namedByHost} />
       </>
     );
   }
@@ -52,6 +52,8 @@ export function ViewerHead({
       identity={frame.identity}
       source={frame.source}
       showSha={frame.showSha}
+      namedByHost={frame.namedByHost}
+      freshness={frame.freshness}
       totals={totals}
       jump={jump}
       actions={actions}

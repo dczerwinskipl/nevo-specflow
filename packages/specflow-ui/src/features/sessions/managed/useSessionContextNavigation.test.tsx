@@ -95,7 +95,7 @@ describe('useSessionContextNavigation', () => {
     expect(captured.returnTo).toBeUndefined();
   });
 
-  it('reviews what a Turn changed at the uncommitted files of the Repository page', async () => {
+  it('reviews what a Turn changed at the uncommitted files of the Branch page', async () => {
     const { captured, router } = mount(sessionUrl('archive'));
     await act(async () => {
       await router.load();

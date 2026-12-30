@@ -134,7 +134,7 @@ const resolvedOperation = (): BranchUpdateStatusView => {
   };
 };
 
-describe('the branch update of the Repository page', () => {
+describe('the branch update of the Branch page', () => {
   it('offers Continue when the owner is back at once from resolving in the editor', async () => {
     const control: { moveTo?: (next: BranchUpdateStatusView) => void } = {};
     renderPanel(

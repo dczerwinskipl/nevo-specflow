@@ -177,13 +177,13 @@ under the result names it.
 The Specification's current pull request, merged into its integration branch, has one line about what
 is next:
 
-| Branch                                                 | Says                                   | Action                             |
-| ------------------------------------------------------ | -------------------------------------- | ---------------------------------- |
-| Behind the integration branch                          | "The branch is 1 commit behind `main`" | **Update branch**                  |
-| Update comes first, and the last fetch lacks the merge | Fetches once, then as above            |                                    |
-| Has newer commits on the remote                        | "The branch on origin has new commits" | **Open repository**, where Pull is |
-| Has new work that includes the merge                   | "The branch has new changes"           | **Create pull request**            |
-| Nothing new and not behind                             | nothing                                |                                    |
+| Branch                                                 | Says                                   | Action                         |
+| ------------------------------------------------------ | -------------------------------------- | ------------------------------ |
+| Behind the integration branch                          | "The branch is 1 commit behind `main`" | **Update branch**              |
+| Update comes first, and the last fetch lacks the merge | Fetches once, then as above            |                                |
+| Has newer commits on the remote                        | "The branch on origin has new commits" | **Open branch**, where Pull is |
+| Has new work that includes the merge                   | "The branch has new changes"           | **Create pull request**        |
+| Nothing new and not behind                             | nothing                                |                                |
 
 **Update branch** and **Create pull request** open the Branch page with their dialog.
 

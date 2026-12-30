@@ -4,7 +4,7 @@ import { GitWidgetFixture } from './GitWidget.stories-support';
 import { settleViewport } from '../../test-support/viewportSettle.stories-support';
 
 /*
- * The Repository block and the Commit panel (ADR 0029) on the real routed screens: the states of
+ * The Branch block and the Commit panel (ADR 0029) on the real routed screens: the states of
  * the reviewed mock as refined by the owner review of 2026-11-30 (compact block, overlay side
  * panel, the shared tree of files).
  */
@@ -21,7 +21,7 @@ const wait = { timeout: 15000 };
 const phone = { viewport: { value: 'mobile1', isRotated: false } };
 
 async function repository(canvasElement: HTMLElement) {
-  const heading = await within(canvasElement).findByRole('heading', { name: 'Repository' }, wait);
+  const heading = await within(canvasElement).findByRole('heading', { name: 'Branch' }, wait);
 
   return heading.closest('section')!;
 }
@@ -89,13 +89,13 @@ export const SavedInSpecFlowOnly: Story = {
   },
 };
 
-/** Git off: no Repository block and no empty band. */
+/** Git off: no Branch block and no empty band. */
 export const NoGit: Story = {
   args: { git: 'no-git' },
   play: async ({ canvasElement }) => {
     await within(canvasElement).findByRole('region', { name: 'Now' }, wait);
     await waitFor(() =>
-      expect(within(canvasElement).queryByRole('heading', { name: 'Repository' })).toBeNull(),
+      expect(within(canvasElement).queryByRole('heading', { name: 'Branch' })).toBeNull(),
     );
   },
 };

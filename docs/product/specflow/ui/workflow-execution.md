@@ -83,7 +83,7 @@ stands in place of the action it holds, here and on every other screen:
 | Revert      | Revert in progress        | Trwa revert       |
 | Another one | Git operation in progress | Trwa operacja Git |
 
-**Open repository** follows it ("Rebase in progress · Open repository"), except in a Session without a
+**Open branch** follows it ("Rebase in progress · Open branch"), except in a Session without a
 Specification, and in the [line of finished work](specification-overview.md#actions-of-finished-work) in
 Now, which is itself the link to the repository ("Rebase in progress ›").
 
@@ -438,7 +438,7 @@ and the **Task scope** row. Below the identity the page has two regions, arrange
 side from 1040 px of content width, down to 1024 px shrinking; one column with Secondary last below):
 
 - **Main** — **Now** (the Now block; omitted when cancelled), then **Sessions**.
-- **Secondary** — **Depends on**, **Documents**, **Context**, **Notes** and **Repository**.
+- **Secondary** — **Depends on**, **Documents**, **Context**, **Notes** and **Branch**.
 
 Task history opens beside the page as the workspace's Secondary.
 
@@ -653,7 +653,7 @@ The outcomes:
     assumed. Without any local branch the line reads "Create it in the repository first." The choice is not
     saved: the person edits the file, then checks again. Beside other problems the choice is behind the row.
   - **A Git operation that is not finished:** on this branch, for example a branch update that waits in
-    conflicts, the status names it ("Merge in progress") and has **Open repository** (primary) and **Check
+    conflicts, the status names it ("Merge in progress") and has **Open branch** (primary) and **Check
     again**. In the folder the branch merges into it reads "A Git operation is not finished in the folder this
     branch merges into". Both say "Finish or abort it."
   - **Integration checkout on another branch**, **Not on a branch**: what holds the Close and what to do.
@@ -1091,7 +1091,7 @@ of the provider after a restart.
   again. While nothing proves the outcome, the line on the page and on the Specification's row becomes
   "The agent may still be working. Check again in a moment." and is announced; a refused check or an
   answer that did not arrive says so in place of the line. Repository then says "Commit waits for the
-  agent" with an (i), as [while it works](specification-overview.md#what-the-repository-block-says). Distinct from Stopping: nobody asked it to stop, and it
+  agent" with an (i), as [while it works](specification-overview.md#what-the-branch-block-says). Distinct from Stopping: nobody asked it to stop, and it
   blocks its whole checkout, not one step. The ⋯ menu is gone and the inspector's Return waits
   until the outcome is known. An agent SpecFlow stopped itself
   (it refused the agent's output) is shown here only when its process tree cannot be proven ended;
@@ -1615,7 +1615,7 @@ id>` on `<branch>`: N documents and N files." Without an id (every path already 
   or their version in the repository changed" or "Git could not complete it"), and what
   waits with the way on ("The workflow waits for this commit. Fix the cause, then Retry commit."). When the
   files or their version changed a retry refuses them again, so the way on is the owner's own commit instead
-  ("Review and commit the files · Open repository"); it ends the wait. Retry commit stays for files that are all in
+  ("Review and commit the files · Open branch"); it ends the wait. Retry commit stays for files that are all in
   HEAD already or are again as the agent left them.
   "N files wait for the commit" opens the details: the branch, the code, the rest of Git's message
   and the files (five, then "and N more"). **Retry commit** is inside the note (a dedicated owner
@@ -1717,7 +1717,7 @@ Confirm and Reject in its notice, with a preview of the result
   What Confirm applies is not shown, and the result is not under "Needs you". The agent's result keeps its clock, in
   the neutral tone too: it does not wait for the owner now.
   - The line says what happens to the answer: "It will be applied automatically when the other agent finishes.",
-    "… when the Git operation ends." with **Open repository**, "… after the other agent's commit.", or "… in a
+    "… when the Git operation ends." with **Open branch**, "… after the other agent's commit.", or "… in a
     moment.". When Git took no commit at the last try, it is "It will be applied when Git can commit. Check
     .git/index.lock." and the (i), named
     "Why", says that another Git program may hold the repository, or left the file.
@@ -1742,7 +1742,7 @@ Confirm and Reject in its notice, with a preview of the result
     and Reject (with the feedback of the Reject already written). When what Confirm applies changed (the drafts it
     approves, their content, or the decisions on Tasks), the reason is "What you confirmed has changed."; SpecFlow
     does not say what changed, because it keeps only a digest. Otherwise it is "The confirmation could not be applied" (or "The
-    rejection") with the cause behind the (i) ("Why"), and **Open repository** when Git takes no commit or a commit
+    rejection") with the cause behind the (i) ("Why"), and **Open branch** when Git takes no commit or a commit
     of documents has to be finished. Beside the reason, **See the current content ›** opens the result's panel (in
     place of "Review full result ›" under the result). There **Your decision** then comes first, with the Tasks as
     they are now: a draft's documents open there to read, and Back returns to the decision. When what Confirm approves changed, the
@@ -1991,7 +1991,7 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   the owner's messages had not reached the agent, and "Continued in attempt 3"; attempt 3 reads
   "Continues attempt 2". A note the interrupted attempt decided is marked in Notes, on its row and
   in its details ([Notes](specification-notes.md)). While the work-in-progress commit is pending,
-  the Repository **Commit** is disabled with [the reason above it](specification-overview.md#what-the-repository-block-says)
+  the Repository **Commit** is disabled with [the reason above it](specification-overview.md#what-the-branch-block-says)
   (O5); once it failed, Commit is open again, as the recovery.
 - **Known gaps.** The dialog does not list the owner messages the stopped agent had not read (the
   history does). The Specification's NOW sees a refused resume (the row's `stop` cause), but not a
@@ -2008,7 +2008,7 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   means (nothing is undone; the agent's files stay uncommitted until you commit them, and finishing
   the step does not commit them) and the paths (the first five, then "and N more")
   ("The agent left no uncommitted files." when there are none). The list is the attempt's work as
-  the checkout's Git state names it now (ADR 0029), the files the Repository block counts as "by the
+  the checkout's Git state names it now (ADR 0029), the files the Branch block counts as "by the
   agent", never SpecFlow's own records. Opening the dialog reads that state again; until a read
   made since it opened answers (or when it cannot be read, or Git is off) the dialog names no files
   and does not say there are none. The Session stays open to read but no longer works on the step (or, when it is gone, "no
@@ -2016,7 +2016,7 @@ Specification's NOW and the Session's workflow notice (no navigation through the
 - Then Now is a person's attempt: "Attempt 3 · in progress since <time> · started by you · taken
   over from the agent", with Finish step.
 - In the Activity history the owner's latest ended attempt says what is left of their work: "N
-  changed files are not committed yet: commit them from Repository." or "Nothing is left
+  changed files are not committed yet: commit them on the Branch page." or "Nothing is left
   uncommitted." This reads the checkout as it is now, so older attempts say nothing. **Known gap**
   (dogfood 4b): the history records no commit of an owner's attempt, so it cannot name that
   attempt's own commit (sha) the way an agent attempt's "Committed · sha" does.

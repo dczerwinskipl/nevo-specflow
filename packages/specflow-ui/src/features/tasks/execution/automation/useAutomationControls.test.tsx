@@ -709,7 +709,7 @@ describe('automation during a Git operation', () => {
     // The list stays readable, and the operation stands where Save stood.
     expect(await panel.findByRole('checkbox', { name: /^Remember the last/ })).not.toBeNull();
     expect(panel.getByText(/Merge in progress/)).not.toBeNull();
-    expect(named('Open repository', panel)).not.toBeNull();
+    expect(named('Open branch', panel)).not.toBeNull();
     expect(named('Save', panel)).toBeNull();
     expect(named('Continue automation', panel)).toBeNull();
 

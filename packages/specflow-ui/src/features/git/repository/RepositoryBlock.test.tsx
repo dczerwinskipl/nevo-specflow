@@ -333,11 +333,11 @@ describe('RepositoryBlock', () => {
     expect(screen.queryByText('All changes committed')).toBeNull();
   });
 
-  it('links to the Repository screen from its header where one is given', async () => {
+  it('links to the Branch page from its header where one is given', async () => {
     const open = vi.fn();
     renderBlock(state([]), open);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Open repository' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open branch' }));
     expect(open).toHaveBeenCalledOnce();
   });
 
@@ -360,6 +360,6 @@ describe('RepositoryBlock', () => {
     renderBlock(state([]));
 
     expect(await screen.findByText('All changes committed')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Open repository' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open branch' })).toBeNull();
   });
 });

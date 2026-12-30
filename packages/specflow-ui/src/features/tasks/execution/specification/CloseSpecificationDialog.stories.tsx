@@ -528,7 +528,7 @@ export const ArchivedConflict: Story = {
   },
 };
 
-/** An update of the branch waits in conflicts: it is finished in Repository, not asked for again. */
+/** An update of the branch waits in conflicts: it is finished on the Branch page, not asked for again. */
 export const ArchivedUpdateNotFinished: Story = {
   args: {
     ...answers({
@@ -549,7 +549,7 @@ export const ArchivedUpdateNotFinished: Story = {
     const dialog = await openFromNow(canvasElement);
     await userEvent.click(await dialog.findByRole('button', CONFIRM));
     await expect(await dialog.findByText('Merge in progress')).toBeVisible();
-    await expect(dialog.getByRole('button', { name: 'Open repository' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Open branch' })).toBeVisible();
   },
 };
 

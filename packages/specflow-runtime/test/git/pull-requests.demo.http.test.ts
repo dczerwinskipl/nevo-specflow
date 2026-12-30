@@ -101,7 +101,7 @@ describe('the pull requests of the demo', () => {
     expect((await app.inject('/api/specs/nobody/change-requests')).statusCode).toBe(422);
   });
 
-  it('stand on a Repository page with its branch and commits', async () => {
+  it('stand on a Branch page with its branch and commits', async () => {
     expect(await read('/api/specs/admission/workspace')).toMatchObject({
       checkout: { kind: 'linked', integrationBranch: { branch: 'develop' } },
     });

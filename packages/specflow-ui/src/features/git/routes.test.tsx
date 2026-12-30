@@ -8,7 +8,7 @@ import { ChangeRequestPage } from './change-requests/ChangeRequestPage.stories-s
 afterEach(cleanup);
 
 describe('Update branch on the CI/CD page', () => {
-  it('opens the update of the Repository page once: its address does not ask again', async () => {
+  it('opens the update of the Branch page once: its address does not ask again', async () => {
     stubLayoutApis();
     const history = createMemoryHistory({ initialEntries: ['/specs/nevo-6/ci'] });
     const arrived: unknown[] = [];

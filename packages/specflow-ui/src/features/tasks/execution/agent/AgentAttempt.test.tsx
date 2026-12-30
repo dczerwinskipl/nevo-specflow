@@ -918,7 +918,7 @@ describe('a result that waits for the owner', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain(
-      'Confirm and Reject wait for this commit. ' + 'Review and commit the files · Open repository',
+      'Confirm and Reject wait for this commit. ' + 'Review and commit the files · Open branch',
     );
     expect(alert.textContent).not.toContain('Fix the cause');
   });
@@ -1070,7 +1070,7 @@ describe('a saved answer to an agent’s result', () => {
     ],
     [
       { waitsFor: 'git-operation' },
-      'It will be applied automatically when the Git operation ends.Open repository',
+      'It will be applied automatically when the Git operation ends.Open branch',
     ],
     [
       { waitsFor: 'attempt-commit' },
@@ -1089,7 +1089,7 @@ describe('a saved answer to an agent’s result', () => {
     expect(rowText(container)).toContain(`Confirmation saved${line}`);
     expect(screen.queryByText(/You will approve/)).toBeNull();
     expect(container.querySelector('button.bg-action-primary')).toBeNull();
-    expect(actions(container).filter((name) => name !== 'Open repository')).toEqual(['Withdraw']);
+    expect(actions(container).filter((name) => name !== 'Open branch')).toEqual(['Withdraw']);
     expect(container.textContent).not.toContain('index-locked');
     expect(needsPolling(saved)).toBe(true);
   });
@@ -1282,7 +1282,7 @@ describe('a saved answer to an agent’s result', () => {
 
     expect(rowText(container)).toContain('Decide againThe confirmation could not be applied');
     // What to do is on the Repository screen: its link is in the row, the cause behind the (i).
-    expect(screen.getByRole('button', { name: 'Open repository' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open branch' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Why' }));
     expect(await screen.findByText(/^Git cannot commit in this repository now/)).toBeTruthy();
   });
@@ -1920,7 +1920,7 @@ describe('the commit of a finished attempt', () => {
 
     const note = await screen.findByRole('alert');
     expect(await within(note).findByText(/Merge in progress/)).toBeTruthy();
-    expect(within(note).getByRole('button', { name: 'Open repository' })).toBeTruthy();
+    expect(within(note).getByRole('button', { name: 'Open branch' })).toBeTruthy();
     expect(within(note).queryByRole('button', { name: 'Retry commit' })).toBeNull();
     cleanup();
 
@@ -1964,7 +1964,7 @@ describe('the commit of a finished attempt', () => {
 
     expect((await screen.findByRole('alert')).textContent).toContain(
       'Cause: the agent’s files or their version in the repository changed' +
-        'Review and commit the files · Open repository',
+        'Review and commit the files · Open branch',
     );
     expect(document.body.textContent).not.toContain('Fix the cause');
   });
@@ -2302,9 +2302,9 @@ describe('while a Git operation is unfinished', () => {
     const { container } = renderNow('stopped', {}, { git: during('rebase') });
 
     expect(await screen.findByText(/^Rebase in progress/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Open repository' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open branch' })).toBeTruthy();
     // Where Resume agent stood; the rest of the row stays as it was.
-    expect(actions(container)).toEqual(['Open repository']);
+    expect(actions(container)).toEqual(['Open branch']);
     const menu = rowMenu(container);
     expect(menu).toContain('Open session');
     expect(menu).not.toContain('Switch agent…');

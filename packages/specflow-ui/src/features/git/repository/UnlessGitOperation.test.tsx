@@ -74,7 +74,7 @@ describe('UnlessGitOperation', () => {
 
       expect(await screen.findByText(new RegExp(text))).toBeTruthy();
       expect(retry()).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: 'Open repository' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Open branch' }));
       await waitFor(() => expect(history.location.pathname).toBe('/specs/sso/repository'));
 
       await readAgain(clean);

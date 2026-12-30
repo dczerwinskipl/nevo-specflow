@@ -111,7 +111,7 @@ CLI's `nevo-specflow commit`) is unchanged.
    continue, and the history says "Committed by you". A partial commit releases nothing. The same
    settle runs at Runtime startup, so a crash between the commit and the record never loses it. The
    Retry commit and the owner's commit of an attempt never interleave in one process.
-4. **UI.** The Repository block (Overview, Task page) is compact whatever the number of files:
+4. **UI.** The Branch block (Overview, Task page) is compact whatever the number of files:
    status, Branch, Base, the count, one line only when an action is really blocked, Commit, the pull
    request when known. The line and Commit follow the reason in `waits` alone: no screen decides for
    itself whether a commit is asked for. Commit opens an overlay side panel from the right (full screen below a wide

@@ -5761,7 +5761,7 @@
       "other": "Trwa operacja Git"
     },
     "repository": {
-      "heading": "Repozytorium",
+      "heading": "Branch",
       "upToDate": "Wszystko zacommitowane",
       "branch": "Branch",
       "base": "Baza",
@@ -5775,7 +5775,7 @@
       "incomplete": "SpecFlow nie potrafi rozróżnić tych plików. Zacommituj je w Gicie.",
       "commit": "Commit",
       "failed": "Nie udało się odczytać repozytorium.",
-      "openRepository": "Otwórz repozytorium",
+      "openRepository": "Otwórz branch",
       "byAgent_one": "{{count}} od agenta",
       "byAgent_few": "{{count}} od agenta",
       "byAgent_many": "{{count}} od agenta",

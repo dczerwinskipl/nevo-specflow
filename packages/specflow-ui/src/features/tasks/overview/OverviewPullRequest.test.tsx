@@ -34,7 +34,7 @@ const linkIn = (section: HTMLElement) =>
   within(section).queryByRole<HTMLAnchorElement>('link', { name: /#\d+ · / });
 
 describe('the pull request on the Overview', () => {
-  it('is only in the Repository block while Tasks are open', async () => {
+  it('is only in the Branch block while Tasks are open', async () => {
     show({ phase: 'working', pullRequest: 'running' });
 
     const link = await screen.findByRole('link', { name: '#82 · CI running' });
@@ -349,7 +349,7 @@ describe('the pull request on the Overview', () => {
     expect(actions()).toEqual(['*Close specification']);
   });
 
-  it('opens the dialog of a new one on the Repository page', async () => {
+  it('opens the dialog of a new one on the Branch page', async () => {
     show({ phase: 'closing', pullRequest: 'first-available' });
     fireEvent.click(await screen.findByRole('button', { name: 'Create pull request' }));
 

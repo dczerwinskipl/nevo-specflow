@@ -165,7 +165,7 @@ describe('CI/CD page', () => {
     ['merged-behind', 'The branch is 1 commit behind mainUpdate branch'],
     ['merged-list-older', 'The branch is 1 commit behind mainUpdate branch'],
     ['update-first', 'The branch is 1 commit behind mainUpdate branch'],
-    ['pull-first', 'The branch on origin has new commitsOpen repository'],
+    ['pull-first', 'The branch on origin has new commitsOpen branch'],
     ['next-available', 'The branch has new changesCreate pull request'],
   ])('says what is next after a merge: %s', async (scenario, text) => {
     await open({ scenario }, /^Merged today at /);

@@ -61,13 +61,13 @@ export type BranchHistoryCounts = Static<typeof BranchHistoryCountsSchema>;
 /**
  * Whether the integration branch has the work of the branch, decided by content. SpecFlow's own
  * records of the Specification do not count.
- * - `integrated`: a merge of the branch would bring nothing, and none of its merged work is known to
- *   be taken back.
- * - `changes`: the files the integration branch does not have as the branch changed them. Their diff is
- *   `base`..`head`.
+ * - `integrated`: a merge of the branch would bring nothing, and in no file is its merged work
+ *   completely gone.
+ * - `changes`: the files a merge of the branch would change or conflict in, whose diff is
+ *   `base`..`head`, and the ones of `takenBack`.
  * - `unknown`: it cannot be told. `host-unread`: the Git host never said what was merged;
- *   `merged-without-request`: the integration branch had some of the work before the branch was updated
- *   from it, and no change request names that merge, so what was taken back since cannot be seen;
+ *   `merged-without-request`: the branch changed files that differ from the integration branch, and no
+ *   known merge brought them, so whether that work was merged and taken back cannot be seen;
  *   `merged-commits-missing`: the last commit of a merged change request is not in this repository;
  *   `history-rewritten`: the commits a change request brought were replaced on the branch;
  *   `git-too-old`: Git before 2.43; `merge-program`: as for the conflicts; `failed`: Git could not say.
@@ -79,8 +79,9 @@ export const BranchIntegrationSchema = Type.Union([
     paths: Paths,
     total: Count,
     /**
-     * The ones of `paths` whose work was merged and is gone from the integration branch since, such as
-     * after a revert. That work is older than `base`: its diff is `takenBack.base`..`head`.
+     * The ones of `paths` whose work was merged and is completely gone from the integration branch
+     * since, such as after a revert. That work is older than `base`: its diff is
+     * `takenBack.base`..`head`.
      */
     takenBack: Type.Optional(
       Type.Object(
@@ -110,6 +111,21 @@ export const BranchIntegrationSchema = Type.Union([
 export type BranchIntegration = Static<typeof BranchIntegrationSchema>;
 
 /**
+ * Merged work of the branch that the integration branch changed or removed in part later. That is what
+ * happens to code: it says nothing about the branch, and it is never a revert.
+ */
+export const LaterChangesSchema = Type.Object(
+  {
+    /** The change request that brought the work; absent when only Git knows of the merge. */
+    reference: Type.Optional(Type.String()),
+    /** In how many of its files. */
+    files: Type.Integer({ minimum: 1 }),
+  },
+  closed,
+);
+export type LaterChanges = Static<typeof LaterChangesSchema>;
+
+/**
  * `GET /api/specs/:specId/branch/comparison`. A client ignores an answer whose `head` or `tip` is not
  * the one it shows.
  */
@@ -122,6 +138,8 @@ export const BranchComparisonSchema = Type.Object(
     conflicts: PredictedConflictsSchema,
     commits: BranchHistoryCountsSchema,
     integration: BranchIntegrationSchema,
+    /** One for each merge concerned, oldest first; absent when there is none, or it is not known. */
+    changedLater: Type.Optional(Type.Array(LaterChangesSchema, { minItems: 1 })),
   },
   closed,
 );

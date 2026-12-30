@@ -82,6 +82,29 @@ self.addEventListener('notificationclick', (event) => {
     self.clients
       .matchAll({ type: 'window', includeUncontrolled: true })
       .then(async (windowClients) => {
+        const visibleClient = windowClients.find(
+          (client) => client.focused || client.visibilityState === 'visible',
+        );
+        if (visibleClient && 'focus' in visibleClient) {
+          try {
+            if ('navigate' in visibleClient && visibleClient.url !== targetUrl) {
+              await visibleClient.navigate(targetUrl);
+            }
+
+            return await visibleClient.focus();
+          } catch {
+            // Fall through to openWindow if navigating/focusing the visible client fails.
+          }
+        }
+
+        if (self.clients.openWindow) {
+          try {
+            return await self.clients.openWindow(targetUrl);
+          } catch {
+            // Fall through to focusing an existing background client.
+          }
+        }
+
         for (const client of windowClients) {
           if ('focus' in client) {
             try {
@@ -91,13 +114,9 @@ self.addEventListener('notificationclick', (event) => {
 
               return await client.focus();
             } catch {
-              // Fall through to opening a new window if navigation/focus fails.
+              // Try next client.
             }
           }
-        }
-
-        if (self.clients.openWindow) {
-          return self.clients.openWindow(targetUrl);
         }
 
         return undefined;

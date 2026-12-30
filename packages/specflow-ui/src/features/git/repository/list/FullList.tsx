@@ -28,6 +28,12 @@ import { filesOf, listCount, listTitle } from './listOf';
 /** A search of commits reads from the Runtime: not for every letter. */
 const SEARCH_AFTER_MS = 250;
 
+/** What the list knows of the choice that the page may not. */
+interface Shown {
+  readonly query: string;
+  readonly commit?: BranchCommit;
+}
+
 export interface FullListProps {
   readonly model: RepositoryModel;
   readonly list: ListName;
@@ -36,8 +42,9 @@ export interface FullListProps {
   /** The files of a comparison; `undefined` while they are read. */
   readonly compared: readonly PageFile[] | undefined;
   readonly selected: Selection | undefined;
-  /** `commit`: the chosen one, which the page itself may not have. */
-  readonly onShow: (next: Selection, commit?: BranchCommit) => void;
+  /** What was searched for when the list was left; without it the list opens whole. */
+  readonly query?: string | undefined;
+  readonly onShow: (next: Selection, from: Shown) => void;
   /** Absent on a phone, whose header has the way back and the title, and beside the page. */
   readonly onBack?: (() => void) | undefined;
   /** Between the page and the diff on a very wide screen: a title and nothing to go back from. */
@@ -124,8 +131,8 @@ const isChosen = (selected: Selection | undefined, to: Selection) =>
 
 function Commits(props: FullListProps & { readonly list: 'unpushed' | 'origin' | 'incoming' }) {
   const { model, list, selected, onShow } = props;
-  const [query, setQuery] = useState('');
-  const [asked, setAsked] = useState('');
+  const [query, setQuery] = useState(props.query ?? '');
+  const [asked, setAsked] = useState(query.trim());
   useEffect(() => {
     const timer = setTimeout(() => setAsked(query.trim()), SEARCH_AFTER_MS);
 
@@ -142,7 +149,7 @@ function Commits(props: FullListProps & { readonly list: 'unpushed' | 'origin' |
 
           return {
             selected: isChosen(selected, to),
-            onOpen: () => onShow({ ...to, list }, commit),
+            onOpen: () => onShow({ ...to, list }, { query, commit }),
           };
         }}
       />
@@ -154,7 +161,7 @@ function Files(props: FullListProps) {
   const { model, list, item, compared, selected, onShow } = props;
   const { t } = useTranslation();
   const say = useMessage();
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(props.query ?? '');
   // A keystroke updates the field at once; the list follows when React has time.
   const asked = useDeferredValue(query).trim().toLowerCase();
   const all = isCompared(list) ? compared : filesOf(model, list);
@@ -166,7 +173,7 @@ function Files(props: FullListProps) {
   const whole: Selection = { show: list, ...(item === undefined ? {} : { item }) };
   const entry = (to: Selection) => ({
     selected: isChosen(selected, to),
-    onOpen: () => onShow({ ...to, list }),
+    onOpen: () => onShow({ ...to, list }, { query }),
   });
 
   return (

@@ -18,6 +18,7 @@ import { modelOf, type PageFile, type RepositoryModel } from '../model/model';
 import { shownFor, type SelectionReads } from '../model/selection';
 import { useSourceFiles } from '../reads/sourceFiles';
 import { useRepositoryReads } from '../reads/useRepositoryReads';
+import { useListPlace } from '../state/listPlace';
 import { NotShown, type NotThere } from './ShownState';
 import { useSelectionTexts } from './useShown';
 
@@ -25,8 +26,10 @@ interface ListParams {
   readonly specId: string;
   readonly list: ListName;
   /** Of a comparison: which pull request, or which part of the branch. */
-  readonly item?: string;
+  readonly item?: string | undefined;
 }
+
+export const listKey = ({ specId, list, item = '' }: ListParams) => `${specId}/${list}/${item}`;
 
 interface ListData extends ListParams {
   readonly model: RepositoryModel;
@@ -71,11 +74,12 @@ function ListHeader({ data: { model, list, item, compared } }: { readonly data: 
 }
 
 function ListScreen({
-  data: { model, unread, list, item, compared },
+  data: { specId, model, unread, list, item, compared },
 }: {
   readonly data: ListData;
 }) {
   const stack = useSecondaryStack<ListPages>();
+  const place = useListPlace(listKey({ specId, list, item }));
   const texts = useSelectionTexts(model);
 
   return (
@@ -87,7 +91,9 @@ function ListScreen({
           item={item}
           compared={compared}
           selected={undefined}
-          onShow={(next, commit) => {
+          query={place.query}
+          onShow={(next, { query, commit }) => {
+            place.leave(query);
             const shown = shownFor(next, model, { unread, commit, texts }, true);
             if (shown.kind === 'changes') {
               void stack.navTo(changesStack, aboveThePage(shown.params));
@@ -110,7 +116,7 @@ export const listStack = defineSecondaryStack<ListParams, ListData, ListPages>({
   screens: {
     list: {
       get title() {
-        return translateNow('git.page.back');
+        return translateNow('git.page.wholeList');
       },
       header: ListHeader,
       component: ListScreen,

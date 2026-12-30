@@ -3,7 +3,7 @@ import { useSecondaryNavigation, useWorkspaceCapabilities } from '@nevo/ui';
 import { commitHistoryStack } from '../../branch-update/CommitHistoryPanel';
 import { changesStack } from '../../changes/changesStack';
 import type { ListName, Selection } from '../address';
-import { aboveThePage, listStack, notShownStack } from '../detail/stacks';
+import { aboveThePage, listKey, listStack, notShownStack } from '../detail/stacks';
 import { useShown } from '../detail/useShown';
 import { isCompared, isFolded } from '../model/lists';
 import { openPullOf, type PageFile, type RepositoryModel } from '../model/model';
@@ -11,6 +11,7 @@ import { firstOfList, longListOf, selectionOf, type Shown } from '../model/selec
 import { useSourceFiles } from '../reads/sourceFiles';
 import type { PageReads } from '../reads/useRepositoryReads';
 import type { PageNavigation } from '../sections/navigation';
+import { useListPlaces } from '../state/listPlace';
 import { columnsFor } from './columns';
 
 /** A list in full, in the place of the sections or between them and the changes. */
@@ -97,6 +98,7 @@ export function useRepositorySelection(
   const [pressed, setPressed] = useState<Selection | undefined>(undefined);
   const [answered, setAnswered] = useState<string | undefined>(undefined);
   const [isAbove, setAbove] = useState(false);
+  const places = useListPlaces();
   const addressKey = keyOf(asked);
   const isAddress = (asked.show ?? asked.list) !== undefined && answered !== addressKey;
   const chosen = useFirstChoice(model, unread, asked);
@@ -155,7 +157,10 @@ export function useRepositorySelection(
     const name = wanted.list ?? (isLong && isWhole ? comparison.show : undefined);
     if (name) {
       const of = isCompared(name) ? wanted.item : undefined;
-      void stack.open(listStack, { specId, list: name, ...(of ? { item: of } : {}) });
+      const params = { specId, list: name, item: of };
+      // From the page a list opens anew; it keeps its place only for what is opened over it.
+      places.remove(listKey(params));
+      void stack.open(listStack, params);
     } else if (shown.kind === 'changes') {
       void stack.open(changesStack, aboveThePage(shown.params));
     } else if (shown.kind === 'history') {

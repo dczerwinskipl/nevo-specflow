@@ -22,6 +22,8 @@ export function Row({
 }: RowEntry & {
   readonly children: ReactNode;
   readonly 'data-pull-request'?: number;
+  /** Tells rows of one name apart, when the focus returns to a list that was mounted again. */
+  readonly 'data-focus-key'?: string;
 }) {
   return (
     <button
@@ -111,7 +113,7 @@ export function FileRow({
   const name = path.slice(path.lastIndexOf('/') + 1);
 
   return (
-    <Row {...entry}>
+    <Row {...entry} data-focus-key={path}>
       <span className={cn('flex h-[1lh] items-center', !isInFolder && 'pointer-coarse:self-start')}>
         {/* A file of a conflict that waits is one that both sides changed. */}
         <StatusLetter status={status === 'U' ? 'M' : status} />
@@ -137,7 +139,7 @@ export function CommitRow({ commit, ...entry }: RowEntry & { readonly commit: Br
   ];
 
   return (
-    <Row {...entry}>
+    <Row {...entry} data-focus-key={commit.sha}>
       <span className="grid min-w-0 flex-1">
         <span className="line-clamp-2 wrap-anywhere" title={commit.subject}>
           {commit.subject}

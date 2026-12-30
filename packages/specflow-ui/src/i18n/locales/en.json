@@ -6632,6 +6632,7 @@
       "openPull": "Open PR",
       "back": "Repository",
       "searchFiles": "Find a file",
+      "wholeList": "Full list",
       "searchCommits": "Find a commit",
       "noMatch": "Nothing matches.",
       "listFailed": "Couldn't load the list.",

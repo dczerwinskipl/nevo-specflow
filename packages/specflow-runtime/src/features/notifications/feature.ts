@@ -212,10 +212,6 @@ export function createNotificationsFeature(options?: NotificationsFeatureOptions
         },
       });
 
-      app.addHook('onReady', () => {
-        reconciliation.start();
-      });
-
       app.addHook('onClose', async () => {
         unsubscribeEvents();
         await reconciliation.stop();
@@ -224,6 +220,8 @@ export function createNotificationsFeature(options?: NotificationsFeatureOptions
           store.close();
         }
       });
+
+      reconciliation.start();
     },
   };
 }

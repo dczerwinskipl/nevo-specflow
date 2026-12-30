@@ -141,7 +141,7 @@ export const SpecificationClosingSchema = Type.Object(
         'interrupted',
       ] as const),
     ),
-    /** The last look in the background ended in an error. It is in the log, and SpecFlow looks again. */
+    /** The last looks in the background ended in an error. It is in the log, and SpecFlow looks again. */
     failedAt: Type.Optional(Type.String()),
   },
   closed,

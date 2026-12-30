@@ -151,9 +151,6 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
             plan.via !== undefined && closings
               ? await closings.alone(body.operationId, close)
               : await close();
-          if (result.closing) {
-            closings?.notice([result.closing]);
-          }
 
           return reply
             .code(isSettled(result.status) ? 200 : 202)

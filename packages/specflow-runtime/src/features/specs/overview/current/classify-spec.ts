@@ -1,3 +1,4 @@
+import type { SpecificationClosing } from '@nevo/specflow-contracts/specs';
 import type { CurrentSpecClassification } from '@nevo/specflow-contracts/specs/overview';
 
 import { needsSomebody } from '../../closing/shown';
@@ -9,7 +10,10 @@ import type { CurrentSpecRecord, CurrentSpecSignalRecord } from '../repository/m
  * on by itself), then a run at a step, a Session executing or a closing (in progress), then a run not
  * started, then an ended run.
  */
-export function classifyCurrentSpec(spec: CurrentSpecRecord): CurrentSpecClassification {
+export function classifyCurrentSpec(
+  spec: CurrentSpecRecord,
+  closing?: SpecificationClosing,
+): CurrentSpecClassification {
   const attention = [...(spec.signals ?? [])]
     .filter(isAttentionSignal)
     .sort((left, right) => right.priority - left.priority)[0];
@@ -22,8 +26,8 @@ export function classifyCurrentSpec(spec: CurrentSpecRecord): CurrentSpecClassif
     };
   }
 
-  if (spec.closing) {
-    return { section: needsSomebody(spec.closing) ? 'requires-attention' : 'in-progress' };
+  if (closing) {
+    return { section: needsSomebody(closing) ? 'requires-attention' : 'in-progress' };
   }
 
   if (spec.currentExecutions && spec.currentExecutions.length > 0) {

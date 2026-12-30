@@ -53,17 +53,14 @@ beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
 describe('the closing loop', () => {
-  it('looks at every closing at its start and once a minute, until none is left', async () => {
+  it('looks at every closing at its start and once a minute, whoever started it', async () => {
     const { closings, looks, loop } = project(closing('a'), closing('b'));
-    loop.notice([closing('a')]);
     await pass(2 * MINUTE);
     expect(looks).toEqual([]);
 
     loop.start();
     await pass(0);
     expect(looks).toEqual(['a', 'b']);
-    // Reading them does not bring a look forward.
-    loop.notice([closing('a')]);
     await pass(MINUTE - 1);
     expect(looks).toHaveLength(2);
     await pass(1);
@@ -72,14 +69,13 @@ describe('the closing loop', () => {
     closings.clear();
     await pass(MINUTE);
     expect(looks).toHaveLength(4);
-    expect(vi.getTimerCount()).toBe(0);
 
-    // One that the CLI started.
+    // The CLI starts one, and nobody reads a page.
     closings.set('c', closing('c'));
-    loop.notice([closing('c')]);
     await pass(MINUTE);
     expect(looks.at(-1)).toBe('c');
     loop.stop();
+    expect(vi.getTimerCount()).toBe(0);
     await pass(5 * MINUTE);
     expect(looks).toHaveLength(5);
   });
@@ -142,13 +138,16 @@ describe('the closing loop', () => {
     await pass(MINUTE);
     expect(looks).toEqual(['a', 'b']);
     expect(failures.at(-1)).toEqual(['a', 'broken']);
+    // Once can be chance.
+    expect(loop.failedAt('a')).toBeUndefined();
+    await pass(MINUTE);
     expect(loop.failedAt('a')).toEqual(expect.any(String));
     expect(loop.failedAt('b')).toBeUndefined();
 
     engine.onLook = () => undefined;
 
     await pass(MINUTE);
-    expect(looks).toEqual(['a', 'b', 'a', 'b']);
+    expect(looks).toEqual(['a', 'b', 'a', 'b', 'a', 'b']);
     expect(loop.failedAt('a')).toBeUndefined();
   });
 
@@ -158,7 +157,7 @@ describe('the closing loop', () => {
       loop.start();
       await pass(3 * MINUTE);
       expect(looks).toEqual([]);
-      expect(vi.getTimerCount()).toBe(0);
+      loop.stop();
     }
   });
 

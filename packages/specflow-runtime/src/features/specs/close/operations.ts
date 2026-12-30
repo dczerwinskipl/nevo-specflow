@@ -141,10 +141,6 @@ export function registerCloseOperationRoutes(
             throw new CloseNotFoundError();
           }
 
-          if (result.closing) {
-            closings?.notice([result.closing]);
-          }
-
           return reply
             .code(isSettled(result.status) ? 200 : 202)
             .send(closeResult(result, request, { closings, filesSent: body.files !== undefined }));
@@ -177,11 +173,8 @@ export function registerCloseOperationRoutes(
         const cancel = () =>
           cancelCloseOperation(engine, operationId, request.authz.readContext().subject);
         const result = await (closings ? closings.alone(operationId, cancel) : cancel());
-        if (result.closing) {
-          closings?.notice([result.closing]);
-          if (result.closing.isCancelling) {
-            closings?.lookAfterCancel(operationId);
-          }
+        if (result.closing?.isCancelling) {
+          closings?.lookAfterCancel(operationId);
         }
 
         return reply

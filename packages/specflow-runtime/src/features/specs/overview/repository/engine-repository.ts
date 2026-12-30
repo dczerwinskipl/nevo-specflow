@@ -71,11 +71,12 @@ export function workflowAttentionSignal(
 export function createEngineSpecsOverviewRepository(
   engine: SpecFlowEngine,
   execution?: OverviewExecution,
-  closings?: () => Promise<ReadonlyMap<string, PublicClosing>>,
+  /** `undefined`: they cannot be read. */
+  closings?: () => Promise<ReadonlyMap<string, PublicClosing> | undefined>,
 ): SpecsOverviewRepository {
   async function read(isVisibleSpec?: (specId: string) => boolean) {
     // First: one that is over by the time the sources are read is in the archive there.
-    const closing = await closings?.();
+    const closing = closings ? await closings() : new Map<string, PublicClosing>();
     const discovered = await readCanonicalSpecSources(engine, isVisibleSpec);
     // The existing Overview DTO cannot represent unavailable canonical rows.
     // Fail closed with typed 503 instead of silently losing a bound Spec.
@@ -104,9 +105,12 @@ export function createEngineSpecsOverviewRepository(
     const projected = available.map((item) =>
       project(item, executions.get(item.specId), closing?.get(item.specId)),
     );
-    const revision = createHash('sha256').update(JSON.stringify(projected)).digest('hex');
+    const unreadable = closing === undefined ? { closingsUnreadable: true as const } : {};
+    const revision = createHash('sha256')
+      .update(JSON.stringify(closing === undefined ? [projected, unreadable] : projected))
+      .digest('hex');
 
-    return { revision, items: projected };
+    return { items: projected, shared: { revision, ...unreadable } };
   }
 
   return {
@@ -114,7 +118,7 @@ export function createEngineSpecsOverviewRepository(
       const snapshot = await read(isVisibleSpec);
 
       return {
-        revision: snapshot.revision,
+        ...snapshot.shared,
         items: snapshot.items
           .filter((item) => item.location === 'active')
           .map((item) => item.current),
@@ -124,7 +128,7 @@ export function createEngineSpecsOverviewRepository(
       const snapshot = await read(isVisibleSpec);
 
       return {
-        revision: snapshot.revision,
+        ...snapshot.shared,
         items: snapshot.items
           .filter((item) => item.location === 'archive')
           .map((item) => item.archive),

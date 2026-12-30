@@ -4,7 +4,6 @@ import type { ClosingObstacleSchema, SpecificationClosing } from '@nevo/specflow
 import type { Static } from 'typebox';
 
 import type { RequestAuthorization } from '../../auth';
-import { needsDecision } from './loop';
 
 /** A closing for anybody who may see the Specification: without the files and texts of a standing. */
 export function shownClosing(
@@ -29,11 +28,21 @@ export function shownClosing(
 }
 
 function shownStanding({
-  paths: _paths,
-  detail: _detail,
-  ...standing
+  kind,
+  at,
+  reason,
+  count,
+  retryAt,
+  failedLooks,
 }: NonNullable<PublicClosing['standing']>): NonNullable<SpecificationClosing['standing']> {
-  return standing;
+  return {
+    kind,
+    at,
+    ...(reason !== undefined ? { reason } : {}),
+    ...(count !== undefined ? { count } : {}),
+    ...(retryAt !== undefined ? { retryAt } : {}),
+    ...(failedLooks !== undefined ? { failedLooks } : {}),
+  };
 }
 
 /** What {@link shownClosing} leaves out of its standing, for a person who may close. */
@@ -65,15 +74,23 @@ export function seesRepository(
 /** The looks without an answer after which it is no pause of the host any more. */
 const SILENT_LOOKS = 3;
 
-/** Whether it goes on only after somebody did something. */
-export function needsSomebody(closing: PublicClosing): boolean {
-  const { standing } = closing;
-  if (standing === undefined) {
-    return needsDecision(closing);
+/** How long a merge may need to be seen in the integration branch; the Engine waits as long. */
+const MERGE_ARRIVES_MS = 10 * 60_000;
+
+/** Whether a Specification that is not closed yet goes on only after somebody did something. */
+export function needsSomebody({ standing, failedAt }: SpecificationClosing): boolean {
+  if (failedAt !== undefined || (standing?.failedLooks ?? 0) >= SILENT_LOOKS) {
+    return true;
   }
 
-  return (
-    (standing.kind !== 'ci-running' && standing.kind !== 'host-silent') ||
-    (standing.failedLooks ?? 0) >= SILENT_LOOKS
-  );
+  switch (standing?.kind) {
+    case undefined:
+    case 'ci-running':
+    case 'host-silent':
+      return false;
+    case 'merge-not-in-main':
+      return Date.now() - Date.parse(standing.at) >= MERGE_ARRIVES_MS;
+    default:
+      return true;
+  }
 }

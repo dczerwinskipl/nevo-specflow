@@ -11,7 +11,7 @@ const AFTER_CANCEL_MS = 16_000;
  */
 const REMOVAL_RESTS_MS = 5 * 60_000;
 
-/** The timer id for a look at every closing. */
+/** The id of a look at every closing. */
 const EVERY_ONE = 'every-one';
 
 export interface ClosingLoopOptions {
@@ -33,13 +33,14 @@ export type ClosingLoop = ReturnType<typeof createClosingLoop>;
 
 /**
  * Goes on with the closings that wait for a pull request: a look at each one a minute, one after
- * another, and only while there is one. What only a person can settle is left alone.
+ * another. It reads which ones there are every time, because the CLI or another Runtime can start
+ * one; without any that is a look into an empty folder. What only a person can settle is left alone.
  */
 export function createClosingLoop({ closings, look, onFailure }: ClosingLoopOptions) {
   let state: 'not-started' | 'runs' | 'stopped' = 'not-started';
   let turn: Promise<unknown> = Promise.resolve();
   const running = new Map<string, Promise<unknown>>();
-  const failures = new Map<string, string>();
+  const failures = new Map<string, { readonly at: string; readonly inARow: number }>();
   const removals = new Map<string, { readonly attempt: string; readonly since: number }>();
   const lookLater = (id: string) => {
     turn = turn.then(() => (id === EVERY_ONE ? lookAtAll() : lookAt(id)));
@@ -63,17 +64,6 @@ export function createClosingLoop({ closings, look, onFailure }: ClosingLoopOpti
     return result;
   }
 
-  /** Whoever started or read them: from now on they are looked at. */
-  function notice(found: readonly PublicClosing[]): void {
-    if (state !== 'runs') {
-      return;
-    }
-
-    for (const closing of found) {
-      everyMinute.hold(closing.operationId, !needsDecision(closing));
-    }
-  }
-
   function mayRemove({ operationId, removal }: PublicClosing): boolean {
     if (removal?.attempt === undefined) {
       return true;
@@ -89,11 +79,6 @@ export function createClosingLoop({ closings, look, onFailure }: ClosingLoopOpti
     return false;
   }
 
-  function forget(operationId: string): void {
-    failures.delete(operationId);
-    removals.delete(operationId);
-  }
-
   const lookAt = (operationId: string) =>
     alone(operationId, async () => {
       if (state !== 'runs') {
@@ -107,16 +92,16 @@ export function createClosingLoop({ closings, look, onFailure }: ClosingLoopOpti
           known === undefined || needsDecision(known)
             ? known
             : await look(operationId, (closing) => !needsDecision(closing) && mayRemove(closing));
+        failures.delete(operationId);
         if (now === undefined) {
-          forget(operationId);
-        } else {
-          failures.delete(operationId);
-          notice([now]);
+          removals.delete(operationId);
         }
       } catch (error) {
-        failures.set(operationId, new Date().toISOString());
+        failures.set(operationId, {
+          at: new Date().toISOString(),
+          inARow: (failures.get(operationId)?.inARow ?? 0) + 1,
+        });
         onFailure(error, operationId);
-        everyMinute.hold(operationId, true);
       }
     });
 
@@ -125,19 +110,22 @@ export function createClosingLoop({ closings, look, onFailure }: ClosingLoopOpti
       return;
     }
 
+    everyMinute.hold(EVERY_ONE, true);
     try {
       (await closings()).forEach(({ operationId }) => lookLater(operationId));
     } catch (error) {
       onFailure(error);
-      everyMinute.hold(EVERY_ONE, true);
     }
   }
 
   return {
     alone,
-    notice,
-    /** When the last look at it ended in an error. */
-    failedAt: (operationId: string): string | undefined => failures.get(operationId),
+    /** When the last look at it ended in an error, and not for the first time in a row. */
+    failedAt(operationId: string): string | undefined {
+      const failure = failures.get(operationId);
+
+      return failure && failure.inARow > 1 ? failure.at : undefined;
+    },
     /** A person cancels it, and the host was not sure yet. */
     lookAfterCancel: (operationId: string): void => {
       if (state === 'runs') {

@@ -1,4 +1,4 @@
-import type { PublicClosing } from '@nevo/specflow-engine';
+import type { SpecificationClosing } from '@nevo/specflow-contracts/specs';
 import { describe, expect, it } from 'vitest';
 
 import type { CurrentSpecRecord } from '../repository/model';
@@ -130,37 +130,31 @@ describe('Current Specs Overview classification', () => {
   });
 
   it('shows a closing as going on until it waits for somebody', () => {
-    const closing = {
-      operationId: 'operation',
-      specId: 'spec',
-      step: 'waiting',
-      isCancelling: false,
-      startedAt: '2026-12-30T08:00:00Z',
-      startedBy: 'owner',
-      workspaceId: 'worktree',
-    } as const;
-    const at = closing.startedAt;
-    const sectionOf = (change: Partial<PublicClosing>) =>
-      classifyCurrentSpec(
-        spec({
-          workflow: { kind: 'ended', outcome: 'completed' },
-          closing: { ...closing, ...change },
-        }),
-      ).section;
+    const at = '2026-12-30T08:00:00Z';
+    const now = new Date().toISOString();
+    const sectionOf = (change: Partial<SpecificationClosing>) =>
+      classifyCurrentSpec(spec({ workflow: { kind: 'ended', outcome: 'completed' } }), {
+        operationId: 'operation',
+        step: 'waiting',
+        startedAt: at,
+        ...change,
+      }).section;
 
     expect(
       [
         {},
         { standing: { kind: 'ci-running', at } },
         { standing: { kind: 'host-silent', at, failedLooks: 2 } },
-      ].map((change) => sectionOf(change as Partial<PublicClosing>)),
-    ).toEqual(['in-progress', 'in-progress', 'in-progress']);
+        { standing: { kind: 'merge-not-in-main', at: now } },
+      ].map((change) => sectionOf(change as Partial<SpecificationClosing>)),
+    ).toEqual(Array(4).fill('in-progress'));
     expect(
       [
         { standing: { kind: 'ci-failed', at } },
         { standing: { kind: 'ci-running', at, failedLooks: 3 } },
-        { step: 'worktree', removal: { attempt: 'first', reason: 'files-need-decision' } },
-      ].map((change) => sectionOf(change as Partial<PublicClosing>)),
-    ).toEqual(['requires-attention', 'requires-attention', 'requires-attention']);
+        { standing: { kind: 'merge-not-in-main', at: '2026-12-30T07:00:00Z' } },
+        { failedAt: now },
+      ].map((change) => sectionOf(change as Partial<SpecificationClosing>)),
+    ).toEqual(Array(4).fill('requires-attention'));
   });
 });

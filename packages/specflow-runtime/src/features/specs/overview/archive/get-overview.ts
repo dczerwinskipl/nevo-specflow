@@ -33,6 +33,7 @@ export async function getArchiveOverview(
     revision: snapshot.revision,
     collection: 'archive',
     items,
+    ...(snapshot.closingsUnreadable ? { closingsUnreadable: true } : {}),
   };
 }
 

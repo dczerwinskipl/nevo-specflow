@@ -4,7 +4,7 @@ import { NamedTaskTitlesSchema } from '../../tasks/task-list';
 import { WorkflowActorSchema } from '../../workflow/actor';
 import { HandoffSchema } from '../../workflow/projection';
 import { WorkspaceAttentionSchema } from '../workspace';
-import { SpecOverviewItemSchema } from './common';
+import { ClosingsUnreadableSchema, SpecOverviewItemSchema } from './common';
 
 export const CurrentSpecAttentionReasonSchema = Type.Union([
   Type.Literal('input'),
@@ -241,6 +241,7 @@ export const CurrentSpecsOverviewSchema = Type.Object(
       description:
         'Current Specification records after per-item spec.view authorization filtering.',
     }),
+    closingsUnreadable: ClosingsUnreadableSchema,
   },
   { additionalProperties: false },
 );

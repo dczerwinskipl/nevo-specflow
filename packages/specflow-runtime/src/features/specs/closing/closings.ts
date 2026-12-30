@@ -9,14 +9,11 @@ import { createClosingLoop, type ClosingLoop } from './loop';
 import { seesRepository, shownClosing } from './shown';
 
 /** The closings of the project that go through a pull request, for the routes that start or show them. */
-export interface Closings extends Pick<ClosingLoop, 'alone' | 'notice' | 'lookAfterCancel'> {
-  /**
-   * Those that are not over, by Specification. The CLI can have started one, so a read is also how
-   * the loop learns of it.
-   */
+export interface Closings extends Pick<ClosingLoop, 'alone' | 'lookAfterCancel'> {
+  /** Those that are not over, by Specification. */
   readonly list: () => Promise<ReadonlyMap<string, PublicClosing>>;
-  /** {@link list} for a view that has more to show: when they cannot be read, it shows none. */
-  readonly listOrNone: () => Promise<ReadonlyMap<string, PublicClosing>>;
+  /** {@link list} for a view that has more to show; `undefined`: they cannot be read. */
+  readonly listIfReadable: () => Promise<ReadonlyMap<string, PublicClosing> | undefined>;
   readonly show: (closing: PublicClosing, authz: RequestAuthorization) => SpecificationClosing;
 }
 
@@ -35,7 +32,6 @@ export function createClosings({
   releaseWorkspace,
   log,
 }: ClosingsOptions): Closings & Pick<ClosingLoop, 'start' | 'stop'> {
-  const closings = () => listClosings(engine);
   const onFailure = (error: unknown, operationId?: string) =>
     log.warn(
       { err: error, ...(operationId !== undefined ? { operationId } : {}) },
@@ -44,7 +40,7 @@ export function createClosings({
         : 'A closing through a pull request could not go on',
     );
   const loop = createClosingLoop({
-    closings,
+    closings: () => listClosings(engine),
     look: (operationId, mayRemove) =>
       lookAtClosing(
         { engine, ...(releaseWorkspace ? { releaseWorkspace } : {}) },
@@ -53,21 +49,17 @@ export function createClosings({
       ),
     onFailure,
   });
-  const list = async () => {
-    const found = await closings();
-    loop.notice(found);
-
-    return new Map(found.map((closing) => [closing.specId, closing]));
-  };
+  const list = async () =>
+    new Map((await listClosings(engine)).map((closing) => [closing.specId, closing]));
 
   return {
     ...loop,
     list,
-    listOrNone: () =>
+    listIfReadable: () =>
       list().catch((error: unknown) => {
         onFailure(error);
 
-        return new Map<string, PublicClosing>();
+        return undefined;
       }),
     show(closing, authz) {
       const failedAt = loop.failedAt(closing.operationId);

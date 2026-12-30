@@ -66,6 +66,7 @@ export async function getCurrentOverview(
     collection: 'current',
     sections,
     items,
+    ...(snapshot.closingsUnreadable ? { closingsUnreadable: true } : {}),
   };
 }
 
@@ -73,6 +74,8 @@ function toOverviewItem(
   spec: CurrentSpecRecord,
   showClosing: ShowClosing | undefined,
 ): CurrentSpecOverviewItem {
+  const closing = spec.closing && showClosing?.(spec.closing);
+
   return {
     id: spec.id,
     title: spec.title,
@@ -80,12 +83,12 @@ function toOverviewItem(
     ...(spec.pullRequests === undefined ? {} : { pullRequests: [...spec.pullRequests] }),
     ...(spec.tags === undefined ? {} : { tags: [...spec.tags] }),
     updatedAt: spec.updatedAt,
-    ...(spec.closing && showClosing ? { closing: showClosing(spec.closing) } : {}),
+    ...(closing ? { closing } : {}),
     workflow: spec.workflow === null ? null : structuredClone(spec.workflow),
     ...(spec.attention ? { attention: structuredClone(spec.attention) } : {}),
     ...(spec.unreadable ? { unreadable: { reason: spec.unreadable.reason } } : {}),
     progress: spec.progress,
-    classification: classifyCurrentSpec(spec),
+    classification: classifyCurrentSpec(spec, closing),
     signals: spec.signals?.map((signal) => ({ ...signal })) ?? null,
     currentExecutions:
       spec.currentExecutions?.map((execution) => ({

@@ -117,7 +117,7 @@ export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): Run
       ? createEngineSpecsOverviewRepository(
           options.dependencies.engine,
           options.dependencies.overviewExecution,
-          async () => (await closings?.listOrNone()) ?? new Map(),
+          async () => (closings ? closings.listIfReadable() : new Map()),
         )
       : undefined);
   // Same rule for the workspace identity: an injected repository (demo) wins, the Engine is the

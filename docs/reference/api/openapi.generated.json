@@ -75932,6 +75932,13 @@
                             "additionalProperties": false
                           },
                           "description": "Current Specification records after per-item spec.view authorization filtering."
+                        },
+                        "closingsUnreadable": {
+                          "type": "boolean",
+                          "description": "The closings through a pull request could not be read, so no item says that it is being closed. Absent: they were read.",
+                          "enum": [
+                            true
+                          ]
                         }
                       },
                       "additionalProperties": false
@@ -76483,6 +76490,13 @@
                             "additionalProperties": false
                           },
                           "description": "Historical Specification records after per-item spec.view filtering. Archive has no Current classification, signals, sections or current executions."
+                        },
+                        "closingsUnreadable": {
+                          "type": "boolean",
+                          "description": "The closings through a pull request could not be read, so no item says that it is being closed. Absent: they were read.",
+                          "enum": [
+                            true
+                          ]
                         }
                       },
                       "additionalProperties": false

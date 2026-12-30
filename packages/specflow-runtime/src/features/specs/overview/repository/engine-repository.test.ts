@@ -30,10 +30,12 @@ it('has a Specification in the archive once its archive is in the integration br
       specification: { title: 'Checkout', location: 'active' },
     } as unknown as CanonicalSpecSource,
   ]);
-  const read = async (now: PublicClosing) => {
-    const repository = createEngineSpecsOverviewRepository({} as SpecFlowEngine, undefined, () =>
-      Promise.resolve(new Map([['spec', now]])),
+  const repositoryWith = (closings: ReadonlyMap<string, PublicClosing> | undefined) =>
+    createEngineSpecsOverviewRepository({} as SpecFlowEngine, undefined, () =>
+      Promise.resolve(closings),
     );
+  const read = async (now: PublicClosing) => {
+    const repository = repositoryWith(new Map([['spec', now]]));
 
     return [(await repository.readCurrent()).items, (await repository.readArchive()).items];
   };
@@ -44,4 +46,11 @@ it('has a Specification in the archive once its archive is in the integration br
     [],
     [{ id: 'spec', closing: closed, archivedAt: closed.closedAt }],
   ]);
+
+  // The list stays, and says that a closing may be missing in it.
+  const readable = await repositoryWith(new Map()).readCurrent();
+  const unreadable = await repositoryWith(undefined).readCurrent();
+  expect(readable).not.toHaveProperty('closingsUnreadable');
+  expect(unreadable).toMatchObject({ items: [{ id: 'spec' }], closingsUnreadable: true });
+  expect(unreadable.revision).not.toBe(readable.revision);
 });

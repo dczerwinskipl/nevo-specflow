@@ -11,6 +11,14 @@ export const SpecsCollectionSchema = Type.Union(
 );
 export type SpecsCollection = Static<typeof SpecsCollectionSchema>;
 
+/** Of a list: no item has its `closing`, although there may be some. */
+export const ClosingsUnreadableSchema = Type.Optional(
+  Type.Literal(true, {
+    description:
+      'The closings through a pull request could not be read, so no item says that it is being closed. Absent: they were read.',
+  }),
+);
+
 export const SpecOverviewItemSchema = Type.Object({
   id: Type.String(),
   title: Type.String(),

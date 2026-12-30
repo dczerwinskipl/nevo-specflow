@@ -38,6 +38,11 @@ const PART_GAP = 4;
  * longer title truncates in the row first.
  */
 const TITLE_MIN = 120;
+/**
+ * The least width of a viewer that shows the counts beside the time the list was read. Below it the
+ * time needs their room; Jump to file has them.
+ */
+const COUNTS_BESIDE_TIME = 440;
 
 /**
  * One icon action, drawn as the Documents screen draws its tool buttons (Contents, Guidance, Edit):
@@ -254,6 +259,8 @@ export function ChangesToolbar({
       TOOLBAR_PADDING +
       TITLE_MIN <=
       width;
+  // By the width alone: the counts are part of what `actionsInline` measures.
+  const countsGiveWay = freshness !== undefined && width > 0 && width < COUNTS_BESIDE_TIME;
   const toggleAllLabel = actions.anyExpanded
     ? t('git.changes.collapseAll')
     : t('git.changes.expandAll');
@@ -302,7 +309,7 @@ export function ChangesToolbar({
           </span>
         </span>
         <div
-          className="flex min-w-0 flex-1 items-center gap-2 text-body-sm text-content-secondary"
+          className="@container/changes-identity flex min-w-0 flex-1 items-center gap-2 text-body-sm text-content-secondary"
           data-changes-identity=""
         >
           {named ? (
@@ -354,7 +361,7 @@ export function ChangesToolbar({
           >
             {jump}
             {totals ? (
-              totals.additions + totals.deletions > 0 ? (
+              totals.additions + totals.deletions > 0 && !countsGiveWay ? (
                 <Counts additions={totals.additions} deletions={totals.deletions} />
               ) : null
             ) : (

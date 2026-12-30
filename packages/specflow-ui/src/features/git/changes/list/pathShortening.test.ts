@@ -10,6 +10,13 @@ describe('a path’s parts', () => {
     expect(nameOf('src/Identity.Api/Program.cs')).toBe('Program.cs');
     expect(folderOf('README.md')).toBe('');
   });
+
+  it('names a repository inside the checkout, whose path ends with a slash', () => {
+    expect(nameOf('vendor/calendar/')).toBe('calendar');
+    expect(folderOf('vendor/calendar/')).toBe('vendor/');
+    expect(nameOf('calendar/')).toBe('calendar');
+    expect(folderOf('calendar/')).toBe('');
+  });
 });
 
 describe('shortening a folder', () => {

@@ -8,6 +8,7 @@ import { DiffPane, type DiffMemory } from '../diff/DiffPane';
 import { StaleFileError, isMovedBranch } from '../loading/patchReader';
 import { isTypeChange } from '../loading/patchNeed';
 import { typeChangeAsOneSection } from '../loading/typeChangePatch';
+import { isNestedRepository } from './pathShortening';
 import { useFilePatch, type FileHydration } from '../loading/useFileHydration';
 import { SKELETON_BAR, estimatedDiffRows, expectedDiffHeight } from '../loading/skeleton';
 import { TextAction } from '../../../../shared/actions';
@@ -135,6 +136,14 @@ const shortId = (id: string | undefined) => (id ? id.slice(0, 7) : '—');
 function lineOf(file: ChangedFile, t: TFunction, locale?: string) {
   if (file.hidden) {
     return t('git.changes.hidden');
+  }
+
+  if (isNestedRepository(file.path)) {
+    return t('git.changes.nestedRepository');
+  }
+
+  if (file.unread) {
+    return t('git.changes.patchMissing');
   }
 
   if (file.binary) {

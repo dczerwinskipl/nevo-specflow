@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fakeChangedFile } from '../api.stories-support';
-import { changesListModel, compareTreeOrder, initialExpanded } from './listModel';
+import { changesListModel, compareTreeOrder, expandedCards, initialExpanded } from './listModel';
 
 describe('the list order', () => {
   it('goes depth first, a level’s folders before its files, each by name', () => {
@@ -12,6 +12,15 @@ describe('the list order', () => {
       'src/z.ts',
       'a.ts',
       'b.ts',
+    ]);
+  });
+
+  it('puts a repository inside the checkout among the files of its folder', () => {
+    const paths = ['vendor/calendar/', 'vendor/zoo/x.ts', 'vendor/a.ts'];
+    expect([...paths].sort(compareTreeOrder)).toEqual([
+      'vendor/zoo/x.ts',
+      'vendor/a.ts',
+      'vendor/calendar/',
     ]);
   });
 
@@ -57,6 +66,19 @@ describe('the initial expansion', () => {
       fakeChangedFile('src/a.ts'),
     ]);
     expect(initialExpanded(model).size).toBe(2);
+  });
+
+  it('keeps what the owner toggled and starts every other card as a new one', () => {
+    const toggles = new Map([
+      ['src/f000.ts', false],
+      ['specs/active/x/tasks/index.yaml', true],
+    ]);
+    const model = changesListModel(files(3, 1));
+    expect([...expandedCards(model, toggles)].sort()).toEqual([
+      'specs/active/x/tasks/index.yaml',
+      'src/f001.ts',
+      'src/f002.ts',
+    ]);
   });
 
   it('never expands a record', () => {

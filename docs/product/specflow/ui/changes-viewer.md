@@ -120,9 +120,9 @@ The host opens the viewer on a source; the viewer has one layout for all of them
   ([ADR 0039](../../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)).
   A host names a range by its direction, by the integration branch ("Changes against main" /
   "Zmiany względem main") or by the pull request it is ("Changes in #80" / "Zmiany w #80").
-- **Uncommitted files** (`worktree:current`): the files of the checkout against its last commit,
+- **Uncommitted files** (`worktree:<specId>`): the files of the checkout against its last commit,
   staged or not, new ones too. See [Uncommitted files](#uncommitted-files).
-- **Conflict** (`conflict:<head>..<tip>`): what merging `tip` into `head` would leave in the files
+- **Conflict** (`conflict:<specId>:<head>..<tip>`): what merging `tip` into `head` would leave in the files
   that the branch comparison names, before anything is merged. See [Conflicts](#conflicts).
 
 A host can **limit** any source to some of its files: one file chosen in the host's own list, or
@@ -136,13 +136,21 @@ longer on the list" ([States](#states)).
 - **As of 22:14 · Refresh** ("Stan z 22:14 · Odśwież"; the day too when it was not today) says when
   the list was read, on the left of the toolbar and on a phone after the counts. The list is read
   when the viewer opens and on Refresh, never by itself: what the owner reads does not move or
-  change under them. When it cannot be read again it stays, and the line says "Could not refresh
-  the list. It is from 22:14."
+  change under them. When it cannot be read again it stays, and the line says "As of 22:14, not
+  refreshed" ("Stan z 22:14, nie odświeżono"). In a narrow toolbar the time stands alone beside
+  Refresh ("22:14"), with the attention icon after a failed refresh; the whole line is its tooltip
+  and spoken text. Under 440 px of viewer width the row leaves the counts to Jump to file.
 - **A file that changed after the list was read** says so on its card alone: "This file changed
   after the list was read." with **Refresh**. The others keep their diffs. Each patch is asked for
   the content the list was read with, so a list and a diff from two moments are never mixed.
 - **After Refresh** only the files whose content changed are read again. Another commit made
-  meanwhile reads the whole list again by itself, because every diff has another base then.
+  meanwhile reads the whole list again by itself, because every diff has another base then. The
+  owner's expanded and collapsed cards stay as they were; a file that is new on the list starts as
+  any other card.
+- **A file the Runtime lists and does not open** (behind a linked folder, or with a name that is not
+  UTF-8) says "The diff of this file is not available."; nothing is known of its change.
+- **A repository inside the checkout** is one entry with its folder's name: "This is another Git
+  repository. Its files are not listed here."
 
 ### Conflicts
 
@@ -187,7 +195,7 @@ its top, 44 px on every pointer:
   stay in the row while the title keeps at least 120 px beside everything else (from about 470 px
   of viewer width with Full width shown, about 440 px without it). Below that they move into ⋯ as
   its first items (Split and Wrap as checked items), and the row never wraps; the pill and the
-  counts always stay.
+  counts always stay (but see [Uncommitted files](#uncommitted-files)).
 - **A range** reads its title ("Branch changes" / "Zmiany brancha", "Incoming changes" /
   "Przychodzące zmiany") with the compare icon, then "base 3c1a2b4 → feature/x" ("baza …") muted,
   which truncates before the title; its tooltip names both commits in full and "base" says it is
@@ -259,7 +267,8 @@ into the floating navigation.
   src/Old/Name.cs" ("Copied from …").
 - **Initial expansion:** every section starts expanded while the commit has at most 50 non-record
   files and at most 3 000 changed lines in them (large files left out, they show Load diff);
-  otherwise only the first. The owner's toggles are kept while the tab or screen lives.
+  otherwise only the first. The owner's toggles are kept while the tab or screen lives, for the
+  uncommitted files and a conflict of each Specification apart.
 - **SpecFlow records group:** the grouped-list header band with "SpecFlow records" and its count. It
   starts closed, and open only when the commit changed nothing else (a quiet line then says "Only
   SpecFlow records changed."). Its files are never read while it is closed.
@@ -341,19 +350,20 @@ its changes undone.
 
 **File states** are one muted line in place of the diff:
 
-| State                                        | Shows                                                                                               |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Patch loading                                | skeleton lines in the gutter band at the height the diff is expected to take (at most one viewport) |
-| Patch failed                                 | "The diff of this file could not be loaded." and **Retry**                                          |
-| Patch missing                                | "The diff of this file is not available."                                                           |
-| Changed after the list was read              | "This file changed after the list was read." and **Refresh** (uncommitted files only)               |
-| Large, larger than 256 KiB, more than 16 MiB | as in [Large files and Load diff](#large-files-and-load-diff)                                       |
-| Hidden file                                  | "Hidden file.": a sensitive or `.nevoignore`d path on either side; no counts, never read            |
-| Binary                                       | "Binary file, no text diff." with the sizes when known ("12 kB → 14 kB")                            |
-| Renamed or copied, content the same          | "Renamed from src/Old/Name.cs, no content changes." ("Copied from …")                               |
-| Mode only                                    | "Only the file mode changed: 100644 → 100755."                                                      |
-| Submodule, symbolic link                     | "Submodule commit changed: a1b2c3d → e4f5a6b.", "Symbolic link target changed: …"                   |
-| Empty file, no content change                | "Empty file, no content.", "No content changes."                                                    |
+| State                                        | Shows                                                                                                   |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Patch loading                                | skeleton lines in the gutter band at the height the diff is expected to take (at most one viewport)     |
+| Patch failed                                 | "The diff of this file could not be loaded." and **Retry**                                              |
+| Patch missing                                | "The diff of this file is not available."                                                               |
+| Changed after the list was read              | "This file changed after the list was read." and **Refresh** (uncommitted files only)                   |
+| Large, larger than 256 KiB, more than 16 MiB | as in [Large files and Load diff](#large-files-and-load-diff)                                           |
+| Hidden file                                  | "Hidden file.": a sensitive or `.nevoignore`d path on either side; no counts, never read                |
+| Binary                                       | "Binary file, no text diff." with the sizes when known ("12 kB → 14 kB")                                |
+| Renamed or copied, content the same          | "Renamed from src/Old/Name.cs, no content changes." ("Copied from …")                                   |
+| Mode only                                    | "Only the file mode changed: 100644 → 100755."                                                          |
+| Not opened, a repository inside              | "The diff of this file is not available.", "This is another Git repository. …" (uncommitted files only) |
+| Submodule, symbolic link                     | "Submodule commit changed: a1b2c3d → e4f5a6b.", "Symbolic link target changed: …"                       |
+| Empty file, no content change                | "Empty file, no content.", "No content changes."                                                        |
 
 Files without a text diff (binary, a symbolic link's or a submodule's own change, a rename or a
 mode change without content changes) are answered from the manifest and never read. A type change
@@ -393,20 +403,23 @@ closed records group, large files before Load diff and files without a text diff
   stays, with the card before and after it, however far the list scrolls, so Tab goes on from it.
   Jump to file and Alt+↓ / Alt+↑ reach any file, mounted or not.
 - **Search is Jump to file's**, over every file of the manifest. The browser's own find (Ctrl+F)
-  finds only the mounted headers and the rendered diffs, and Select all selects only those.
+  finds only the mounted headers and the rendered diffs, and Select all selects only those. A
+  screen reader's navigation by headings reaches only the mounted file headers too: Alt+↓ / Alt+↑
+  and Jump to file reach every file.
 - **Cache identity:** a patch is kept per repository, local diff settings (the manifest's read
   key), commit and path (a full read apart from a batched one), so two Specifications of one
   repository share a commit's patches and two repositories never do; a range is keyed by both of
-  its commits (`<base>..<head>`), and an uncommitted file by its content. A manifest is kept per Specification and commit (or range) and is read again each time the viewer opens, the cached one shown
+  its commits (`<base>..<head>`), and an uncommitted file by its content, status and modes. A manifest is kept per Specification and commit (or range) and is read again each time the viewer opens, the cached one shown
   meanwhile: changed local diff settings give it a new read key, whose patches are read again;
-  under the same key the cached patches stay. A patch stays cached while its file is mounted and
-  for five minutes after the viewer closes.
+  under the same key the cached patches stay. What the list read stays cached while it is open, its card
+  mounted or not, and for five minutes after it closes.
 - **Reads nobody waits for are cancelled:** when the viewer closes or shows another source, its
   requests on their way are aborted and those not sent yet are dropped, unless another viewer waits
   for one of their files. A file so cancelled is unread, not failed. Scrolling past a file does not
   cancel its read, a Load diff included.
-- **Retry:** a server or network failure is retried once, a refusal (4xx) never; after that only the
-  owner's Retry reads again.
+- **Retry:** a server or network failure is retried once, a refusal (4xx) never. After that the file
+  is read again only when it is asked for (Retry, expanding it, choosing it in Jump to file), on
+  Refresh and when the viewer opens again; scrolling back to it shows the same failure.
 - **Scroll anchoring:** what the reader looks at stays in place while files above the list's top
   (under the toolbar, or on a phone the floating row) change height (a skeleton replaced by its
   diff, a far diff rendered), in every browser alike: a file brought under the toolbar stays there

@@ -12,8 +12,8 @@ import type { RendererGeometry } from '../loading/rendererWindow';
  * same visit comes back as it was left.
  */
 export interface ChangesTabState {
-  /** The expanded cards; `undefined`: the initial expansion. */
-  readonly expanded?: ReadonlySet<string>;
+  /** The cards the owner expanded (`true`) or collapsed; every other one is as it starts. */
+  readonly toggles?: ReadonlyMap<string, boolean>;
   /** The SpecFlow records group; `undefined`: closed, open when the commit has only records. */
   readonly recordsOpen?: boolean;
   /** Large files whose Load diff the owner pressed. */

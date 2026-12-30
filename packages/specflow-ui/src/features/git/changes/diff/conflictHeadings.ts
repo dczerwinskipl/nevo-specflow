@@ -35,8 +35,22 @@ export function withConflictHeadings(
 ): ConflictPatch | undefined {
   const lines = patch.split('\n');
   const rows = new Map<number, ConflictRow>();
-  /** The conflict being read: its lines so far and the names to put over its versions. */
-  let open: { rows: Map<number, ConflictRow>; headings: Map<number, string> } | undefined;
+  /** The conflict being read: its lines so far, the names to put over its versions, where it is. */
+  let open:
+    | {
+        rows: Map<number, ConflictRow>;
+        headings: Map<number, string>;
+        version: 'ours' | 'base' | 'theirs';
+      }
+    | undefined;
+  const enter = (version: 'base' | 'theirs', number: number, index: number) => {
+    if (open) {
+      open.version = version;
+      open.rows.set(number, 'heading');
+      open.headings.set(index, names[version]);
+    }
+  };
+
   let next: number | undefined;
   for (const [index, line] of lines.entries()) {
     const hunk = HUNK.exec(line);
@@ -53,17 +67,25 @@ export function withConflictHeadings(
     const number = next;
     next += 1;
     const marker = MARKER.exec(line);
-    switch ((marker?.[1] ?? marker?.[2])?.charAt(0)) {
+    const mark = (marker?.[1] ?? marker?.[2])?.charAt(0);
+    // Each version has one heading: a line like it in a later version is that version's text.
+    if (mark === '|' && open?.version === 'ours') {
+      enter('base', number, index);
+      continue;
+    }
+
+    if (mark === '=' && open && open.version !== 'theirs') {
+      enter('theirs', number, index);
+      continue;
+    }
+
+    switch (mark) {
       case '<':
-        open = { rows: new Map([[number, 'heading']]), headings: new Map([[index, names.ours]]) };
-        break;
-      case '|':
-        open?.rows.set(number, 'heading');
-        open?.headings.set(index, names.base);
-        break;
-      case '=':
-        open?.rows.set(number, 'heading');
-        open?.headings.set(index, names.theirs);
+        open = {
+          rows: new Map([[number, 'heading']]),
+          headings: new Map([[index, names.ours]]),
+          version: 'ours',
+        };
         break;
       case '>':
         open?.rows.forEach((row, at) => rows.set(at, row));

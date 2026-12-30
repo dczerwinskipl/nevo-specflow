@@ -27,23 +27,11 @@ import { CardList, type CardTarget } from './CardList';
 import { cardAtTop } from './cardNavigation';
 import type { DiffPresentation } from './FileBody';
 import { FileMenuProvider } from './FileMenu';
-import { changesListModel, initialExpanded, type ChangesListModel } from './listModel';
+import { changesListModel, expandedCards, type ChangesListModel } from './listModel';
 import { PathFitProvider, usePathFit } from './pathFit';
 
 const NO_FILES: ReadonlySet<string> = new Set();
-
-function toggled(set: ReadonlySet<string>, paths: readonly string[], on: boolean): Set<string> {
-  const next = new Set(set);
-  for (const path of paths) {
-    if (on) {
-      next.add(path);
-    } else {
-      next.delete(path);
-    }
-  }
-
-  return next;
-}
+const NO_TOGGLES: ReadonlyMap<string, boolean> = new Map();
 
 /**
  * The opens whose initial file was shown (`ChangesViewerProps.openKey`). Weak: an open is
@@ -82,9 +70,9 @@ export function LoadedList({
   const scrollFrame = useMemo(() => ({ viewer, scroller, covered }), [viewer, scroller, covered]);
   const [content, setContent] = useState<HTMLDivElement | null>(null);
   const model: ChangesListModel = useMemo(() => changesListModel(manifest.files), [manifest]);
-  const initial = useMemo(() => initialExpanded(model), [model]);
   const [tab, updateTab] = useChangesTabState(sourceKey(source));
-  const expanded = tab.expanded ?? initial;
+  const toggles = tab.toggles ?? NO_TOGGLES;
+  const expanded = useMemo(() => expandedCards(model, toggles), [model, toggles]);
   const recordsOpen = tab.recordsOpen ?? model.onlyRecords;
   const loaded = tab.loaded ?? NO_FILES;
   const files = useMemo(
@@ -148,9 +136,12 @@ export function LoadedList({
     (paths: readonly string[], on: boolean) =>
       updateTab((current: ChangesTabState) => ({
         ...current,
-        expanded: toggled(current.expanded ?? initial, paths, on),
+        toggles: new Map([
+          ...(current.toggles ?? NO_TOGGLES),
+          ...paths.map((path) => [path, on] as const),
+        ]),
       })),
-    [updateTab, initial],
+    [updateTab],
   );
 
   // The sections' callbacks stay the same across toggles (memoised sections re-render alone):
@@ -175,7 +166,7 @@ export function LoadedList({
     (file: ChangedFile) => {
       updateTab((current) => ({
         ...current,
-        loaded: toggled(current.loaded ?? NO_FILES, [file.path], true),
+        loaded: new Set([...(current.loaded ?? NO_FILES), file.path]),
       }));
       hydration.request(file, true);
     },

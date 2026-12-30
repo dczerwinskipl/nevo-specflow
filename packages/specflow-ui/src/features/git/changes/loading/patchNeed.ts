@@ -3,7 +3,7 @@ import type { ChangedFile } from '../api';
 
 /**
  * What a file's card needs from the patches read:
- * - `none`: the card shows one line from the manifest alone (a hidden file, binary, a symbolic
+ * - `none`: the card shows one line from the manifest alone (a hidden or unread file, binary, a symbolic
  *   link's or a submodule's own change, a rename or a mode change without content changes); it is
  *   never requested;
  * - `batch`: its patch is read with other files, in batches;
@@ -45,6 +45,7 @@ export function isTypeChange(file: ChangedFile): boolean {
 export function patchNeed(file: ChangedFile, loaded: boolean): PatchNeed {
   if (
     file.hidden ||
+    file.unread ||
     file.binary ||
     (file.object !== 'file' && !isTypeChange(file)) ||
     (!file.uncounted && file.additions + file.deletions === 0)

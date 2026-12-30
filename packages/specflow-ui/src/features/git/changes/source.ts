@@ -81,12 +81,26 @@ export function sourceRevision(source: ChangesSource): string {
   }
 }
 
+/** The source without its limit to some files. What is a Specification's own names it. */
+function wholeSourceKey(source: ChangesSource): string {
+  switch (source.kind) {
+    case 'commit':
+    case 'range':
+      return `${source.kind}:${sourceRevision(source)}`;
+    case 'worktree':
+      return `worktree:${source.specId}`;
+    case 'conflict':
+      return `conflict:${source.specId}:${sourceRevision(source)}`;
+  }
+}
+
 /**
- * The source's stable identity: the viewer's tab instance id (`commit:<sha>`,
- * `range:<base>..<head>`), with the file or the files it is limited to.
+ * The source's stable identity in the application: the viewer's tab instance id (`commit:<sha>`,
+ * `range:<base>..<head>`, `worktree:<specId>`) and the key of what the owner toggled in it, with
+ * the file or the files it is limited to.
  */
 export function sourceKey(source: ChangesSource): string {
-  const key = `${source.kind}:${sourceRevision(source)}`;
+  const key = wholeSourceKey(source);
   const { paths } = source;
   if (!paths) {
     return key;

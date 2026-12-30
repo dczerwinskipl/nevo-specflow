@@ -20,6 +20,7 @@ import {
 } from './api.stories-support';
 import { ChangesViewer, type ChangesViewerProps } from './ChangesViewer';
 import { IdentityFacts } from './identity/IdentityFacts';
+import { ChangesViewerStateProvider } from './state/changesTabState';
 import { identityOf, manifestOf, storyCommitChangesApi } from './ChangesViewer.stories-support';
 import {
   NOT_FOUND_SHA,
@@ -64,21 +65,21 @@ let cardTops: Record<string, number> = {};
 /** The list is laid out as a browser would: rows below each other, moved by the viewer's scroll. */
 let laidOut = false;
 
-/** The top of the list, or of one of its rows, on a page whose viewer is scrolled. */
+/** The top of a group's list, or of one of its rows, on a page whose viewer is scrolled. */
 function laidOutTop(element: HTMLElement): number | undefined {
   const list = element.closest('ul');
   const viewer = element.closest('[data-changes-viewer]');
-  if (!laidOut || !list || !viewer || element.closest('li')?.parentElement !== list) {
-    return laidOut && element === list && viewer ? -viewer.scrollTop : undefined;
+  if (!laidOut || !list || !viewer) {
+    return undefined;
   }
 
   let top = -viewer.scrollTop;
-  for (const row of list.children) {
-    if (row.contains(element)) {
+  for (const row of viewer.querySelectorAll<HTMLElement>('ul > li')) {
+    if (element === list ? list.contains(row) : row.contains(element)) {
       break;
     }
 
-    top += (Number.parseFloat((row as HTMLElement).style.height) || 40) - 1;
+    top += (Number.parseFloat(row.style.height) || 40) - 1;
   }
 
   return top;
@@ -180,7 +181,9 @@ function renderShown(api: CommitChangesApi, props: ChangesViewerProps) {
   const client = createSpecFlowQueryClient();
   const tree = (shown: ChangesViewerProps) => (
     <InApp api={api} client={client}>
-      <ChangesViewer namedByHost {...shown} />
+      <ChangesViewerStateProvider>
+        <ChangesViewer namedByHost {...shown} />
+      </ChangesViewerStateProvider>
     </InApp>
   );
   const view = render(tree(props));
@@ -396,25 +399,21 @@ describe('the Changes viewer', () => {
     const record = fakeChangedFile('specs/active/x/specification.yaml', {
       kind: 'specflow-record',
     });
-    // The spacer of cards still to mount is never reached: the jump alone mounts the record.
-    class FarSpacerObserver extends NearIntersectionObserver {
-      override observe(target: Element) {
-        if (!target.hasAttribute('data-changes-pending')) {
-          super.observe(target);
-        }
-      }
-    }
-    vi.stubGlobal('IntersectionObserver', FarSpacerObserver);
+    // The records are far below the viewport: opening them mounts none, only the jump does.
+    laidOut = true;
     const api = createFakeCommitChangesApi({
-      commits: { [FAKE_SHA]: fakeManifest([...manyFiles(3), record]) },
+      commits: { [FAKE_SHA]: fakeManifest([...manyFiles(200), record]) },
     });
     renderViewer(api);
-    await waitFor(() => expect(expandedPaths()).toHaveLength(3));
+    await waitFor(() => expect(expandedPaths()).toHaveLength(1));
+    fireEvent.click(screen.getByRole('button', { name: 'SpecFlow records' }));
     expect(toggle(record.path)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'SpecFlow records' }));
 
     fireEvent.click(screen.getByRole('button', { name: /files, jump to file/ }));
     const picker = within(await screen.findByRole('dialog'));
-    fireEvent.click(picker.getByRole('button', { name: /specification\.yaml/ }));
+    fireEvent.change(picker.getByRole('searchbox'), { target: { value: 'specification' } });
+    fireEvent.click(await picker.findByRole('button', { name: /specification\.yaml/ }));
 
     await waitFor(() => expect(document.activeElement).toBe(toggle(record.path)));
     expect(toggle(record.path)?.getAttribute('aria-expanded')).toBe('true');
@@ -808,14 +807,111 @@ describe('the Changes viewer', () => {
       });
       renderShown(api, uncommitted);
       const refresh = await screen.findByRole('button', { name: 'Refresh' });
-      expect(screen.getByText(/^As of /)).toBeTruthy();
+      const status = () =>
+        document.querySelector('[data-changes-freshness] [role="status"]')?.textContent;
+      expect(status()).toMatch(/^As of \d+:\d\d [AP]M/);
       await waitFor(() => expect(refresh.hasAttribute('disabled')).toBe(false));
 
       vi.spyOn(api, 'worktreeManifest').mockRejectedValue(new Error('unreadable'));
       fireEvent.click(refresh);
 
-      expect(await screen.findByText(/^Could not refresh the list. It is from /)).toBeTruthy();
+      await waitFor(() => expect(status()).toMatch(/^As of \d+:\d\d [AP]M.*, not refreshed$/));
       expect(toggle('src/a.ts')).not.toBeNull();
+    });
+
+    it('starts a file that is new on Refresh as any other, and keeps the owner’s toggles', async () => {
+      const listed = fakeWorktree([{ path: 'src/a.ts' }, { path: 'src/b.ts' }]);
+      const now = fakeWorktree([{ path: 'src/a.ts' }, { path: 'src/b.ts' }, { path: 'src/c.ts' }]);
+      const api = createFakeCommitChangesApi({ commits: {}, worktree: () => now });
+      vi.spyOn(api, 'worktreeManifest').mockResolvedValueOnce(listed);
+      renderShown(api, uncommitted);
+      await waitFor(() => expect(expandedPaths()).toEqual(['src/a.ts', 'src/b.ts']));
+      fireEvent.click(toggle('src/a.ts')!);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
+
+      await waitFor(() => expect(toggle('src/c.ts')).not.toBeNull());
+      expect(expandedPaths()).toEqual(['src/b.ts', 'src/c.ts']);
+    });
+
+    it('keeps the toggles of each Specification apart', async () => {
+      const api = createFakeCommitChangesApi({
+        commits: {},
+        worktree: () => fakeWorktree([{ path: 'src/a.ts' }, { path: 'src/b.ts' }]),
+      });
+      const of = (specId: string): ChangesViewerProps => ({
+        ...uncommitted,
+        source: { kind: 'worktree', specId },
+      });
+      const { show } = renderShown(api, of('spec-1'));
+      await waitFor(() => expect(expandedPaths()).toHaveLength(2));
+      fireEvent.click(toggle('src/a.ts')!);
+      expect(expandedPaths()).toEqual(['src/b.ts']);
+
+      show(of('spec-2'));
+      await waitFor(() => expect(expandedPaths()).toEqual(['src/a.ts', 'src/b.ts']));
+
+      show(of('spec-1'));
+      await waitFor(() => expect(expandedPaths()).toEqual(['src/b.ts']));
+    });
+
+    it('says that a file it cannot read has no diff here, and never that nothing changed', async () => {
+      const zero = { additions: 0, deletions: 0 };
+      const unread = (path: string, change: object) => {
+        const { content: _content, ...file } = fakeWorktree([{ path, ...zero, ...change }])
+          .files[0]!;
+
+        return file;
+      };
+
+      const answer = {
+        ...fakeWorktree([]),
+        files: [
+          unread('linked/a.ts', {}),
+          unread('linked/new.ts', { status: 'A' }),
+          unread('linked/link', { object: 'symlink' }),
+          unread('src/gone.txt', { status: 'D' }),
+          unread('src/secret.ts', { hidden: true }),
+          unread('src/sub', { object: 'submodule', submodule: { old: 'a'.repeat(40) } }),
+          fakeWorktree([{ path: 'src/empty.ts', ...zero, status: 'A' }]).files[0]!,
+        ],
+      };
+      const api = createFakeCommitChangesApi({ commits: {}, worktree: () => answer });
+      renderShown(api, uncommitted);
+      await waitFor(() => expect(expandedPaths()).toHaveLength(7));
+
+      const line = (path: string) =>
+        document.querySelector(`[data-changes-card="${path}"] [data-changes-file-line]`)
+          ?.textContent;
+      const unavailable = 'The diff of this file is not available.';
+      expect([line('linked/a.ts'), line('linked/new.ts'), line('linked/link')]).toEqual([
+        unavailable,
+        unavailable,
+        unavailable,
+      ]);
+      expect(line('src/gone.txt')).toBe('Empty file, no content.');
+      expect(line('src/secret.ts')).toBe('Hidden file.');
+      expect(line('src/sub')).toContain('Submodule commit changed');
+      expect(line('src/empty.ts')).toBe('Empty file, no content.');
+      expect(api.calls).toEqual([]);
+    });
+
+    it('names a repository inside the checkout and says what it is', async () => {
+      const { content: _content, ...nested } = fakeWorktree([
+        { path: 'vendor/calendar/', status: 'A', object: 'submodule', additions: 0, deletions: 0 },
+      ]).files[0]!;
+      const api = createFakeCommitChangesApi({
+        commits: {},
+        worktree: () => ({ ...fakeWorktree([]), files: [nested] }),
+      });
+      renderShown(api, uncommitted);
+
+      expect(
+        await screen.findByText('This is another Git repository. Its files are not listed here.'),
+      ).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: /jump to file/ }));
+      const picker = within(await screen.findByRole('dialog'));
+      expect(picker.getByRole('button', { name: /calendar$/ })).toBeTruthy();
     });
 
     it('shows one file of the list, then another without reading the list again', async () => {
@@ -885,6 +981,35 @@ describe('the Changes viewer', () => {
       expect(document.body.textContent).not.toContain('<<<<<<<');
       expect(document.querySelector('[data-changes-counts]')).toBeNull();
       expect(screen.queryByRole('button', { name: 'Split view' })).toBeNull();
+    });
+
+    it('shows an own version of 20 lines whole, with the other one after it', async () => {
+      const ours = Array.from({ length: 20 }, (_, line) => `const ours${String(line)} = ${line};`);
+      const api = createFakeCommitChangesApi({
+        commits: {},
+        conflictPatch: (path) =>
+          [
+            `diff --git a/${path} b/${path}`,
+            `--- a/${path}`,
+            `+++ b/${path}`,
+            '@@ -1,20 +1,24 @@',
+            '+<<<<<<< HEAD',
+            ...ours.map((line) => ` ${line}`),
+            '+=======',
+            '+const theirs = 2;',
+            '+>>>>>>> origin/main',
+            '',
+          ].join('\n'),
+      });
+      renderShown(api, conflict);
+
+      const lines = () =>
+        [...document.querySelectorAll('tr[data-conflict]')].map((row) =>
+          row.lastElementChild?.textContent?.replace(/^\+/, '').trim(),
+        );
+      await waitFor(() =>
+        expect(lines()).toEqual(['Your branch', ...ours, 'main', 'const theirs = 2;', '']),
+      );
     });
 
     it('asks its host for the comparison again once the branches moved', async () => {

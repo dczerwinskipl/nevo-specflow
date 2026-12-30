@@ -65,6 +65,11 @@ export type ChangedFile = CommitChangedFile &
      * afterwards both versions count as added. They are not shown; the patch is read regardless.
      */
     readonly uncounted?: true;
+    /**
+     * An uncommitted file the Runtime did not open (behind a linked folder, a name it cannot
+     * decode): nothing is known of its change, so its zero lines say nothing either.
+     */
+    readonly unread?: true;
   };
 
 /** What the viewer reads of a manifest, whatever its source. */
@@ -96,6 +101,24 @@ export function conflictManifest(source: ConflictChangesSource): ChangesManifest
   };
 }
 
+/**
+ * The uncommitted files, with those marked that the Runtime did not open: they have no `content`. A
+ * deleted file has none to open, a submodule's change is its commits, and a hidden file says so.
+ */
+function worktreeManifest(changes: WorktreeChanges): ChangesManifest {
+  return {
+    ...changes,
+    files: changes.files.map((file) =>
+      file.content === undefined &&
+      !file.hidden &&
+      file.status !== 'D' &&
+      file.object !== 'submodule'
+        ? { ...file, unread: true as const }
+        : file,
+    ),
+  };
+}
+
 /** The whole manifest of the source, without its limit to some files ({@link filteredManifest}). */
 export async function readSourceManifest(
   api: CommitChangesApi,
@@ -108,7 +131,7 @@ export async function readSourceManifest(
     case 'range':
       return api.rangeManifest(source.specId, source.base, source.head, signal);
     case 'worktree':
-      return api.worktreeManifest(source.specId, signal);
+      return worktreeManifest(await api.worktreeManifest(source.specId, signal));
     case 'conflict':
       return conflictManifest(source);
   }

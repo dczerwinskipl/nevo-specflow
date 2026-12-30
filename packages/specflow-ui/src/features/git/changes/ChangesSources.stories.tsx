@@ -47,7 +47,23 @@ export const RefreshFailed: Story = {
   play: async ({ canvasElement }) => {
     const view = within(canvasElement);
     await userEvent.click(await view.findByRole('button', { name: 'Odśwież' }));
-    await expect(await view.findByText(/^Nie udało się odświeżyć listy/)).toBeVisible();
+    await waitFor(() =>
+      expect(view.getByRole('status')).toHaveTextContent(/^Stan z .*, nie odświeżono$/),
+    );
+  },
+};
+
+/** In a pane of 330 px the time is whole, and the icon says that the refresh failed. */
+export const RefreshFailedNarrow: Story = {
+  tags: ['contract'],
+  args: { unreadable: true, paneWidth: 330 },
+  play: async ({ canvasElement }) => {
+    const view = within(canvasElement);
+    await userEvent.click(await view.findByRole('button', { name: 'Odśwież' }));
+    const status = view.getByRole('status');
+    await waitFor(() => expect(status).toHaveTextContent(/nie odświeżono$/));
+    await expect(status.querySelector('svg')).toBeVisible();
+    await expect(status.scrollWidth).toBeLessThanOrEqual(status.clientWidth);
   },
 };
 
@@ -71,11 +87,28 @@ export const ConflictPhone: Story = {
   globals: phone,
 };
 
+/** An own version of 20 lines: both versions are whole. */
+export const LongConflict: Story = {
+  tags: ['contract'],
+  args: { show: 'long-conflict' },
+  play: async ({ canvasElement }) => {
+    await waitFor(() =>
+      expect(canvasElement.querySelectorAll('tr[data-conflict="heading"]')).toHaveLength(2),
+    );
+    await expect(canvasElement.querySelectorAll('tr[data-conflict="version"]')).toHaveLength(24);
+  },
+};
+
+export const LongConflictPhone: Story = { args: { show: 'long-conflict' }, globals: phone };
+
 /** The same file while the merge waits in the checkout. */
 export const UnmergedFile: Story = { args: { show: 'unmerged' } };
 export const BinaryConflict: Story = { args: { show: 'binary' } };
 export const PullRequest: Story = { args: { show: 'pull' } };
 export const PullRequestPhone: Story = { args: { show: 'pull' }, globals: phone };
 export const NothingUncommitted: Story = { tags: ['visual'], args: { show: 'none' } };
+/** A file behind a linked folder and a repository inside the checkout: listed, never opened. */
+export const NotOpened: Story = { tags: ['visual'], args: { show: 'unread' } };
+export const NotOpenedPhone: Story = { args: { show: 'unread' }, globals: phone };
 export const FileGone: Story = { args: { show: 'gone' } };
 export const FileGonePhone: Story = { args: { show: 'gone' }, globals: phone };

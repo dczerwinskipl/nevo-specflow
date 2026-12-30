@@ -26,6 +26,7 @@ const SLOTS = 'src/booking/slots.ts';
 const PICKER = 'src/booking/SlotPicker.tsx';
 export const API = 'src/booking/api.ts';
 const PLAN = 'public/floor-plan.png';
+const WEEK = 'src/booking/week.ts';
 
 const patchOf = (path: string, hunk: string, body: string) =>
   `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ ${hunk} @@\n${body}\n`;
@@ -40,6 +41,30 @@ const SLOTS_PATCH = patchOf(
 +  return slotsOf(day).filter((slot) => !isTaken(slot));
  }`,
 );
+
+/** The branch's own version in a conflict: 20 lines, all of them in its last commit. */
+const OWN_WEEK = [
+  'export function weekOf(day: Day): Week {',
+  '  const monday = startOfWeek(day);',
+  '  const days = Array.from({ length: 7 }, (_, offset) => addDays(monday, offset));',
+  '',
+  '  return { first: days[0], last: days[6], days };',
+  '}',
+  '',
+  'export function nextWeek(week: Week): Week {',
+  '  return weekOf(addDays(week.first, 7));',
+  '}',
+  '',
+  'export function previousWeek(week: Week): Week {',
+  '  return weekOf(addDays(week.first, -7));',
+  '}',
+  '',
+  'export function isInWeek(week: Week, day: Day): boolean {',
+  '  const time = day.getTime();',
+  '',
+  '  return time >= week.first.getTime() && time <= week.last.getTime();',
+  '}',
+];
 
 const PATCHES: Readonly<Record<string, string>> = {
   [SLOTS]: SLOTS_PATCH,
@@ -68,6 +93,22 @@ const PATCHES: Readonly<Record<string, string>> = {
 +  get(\`/rooms/\${roomId}/slots\`, { signal });
 +>>>>>>> origin/main`,
   ),
+  [WEEK]: patchOf(
+    WEEK,
+    '-1,22 +1,29',
+    [
+      " import { addDays, startOfWeek } from '../time';",
+      ' ',
+      '+<<<<<<< HEAD',
+      ...OWN_WEEK.map((line) => ` ${line}`),
+      '+=======',
+      '+export const weekOf = (day: Day): Week => ({',
+      '+  first: startOfWeek(day),',
+      '+  last: addDays(startOfWeek(day), 6),',
+      '+});',
+      '+>>>>>>> origin/main',
+    ].join('\n'),
+  ),
   [PLAN]: `diff --git a/${PLAN} b/${PLAN}\nBinary files a/${PLAN} and b/${PLAN} differ\n`,
 };
 
@@ -75,13 +116,24 @@ const READ_AT = '2026-12-30T21:14:00.000Z';
 const NEWER = '2'.repeat(64);
 
 export interface SourceStoryArgs {
-  readonly show: 'uncommitted' | 'conflict' | 'unmerged' | 'binary' | 'pull' | 'none' | 'gone';
+  readonly show:
+    | 'uncommitted'
+    | 'unread'
+    | 'conflict'
+    | 'long-conflict'
+    | 'unmerged'
+    | 'binary'
+    | 'pull'
+    | 'none'
+    | 'gone';
   readonly locale: 'en' | 'pl';
   readonly theme?: 'dark' | 'light';
   /** `slots.ts` is written again right after the list was read. */
   readonly written?: boolean;
   /** Reading the list again fails. */
   readonly unreadable?: boolean;
+  /** The width of the viewer's pane, in px; the split's own otherwise. */
+  readonly paneWidth?: number;
 }
 
 function shown({ show }: SourceStoryArgs): { source: ChangesSource; identity: ChangesIdentity } {
@@ -90,6 +142,7 @@ function shown({ show }: SourceStoryArgs): { source: ChangesSource; identity: Ch
   const uncommitted = { kind: 'worktree', view: 'uncommitted' } as const;
   switch (show) {
     case 'uncommitted':
+    case 'unread':
     case 'none':
       return { source: worktree, identity: uncommitted };
     case 'gone':
@@ -97,6 +150,7 @@ function shown({ show }: SourceStoryArgs): { source: ChangesSource; identity: Ch
     case 'unmerged':
       return { source: { ...worktree, paths: [API] }, identity: conflict };
     case 'conflict':
+    case 'long-conflict':
     case 'binary':
       return {
         source: {
@@ -104,7 +158,7 @@ function shown({ show }: SourceStoryArgs): { source: ChangesSource; identity: Ch
           specId: SPEC,
           head: FAKE_SHA,
           tip: 'c'.repeat(40),
-          paths: [show === 'binary' ? PLAN : API],
+          paths: [show === 'binary' ? PLAN : show === 'long-conflict' ? WEEK : API],
         },
         identity: conflict,
       };
@@ -116,8 +170,18 @@ function shown({ show }: SourceStoryArgs): { source: ChangesSource; identity: Ch
   }
 }
 
+/** What the Runtime lists and does not open: no `content`, no lines. */
+function unreadFiles(): WorktreeChanges['files'] {
+  const none = { additions: 0, deletions: 0 };
+
+  return fakeWorktree([
+    { path: 'packages/shared/time.ts', ...none },
+    { path: 'vendor/calendar-widget/', ...none, status: 'A', object: 'submodule' },
+  ]).files.map(({ content: _content, ...file }) => file);
+}
+
 function storyApi({ show, written, unreadable }: SourceStoryArgs) {
-  const listed: WorktreeChanges = fakeWorktree(
+  const read = fakeWorktree(
     show === 'none'
       ? []
       : show === 'unmerged'
@@ -128,6 +192,14 @@ function storyApi({ show, written, unreadable }: SourceStoryArgs) {
           ],
     READ_AT,
   );
+  const listed: WorktreeChanges =
+    show === 'unread'
+      ? {
+          ...read,
+          totals: { ...read.totals, files: read.files.length + 2 },
+          files: [...read.files, ...unreadFiles()],
+        }
+      : read;
   const now = written
     ? {
         ...listed,
@@ -184,7 +256,9 @@ function RepositoryPane({ args }: { readonly args: SourceStoryArgs }) {
         <div className="p-4" />
       </AppWorkspace.Primary>
       <AppWorkspace.Secondary header={<WorkspaceHeaderIdentity headingLevel={2} title={title} />}>
-        <ChangesViewer namedByHost splitByDefault source={source} identity={identity} />
+        <div className="h-full" style={{ width: args.paneWidth }}>
+          <ChangesViewer namedByHost splitByDefault source={source} identity={identity} />
+        </div>
       </AppWorkspace.Secondary>
     </AppWorkspace>
   );

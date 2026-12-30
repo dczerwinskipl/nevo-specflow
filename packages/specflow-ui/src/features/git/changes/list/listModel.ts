@@ -1,5 +1,6 @@
 import type { ChangedFile } from '../api';
 import { isLargeFile } from '../loading/patchNeed';
+import { isNestedRepository } from './pathShortening';
 
 /** Every card starts expanded up to this many non-record files (changes-viewer.md, "The list of file diffs")… */
 export const INITIAL_EXPANDED_FILES = 50;
@@ -16,13 +17,16 @@ export interface ChangesListModel {
   readonly onlyRecords: boolean;
 }
 
+const segmentsOf = (path: string) =>
+  (isNestedRepository(path) ? path.slice(0, -1) : path).split('/');
+
 /**
  * Tree order of two paths, as the picker groups them: depth first, the folders of a level before
  * its files, each by name.
  */
 export function compareTreeOrder(left: string, right: string): number {
-  const a = left.split('/');
-  const b = right.split('/');
+  const a = segmentsOf(left);
+  const b = segmentsOf(right);
   for (let index = 0; index < Math.min(a.length, b.length); index += 1) {
     const x = a[index] ?? '';
     const y = b[index] ?? '';
@@ -64,4 +68,24 @@ export function initialExpanded(model: ChangesListModel): ReadonlySet<string> {
   }
 
   return new Set(model.code.slice(0, 1).map((file) => file.path));
+}
+
+/**
+ * The expanded cards: what the owner chose for a card, else how it starts. Only the choices are
+ * kept, so a file that is new after a refresh starts as any other.
+ */
+export function expandedCards(
+  model: ChangesListModel,
+  toggles: ReadonlyMap<string, boolean>,
+): ReadonlySet<string> {
+  const expanded = new Set(initialExpanded(model));
+  for (const [path, on] of toggles) {
+    if (on) {
+      expanded.add(path);
+    } else {
+      expanded.delete(path);
+    }
+  }
+
+  return expanded;
 }

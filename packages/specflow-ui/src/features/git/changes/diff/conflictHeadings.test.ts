@@ -49,6 +49,35 @@ describe('withConflictHeadings', () => {
     ]);
   });
 
+  it('keeps a line of seven = that belongs to a version', () => {
+    const heading = '+=======';
+    const conflict = withConflictHeadings(
+      patchOf(
+        '+<<<<<<< HEAD',
+        ' Ours',
+        ' =======',
+        heading,
+        '+Theirs',
+        heading,
+        '+text',
+        '+>>>>>>> origin/main',
+      ),
+      NAMES,
+    );
+
+    expect(conflict?.patch.split('\n').slice(4)).toEqual([
+      '+Your branch',
+      ' Ours',
+      ' =======',
+      '+main',
+      '+Theirs',
+      '+=======',
+      '+text',
+      '+',
+    ]);
+    expect(conflict?.rows.get(15)).toBe('version');
+  });
+
   it('leaves text that only looks like a marker, and a conflict without its end', () => {
     expect(withConflictHeadings(patchOf('+Title', '+=======', '+text'), NAMES)).toBeUndefined();
     expect(

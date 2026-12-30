@@ -86,10 +86,13 @@ base is not a common ancestor, so it needs its own read and rule.
   at can move.
 - **Find in page.** Only the files near the viewport are in the page, so the browser's find does not
   see the names and the lines of the others. The viewer's own search (Jump to file) covers every file
-  name; there is no search in the contents of the diffs. This replaces the decision of 2026-12-17
+  name; there is no search in the contents of the diffs. A screen reader's navigation by headings
+  has the same limit; Alt+↓ / Alt+↑ and Jump to file reach every file. This replaces the decision of 2026-12-17
   against virtualizing the list: a list of thousands of files has to open at once and stay quick to
   resize (owner decision, 2026-12-29). Measurements: tools/benchmarks/changes-viewer/README.md.
-- **Patch cache lifetime.** A patch stays cached for five minutes after the viewer closes, not for
+- **Patch cache lifetime.** A patch stays cached while the list that read it is open, however far its
+  card is (as before the list was windowed, when every card was mounted), so an open list of
+  thousands of expanded files holds all their patches. It stays for five minutes after, not for
   the life of the page, which bounds the memory of large commits; reopening later reads it again.
 - **Size wording.** File sizes are formatted in decimal units, so the 256 KiB threshold and the
   16 MiB cap read "262.1 kB" and "16.8 MB". Kept for consistency with the design system's file

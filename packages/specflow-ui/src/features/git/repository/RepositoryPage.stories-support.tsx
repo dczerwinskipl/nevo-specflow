@@ -26,12 +26,7 @@ import {
 } from '../branch-update/BranchUpdate.stories-support';
 import { fakeChangeRequestsApi } from '../change-requests/changeRequests.stories-support';
 import type { CommitChangesApi } from '../changes/api';
-import {
-  fakeChangedFile,
-  fakeManifest,
-  fakeWorktree,
-  samplePatch,
-} from '../changes/api.stories-support';
+import { fakeChangedFile, fakeManifest, fakeWorktree } from '../changes/api.stories-support';
 import { fakeBranchRemoteApi } from '../remote/remote.stories-support';
 import {
   pageStates,
@@ -39,6 +34,7 @@ import {
   type PageState,
   type PageStateName,
 } from './pageStates.stories-support';
+import { patchOf } from './patches.stories-support';
 import { chain, SPEC } from './reads.stories-support';
 
 const localSession: AuthSessionResponse = {
@@ -114,9 +110,9 @@ function writtenOn({ files }: MergeDisk) {
 function changesApi(state: PageState, disk?: MergeDisk): CommitChangesApi {
   const filesOf = (sha: string) =>
     fakeManifest((state.changed?.[sha] ?? FEW).map((path) => fakeChangedFile(path)));
-  const patches = (paths: readonly { readonly path: string }[]) =>
+  const patches = (paths: readonly { readonly path: string }[], hasMarkers = false) =>
     paths.map(({ path }): CommitFilePatch => {
-      const patch = samplePatch(fakeChangedFile(path));
+      const patch = patchOf(path, hasMarkers);
 
       return { path, state: 'patch', patch, bytes: patch.length };
     });
@@ -131,6 +127,8 @@ function changesApi(state: PageState, disk?: MergeDisk): CommitChangesApi {
   const merge = state.status?.kind === 'operation' ? state.status.readiness : undefined;
   const isDeleted = (path: string) =>
     merge?.conflicts.some((file) => file.path === path && !file.present) === true;
+  const hasMarkers = (path: string) =>
+    merge?.conflicts.some((file) => file.path === path && file.markers) === true;
 
   return {
     manifest: (_spec, sha) => Promise.resolve({ ...filesOf(sha), sha }),
@@ -172,14 +170,21 @@ function changesApi(state: PageState, disk?: MergeDisk): CommitChangesApi {
             return { path, state: 'stale' as const };
           }
 
-          const patch = samplePatch(fakeChangedFile(path));
+          const patch = patchOf(path, hasMarkers(path));
 
           return { path, state: 'patch' as const, patch, bytes: patch.length };
         }),
       };
     },
     conflictPatches: (_spec, { head, tip, paths }) =>
-      Promise.resolve({ head, tip, files: patches(paths.map((path) => ({ path }))) }),
+      Promise.resolve({
+        head,
+        tip,
+        files: patches(
+          paths.map((path) => ({ path })),
+          true,
+        ),
+      }),
   };
 }
 

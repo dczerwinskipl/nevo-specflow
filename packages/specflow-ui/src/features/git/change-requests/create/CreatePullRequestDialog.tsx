@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Button, DialogDismiss } from '@nevo/ui';
 import type {
   ChangeRequest,
@@ -8,6 +8,7 @@ import type {
 } from '@nevo/specflow-contracts/specs';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../i18n/message';
+import { useAnnouncer } from '../../../../shared/a11y/useAnnouncer';
 import { Row, StatusFact, type DialogStatus } from '../../../../shared/dialog-status';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { OperationProgress } from '../../../../shared/operations/progress/OperationProgress';
@@ -30,11 +31,21 @@ export interface UncommittedFiles {
 interface View {
   /** What stands under the texts: what runs, what came of it, or why there is no form. */
   readonly status?: ReactNode;
+  /** The same for a screen reader, once. */
+  readonly says?: string;
   /** The texts can be changed and sent. */
   readonly editable?: boolean;
   readonly loading?: boolean;
   readonly action?: { readonly label: string; readonly start: () => void } | undefined;
 }
+
+type Fact = Omit<DialogStatus, 'detail' | 'silent'> & { readonly detail?: string | undefined };
+
+const saidOf = ({ title, detail }: Fact) => (detail ? `${title}. ${detail}` : title);
+const factOf = (fact: Fact): Pick<View, 'status' | 'says'> => ({
+  status: <StatusFact silent {...fact} />,
+  says: saidOf(fact),
+});
 
 const answerSays = (answer: NewChangeRequest) =>
   answer.status === 'unavailable' || answer.create !== undefined || answer.failure !== undefined;
@@ -129,8 +140,10 @@ export function CreatePullRequestDialog({
   const draft = edits.draft ?? false;
   // After a refusal the form is read again: another try starts from that one.
   const waits = creating || creation.isReloading;
+  // The push of the last request is done, whatever came after it.
+  const isPushed = outcome?.kind === 'note' && outcome.pushed === true;
 
-  const noteStatus = ({ title: what, details, printed, signIn }: CreateNote): DialogStatus => ({
+  const noteStatus = ({ title: what, details, printed, signIn }: CreateNote): Fact => ({
     title: say(what),
     detail: details.map((line) => say(line)).join(' '),
     ...(printed !== undefined
@@ -148,47 +161,80 @@ export function CreatePullRequestDialog({
   });
 
   /** Why there is none, and at which step the request stopped when it had more than one. */
-  const failure = (note: CreateNote): ReactNode =>
-    note.failedAt ? (
-      <OperationProgress
-        steps={creationSteps({ pushes: true, at: note.failedAt, failed: true }, provider, remote)}
-        label={progressLabel(provider)}
-      >
-        <StatusFact tone="danger" {...noteStatus(note)} />
-      </OperationProgress>
-    ) : (
-      <StatusFact {...noteStatus(note)} />
-    );
+  const failure = (note: CreateNote): Pick<View, 'status' | 'says'> => {
+    const fact = noteStatus(note);
 
-  const exists = (existing: ChangeRequestReference | undefined, pushed: boolean): View => ({
-    status: (
-      <StatusFact
-        tone="info"
-        title={t(`git.changeRequests.create.exists.${term}`)}
-        detail={pushed ? t('git.changeRequests.create.pushed') : undefined}
-      />
-    ),
-    action: existing && {
-      label: t('git.changeRequests.create.open', { reference: existing.reference }),
-      start: () => creation.openPullRequest(existing.number),
-    },
+    return note.failedAt
+      ? {
+          status: (
+            <OperationProgress
+              steps={creationSteps(
+                { pushes: true, at: note.failedAt, failed: true },
+                provider,
+                remote,
+              )}
+              label={progressLabel(provider)}
+            >
+              <StatusFact silent tone="danger" {...fact} />
+            </OperationProgress>
+          ),
+          says: saidOf(fact),
+        }
+      : factOf(fact);
+  };
+
+  const opens = ({ reference, number }: ChangeRequestReference) => ({
+    label: t('git.changeRequests.create.open', { reference }),
+    start: () => creation.openPullRequest(number),
   });
+
+  /** The one that was asked for, `existing` where it could be read. */
+  const exists = (existing: ChangeRequestReference | undefined, pushed: boolean): View => ({
+    ...factOf({
+      tone: 'info',
+      title: t(`git.changeRequests.create.exists.${term}`),
+      detail: pushed ? t('git.changeRequests.create.pushed') : undefined,
+    }),
+    action: existing && opens(existing),
+  });
+
+  /** One is open, so the Runtime offers no new one, but it need not be the one that was asked for. */
+  const otherOpen = (other: ChangeRequest): View => ({
+    ...factOf({
+      tone: 'info',
+      title: t(`git.changeRequests.create.otherOpen.${term}`),
+      detail: t('git.changeRequests.create.otherInto', {
+        reference: other.reference,
+        base: other.base,
+      }),
+    }),
+    action: opens(other),
+  });
+  const askedFor = opened && opened.base === attempt?.form.base ? opened : undefined;
 
   const checkAgain = (since: number) => ({
     label: t('git.changeRequests.checkAgain'),
     start: () => void creation.check(since, provider),
   });
 
+  // It also says that the request was sent: the first step is under it at once.
+  const runningLabel = t(
+    `git.changeRequests.create.${attempt?.form.push ? 'pushingAndCreating' : 'creating'}.${term}`,
+  );
+
   function viewOf(): View {
     if (creating) {
       const pushes = attempt?.form.push !== undefined;
       // Without a push it has one step, whatever the Runtime tells.
       const at = pushes ? creation.stage : 'creating';
+      const steps = at ? creationSteps({ pushes, at }, provider, remote) : [];
+      const step = pushes && at !== 'checking' ? steps.find(({ id }) => id === at) : undefined;
 
       return {
+        says: step ? say(step.label) : runningLabel,
         status: (
           <OperationProgress
-            steps={at ? creationSteps({ pushes, at }, provider, remote) : []}
+            steps={steps}
             neutral={unknownStep(provider)}
             label={progressLabel(provider)}
           />
@@ -197,32 +243,28 @@ export function CreatePullRequestDialog({
     }
 
     if (working === 'checking') {
-      return {
-        status: <StatusFact tone="busy" title={t(`git.changeRequests.create.checking.${term}`)} />,
-      };
+      return factOf({ tone: 'busy', title: t(`git.changeRequests.create.checking.${term}`) });
     }
 
     switch (outcome?.kind) {
       case 'exists':
-        return exists(outcome.changeRequest ?? opened, outcome.pushed);
+        return exists(outcome.changeRequest ?? askedFor, outcome.pushed);
       case 'unknown':
         return {
-          status: (
-            <StatusFact
-              title={t(`git.changeRequests.create.unknown.${term}`)}
-              detail={[
-                ...(outcome.pushed ? [t('git.changeRequests.create.pushed')] : []),
-                t('git.changeRequests.refusal.silent', {
-                  provider: outcome.silent === 'host' ? provider.name : 'SpecFlow',
-                }),
-              ].join(' ')}
-            />
-          ),
+          ...factOf({
+            title: t(`git.changeRequests.create.unknown.${term}`),
+            detail: [
+              ...(outcome.pushed ? [t('git.changeRequests.create.pushed')] : []),
+              t('git.changeRequests.refusal.silent', {
+                provider: outcome.silent === 'host' ? provider.name : 'SpecFlow',
+              }),
+            ].join(' '),
+          }),
           action: checkAgain(outcome.at),
         };
       case 'busy':
         return {
-          status: <StatusFact tone="busy" title={t(`git.changeRequests.create.busy.${term}`)} />,
+          ...factOf({ tone: 'busy', title: t(`git.changeRequests.create.busy.${term}`) }),
           action: checkAgain(outcome.at),
         };
       default:
@@ -236,45 +278,48 @@ export function CreatePullRequestDialog({
     const note = outcome?.note;
     if (creation.isUnread || !answer) {
       return {
-        status: note ? failure(note) : <StatusFact title={t('git.changeRequests.unread')} />,
+        ...(note ? failure(note) : factOf({ title: t('git.changeRequests.unread') })),
         action: { label: t('git.changeRequests.checkAgain'), start: creation.reload },
       };
     }
 
     if (form) {
-      return { editable: true, ...(note ? { status: failure(note) } : {}) };
+      return { editable: true, ...(note ? failure(note) : {}) };
     }
 
     if (opened) {
-      return exists(opened, false);
+      return askedFor ? exists(askedFor, isPushed) : otherOpen(opened);
     }
 
     const { text, signIn } = unavailableReason(answer, remote, now, i18n.language);
 
     return {
-      status: failure({
+      ...failure({
         title: { key: `git.changeRequests.create.unavailable.${term}` },
         // A refusal may know more than the answer: a fork.
-        details: note && !note.ofForm && !answerSays(answer) ? note.details : [text],
+        details:
+          note && !note.ofForm && !answerSays(answer)
+            ? note.details
+            : [...(isPushed ? [t('git.changeRequests.create.pushed')] : []), text],
+        ...(isPushed ? { failedAt: note?.failedAt } : {}),
         ...(signIn ? { signIn } : {}),
       }),
     };
   }
 
   const view = viewOf();
-  // The host refused the draft: the way on is said on the button, the choice stays as it was.
-  const refusedDraft = outcome?.kind === 'note' && outcome.note.withoutDraft === true;
-  const withoutDraft = refusedDraft && draft;
+  const { announce, region } = useAnnouncer();
+  const says = creation.isOpen ? (view.says ?? '') : '';
+  useEffect(() => announce(says), [announce, says]);
+  // The host refused a draft: the way on is said on the button, the choice stays as it was.
+  const withoutDraft = creation.hasNoDrafts && draft;
 
   // The form from before a push that is done still has it, until it is read again.
-  const push =
-    outcome?.kind === 'note' && outcome.pushed && creation.isReloading ? undefined : form?.push;
+  const push = isPushed && creation.isReloading ? undefined : form?.push;
 
   function submitLabel() {
     if (creating) {
-      return t(
-        `git.changeRequests.create.${attempt?.form.push ? 'pushingAndCreating' : 'creating'}.${term}`,
-      );
+      return runningLabel;
     }
 
     if (withoutDraft) {
@@ -391,6 +436,7 @@ export function CreatePullRequestDialog({
             term={term}
           />
         ) : null}
+        {region}
       </div>
     </LongDialog>
   );

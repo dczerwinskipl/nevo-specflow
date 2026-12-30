@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { EditorView } from '@codemirror/view';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,7 +8,13 @@ import {
   changeRequestAnswers,
   type ChangeRequestAnswer,
 } from '../changeRequestAnswers.stories-support';
-import { newPullRequest } from '../changeRequests.stories-support';
+import type { CreateChangeRequestResult, NewChangeRequest } from '@nevo/specflow-contracts/specs';
+import { createReadHold } from '../../readHold.stories-support';
+import {
+  fakeChangeRequestsApi,
+  newPullRequest,
+  type ChangeRequestScenario,
+} from '../changeRequests.stories-support';
 import {
   ChangeRequestPage,
   type ChangeRequestPageProps,
@@ -22,10 +29,47 @@ afterEach(() => {
 const inDialog = () => within(screen.getByRole('dialog'));
 const pressInDialog = (name: string) => fireEvent.click(inDialog().getByRole('button', { name }));
 const title = () => inDialog().getByRole<HTMLTextAreaElement>('textbox', { name: 'Title' });
+/** Not what a screen reader is told of it. */
+const SEEN = { ignore: '.sr-only' };
+const NOT_KNOWN = 'It is not known whether the pull request was created';
 const TYPED = 'feat: my own title';
 /** While the texts cannot be changed the title is text. */
 const isReadOnly = () =>
   expect(screen.getByRole('dialog').querySelector('[data-create-fields="read-only"]')).toBeTruthy();
+const editor = () =>
+  EditorView.findFromDOM(inDialog().getByRole('textbox', { name: 'Description', hidden: true }))!;
+/** Types or pastes at the caret, over what is selected. */
+const write = (text: string) =>
+  act(() => {
+    const view = editor();
+    view.dispatch(view.state.replaceSelection(text), { userEvent: 'input.paste' });
+  });
+/** An answer that comes when the test says. */
+function later<T>() {
+  let give!: (answer: T) => void;
+  const answer = new Promise<T>((resolve) => {
+    give = resolve;
+  });
+
+  return {
+    answer,
+    give: (value: T) =>
+      act(() => {
+        give(value);
+
+        return Promise.resolve();
+      }),
+  };
+}
+
+const pageButton = (name: string) => screen.findByRole<HTMLButtonElement>('button', { name });
+const reopen = async () => {
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await waitFor(async () => expect((await pageButton('Create pull request')).disabled).toBe(false));
+  fireEvent.click(await pageButton('Create pull request'));
+  await screen.findByRole('dialog');
+};
+
 const failedStep = () =>
   screen.getByRole('dialog').querySelector('[data-progress-segment="danger"]');
 
@@ -177,13 +221,13 @@ describe('what came of creating one', () => {
     ['create-busy', 'The pull request is already being created'],
   ])('%s is read again, not sent again', async (answer, text) => {
     await submit(answer);
-    expect(await inDialog().findByText(text)).toBeTruthy();
+    expect(await inDialog().findByText(text, SEEN)).toBeTruthy();
     isReadOnly();
     expect(inDialog().getByText(TYPED)).toBeTruthy();
     expect(inDialog().getByRole('button', { name: 'Check again' })).toBeTruthy();
     expect(inDialog().queryByRole('button', { name: /create|retry/i })).toBeNull();
     pressInDialog('Check again');
-    expect(await inDialog().findByText(/^Checking whether/)).toBeTruthy();
+    expect(await inDialog().findByText(/^Checking whether/, SEEN)).toBeTruthy();
   });
 
   it('keeps what was typed in a closed dialog', async () => {
@@ -200,7 +244,7 @@ describe('what came of creating one', () => {
 
 describe('a second request', () => {
   /** The Runtime repeats what the host said for 15 seconds: Check again waits for that long. */
-  const later = () => {
+  const waitOver = () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.now() + 20_000);
   };
@@ -249,7 +293,7 @@ describe('a second request', () => {
   it('after the push sends the rest without another push', async () => {
     const create = vi.spyOn(changeRequestAnswers['create-refused'], 'create');
     await submit('create-refused');
-    expect(await inDialog().findByText(/The push succeeded\./)).toBeTruthy();
+    expect(await inDialog().findByText(/The push succeeded\./, SEEN)).toBeTruthy();
     const again = await button('Create PR');
     // The keyboard of a phone would cover what happened.
     expect(document.activeElement).not.toBe(title());
@@ -275,8 +319,8 @@ describe('a second request', () => {
   it('is not needed when the answer was lost and there is one', async () => {
     const create = vi.spyOn(changeRequestAnswers['create-lost-created'], 'create');
     await submit('create-lost-created');
-    await inDialog().findByText('It is not known whether the pull request was created');
-    later();
+    await inDialog().findByText(NOT_KNOWN, SEEN);
+    waitOver();
     pressInDialog('Check again');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     // The page of the pull requests, on the one that was found.
@@ -291,26 +335,204 @@ describe('a second request', () => {
       form: { ...form!, base: 'release' },
     });
     await submit('create-lost-created');
-    await inDialog().findByText('It is not known whether the pull request was created');
-    later();
+    await inDialog().findByText(NOT_KNOWN, SEEN);
+    waitOver();
     pressInDialog('Check again');
-    expect(await inDialog().findByText('There is no pull request yet')).toBeTruthy();
+    expect(await inDialog().findByText('There is no pull request yet', SEEN)).toBeTruthy();
   });
 
   it('sends only what is left when the answer was lost and there is none', async () => {
     const create = vi.spyOn(changeRequestAnswers['create-lost-pushed'], 'create');
     await submit('create-lost-pushed');
-    await inDialog().findByText('It is not known whether the pull request was created');
+    await inDialog().findByText(NOT_KNOWN, SEEN);
     expect(create).toHaveBeenCalledOnce();
-    later();
+    waitOver();
     pressInDialog('Check again');
-    expect(await inDialog().findByText('There is no pull request yet')).toBeTruthy();
+    expect(await inDialog().findByText('There is no pull request yet', SEEN)).toBeTruthy();
     expect(title().value).toBe(TYPED);
     fireEvent.click(await button('Create PR'));
     await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
     const sent = create.mock.calls.map(([input]: unknown[]) => input);
     expect(sent[0]).toMatchObject({ push: 'commits' });
     expect(sent[1]).not.toHaveProperty('push');
+  });
+});
+
+/** Every path of the dialog that can end after the dialog was closed. */
+describe('a late answer', () => {
+  afterEach(() => vi.useRealTimers());
+  const listed = (scenario: ChangeRequestScenario) =>
+    fakeChangeRequestsApi(scenario).list('nevo-6');
+  /** The page, whose list of pull requests the test gives. */
+  async function openWithList(answer: ChangeRequestAnswer) {
+    const history = createMemoryHistory({ initialEntries: ['/specs/nevo-6/repository'] });
+    const list = vi.fn(() => listed('first-available'));
+    const hold = createReadHold();
+    render(
+      <ChangeRequestPage
+        page="repository"
+        scenario="first-available"
+        answer={answer}
+        history={history}
+        hold={{
+          ...hold,
+          over: (of, api) => (of === 'pulls' ? { ...api, list } : api),
+        }}
+      />,
+    );
+    fireEvent.click(await pageButton('Create pull request'));
+    await waitFor(() => expect(title().value).not.toBe(''));
+    fireEvent.change(title(), { target: { value: TYPED } });
+
+    return { history, list };
+  }
+
+  it('of Check again, still waiting for the host, does not touch the next opening', async () => {
+    const { history, list } = await openWithList('create-lost');
+    pressInDialog('Create PR');
+    await inDialog().findByText(NOT_KNOWN, SEEN);
+    // 300 ms of the wait are left.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 14_700);
+    pressInDialog('Check again');
+    await inDialog().findByText(/^Checking whether/, SEEN);
+    pressInDialog('Close window');
+    await reopen();
+    await waitFor(() => expect(title().value).toBe(TYPED));
+    // By now there is one, and the old check would find it.
+    list.mockImplementation(() => listed('created-now'));
+    const reads = list.mock.calls.length;
+    await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+
+    expect(list.mock.calls.length).toBe(reads);
+    expect(history.location.pathname).toBe('/specs/nevo-6/repository');
+    expect(title().value).toBe(TYPED);
+    expect(inDialog().getByRole<HTMLButtonElement>('button', { name: 'Create PR' }).disabled).toBe(
+      false,
+    );
+    expect(inDialog().queryByText(/There is no pull request yet|^Checking/)).toBeNull();
+  });
+
+  it('of the reads of Check again does not open a page after the dialog was closed', async () => {
+    const { history, list } = await openWithList('create-lost');
+    pressInDialog('Create PR');
+    await inDialog().findByText(NOT_KNOWN, SEEN);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 20_000);
+    const read = later<Awaited<ReturnType<typeof listed>>>();
+    list.mockImplementation(() => read.answer);
+    pressInDialog('Check again');
+    await inDialog().findByText(/^Checking whether/, SEEN);
+    pressInDialog('Close window');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await read.give(await listed('created-now'));
+
+    // The page has it; nobody asked to go anywhere.
+    expect(await screen.findByRole('link', { name: /^#82/ })).toBeTruthy();
+    expect(history.location.pathname).toBe('/specs/nevo-6/repository');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('of the form is of the opening that asked for it', async () => {
+    const forms = [later<NewChangeRequest>(), later<NewChangeRequest>()];
+    const read = vi.spyOn(changeRequestAnswers['form-push'], 'form');
+    forms.forEach(({ answer }) => read.mockReturnValueOnce(answer as never));
+    const named = (name: string) => {
+      const { form, ...answer } = newPullRequest();
+
+      return { ...answer, form: { ...form!, title: name } };
+    };
+
+    await openForm('form-push');
+    pressInDialog('Close window');
+    await reopen();
+    expect(read).toHaveBeenCalledTimes(2);
+
+    await forms[0]!.give(named('feat: of the first opening'));
+    expect(inDialog().queryByRole('textbox', { name: 'Title' })).toBeNull();
+    await forms[1]!.give(named('feat: of the second opening'));
+    await waitFor(() => expect(title().value).toBe('feat: of the second opening'));
+  });
+
+  it('of a request whose page was left does not touch the dialog of the page that came back', async () => {
+    const request = later<CreateChangeRequestResult>();
+    vi.spyOn(changeRequestAnswers['creating-push'], 'create').mockReturnValueOnce(request.answer);
+    const history = createMemoryHistory({ initialEntries: ['/specs/nevo-6/repository'] });
+    await openForm('creating-push', { history });
+    await waitFor(() => expect(title().value).not.toBe(''));
+    pressInDialog('Push and create PR');
+    await inDialog().findByRole('button', { name: 'Pushing and creating PR…' });
+    act(() => history.push('/specs/nevo-6/ci'));
+    await screen.findAllByRole('heading', { name: /^CI/ });
+    act(() => history.push('/specs/nevo-6/repository'));
+    await reopen();
+    await waitFor(() => expect(title().value).not.toBe(''));
+    fireEvent.change(title(), { target: { value: TYPED } });
+    await request.give({ result: 'not-created', pushed: false, reason: 'refused' });
+
+    expect(title().value).toBe(TYPED);
+    expect(inDialog().queryByText('Pull request not created')).toBeNull();
+    expect(inDialog().queryByRole('img')).toBeNull();
+    expect(inDialog().queryByRole('button', { name: /…$/ })).toBeNull();
+  });
+});
+
+describe('what a screen reader is told', () => {
+  /** Each text of the live regions, in order. */
+  function listen() {
+    const heard: string[] = [];
+    const read = () => {
+      for (const region of document.querySelectorAll('[role="status"].sr-only')) {
+        const text = region.textContent;
+        if (text && heard.at(-1) !== text) {
+          heard.push(text);
+        }
+      }
+    };
+
+    new MutationObserver(read).observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+
+    return heard;
+  }
+
+  it('is the start, each new step and what came of it, once each', async () => {
+    const answers = changeRequestAnswers['creating-push'];
+    const request = later<CreateChangeRequestResult>();
+    vi.spyOn(answers, 'create').mockReturnValueOnce(request.answer);
+    const stage = vi.spyOn(answers, 'stage').mockReturnValue('checking');
+    const heard = listen();
+    await submit('creating-push');
+    await waitFor(() => expect(stage).toHaveBeenCalled());
+    // One place says it, and it was there before the text.
+    expect(screen.getByRole('dialog').querySelectorAll('[role="status"]')).toHaveLength(1);
+    for (const [next, name] of [
+      ['pushing', 'Pushing to origin'],
+      ['creating', 'Creating the pull request'],
+    ] as const) {
+      stage.mockReturnValue(next);
+      await waitFor(() => expect(heard.at(-1)).toBe(name), { timeout: 3000 });
+    }
+
+    await request.give({ result: 'not-created', pushed: true, reason: 'refused' });
+    await waitFor(() => expect(heard).toHaveLength(4));
+    expect(heard).toEqual([
+      'Pushing and creating PR…',
+      'Pushing to origin',
+      'Creating the pull request',
+      'Pull request not created. The push succeeded. GitHub refused the request.',
+    ]);
+    expect(screen.getByRole('dialog').querySelectorAll('[role="status"]')).toHaveLength(1);
+  }, 15_000);
+
+  it('is that the new one was created, when its dialog is gone', async () => {
+    const heard = listen();
+    await submit('created');
+    await waitFor(() => expect(heard.at(-1)).toBe('Pull request created'));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 
@@ -389,6 +611,56 @@ describe('the progress of creating one', () => {
     expect(inDialog().queryByRole('img')).toBeNull();
   });
 
+  it('is read no more once the request ended, and not in a hidden tab', async () => {
+    const answers = changeRequestAnswers['creating-push'];
+    const request = later<CreateChangeRequestResult>();
+    vi.spyOn(answers, 'create').mockReturnValueOnce(request.answer);
+    const stage = vi.spyOn(answers, 'stage');
+    const pause = () => act(() => new Promise((resolve) => setTimeout(resolve, 1200)));
+    await submit('creating-push');
+    await waitFor(() => expect(stage).toHaveBeenCalled());
+
+    const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    // One read can be on already.
+    await pause();
+    let reads = stage.mock.calls.length;
+    await pause();
+    expect(stage.mock.calls.length).toBe(reads);
+
+    visible.mockReturnValue('visible');
+    await waitFor(() => expect(stage.mock.calls.length).toBeGreaterThan(reads), { timeout: 3000 });
+    await request.give({ result: 'not-created', pushed: true, reason: 'refused' });
+    reads = stage.mock.calls.length;
+    await pause();
+    expect(stage.mock.calls.length).toBe(reads);
+  }, 15_000);
+
+  it('stays at the last step when only what came after the push failed', async () => {
+    const answers = changeRequestAnswers['create-fetch-after-push-failed'];
+    const create = vi.spyOn(answers, 'create');
+    await submit('create-fetch-after-push-failed');
+    await waitFor(() =>
+      expect(screen.getByRole('dialog').textContent).toMatch(
+        /Pull request not createdThe push succeeded\. Cannot reach origin\./,
+      ),
+    );
+    expect(inDialog().queryByText('The push failed')).toBeNull();
+    await step('Step 3 of 3: Creating the pull request');
+    expect(failedStep()).toBeTruthy();
+    const again = await inDialog().findByRole<HTMLButtonElement>('button', { name: 'Create PR' });
+    await waitFor(() => expect(again.disabled).toBe(false));
+    fireEvent.click(again);
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    expect((create.mock.calls as unknown[][])[1]![0]).not.toHaveProperty('push');
+  });
+
+  it('says that the push succeeded also when there is no form any more', async () => {
+    await submit('create-pull-first-after-push');
+    await inDialog().findByText('Cannot create a pull request');
+    expect(inDialog().getByText(/^The push succeeded\. The branch on origin has new/)).toBeTruthy();
+    await step('Step 3 of 3: Creating the pull request');
+  });
+
   it('has no bar and reads no stage for a branch without a push', async () => {
     await submit('creating');
     expect(await inDialog().findByText('Creating the pull request')).toBeTruthy();
@@ -434,7 +706,95 @@ describe('the progress of creating one', () => {
   });
 });
 
+it('sends no draft again to a host without drafts, whatever came of the next request', async () => {
+  const create = vi.spyOn(changeRequestAnswers['create-no-drafts'], 'create');
+  await openForm('create-no-drafts');
+  fireEvent.click(await inDialog().findByRole('checkbox', { name: 'Create as draft' }));
+  pressInDialog('Push and create PR');
+  const again = async () => {
+    const found = await inDialog().findByRole<HTMLButtonElement>('button', {
+      name: 'Create PR without draft',
+    });
+    await waitFor(() => expect(found.disabled).toBe(false));
+    fireEvent.click(found);
+  };
+
+  create.mockResolvedValueOnce({ result: 'not-created', pushed: false, reason: 'refused' });
+  await again();
+  await inDialog().findByText(/GitHub refused the request/, SEEN);
+  await again();
+  await waitFor(() => expect(create).toHaveBeenCalledTimes(3));
+  expect(
+    (create.mock.calls as unknown as [{ draft: boolean }][]).map(([one]) => one.draft),
+  ).toEqual([true, false, false]);
+});
+
+it('does not take an open one into another base for the one that was asked for', async () => {
+  await submit('create-other-open');
+  expect(await inDialog().findByText('This branch already has an open pull request')).toBeTruthy();
+  expect(inDialog().getByText('#82 goes into main.')).toBeTruthy();
+  expect(inDialog().queryByText('The pull request already exists')).toBeNull();
+  expect(inDialog().getByRole('button', { name: 'Open #82' })).toBeTruthy();
+});
+
 describe('the description', () => {
+  it('stays as it was changed through a refusal, another try and a new opening', async () => {
+    const create = vi.spyOn(changeRequestAnswers['create-refused'], 'create');
+    await openForm('create-refused');
+    await inDialog().findByRole('textbox', { name: 'Description' });
+    write('My own first line. ');
+    const mine = editor().state.doc.toString();
+    expect(mine).toMatch(/^My own first line\. ## Summary/);
+
+    for (const [count, name] of [
+      [1, 'Push and create PR'],
+      [2, 'Create PR'],
+    ] as const) {
+      await waitFor(() =>
+        expect(inDialog().getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false),
+      );
+      pressInDialog(name);
+      await waitFor(() => expect(create).toHaveBeenCalledTimes(count));
+      await inDialog().findByText(/GitHub refused the request/, SEEN);
+      expect(editor().state.doc.toString()).toBe(mine);
+    }
+
+    expect(
+      (create.mock.calls as unknown as [{ description: string }][]).map(([one]) => one.description),
+    ).toEqual([mine, mine]);
+    await inDialog().findByRole('button', { name: 'Cancel' });
+    pressInDialog('Cancel');
+    await reopen();
+    await inDialog().findByRole('textbox', { name: 'Description' });
+    expect(editor().state.doc.toString()).toBe(mine);
+  });
+
+  it('takes what fits of a paste over the limit, with the caret after it', async () => {
+    await openForm('form-empty');
+    await inDialog().findByRole('textbox', { name: 'Description' });
+    write('b'.repeat(65_530));
+    act(() => editor().dispatch({ selection: { anchor: 2 } }));
+    write('12345678');
+    const { doc, selection } = editor().state;
+    expect(doc.length).toBe(65_536);
+    expect(doc.sliceString(0, 10)).toBe('bb123456bb');
+    expect(selection.main.head).toBe(8);
+
+    // Full: nothing more goes in, but a text can be replaced.
+    write('9');
+    expect(editor().state.doc.length).toBe(65_536);
+    act(() => editor().dispatch({ selection: { anchor: 2, head: 8 } }));
+    write('abcdefgh');
+    expect(editor().state.doc.sliceString(0, 10)).toBe('bbabcdefbb');
+  });
+
+  it('keeps the warning about the files that stay out in the preview', async () => {
+    await openForm('form-push', { uncommitted: true });
+    await inDialog().findByRole('textbox', { name: 'Description' });
+    pressInDialog('Show preview');
+    expect(inDialog().getByText('Not in the PR: 2 uncommitted files')).toBeTruthy();
+  });
+
   it('is rendered on request, and what was typed stays', async () => {
     await openForm('form-push');
     await inDialog().findByRole('textbox', { name: 'Description' });

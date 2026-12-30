@@ -302,6 +302,35 @@ export const changeRequestAnswers = {
   'create-fetch-failed': {
     create: rejects(refusal('PUSH_FAILED', { failure: { kind: 'auth' } })),
   },
+  /** Pushed; then somebody else pushed too, and the remote could not be fetched. */
+  'create-fetch-after-push-failed': {
+    create: rejects(
+      refusal('PUSH_FAILED', {
+        pushed: true,
+        failure: { kind: 'unreachable', detail: 'fatal: Could not resolve host: github.com' },
+      }),
+    ),
+    form: withPush,
+    formAfter: withoutPush,
+  },
+  /** Pushed; then somebody else pushed too: there is no form any more. */
+  'create-pull-first-after-push': {
+    create: rejects(refusal('CHANGE_REQUEST_UNAVAILABLE', { reason: 'pull-first', pushed: true })),
+    form: withPush,
+    formAfter: () =>
+      Promise.resolve({ status: 'available', provider: github, create: 'pull-first' }),
+  },
+  /** Somebody opened #82 into `main` meanwhile, and `release` was asked for: nothing new is offered. */
+  'create-other-open': {
+    create: rejects(refusal('CHANGE_REQUEST_STALE')),
+    form: () => {
+      const answer = newPullRequest();
+
+      return Promise.resolve({ ...answer, form: { ...answer.form!, base: 'release' } });
+    },
+    formAfter: () => Promise.resolve({ status: 'available', provider: github }),
+    then: 'created-now',
+  },
   'create-push-rejected': { create: rejects(refusal('PUSH_REJECTED')), form: withPush },
   // Nothing was sent, so the form still has the push.
   'create-hook': { create: rejects(remoteRefusal(HOOK_REFUSAL)), form: withPush },

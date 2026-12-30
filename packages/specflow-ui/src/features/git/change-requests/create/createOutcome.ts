@@ -22,8 +22,6 @@ export interface CreateNote {
   readonly signIn?: ReturnType<typeof hostRefusalText>['signIn'];
   /** The step it stopped at, where the request had more than one. */
   readonly failedAt?: KnownCreationStage | undefined;
-  /** The host has no drafts: it can be created as ready for review. */
-  readonly withoutDraft?: boolean;
   /** It is about the form, which has changed: it says nothing where there is none any more. */
   readonly ofForm?: boolean;
 }
@@ -101,7 +99,6 @@ export function outcomeOfAnswer(
           title: notCreated(provider),
           details: [...(pushed ? [PUSHED] : []), text],
           ...(signIn ? { signIn } : {}),
-          ...(answer.reason === 'drafts-not-supported' ? { withoutDraft: true } : {}),
           // Where it stopped is said only when the answer or the Runtime told it.
           ...(sent.push ? { failedAt: pushed ? 'creating' : sent.stage } : {}),
         },
@@ -123,30 +120,44 @@ export function outcomeOfError(
   provider: HostingProvider,
   remote: string,
   now: number,
-  /** The request had a push before it. */
-  pushes: boolean,
+  /** Of a request with a push before it: what the Runtime last said it does. */
+  sent: { readonly stage: KnownCreationStage | undefined } | undefined,
 ): CreateOutcome {
+  const body = branchRemoteRefusal(error);
+  const code = body?.code;
+  // Whatever stopped it then, the push did not fail, and only the rest is left.
+  const pushed = body?.pushed === true;
+  const done = pushed ? [PUSHED] : [];
+  const afterPush = pushed ? { failedAt: 'creating' as const } : {};
+  // Also when the stage says so alone: the bar does not go back.
+  const isPushing = sent !== undefined && !pushed && sent.stage !== 'creating';
   const note = (title: Message, details: CreateNote['details']): CreateOutcome => ({
     kind: 'note',
-    note: { title, details },
+    pushed,
+    note: { title, details: [...done, ...details], ...afterPush },
   });
   const notPushed = (details: CreateNote['details'], printed?: string): CreateOutcome => ({
     kind: 'note',
+    pushed,
     note: {
-      title: pushes ? message('git.changeRequests.create.notPushed') : notCreated(provider),
-      details,
+      title: isPushing ? message('git.changeRequests.create.notPushed') : notCreated(provider),
+      details: [...done, ...details],
       ...(printed === undefined ? {} : { printed }),
-      ...(pushes ? { failedAt: 'pushing' } : {}),
+      ...(sent ? { failedAt: isPushing ? 'pushing' : 'creating' } : afterPush),
     },
   });
   // The form was read again: what it shows now is what is asked for.
   const checkForm = (title: Message): CreateOutcome => ({
     kind: 'note',
-    note: { title, details: [message('git.changeRequests.create.checkForm')], ofForm: true },
+    pushed,
+    note: {
+      title,
+      details: [...done, message('git.changeRequests.create.checkForm')],
+      ofForm: true,
+      ...afterPush,
+    },
   });
 
-  const body = branchRemoteRefusal(error);
-  const code = body?.code;
   switch (code) {
     case 'CHANGE_REQUEST_BUSY':
       return { kind: 'busy', at: now };
@@ -182,12 +193,13 @@ export function outcomeOfError(
     );
   }
 
-  if (!isApiError(error) || error.outcome === 'unknown') {
+  // After a push nothing was asked of the host, whatever the error is called.
+  if (!pushed && (!isApiError(error) || error.outcome === 'unknown')) {
     return { kind: 'unknown', pushed: false, silent: 'specflow', at: now };
   }
 
   return note(notCreated(provider), [
-    error.kind === 'forbidden'
+    isApiError(error) && error.kind === 'forbidden'
       ? message('git.remote.pushForbidden')
       : message('git.changeRequests.create.notSent'),
   ]);

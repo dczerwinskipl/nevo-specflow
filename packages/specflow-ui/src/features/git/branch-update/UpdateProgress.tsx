@@ -3,7 +3,6 @@ import {
   OperationProgress,
   type OperationProgressStep,
 } from '../../../shared/operations/progress/OperationProgress';
-import type { OperationStepStatus } from '@nevo/specflow-contracts/operations';
 
 type UpdateStep = 'checking' | 'merging' | 'committing';
 
@@ -30,7 +29,7 @@ export function updateStepOf(stage: string | undefined): UpdateStep | 'done' {
   }
 }
 
-/** The checklist of an Update branch request in flight: what the Engine is doing now. */
+/** The steps of an Update branch request in flight: what the Engine is doing now. */
 export function branchUpdateProgressSteps(
   stage: string | undefined,
   integration: string,
@@ -38,24 +37,11 @@ export function branchUpdateProgressSteps(
   const current = updateStepOf(stage);
   const reached = current === 'done' ? STEPS.length : STEPS.indexOf(current);
 
-  return STEPS.map((step, index) => {
-    const status: OperationStepStatus =
-      index < reached ? 'done' : index === reached ? 'running' : 'pending';
-    const key = `git.branchUpdate.progress.${step}` as const;
-
-    return {
-      id: step,
-      label: message(`${key}.title`, { integration }),
-      ...(status === 'pending'
-        ? {}
-        : {
-            description: message(status === 'done' ? `${key}.done` : `${key}.running`, {
-              integration,
-            }),
-          }),
-      status,
-    };
-  });
+  return STEPS.map((step, index) => ({
+    id: step,
+    label: message(`git.branchUpdate.progress.${step}.title`, { integration }),
+    status: index < reached ? 'done' : index === reached ? 'running' : 'pending',
+  }));
 }
 
 /** The Update branch request's progress, the way Create shows its steps. */

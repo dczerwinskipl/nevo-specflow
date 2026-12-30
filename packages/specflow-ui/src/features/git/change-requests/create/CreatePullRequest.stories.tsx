@@ -127,6 +127,7 @@ export const NothingNew: Story = answered('create-nothing-new');
 export const NoBaseBranch: Story = answered('create-no-base');
 /** The host has no such branch, so the form, read again, publishes it. */
 export const NoBranch: Story = answered('create-no-branch');
+export const OtherOpen: Story = answered('create-other-open');
 export const Refused: Story = answered('create-refused');
 export const RepositoryMoved: Story = answered('create-moved');
 export const Unknown: Story = answered('create-unknown');
@@ -143,6 +144,8 @@ export const PullFirstDiverged: Story = {
 export const BranchChangedWithoutForm: Story = answered('create-stale-without-form');
 export const PushNeeded: Story = answered('create-push-first');
 export const RemoteNotReached: Story = answered('create-push-failed');
+/** The push is done, so the bar stops at the last step. */
+export const RemoteNotReachedAfterPush: Story = answered('create-fetch-after-push-failed');
 export const PushRejected: Story = answered('create-push-rejected');
 export const HookRefused: Story = answered('create-hook');
 
@@ -160,7 +163,11 @@ export const Created: Story = {
   },
 };
 
-export const Preview: Story = { args: { answer: 'form-push' }, play: preview };
+/** The warning about the files stays in the preview. */
+export const Preview: Story = {
+  args: { answer: 'form-push', uncommitted: true },
+  play: preview,
+};
 /** 250 characters: the title shows whole, the description gives the height. */
 export const LongTitle: Story = form('form-long-title', { uncommitted: true });
 export const LongTitleOnPhone: Story = { ...visual, ...LongTitle, globals: phone };

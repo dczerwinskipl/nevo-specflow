@@ -1129,6 +1129,9 @@ export function AgentStartDialog({
                   label: message('switchAgent.dialog.progress.starting', {
                     agent: chosenProvider?.title ?? choice.providerId,
                   }),
+                  short: message('switchAgent.dialog.progress.startingShort', {
+                    agent: chosenProvider?.title ?? choice.providerId,
+                  }),
                   status: interrupt.isPending ? ('pending' as const) : ('running' as const),
                 },
               ]),

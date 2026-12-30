@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
-import { EditorState } from '@codemirror/state';
+import { EditorState, Transaction } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { EmptyState, IconButton, MarkdownDocument } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
@@ -10,15 +10,46 @@ import { CodeView } from '../../../../shared/code-view';
 /** The limit of the request (the contract's `CreateChangeRequestRequest`). */
 const DESCRIPTION_MAX = 65_536;
 
+/** What is typed or pasted goes in up to the limit, as in a text field, with the caret after it. */
+const upToTheLimit = EditorState.transactionFilter.of((transaction) => {
+  const { changes, newDoc, startState } = transaction;
+  if (!transaction.docChanged || newDoc.length <= DESCRIPTION_MAX) {
+    return transaction;
+  }
+
+  let room = DESCRIPTION_MAX - startState.doc.length;
+  changes.iterChanges((from, to) => {
+    room += to - from;
+  });
+  let caret = 0;
+  let moved = 0;
+  const fitting: { from: number; to: number; insert: string }[] = [];
+  changes.iterChanges((from, to, _fromNew, _toNew, inserted) => {
+    // Half of a character that takes two places is none.
+    const insert = inserted
+      .sliceString(0, Math.min(Math.max(room, 0), inserted.length))
+      .replace(/[\uD800-\uDBFF]$/, '');
+    room -= insert.length;
+    fitting.push({ from, to, insert });
+    moved += insert.length - (to - from);
+    caret = to + moved;
+  });
+  const event = transaction.annotation(Transaction.userEvent);
+
+  return {
+    changes: fitting,
+    selection: { anchor: caret },
+    scrollIntoView: transaction.scrollIntoView,
+    ...(event === undefined ? {} : { userEvent: event }),
+  };
+});
+
 /** What a text field has: Undo, spelling and capital letters on a phone. Tab leaves the field. */
 const writing = () => ({
   extensions: [
     history(),
     keymap.of([...defaultKeymap, ...historyKeymap]),
-    EditorState.changeFilter.of(
-      ({ newDoc, startState }) =>
-        newDoc.length <= DESCRIPTION_MAX || newDoc.length < startState.doc.length,
-    ),
+    upToTheLimit,
     EditorView.contentAttributes.of({
       spellcheck: 'true',
       autocorrect: 'on',

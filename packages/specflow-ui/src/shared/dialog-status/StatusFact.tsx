@@ -15,6 +15,8 @@ export interface DialogStatus {
   readonly behind?: ReactNode;
   /** A choice the status asks for. */
   readonly below?: ReactNode;
+  /** Not a live region: the dialog announces what happens itself (`useAnnouncer`). */
+  readonly silent?: boolean;
 }
 
 /**
@@ -29,6 +31,7 @@ export function StatusFact({
   show,
   behind,
   below,
+  silent = false,
 }: DialogStatus) {
   const titleId = useId();
   const [disclosed, setDisclosed] = useState({ title, open: false });
@@ -41,7 +44,7 @@ export function StatusFact({
 
   return (
     <InlineNote
-      announce="status"
+      announce={silent ? undefined : 'status'}
       {...(tone === 'busy'
         ? { icon: <Spinner size="sm" /> }
         : tone === 'plain'

@@ -5573,6 +5573,10 @@
           "pull-request": "Pull request nie powstał",
           "merge-request": "Merge request nie powstał"
         },
+        "created": {
+          "pull-request": "Pull request utworzony",
+          "merge-request": "Merge request utworzony"
+        },
         "notFound": {
           "pull-request": "Nie ma jeszcze pull requestu",
           "merge-request": "Nie ma jeszcze merge requestu"
@@ -5581,6 +5585,11 @@
           "pull-request": "Pull request już istnieje",
           "merge-request": "Merge request już istnieje"
         },
+        "otherOpen": {
+          "pull-request": "Ten branch ma już otwarty pull request",
+          "merge-request": "Ten branch ma już otwarty merge request"
+        },
+        "otherInto": "{{reference}} prowadzi do brancha {{base}}.",
         "open": "Otwórz {{reference}}",
         "unknown": {
           "pull-request": "Nie wiadomo, czy pull request powstał",
@@ -5881,19 +5890,13 @@
       "progress": {
         "label": "Postęp aktualizacji brancha",
         "checking": {
-          "title": "Sprawdzanie brancha",
-          "running": "Porównujemy branch z {{integration}} jeszcze raz",
-          "done": "Nic się nie zmieniło od podglądu"
+          "title": "Sprawdzanie brancha"
         },
         "merging": {
-          "title": "Merge {{integration}}",
-          "running": "Mergujemy {{integration}} do brancha",
-          "done": "Zmergowano bez konfliktów"
+          "title": "Merge {{integration}}"
         },
         "committing": {
-          "title": "Tworzenie merge commita",
-          "running": "Tworzymy merge commit",
-          "done": "Merge commit utworzony"
+          "title": "Tworzenie merge commita"
         }
       },
       "blocker": {
@@ -7014,6 +7017,7 @@
         "securing": "Commit pracy z próby {{attempt}}",
         "securingNone": "Kończenie próby {{attempt}}",
         "starting": "Uruchamianie: {{agent}} w nowej sesji",
+        "startingShort": "Uruchamianie: {{agent}}",
         "securingDiscard": "Porzucanie pracy z próby {{attempt}}",
         "securingSetAside": "Stash pracy z próby {{attempt}}"
       },

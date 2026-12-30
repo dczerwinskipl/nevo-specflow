@@ -2947,7 +2947,7 @@
       "submittingContinue": "Continuing session…",
       "progress": {
         "label": "What the start is doing",
-        "checking": "Checking the agent and the checkout",
+        "checking": "Checking agent and checkout",
         "recording": "Recording the attempt",
         "opening-session": "Opening a new session",
         "preparing-session": "Preparing the existing session",
@@ -5573,6 +5573,10 @@
           "pull-request": "Pull request not created",
           "merge-request": "Merge request not created"
         },
+        "created": {
+          "pull-request": "Pull request created",
+          "merge-request": "Merge request created"
+        },
         "notFound": {
           "pull-request": "There is no pull request yet",
           "merge-request": "There is no merge request yet"
@@ -5581,6 +5585,11 @@
           "pull-request": "The pull request already exists",
           "merge-request": "The merge request already exists"
         },
+        "otherOpen": {
+          "pull-request": "This branch already has an open pull request",
+          "merge-request": "This branch already has an open merge request"
+        },
+        "otherInto": "{{reference}} goes into {{base}}.",
         "open": "Open {{reference}}",
         "unknown": {
           "pull-request": "It is not known whether the pull request was created",
@@ -5881,19 +5890,13 @@
       "progress": {
         "label": "Branch update progress",
         "checking": {
-          "title": "Checking the branch",
-          "running": "Comparing the branch with {{integration}} again",
-          "done": "Nothing changed since the preview"
+          "title": "Checking the branch"
         },
         "merging": {
-          "title": "Merging {{integration}}",
-          "running": "Git is merging {{integration}} into the branch",
-          "done": "Merged without conflicts"
+          "title": "Merging {{integration}}"
         },
         "committing": {
-          "title": "Committing the merge",
-          "running": "Creating the merge commit",
-          "done": "Merge commit created"
+          "title": "Committing the merge"
         }
       },
       "blocker": {
@@ -7014,6 +7017,7 @@
         "securing": "Committing the work of attempt {{attempt}}",
         "securingNone": "Ending attempt {{attempt}}",
         "starting": "Starting {{agent}} in a new session",
+        "startingShort": "Starting {{agent}}",
         "securingDiscard": "Discarding the work of attempt {{attempt}}",
         "securingSetAside": "Stashing the work of attempt {{attempt}}"
       },

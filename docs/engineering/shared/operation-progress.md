@@ -54,7 +54,7 @@ stream must never fail or block the operation.
    `GET /api/specs/create/operations/:operationId/events` in `features/specs/create/endpoint.ts`).
    `authorize` is the same capability check as the inspection endpoint, so the route reveals
    nothing before it passes. There is no global operations route and no `kind` query parameter.
-5. **UI feature.** Add the step copy (a title and, per state, one line) to the feature's i18n namespace
+5. **UI feature.** Add the step copy (a title; a line per state only with `list`) to the feature's i18n namespace
    (pl and en), map it with `satisfies Record<StepId, StepCopy>` so a new step cannot ship
    unlabelled (a step id the build does not know is drawn generically, never dropped), and render
    `<OperationProgress>` while the operation is running, with the hook
@@ -63,10 +63,12 @@ stream must never fail or block the operation.
    reducer: it is display state. Pass `neutral` (ONE honest running row) for the time before any step is known or
    when there is no live stream; never simulate steps or percentages.
    `OperationProgress` draws one segment per step and one line that names the current one (`short` when the
-   title is too long for a phone; an operation with one step has only the line). Its height does not change
+   title does not fit into a dialog at 320 px, where the line cuts it; an operation with one step has only the line). Its height does not change
    from step to step. `list` adds the steps with their lines behind a closed **Show**: use it for an operation that can take
    minutes, as Create does. When the operation stops, give the step `failed` and pass the reason with the way
-   on as `children`: it takes the place of the line. The group is not a live region: the owner announces.
+   on as `children`: it takes the place of the line. The group is not a live region: the owner announces
+   the start, each new step and the outcome once each, with `useAnnouncer` in a region that is mounted before the
+   operation starts (Create pull request: `CreatePullRequestDialog.tsx`).
    Give an operation that takes seconds to minutes its own page (a route carrying the
    `operationId`, Create: `/specs/new/creating/$operationId`) rather than a panel under the form
    that started it: the form only stores the request and navigates; the page owns sending,

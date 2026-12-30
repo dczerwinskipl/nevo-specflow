@@ -208,3 +208,35 @@ export const Narrow320: Story = {
     await expect(line.getBoundingClientRect().height).toBeLessThan(28);
   },
 };
+
+/** In a dialog at 320 px: the line has the short name of a step whose label does not fit. */
+export const SwitchingAgentOnNarrowPhone: Story = {
+  tags: ['contract'],
+  args: {
+    label: message('switchAgent.dialog.progressLabel'),
+    steps: [
+      {
+        id: 'securing',
+        status: 'done',
+        label: message('switchAgent.dialog.progress.securing', { attempt: 12 }),
+      },
+      {
+        id: 'starting',
+        status: 'running',
+        label: message('switchAgent.dialog.progress.starting', { agent: 'Claude Code' }),
+        short: message('switchAgent.dialog.progress.startingShort', { agent: 'Claude Code' }),
+      },
+    ],
+  },
+  decorators: [
+    (Story) => (
+      <div className="w-62">
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    const line = canvas.getByText('Uruchamianie: Claude Code');
+    await expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
+  },
+};

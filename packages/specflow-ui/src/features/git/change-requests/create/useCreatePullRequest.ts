@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type {
   ChangeRequestReference,
@@ -71,6 +71,16 @@ export function useCreatePullRequest(
   const [working, setWorking] = useState<'creating' | 'checking'>();
   // Before the state has reached the screen: a second submit of the same moment.
   const inFlight = useRef(false);
+  // Says of an answer whether the dialog that asked for it is still the one that is open.
+  const openings = useRef(0);
+  useEffect(
+    () => () => {
+      openings.current += 1;
+    },
+    [],
+  );
+  // The host has none: known until the dialog is opened again.
+  const [hasNoDrafts, setHasNoDrafts] = useState(false);
   const isOpen = opening.open;
   const form = useNewChangeRequest(specId, { enabled: isOpen });
   // An answer from before this opening is about another state of the branch.
@@ -84,7 +94,12 @@ export function useCreatePullRequest(
       readCheckoutAndHostAgain(queryClient, specId),
     ]);
 
-  const close = () => setOpening(({ at }) => ({ open: false, at }));
+  const close = () => {
+    openings.current += 1;
+    // The next opening reads its own; it would join the one that still runs.
+    void queryClient.cancelQueries({ queryKey: changeRequestKeys.form(specId), exact: true });
+    setOpening(({ at }) => ({ open: false, at }));
+  };
 
   function finish(
     { number, reference, title, url }: ChangeRequestReference,
@@ -133,6 +148,7 @@ export function useCreatePullRequest(
       ...(push ? { push: push.kind } : {}),
       ...texts,
     };
+    const stageRead = () => creationStageRead(queryClient, specId, operationId);
     setAttempt({ operationId, form: sent, draft: texts.draft });
     setWorking('creating');
     try {
@@ -143,10 +159,14 @@ export function useCreatePullRequest(
         return;
       }
 
+      if (result.result === 'not-created' && result.reason === 'drafts-not-supported') {
+        setHasNoDrafts(true);
+      }
+
       setOutcome(
         outcomeOfAnswer(
           result,
-          { ...input, stage: creationStageRead(queryClient, specId, operationId) },
+          { ...input, stage: stageRead() },
           provider,
           Date.now(),
           i18n.language,
@@ -160,7 +180,7 @@ export function useCreatePullRequest(
           provider,
           remote?.remote.name ?? 'origin',
           Date.now(),
-          push !== undefined,
+          push === undefined ? undefined : { stage: stageRead() },
         ),
       );
       readAfterOperation(queryClient, specId, readAgain);
@@ -171,13 +191,21 @@ export function useCreatePullRequest(
     }
   };
 
-  /** After an answer that never came: one that is there now opens, else the form is back. */
+  /**
+   * After an answer that never came: one that is there now opens, else the form is back. It can take
+   * longer than the dialog is open: then what it finds is for nobody, also not for the next opening.
+   */
   const check = async (since: number, provider: HostingProvider) => {
+    const asked = openings.current;
+    const isLeft = () => openings.current !== asked;
     setWorking('checking');
     try {
       const wait = since + REPEATED_MS - Date.now();
       if (wait > 0) {
         await new Promise((resolve) => setTimeout(resolve, wait));
+        if (isLeft()) {
+          return;
+        }
       }
 
       readAfterOperation(queryClient, specId, readAgain);
@@ -186,6 +214,10 @@ export function useCreatePullRequest(
         changeRequestKeys.list(specId),
         changeRequestKeys.form(specId),
       ]);
+      if (isLeft()) {
+        return;
+      }
+
       const list = queryClient.getQueryState<SpecChangeRequests>(changeRequestKeys.list(specId));
       const found = openInto(attempt?.form.base, list?.data);
       if (found) {
@@ -211,13 +243,20 @@ export function useCreatePullRequest(
           : before,
       );
     } finally {
-      setWorking(undefined);
+      if (!isLeft()) {
+        setWorking(undefined);
+      }
     }
   };
 
   return {
     isOpen,
     open: () => {
+      // The dialog is there, with its request.
+      if (inFlight.current) {
+        return;
+      }
+
       // The dialog shows what was sent while it closes on the new one.
       if (created !== undefined) {
         setEdits({});
@@ -226,6 +265,9 @@ export function useCreatePullRequest(
       setOutcome(undefined);
       setAttempt(undefined);
       setCreated(undefined);
+      setWorking(undefined);
+      setHasNoDrafts(false);
+      openings.current += 1;
       setOpening({ open: true, at: Date.now() });
       // One can be open by now.
       void queryClient.invalidateQueries({ queryKey: changeRequestKeys.list(specId) });
@@ -241,6 +283,8 @@ export function useCreatePullRequest(
     edits,
     edit: (change: Edits) => setEdits((before) => ({ ...before, ...change })),
     outcome,
+    /** The host refused a draft in this opening. */
+    hasNoDrafts,
     attempt,
     /** What the request in flight does, for a form with a push. */
     stage,

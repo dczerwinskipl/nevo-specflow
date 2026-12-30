@@ -35,14 +35,15 @@ export interface EmptyTasks {
 
 /**
  * The empty Tasks of the Overview and the Tasks page: a workflow that ended creates no more Tasks,
- * so it says "No tasks were created" (never "yet", no step line); otherwise "No tasks yet" with the
+ * and neither does a Specification that is closed or being closed (`isClosing`), so it says "No tasks were created" (never "yet", no step line); otherwise "No tasks yet" with the
  * step that creates them, when the Engine claims one.
  */
 export function emptyTasks(
   t: TFunction,
   projection: WorkflowActionProjection | undefined,
+  isClosing = false,
 ): EmptyTasks {
-  if (projection?.position.kind === 'terminal') {
+  if (isClosing || projection?.position.kind === 'terminal') {
     return { title: t('specification.tasksNoneCreated'), ended: true };
   }
 

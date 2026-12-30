@@ -455,7 +455,7 @@ dashboard configuration). The Overview renders what the reads deliver.
   answer the section is its header (no false empty state); an unreadable list says so in place with
   **Retry**. Without Tasks the section keeps its place with one inline line,
   `The "Break the solution down" step (4 of 7) creates the tasks.` when the run is certain to get to
-  a step that produces Tasks (`outline.tasksStep`), else "No tasks yet"; once the workflow ended it
+  a step that produces Tasks (`outline.tasksStep`), else "No tasks yet"; once the workflow ended, or the Specification is closed or being closed, it
   reads "No tasks were created", never "yet". No checkboxes and no bulk actions.
 - **Sessions** — the Specification's newest four Sessions by last activity, as the workspace read
   orders them; the same row as in the [Specification Sessions list](specification-sessions.md#rows). A

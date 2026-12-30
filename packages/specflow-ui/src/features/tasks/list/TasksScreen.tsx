@@ -56,7 +56,11 @@ export function TasksScreen({
   const [open, setOpen] = useState(false);
   const specification = actions.data?.specification;
   // The same empty line as the Overview's Tasks.
-  const empty = emptyTasks(t, actions.data);
+  const empty = emptyTasks(
+    t,
+    actions.data,
+    data.closing !== undefined || data.closedAt !== undefined,
+  );
 
   const request = openRequestOf(data.attentionItems);
   const automation = useAutomationControls({

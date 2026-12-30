@@ -23,8 +23,9 @@ import { unreadableCauseOfSection, unreadableCopy } from '../../../../shared/unr
 export function emptyTasksLine(
   t: TFunction,
   projection: WorkflowActionProjection | undefined,
+  isClosing = false,
 ): string {
-  const empty = emptyTasks(t, projection);
+  const empty = emptyTasks(t, projection, isClosing);
 
   return empty.line ?? empty.title;
 }
@@ -125,7 +126,14 @@ export function TasksSummarySection({ specId, data, actions }: SpecificationWork
     return (
       <WorkspaceSection aria-labelledby="tasks-summary-heading" data-tasks-summary="">
         {header}
-        <EmptyState variant="inline" title={emptyTasksLine(t, workflow?.projection)} />
+        <EmptyState
+          variant="inline"
+          title={emptyTasksLine(
+            t,
+            workflow?.projection,
+            data.closing !== undefined || data.closedAt !== undefined,
+          )}
+        />
       </WorkspaceSection>
     );
   }

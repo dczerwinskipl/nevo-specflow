@@ -3174,10 +3174,10 @@
         "steps_few": "{{count}} kroki",
         "steps_many": "{{count}} kroków",
         "steps_other": "{{count}} kroku",
-        "allSteps_one": "{{count}} krok wykonany",
-        "allSteps_few": "Wszystkie {{count}} kroki wykonane",
-        "allSteps_many": "Wszystkie {{count}} kroków wykonanych",
-        "allSteps_other": "Wszystkie {{count}} kroku wykonane"
+        "allSteps_one": "Wykonano {{count}} krok",
+        "allSteps_few": "Wykonano wszystkie {{count}} kroki",
+        "allSteps_many": "Wykonano wszystkie {{count}} kroków",
+        "allSteps_other": "Wykonano wszystkie {{count}} kroku"
       },
       "newTask": "Nowe zadanie",
       "addSectionsToFinish_one": "Dodaj sekcję {{sections}} do {{name}}, aby zakończyć.",

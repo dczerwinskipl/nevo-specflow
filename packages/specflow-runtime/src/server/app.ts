@@ -822,6 +822,9 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
                           ...(journal.actor.details.sessionId
                             ? { sessionId: journal.actor.details.sessionId }
                             : {}),
+                          ...(journal.turns.at(-1)?.turnId
+                            ? { turnId: journal.turns.at(-1)!.turnId }
+                            : {}),
                         });
                       }
                     }

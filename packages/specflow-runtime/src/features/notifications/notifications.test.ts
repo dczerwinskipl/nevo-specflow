@@ -698,4 +698,175 @@ describe('Notifications integration, recovery, security, and lifecycle', () => {
     bus.close();
     store.close();
   });
+
+  it('re-verifies exact subscription ownership before send, preserves unknown relevance, reconciles task-changes in required auth, and records shutdown outcomes', async () => {
+    const store = createNotificationStore(':memory:');
+    store.upsertSubscription({
+      principal: 'alice',
+      endpoint: VALID_SUB.endpoint,
+      p256dh: VALID_SUB.keys.p256dh,
+      auth: VALID_SUB.keys.auth,
+      label: 'Edge · Windows',
+      now: '2026-12-30T00:00:00Z',
+    });
+
+    // 1. Account switch during checkRelevance prevents sending to stale subscription
+    let sendCalls = 0;
+    const worker1 = createDeliveryWorker({
+      store,
+      transport: {
+        send: () => {
+          sendCalls++;
+
+          return Promise.resolve({ kind: 'delivered' });
+        },
+      },
+      vapid: { subject: 'mailto:test@localhost.invalid', ...generateVapidKeys() },
+      authz: {
+        authMode: 'required',
+        projectId: () => 'proj-1',
+        authorizePrincipal: () =>
+          ({
+            can: () => true,
+            hasCapabilityInAnyScope: () => true,
+          }) as never,
+      },
+      checkRelevance: () => {
+        // Bob registers the same endpoint while relevance check is in flight
+        store.upsertSubscription({
+          principal: 'bob',
+          endpoint: VALID_SUB.endpoint,
+          p256dh: VALID_SUB.keys.p256dh,
+          auth: VALID_SUB.keys.auth,
+          label: 'Edge · Windows',
+          now: '2026-12-30T00:01:00Z',
+        });
+
+        return Promise.resolve('active');
+      },
+    });
+    const qDecision = classifyInteractionNotification({
+      sessionId: 's1',
+      turnId: 't1',
+      interactionId: 'i-race',
+      kind: 'question',
+      specId: 'SPEC-1',
+    });
+    worker1.enqueueAndDeliver('alice', qDecision);
+    await new Promise((r) => setTimeout(r, 20));
+    await worker1.drainDue();
+    expect(sendCalls).toBe(0);
+    await worker1.close();
+
+    // 2. 'unknown' relevance does not permanently resolve, and succeeds on next drain
+    let relevanceReads = 0;
+    let currentTime = new Date('2026-12-30T00:05:00Z');
+    const worker2 = createDeliveryWorker({
+      store,
+      transport: {
+        send: () => {
+          sendCalls++;
+
+          return Promise.resolve({ kind: 'delivered' });
+        },
+      },
+      vapid: { subject: 'mailto:test@localhost.invalid', ...generateVapidKeys() },
+      now: () => currentTime,
+      random: () => 0,
+      authz: {
+        authMode: 'required',
+        projectId: () => 'proj-1',
+        authorizePrincipal: () =>
+          ({
+            can: () => true,
+            hasCapabilityInAnyScope: () => true,
+          }) as never,
+      },
+      checkRelevance: () => {
+        relevanceReads++;
+
+        return Promise.resolve(relevanceReads === 1 ? 'unknown' : 'active');
+      },
+    });
+    const bobDecision = classifyInteractionNotification({
+      sessionId: 's2',
+      turnId: 't2',
+      interactionId: 'i-unknown',
+      kind: 'question',
+      specId: 'SPEC-1',
+    });
+    worker2.enqueueAndDeliver('bob', bobDecision);
+    await new Promise((r) => setTimeout(r, 20));
+    await worker2.drainDue();
+    expect(sendCalls).toBe(0);
+
+    currentTime = new Date('2026-12-30T00:06:00Z');
+    await worker2.drainDue();
+    expect(sendCalls).toBe(1);
+    await worker2.close();
+
+    // 3. Authenticated mode reconciliation passes turnId to resolve initiator & records in-flight outcome during shutdown
+    const bus = createEventBus<SessionEvents & AutomationEvents>({ onFailure: () => undefined });
+    const deliveredTitles: string[] = [];
+    const app = Fastify();
+    registerSharedContracts(app);
+    await createNotificationsFeature({
+      stateRoot: ':memory:',
+      store,
+      transport: {
+        send: async ({ payload }) => {
+          await new Promise((r) => setTimeout(r, 15));
+          deliveredTitles.push(payload.title);
+
+          return { kind: 'delivered' };
+        },
+      },
+      events: bus,
+      authz: {
+        authMode: 'required',
+        projectId: () => 'proj-1',
+        authorizePrincipal: () =>
+          ({
+            can: () => true,
+            hasCapabilityInAnyScope: () => true,
+          }) as never,
+      },
+      ownsNotifications: () => true,
+      getSessionContext: (sessionId, turnId) =>
+        Promise.resolve(
+          turnId
+            ? {
+                sessionId,
+                specId: 'SPEC-1',
+                turn: { turnId, execution: { origin: 'manual', initiator: 'bob' } },
+                pendingInteractions: [],
+              }
+            : undefined,
+        ),
+      listPendingInteractions: () => Promise.resolve([]),
+      listOpenTaskChanges: () =>
+        Promise.resolve([
+          {
+            specId: 'SPEC-1',
+            attemptId: 'att-auth',
+            proposalId: 'prop-auth',
+            sessionId: 's-auth',
+            turnId: 't-auth',
+          },
+        ]),
+      readAutomation: () => Promise.resolve(undefined),
+      listAutomationStandings: () => Promise.resolve([]),
+    }).register!(app);
+
+    await app.ready();
+    await new Promise((r) => setTimeout(r, 40));
+    await app.close();
+
+    expect(deliveredTitles).toContain('Agent proposes a Task change');
+    // Outcome of in-flight delivery was recorded before store closed
+    expect(store.claimDueDeliveries('2099-01-01T00:00:00Z', 10)).toHaveLength(0);
+
+    bus.close();
+    store.close();
+  });
 });

@@ -81,9 +81,18 @@ export interface NotificationStore {
   deleteSubscriptionById(subscriptionId: string): void;
   touchSubscriptionUsed(subscriptionId: string, now: string): void;
   hasUnresolvedNotification(principal: string, logicalIdPrefix: string, now: string): boolean;
+  isDeliveryStillPendingAndOwned(
+    deliveryId: string,
+    subscriptionId: string,
+    principal: string,
+  ): boolean;
   enqueueNotification(input: NotificationInput): number;
   markResolved(logicalId: string, now: string): void;
-  markResolvedByPrefix(logicalIdPrefix: string, now: string, exceptLogicalIdPrefix?: string): void;
+  markResolvedByPrefix(
+    logicalIdPrefix: string,
+    now: string,
+    exceptLogicalIdPrefixes?: readonly string[],
+  ): void;
   claimDueDeliveries(now: string, limit: number): PendingDelivery[];
   recordDeliveryOutcome(input: {
     readonly id: string;
@@ -392,6 +401,26 @@ export function createNotificationStore(dbPath: string): NotificationStore {
       return row !== undefined;
     },
 
+    isDeliveryStillPendingAndOwned(deliveryId, subscriptionId, principal) {
+      const row = db
+        .prepare(
+          `SELECT 1 AS ok
+           FROM deliveries d
+           JOIN subscriptions s ON s.id = d.subscription_id
+           JOIN notifications n ON n.logical_id = d.logical_id AND n.principal = d.principal
+           WHERE d.id = ?
+             AND d.subscription_id = ?
+             AND d.principal = ?
+             AND s.principal = ?
+             AND d.status = 'pending'
+             AND n.resolved_at IS NULL
+           LIMIT 1`,
+        )
+        .get(deliveryId, subscriptionId, principal, principal) as { ok: number } | undefined;
+
+      return row !== undefined;
+    },
+
     enqueueNotification(input) {
       return transaction(() => {
         const inserted = db
@@ -449,15 +478,18 @@ export function createNotificationStore(dbPath: string): NotificationStore {
       });
     },
 
-    markResolvedByPrefix(logicalIdPrefix, now, exceptLogicalIdPrefix) {
+    markResolvedByPrefix(logicalIdPrefix, now, exceptLogicalIdPrefixes) {
       transaction(() => {
-        if (exceptLogicalIdPrefix) {
+        const exclusions = (exceptLogicalIdPrefixes ?? []).filter((p) => p.length > 0);
+        if (exclusions.length > 0) {
+          const notLikeClauses = exclusions.map(() => 'logical_id NOT LIKE ?').join(' AND ');
+          const args = [`${logicalIdPrefix}%`, ...exclusions.map((p) => `${p}%`)];
           db.prepare(
-            'UPDATE notifications SET resolved_at = ? WHERE logical_id LIKE ? AND logical_id NOT LIKE ? AND resolved_at IS NULL',
-          ).run(now, `${logicalIdPrefix}%`, `${exceptLogicalIdPrefix}%`);
+            `UPDATE notifications SET resolved_at = ? WHERE logical_id LIKE ? AND ${notLikeClauses} AND resolved_at IS NULL`,
+          ).run(now, ...args);
           db.prepare(
-            "UPDATE deliveries SET status = 'resolved', updated_at = ? WHERE logical_id LIKE ? AND logical_id NOT LIKE ? AND status = 'pending'",
-          ).run(now, `${logicalIdPrefix}%`, `${exceptLogicalIdPrefix}%`);
+            `UPDATE deliveries SET status = 'resolved', updated_at = ? WHERE logical_id LIKE ? AND ${notLikeClauses} AND status = 'pending'`,
+          ).run(now, ...args);
         } else {
           db.prepare(
             'UPDATE notifications SET resolved_at = ? WHERE logical_id LIKE ? AND resolved_at IS NULL',

@@ -12,9 +12,11 @@ const MAX_ATTEMPTS = 5;
 const CONCURRENCY_LIMIT = 4;
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
+export type RelevanceResult = 'active' | 'resolved' | 'unknown';
+
 export interface NotificationDeliveryWorker {
   enqueueAndDeliver(principal: string, decision: NotificationDecision): void;
-  resolvePrefix(logicalIdPrefix: string, exceptLogicalIdPrefix?: string): void;
+  resolvePrefix(logicalIdPrefix: string, exceptLogicalIdPrefixes?: readonly string[]): void;
   drainDue(): Promise<void>;
   close(): Promise<void>;
 }
@@ -24,7 +26,7 @@ export function createDeliveryWorker(deps: {
   readonly transport: PushTransport;
   readonly vapid: VapidIdentity;
   readonly authz: NotificationAuthorizationDependencies;
-  readonly isRelevant?: (logicalId: string) => Promise<boolean>;
+  readonly checkRelevance?: (logicalId: string) => Promise<RelevanceResult>;
   readonly now?: () => Date;
   readonly random?: () => number;
   readonly onWarn?: (message: string, details?: Record<string, unknown>) => void;
@@ -113,17 +115,57 @@ export function createDeliveryWorker(deps: {
       return;
     }
 
-    if (deps.isRelevant) {
-      const relevant = await deps.isRelevant(delivery.logicalId).catch(() => true);
+    if (deps.checkRelevance) {
+      const relevance = await deps
+        .checkRelevance(delivery.logicalId)
+        .catch(() => 'unknown' as const);
       if (closed || deps.store.isClosed()) {
         return;
       }
 
-      if (!relevant) {
+      if (relevance === 'resolved') {
         deps.store.markResolved(delivery.logicalId, nowIso);
 
         return;
       }
+
+      if (relevance === 'unknown') {
+        const attempts = delivery.attempts + 1;
+        if (attempts >= MAX_ATTEMPTS) {
+          deps.store.recordDeliveryOutcome({
+            id: delivery.id,
+            status: 'failed',
+            attempts,
+            nextAttemptAt: nowIso,
+            lastError: 'Relevance check unavailable',
+            now: nowIso,
+          });
+        } else {
+          deps.store.recordDeliveryOutcome({
+            id: delivery.id,
+            status: 'pending',
+            attempts,
+            nextAttemptAt: computeNextRetry(attempts),
+            lastError: 'Relevance check unavailable',
+            now: nowIso,
+          });
+        }
+
+        return;
+      }
+    }
+
+    // Re-verify right before outbound send that this exact subscription still belongs to this principal.
+    if (
+      closed ||
+      deps.store.isClosed() ||
+      !deps.store.isDeliveryStillPendingAndOwned(
+        delivery.id,
+        delivery.subscriptionId,
+        delivery.principal,
+      )
+    ) {
+      return;
     }
 
     const ttlSeconds = Math.max(
@@ -145,10 +187,12 @@ export function createDeliveryWorker(deps: {
           : 'normal',
     });
 
-    if (closed || deps.store.isClosed()) {
+    // Always record the outcome of an already-started network send unless the DB itself was closed.
+    if (deps.store.isClosed()) {
       return;
     }
 
+    const recordIso = now().toISOString();
     const attempts = delivery.attempts + 1;
     switch (outcome.kind) {
       case 'delivered':
@@ -156,10 +200,10 @@ export function createDeliveryWorker(deps: {
           id: delivery.id,
           status: 'delivered',
           attempts,
-          nextAttemptAt: nowIso,
-          now: nowIso,
+          nextAttemptAt: recordIso,
+          now: recordIso,
         });
-        deps.store.touchSubscriptionUsed(delivery.subscriptionId, nowIso);
+        deps.store.touchSubscriptionUsed(delivery.subscriptionId, recordIso);
         break;
 
       case 'expired':
@@ -167,9 +211,9 @@ export function createDeliveryWorker(deps: {
           id: delivery.id,
           status: 'expired',
           attempts,
-          nextAttemptAt: nowIso,
+          nextAttemptAt: recordIso,
           lastError: `HTTP ${String(outcome.statusCode)}`,
-          now: nowIso,
+          now: recordIso,
         });
         deps.store.deleteSubscriptionById(delivery.subscriptionId);
         break;
@@ -179,9 +223,9 @@ export function createDeliveryWorker(deps: {
           id: delivery.id,
           status: 'failed',
           attempts,
-          nextAttemptAt: nowIso,
+          nextAttemptAt: recordIso,
           lastError: outcome.reason,
-          now: nowIso,
+          now: recordIso,
         });
         deps.onWarn?.('Permanent Web Push delivery failure', {
           logicalId: delivery.logicalId,
@@ -196,10 +240,10 @@ export function createDeliveryWorker(deps: {
             id: delivery.id,
             status: 'failed',
             attempts,
-            nextAttemptAt: nowIso,
+            nextAttemptAt: recordIso,
             lastError:
               outcome.kind === 'throttled' ? 'Push service throttled (429)' : outcome.reason,
-            now: nowIso,
+            now: recordIso,
           });
           break;
         }
@@ -214,7 +258,7 @@ export function createDeliveryWorker(deps: {
           attempts,
           nextAttemptAt,
           lastError: outcome.kind === 'throttled' ? 'Push service throttled (429)' : outcome.reason,
-          now: nowIso,
+          now: recordIso,
         });
         break;
       }
@@ -315,12 +359,16 @@ export function createDeliveryWorker(deps: {
       }
     },
 
-    resolvePrefix(logicalIdPrefix, exceptLogicalIdPrefix) {
+    resolvePrefix(logicalIdPrefix, exceptLogicalIdPrefixes) {
       if (closed || deps.store.isClosed()) {
         return;
       }
 
-      deps.store.markResolvedByPrefix(logicalIdPrefix, now().toISOString(), exceptLogicalIdPrefix);
+      deps.store.markResolvedByPrefix(
+        logicalIdPrefix,
+        now().toISOString(),
+        exceptLogicalIdPrefixes,
+      );
     },
 
     drainDue: runDrain,

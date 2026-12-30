@@ -30,6 +30,7 @@ export function processAutomationSnapshot(
   const principals = resolveNotificationPrincipals(authz, snapshot.principal);
 
   let activeBlockerPrefix: string | undefined;
+  const activeNeedPrefixes: string[] = [];
   for (const principal of principals) {
     const access = canPrincipalViewSpec(authz, principal, snapshot.specId);
     if (!access.allowed) {
@@ -62,14 +63,25 @@ export function processAutomationSnapshot(
           ...(snapshot.standing?.since ? { since: snapshot.standing.since } : {}),
         });
         if (needDecision) {
+          if (needDecision.dedupePrefix) {
+            activeNeedPrefixes.push(needDecision.dedupePrefix);
+          }
+
           worker.enqueueAndDeliver(principal, needDecision);
         }
       }
     }
   }
 
-  // Resolve any previous blocker episodes for this spec that are no longer active.
-  worker.resolvePrefix(`automation-blocker:${snapshot.specId}:`, activeBlockerPrefix);
+  // Resolve any previous blocker or needsYou episodes for this spec that are no longer active.
+  worker.resolvePrefix(
+    `automation-blocker:${snapshot.specId}:`,
+    activeBlockerPrefix ? [activeBlockerPrefix] : undefined,
+  );
+  worker.resolvePrefix(
+    `automation-need:${snapshot.specId}:`,
+    activeNeedPrefixes.length > 0 ? activeNeedPrefixes : undefined,
+  );
 }
 
 export function onAutomationStandingChanged(deps: {

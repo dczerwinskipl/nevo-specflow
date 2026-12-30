@@ -17,6 +17,7 @@ export interface OpenTaskChangeSignal {
   readonly attemptId: string;
   readonly proposalId: string;
   readonly sessionId?: string;
+  readonly turnId?: string;
 }
 
 export interface NotificationReconciliationSources {
@@ -100,7 +101,9 @@ export function createNotificationReconciliation(deps: {
               }
 
               const ctx = tc.sessionId
-                ? await deps.sources.getSessionContext(tc.sessionId).catch(() => undefined)
+                ? await deps.sources
+                    .getSessionContext(tc.sessionId, tc.turnId)
+                    .catch(() => undefined)
                 : undefined;
               const decision = classifyTaskChangeNotification({
                 specId: tc.specId,

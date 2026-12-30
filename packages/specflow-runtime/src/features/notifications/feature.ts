@@ -9,7 +9,7 @@ import type {
   SessionNotificationContext,
 } from '../sessions';
 import { createWebPushTransport, generateVapidKeys, type PushTransport } from './channels/web-push';
-import { createDeliveryWorker } from './delivery';
+import { createDeliveryWorker, type RelevanceResult } from './delivery';
 import { notificationsEndpoint } from './endpoint';
 import { handleNotificationEvents } from './handlers';
 import type { AutomationStandingSnapshot } from './handlers/automation-standing-changed';
@@ -76,69 +76,93 @@ export function createNotificationsFeature(options?: NotificationsFeatureOptions
 
       const transport = options.transport ?? createWebPushTransport();
 
-      const isRelevant = async (logicalId: string): Promise<boolean> => {
-        if (logicalId.startsWith('interaction:')) {
-          const [, sessionId, turnId, interactionId] = logicalId.split(':');
-          if (!sessionId || !turnId || !interactionId) {
-            return true;
+      const checkRelevance = async (logicalId: string): Promise<RelevanceResult> => {
+        try {
+          if (logicalId.startsWith('interaction:')) {
+            const [, sessionId, turnId, interactionId] = logicalId.split(':');
+            if (!sessionId || !turnId || !interactionId) {
+              return 'active';
+            }
+
+            const ctx = await options.getSessionContext(sessionId, turnId);
+            if (!ctx) {
+              return 'unknown';
+            }
+
+            return ctx.pendingInteractions.some((i) => i.interactionId === interactionId)
+              ? 'active'
+              : 'resolved';
           }
 
-          const ctx = await options.getSessionContext(sessionId, turnId).catch(() => undefined);
-          if (!ctx) {
-            return false;
+          if (logicalId.startsWith('task-change:')) {
+            const [, , attemptId, proposalId] = logicalId.split(':');
+            if (!attemptId || !proposalId || !options.readAttemptState) {
+              return 'active';
+            }
+
+            const state = await options.readAttemptState(attemptId);
+            if (!state) {
+              return 'unknown';
+            }
+
+            return state.openTaskChangeId === proposalId ? 'active' : 'resolved';
           }
 
-          return ctx.pendingInteractions.some((i) => i.interactionId === interactionId);
+          if (logicalId.startsWith('automation-blocker:')) {
+            const [, specId, kind, cause, source] = logicalId.split(':');
+            if (!specId || !kind) {
+              return 'active';
+            }
+
+            const snapshot = await options.readAutomation(specId);
+            if (!snapshot || snapshot.state === 'unreadable') {
+              return 'unknown';
+            }
+
+            if (!snapshot.standing || snapshot.state === 'off') {
+              return 'resolved';
+            }
+
+            if (snapshot.state === 'paused' && snapshot.pausedBy === 'owner') {
+              return 'resolved';
+            }
+
+            const matches =
+              snapshot.standing.kind === kind &&
+              (snapshot.standing.cause ?? 'none') === cause &&
+              (snapshot.standing.source ?? 'none') === source;
+
+            return matches ? 'active' : 'resolved';
+          }
+
+          if (logicalId.startsWith('automation-need:')) {
+            const [, specId, taskId, cause] = logicalId.split(':');
+            if (!specId || !taskId || !cause) {
+              return 'active';
+            }
+
+            const snapshot = await options.readAutomation(specId);
+            if (!snapshot || snapshot.state === 'unreadable') {
+              return 'unknown';
+            }
+
+            if (snapshot.state === 'off') {
+              return 'resolved';
+            }
+
+            if (snapshot.state === 'paused' && snapshot.pausedBy === 'owner') {
+              return 'resolved';
+            }
+
+            return snapshot.needsYou.some((n) => n.taskId === taskId && n.cause === cause)
+              ? 'active'
+              : 'resolved';
+          }
+
+          return 'active';
+        } catch {
+          return 'unknown';
         }
-
-        if (logicalId.startsWith('task-change:')) {
-          const [, , attemptId, proposalId] = logicalId.split(':');
-          if (!attemptId || !proposalId || !options.readAttemptState) {
-            return true;
-          }
-
-          const state = await options.readAttemptState(attemptId).catch(() => undefined);
-
-          return state?.openTaskChangeId === proposalId;
-        }
-
-        if (logicalId.startsWith('automation-blocker:')) {
-          const [, specId, kind, cause, source] = logicalId.split(':');
-          if (!specId || !kind) {
-            return true;
-          }
-
-          const snapshot = await options.readAutomation(specId).catch(() => undefined);
-          if (!snapshot?.standing || snapshot.state === 'off') {
-            return false;
-          }
-
-          if (snapshot.state === 'paused' && snapshot.pausedBy === 'owner') {
-            return false;
-          }
-
-          return (
-            snapshot.standing.kind === kind &&
-            (snapshot.standing.cause ?? 'none') === cause &&
-            (snapshot.standing.source ?? 'none') === source
-          );
-        }
-
-        if (logicalId.startsWith('automation-need:')) {
-          const [, specId, taskId, cause] = logicalId.split(':');
-          if (!specId || !taskId || !cause) {
-            return true;
-          }
-
-          const snapshot = await options.readAutomation(specId).catch(() => undefined);
-          if (!snapshot || snapshot.state === 'off') {
-            return false;
-          }
-
-          return snapshot.needsYou.some((n) => n.taskId === taskId && n.cause === cause);
-        }
-
-        return true;
       };
 
       const worker = createDeliveryWorker({
@@ -146,7 +170,7 @@ export function createNotificationsFeature(options?: NotificationsFeatureOptions
         transport,
         vapid,
         authz: options.authz,
-        isRelevant,
+        checkRelevance,
         now,
         onWarn: (message, details) => app.log.warn(details ?? {}, message),
       });

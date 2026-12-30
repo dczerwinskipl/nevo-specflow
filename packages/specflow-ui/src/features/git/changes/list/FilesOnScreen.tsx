@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import type { ChangedFile } from '../api';
-import type { ShownFiles } from '../ChangesViewer';
+import type { ShownFiles } from '../viewerFrame';
 import { patchNeed } from '../loading/patchNeed';
 import type { PatchReader } from '../loading/patchReader';
 import { patchQueryOptions } from '../queries';

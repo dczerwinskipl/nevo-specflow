@@ -8,5 +8,6 @@ export {
   type RepositoryLinks,
   type RepositoryPageState,
 } from './page/useRepositoryPage';
-export { useRepositorySelection, type RepositorySelection } from './page/useRepositorySelection';
+export type { RepositorySelection } from './page/repositorySelection';
+export { useRepositorySelection } from './page/useRepositorySelection';
 export { SectionsLoading } from './sections/RepositorySections';

@@ -8,6 +8,7 @@ import { GitCapabilityError } from '../../../git/errors';
 import { executeGit, type GitReadOptions } from '../../../git/process';
 import { DocumentError } from '../../../specs/document-rules/errors';
 import { BASE, EXIT_CODE_REASON, PATCH_FORMAT, readGit } from '../commit-changes/git';
+import { readWithWholeConflicts } from '../commit-changes/conflict-patch';
 import { filePatchOf, quoteGitName } from '../commit-changes/parse';
 import {
   inBatches,
@@ -97,13 +98,15 @@ export async function readWorktreeFilePatches(
           return undefined;
         }
 
-        const args = [
-          ...diffIndexOf(tree, ['-p', '-U3']),
-          '--',
-          ...pathspecsOf(path, previousPath),
-        ];
+        return readWithWholeConflicts(async (context) => {
+          const args = [
+            ...diffIndexOf(tree, ['-p', '-U3', ...context]),
+            '--',
+            ...pathspecsOf(path, previousPath),
+          ];
 
-        return filePatchOf(await readGit(root, args, options), path, previousPath);
+          return filePatchOf(await readGit(root, args, options), path, previousPath);
+        });
       }
 
       if (held.state === 'link') {

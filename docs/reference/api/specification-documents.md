@@ -230,7 +230,9 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
     shows, and sends both with a conflict patches request: 409 `BRANCH_UPDATE_STALE` when either moved.
   - The patches go from the file of the branch to the merged file with its conflict markers, 1 to 15 paths
     at a time, answered as those of a commit. A path that is hidden, or that the merge leaves as it is, is
-    `missing`. Neither path of a rename is paired with the other.
+    `missing`. Neither path of a rename is paired with the other. A conflict is always whole, also in the
+    patch of an uncommitted file that still has one: a patch has more than three lines of context only
+    where a conflict would be cut.
   - The comparison needs `spec.view`, and the patches also `repository.view` at `{projectId}`. Refusals are
     those of the branch update (`BRANCH_UPDATE_*`).
 - `GET /api/specs/{specId}/branch/commits?range=` lists the commits these reads open, newest first:

@@ -204,6 +204,30 @@ it('lists the files of a merge in conflict against the branch, the unchanged one
   expect(kept).toEqual({ path: 'same.txt', state: 'missing' });
 }, 60_000);
 
+it('shows both sides of a long conflict whole', async () => {
+  const lines = (side: string, count: number) =>
+    Array.from({ length: count }, (_, line) => `${side} ${String(line)}\n`).join('');
+  const before = lines('before', 40);
+  await write('long.txt', before + 'here\n');
+  git('add', 'long.txt');
+  git('commit', '-q', '-m', 'long');
+  git('checkout', '-q', '-b', 'long-theirs');
+  await write('long.txt', before + lines('theirs', 20));
+  git('commit', '-q', '-a', '-m', 'theirs');
+  git('checkout', '-q', '-');
+  await write('long.txt', before + lines('ours', 20));
+  git('commit', '-q', '-a', '-m', 'ours');
+  gitMayFail('merge', 'long-theirs');
+
+  const [conflict] = await patches(await manifest(), ['long.txt']);
+
+  expect(textOf(conflict)).toMatch(
+    /^\+<<<<<<< .*\n(?: ours \d+\n){20}\+=======\n(?:\+theirs \d+\n){20}\+>>>>>>> /mu,
+  );
+  // Around it three lines, as in every patch.
+  expect(textOf(conflict).match(/^ before/gmu)).toHaveLength(3);
+}, 60_000);
+
 it('keeps the content of a hidden file, and of one renamed from it, out of both reads', async () => {
   await write('.env', 'SECRET=1\nB=2\nC=3\n');
   git('add', '.env');

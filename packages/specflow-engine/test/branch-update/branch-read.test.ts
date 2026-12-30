@@ -55,6 +55,15 @@ vi.mock('../../src/git/process', async (original) => {
   };
 });
 
+/** Two places where `side` has `count` lines of its own, far from each other. */
+const longFile = (side: string, count: number) => {
+  const own = (from: number) =>
+    Array.from({ length: count }, (_, line) => `${side} ${String(from + line)}`);
+  const shared = Array.from({ length: 60 }, (_, line) => `shared ${String(line)}`);
+
+  return [...own(0), ...shared, ...own(100), 'end', ''].join('\n');
+};
+
 /** What the Repository screen reads of a branch: how often it asks Git, and that it is never old. */
 
 const cleanup: string[] = [];
@@ -302,10 +311,12 @@ describe('reads of a branch', { timeout: 120_000 }, () => {
     git(work, 'checkout', '-q', '-b', 'theirs', 'origin/main');
     await put(work, 'clash.txt', 'theirs\n');
     await put(work, 'secret.env', 'theirs\n');
+    await put(work, 'long.txt', longFile('theirs', 2));
     git(work, 'push', '-q', 'origin', 'theirs:main');
     git(work, 'checkout', '-q', branch);
     await put(work, 'secret.env', 'ours\n');
     await put(work, 'clash.txt', 'ours\n');
+    await put(work, 'long.txt', longFile('ours', 20));
 
     const compare = () => runBranchRead(() => readBranchComparison(engine, specId, merged));
     const [comparison, atTheSameTime] = await Promise.all([compare(), compare()]);
@@ -313,14 +324,16 @@ describe('reads of a branch', { timeout: 120_000 }, () => {
     expect(comparison).toMatchObject({
       head: git(work, 'rev-parse', branch),
       tip: git(work, 'rev-parse', 'theirs'),
-      conflicts: { state: 'exact', paths: ['clash.txt', 'secret.env'], total: 2 },
+      conflicts: { state: 'exact', paths: ['clash.txt', 'long.txt', 'secret.env'], total: 3 },
     });
     const again = await gitOf(compare);
     expect(again.filter((command) => /merge-tree|rev-list/u.test(command))).toEqual([]);
     // Attributes that are in no commit decide the merge, too.
     const attributes = git(work, 'rev-parse', '--git-path', 'info/attributes');
     await writeFile(join(work, attributes), 'clash.txt merge=union\n');
-    expect((await compare()).conflicts).toMatchObject({ paths: ['secret.env'], total: 1 });
+    expect((await compare()).conflicts).toMatchObject({
+      paths: ['long.txt', 'secret.env'],
+    });
     await rm(join(work, attributes));
 
     const { head, tip } = comparison;
@@ -330,7 +343,7 @@ describe('reads of a branch', { timeout: 120_000 }, () => {
           engine,
           specId,
           merged,
-          { tip, paths: ['clash.txt', 'secret.env', 'left.txt'], ...request },
+          { tip, paths: ['clash.txt', 'secret.env', 'left.txt', 'long.txt'], ...request },
           () => Promise.resolve((path) => path.endsWith('.env')),
         ),
       );
@@ -339,14 +352,20 @@ describe('reads of a branch', { timeout: 120_000 }, () => {
       { path: 'clash.txt', state: 'patch' },
       { path: 'secret.env', state: 'missing' },
       { path: 'left.txt', state: 'missing' },
+      { path: 'long.txt', state: 'patch' },
     ]);
+    // Both conflicts with all of our lines, and not the unchanged ones between them.
+    const long = (files[3] as { readonly patch: string }).patch;
+    expect(long.match(/^ ours \d+$/gmu)).toHaveLength(40);
+    expect(long.match(/^\+(?:<{7}|={7}|>{7})/gmu)).toHaveLength(6);
+    expect(long.match(/^@@ /gmu)).toHaveLength(2);
     expect((files[0] as { readonly patch: string }).patch).toMatch(
       /\+<<<<<<< .*\n ours\n\+=======\n\+theirs\n\+>>>>>>> /u,
     );
     await put(work, 'moved-on.txt', 'moved on\n');
     await expect(patches({ head })).rejects.toMatchObject({ code: 'BRANCH_UPDATE_STALE' });
 
-    git(work, 'reset', '-q', '--hard', 'HEAD~3');
+    git(work, 'reset', '-q', '--hard', 'HEAD~4');
     git(work, 'branch', '-q', '-D', 'theirs');
     git(work, 'push', '-q', '-f', 'origin', `${main}:refs/heads/main`);
     git(work, 'fetch', '-q', 'origin');

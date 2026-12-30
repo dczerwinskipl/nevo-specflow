@@ -20,6 +20,7 @@ import { fixedRepositoryIdentity } from '../../version-control/git/fixed-answers
 import { KEEP_ADDED_FILES_IN_PLACE } from '../../version-control/git/integration-scratch';
 import { simulateMerge, UNKNOWN_OPTION } from '../../version-control/git/simulated-merge';
 import type { HiddenCommitPaths } from '../../workflow/checkout-git/commit-changes';
+import { readWithWholeConflicts } from '../../workflow/checkout-git/commit-changes/conflict-patch';
 import { diffTreeOf, readGit } from '../../workflow/checkout-git/commit-changes/git';
 import { filePatchOf } from '../../workflow/checkout-git/commit-changes/parse';
 import {
@@ -164,16 +165,18 @@ export async function readConflictPatches(
         files: await inBatches(paths, PATCH_CONCURRENCY, async (path) =>
           isHidden(path) || paired.has(path)
             ? { path, state: 'missing' as const }
-            : readFilePatch(path, full, async (options) => {
-                const command = [...diffTreeOf(tree, head, ['-p', '-U3']), '--'];
-                const output = await readGit(
-                  root,
-                  [...command, ...pathspecsOf(path, undefined)],
-                  options,
-                );
+            : readFilePatch(path, full, (options) =>
+                readWithWholeConflicts(async (context) => {
+                  const command = [...diffTreeOf(tree, head, ['-p', '-U3', ...context]), '--'];
+                  const output = await readGit(
+                    root,
+                    [...command, ...pathspecsOf(path, undefined)],
+                    options,
+                  );
 
-                return filePatchOf(output, path, undefined);
-              }),
+                  return filePatchOf(output, path, undefined);
+                }),
+              ),
         ),
       };
     },

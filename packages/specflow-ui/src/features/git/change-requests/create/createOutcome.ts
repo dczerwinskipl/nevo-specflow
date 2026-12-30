@@ -136,14 +136,23 @@ export function outcomeOfError(
     pushed,
     note: { title, details: [...done, ...details], ...afterPush },
   });
-  const notPushed = (details: CreateNote['details'], printed?: string): CreateOutcome => ({
+  const notPushed = (
+    details: CreateNote['details'],
+    printed?: string,
+    isCertain = true,
+  ): CreateOutcome => ({
     kind: 'note',
     pushed,
     note: {
-      title: isPushing ? message('git.changeRequests.create.notPushed') : notCreated(provider),
+      title:
+        isPushing && isCertain
+          ? message('git.changeRequests.create.notPushed')
+          : notCreated(provider),
       details: [...done, ...details],
       ...(printed === undefined ? {} : { printed }),
-      ...(sent ? { failedAt: isPushing ? 'pushing' : 'creating' } : afterPush),
+      ...(sent && !pushed
+        ? { failedAt: isPushing && isCertain ? 'pushing' : sent.stage }
+        : afterPush),
     },
   });
   // The form was read again: what it shows now is what is asked for.
@@ -169,9 +178,10 @@ export function outcomeOfError(
       return note(notCreated(provider), [unavailableText(reasonIn(body), provider, remote)]);
   }
 
-  // The push failed, or the fetch before it: the answer does not say which.
   if (body?.code === 'PUSH_FAILED') {
     const printed = body.failure?.detail ?? body.detail;
+    // A push whose connection broke may have arrived, and before the push only a fetch can fail.
+    const isCertain = sent?.stage === 'pushing' && body.failure?.kind === 'auth';
 
     return notPushed(
       [
@@ -180,6 +190,7 @@ export function outcomeOfError(
         }),
       ],
       printed,
+      isCertain,
     );
   }
 

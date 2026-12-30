@@ -179,11 +179,20 @@ describe('what came of creating one', () => {
     ['create-stale', /The branch has changedCheck the form/, 'Push and create PR'],
     ['create-push-first', /A push is needed firstCheck the form/, 'Push and create PR'],
     ['create-unavailable', /cannot be pushed now\. Check its state on this page/, 'Create PR'],
-    // The remote could not be read, or the push failed: true for both.
     ['create-fetch-failed', /not createdGit has no access to origin/, 'Create PR'],
     [
       'create-push-failed',
       /The push failedGit has no access to origin\. Sign in and try again/,
+      'Push and create PR',
+    ],
+    [
+      'create-push-timeout',
+      /Pull request not createdorigin did not answer in time/,
+      'Push and create PR',
+    ],
+    [
+      'create-fetch-before-push-failed',
+      /Pull request not createdGit has no access to origin/,
       'Push and create PR',
     ],
     [
@@ -475,6 +484,42 @@ describe('a late answer', () => {
     expect(inDialog().queryByRole('img')).toBeNull();
     expect(inDialog().queryByRole('button', { name: /…$/ })).toBeNull();
   });
+
+  it('that one was created, after its page was left, does not stop the read of the new form', async () => {
+    const answers = changeRequestAnswers['creating-push'];
+    const request = later<CreateChangeRequestResult>();
+    vi.spyOn(answers, 'create').mockReturnValueOnce(request.answer);
+    const history = createMemoryHistory({ initialEntries: ['/specs/nevo-6/repository'] });
+    await openForm('creating-push', { history });
+    await waitFor(() => expect(title().value).not.toBe(''));
+    pressInDialog('Push and create PR');
+    await inDialog().findByRole('button', { name: 'Pushing and creating PR…' });
+    act(() => history.push('/specs/nevo-6/ci'));
+    await screen.findAllByRole('heading', { name: /^CI/ });
+
+    const read = later<NewChangeRequest>();
+    vi.spyOn(answers, 'form').mockReturnValue(read.answer);
+    act(() => history.push('/specs/nevo-6/repository'));
+    await reopen();
+    expect(inDialog().queryByRole('textbox', { name: 'Title' })).toBeNull();
+    await request.give({
+      result: 'created',
+      pushed: true,
+      changeRequest: {
+        number: 82,
+        reference: '#82',
+        title: 'feat: calendar',
+        url: 'https://github.com/nevo/app/pull/82',
+      },
+    });
+    // The page has the new one; its dialog still waits for its own form.
+    await waitFor(() =>
+      expect(document.querySelector('[data-pull-request="82"]')?.textContent).toContain('#82'),
+    );
+    const { form, ...answer } = newPullRequest();
+    await read.give({ ...answer, form: { ...form!, title: 'feat: of the new form' } });
+    expect(await inDialog().findByText('feat: of the new form')).toBeTruthy();
+  });
 });
 
 describe('what a screen reader is told', () => {
@@ -671,6 +716,9 @@ describe('the progress of creating one', () => {
     ['create-no-base', 'none'],
     ['create-refused-early', 'Step 1 of 3: Checking the branch'],
     ['create-push-rejected', 'Step 2 of 3: Pushing to origin'],
+    ['create-push-failed', 'Step 2 of 3: Pushing to origin'],
+    ['create-push-timeout', 'Step 2 of 3: Pushing to origin'],
+    ['create-fetch-before-push-failed', 'Step 1 of 3: Checking the branch'],
     ['create-no-drafts', 'Step 3 of 3: Creating the pull request'],
   ])('%s says where it stopped', async (answer, name) => {
     await submit(answer);

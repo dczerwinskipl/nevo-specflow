@@ -101,7 +101,7 @@ export function useCreatePullRequest(
     setOpening(({ at }) => ({ open: false, at }));
   };
 
-  function finish(
+  function follow(
     { number, reference, title, url }: ChangeRequestReference,
     { base, draft }: { readonly base: string; readonly draft: boolean },
   ) {
@@ -115,9 +115,6 @@ export function useCreatePullRequest(
       base,
       openedAt: new Date().toISOString(),
     });
-    setOutcome(undefined);
-    setCreated(number);
-    close();
   }
 
   // Without a push it has one step: nothing to follow.
@@ -137,6 +134,7 @@ export function useCreatePullRequest(
     }
 
     inFlight.current = true;
+    const asked = openings.current;
     const { branch, head, base, push } = sent;
     // A new one for each attempt: the stage of the last one is not the stage of this one.
     const operationId = newId();
@@ -154,7 +152,13 @@ export function useCreatePullRequest(
     try {
       const result = await api.create(specId, input);
       if (result.result === 'created') {
-        finish(result.changeRequest, input);
+        follow(result.changeRequest, input);
+        // The page can have been left: the form is then read by the dialog of the one that came back.
+        if (openings.current === asked) {
+          setOutcome(undefined);
+          setCreated(result.changeRequest.number);
+          close();
+        }
 
         return;
       }

@@ -70,6 +70,20 @@ const refuses = (
   then?: ChangeRequestScenario,
 ) => merges({ result: 'not-merged', reason, ...more }, then);
 
+/** Refused at `stage`, which the page has read by then. */
+const pushFails = (
+  stage: ChangeRequestCreationStage,
+  failure: NonNullable<BranchRemoteErrorBody['failure']>,
+): ChangeRequestWrites => ({
+  create: async () => {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    throw refusal('PUSH_FAILED', { failure });
+  },
+  form: () => Promise.resolve(newPullRequest({ kind: 'commits', commits: 5 })),
+  stage: () => stage,
+});
+
 const [reviewed] = changeRequestScenarios.review.changeRequests;
 
 const REFERENCE = {
@@ -287,17 +301,14 @@ export const changeRequestAnswers = {
     create: rejects(refusal('PUSH_CONFIRMATION_REQUIRED')),
     form: withPush,
   },
-  'create-push-failed': {
-    create: rejects(
-      refusal('PUSH_FAILED', {
-        failure: {
-          kind: 'auth',
-          detail: "fatal: Authentication failed for 'https://github.com/nevo/app.git/'",
-        },
-      }),
-    ),
-    form: withPush,
-  },
+  'create-push-failed': pushFails('pushing', {
+    kind: 'auth',
+    detail: "fatal: Authentication failed for 'https://github.com/nevo/app.git/'",
+  }),
+  /** The push may have arrived. */
+  'create-push-timeout': pushFails('pushing', { kind: 'timeout' }),
+  /** The fetch before the push. */
+  'create-fetch-before-push-failed': pushFails('checking', { kind: 'auth' }),
   /** The remote could not be read for a branch without a push. */
   'create-fetch-failed': {
     create: rejects(refusal('PUSH_FAILED', { failure: { kind: 'auth' } })),

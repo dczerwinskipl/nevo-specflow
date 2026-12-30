@@ -39,7 +39,7 @@ import {
   type BranchUpdateHooks,
   type ContinueReadiness,
 } from '../../src/specs/branch-update';
-import { readWorktreeChanges } from '../../src/workflow/checkout-git';
+import { readWorktreeChanges, readWorktreePatches } from '../../src/workflow/checkout-git';
 import { workspaceRegistryPath } from '../../src/project/workspace/registry/registry';
 import { createJournalPath, listCreateJournals } from '../../src/specs/create/journal';
 import {
@@ -640,10 +640,18 @@ describe('branch update against real Git', () => {
 
     await writeFile(join(f.work, 'c.txt'), 'resolved\n');
     await writeFile(join(f.work, 'scratch.txt'), 'notes\n');
+    // Only a review asks what Git makes of the file: a filter that hangs cannot stop Abort.
+    const started = join(f.root, '.nevo/local/filter-started');
+    git(f.work, 'config', 'core.attributesFile', join(f.root, '.nevo/local/attributes'));
+    await writeFile(join(f.root, '.nevo/local/attributes'), 'c.txt filter=tells\n');
+    git(f.work, 'config', 'filter.tells.clean', `touch '${started.replaceAll('\\', '/')}'; cat`);
+    await readContinueReadiness(f.engine, id);
+    await rm(started);
     await expect(abortBranchUpdate(f.engine, id)).rejects.toMatchObject({
       code: 'BRANCH_UPDATE_ABORT_BLOCKED',
       details: { reason: 'confirmation-required' },
     });
+    await expect(readFile(started)).rejects.toMatchObject({ code: 'ENOENT' });
 
     const report = await abortBranchUpdate(f.engine, { ...id, confirmDestructive: true });
     expect(report).toMatchObject({
@@ -1251,48 +1259,73 @@ describe('branch update against another process', () => {
     ]);
   }, 240000);
 
-  it('commits what Git makes of the shown content, and a file taken out of the index as deleted', async () => {
-    const names = ['crlf.txt', 'flagged.txt', 'lf.txt', 'removed.txt'];
+  it('commits what Git makes of the shown content, whatever the configuration makes of it', async () => {
+    const crlf = ['crlf.txt', 'filtered.txt'];
+    const names = [...crlf, 'flagged.txt', 'folder.txt', 'lf.txt', 'secret.txt'];
     const all = (text: string) =>
-      Object.fromEntries(names.map((name) => [name, text + (name === 'crlf.txt' ? '\r\n' : '\n')]));
-    const f = await fixture(all('line'));
+      Object.fromEntries(
+        names.map((name) => [name, `${text}${crlf.includes(name) ? '\r' : ''}\n`]),
+      );
+    const f = await fixture({
+      ...all('line'),
+      '.gitattributes': 'filtered.txt filter=upper\nsecret.txt filter=strip\n',
+    });
     await put(f.work, all('branch'));
     await put(f.root, all('main'));
     const { operationId } = await start(f);
-    const id = { specId: f.specId, operationId };
+    const id = { specId: f.specId, operationId, include: ['folder.txt/in.txt'] };
     git(f.work, 'config', 'core.autocrlf', 'true');
-    // Git keeps the line ends of the first, whose committed text has them, and turns the second's.
-    await writeFile(join(f.work, 'crlf.txt'), 'resolved\r\n');
-    await writeFile(join(f.work, 'lf.txt'), 'resolved\r\n');
-    await writeFile(join(f.work, 'flagged.txt'), 'staged\n');
-    git(f.work, 'add', '--', 'flagged.txt');
-    git(f.work, 'rm', '-q', '--cached', '--', 'removed.txt');
-    const objects = git(f.work, 'count-objects');
+    git(f.work, 'config', 'filter.upper.clean', 'tr a-z A-Z');
+    git(f.work, 'config', 'filter.strip.clean', 'sed s/SECRET=.*/SECRET=/');
+    // Git keeps the line ends of the first two, whose committed text has them, and turns the last one's.
+    for (const name of [...crlf, 'lf.txt']) {
+      await writeFile(join(f.work, name), 'resolved\r\n');
+    }
 
-    // The list says that the file is deleted, so the merge deletes it. It stays on disk.
-    const listed = await readWorktreeChanges(f.engine, f.specId, () =>
-      Promise.resolve(() => false),
-    );
-    expect(listed.files.find(({ path }) => path === 'removed.txt')).toMatchObject({ status: 'D' });
+    await writeFile(join(f.work, 'flagged.txt'), 'staged\n');
+    await writeFile(join(f.work, 'secret.txt'), 'SECRET=4711\n');
+    // Long ago: Git looks at a file again that was written when it was staged.
+    await utimes(join(f.work, 'secret.txt'), 1_700_000_000, 1_700_000_000);
+    git(f.work, 'add', '--', 'flagged.txt', 'secret.txt');
+    // A folder in the place of a file: the file is deleted, and what is in it is included.
+    await rm(join(f.work, 'folder.txt'));
+    await mkdir(join(f.work, 'folder.txt'));
+    await writeFile(join(f.work, 'folder.txt', 'in.txt'), 'inside\n');
+
+    const objects = git(f.work, 'count-objects');
     const readiness = await readContinueReadiness(f.engine, id);
     expect(git(f.work, 'count-objects')).toBe(objects);
     expect(readiness).toMatchObject({ ready: true, outsideChanges: [] });
-    const removed = readiness.conflicts.find(({ path }) => path === 'removed.txt')!;
-    expect(removed).toMatchObject({ resolution: 'resolved', present: false });
-    expect(removed.content).toBeUndefined();
-
     const review = { ...id, ...confirm(readiness) };
+    const refuses = (request: typeof review, details: object) =>
+      expect(continueBranchUpdate(f.engine, request)).rejects.toMatchObject({ details });
+    const outdated = { reason: 'review-stale' };
+
     git(f.work, 'config', 'core.autocrlf', 'false');
-    await expect(continueBranchUpdate(f.engine, review)).rejects.toMatchObject(blocked());
+    await refuses(review, outdated);
     git(f.work, 'config', 'core.autocrlf', 'true');
+
+    // Staged without its filter: git add leaves the entry as it is, for the file has the same times.
+    const cat = ['-c', 'filter.strip.clean=cat', '-c', 'filter.upper.clean=cat'];
+    git(f.work, ...cat, 'add', '--renormalize', '--', 'secret.txt');
+    expect(git(f.work, 'show', ':secret.txt')).toBe('SECRET=4711');
+    await refuses(review, outdated);
+    git(f.work, 'add', '--renormalize', '--', 'secret.txt');
+
+    // Without an answer of Git nothing can be confirmed, and nothing is staged.
+    git(f.work, 'config', 'filter.upper.required', 'true');
+    git(f.work, 'config', 'filter.upper.clean', 'false');
+    const unanswered = await readContinueReadiness(f.engine, id);
+    expect(unanswered.ready).toBe(false);
+    await refuses({ ...id, ...confirm(unanswered) }, { reason: 'staging-failed' });
+    expect(git(f.work, 'ls-files', '--unmerged', '--', 'lf.txt')).not.toBe('');
+    git(f.work, 'config', 'filter.upper.clean', 'tr a-z A-Z');
 
     // Git was told to overlook changes of it, so it would commit the text that was staged.
     git(f.work, 'update-index', '--assume-unchanged', 'flagged.txt');
     await writeFile(join(f.work, 'flagged.txt'), 'shown\n');
     const shown = await readContinueReadiness(f.engine, id);
-    await expect(
-      continueBranchUpdate(f.engine, { ...id, ...confirm(shown) }),
-    ).rejects.toMatchObject(blocked(['flagged.txt']));
+    await refuses({ ...id, ...confirm(shown) }, { ...outdated, paths: ['flagged.txt'] });
     git(f.work, 'update-index', '--no-assume-unchanged', 'flagged.txt');
 
     const last = await readContinueReadiness(f.engine, id);
@@ -1302,13 +1335,85 @@ describe('branch update against another process', () => {
     });
     const committed = (path: string) =>
       execFileSync('git', ['show', `HEAD:${path}`], { cwd: f.work }).toString();
-    expect(['crlf.txt', 'lf.txt', 'flagged.txt'].map(committed)).toEqual([
-      'resolved\r\n',
-      'resolved\n',
-      'shown\n',
+    expect(
+      Object.fromEntries(
+        [...names, 'folder.txt/in.txt'].map((path) => [
+          path,
+          path === 'folder.txt' ? '' : committed(path),
+        ]),
+      ),
+    ).toEqual({
+      'crlf.txt': 'resolved\r\n',
+      'filtered.txt': 'RESOLVED\r\n',
+      'flagged.txt': 'shown\n',
+      'folder.txt': '',
+      'folder.txt/in.txt': 'inside\n',
+      'lf.txt': 'resolved\n',
+      'secret.txt': 'SECRET=\n',
+    });
+  }, 240000);
+
+  it('deletes a file taken out of the index alone, which the list of the files says too', async () => {
+    const f = await fixture({ 'both.txt': 'line\n', 'theirs.txt': 'line\n' });
+    await put(f.work, { 'both.txt': 'branch\n', 'theirs.txt': null });
+    await put(f.root, { 'both.txt': 'main\n', 'theirs.txt': 'main\n', 'added.txt': 'main\n' });
+    const { operationId } = await start(f);
+    const id = { specId: f.specId, operationId, include: ['added.txt'] };
+    git(f.work, 'rm', '-q', '--cached', '--', 'added.txt', 'both.txt', 'theirs.txt');
+
+    // The answers that `takenOut.test-support.ts` of the merge review in specflow-ui has: keep both in step.
+    const listed = await readWorktreeChanges(f.engine, f.specId, () =>
+      Promise.resolve(() => false),
+    );
+    expect(
+      listed.files.map(({ path, status, content, untracked, unmerged }) => ({
+        path,
+        status,
+        hasContent: content !== undefined,
+        untracked,
+        unmerged,
+      })),
+    ).toEqual([
+      { path: 'added.txt', status: 'A', hasContent: true, untracked: true, unmerged: undefined },
+      {
+        path: 'both.txt',
+        status: 'D',
+        hasContent: false,
+        untracked: undefined,
+        unmerged: undefined,
+      },
+      { path: 'theirs.txt', status: 'A', hasContent: true, untracked: true, unmerged: undefined },
     ]);
-    expect(git(f.work, 'ls-tree', 'HEAD', 'removed.txt')).toBe('');
-    expect(await readFile(join(f.work, 'removed.txt'), 'utf8')).toContain('<<<<<<<');
+    const readiness = await readContinueReadiness(f.engine, id);
+    expect(readiness.included).toEqual([{ path: 'added.txt', change: 'staged', present: false }]);
+    const conflict = { resolution: 'resolved', markers: false, unmerged: false, present: false };
+    expect(readiness.conflicts).toEqual([
+      { path: 'both.txt', kind: 'content', ...conflict, edited: true },
+      { path: 'theirs.txt', kind: 'delete-modify', ...conflict, edited: true },
+    ]);
+    // Its patch is the deletion.
+    const patches = await readWorktreePatches(
+      f.engine,
+      f.specId,
+      { readKey: listed.readKey, files: [{ path: 'both.txt' }] },
+      () => Promise.resolve(() => false),
+    );
+    expect(patches.files).toMatchObject([{ path: 'both.txt', state: 'patch' }]);
+
+    expect(
+      await continueBranchUpdate(f.engine, {
+        ...id,
+        reviewFingerprint: readiness.reviewFingerprint,
+        reviewed: ['both.txt', 'theirs.txt', 'added.txt'].map((path) => ({
+          path,
+          shown: 'absent',
+        })),
+      }),
+    ).toMatchObject({ stage: 'completed', outcome: 'merged' });
+    expect(
+      git(f.work, 'ls-tree', '--name-only', 'HEAD', 'added.txt', 'both.txt', 'theirs.txt'),
+    ).toBe('');
+    expect(await readFile(join(f.work, 'both.txt'), 'utf8')).toContain('<<<<<<<');
   }, 240000);
 
   it('refuses the resolver Turn another process admits while Continue stages', async () => {

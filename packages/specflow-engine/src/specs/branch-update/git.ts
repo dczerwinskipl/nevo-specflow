@@ -4,7 +4,7 @@
  * pinned paths, and `git merge --abort`. Commits go through the commit port. Every merge-changing
  * step runs with the user's Git configuration (merge drivers, `autocrlf`) but with hooks off.
  */
-import { copyFile, lstat, mkdtemp, open, readFile, rm } from 'node:fs/promises';
+import { copyFile, lstat, mkdtemp, open, readFile, rm, stat, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 
@@ -37,6 +37,8 @@ export const isObjectId = (value: unknown): value is string =>
 const OTHER_OPERATIONS = BUSY_STATE.filter((name) => name !== 'MERGE_HEAD');
 /** A merge of a large history can take longer than a commit. */
 const MERGE_TIMEOUT_MS = 120_000;
+/** For staging the files of a review, and for asking first what it would make of them. */
+export const STAGE_TIMEOUT_MS = 30_000;
 
 function failed(args: readonly string[], result: GitCommandResult): GitCapabilityError {
   return new GitCapabilityError(
@@ -501,16 +503,35 @@ async function workingFileIsBinary(root: string, path: string): Promise<boolean>
 }
 
 /**
- * The tree of the index with `excluded` left out (the conflict set C: its unmerged entries cannot be
- * written): built in a copy of the index, so the user's index is not touched. Writes tree objects.
+ * Runs `work` with the environment that makes Git use a copy of the index, so the user's index is not
+ * touched. The copy keeps the time of the index: Git reads a file again when it was written as late as
+ * the index, and would trust the times it noted for it in a newer copy. A little earlier only reads more.
  */
-export async function indexTreeWithout(root: string, excluded: readonly string[]): Promise<string> {
+export async function withIndexCopy<T>(
+  root: string,
+  work: (env: { readonly GIT_INDEX_FILE: string }) => Promise<T>,
+): Promise<T> {
   const [indexPath] = await gitPaths(root, ['index']);
   const directory = await mkdtemp(join(tmpdir(), 'nevo-branch-update-'));
   try {
     const copy = join(directory, 'index');
+    const { mtimeNs } = await stat(indexPath!, { bigint: true });
     await copyFile(indexPath!, copy);
-    const env = { GIT_INDEX_FILE: copy };
+    const written = Number(mtimeNs / 1000n - 1n) / 1e6;
+    await utimes(copy, written, written);
+
+    return await work({ GIT_INDEX_FILE: copy });
+  } finally {
+    await rm(directory, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+/**
+ * The tree of the index with `excluded` left out (the conflict set C: its unmerged entries cannot be
+ * written): built in a copy of the index. Writes tree objects.
+ */
+export const indexTreeWithout = (root: string, excluded: readonly string[]): Promise<string> =>
+  withIndexCopy(root, async (env) => {
     if (excluded.length > 0) {
       const removed = await executeGitMutation(
         root,
@@ -529,10 +550,7 @@ export async function indexTreeWithout(root: string, excluded: readonly string[]
     }
 
     return tree;
-  } finally {
-    await rm(directory, { recursive: true, force: true }).catch(() => undefined);
-  }
-}
+  });
 
 /** `git write-tree` of the index (no unmerged entry may be left). */
 export async function writeIndexTree(root: string): Promise<string> {
@@ -673,9 +691,14 @@ export function runMergeAbort(root: string, hooks: string): Promise<GitStepOutco
 
 /**
  * Stages exactly `paths` (deletions included) with literal pathspecs read from a file: never
- * `git add -A` on the checkout.
+ * `git add -A` on the checkout. `run`: runs the command elsewhere than on the index of the checkout.
  */
-export async function stageExactly(root: string, paths: readonly string[]): Promise<void> {
+export async function stageExactly(
+  root: string,
+  paths: readonly string[],
+  run = (args: readonly string[]): Promise<GitCommandResult> =>
+    executeGitMutation(root, args, { timeoutMs: STAGE_TIMEOUT_MS }),
+): Promise<void> {
   // A path absent from both the index and the worktree is a deletion already staged (`git rm`):
   // `git add` would refuse it as a pathspec that matches nothing.
   const tracked = new Set(await indexedPaths(root, paths));
@@ -689,7 +712,7 @@ export async function stageExactly(root: string, paths: readonly string[]): Prom
 
   await withPathspecFile(staged, async (fileArguments) => {
     const args = ['--literal-pathspecs', 'add', '--all', ...fileArguments];
-    const result = await executeGitMutation(root, args);
+    const result = await run(args);
     if (result.exitCode !== 0) {
       throw failed(args.slice(1), result);
     }
@@ -728,12 +751,14 @@ export interface IndexEntry {
 export async function readIndexEntries(
   root: string,
   paths: readonly string[],
+  env: GitReadOptions['env'] = undefined,
 ): Promise<ReadonlyMap<string, IndexEntry>> {
   const wanted = new Set(paths);
   const stages = new Map<string, Map<string, IndexEntry>>();
   for (const chunk of argumentChunks([...wanted])) {
     const args = ['--literal-pathspecs', 'ls-files', '-z', '--stage', '--', ...chunk];
-    const records = await gitRead(root, args, { maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES });
+    const maxOutputBytes = PATH_LIST_MAX_OUTPUT_BYTES;
+    const records = await gitRead(root, args, { maxOutputBytes, ...(env ? { env } : {}) });
     for (const record of nul(records)) {
       const tab = record.indexOf('\t');
       const path = record.slice(tab + 1);
@@ -751,6 +776,28 @@ export async function readIndexEntries(
       ['0', '2', '1', '3'].map((stage) => entries.get(stage)).find((entry) => entry)!,
     ]),
   );
+}
+
+/** Those of `paths` whose changes Git was told to overlook (`--assume-unchanged`). */
+export async function readOverlookedPaths(
+  root: string,
+  paths: readonly string[],
+  env: GitReadOptions['env'],
+): Promise<readonly string[]> {
+  const wanted = new Set(paths);
+  const overlooked: string[] = [];
+  for (const chunk of argumentChunks(paths)) {
+    const args = ['--literal-pathspecs', 'ls-files', '-z', '-v', '--', ...chunk];
+    for (const record of nul(await gitRead(root, args, { env }))) {
+      const path = record.slice(2);
+      // A small letter says it, whatever else the letter says.
+      if (wanted.has(path) && /^[a-z]/u.test(record)) {
+        overlooked.push(path);
+      }
+    }
+  }
+
+  return overlooked;
 }
 
 /** Splits paths into command-line chunks well below the Windows command-line limit. */

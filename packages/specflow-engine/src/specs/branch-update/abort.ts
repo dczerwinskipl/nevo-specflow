@@ -6,7 +6,7 @@ import { gitOperationState, resolveCommit, statusEntries } from './git';
 import { branchUpdateError, type BranchUpdateJournal } from './model';
 import { assertNoTurn, runAbortStep, settleFromEvidence, type BranchUpdateHooks } from './steps';
 import { type BranchUpdateOperationView, inProcess, openJournal, viewOf } from './operation-view';
-import { readinessOf } from './readiness';
+import { readDiscarded } from './readiness';
 import { movedToRefusal } from './resolver';
 
 /** What Abort verified, and what it left in the checkout (never deleted). */
@@ -72,18 +72,16 @@ export async function abortBranchUpdate(
       throw indexLockedAbort();
     }
 
-    const readiness = await readinessOf(engine, journal, {});
-    const edits =
-      readiness.conflicts.some((state) => state.edited) || readiness.outsideChanges.length > 0;
-    if (edits && input.confirmDestructive !== true) {
+    const { resolved, outside } = await readDiscarded(engine, journal);
+    if (resolved.length + outside.length > 0 && input.confirmDestructive !== true) {
       throw branchUpdateError(
         'BRANCH_UPDATE_ABORT_BLOCKED',
         'Abort discards the resolution of the conflicts and the changes staged since the merge; ' +
           'untracked files stay. Confirm to abort.',
         {
           reason: 'confirmation-required',
-          resolved: readiness.conflicts.filter((state) => state.edited).map((state) => state.path),
-          outside: readiness.outsideChanges,
+          resolved,
+          outside,
         },
       );
     }

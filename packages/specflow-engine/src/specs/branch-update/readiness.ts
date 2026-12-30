@@ -15,13 +15,14 @@ import {
   unmergedPaths,
   worktreeChanges,
   workingFileHash,
+  type IndexEntry,
 } from './git';
 import { readConflictSet, readKeptConflicts, type KeptConflict } from './journal-store';
 import { hasConflictMarkers } from './markers';
 import { branchUpdateError, type BranchUpdateJournal, type ConflictEntry } from './model';
 import { turnHolder } from './steps';
 import { openJournal } from './operation-view';
-import { readStagedEntries, type StagedEntry } from './staged-entry';
+import { readStagedEntries } from './staged-entry';
 
 /**
  * Where one conflict stands for Continue, the one rule every client renders:
@@ -102,8 +103,8 @@ export interface ContinueReadiness {
    */
   readonly rerereResolved?: readonly string[];
   /**
-   * No marker, no conflict waiting for a choice, no outside change that is not included, no Turn:
-   * the Engine can conclude the merge.
+   * No marker, no conflict waiting for a choice, no outside change that is not included, no Turn, and
+   * Git could say what it would commit: the Engine can conclude the merge.
    */
   readonly ready: boolean;
   readonly reviewFingerprint: string;
@@ -143,11 +144,28 @@ export async function readinessOf(
   return (await assess(engine, journal, choice)).readiness;
 }
 
+/** What Abort discards: the conflicts edited since the merge stopped, and the changes outside them. */
+export async function readDiscarded(
+  engine: SpecFlowEngine,
+  journal: BranchUpdateJournal,
+): Promise<{
+  readonly resolved: readonly string[];
+  readonly outside: readonly OutsideChange[];
+}> {
+  // Nothing is confirmed, so Git is not asked what it would commit: a filter that hangs stops no Abort.
+  const { readiness } = await assess(engine, journal, {}, { asksGit: false });
+
+  return {
+    resolved: readiness.conflicts.filter((state) => state.edited).map((state) => state.path),
+    outside: readiness.outsideChanges,
+  };
+}
+
 /** What a path of the review holds: the bytes shown, and what `git add` makes of them. */
 export interface ReviewedContent {
   readonly digest: string | null;
-  /** `null`: the merge commit has no such path. */
-  readonly entry: StagedEntry | null;
+  /** Absent: the merge commit has no such path. */
+  readonly entry: IndexEntry | undefined;
   /** It is not in the index any more: nothing is staged for it. */
   readonly takenOut: boolean;
 }
@@ -157,11 +175,14 @@ export async function assess(
   engine: SpecFlowEngine,
   journal: BranchUpdateJournal,
   choice: ContinueChoice,
+  { asksGit = true }: { readonly asksGit?: boolean } = {},
 ): Promise<{
   readonly readiness: ContinueReadiness;
   /** The accepted conflicts with their working file's hash (recorded at Continue). */
   readonly kept: readonly KeptConflict[];
   readonly reviewed: ReadonlyMap<string, ReviewedContent>;
+  /** Git was asked what it would commit and could not say it. */
+  readonly isUnstageable: boolean;
 }> {
   const root = journal.plan.root;
   const conflicts = await readConflictSet(engine.context, journal);
@@ -171,7 +192,7 @@ export async function assess(
   // Accepted at an earlier Continue that was refused or interrupted after staging: still accepted
   // while the working file is the one the owner accepted.
   const kept = new Map(await readKeptConflicts(engine.context, journal));
-  const index = new Map(await readIndexEntries(root, [...inC]));
+  const index = await readIndexEntries(root, [...inC]);
   const states: ConflictPathState[] = [];
   const hashes: [string, string | null][] = [];
   const digests: [string, string | null][] = [];
@@ -271,11 +292,14 @@ export async function assess(
   const turnRunning = (await turnHolder(engine, journal.plan.workspaceId)) !== undefined;
   const committed = [...inC, ...included.map(({ path }) => path)];
   const isTakenOut = (path: string) => (inC.has(path) ? !index.has(path) : takenOutOf(path));
-  const entries = await readStagedEntries(
-    root,
-    committed.filter((path) => !isTakenOut(path)),
-    new Map([...index, ...outsideIndex]),
-  );
+  // Only once the files can be confirmed: a filter can take long, and an agent at work is asked often.
+  const isAsked = asksGit && !turnRunning && markersRemaining.length === 0;
+  const entries = isAsked
+    ? await readStagedEntries(
+        root,
+        committed.filter((path) => !isTakenOut(path)),
+      )
+    : undefined;
   const digestOf = new Map([
     ...digests,
     ...outsideDigests.map(([path, , digest]): [string, string | null] => [path, digest]),
@@ -297,8 +321,7 @@ export async function assess(
       // A choice naming what it cannot name (a path resolved meanwhile, an unchanged path) is never
       // ready: the lists say which paths to drop from it.
       ready:
-        !turnRunning &&
-        markersRemaining.length === 0 &&
+        entries !== undefined &&
         choiceRequired.length === 0 &&
         outsideChanges.length === 0 &&
         invalidAccept.length === 0 &&
@@ -314,7 +337,7 @@ export async function assess(
           unmerged: states.filter((state) => state.unmerged).map((state) => state.path),
           outside: outsideDigests,
           // What Git makes of the files: also their mode, a submodule's commit, a changed filter.
-          entries: committed.map((path) => [path, entries.get(path) ?? null]),
+          entries: entries && committed.map((path) => [path, entries.get(path) ?? null]),
           include: [...includeSet].sort(),
           accepted: acceptedAsIs,
         }),
@@ -326,11 +349,12 @@ export async function assess(
         path,
         {
           digest: digestOf.get(path) ?? null,
-          entry: entries.get(path) ?? null,
+          entry: entries?.get(path),
           takenOut: isTakenOut(path),
         },
       ]),
     ),
+    isUnstageable: isAsked && entries === undefined,
   };
 }
 

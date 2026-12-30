@@ -136,18 +136,24 @@ evidence and ledger heads. Any update has to keep those SHAs valid.
    The fingerprint is checked as well: it covers what `not-shown` cannot. A client confirms with the
    versions of the list it rendered, not with those of the readiness it reads before sending.
 
-   **What is confirmed is what Git would commit.** The bytes alone do not say it. The Engine therefore
-   also reads what `git add` would make of every file of the review: its mode and its object, after the
-   clean filters and the line-end conversion, and for a submodule the commit checked out in it. They
-   are part of the fingerprint. After staging, the Engine compares them with the index entries the
-   merge commit takes, and reads the files once more. So a changed executable bit, a moved submodule, a
-   changed filter setting and a file whose changes Git was told to overlook (`--assume-unchanged`) all
-   refuse. `git hash-object` reads the objects in one process and writes nothing. It starts the
-   configured clean filters, as the diffs of these files and `git status` do. A file that Git staged byte
-   for byte is also the confirmed one, because Git keeps the line ends of a file committed with CRLF.
+   **What is confirmed is what Git would commit.** The bytes alone do not say it, and predicting it with
+   `git hash-object` was wrong in both directions: it knows neither the index nor the entries `git add`
+   leaves as they are. So the Engine asks Git: it runs the `git add` of Continue on a copy of the index,
+   with the objects in a temporary folder, and reads the mode and the object of every file of the review
+   from the copy. They are part of the fingerprint. After staging, the Engine compares them with the index
+   entries the merge commit takes, and asks once more for the files as they are then. So a changed
+   executable bit, a moved submodule, a changed filter or line-end setting, and an entry somebody replaced in
+   the index all refuse. A file whose changes Git was told to overlook (`--assume-unchanged`) is read
+   anew in the copy, because the owner sees the file, and Continue then refuses the older version Git
+   would commit. The repository, its index and the checkout are not written. The configured clean filters
+   run, as they do for `git status` and the diffs of these files; one that writes its own files (Git LFS)
+   does so here too. Git is asked only once no marker is left and no agent works in the checkout, and for
+   30 seconds at most, the same as for staging. Without its answer the merge is not `ready` and Continue
+   refuses (`staging-failed`). Abort asks nothing of this.
 
-   A file taken out of the index alone (`git rm --cached`) is deleted by the merge, as the list of
-   uncommitted files says, and stays on disk. It is confirmed as `absent`.
+   A file taken out of the index alone (`git rm --cached`) is deleted by the merge and stays on disk. It
+   is confirmed as `absent`. The list of uncommitted files says the same: the file is a deletion without a
+   content or, when the last commit does not have it, a file Git does not know (`untracked`).
 
    `specs branch status` has no `--include` or `--accept`, so the fingerprint it shows is not the one of
    a merge that needs them: from the CLI such a merge is concluded with `--confirm`.

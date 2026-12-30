@@ -7,6 +7,7 @@ import { ownExecutorIdentity } from '../durable';
 import {
   gitOperationState,
   readIndexEntries,
+  STAGE_TIMEOUT_MS,
   stageExactly,
   treeChanges,
   unmergedPaths,
@@ -34,7 +35,7 @@ import {
   type ReviewedContent,
   type ReviewedFile,
 } from './readiness';
-import { readStagedEntries, stagedOtherwise } from './staged-entry';
+import { findOtherEntry, readStagedEntries } from './staged-entry';
 
 /**
  * Inside the commit-initiated publication: what is staged is what the owner reviewed. The index
@@ -63,7 +64,8 @@ async function assertStagedAsReviewed(
     );
   }
 
-  const other = await stagedOtherwise(root, paths, (path) => reviewed.get(path)?.entry);
+  const confirmed = (path: string) => reviewed.get(path)?.entry;
+  const other = findOtherEntry(paths, await readIndexEntries(root, paths), confirmed);
   if (other !== undefined) {
     throw blockedContinue(
       'review-stale',
@@ -74,21 +76,25 @@ async function assertStagedAsReviewed(
   }
 
   const present = paths.filter((path) => !reviewed.get(path)!.takenOut);
-  const entries = await readStagedEntries(root, present, await readIndexEntries(root, present));
-  for (const path of present) {
-    const { digest, entry } = reviewed.get(path)!;
-    const now = entries.get(path);
-    if (
-      now?.mode !== entry?.mode ||
-      now?.object !== entry?.object ||
-      (await workingDigest(root, path)) !== digest
-    ) {
-      throw blockedContinue(
-        'review-stale',
-        'The files changed while they were staged: review them again.',
-        [path],
-      );
+  const now = await readStagedEntries(root, present);
+  if (now === undefined) {
+    throw unstageable();
+  }
+
+  let changed = findOtherEntry(present, now, confirmed);
+  for (const path of changed === undefined ? present : []) {
+    if ((await workingDigest(root, path)) !== reviewed.get(path)!.digest) {
+      changed = path;
+      break;
     }
+  }
+
+  if (changed !== undefined) {
+    throw blockedContinue(
+      'review-stale',
+      'The files changed while they were staged: review them again.',
+      [changed],
+    );
   }
 
   if ((await writeIndexTree(root)) !== tree) {
@@ -156,7 +162,7 @@ async function notReviewed(
 /**
  * Concludes the merge on the owner's Continue (ADR 0038 D6): checks the readiness, refuses with a
  * reason (`turn-running`, `markers-remaining`, `choice-required`, `outside-changes`,
- * `index-changed`, `unmerged-remaining`, `review-stale`), claims the update exclusively
+ * `index-changed`, `staging-failed`, `unmerged-remaining`, `review-stale`), claims the update exclusively
  * (`staging`) before it stages anything, stages exactly the pinned conflict set and the included
  * paths, and commits.
  */
@@ -197,7 +203,10 @@ export async function continueBranchUpdate(
       );
     }
 
-    const { readiness, reviewed, kept } = await assess(engine, journal, { include, acceptedAsIs });
+    const { readiness, reviewed, kept, isUnstageable } = await assess(engine, journal, {
+      include,
+      acceptedAsIs,
+    });
     if (readiness.invalidInclude.length > 0) {
       throw branchUpdateError(
         'BRANCH_UPDATE_INVALID',
@@ -247,6 +256,10 @@ export async function continueBranchUpdate(
         `${String(staged.length)} files outside the conflicts were staged since the merge: include them, or unstage them.`,
         staged.map((entry) => entry.path),
       );
+    }
+
+    if (isUnstageable) {
+      throw unstageable();
     }
 
     const unseen = await notReviewed(journal.plan.root, readiness, request);
@@ -357,6 +370,14 @@ export async function continueBranchUpdate(
     return viewOf(engine, await runConcludeStep(engine, committing, hooks));
   });
 }
+
+const unstageable = () =>
+  blockedContinue(
+    'staging-failed',
+    'Git could not stage the files of the merge, or not within ' +
+      `${String(STAGE_TIMEOUT_MS / 1000)} seconds, so nothing was committed. Run git add on them in the ` +
+      'checkout to see why: a clean filter of the Git configuration may fail or hang.',
+  );
 
 function blockedContinue(reason: string, message: string, paths?: readonly string[]) {
   return branchUpdateError('BRANCH_UPDATE_CONTINUE_BLOCKED', message, {

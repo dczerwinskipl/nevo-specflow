@@ -12,7 +12,7 @@ import {
   shaOf,
   statusOf,
 } from '../reads.stories-support';
-import { branchState, isMerged, laterChanges } from './integration';
+import { branchState, laterChanges } from './integration';
 import { modelOf, type RepositoryReads } from './model';
 
 const pl = createSpecFlowI18n('pl');
@@ -122,7 +122,6 @@ describe('the branch against the integration branch', () => {
     expect(state?.changes).toBeUndefined();
     expect(say(state?.takenBack?.label)).toBe('main nie ma już zmergowanych zmian w 2 plikach');
     expect(say(state?.history)).toBe('9 commitów w historii brancha');
-    expect(isMerged(model)).toBe(true);
   });
 
   it('never reads unknown as merged or as waiting', () => {

@@ -3,7 +3,7 @@ import type { ChangesIdentity } from '../../changes/identity/identity';
 import type { ChangesSource } from '../../changes/source';
 import type { BranchCommit } from '../../branch-update/api';
 import { TAKEN_BACK, type ListName, type Selection } from '../address';
-import { branchState, isMerged } from './integration';
+import { branchState } from './integration';
 import { isCommitList, isCompared, isFolded } from './lists';
 import { isWhole, openPullOf, type Commits, type RepositoryModel } from './model';
 import { baseOfCommits } from './ranges';
@@ -134,10 +134,25 @@ export function firstSelection(
     return 'loading';
   }
 
-  // Once everything was merged the branch has no difference of its own: what was merged has.
-  const pull = openPullOf(model) ?? (isMerged(model) ? model.pulls[0] : undefined);
+  const open = openPullOf(model);
+  if (open) {
+    return { show: 'pull', item: String(open.number) };
+  }
 
-  return pull ? { show: 'pull', item: String(pull.number) } : { show: 'branch' };
+  // Whether the branch has a difference of its own is known only from the comparison.
+  if (unread.has('comparison')) {
+    return 'loading';
+  }
+
+  const state = branchState(model, { isRead: true });
+  if (!state || state.changes || state.whole) {
+    return { show: 'branch' };
+  }
+
+  // Everything was merged: what the last pull request brought, else the commits.
+  const merged = model.pulls[0];
+
+  return merged ? { show: 'pull', item: String(merged.number) } : { show: 'history' };
 }
 
 /** What the page stands on: the address, else what needs a decision first. */
@@ -351,10 +366,7 @@ export function shownFor(
         return LOADING;
       }
 
-      const files =
-        item === TAKEN_BACK
-          ? state?.takenBack
-          : (state?.changes ?? state?.whole ?? state?.takenBack);
+      const files = item === TAKEN_BACK ? state?.takenBack : (state?.changes ?? state?.whole);
       const identity = {
         kind: 'range',
         direction: state?.whole ? 'branch' : 'against',

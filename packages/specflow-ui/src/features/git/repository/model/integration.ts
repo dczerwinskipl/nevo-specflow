@@ -141,16 +141,6 @@ export function branchState(
   }
 }
 
-/** Everything the branch did was merged: nothing of it waits, also when some was removed since. */
-export const isMerged = ({ comparison }: RepositoryModel): boolean => {
-  const integration = comparison?.integration;
-
-  return (
-    integration?.state === 'integrated' ||
-    (integration?.state === 'changes' && integration.total === integration.takenBack?.total)
-  );
-};
-
 type UnknownReason = Extract<BranchComparison['integration'], { state: 'unknown' }>['reason'];
 
 const unknownText = (target: string, reason: UnknownReason) =>

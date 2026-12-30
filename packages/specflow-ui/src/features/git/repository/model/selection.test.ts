@@ -70,6 +70,27 @@ describe('what the page opens with', () => {
     expect(select({})).toEqual({ show: 'branch' });
   });
 
+  it('is the last pull request once everything was merged, also when some was removed since', () => {
+    const merged = { requests: requestsOf([pullOf({ state: 'merged' })]) };
+    const integrated = comparisonOf({ integration: { state: 'integrated' } });
+    const takenBack = comparisonOf({
+      integration: {
+        state: 'changes',
+        base: BASE,
+        paths: ['a'],
+        total: 1,
+        takenBack: { references: [], base: BASE, paths: ['a'], total: 1 },
+      },
+    });
+
+    expect(select({}, { ...merged, comparison: integrated })).toMatchObject({ show: 'pull' });
+    expect(select({}, { ...merged, comparison: takenBack })).toMatchObject({ show: 'pull' });
+    expect(select({}, { comparison: takenBack })).toEqual({ show: 'history' });
+    // The files that were removed open only from their own row.
+    expect(select({}, merged, new Set(['comparison']))).toBe('loading');
+    expect(show({ show: 'branch' }, { comparison: takenBack })).toMatchObject({ kind: 'gone' });
+  });
+
   it('waits only for the reads that can change it', () => {
     expect(select({}, dirty, new Set(['pulls', 'comparison']))).toMatchObject({
       show: 'uncommitted',

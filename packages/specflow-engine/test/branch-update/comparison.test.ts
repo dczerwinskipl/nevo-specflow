@@ -74,6 +74,24 @@ interface Versions {
   readonly later: readonly string[];
 }
 
+/** Nothing shows this work but the number of its lines. Others change a line far from it. */
+const equalBlocks = {
+  block: {
+    start: 'x|p()|q()|p()|q()|z|m|w',
+    work: 'x|p()|q()|z|m|w',
+    later: ['x|p()|q()|z|m|w', 'x|p()|q()|z|m|w2'],
+  },
+  line: {
+    start: 'x|log();|log();|log();|z|m|w',
+    work: 'x|log();|log();|z|m|w',
+    later: ['x|log();|log();|z|m|w', 'x|log();|log();|z|m|w2'],
+  },
+};
+const putBack = (versions: Versions, last: string): Versions => ({
+  ...versions,
+  later: [...versions.later, last],
+});
+
 /** Each file in its own history on `main`, for a branch as it was and one with the first later commit. */
 const followed = async (files: Readonly<Record<string, Versions>>) => {
   const all = (versionOf: (versions: Versions) => string | undefined): Files =>
@@ -112,11 +130,11 @@ const followed = async (files: Readonly<Record<string, Versions>>) => {
   }
 
   return {
-    async compared() {
+    async compared(facts: MergedFacts = [change]) {
       const found = [];
       for (const [head, commit] of Object.entries({ plain, updated })) {
         git(f.root, 'branch', '-f', 'work', commit);
-        found.push({ head, comparison: await compare(f, [change]) });
+        found.push({ head, comparison: await compare(f, facts) });
       }
 
       return found;
@@ -223,6 +241,8 @@ describe('work of the branch that main has', { timeout: 60_000 }, () => {
         work: 'a|b|own|c|d',
         later: ['a|b|own|c|d', 'a|b|c|d', 'a|b|c2|d', 'a|b|own|c2|d'],
       },
+      'one of two equal blocks': equalBlocks.block,
+      'one of three equal lines': equalBlocks.line,
     });
 
     for (const { head, comparison } of await f.compared()) {
@@ -590,6 +610,8 @@ describe('work of the branch that main does not have', { timeout: 60_000 }, () =
         work: 'a|return;|b|own|c',
         later: ['a|return;|b|own|c', 'a2|return;|b|own|c', 'a2|return;|b|return;|c'],
       },
+      'one of two equal blocks': putBack(equalBlocks.block, 'x|p()|q()|p()|q()|z|m|w2'),
+      'one of three equal lines': putBack(equalBlocks.line, 'x|log();|log();|log();|z|m|w2'),
       'one more, beside a new line that the branch has': {
         start: 'a|log();|log();|z',
         work: 'a|log();|log();|log();|z',
@@ -604,6 +626,19 @@ describe('work of the branch that main does not have', { timeout: 60_000 }, () =
         takenBack: { paths: Object.keys(files).sort() },
       });
     }
+  });
+
+  it.each([
+    ['block', 'x|p()|q()|p()|q()|z|m|w2'],
+    ['line', 'x|log();|log();|log();|z|m|w2'],
+  ] as const)('is an equal %s that was put back, without the host', async (kind, last) => {
+    const kept = await followed({ 'a.txt': equalBlocks[kind] });
+    expect((await kept.compared([])).at(-1)?.comparison.integration).toEqual(INTEGRATED);
+    const back = await followed({ 'a.txt': putBack(equalBlocks[kind], last) });
+    expect((await back.compared([])).at(-1)?.comparison.integration).toEqual({
+      state: 'unknown',
+      reason: 'merged-without-request',
+    });
   });
 
   it('is a single line, also when others write an equal one after the revert', async () => {
@@ -646,6 +681,38 @@ describe('work of the branch that main does not have', { timeout: 60_000 }, () =
   });
 });
 
+it('reads a file as often for many changes as for a few', { timeout: 60_000 }, async () => {
+  const passes = async (step: number) => {
+    const lines = (work: string, last: string) =>
+      Array.from({ length: 1200 }, (_, line) =>
+        line === 1199 ? last : `line ${String(line)}${line % step === 0 ? work : ''}`,
+      ).join('|');
+    const f = await followed({
+      'a.txt': {
+        start: lines('', 'end'),
+        work: lines(' work', 'end'),
+        later: [lines(' work', 'end'), lines(' work', 'main')],
+      },
+    });
+    const split = vi.spyOn(String.prototype, 'split');
+    try {
+      expect((await f.compared([])).at(-1)?.comparison.integration).toEqual(INTEGRATED);
+      const contents = new Set(
+        ['end', 'main'].map((last) => `${lines(' work', last).replaceAll('|', '\n')}\n`),
+      );
+
+      return split.mock.contexts.filter((text) => contents.has(String(text))).length;
+    } finally {
+      split.mockRestore();
+    }
+  };
+
+  const few = await passes(400);
+
+  expect(few).toBeGreaterThan(0);
+  expect(await passes(20)).toBe(few);
+});
+
 it('starts no program of the repository', { timeout: 60_000 }, async () => {
   const filtered = await repository({ '.gitattributes': 'a.txt filter=own\n' });
   await filtered.commit('work', { 'a.txt': text({ 3: 'work' }) });
@@ -670,7 +737,7 @@ it('writes nothing to the repository and leaves no folder', { timeout: 60_000 },
   f.revert('HEAD');
   await f.commit('work', { 'a.txt': text({ 9: 'own' }) });
   await f.commit('main', { 'a.txt': text({ 9: 'main' }) });
-  const linked = `${f.root}-linked`;
+  const linked = join(f.root, 'linked');
   git(f.root, 'worktree', 'add', '-q', '--detach', linked, 'work');
   const objects = () => git(f.root, 'count-objects', '-v');
   const before = objects();

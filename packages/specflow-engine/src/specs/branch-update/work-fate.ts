@@ -18,7 +18,7 @@ import {
   type Entry,
   type TextOf,
 } from './file-texts';
-import { isSameContent, WorkPlaces, type Seen } from './work-places';
+import { isSameContent, lookFor, WorkPlaces, type Seen } from './work-places';
 
 export interface MergedWork {
   /** The work is `start`..`last`. */
@@ -205,21 +205,18 @@ export async function hasOwnWorkMissing(
     }
 
     const hunks = changes.flatMap((change) => change.hunks);
-    const [textsHere, textsThere] = textsAt(path);
-    const isUndone = ({ before, after }: Hunk) => {
-      const places = new WorkPlaces([[before]], [after]);
-
-      return places.isUndone(places.look(textsHere), places.look(textsThere));
-    };
+    // Read once for all the hunks: a large file can have thousands of them.
+    const places = hunks.map(({ before, after }) => new WorkPlaces([[before]], [after]));
+    const [seenHere, seenThere] = textsAt(path).map((texts) => lookFor(texts, places));
 
     return (
       hunks.every(({ added, removed }) => added.length + removed.length === 0) ||
       hunks.some(
         (hunk) =>
           hunk.added.some((line) => here.has(line) && !there.has(line)) ||
-          hunk.removed.some((line) => !here.has(line) && there.has(line)) ||
-          isUndone(hunk),
-      )
+          hunk.removed.some((line) => !here.has(line) && there.has(line)),
+      ) ||
+      places.some((place) => place.isUndone(seenHere!, seenThere!))
     );
   });
 }
@@ -343,8 +340,9 @@ class FileWork {
         ? new WorkPlaces([textsBefore!, textsEarlier!], textsAfter!)
         : undefined;
     this.#places = places;
-    this.#seenAfter = places?.look(textsAfter!);
-    const [seenAtHead, seenAtTip] = [places?.look(textsAtHead!), places?.look(textsAtTip!)];
+    const look = (texts: readonly string[]) => places && lookFor(texts, [places]);
+    this.#seenAfter = look(textsAfter!);
+    const [seenAtHead, seenAtTip] = [look(textsAtHead!), look(textsAtTip!)];
     const isIn = places?.isIn(seenAtHead!, seenAtTip!);
     const isUndone =
       places &&
@@ -391,7 +389,7 @@ class FileWork {
   }
 
   look(id: string, text: string): void {
-    this.#seen.set(id, this.#places!.look([text]));
+    this.#seen.set(id, lookFor([text], [this.#places!]));
   }
 
   decideByPlaces(): void {
@@ -600,12 +598,14 @@ async function followHistory(
   for (const changes of await patchesOf(root, ['--first-parent', '-m', ...options], range, [
     ...byName.keys(),
   ])) {
-    for (const file of files) {
-      const own = changes.filter(({ name }) => file.names.includes(name));
-      if (own.length > 0) {
-        file.follow(own);
+    const changed = new Map<FileWork, FileChange[]>();
+    for (const change of changes) {
+      for (const file of byName.get(change.name) ?? []) {
+        changed.set(file, [...(changed.get(file) ?? []), change]);
       }
     }
+
+    changed.forEach((own, file) => file.follow(own));
   }
 }
 

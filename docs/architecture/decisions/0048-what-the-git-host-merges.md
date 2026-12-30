@@ -216,8 +216,12 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
     wrote elsewhere does not stand for the work. A commit that only changed the lines around the work
     does not take it back. One that does has fewer of its lines, more of the ones it removed, or puts old
     neighbours together again. The same comparison counts a part of the work in `changedLater` when only
-    its order, indentation or repeated line was undone. When neighbours cannot tell either, any later
-    change of the file counts as taking the work back.
+    its order, indentation or repeated line was undone.
+
+    Where the work removed one of several equal blocks that follow each other, there are no new neighbours
+    either. The number of the lines decides then: the work is taken back when as many as it removed were
+    added again since the merge, at any place. When that number is the same as before the work, too,
+    any later change of the file counts as taking the work back.
 
     A file that cannot be read as text, or is larger than 1 MiB, counts as gone when it is exactly as
     before the work. Whether the branch was updated in between makes no difference to any of this.
@@ -342,6 +346,8 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
     work then looks as if it came back.
   - The work in a file is only an order, an indentation or a repeated line, and before the revert
     somebody changed the lines next to it, or wrote equal ones.
+  - One of several equal blocks was removed, put back, and then somebody removed or changed another one
+    of them. The text is then the same as with the work.
   - Somebody wrote a line of the work a second time and changed that one before the revert.
   - A file that is no text or larger than 1 MiB was changed by others and then taken back.
   - Files with the same content were renamed at the same time, and Git took one for the other.
@@ -350,10 +356,11 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
     next removes it from the old one. The second then looks like a revert. That is likely only for a
     small work. Moved in one commit it is integrated.
   - The work in a file is only an order, an indentation or a repeated line, and somebody moved it,
-    indented it again in another way, or removed an equal line next to it. The text is then the same as
-    after a revert.
+    indented it again in another way, or removed or changed an equal line next to it. The text is then
+    the same as after a revert.
   - The work in a file is an order and one added line, and only the added line was removed later.
-  - The work in a file only removed a line, and somebody wrote an equal one at another place.
+  - The work in a file only removed a line, or one of several equal blocks, and somebody wrote an equal
+    one at another place.
   - Somebody removed the work on purpose later, for example a file a later pull request made unnecessary,
     or moved it to another file. The work is completely gone from its file, and Git does not know the
     intention.

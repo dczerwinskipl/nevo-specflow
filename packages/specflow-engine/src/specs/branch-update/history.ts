@@ -162,7 +162,7 @@ export async function listCommits(
   return markRecordsOnly(root, await readCommits(root, revisions, page));
 }
 
-/** Of a list as long as a page at most: every commit is an argument. */
+/** Of a list as long as a page at most: every commit is an argument. An empty commit changes no records. */
 async function markRecordsOnly(
   root: string,
   commits: readonly BranchCommit[],
@@ -172,13 +172,29 @@ async function markRecordsOnly(
     return commits;
   }
 
-  const options = ['--no-walk', '--full-history', ...listed];
-  const others = new Set(
-    (await gitRead(root, ['rev-list', ...options, '--', ...OUTSIDE_RECORDS])).split('\n'),
+  const changing = async (shas: readonly string[], paths: readonly string[]) =>
+    new Set(
+      shas.length === 0
+        ? []
+        : (
+            await gitRead(root, [
+              'rev-list',
+              '--no-walk',
+              '--full-history',
+              ...shas,
+              '--',
+              ...paths,
+            ])
+          ).split('\n'),
+    );
+  const others = await changing(listed, OUTSIDE_RECORDS);
+  const records = await changing(
+    listed.filter((sha) => !others.has(sha)),
+    [SPECIFICATION_ROOT],
   );
 
   return commits.map((commit) =>
-    commit.merge || others.has(commit.sha) ? commit : { ...commit, recordsOnly: true },
+    records.has(commit.sha) ? { ...commit, recordsOnly: true } : commit,
   );
 }
 

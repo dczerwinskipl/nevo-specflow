@@ -37,7 +37,7 @@ export interface PublishedBranch {
    * a push brings that is new.
    */
   readonly outgoing: {
-    /** Commits that change files outside the Specification folder, and merges. */
+    /** Commits that change files outside the Specification folder, merges and empty commits. */
     readonly code: number;
     /** The rest: commits that change only SpecFlow's records. */
     readonly records: number;
@@ -235,12 +235,15 @@ async function countOutgoing(
     Number(
       (await gitRead(root, ['rev-list', '--count', ...options, ...revisions, ...paths])).trim(),
     );
-  const [total, merges, changes] = await Promise.all([
+  const changing = (paths: readonly string[]) =>
+    count(['--no-merges', '--full-history'], ['--', ...paths]);
+  // A commit that changes no file is in neither of the last two.
+  const [total, any, others] = await Promise.all([
     count([]),
-    count(['--merges']),
-    count(['--no-merges', '--full-history'], ['--', ...OUTSIDE_RECORDS]),
+    changing(['.']),
+    changing(OUTSIDE_RECORDS),
   ]);
-  const code = merges + changes;
+  const records = any - others;
 
-  return { code, records: total - code };
+  return { code: total - records, records };
 }

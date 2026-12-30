@@ -111,18 +111,19 @@ describe.concurrent('a branch against its remote', { timeout: 120_000 }, () => {
     git(work, 'switch', '-c', 'feature/a');
     await commit(work, 'specs/active/a/spec.md', 'record\n');
     await commit(work, 'app.txt', 'code\n');
+    git(work, 'commit', '--allow-empty', '-m', 'nothing');
     git(work, 'switch', '-c', 'side', 'main');
     await commit(work, 'side.txt', 'side\n');
     git(work, 'switch', 'feature/a');
     git(work, 'merge', '--no-ff', '-m', 'merge side', 'side');
 
-    // Two commits change code, one only a record, one is a merge.
+    // Two commits change code, one only a record, one nothing, one is a merge.
     const unpublished = await read();
     expect(unpublished.branch).toMatchObject({
       name: 'feature/a',
       head: git(work, 'rev-parse', 'HEAD'),
       state: 'unpublished',
-      outgoing: { code: 3, records: 1 },
+      outgoing: { code: 4, records: 1 },
       incoming: { total: 0, commits: [] },
     });
     expect(unpublished.branch).not.toHaveProperty('ahead');
@@ -130,6 +131,8 @@ describe.concurrent('a branch against its remote', { timeout: 120_000 }, () => {
       subject: 'merge side',
       merge: true,
     });
+    const records = unpublished.branch?.outgoing.commits?.filter(({ recordsOnly }) => recordsOnly);
+    expect(records?.map(({ subject }) => subject)).toEqual(['change specs/active/a/spec.md']);
 
     git(work, 'push', 'origin', 'feature/a');
     expect((await read()).branch).toMatchObject({

@@ -221,6 +221,15 @@ line. A `ToastDescription` starts under the title. The viewport takes the whole 
 `24rem` from there. `ToastIcon` is decorative; use a `success` tone only where every message shown
 through that Toast is a success.
 
+`ToastViewport` accepts `placement?: 'bottom-start' | 'bottom-center' | 'bottom-end' | 'top-start' | 'top-center' | 'top-end'`
+(default `'bottom-end'`). Every edge includes `env(safe-area-inset-*)` padding (effective when the
+host page sets `viewport-fit=cover`) and wraps cleanly down to `320 px` width. To clear headers,
+floating navigation, or docked bottom bars, `ToastViewport` reads `--toast-viewport-offset-top` and
+`--toast-viewport-offset-bottom` (or optional `offsetTop` / `offsetBottom` props when mounted
+outside the shell). `AppShell` sets `--toast-viewport-offset-top` (`4.5rem` wide, `3.5rem` narrow)
+and `StandaloneShell` sets it to `3.5rem` below `sm` when a mobile header is present, so top-placed
+viewports inside the shell stand below headers and mobile floating navigation automatically.
+
 ## Drawer sides and sheets
 
 `DrawerContent` takes `side: 'left' | 'right' | 'top' | 'bottom'` (default `'right'`; AppShell navigation uses `'left'`). All sides keep the Radix Dialog contract: focus trap, Esc, overlay click, `aria-modal`, focus return to the trigger, a required `DrawerTitle` as the accessible name and a named close action (`closeLabel`, 44 px hit area on coarse pointers through `IconButton`).

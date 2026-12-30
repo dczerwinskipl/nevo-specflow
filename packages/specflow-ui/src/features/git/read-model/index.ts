@@ -7,6 +7,7 @@ export {
   endOfReads,
   isReadAfter,
   readAfterOperation,
+  readAnew,
   useAwaitedRead,
   type AwaitedRead,
   type OwnOperation,

@@ -11,6 +11,7 @@ import {
   branchUpdateKeys,
   followBranchPush,
   readAfterOperation,
+  readAnew,
   readCheckoutAgain,
   useRemoteFetch,
 } from '../read-model';
@@ -73,7 +74,7 @@ export function useFetchFromRemote(
         onFetched(answer.fetch?.failure === undefined);
       }
 
-      return refresh();
+      return readAnew(queryClient, refresh);
     },
   });
   const fetch = useMutation({

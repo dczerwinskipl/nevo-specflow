@@ -27,6 +27,26 @@ type Answered = OwnOperation | 'other';
 const answers = new WeakMap<QueryClient, Map<string, Map<Answered, number>>>();
 
 /**
+ * Reads again what `read` invalidates, also where a read runs already. TanStack starts a running read
+ * anew only where something is shown. The first read, and one that was left with its page, would go
+ * on and bring the state of before as a new one.
+ */
+export async function readAnew(client: QueryClient, read: () => Promise<unknown>): Promise<void> {
+  const running = client.getQueryCache().findAll({ fetchStatus: 'fetching' });
+  const reads = [read()];
+  for (const query of running) {
+    const isAnew = query.state.data !== undefined && query.isActive();
+    if (query.state.isInvalidated && !isAnew) {
+      const only = { queryKey: query.queryKey, exact: true };
+      void client.cancelQueries(only);
+      reads.push(client.invalidateQueries(only));
+    }
+  }
+
+  await Promise.all(reads);
+}
+
+/**
  * An operation of this page answered, and what it may have changed is read again (`read`). Nobody
  * waits for these reads: the operation ended with its answer, and a read that fails is not its
  * failure. Until each of them is there, {@link useAwaitedRead} says so of what the page still shows.
@@ -42,18 +62,7 @@ export function readAfterOperation(
   const ofSpec = ofClient.get(specId) ?? new Map<Answered, number>();
   ofClient.set(specId, ofSpec.set(after ?? 'other', Date.now()));
 
-  const running = client.getQueryCache().findAll({ fetchStatus: 'fetching' });
-  void read();
-  // TanStack starts a running read anew only where something is shown. The first read, and one that
-  // was left with its page, would go on and bring the state from before the operation as a new one.
-  for (const query of running) {
-    const isAnew = query.state.data !== undefined && query.isActive();
-    if (query.state.isInvalidated && !isAnew) {
-      const only = { queryKey: query.queryKey, exact: true };
-      void client.cancelQueries(only);
-      void client.invalidateQueries(only);
-    }
-  }
+  void readAnew(client, read);
 }
 
 /** Done when what is shown at `keys` was read, by the read that runs. */

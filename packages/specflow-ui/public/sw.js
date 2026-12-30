@@ -52,7 +52,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: '/icon-192.png',
+      icon: '/icon-192.png?v=2',
       badge: '/badge-96.png',
       tag,
       data: { url: targetUrl },
@@ -82,41 +82,31 @@ self.addEventListener('notificationclick', (event) => {
     self.clients
       .matchAll({ type: 'window', includeUncontrolled: true })
       .then(async (windowClients) => {
-        const visibleClient = windowClients.find(
-          (client) => client.focused || client.visibilityState === 'visible',
-        );
-        if (visibleClient && 'focus' in visibleClient) {
-          try {
-            if ('navigate' in visibleClient && visibleClient.url !== targetUrl) {
-              await visibleClient.navigate(targetUrl);
-            }
+        const sortedClients = [...windowClients].sort((a, b) => {
+          const aScore = (a.focused ? 2 : 0) + (a.visibilityState === 'visible' ? 1 : 0);
+          const bScore = (b.focused ? 2 : 0) + (b.visibilityState === 'visible' ? 1 : 0);
 
-            return await visibleClient.focus();
-          } catch {
-            // Fall through to openWindow if navigating/focusing the visible client fails.
+          return bScore - aScore;
+        });
+
+        for (const client of sortedClients) {
+          if ('focus' in client) {
+            try {
+              const focused = await client.focus();
+              const targetClient = focused ?? client;
+              if ('navigate' in targetClient && targetClient.url !== targetUrl) {
+                await targetClient.navigate(targetUrl);
+              }
+
+              return targetClient;
+            } catch {
+              // Try next client or fall back to openWindow.
+            }
           }
         }
 
         if (self.clients.openWindow) {
-          try {
-            return await self.clients.openWindow(targetUrl);
-          } catch {
-            // Fall through to focusing an existing background client.
-          }
-        }
-
-        for (const client of windowClients) {
-          if ('focus' in client) {
-            try {
-              if ('navigate' in client && client.url !== targetUrl) {
-                await client.navigate(targetUrl);
-              }
-
-              return await client.focus();
-            } catch {
-              // Try next client.
-            }
-          }
+          return self.clients.openWindow(targetUrl);
         }
 
         return undefined;

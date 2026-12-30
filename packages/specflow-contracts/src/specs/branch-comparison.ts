@@ -66,9 +66,11 @@ export type BranchHistoryCounts = Static<typeof BranchHistoryCountsSchema>;
  * - `changes`: the files the integration branch does not have as the branch changed them. Their diff is
  *   `base`..`head`.
  * - `unknown`: it cannot be told. `host-unread`: the Git host never said what was merged;
+ *   `merged-without-request`: the integration branch had some of the work before the branch was updated
+ *   from it, and no change request names that merge, so what was taken back since cannot be seen;
  *   `merged-commits-missing`: the last commit of a merged change request is not in this repository;
  *   `history-rewritten`: the commits a change request brought were replaced on the branch;
- *   `git-too-old`: Git before 2.43; `failed`: Git could not say.
+ *   `git-too-old`: Git before 2.43; `merge-program`: as for the conflicts; `failed`: Git could not say.
  */
 export const BranchIntegrationSchema = Type.Union([
   state('integrated', {}),
@@ -96,9 +98,11 @@ export const BranchIntegrationSchema = Type.Union([
   state('unknown', {
     reason: Type.Union([
       Type.Literal('host-unread'),
+      Type.Literal('merged-without-request'),
       Type.Literal('merged-commits-missing'),
       Type.Literal('history-rewritten'),
       Type.Literal('git-too-old'),
+      Type.Literal('merge-program'),
       Type.Literal('failed'),
     ]),
   }),

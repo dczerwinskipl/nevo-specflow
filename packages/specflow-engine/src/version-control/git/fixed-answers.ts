@@ -130,6 +130,13 @@ interface FixedRepository {
   readonly directory: string;
 }
 
+/**
+ * The repository of `root` for a result kept by full commit ids. `undefined`: nothing may be kept, as
+ * {@link askFixed} says.
+ */
+export const fixedRepositoryIdentity = async (root: string): Promise<string | undefined> =>
+  (await fixedRepositoryOf(root))?.identity;
+
 async function fixedRepositoryOf(root: string): Promise<FixedRepository | undefined> {
   try {
     const gitDirectory = await gitDirectoryOf(root);

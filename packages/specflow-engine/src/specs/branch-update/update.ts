@@ -23,7 +23,7 @@ import {
   publishReservedBranchUpdate,
   withBranchUpdateLock,
 } from './journal-store';
-import { treeOfUpdate, type MergedFacts, type MergedUpdate } from './merged-changes';
+import { sideOfUpdate, type MergedFacts, type MergedUpdate } from './merged-changes';
 import { bridgeMessage } from './message';
 import {
   BRANCH_UPDATE_JOURNAL_VERSION,
@@ -303,8 +303,8 @@ async function bridgeOf(
   update: MergedUpdate,
 ): Promise<BranchUpdatePlan['bridge']> {
   const commit = integration.commit!;
-  const tree = await treeOfUpdate(root, update);
-  if (update.contained === undefined && tree === (await treeOf(root, commit))) {
+  const side = await sideOfUpdate(root, commit, update);
+  if (side === undefined) {
     return undefined;
   }
 
@@ -317,8 +317,7 @@ async function bridgeOf(
       operationId,
       kind: 'branch-update-bridge',
       subject: message.subject,
-      tree,
-      parents: [commit, ...(update.contained !== undefined ? [update.contained] : [])],
+      ...side,
       trailers: message.trailers,
     }),
   };

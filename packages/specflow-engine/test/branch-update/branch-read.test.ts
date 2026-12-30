@@ -19,6 +19,10 @@ import {
   updateBranch,
   type MergedChange,
 } from '../../src/specs/branch-update';
+import {
+  readBranchComparison,
+  readConflictPatches,
+} from '../../src/specs/branch-update/comparison';
 import { publishChangeRequestBranch, readNewChangeRequest } from '../../src/specs/change-requests';
 import {
   bootstrapProjectHome,
@@ -289,6 +293,58 @@ describe('reads of a branch', { timeout: 120_000 }, () => {
     expect((await preview()).integration?.remote).not.toBe('copy');
 
     git(work, 'checkout', '-q', branch);
+  });
+
+  it('compare the same commits once, and show the files the merge would stop at', async () => {
+    const { engine, specId, work, remote, merged } = project;
+    const branch = git(work, 'branch', '--show-current');
+    const main = git(remote, 'rev-parse', 'main');
+    git(work, 'checkout', '-q', '-b', 'theirs', 'origin/main');
+    await put(work, 'clash.txt', 'theirs\n');
+    await put(work, 'secret.env', 'theirs\n');
+    git(work, 'push', '-q', 'origin', 'theirs:main');
+    git(work, 'checkout', '-q', branch);
+    await put(work, 'secret.env', 'ours\n');
+    await put(work, 'clash.txt', 'ours\n');
+
+    const compare = () => runBranchRead(() => readBranchComparison(engine, specId, merged));
+    const [comparison, atTheSameTime] = await Promise.all([compare(), compare()]);
+    expect(atTheSameTime).toEqual(comparison);
+    expect(comparison).toMatchObject({
+      head: git(work, 'rev-parse', branch),
+      tip: git(work, 'rev-parse', 'theirs'),
+      conflicts: { state: 'exact', paths: ['clash.txt', 'secret.env'], total: 2 },
+    });
+    const again = await gitOf(compare);
+    expect(again.filter((command) => /merge-tree|rev-list/u.test(command))).toEqual([]);
+
+    const { head, tip } = comparison;
+    const patches = (request: { readonly head: string }) =>
+      runBranchRead(() =>
+        readConflictPatches(
+          engine,
+          specId,
+          merged,
+          { tip, paths: ['clash.txt', 'secret.env', 'left.txt'], ...request },
+          () => Promise.resolve((path) => path.endsWith('.env')),
+        ),
+      );
+    const { files } = await patches({ head });
+    expect(files).toMatchObject([
+      { path: 'clash.txt', state: 'patch' },
+      { path: 'secret.env', state: 'missing' },
+      { path: 'left.txt', state: 'missing' },
+    ]);
+    expect((files[0] as { readonly patch: string }).patch).toMatch(
+      /\+<<<<<<< .*\n ours\n\+=======\n\+theirs\n\+>>>>>>> /u,
+    );
+    await put(work, 'moved-on.txt', 'moved on\n');
+    await expect(patches({ head })).rejects.toMatchObject({ code: 'BRANCH_UPDATE_STALE' });
+
+    git(work, 'reset', '-q', '--hard', 'HEAD~3');
+    git(work, 'branch', '-q', '-D', 'theirs');
+    git(work, 'push', '-q', '-f', 'origin', `${main}:refs/heads/main`);
+    git(work, 'fetch', '-q', 'origin');
   });
 
   // Last: what it makes the reads keep is wrong.

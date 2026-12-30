@@ -11,7 +11,12 @@ import { isAbsolute, join } from 'node:path';
 import { GitCapabilityError } from '../../git/errors';
 import { sha256Hex } from '../../hash';
 import { executeGitMutation, MUTATION_TERMINATED } from '../../git/mutation';
-import { executeGit, type GitCommandResult, type GitReadOptions } from '../../git/process';
+import {
+  executeGit,
+  PATH_LIST_MAX_OUTPUT_BYTES,
+  type GitCommandResult,
+  type GitReadOptions,
+} from '../../git/process';
 import {
   BUSY_STATE,
   ENGINE_EMAIL,
@@ -180,10 +185,17 @@ export async function aheadBehind(
   return { ahead: ahead ?? 0, behind: behind ?? 0 };
 }
 
-/** Paths that differ between two commits (no rename detection: a rename is two paths). */
+/**
+ * Paths that differ between two commits (no rename detection: a rename is two paths), a submodule also
+ * when `.gitmodules` says to ignore it.
+ */
 export async function changedPaths(root: string, from: string, to: string): Promise<string[]> {
+  const command = ['diff', '--name-only', '-z', '--no-renames', '--no-ext-diff'];
+
   return nul(
-    await gitRead(root, ['diff', '--name-only', '-z', '--no-renames', '--no-ext-diff', from, to]),
+    await gitRead(root, [...command, '--ignore-submodules=none', from, to], {
+      maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES,
+    }),
   );
 }
 

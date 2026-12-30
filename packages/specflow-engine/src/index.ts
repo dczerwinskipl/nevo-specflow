@@ -239,6 +239,7 @@ export {
 } from './specs/manual-commit';
 export { forgetGitAnswers } from './git/ask-once';
 export { runBranchRead } from './specs/branch-read';
+export { readBranchComparison, readConflictPatches } from './specs/branch-update/comparison';
 export { integrationName } from './specs/integration-branch';
 export {
   BranchUpdateError,

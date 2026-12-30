@@ -41,7 +41,7 @@ export function gitExecutableIdentity(): string {
 
 /**
  * The only environment variables an Engine command may set itself: a temporary index (never the
- * user's), the fixed identity and dates of an Engine-made object, so a repeated step writes the
+ * user's), an object store of its own for a read that makes objects, the fixed identity and dates of an Engine-made object, so a repeated step writes the
  * same object, no system-wide attributes file for a read whose result must not depend on the Git
  * installation, no optional locks for a read, the locale of a command whose messages are read, and
  * for a network command the user's SSH program, no prompt and a trace of the hooks it ran. Every
@@ -50,6 +50,7 @@ export function gitExecutableIdentity(): string {
 export type GitProcessEnvName =
   | 'GIT_ATTR_NOSYSTEM'
   | 'GIT_INDEX_FILE'
+  | 'GIT_OBJECT_DIRECTORY'
   | 'GIT_OPTIONAL_LOCKS'
   | 'GIT_AUTHOR_NAME'
   | 'GIT_AUTHOR_EMAIL'

@@ -41,6 +41,14 @@ export interface BranchUpdateTarget {
   readonly integration: IntegrationBranch | { readonly missing: CloseRepositoryBlocker };
 }
 
+/** The folders with the records of the checkout's Specifications, also where they were before a Close. */
+export const recordDirectoriesOf = ({
+  occupants,
+}: Pick<BranchUpdateTarget, 'occupants'>): readonly string[] =>
+  occupants.flatMap(({ directory, formerDirectory }) =>
+    formerDirectory === undefined ? [directory] : [directory, formerDirectory],
+  );
+
 /**
  * Every Specification of the checkout `specId` is in that is active or whose Close waits for its
  * merge (sorted, `specId` included): an update of a shared checkout changes the branch of each of

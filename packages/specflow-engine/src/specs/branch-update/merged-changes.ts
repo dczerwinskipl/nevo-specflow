@@ -12,7 +12,9 @@ import { mapBounded, READ_GIT_CONCURRENCY } from '../../concurrency';
 import { GitCapabilityError } from '../../git/errors';
 import { executeGitMutation } from '../../git/mutation';
 import { executeGit, PATH_LIST_MAX_OUTPUT_BYTES } from '../../git/process';
+import { currentScratchObjects } from '../../git/scratch-objects';
 import { KEEP_ADDED_FILES_IN_PLACE } from '../../version-control/git/integration-scratch';
+import { simulateMerge, UNKNOWN_OPTION } from '../../version-control/git/simulated-merge';
 import {
   attachedBranch,
   changedPaths,
@@ -95,8 +97,8 @@ interface PendingChange extends MergedChange {
 /** One the branch has the work of, or may have: then without `lastHere`. */
 type OwnMerge = MergedChange & Partial<PendingChange>;
 
-/** `git merge-tree` of this Git has no `-X` (before 2.43) or no `--merge-base` (before 2.40). */
-const UNKNOWN_OPTION = 129;
+/** Merging a large repository takes seconds. */
+export const SIMULATION_TIMEOUT_MS = 60_000;
 /** Most commits looked at for work that was taken back and written over; more count as taken back. */
 const HISTORY_MAX = 30;
 /** Most commits of a branch looked at for the one with the merged work; with more it is not known. */
@@ -258,7 +260,7 @@ export async function readUpstream(
   };
 }
 
-async function updateOf(
+export async function updateOf(
   root: string,
   isRecord: Input['isRecord'],
   from: string,
@@ -526,14 +528,135 @@ export async function partHere(
 }
 
 /** The paths a commit of `from..to` changed, also when a later one took the change back. */
-async function touchedPaths(root: string, from: string, to: string): Promise<ReadonlySet<string>> {
+export async function touchedPaths(
+  root: string,
+  from: string,
+  to: string,
+): Promise<ReadonlySet<string>> {
   // Of a merge only what it changed itself, so what it brought is not counted as work of the branch.
   const command = ['log', '--format=', '-c', '--name-only', '-z', '--no-renames', '--no-ext-diff'];
-  const listed = await gitRead(root, [...command, `${from}..${to}`], {
+  const listed = await gitRead(root, [...command, '--ignore-submodules=none', `${from}..${to}`], {
     maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES,
   });
 
   return new Set(listed.split('\0').map((path) => path.replace(/^\n/u, '')));
+}
+
+/** Work of merged change requests that `integration` lost after `head` had got it from there. */
+export interface LostWork {
+  readonly references: readonly string[];
+  /** Where the work of the first of them started. */
+  readonly base: string;
+  readonly paths: readonly string[];
+}
+
+/** The merged change requests that `integration` has, oldest first. */
+export async function mergesIn(
+  root: string,
+  { branch, commit }: Input['integration'],
+  merged: readonly MergedChange[],
+): Promise<readonly MergedChange[]> {
+  const found = await Promise.all(
+    merged.map(async (change) => {
+      const { base, mergeCommit } = change;
+      if (base !== branch || !(await containsCommit(root, commit, mergeCommit))) {
+        return [];
+      }
+
+      const behind = await readFixed(root, ['rev-list', '--count', mergeCommit], [mergeCommit]);
+
+      return [{ change, age: Number(behind.trim()) }];
+    }),
+  );
+
+  return found
+    .flat()
+    .sort((a, b) => a.age - b.age)
+    .map(({ change }) => change);
+}
+
+/**
+ * {@link readMergedChanges} asks about work whose merge the branch still has to learn of. This is the
+ * rest: the branch has the merge (`learned`), and the integration branch took the work back later. Git
+ * then sees nothing to merge, although only the branch has the work. A file counts when a whole place
+ * of the work is gone, not when somebody edited it, and when `head` still has that place.
+ */
+export async function readLostWork(
+  root: string,
+  { head, commit, isRecord }: { readonly head: string; readonly commit: string } & Records,
+  learned: readonly MergedChange[],
+): Promise<LostWork | undefined> {
+  const differs = new Set(await changedPaths(root, head, commit));
+  const found = await mapBounded(learned, READ_GIT_CONCURRENCY, async (change) => {
+    const { mergeCommit, headCommit, reference } = change;
+    const before = await resolveCommit(root, `${mergeCommit}^`);
+    if (before === undefined) {
+      return [];
+    }
+
+    const start = (await hasHead(root, change))
+      ? await mergeBase(root, before, headCommit)
+      : undefined;
+    const work =
+      start === undefined ? { base: before, last: mergeCommit } : { base: start, last: headCommit };
+    const own = (await changedPaths(root, work.base, work.last)).filter(
+      (path) => !isRecord(path) && differs.has(path),
+    );
+    if (own.length === 0) {
+      return [];
+    }
+
+    const [gone, goneHere] = await Promise.all([
+      goneFrom(root, commit, work),
+      goneFrom(root, head, work),
+    ]);
+    const lost = own.filter((path) => gone.has(path) && !goneHere.has(path));
+    const moved = lost.length === 0 ? undefined : await movedSince(root, [change], commit);
+    const paths = lost.filter((path) => moved?.has(path) !== true);
+
+    return paths.length === 0 ? [] : [{ reference, base: work.base, paths }];
+  });
+  const lost = found.flat();
+  const [first] = lost;
+
+  return (
+    first && {
+      references: lost.map(({ reference }) => reference),
+      base: first.base,
+      paths: [...new Set(lost.flatMap(({ paths }) => paths))].sort(),
+    }
+  );
+}
+
+/**
+ * The files `commit` has under another name than each merge brought them. Work in a file it added is not
+ * gone with the name, which applying it again cannot see ({@link applyAgain}).
+ */
+export async function movedSince(
+  root: string,
+  merges: readonly MergedChange[],
+  commit: string,
+): Promise<ReadonlySet<string>> {
+  const command = ['diff', '--name-status', '-z', '--find-renames', '--diff-filter=R'];
+  const listed = await mapBounded(merges, READ_GIT_CONCURRENCY, ({ mergeCommit }) =>
+    gitRead(root, [...command, '--no-ext-diff', mergeCommit, commit], {
+      maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES,
+    }),
+  );
+
+  // Of each three fields the second is the old name.
+  return new Set(listed.flatMap((text) => text.split('\0').filter((_, index) => index % 3 === 1)));
+}
+
+/** The files that applying `work` again to `onto` brings back something in. */
+async function goneFrom(
+  root: string,
+  onto: string,
+  work: Pick<Work, 'base' | 'last'>,
+): Promise<ReadonlySet<string>> {
+  const again = await applyAgain(root, onto, work, ['-X', 'ours']);
+
+  return new Set(again === undefined ? [] : await changedPaths(root, onto, again.tree));
 }
 
 /** Whether two ranges of commits, each `[from, to]`, change a file in common that `isCounted`. */
@@ -779,36 +902,54 @@ async function hunksOf(
 async function applyAgain(
   root: string,
   onto: string,
-  { base, last }: Work,
+  { base, last }: Pick<Work, 'base' | 'last'>,
   options: readonly string[] = [],
 ): Promise<{ readonly tree: string; readonly conflicts: readonly string[] } | undefined> {
-  const result = await executeGit(root, [
-    '-c',
-    'merge.renames=true',
-    ...KEEP_ADDED_FILES_IN_PLACE,
-    'merge-tree',
-    '--write-tree',
-    ...options,
-    '--name-only',
-    '--no-messages',
-    '-z',
-    `--merge-base=${base}`,
-    onto,
-    last,
-  ]);
-  if (result.exitCode === UNKNOWN_OPTION) {
+  const merge = await simulateMerge(
+    root,
+    { ours: onto, theirs: last },
+    {
+      settings: ['-c', 'merge.renames=true', ...KEEP_ADDED_FILES_IN_PLACE],
+      options: [...options, `--merge-base=${base}`],
+      timeoutMs: SIMULATION_TIMEOUT_MS,
+    },
+  );
+  if (!('failed' in merge)) {
+    return merge;
+  }
+
+  if (merge.failed.exitCode === UNKNOWN_OPTION) {
     return undefined;
   }
 
-  const [tree, ...conflicts] = result.stdout.split('\0').filter(Boolean);
-  if ((result.exitCode !== 0 && result.exitCode !== 1) || tree === undefined) {
-    throw new GitCapabilityError(
-      'GIT_OPERATION_FAILED',
-      `git merge-tree failed: ${result.stderr.trim().slice(0, 300)}`,
-    );
-  }
+  throw new GitCapabilityError(
+    'GIT_OPERATION_FAILED',
+    `git merge-tree failed: ${merge.failed.stderr.trim().slice(0, 300)}`,
+  );
+}
 
-  return { tree, conflicts };
+/** Whether this Git can apply work again: `merge-tree` has `--merge-base` since 2.40, `-X` since 2.43. */
+export const canApplyAgain = async (root: string, commit: string): Promise<boolean> =>
+  (await applyAgain(root, commit, { base: commit, last: commit }, ['-X', 'ours'])) !== undefined;
+
+/** What an update gives Git to merge in place of the tip of the other branch. */
+export interface MergedSide {
+  readonly tree: string;
+  readonly parents: readonly string[];
+}
+
+/** `undefined`: the tip `commit` itself will do. Writes objects only. */
+export async function sideOfUpdate(
+  root: string,
+  commit: string,
+  update: MergedUpdate,
+): Promise<MergedSide | undefined> {
+  const { contained } = update;
+  const tree = await treeOfUpdate(root, update);
+
+  return contained === undefined && tree === (await treeOf(root, commit))
+    ? undefined
+    : { tree, parents: [commit, ...(contained !== undefined ? [contained] : [])] };
 }
 
 /** The tree of `update` with its `records` as `base` has them. Writes objects only. */
@@ -831,10 +972,11 @@ export async function treeOfUpdate(
   const directory = await mkdtemp(join(tmpdir(), 'nevo-branch-update-'));
   const env = { GIT_INDEX_FILE: join(directory, 'index') };
   const write = async (args: readonly string[], stdin?: string) => {
-    const result = await executeGitMutation(root, args, {
-      env,
-      ...(stdin !== undefined ? { stdin } : {}),
-    });
+    const options = { env, ...(stdin !== undefined ? { stdin } : {}) };
+    const result =
+      currentScratchObjects() === undefined
+        ? await executeGitMutation(root, args, options)
+        : await executeGit(root, args, { ...options, makesObjects: true });
     if (result.exitCode !== 0) {
       throw new GitCapabilityError(
         'GIT_OPERATION_FAILED',

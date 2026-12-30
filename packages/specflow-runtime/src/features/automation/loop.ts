@@ -40,7 +40,7 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
   const looks = new Map<string, { again: boolean; timed: boolean; done: Promise<void> }>();
   const seenOf = new Map<string, Seen>();
   const stopping = new AbortController();
-  const record = createAutomationRecord(store);
+  const record = createAutomationRecord(store, dependencies.onStandingChanged);
   const standings = createStandings(now);
   const starter = createStarter({
     ...dependencies,

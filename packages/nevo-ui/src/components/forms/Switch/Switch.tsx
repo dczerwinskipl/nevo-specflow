@@ -55,7 +55,7 @@ export const Switch = forwardRef<
       {...capture}
     >
       <SwitchPrimitive.Thumb
-        className="block size-3.5 rounded-full bg-content-primary shadow transition-transform data-[state=checked]:translate-x-4"
+        className="block size-3.5 rounded-full bg-content-on-primary shadow transition-transform data-[state=checked]:translate-x-4"
         {...designSlot('Switch', 'thumb')}
       />
     </SwitchPrimitive.Root>

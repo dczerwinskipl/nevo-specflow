@@ -12,6 +12,7 @@ import {
   openWorkflow,
   readAgentSessionOrigins,
   hasOpenTaskChange,
+  openTaskChangeOf,
   readAgentTaskChangeWaits,
   readDocumentOperationStatus,
   readRegisteredFiles,
@@ -135,6 +136,14 @@ export function createAgentExecutionFeature(
   readonly archetypeOfSession: (specId: string, sessionId: string) => Promise<string | undefined>;
   /** The Sessions whose agent waits for the answer to a change of its Task, with when it asked. */
   readonly taskChangeWaits: (specId: string) => Promise<ReadonlyMap<string, string>>;
+  /** Narrow notification state of an attempt's journal. */
+  readonly notificationAttemptState: (attemptId: string) => Promise<
+    | {
+        readonly openTaskChangeId?: string;
+        readonly hasSettledResult: boolean;
+      }
+    | undefined
+  >;
   readonly agentAvailability: ReturnType<typeof createAgentStepExecution>['decorate'];
   /** Agent step execution, Continue and Stop (the owner routes call it). */
   readonly agentStepExecution: ReturnType<typeof createAgentStepExecution>;
@@ -478,6 +487,20 @@ export function createAgentExecutionFeature(
       const attempts = await openAttempts();
 
       return readAgentTaskChangeWaits(attempts.workflow, attempts.journal, specId);
+    },
+    notificationAttemptState: async (attemptId: string) => {
+      const attempts = await openAttempts();
+      const journal = await attempts.journal.read(attemptId);
+      if (!journal) {
+        return undefined;
+      }
+
+      const taskChange = openTaskChangeOf(journal);
+
+      return {
+        ...(taskChange ? { openTaskChangeId: taskChange.proposalId } : {}),
+        hasSettledResult: journal.proposal !== undefined && journal.proposal.state !== 'held',
+      };
     },
     agentAvailability: (subject, projection, authz) =>
       agentStepExecution.decorate(subject, projection, authz),

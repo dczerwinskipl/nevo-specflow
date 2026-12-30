@@ -6,6 +6,7 @@ import cookie from '@fastify/cookie';
 import { RuntimeInfoResponseSchema } from '@nevo/specflow-contracts/runtime';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import {
+  openTaskChangeOf,
   engineAttemptCommits,
   openAgentAttempts,
   openWorkflow,
@@ -84,7 +85,11 @@ import {
   openProjectDocumentLookup,
   type DocsFeatureDependencies,
 } from '../features/docs';
-import { createAutomationFeature } from '../features/automation';
+import { createAutomationFeature, type AutomationEvents } from '../features/automation';
+import {
+  createNotificationsFeature,
+  type NotificationsFeatureOptions,
+} from '../features/notifications';
 import {
   createDecisionSessionsFeature,
   createUnavailableDecisionSessionsFeature,
@@ -160,6 +165,9 @@ export interface RuntimeAppDependencies {
   };
   readonly auth?: AuthFeatureDependencies;
   readonly specs?: SpecsFeatureDependencies;
+  readonly notifications?: Partial<
+    Pick<NotificationsFeatureOptions, 'store' | 'transport' | 'now' | 'reconciliationIntervalMs'>
+  >;
   readonly webApp?: RuntimeWebApp;
   /** Generic long-running operation progress (SSE). Injectable for tests. */
   readonly operations?: {
@@ -320,7 +328,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
         })
       : undefined;
   // What happened, said by the feature that owns it to whoever reacts; each owner types its events.
-  const events = createEventBus<SessionEvents>({
+  const events = createEventBus<SessionEvents & AutomationEvents>({
     onFailure: ({ type, handler, error }) =>
       app.log.warn({ err: error, event: type, handler }, 'An event handler failed'),
   });
@@ -772,6 +780,97 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       projectId,
     }),
     docsFeature,
+    createNotificationsFeature(
+      mode === 'project' && engine && !demo
+        ? {
+            stateRoot: engine.context.project.stateRoot,
+            events,
+            authz: {
+              authMode: config.authentication.mode,
+              ...(config.authentication.localUserId
+                ? { localUserId: config.authentication.localUserId }
+                : {}),
+              projectId,
+              authorizePrincipal: (principal) => principals.authorize?.(principal),
+            },
+            ownsNotifications: () => sessionsHolder.runtime?.coordinator !== undefined,
+            getSessionContext: async (sessionId, turnId) => {
+              const ctx = await sessionsHolder.runtime?.coordinator?.notificationContext(
+                sessionId,
+                turnId,
+              );
+              if (!ctx) {
+                return undefined;
+              }
+
+              const identity = await associations.identity(sessionId).catch(() => undefined);
+
+              return {
+                ...ctx,
+                ...(identity?.specId ? { specId: identity.specId } : {}),
+              };
+            },
+            listPendingInteractions: async () =>
+              (await sessionsHolder.runtime?.coordinator?.pendingNotificationInteractions()) ?? [],
+            ...(agentExecution
+              ? {
+                  readAttemptState: (attemptId: string) =>
+                    agentExecution.notificationAttemptState(attemptId),
+                }
+              : {}),
+            ...(engine
+              ? {
+                  listOpenTaskChanges: async () => {
+                    const attempts = await openAgentAttempts(engine);
+                    const listing = await attempts.journal.listActive();
+                    const open = [];
+                    for (const journal of listing.journals) {
+                      const taskChange = openTaskChangeOf(journal);
+                      if (taskChange) {
+                        open.push({
+                          specId: journal.subject.specId,
+                          attemptId: journal.operationId,
+                          proposalId: taskChange.proposalId,
+                          ...(journal.actor.details.sessionId
+                            ? { sessionId: journal.actor.details.sessionId }
+                            : {}),
+                          ...(journal.turns.at(-1)?.turnId
+                            ? { turnId: journal.turns.at(-1)!.turnId }
+                            : {}),
+                        });
+                      }
+                    }
+
+                    return open;
+                  },
+                }
+              : {}),
+            readAutomation: (specId) => automation.readStanding(specId),
+            listAutomationStandings: () => automation.listStandings(),
+            readDisplayNames: async ({ specId, taskId }) => {
+              if (!specId) {
+                return {};
+              }
+
+              const [specFact, taskFacts] = await Promise.all([
+                associationTargets.specification(specId).catch(() => undefined),
+                taskId
+                  ? associationTargets.tasks(specId, [taskId]).catch(() => [])
+                  : Promise.resolve([]),
+              ]);
+              const specTitle = specFact?.state === 'available' ? specFact.value.title : undefined;
+              const taskFact = taskFacts[0];
+              const taskTitle = taskFact?.state === 'available' ? taskFact.value.title : undefined;
+
+              return {
+                ...(specTitle ? { specTitle } : {}),
+                ...(taskTitle ? { taskTitle } : {}),
+              };
+            },
+            ...(dependencies.notifications ?? {}),
+          }
+        : undefined,
+    ),
   ];
 
   const authFeature = createAuthFeature({

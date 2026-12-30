@@ -51,6 +51,10 @@ export const OPENAPI_TAGS = [
     name: 'Settings',
     description: 'How the project, its definitions, agents, access and server are set up.',
   },
+  {
+    name: 'Notifications',
+    description: 'Personal Web Push notification preferences, subscriptions and test delivery.',
+  },
   { name: 'Runtime', description: 'The Runtime itself: its mode and this OpenAPI document.' },
 ] as const;
 

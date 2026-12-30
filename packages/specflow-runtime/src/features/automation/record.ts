@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 
+import type { AutomationStandingChanged } from './events';
 import {
   DAMAGED,
   type AutomationRecordRead,
@@ -10,7 +11,10 @@ import {
 export type AutomationRecord = ReturnType<typeof createAutomationRecord>;
 
 /** The changes of the records, one at a time per Specification. */
-export function createAutomationRecord(store: AutomationStore) {
+export function createAutomationRecord(
+  store: AutomationStore,
+  onStandingChanged?: (event: AutomationStandingChanged) => void,
+) {
   const writes = new Map<string, Promise<unknown>>();
 
   /**
@@ -32,6 +36,11 @@ export function createAutomationRecord(store: AutomationStore) {
         }
 
         await store.write(changed);
+        const previousNumber =
+          stored !== undefined && stored !== DAMAGED ? stored.standing?.number : undefined;
+        if (changed.standing !== undefined && changed.standing.number !== previousNumber) {
+          onStandingChanged?.({ specId: changed.specId, number: changed.standing.number });
+        }
       }
 
       return changed;

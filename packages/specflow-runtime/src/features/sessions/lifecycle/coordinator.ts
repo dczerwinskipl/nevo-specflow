@@ -113,6 +113,36 @@ export interface TurnStartOptions {
     readonly basis: string;
     readonly sections: readonly { readonly section: string; readonly sha256: string | null }[];
   };
+  /** In-process only: whether this Turn was admitted for manual work or Automation. */
+  readonly executionOrigin?: 'manual' | 'automation';
+}
+
+export interface SessionNotificationContext {
+  readonly sessionId: string;
+  readonly specId?: string;
+  readonly title?: string;
+  readonly provider?: string;
+  readonly turn?: {
+    readonly turnId: string;
+    readonly outcome?: TurnOutcome;
+    readonly errorReason?: string;
+    readonly execution?: {
+      readonly origin: 'manual' | 'automation';
+      readonly initiator?: string;
+    };
+  };
+  readonly pendingInteractions: readonly {
+    readonly interactionId: string;
+    readonly turnId: string;
+    readonly kind: 'question' | 'permission';
+  }[];
+}
+
+export interface PendingNotificationInteraction {
+  readonly sessionId: string;
+  readonly turnId: string;
+  readonly interactionId: string;
+  readonly kind: 'question' | 'permission';
 }
 
 interface ActiveInvocation {
@@ -1121,6 +1151,10 @@ export function createSessionCoordinator(
                 },
               }
             : {}),
+          execution: {
+            origin: options.executionOrigin ?? 'manual',
+            initiator: actor,
+          },
         });
         if (!admitted.fresh) {
           return { turnId: admitted.turnId };
@@ -1652,6 +1686,25 @@ export function createSessionCoordinator(
       accepting();
 
       return call<SessionView>({ op: 'unarchive', actor, sessionId, input });
+    },
+    async notificationContext(
+      sessionId: string,
+      turnId?: string,
+    ): Promise<SessionNotificationContext> {
+      accepting();
+
+      return call<SessionNotificationContext>({
+        op: 'notification-context',
+        sessionId,
+        ...(turnId !== undefined ? { turnId } : {}),
+      });
+    },
+    async pendingNotificationInteractions(): Promise<readonly PendingNotificationInteraction[]> {
+      accepting();
+
+      return call<readonly PendingNotificationInteraction[]>({
+        op: 'pending-notification-interactions',
+      });
     },
     /** Hard delete of Runtime-owned rows; Engine records and native transcripts are kept. */
     async remove(sessionId: string): Promise<void> {

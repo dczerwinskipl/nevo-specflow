@@ -1,4 +1,5 @@
 import { executeGit, PATH_LIST_MAX_OUTPUT_BYTES, type GitCommandResult } from '../../git/process';
+import { currentScratchObjects } from '../../git/scratch-objects';
 
 /** `git merge-tree --write-tree` came with Git 2.38; an older one, or one without an option, says 129. */
 export const UNKNOWN_OPTION = 129;
@@ -34,6 +35,7 @@ export async function simulateMerge(
     root,
     [
       ...settings,
+      ...(currentScratchObjects()?.runsFilters === false ? ['-c', 'merge.renormalize=false'] : []),
       'merge-tree',
       '--write-tree',
       ...options,

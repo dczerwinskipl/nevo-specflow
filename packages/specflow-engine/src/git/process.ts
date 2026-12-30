@@ -87,6 +87,8 @@ async function runWithObjects(
   }
 
   const objects = await scratch.environment(options.makesObjects === true);
+  // The folder takes a moment, and the client can have left meanwhile.
+  currentClientRead()?.throwIfLeft();
 
   return runGitRead(cwd, args, { ...options, env: { ...objects, ...options.env } });
 }

@@ -8,16 +8,24 @@ import { join } from 'node:path';
 import { commonDirectoryOf, gitDirectoryOf } from '../version-control/git/directory';
 import { GitCapabilityError } from './errors';
 
+export interface ScratchOptions {
+  /** `false`: with `merge.renormalize` a merge would start `filter.<name>.clean`, which is a program. */
+  readonly runsFilters?: boolean;
+}
+
 /** An object store of its own that also sees every object of a repository. */
 export class ScratchObjects {
   readonly id = randomUUID();
+  /** Whether a merge in it starts the filters of the repository, as one in the checkout does. */
+  readonly runsFilters: boolean;
   readonly #root: string;
   readonly #running = new Set<Promise<void>>();
   #directory: Promise<string> | undefined;
   #closed = false;
 
-  constructor(root: string) {
+  constructor(root: string, { runsFilters = true }: ScratchOptions = {}) {
     this.#root = root;
+    this.runsFilters = runsFilters;
   }
 
   /**
@@ -27,15 +35,22 @@ export class ScratchObjects {
   async environment(
     writes: boolean,
   ): Promise<{ readonly GIT_OBJECT_DIRECTORY: string } | undefined> {
-    if (this.#closed) {
-      throw new GitCapabilityError('GIT_OPERATION_FAILED', 'The read has ended.');
-    }
-
+    this.#assertOpen();
     if (writes) {
       this.#directory ??= createStore(this.#root);
     }
 
-    return this.#directory && { GIT_OBJECT_DIRECTORY: await this.#directory };
+    const directory = await this.#directory;
+    // Nothing that starts now would be waited for before the folder is removed.
+    this.#assertOpen();
+
+    return directory === undefined ? undefined : { GIT_OBJECT_DIRECTORY: directory };
+  }
+
+  #assertOpen(): void {
+    if (this.#closed) {
+      throw new GitCapabilityError('GIT_OPERATION_FAILED', 'The read has ended.');
+    }
   }
 
   /** A process that still runs would write into the folder again after it is removed. */
@@ -94,12 +109,16 @@ export const currentScratchObjects = (): ScratchObjects | undefined => scope.get
  * in it finds them; an object id taken out of it names nothing afterwards. `executeGitMutation` does not
  * take part.
  */
-export async function withScratchObjects<T>(root: string, work: () => Promise<T>): Promise<T> {
+export async function withScratchObjects<T>(
+  root: string,
+  work: () => Promise<T>,
+  options: ScratchOptions = {},
+): Promise<T> {
   if (scope.getStore() !== undefined) {
     return work();
   }
 
-  const scratch = new ScratchObjects(root);
+  const scratch = new ScratchObjects(root, options);
   try {
     return await scope.run(scratch, work);
   } finally {

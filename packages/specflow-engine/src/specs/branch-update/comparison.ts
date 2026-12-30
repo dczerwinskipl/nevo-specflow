@@ -436,13 +436,30 @@ async function readWorks(
         : undefined;
     if (start !== undefined) {
       const landed = (await mergeOf(root, mergeCommit, tip)) ?? mergeCommit;
-      const work = { start, last, landed };
+      // Without an update in between, the later one starts where the earlier one did.
+      const previous = await newestIn(root, works, last);
+      const work = { start, last, previous, landed };
       const fate = await readWorkFate(root, { head, tip }, work, isRecordIn(branch));
       works.push({ change, start, fate });
     }
   }
 
   return works;
+}
+
+/** The last commit of the newest of `works` that `last` has. */
+async function newestIn(
+  root: string,
+  works: readonly Work[],
+  last: string,
+): Promise<string | undefined> {
+  for (const { change } of works.toReversed()) {
+    if (await isAncestor(root, change.headCommit, last)) {
+      return change.headCommit;
+    }
+  }
+
+  return undefined;
 }
 
 /**
@@ -489,7 +506,7 @@ async function lastSharedOf(
 
 /**
  * Whether the branch has work of its own that `tip` does not have, in files that no known merge brought.
- * When a merge brings nothing for them, `tip` had that work and the branch learned of it, so it can have
+ * When a merge brings nothing for it, `tip` had that work and the branch learned of it, so it can have
  * been taken back since. Where the branch still stands on the commit it started from, the merge itself
  * is proof.
  */
@@ -497,11 +514,8 @@ async function hasUnnamedWork(branch: ComparedBranch, works: readonly Work[]): P
   const { root, head, integration } = branch;
   const tip = integration.commit;
   const isRecord = isRecordIn(branch);
-  const isNamed = (path: string) => works.some(({ fate }) => fate.paths.has(path));
-  const open = new Set(
-    (await changedPaths(root, head, tip)).filter((path) => !isRecord(path) && !isNamed(path)),
-  );
-  if (open.size === 0) {
+  const open = (await changedPaths(root, head, tip)).filter((path) => !isRecord(path));
+  if (open.length === 0) {
     return false;
   }
 
@@ -514,6 +528,7 @@ async function hasUnnamedWork(branch: ComparedBranch, works: readonly Work[]): P
   }
 
   const partly: typeof ranges = [];
+  const starts = new Set<string>();
   for (const range of ranges) {
     const { from, to } = range;
     const boundary = (await commitsOf(root, ['--boundary', to, `^${from}`]))
@@ -526,10 +541,18 @@ async function hasUnnamedWork(branch: ComparedBranch, works: readonly Work[]): P
         (lasts.has(only!) || (await mergeOf(root, only!, tip)) === undefined));
     if (!isWhole) {
       partly.push(range);
+      boundary.forEach((commit) => starts.add(commit));
     }
   }
 
-  return hasOwnWorkMissing(root, { head, tip }, partly, open);
+  if (partly.length === 0) {
+    return false;
+  }
+
+  const since = (await gitRead(root, ['merge-base', '--octopus', ...starts])).trim();
+  const known = new Set(works.flatMap(({ fate }) => [...fate.names]));
+
+  return hasOwnWorkMissing(root, { head, tip, since }, partly, new Set(open), known);
 }
 
 /** What the host says was merged, as an update takes it into account. */

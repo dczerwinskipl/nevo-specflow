@@ -16,13 +16,15 @@ export interface MergedWork {
   /** The work is `start`..`last`. */
   readonly start: string;
   readonly last: string;
+  /** The last commit of the merge before it that `last` has: what that one brought is not its work. */
+  readonly previous: string | undefined;
   /** The commit of the integration branch's own line that brought it. */
   readonly landed: string;
 }
 
 export interface WorkFate {
-  /** Every file of the work. */
-  readonly paths: ReadonlySet<string>;
+  /** Every name of the files of the work that are not the same on both branches. */
+  readonly names: ReadonlySet<string>;
   /** Nothing of the work in it is left on the integration branch, and the branch has it. */
   readonly gone: ReadonlySet<string>;
   /** A part of the work in it was changed or removed there, and the branch has that part. */
@@ -34,6 +36,11 @@ const TEXT_MAX_BYTES = 1024 * 1024;
 /** Where only two versions of a file are read: a generated file that every branch changes can be large. */
 const OWN_TEXT_MAX_BYTES = 16 * 1024 * 1024;
 
+interface Rename {
+  readonly from: string;
+  readonly to: string;
+}
+
 /** `mode id` of a file; `undefined`: there is none. */
 type Entry = string | undefined;
 type Tree = ReadonlyMap<string, string>;
@@ -41,24 +48,29 @@ type Tree = ReadonlyMap<string, string>;
 export async function readWorkFate(
   root: string,
   { head, tip }: { readonly head: string; readonly tip: string },
-  { start, last, landed }: MergedWork,
+  { start, last, previous, landed }: MergedWork,
   isRecord: (path: string) => boolean,
 ): Promise<WorkFate> {
-  const [atStart, atLast, atLanded, atHead, atTip] = await Promise.all(
-    [start, last, landed, head, tip].map((commit) => treeOf(root, commit)),
+  const [atStart, atLast, atLanded, atHead, atTip, atPrevious] = await Promise.all(
+    [start, last, landed, head, tip, ...(previous === undefined ? [] : [previous])].map((commit) =>
+      treeOf(root, commit),
+    ),
   );
   const paths = [...new Set([...atStart!.keys(), ...atLast!.keys()])].filter(
-    (path) => !isRecord(path) && atStart!.get(path) !== atLast!.get(path),
+    (path) =>
+      !isRecord(path) &&
+      atStart!.get(path) !== atLast!.get(path) &&
+      (atPrevious === undefined || atPrevious.get(path) !== atLast!.get(path)),
   );
   const gone = new Set<string>();
   const changed = new Set<string>();
-  const fate = { paths: new Set(paths), gone, changed };
-  const namesOf = await laterNames(root, landed, tip, paths);
+  // It can have got another name before the merge brought the work, too.
+  const namesOf = laterNames(await renamesSince(root, start, tip));
   const isSame = (path: string) =>
     namesOf(path).every((name) => atHead!.get(name) === atTip!.get(name));
   const differs = paths.filter((path) => !isSame(path));
   if (differs.length === 0) {
-    return fate;
+    return { names: new Set(), gone, changed };
   }
 
   const entries = differs.map((path) => {
@@ -69,6 +81,7 @@ export async function readWorkFate(
       path,
       names,
       start: [atStart!.get(path)],
+      previous: atPrevious && [atPrevious.get(path)],
       last: [atLast!.get(path)],
       landed: under(atLanded!),
       head: under(atHead!),
@@ -79,19 +92,16 @@ export async function readWorkFate(
     root,
     entries.flatMap((entry) => [
       ...entry.start,
+      ...(entry.previous ?? []),
       ...entry.last,
       ...entry.landed,
       ...entry.head,
       ...entry.tip,
     ]),
   );
-  const open: FileWork[] = [];
-  for (const entry of entries) {
-    const file = new FileWork(entry, textOf);
-    if (file.isMissing) {
-      open.push(file);
-    }
-  }
+  const open = entries
+    .map((entry) => new FileWork(entry, textOf))
+    .filter(({ isMissing }) => isMissing);
 
   if (open.length > 0) {
     await followHistory(root, landed, tip, open);
@@ -101,32 +111,41 @@ export async function readWorkFate(
     (file.isGone ? gone : changed).add(file.nameAtHead);
   }
 
-  return fate;
+  return { names: new Set(differs.flatMap(namesOf)), gone, changed };
 }
 
 /**
  * Whether commits of `ranges` wrote something in one of `paths` that `head` still has and `tip` does
- * not. Of a merge commit only what it changed itself counts. What cannot be compared by lines counts.
+ * not, in a file with none of the names `known`. `since`: a commit of the integration branch before all of them, from
+ * which a file can have got one of `paths` as its new name. Of a merge commit only what it changed itself
+ * counts. What cannot be compared by lines counts.
  */
 export async function hasOwnWorkMissing(
   root: string,
-  { head, tip }: { readonly head: string; readonly tip: string },
+  { head, tip, since }: { readonly head: string; readonly tip: string; readonly since: string },
   ranges: readonly { readonly from: string; readonly to: string }[],
   paths: ReadonlySet<string>,
+  known: ReadonlySet<string>,
 ): Promise<boolean> {
-  if (ranges.length === 0 || paths.size === 0) {
-    return false;
+  const renames = await renamesSince(root, since, tip);
+  const namesOf = laterNames(renames);
+  const asked = new Set(paths);
+  for (const { from, to } of renames.toReversed()) {
+    if (asked.has(to)) {
+      asked.add(from);
+    }
   }
 
-  const own = await changesIn(root, ranges, [...paths], ['-c']);
+  const own = await changesIn(root, ranges, [...asked], ['-c']);
   const [atHead, atTip] = await Promise.all([treeOf(root, head), treeOf(root, tip)]);
+  const under = (tree: Tree, path: string) => namesOf(path).map((name) => tree.get(name));
   const textOf = await readTexts(
     root,
-    [...own.keys()].flatMap((path) => [atHead.get(path), atTip.get(path)]),
+    [...own.keys()].flatMap((path) => [...under(atHead, path), ...under(atTip, path)]),
     OWN_TEXT_MAX_BYTES,
   );
   const linesOf = (path: string) =>
-    [linesIn([atHead.get(path)], textOf), linesIn([atTip.get(path)], textOf)] as const;
+    [linesIn(under(atHead, path), textOf), linesIn(under(atTip, path), textOf)] as const;
   const isText = (path: string) => linesOf(path).every((lines) => lines !== undefined);
   // Generated files are often marked `-diff`, and Git then shows no lines of them.
   const marked = [...own]
@@ -137,6 +156,10 @@ export async function hasOwnWorkMissing(
   }
 
   return [...own].some(([path, changes]) => {
+    if (namesOf(path).some((name) => known.has(name))) {
+      return false;
+    }
+
     const [here, there] = linesOf(path);
     const hunks = changes.flatMap((change) => change.hunks);
 
@@ -175,6 +198,7 @@ interface FileEntries {
   /** The path, and the names it got on the integration branch since. */
   readonly names: readonly string[];
   readonly start: readonly Entry[];
+  readonly previous: readonly Entry[] | undefined;
   readonly last: readonly Entry[];
   readonly landed: readonly Entry[];
   readonly head: readonly Entry[];
@@ -211,24 +235,26 @@ class FileWork {
   readonly #successors = new Set<string>();
   /** How often each of all these lines is in the file. */
   readonly #counts = new Map<string, number>();
-  readonly #before: Entry;
+  readonly #before: readonly Entry[];
   readonly #after: Entry;
   readonly #present = new Map<string, string>();
   #isByLines: boolean;
   #isGone = false;
 
   constructor(entries: FileEntries, textOf: TextOf) {
-    const { path, names, start, last, landed, head, tip } = entries;
+    const { path, names, start, previous, last, landed, head, tip } = entries;
     this.names = names;
     this.nameAtHead = names.find((_, index) => head[index] !== undefined) ?? path;
-    this.#before = start[0];
+    this.#before = [...start, ...(previous ?? [])];
     this.#after = last[0];
     const linesOf = (all: readonly Entry[]) => linesIn(all, textOf);
-    const sets = [start, last, landed, head, tip].map(linesOf);
-    const [before, after, atLanded, atHead, atTip] = sets;
-    this.#added = new Set([...(after?.keys() ?? [])].filter((line) => before?.has(line) === false));
+    const sets = [start, previous ?? start, last, landed, head, tip].map(linesOf);
+    const [before, earlier, after, atLanded, atHead, atTip] = sets;
+    this.#added = new Set(
+      [...(after?.keys() ?? [])].filter((line) => !before?.has(line) && !earlier?.has(line)),
+    );
     this.#removed = new Set(
-      [...(before?.keys() ?? [])].filter((line) => after?.has(line) === false),
+      [...(before?.keys() ?? [])].filter((line) => earlier?.has(line) && !after?.has(line)),
     );
     this.#isByLines =
       sets.every((lines) => lines !== undefined) && this.#added.size + this.#removed.size > 0;
@@ -300,8 +326,9 @@ class FileWork {
   #look(isRemovedAgain: boolean): void {
     const has = (line: string) => (this.#counts.get(line) ?? 0) > 0;
     const present = [...this.#present.values()];
-    const isAsBefore =
-      this.#before === undefined ? present.length === 0 : present.includes(this.#before);
+    const isAsBefore = this.#before.some((before) =>
+      before === undefined ? present.length === 0 : present.includes(before),
+    );
     const isUndone =
       this.#isByLines &&
       ![...this.#added, ...this.#successors].some(has) &&
@@ -375,13 +402,8 @@ async function treeOf(root: string, commit: string): Promise<Tree> {
   );
 }
 
-/** The names each of `paths` had on the integration branch since `landed`, itself first. */
-async function laterNames(
-  root: string,
-  landed: string,
-  tip: string,
-  paths: readonly string[],
-): Promise<(path: string) => readonly string[]> {
+/** The new names files got on the integration branch, oldest first. */
+async function renamesSince(root: string, from: string, tip: string): Promise<readonly Rename[]> {
   const renames = ['-M', '--diff-filter=R', '--name-status', '-z', '--format='];
   const listed = await read(root, [
     'log',
@@ -390,21 +412,30 @@ async function laterNames(
     '--reverse',
     '--no-show-signature',
     ...renames,
-    `${landed}..${tip}`,
+    `${from}..${tip}`,
   ]);
-  const names = new Map(paths.map((path) => [path, [path]]));
   const fields = listed.split('\0').filter(Boolean);
+  const found: Rename[] = [];
   for (let index = 0; index + 2 < fields.length; index += 3) {
-    const [, from, to] = fields.slice(index, index + 3);
-    for (const known of names.values()) {
-      if (known.includes(from!) && !known.includes(to!)) {
-        known.push(to!);
-      }
-    }
+    found.push({ from: fields[index + 1]!, to: fields[index + 2]! });
   }
 
-  return (path) => names.get(path)!;
+  return found;
 }
+
+/** The names a file got since, itself first. */
+const laterNames =
+  (renames: readonly Rename[]) =>
+  (path: string): readonly string[] => {
+    const names = [path];
+    for (const { from, to } of renames) {
+      if (names.includes(from) && !names.includes(to)) {
+        names.push(to);
+      }
+    }
+
+    return names;
+  };
 
 /** The contents of files, in two processes for all of them. */
 async function readTexts(
@@ -499,6 +530,8 @@ async function patchesOf(
       'log',
       ...options,
       '--reverse',
+      // Else Git leaves out a side whose files are the same as the merge got from the other one.
+      '--full-history',
       '--no-show-signature',
       '--no-follow',
       '--no-renames',

@@ -346,6 +346,34 @@ describe('work of the branch that main does not have', { timeout: 60_000 }, () =
     });
   });
 
+  it('is not known when a merge without a name was reverted under another name', async () => {
+    const { f } = await squashed();
+    await f.commit('main', { 'a.txt': null, 'b.txt': WORK['a.txt'] });
+    update(f);
+    await f.commit('main', { 'b.txt': text() });
+
+    expect((await compare(f, [])).integration).toEqual({
+      state: 'unknown',
+      reason: 'merged-without-request',
+    });
+  });
+
+  it('is the work of the second of two squashes, although the first is still there', async () => {
+    const f = await repository();
+    await f.commit('work', { 'a.txt': text({ 3: 'one' }) });
+    const first = f.merge('squash');
+    // The branch did not get the first one back, so its request brings both.
+    await f.commit('work', { 'a.txt': text({ 3: 'one', 15: 'two' }) });
+    const second = f.merge('squash');
+    update(f);
+    f.revert('HEAD');
+
+    expect((await compare(f, [first, second])).integration).toMatchObject({
+      state: 'changes',
+      takenBack: { references: ['#2'], paths: ['a.txt'] },
+    });
+  });
+
   it('is not known when the branch it started on was squashed and reverted', async () => {
     const f = await repository();
     // The work of the other branch, whose merge no request of this branch names.

@@ -1038,8 +1038,13 @@ describe('materialized Session telemetry', () => {
         });
       const before = await store.call<{ eventSeq: number }>({ op: 'telemetry', sessionId });
       let notifications = 0;
+      const published = Promise.withResolvers<void>();
+      // The fact publishes a Turn event, then the timer commits telemetry, however slow the disk is.
       const unsubscribe = store.subscribe(sessionId, () => {
         notifications++;
+        if (notifications === 2) {
+          published.resolve();
+        }
       });
       await fact(1, {
         kind: 'usage',
@@ -1047,20 +1052,15 @@ describe('materialized Session telemetry', () => {
         basis: 'turn-total',
         counters: { inputTokens: 22, outputTokens: 2 },
       });
-      try {
-        await vi.waitFor(async () => {
-          const replay = await store.call<{ events: { kind: string }[] }>({
-            op: 'events',
-            sessionId,
-            after: before.eventSeq,
-          });
-          expect(replay.events.filter((event) => event.kind === 'telemetry')).toHaveLength(1);
-          // The fact publishes a Turn event, then the timer commits telemetry.
-          expect(notifications).toBe(2);
-        });
-      } finally {
-        unsubscribe();
-      }
+      await published.promise;
+      const replay = await store.call<{ events: { kind: string }[] }>({
+        op: 'events',
+        sessionId,
+        after: before.eventSeq,
+      });
+      expect(replay.events.filter((event) => event.kind === 'telemetry')).toHaveLength(1);
+      expect(notifications).toBe(2);
+      unsubscribe();
 
       await fact(2, dollars('cost', '0.000000000001'));
       await fact(3, { kind: 'outcome', outcome: 'completed' });
@@ -1828,6 +1828,9 @@ describe('account limits shared by the Sessions of a provider account', () => {
           })
         ).snapshot.session.updatedAt;
       const idleUpdatedAt = await updatedAt(idle);
+      const published = new Promise<void>((resolve) => {
+        store.subscribe(idle, resolve);
+      });
       const admitted = await store.call<StartAdmission>({
         op: 'start',
         sessionId: active,
@@ -1844,7 +1847,8 @@ describe('account limits shared by the Sessions of a provider account', () => {
         driverSeq: 1,
         fact: claudeWindow('native', 'five_hour', '42'),
       });
-      await vi.waitFor(async () => expect(await telemetryEvents(idle)).toBe(before + 1));
+      await published;
+      expect(await telemetryEvents(idle)).toBe(before + 1);
       // A telemetry publication is not Session activity: the idle Session keeps its place.
       expect(await updatedAt(idle)).toBe(idleUpdatedAt);
       const read = (sessionId: string) =>

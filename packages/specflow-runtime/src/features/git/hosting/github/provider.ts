@@ -45,7 +45,11 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
   ): HostedChangeRequest {
     const change = changeRequestOf(pull, request.repository);
     const known = checks
-      ? { ...change, ci: summarizeChecks(checks, now(), hasNoChecks(pull, about, errors)) }
+      ? {
+          ...change,
+          ci: summarizeChecks(checks, now(), hasNoChecks(pull, about, errors)),
+          ...(checks.some(({ moreMayCome }) => moreMayCome) ? { moreChecksMayCome: true } : {}),
+        }
       : change;
     const merge = mergeStateOf(known, mergeFactsOf(pull, about), checks);
     const headline = headlineOf({ ...known, ...(merge ? { merge } : {}) });

@@ -176,13 +176,20 @@ function requestOf(change: HostedChangeRequest): ClosingRequest {
   };
 }
 
-/** A check that nobody requires and that failed or still runs counts too: a closing waits for all. */
-function ciOf({ ci, merge }: HostedChangeRequest): ClosingRequest['ci'] {
-  return ci?.result === 'passed' && merge?.ci !== undefined
-    ? merge.ci === 'failed'
-      ? 'failed'
-      : 'running'
-    : ci?.result;
+/**
+ * A check that nobody requires and that failed, still runs or may still come counts too: a closing
+ * waits for all.
+ */
+function ciOf({ ci, merge, moreChecksMayCome }: HostedChangeRequest): ClosingRequest['ci'] {
+  if (ci?.result !== 'passed') {
+    return ci?.result;
+  }
+
+  if (merge?.ci === 'failed') {
+    return 'failed';
+  }
+
+  return merge?.ci !== undefined || moreChecksMayCome ? 'running' : 'passed';
 }
 
 function stateOf(

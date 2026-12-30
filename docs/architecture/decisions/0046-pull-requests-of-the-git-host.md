@@ -82,9 +82,11 @@ the shapes.
    missing. Required checks come from rulesets, from classic protection and from what someone without
    administrator rights can read of it. A run for a push and one for the pull request are two checks,
    and both count. A job that `needs` another is reported only when that one has ended, so without
-   required checks the result is "running" until the check suites of the reported runs have ended. When
-   the checks or the rules cannot be read whole, the result is absent, never
-   "passed".
+   required checks the result is "running" until the check suites of the reported runs have ended. With
+   required checks these suites do not change what a person may merge. Only the closing of a
+   Specification waits for them, so an optional suite that never ends keeps it waiting; a suite in the
+   status `WAITING` does not count. When the checks or the rules cannot be read whole, the result is
+   absent, never "passed".
 9. **Reads are shared and short-lived.** Nothing tells SpecFlow that something changed on the host, so
    an answer is given again for 15 seconds (a minute for the list of Specifications) and then read
    anew. Equal reads at the same time are one request. After a failure the last answer stays, with its

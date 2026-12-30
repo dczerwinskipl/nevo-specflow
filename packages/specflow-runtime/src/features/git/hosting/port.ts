@@ -30,6 +30,8 @@ export interface HostedChangeRequest extends ChangeRequest {
   readonly baseCommit: string;
   /** With `merged`: the commit on the base branch that brought it, the last one of a rebase. */
   readonly mergeCommit?: string;
+  /** Some of its checks has {@link HostedCheck.moreMayCome}. No reason against a merge by a person. */
+  readonly moreChecksMayCome?: boolean;
 }
 
 export interface HostedCheck extends ChangeRequestCheck {

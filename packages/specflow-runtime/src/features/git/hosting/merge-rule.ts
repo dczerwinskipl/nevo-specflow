@@ -148,11 +148,7 @@ function missingCi(
     return { ci: 'failed' };
   }
 
-  return states.has('running') ||
-    states.has('queued') ||
-    checks?.some(({ moreMayCome }) => moreMayCome)
-    ? { ci: 'unfinished' }
-    : undefined;
+  return states.has('running') || states.has('queued') ? { ci: 'unfinished' } : undefined;
 }
 
 const CI_IN_THE_WAY = {

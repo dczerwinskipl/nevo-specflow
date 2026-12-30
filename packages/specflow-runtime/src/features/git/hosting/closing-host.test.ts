@@ -97,6 +97,11 @@ describe('what a closing reads', () => {
       ci: 'failed',
       merge: { state: 'other' },
     });
+    // The required ones passed, and a person may merge it.
+    expect(await readOne({ moreChecksMayCome: true })).toMatchObject({
+      ci: 'running',
+      merge: { state: 'ready' },
+    });
     expect(await readOne({ ci: undefined })).not.toHaveProperty('ci');
   });
 

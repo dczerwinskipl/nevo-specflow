@@ -200,11 +200,12 @@ describe('checks', () => {
     });
     expect(required.change).toMatchObject({
       ci: { result: 'passed' },
-      merge: { state: 'allowed-without-ci', ci: 'unfinished' },
+      merge: { state: 'ready' },
+      moreChecksMayCome: true,
     });
     // Its job that waits for an approval is a check too, and may wait for ever.
     const waits = await between(suite('pull_request', 'ci.yml', 'WAITING'), { isRequired: true });
-    expect(waits.change.merge).toMatchObject({ state: 'ready' });
+    expect(waits.change).not.toHaveProperty('moreChecksMayCome');
   });
 
   it('that ran twice count once, by the newer run of the same workflow', async () => {

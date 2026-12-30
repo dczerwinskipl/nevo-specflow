@@ -16,6 +16,7 @@ export function shownChange(
     baseCommit: _base,
     headRef: _headRef,
     mergeCommit: _mergeCommit,
+    moreChecksMayCome: _moreChecksMayCome,
     ...shown
   }: HostedChangeRequest,
   { failure }: HostingRead<unknown>,

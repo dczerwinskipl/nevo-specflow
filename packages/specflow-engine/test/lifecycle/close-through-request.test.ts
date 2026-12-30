@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   advanceClosing,
+  listClosings,
   withCheckoutQuiescence,
   withClosing,
   type SpecFlowEngine,
@@ -327,6 +328,9 @@ describe('a whole Close through a change request', () => {
     });
     expect(existsSync(join(work, 'specs', 'active', spec.slug))).toBe(true);
     const look = () => advanceClosing(engine, journal.plan.operationId);
+    const shown = async () => (await listClosings(engine))[0];
+    expect(await shown()).toMatchObject({ step: 'waiting', specId: spec.specId });
+    expect(await shown()).not.toHaveProperty('closedAt');
 
     mergeByHand(journal.request!.branch);
     await writeFile(join(root, 'notes.txt'), 'mine\n');
@@ -339,8 +343,16 @@ describe('a whole Close through a change request', () => {
       },
     });
     expect(headOf(root)).toBe(before);
+    expect(await shown()).toMatchObject({
+      step: 'local-branch',
+      closedAt: expect.any(String) as string,
+    });
 
     await rm(join(root, 'notes.txt'));
+    // A host lets go of the worktree first.
+    await advanceClosing(engine, journal.plan.operationId, { beforeRemoval: true });
+    expect(await shown()).toMatchObject({ step: 'worktree', removal: {} });
+    expect(existsSync(work)).toBe(true);
     await writeFile(join(work, 'code.txt'), 'not committed\n');
     expect(await look()).toMatchObject({
       status: 'cleanup-pending',
@@ -352,6 +364,7 @@ describe('a whole Close through a change request', () => {
 
     git(work, 'checkout', '-q', '--', 'code.txt');
     expect(await look()).toMatchObject({ status: 'completed' });
+    expect(await shown()).toBeUndefined();
     expect(existsSync(work)).toBe(false);
     expect(host.calls).toEqual([]);
   });

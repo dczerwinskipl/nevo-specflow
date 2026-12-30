@@ -195,7 +195,7 @@ export async function mayNotSend(
   world: ClosingWorld,
   journal: CloseJournal,
 ): Promise<Step | undefined> {
-  if (!(await world.port.mayClose(journal.request!.startedBy))) {
+  if (!(await world.port.mayClose(journal.request!.startedBy, journal.plan.specId))) {
     return waitFor(world, journal, { kind: 'not-allowed' });
   }
 

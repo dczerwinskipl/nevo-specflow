@@ -13,6 +13,7 @@ import { AgentStepOriginSchema, SessionIdSchema } from '../../sessions/model';
 import { SpecIdSchema, TaskIdSchema, WorkspaceIdSchema } from '../../identifiers';
 import { DocumentContentStateSchema } from '../../documents/vocabulary';
 import { CommitShaSchema } from '../../documents/commit-changes';
+import { SpecificationClosingSchema } from '../closing';
 import {
   AGENT_UNAVAILABLE_CAUSES,
   AGENT_UNAVAILABLE_REASONS,
@@ -566,6 +567,8 @@ export const SpecificationWorkspaceResponseSchema = Type.Object({
   recommendedSessionId: Type.Optional(SessionIdSchema),
   /** Absent while Git is off (or its configuration is invalid), and from a source with no checkout. */
   checkout: Type.Optional(WorkspaceCheckoutSchema),
+  /** It is being closed through a pull request; with `closedAt` it is closed. */
+  closing: Type.Optional(SpecificationClosingSchema),
   specification: Type.Object({
     id: IdSchema,
     /** The human key Create gave the Specification (`nevo-2`); absent for one created without. */

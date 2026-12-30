@@ -24,6 +24,7 @@ export {
   type CloseCheckoutRole,
   type UnfinishedMerge,
   type CloseJournal,
+  type CloseStanding,
   type ClosePlan,
   type GitClosePlan,
   type GitOffClosePlan,

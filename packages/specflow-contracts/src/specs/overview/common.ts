@@ -1,5 +1,7 @@
 import { Type, type Static } from 'typebox';
 
+import { SpecificationClosingSchema } from '../closing';
+
 export const SpecsCollectionSchema = Type.Union(
   [Type.Literal('current'), Type.Literal('archive')],
   {
@@ -32,6 +34,11 @@ export const SpecOverviewItemSchema = Type.Object({
         'Task progress: null means unavailable/unknown, not zero completed Tasks. A real empty Task set is completed=0 and total=0.',
     },
   ),
+  /**
+   * It is being closed through a pull request. With `closedAt` it is closed, and in the archive
+   * collection although its files are still found in the worktree.
+   */
+  closing: Type.Optional(SpecificationClosingSchema),
 });
 export type SpecOverviewItem = Static<typeof SpecOverviewItemSchema>;
 

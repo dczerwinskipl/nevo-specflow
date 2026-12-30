@@ -103,17 +103,22 @@ export interface AdvanceOptions {
   readonly files?: CloseFilesChoice;
   /** The person who asks for it now, with the right to close; absent for the background. */
   readonly startedBy?: string;
+  /**
+   * Stops before the worktree is removed, for a host that has to let go of it first; the same call
+   * without it goes on.
+   */
+  readonly beforeRemoval?: boolean;
 }
 
 /** {@link advance} for the closing with this operation ID. */
 export async function advanceClosing(
   engine: SpecFlowEngine,
   operationId: string,
-  { files, startedBy }: AdvanceOptions = {},
+  { files, startedBy, beforeRemoval = false }: AdvanceOptions = {},
 ): Promise<ClosingAdvance> {
   const recorded = await readCloseJournal(engine.context, operationId);
   if (recorded?.request !== undefined && isDoneButForWorktree(recorded)) {
-    return cleanUpClosedWorktree(engine, operationId, files);
+    return finish(recorded);
   }
 
   const advanced = await withClosingOf(engine, operationId, startedBy, async (world, found) => {
@@ -136,9 +141,13 @@ export async function advanceClosing(
     return advance(world, journal);
   });
 
-  return isDoneButForWorktree(advanced.journal)
-    ? cleanUpClosedWorktree(engine, operationId, files)
-    : advanced;
+  return isDoneButForWorktree(advanced.journal) ? finish(advanced.journal) : advanced;
+
+  async function finish(journal: CloseJournal): Promise<ClosingAdvance> {
+    return beforeRemoval && journal.stage !== 'completed'
+      ? { status: 'in-progress', journal }
+      : cleanUpClosedWorktree(engine, operationId, files);
+  }
 }
 
 const isDoneButForWorktree = ({ stage }: CloseJournal): boolean =>

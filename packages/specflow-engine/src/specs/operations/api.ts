@@ -1,5 +1,6 @@
 import type { SpecFlowEngine } from '../../application';
 import {
+  cancelClosing,
   closeSpecification,
   findPendingClose,
   inspectCloseWithoutGit,
@@ -228,7 +229,25 @@ export async function resumeCloseOperation(
     : projectResult(result);
 }
 
+/**
+ * Cancels a Close through a change request for the person `by`. `cancelled`: it is over and the
+ * Specification is open; otherwise the host has not confirmed it yet, or the archive was merged first.
+ */
+export async function cancelCloseOperation(
+  engine: SpecFlowEngine,
+  operationId: string,
+  by: string,
+): Promise<PublicCloseOperation> {
+  return projectResult(await cancelClosing(engine, operationId, by));
+}
+
 async function projectResult(result: CloseSpecificationResult): Promise<PublicCloseOperation> {
+  if (result.status === 'cancelled') {
+    const { operationId, specId } = result.journal.plan;
+
+    return { operationId, specId, kind: 'specification-close', status: 'cancelled' };
+  }
+
   const operation = await operationOf(result.journal, cleanupOf(result));
   const refusal =
     result.status === 'requires-resolution' ? describeCloseRefusal(result.refusal) : undefined;

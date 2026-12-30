@@ -7,8 +7,8 @@ import type { MergedChange } from '../../branch-update/merged-change';
 export interface ClosingPort {
   /** The project's host as it is configured now. */
   host(): Promise<ClosingHost>;
-  /** Whether `person`, who started a closing, may still close Specifications here. */
-  mayClose(person: string): Promise<boolean>;
+  /** Whether `person`, who started the closing of `specId`, may still close it. */
+  mayClose(person: string, specId: string): Promise<boolean>;
 }
 
 export interface ClosingHost {

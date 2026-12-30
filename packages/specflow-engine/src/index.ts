@@ -447,6 +447,7 @@ export {
   CloseOperationError,
   KEEP_ONLY,
   type CloseFilesChoice,
+  type CloseStanding,
   type PendingCleanup,
   type WorktreeFiles,
   type CloseRepositoryBlocker,
@@ -482,6 +483,7 @@ export {
   closeWorkspaceOperation,
   previewPublicWorkspaceCloseOperation,
   resumeCloseOperation,
+  cancelCloseOperation,
   planPublicWorkspaceCloseOperation,
   inspectPublicWorkspaceCloseOperation,
   closeSpecificationOperation,
@@ -494,6 +496,13 @@ export {
   type PlanPublicCloseOptions,
   type PublicCloseInspection,
 } from './specs/operations/api';
+
+export {
+  listClosings,
+  projectClosing,
+  type ClosingStep,
+  type PublicClosing,
+} from './specs/operations/closing';
 
 export {
   describeCloseRefusal,

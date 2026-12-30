@@ -811,10 +811,13 @@ describe('the Changes viewer', () => {
       );
     });
 
-    it('reads a file again that is back to the content it had', async () => {
+    it.each([
+      ['another time', () => new Date().toISOString()],
+      ['the same list', () => undefined],
+    ])('reads a file again that is back to the content it had (%s)', async (_answer, readAt) => {
       const api = createFakeCommitChangesApi({
         commits: {},
-        worktree: () => fakeWorktree([{ path: 'src/a.ts' }], new Date().toISOString()),
+        worktree: () => fakeWorktree([{ path: 'src/a.ts' }], readAt()),
       });
       const patches = vi.spyOn(api, 'worktreePatches');
       patches.mockResolvedValue({ files: [{ path: 'src/a.ts', state: 'stale' }] });

@@ -34,6 +34,8 @@ export const commitChangesKeys = {
 
 /** The `revision` of a patch's key. */
 export const patchRevision = (key: QueryKey): string => String(key[5]);
+/** The path in a patch's key. */
+export const patchPath = (key: QueryKey): string => String(key[6]);
 
 /** A failure the same read may not repeat: the server's (5xx), the network's, a file's Git read. */
 function isServerFailure(error: unknown): boolean {

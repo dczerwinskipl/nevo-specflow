@@ -1,8 +1,14 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChangedFile, ChangesManifest } from '../api';
 import { useAppServices } from '../../../../app/useAppServices';
-import { commitChangesKeys, patchKey, patchQueryOptions, patchRevision } from '../queries';
+import {
+  commitChangesKeys,
+  patchKey,
+  patchPath,
+  patchQueryOptions,
+  patchRevision,
+} from '../queries';
 import { sourceRevision, type ChangesSource } from '../source';
 import { useSameSource } from '../useSameSource';
 import { BackgroundPreload } from './backgroundPreload';
@@ -54,7 +60,7 @@ export interface FileHydration {
   readonly hold: (file: ChangedFile, full: boolean) => void;
   /**
    * The owner asks for a file that changed after the list was read: the list is read again, or a
-   * conflict's comparison by the host.
+   * conflict's comparison by the host. When it answers the same, the file alone is read again.
    */
   readonly refresh: (file: ChangedFile) => void;
 }
@@ -167,11 +173,16 @@ export function useFileHydration(input: FileHydrationInput): FileHydration {
         return;
       }
 
-      void queryClient.invalidateQueries({
-        queryKey: commitChangesKeys.manifest(source.specId, sourceRevision(source)),
+      const queryKey = commitChangesKeys.manifest(source.specId, sourceRevision(source));
+      const before = queryClient.getQueryData(queryKey);
+      void queryClient.invalidateQueries({ queryKey }).then(() => {
+        // The same list is no new one to try its failed files again: then this file is read again.
+        if (queryClient.getQueryData(queryKey) === before) {
+          readFailedAgain(queryClient, reader, source, file.path);
+        }
       });
     },
-    [queryClient, source, request],
+    [queryClient, source, reader, request],
   );
 
   return useMemo(
@@ -265,13 +276,22 @@ function useStoppedReads(reader: PatchReader): void {
  */
 function useFailedFilesReadAgain(reader: PatchReader, source: ChangesSource): void {
   const queryClient = useQueryClient();
-  useEffect(() => {
-    void queryClient.resetQueries({
-      queryKey: commitChangesKeys.patches(reader.repository, reader.readKey),
-      predicate: ({ queryKey, state }) =>
-        state.status === 'error' &&
-        !isRefusedList(state.error) &&
-        patchRevision(queryKey).startsWith(sourceRevision(source)),
-    });
-  }, [queryClient, reader, source]);
+  useEffect(() => readFailedAgain(queryClient, reader, source), [queryClient, reader, source]);
+}
+
+/** `path`: only this file; else every one of the list. */
+function readFailedAgain(
+  queryClient: QueryClient,
+  reader: PatchReader,
+  source: ChangesSource,
+  path?: string,
+): void {
+  void queryClient.resetQueries({
+    queryKey: commitChangesKeys.patches(reader.repository, reader.readKey),
+    predicate: ({ queryKey, state }) =>
+      state.status === 'error' &&
+      !isRefusedList(state.error) &&
+      patchRevision(queryKey).startsWith(sourceRevision(source)) &&
+      (path === undefined || patchPath(queryKey) === path),
+  });
 }

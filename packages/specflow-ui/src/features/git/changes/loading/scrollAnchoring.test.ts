@@ -35,6 +35,7 @@ function list(cards: number) {
   document.body.append(scroller);
   let scrollTop = 1000;
   Object.defineProperty(scroller, 'scrollTop', {
+    configurable: true,
     get: () => scrollTop,
     set: (value: number) => {
       scrollTop = value;
@@ -169,6 +170,73 @@ describe('ScrollAnchoring across the top', () => {
     const { scroller, card } = straddling();
 
     report?.([sized(card, 900, 600)]);
+
+    expect(scroller.scrollTop).toBe(1000);
+  });
+});
+
+describe('ScrollAnchoring after a render of the list', () => {
+  /** The scroller of `list`, with a content `height` and a view of 800: it clamps as a browser does. */
+  function clamping(scroller: HTMLElement) {
+    let top = scroller.scrollTop;
+    let content = 10_000;
+    const end = () => content - 800;
+    Object.defineProperties(scroller, {
+      clientHeight: { get: () => 800 },
+      scrollHeight: { get: () => content },
+      scrollTop: {
+        configurable: true,
+        get: () => (top = Math.min(top, end())),
+        set: (value: number) => {
+          top = Math.max(0, Math.min(value, end()));
+        },
+      },
+    });
+
+    return {
+      becomes: (height: number) => {
+        content = height;
+      },
+    };
+  }
+
+  /** A card laid out at `top` in the list, `height` tall, wherever the scroller is. */
+  function laid(scroller: HTMLElement, card: Element, top: number, height: number) {
+    card.getBoundingClientRect = () =>
+      ({ top: top - scroller.scrollTop + SCROLLER_TOP, height }) as DOMRect;
+  }
+
+  it('keeps the card at the top where the list got shorter than the scroll position', () => {
+    const { scroller, anchoring, sections } = list(1);
+    const content = clamping(scroller);
+    const card = sections[0]!;
+    scroller.scrollTop = 6000;
+    laid(scroller, card, 5990, 300);
+    anchoring.record();
+
+    // Collapse all: the card is at 1500 of a list that ends at 2000.
+    content.becomes(2000);
+    laid(scroller, card, 1190, 40);
+    anchoring.settle();
+
+    expect(scroller.scrollTop).toBe(1200);
+  });
+
+  it('keeps to its card while a diff changes its layout and is empty for a moment', () => {
+    const { scroller, anchoring, sections } = list(2);
+    clamping(scroller);
+    const [read, next] = sections as unknown as [Element, Element];
+    scroller.scrollTop = 1000;
+    laid(scroller, read, 900, 300);
+    laid(scroller, next, 1200, 300);
+    anchoring.record();
+
+    laid(scroller, read, 900, 40);
+    laid(scroller, next, 940, 300);
+    anchoring.settle();
+    laid(scroller, read, 900, 500);
+    laid(scroller, next, 1400, 300);
+    anchoring.settle();
 
     expect(scroller.scrollTop).toBe(1000);
   });

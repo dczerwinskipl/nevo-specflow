@@ -75,10 +75,10 @@ function DiffSkeleton({
 }
 
 /**
- * An expanded card's body before it is mounted, or its diff while it is far from the viewport: one
- * element at the skeleton's height, or at the height the diff took when it was last rendered.
+ * A diff while it is far from the viewport: one element at the height the diff took when it was
+ * last rendered, else at the whole height it is expected to take.
  */
-export function BodyPlaceholder({
+function BodyPlaceholder({
   file,
   presentation,
   height,
@@ -87,14 +87,14 @@ export function BodyPlaceholder({
   readonly presentation: DiffPresentation;
   readonly height?: number | undefined;
 }) {
-  const rows = estimatedDiffRows(file, presentation.mode, presentation.viewportLines);
-
   return (
     <div
       className="nevo-diff"
       aria-hidden="true"
       data-changes-skeleton=""
-      style={{ height: height ?? rows * presentation.lineHeight }}
+      style={{
+        height: height ?? expectedDiffHeight(file, presentation.mode, presentation.lineHeight),
+      }}
     />
   );
 }

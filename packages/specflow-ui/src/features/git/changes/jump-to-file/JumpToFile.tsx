@@ -2,13 +2,11 @@ import {
   memo,
   useCallback,
   useDeferredValue,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ComponentProps,
-  type KeyboardEvent,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CommitChangedFile, CommitChanges } from '@nevo/specflow-contracts/documents';
@@ -26,6 +24,7 @@ import {
   cn,
 } from '@nevo/ui';
 import { TreeSearchBar, TreeSearchEmpty, TreeSearchField } from '../../../../shared/document-tree';
+import { WindowedRows, useRowKeys, type WindowedRow } from '../../../../shared/windowed-list';
 import { textMeasurer } from '../../../../shared/text-measure/measureText';
 import { Counts, StatusLetter } from '../list/fileParts';
 import type { ChangesListModel } from '../list/listModel';
@@ -93,12 +92,44 @@ type JumpItem =
   | { readonly kind: 'records'; readonly count: number }
   | { readonly kind: 'file'; readonly file: CommitChangedFile };
 
-/**
- * Rows mounted at once, then more as the list is scrolled near its end: a 5 000-file commit's
- * picker opens at once and a keystroke re-renders a screenful of rows, not thousands.
- */
-const FIRST_ROWS = 150;
-const MORE_ROWS = 150;
+/** The heights of the picker's lines, in px: a file (`h-8`, on a sheet `h-11`) and a heading. */
+const ROW_HEIGHT = 32;
+const SHEET_ROW_HEIGHT = 44;
+const HEADING_HEIGHT = 28;
+
+function jumpItems(
+  code: readonly (readonly [string, readonly CommitChangedFile[]])[],
+  records: readonly CommitChangedFile[],
+): readonly JumpItem[] {
+  const items: JumpItem[] = [];
+  for (const [folder, files] of code) {
+    if (folder) {
+      items.push({ kind: 'folder', folder });
+    }
+
+    for (const file of files) {
+      items.push({ kind: 'file', file });
+    }
+  }
+
+  if (records.length > 0) {
+    items.push({ kind: 'records', count: records.length });
+    for (const file of records) {
+      items.push({ kind: 'file', file });
+    }
+  }
+
+  return items;
+}
+
+const jumpRow = (item: JumpItem, sheet: boolean): WindowedRow =>
+  item.kind === 'file'
+    ? { key: item.file.path, height: sheet ? SHEET_ROW_HEIGHT : ROW_HEIGHT }
+    : {
+        key: item.kind === 'folder' ? `f:${item.folder}` : 'records',
+        height: HEADING_HEIGHT,
+        heading: true,
+      };
 
 /** One file of the picker (memoised: a narrower filter keeps the rows it still shows). */
 const JumpRow = memo(function JumpRow({
@@ -113,127 +144,25 @@ const JumpRow = memo(function JumpRow({
   readonly onChoose: (file: CommitChangedFile) => void;
 }) {
   return (
-    <li>
-      <button
-        type="button"
-        data-jump-row={file.path}
-        aria-current={current ? 'true' : undefined}
-        title={file.path}
-        onClick={() => onChoose(file)}
-        className={cn(
-          'flex w-full min-w-0 items-center gap-2 rounded-control px-2 text-left text-body-md outline-none',
-          sheet ? 'h-11' : 'h-8',
-          'hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring',
-          current && 'bg-surface-selected',
-        )}
-      >
-        <StatusLetter status={file.status} />
-        <span className="min-w-0 flex-1 truncate text-content-primary">{nameOf(file.path)}</span>
-        {file.additions + file.deletions > 0 ? (
-          <Counts additions={file.additions} deletions={file.deletions} className="text-body-sm" />
-        ) : null}
-      </button>
-    </li>
-  );
-});
-
-/** The picker's rows: folder headings and files, the records group last. */
-const JumpRows = memo(function JumpRows({
-  code,
-  records,
-  current,
-  sheet,
-  label,
-  recordsLabel,
-  onChoose,
-}: {
-  readonly code: readonly (readonly [string, readonly CommitChangedFile[]])[];
-  readonly records: readonly CommitChangedFile[];
-  readonly current: string | undefined;
-  readonly sheet: boolean;
-  readonly label: string;
-  readonly recordsLabel: string;
-  readonly onChoose: (file: CommitChangedFile) => void;
-}) {
-  const items = useMemo(() => {
-    const list: JumpItem[] = [];
-    for (const [folder, files] of code) {
-      if (folder) {
-        list.push({ kind: 'folder', folder });
-      }
-
-      for (const file of files) {
-        list.push({ kind: 'file', file });
-      }
-    }
-
-    if (records.length > 0) {
-      list.push({ kind: 'records', count: records.length });
-      for (const file of records) {
-        list.push({ kind: 'file', file });
-      }
-    }
-
-    return list;
-  }, [code, records]);
-  const [limit, setLimit] = useState(FIRST_ROWS);
-  const shown = Math.min(limit, items.length);
-  const [end, setEnd] = useState<HTMLLIElement | null>(null);
-  useEffect(() => {
-    if (!end || typeof IntersectionObserver === 'undefined') {
-      return undefined;
-    }
-
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) {
-        setLimit((current) => current + MORE_ROWS);
-      }
-    });
-    observer.observe(end);
-
-    return () => observer.disconnect();
-  }, [end]);
-
-  return (
-    <ul aria-label={label}>
-      {items.slice(0, shown).map((item) => {
-        if (item.kind === 'folder') {
-          return (
-            <li
-              key={`f:${item.folder}`}
-              aria-hidden="true"
-              className="px-2 pt-2 pb-1 font-mono text-body-sm text-content-muted"
-              title={item.folder}
-            >
-              <FittedFolder folder={item.folder} />
-            </li>
-          );
-        }
-
-        if (item.kind === 'records') {
-          return (
-            <li
-              key="records"
-              aria-hidden="true"
-              className="px-2 pt-2 pb-1 font-sans text-body-sm text-content-muted"
-            >
-              {recordsLabel} <span>{item.count}</span>
-            </li>
-          );
-        }
-
-        return (
-          <JumpRow
-            key={item.file.path}
-            file={item.file}
-            current={item.file.path === current}
-            sheet={sheet}
-            onChoose={onChoose}
-          />
-        );
-      })}
-      {shown < items.length ? <li ref={setEnd} aria-hidden="true" className="h-8" /> : null}
-    </ul>
+    <button
+      type="button"
+      data-jump-row={file.path}
+      aria-current={current ? 'true' : undefined}
+      title={file.path}
+      onClick={() => onChoose(file)}
+      className={cn(
+        'flex w-full min-w-0 items-center gap-2 rounded-control px-2 text-left text-body-md outline-none',
+        sheet ? 'h-11' : 'h-8',
+        'hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring',
+        current && 'bg-surface-selected',
+      )}
+    >
+      <StatusLetter status={file.status} />
+      <span className="min-w-0 flex-1 truncate text-content-primary">{nameOf(file.path)}</span>
+      {file.additions + file.deletions > 0 ? (
+        <Counts additions={file.additions} deletions={file.deletions} className="text-body-sm" />
+      ) : null}
+    </button>
   );
 });
 
@@ -257,44 +186,32 @@ function JumpList({
   readonly onChoose: (file: CommitChangedFile) => void;
 }) {
   const { t } = useTranslation();
-  const listRef = useRef<HTMLDivElement | null>(null);
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const searchable = fileCount > SEARCH_FROM;
   // A keystroke updates the field at once; the list follows when React has time (5 000 files).
   const filter = useDeferredValue(query);
-  const code = useMemo(
-    () => byFolder(model.code.filter((file) => matches(file, filter))),
+  // Every file of the commit is searched, also the many that are not in the page.
+  const items = useMemo(
+    () =>
+      jumpItems(
+        byFolder(model.code.filter((file) => matches(file, filter))),
+        model.records.filter((file) => matches(file, filter)),
+      ),
     [model, filter],
   );
-  const records = useMemo(
-    () => model.records.filter((file) => matches(file, filter)),
-    [model, filter],
-  );
+  const rows = useMemo(() => items.map((item) => jumpRow(item, sheet)), [items, sheet]);
+  const { focus, onKeyDown } = useRowKeys(rows);
+  // The first match is seen wherever the list was scrolled to.
+  useLayoutEffect(() => {
+    scroller?.scrollTo?.({ top: 0 });
+  }, [scroller, filter]);
 
   useLayoutEffect(() => {
     if (autoFocusSearch && searchable) {
       inputRef.current?.focus();
     }
   }, [autoFocusSearch, searchable]);
-
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
-      return;
-    }
-
-    const rows = [...(listRef.current?.querySelectorAll<HTMLElement>('[data-jump-row]') ?? [])];
-    if (rows.length === 0) {
-      return;
-    }
-
-    event.preventDefault();
-    const index = rows.indexOf(document.activeElement as HTMLElement);
-    const next =
-      event.key === 'ArrowDown'
-        ? rows[Math.min(index + 1, rows.length - 1)]
-        : rows[Math.max(index - 1, 0)];
-    next?.focus();
-  };
 
   // The rows keep their elements while the field changes: a keystroke renders the field alone.
   const choose = useRef(onChoose);
@@ -318,10 +235,10 @@ function JumpList({
         </TreeSearchBar>
       ) : null}
       <div
-        ref={listRef}
+        ref={setScroller}
         className={cn('min-h-0 overflow-y-auto', sheet ? 'px-2 pb-3' : 'px-1 pb-1')}
       >
-        {code.length === 0 && records.length === 0 ? (
+        {items.length === 0 ? (
           <TreeSearchEmpty
             title={t('git.changes.noMatch', { query: filter })}
             description={t('git.changes.noMatchDescription')}
@@ -329,20 +246,69 @@ function JumpList({
             onClear={() => onQuery('')}
           />
         ) : (
-          <JumpRows
-            key={filter}
-            code={code}
-            records={records}
-            current={current}
-            sheet={sheet}
+          <WindowedRows
+            rows={rows}
+            scroller={scroller}
             label={t('git.changes.files')}
-            recordsLabel={t('git.changes.records')}
-            onChoose={onRow}
-          />
+            focus={focus}
+          >
+            {(index) => {
+              const item = items[index];
+              switch (item?.kind) {
+                case 'folder':
+                  return (
+                    <span
+                      className="block px-2 pt-2 pb-1 font-mono text-body-sm text-content-muted"
+                      title={item.folder}
+                    >
+                      <FittedFolder folder={item.folder} />
+                    </span>
+                  );
+                case 'records':
+                  return (
+                    <span className="block px-2 pt-2 pb-1 font-sans text-body-sm text-content-muted">
+                      {t('git.changes.records')} <span>{item.count}</span>
+                    </span>
+                  );
+                case 'file':
+                  return (
+                    <JumpRow
+                      file={item.file}
+                      current={item.file.path === current}
+                      sheet={sheet}
+                      onChoose={onRow}
+                    />
+                  );
+                default:
+                  return null;
+              }
+            }}
+          </WindowedRows>
         )}
       </div>
     </div>
   );
+}
+
+/**
+ * The picker gives the focus back to its button when it is closed, but not after a choice: the file's
+ * header has it by then. (The picker leaves the page only once its closing animation has ended.)
+ */
+function useFocusAfterChoice() {
+  const chosen = useRef(false);
+
+  return {
+    choosing: () => {
+      chosen.current = true;
+    },
+    onCloseAutoFocus: (event: Event) => {
+      if (chosen.current) {
+        event.preventDefault();
+      }
+
+      chosen.current = false;
+    },
+  };
 }
 
 /**
@@ -367,6 +333,7 @@ export function JumpToFileSheet({
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
   const sheetRef = useRef<HTMLDivElement | null>(null);
+  const { choosing, onCloseAutoFocus } = useFocusAfterChoice();
   const { totals } = files;
 
   return (
@@ -380,6 +347,7 @@ export function JumpToFileSheet({
           event.preventDefault();
           sheetRef.current?.focus();
         }}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <DrawerHeader>
           <DrawerTitle>{t('git.changes.changedFiles')}</DrawerTitle>
@@ -404,6 +372,7 @@ export function JumpToFileSheet({
             autoFocusSearch={false}
             onQuery={setQuery}
             onChoose={(file) => {
+              choosing();
               onOpenChange(false);
               onChoose(file);
             }}
@@ -488,6 +457,7 @@ export function JumpToFile({ files, currentFile, sheet, viewerWidth, onChoose }:
   const [open, setOpenState] = useState(false);
   const [query, setQuery] = useState('');
   const [current, setCurrent] = useState<string | undefined>(undefined);
+  const { choosing, onCloseAutoFocus } = useFocusAfterChoice();
   const setOpen = (next: boolean) => {
     if (next) {
       setCurrent(currentFile());
@@ -553,6 +523,7 @@ export function JumpToFile({ files, currentFile, sheet, viewerWidth, onChoose }:
             );
           }
         }}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         {files ? (
           <JumpList
@@ -564,6 +535,7 @@ export function JumpToFile({ files, currentFile, sheet, viewerWidth, onChoose }:
             autoFocusSearch
             onQuery={setQuery}
             onChoose={(file) => {
+              choosing();
               setOpenState(false);
               onChoose(file);
             }}

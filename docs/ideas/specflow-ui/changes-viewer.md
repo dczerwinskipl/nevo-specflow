@@ -86,15 +86,11 @@ base is not a common ancestor, so it needs its own read and rule.
   last scrolled to. When that line itself is replaced (the file's skeleton replaced by its diff
   while the reader is inside the skeleton), the file is not corrected for and what the reader looks
   at can move.
-- **Find in page.** A diff far from the viewport (more than about three screens) is not rendered,
-  so the browser's find in page does not find its lines. Its file header stays in the list, so
-  keyboard and screen-reader navigation to the following files is unchanged (owner decision,
-  2026-12-17).
-- **Resizing very large commits.** With about 5 000 files, a width change (window resize, panel
-  drag) blocks the page for about half a second, against a 200 ms target. The cost is the
-  browser's layout of every file header; only full virtualization of the list would remove it.
-  The miss is accepted for such commits and the list is not virtualized (owner decision,
-  2026-12-17). Measurements: tools/benchmarks/changes-viewer/README.md.
+- **Find in page.** Only the files near the viewport are in the page, so the browser's find does not
+  see the names and the lines of the others. The viewer's own search (Jump to file) covers every file
+  name; there is no search in the contents of the diffs. This replaces the decision of 2026-12-17
+  against virtualizing the list: a list of thousands of files has to open at once and stay quick to
+  resize (owner decision, 2026-12-29). Measurements: tools/benchmarks/changes-viewer/README.md.
 - **Patch cache lifetime.** A patch stays cached for five minutes after the viewer closes, not for
   the life of the page, which bounds the memory of large commits; reopening later reads it again.
 - **Size wording.** File sizes are formatted in decimal units, so the 256 KiB threshold and the

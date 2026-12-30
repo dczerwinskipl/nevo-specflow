@@ -23,21 +23,15 @@ import { useChangesTabState, type ChangesTabState } from '../state/changesTabSta
 import { listTop } from '../toolbar/toolbarFrame';
 import { ViewerHead } from '../toolbar/ViewerHead';
 import { CODE_LINE_HEIGHT, type ViewerFrame } from '../viewerFrame';
-import { cardAtTop, revealCard } from './cardNavigation';
+import { CardHeights, type CardLayout } from './cardHeights';
+import { CardList, type CardTarget } from './CardList';
+import { cardAtTop } from './cardNavigation';
 import type { DiffPresentation } from './FileBody';
 import { FileMenuProvider } from './FileMenu';
-import { FileSection } from './FileSection';
 import { changesListModel, initialExpanded, type ChangesListModel } from './listModel';
 import { PathFitProvider, usePathFit } from './pathFit';
-import { useProgressiveBodies, useProgressiveCount } from './progressiveMount';
 
 const NO_FILES: ReadonlySet<string> = new Set();
-
-/** Cards mounted at once, then per idle moment; diff bodies released at once, then per idle moment. */
-const FIRST_CARDS = 100;
-const MORE_CARDS = 60;
-const FIRST_BODIES = 50;
-const MORE_BODIES = 20;
 
 function toggled(set: ReadonlySet<string>, paths: readonly string[], on: boolean): Set<string> {
   const next = new Set(set);
@@ -118,54 +112,14 @@ export function LoadedList({
   );
   // A card across the list's top keeps the line of its body the reader is at.
   const anchoring = useScrollAnchoring(scroller, coveredTop, '[data-changes-body]');
-  const pathFit = usePathFit(content, frame.width, frame.narrow, files.length);
-  // A large commit mounts its first screen of cards at once and the rest while the browser is
-  // idle; many expanded bodies (Expand all) mount the same way, nearest to the top first.
-  const [mounted, ensureMounted] = useProgressiveCount(files.length, FIRST_CARDS, MORE_CARDS);
-  const topIndex = useCallback(() => {
-    const path = cardAtTop(scrollFrame);
-
-    return Math.max(
-      0,
-      files.findIndex((file) => file.path === path),
-    );
-  }, [scrollFrame, files]);
-  const [released, release] = useProgressiveBodies(
-    files,
-    expanded,
-    FIRST_BODIES,
-    MORE_BODIES,
-    topIndex,
+  const watchHeader = useCallback(
+    (header: HTMLElement | null) => (header ? anchoring.watch(header) : undefined),
+    [anchoring],
   );
-  // Reading near the end of what is mounted mounts more at once.
-  const [spacer, setSpacer] = useState<HTMLDivElement | null>(null);
-  useEffect(() => {
-    if (!spacer || !scroller || typeof IntersectionObserver === 'undefined') {
-      return undefined;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          ensureMounted(mounted + MORE_CARDS);
-        }
-      },
-      { root: scroller, rootMargin: '100% 0px' },
-    );
-    observer.observe(spacer);
-
-    return () => observer.disconnect();
-  }, [spacer, scroller, mounted, ensureMounted]);
-
-  /** Mounts a card and its body at once, then scrolls it under the toolbar. */
-  const reveal = (path: string, list: readonly CommitChangedFile[] = files) => {
-    const index = list.findIndex((file) => file.path === path);
-    if (index >= 0) {
-      ensureMounted(index + 1);
-    }
-
-    revealCard(scrollFrame, path);
-  };
+  const pathFit = usePathFit(content, frame.width, frame.narrow, files.length);
+  // The card to show under the toolbar next (Jump to file, Alt+↓/↑), mounted already or not.
+  const [target, setTarget] = useState<CardTarget | null>(null);
+  const onRevealed = useCallback(() => setTarget(null), []);
 
   const presentation: DiffPresentation = useMemo(
     () => ({
@@ -177,6 +131,12 @@ export function LoadedList({
     }),
     [mode, wrap, frame.viewportLines, manifest.readKey, frame.width],
   );
+
+  const layout: CardLayout = useMemo(
+    () => ({ presentation, narrow: frame.narrow, expanded, loaded }),
+    [presentation, frame.narrow, expanded, loaded],
+  );
+  const [heights] = useState(() => new CardHeights(hydration.window.geometry.cards));
 
   const setExpanded = useCallback(
     (paths: readonly string[], on: boolean) =>
@@ -199,11 +159,10 @@ export function LoadedList({
       const opening = !current.current.expanded.has(file.path);
       setExpanded([file.path], opening);
       if (opening) {
-        release(file.path);
         hydration.request(file, current.current.loaded.has(file.path));
       }
     },
-    [hydration, setExpanded, release],
+    [hydration, setExpanded],
   );
 
   const loadDiff = useCallback(
@@ -225,9 +184,8 @@ export function LoadedList({
     }
 
     setExpanded([file.path], true);
-    release(file.path);
     hydration.request(file, loaded.has(file.path));
-    reveal(file.path, opening ? [...model.code, ...model.records] : files);
+    setTarget({ path: file.path });
   };
 
   // Opened at a file (a history's file row): that file, as Jump to file chooses it, once the list
@@ -282,34 +240,25 @@ export function LoadedList({
     const focused = (document.activeElement as HTMLElement | null)?.dataset.changesFileToggle;
     const from = focused ?? cardAtTop(scrollFrame);
     const at = files.findIndex((file) => file.path === from);
-    const target = files[at + (event.key === 'ArrowDown' ? 1 : -1)];
-    if (at >= 0 && target) {
+    const next = files[at + (event.key === 'ArrowDown' ? 1 : -1)];
+    if (at >= 0 && next) {
       event.preventDefault();
-      reveal(target.path);
+      setTarget({ path: next.path });
     }
   };
 
-  const section = (file: CommitChangedFile) => (
-    <FileSection
-      key={file.path}
-      file={file}
-      expanded={expanded.has(file.path)}
-      loaded={loaded.has(file.path)}
-      narrow={frame.narrow}
-      stickyHeader={!frame.stacked}
-      hydration={hydration}
-      presentation={presentation}
-      onToggle={toggle}
-      onLoadDiff={loadDiff}
-      bodyReady={released.has(file.path)}
-      watch={anchoring.watch}
-    />
-  );
-  const codeShown = model.code.slice(0, mounted);
-  const allCodeShown = mounted >= model.code.length;
-  const recordsShown = recordsOpen
-    ? model.records.slice(0, Math.max(0, mounted - model.code.length))
-    : [];
+  const cards = {
+    layout,
+    stickyHeader: !frame.stacked,
+    frame: scrollFrame,
+    hydration,
+    anchoring,
+    heights,
+    target,
+    onRevealed,
+    onToggle: toggle,
+    onLoadDiff: loadDiff,
+  };
 
   return (
     <div onKeyDown={onKeyDown}>
@@ -353,9 +302,15 @@ export function LoadedList({
       <div ref={setContent} className="relative" data-changes-list="">
         <FileMenuProvider list={content} onOpenCurrentVersion={onOpenCurrentVersion}>
           <PathFitProvider value={pathFit}>
-            {codeShown.map(section)}
-            {allCodeShown && model.records.length > 0 ? (
-              <div className="pt-3" data-changes-records={recordsOpen ? 'open' : 'closed'}>
+            {model.code.length > 0 ? (
+              <CardList files={model.code} label={t('git.changes.files')} {...cards} />
+            ) : null}
+            {model.records.length > 0 ? (
+              <div
+                ref={watchHeader}
+                className="pt-3"
+                data-changes-records={recordsOpen ? 'open' : 'closed'}
+              >
                 {/* Full width, its chevron and label on the cards' chevron and path columns. */}
                 <OperationalGroupHeader
                   className="rounded-none"
@@ -369,18 +324,11 @@ export function LoadedList({
                 />
               </div>
             ) : null}
-            {recordsShown.map(section)}
+            {recordsOpen && model.records.length > 0 ? (
+              <CardList files={model.records} label={t('git.changes.records')} {...cards} />
+            ) : null}
           </PathFitProvider>
         </FileMenuProvider>
-        {mounted < files.length ? (
-          // The cards still to mount, at a header's height each.
-          <div
-            ref={setSpacer}
-            aria-hidden="true"
-            style={{ height: (files.length - mounted) * 40 }}
-            data-changes-pending=""
-          />
-        ) : null}
         {/* Room to bring the last card's header under the toolbar. */}
         <div aria-hidden="true" className="h-24" />
       </div>

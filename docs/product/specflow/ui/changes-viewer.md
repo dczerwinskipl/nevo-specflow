@@ -219,8 +219,10 @@ into the floating navigation.
 - **Choosing a file** closes the picker, opens the records group when needed, expands the file,
   scrolls its header under the toolbar (on a phone, fully visible below the floating row; the last
   files stop where the page ends), reads its patch first and moves focus to the header, which
-  shows the selected-row surface for a moment. Up and Down move through rows, Enter chooses, Esc
-  closes and returns focus to the button.
+  shows the selected-row surface for a moment. Up and Down move through rows, Home and End go to the
+  first and the last (in the search field they stay with its text), Enter chooses, Esc closes and
+  returns focus to the button. Only the rows near the visible part are mounted; the search and the
+  keys cover all of them, and each row says its place among the rows it shows.
 
 ## Diff presentation
 
@@ -314,18 +316,20 @@ waits for patches. Patches load progressively, in three priorities:
 Reads asked for within 20 ms join one request of up to 15 files. Collapsed files, the files of the
 closed records group, large files before Load diff and files without a text diff are never read.
 
-- **Progressive mounting:** a large commit mounts its first 100 file headers at once and the rest in
-  steps while the browser is idle. Expand all or a restored tab releases the bodies of many expanded
-  files in steps too, nearest to the top of the viewport first; a file the owner opens is released
-  at once. A diff renders only while its file is near the viewport: it is rendered once its file
-  comes within one viewport above or below it and unmounted again once it is more than three
-  viewports away (a starting value), so a long read keeps a bounded number of diffs rendered. An
-  unmounted diff leaves a placeholder at the height it took, so nothing on the page moves; its patch
-  stays cached and is never read again for it, and a diff rendered again in the same layout (mode,
-  Wrap, width) gets back its sideways scroll. A diff that holds the focus or a part of the selection stays rendered. File headers are
-  never unmounted, so keyboard and screen-reader navigation reaches every file; find in page finds
-  only the rendered diffs. A rendered diff off screen is skipped by the browser at its measured
-  height.
+- **Only the files near the viewport are mounted.** Whatever the number of files, the list holds
+  the cards within one viewport above and below what is shown (up to about three while scrolling),
+  and one empty element stands for each run of the others at their height, so the scroll bar and the
+  list's length are those of the whole list. A card that was mounted keeps its measured height for
+  the same layout (mode, Wrap, width); another one counts with the height it is expected to take.
+  The cards for a scroll position are mounted before that scroll is painted: the reader never sees
+  an empty stretch. Within a mounted card the diff renders once it comes within one viewport and
+  goes once it is more than three away; its patch stays cached, and rendered again in the same
+  layout it gets back its sideways scroll.
+- **What the reader uses stays mounted.** A card that holds the focus or a part of the selection
+  stays, with the card before and after it, however far the list scrolls, so Tab goes on from it.
+  Jump to file and Alt+↓ / Alt+↑ reach any file, mounted or not.
+- **Search is Jump to file's**, over every file of the manifest. The browser's own find (Ctrl+F)
+  finds only the mounted headers and the rendered diffs, and Select all selects only those.
 - **Cache identity:** a patch is kept per repository, local diff settings (the manifest's read
   key), commit and path (a full read apart from a batched one), so two Specifications of one
   repository share a commit's patches and two repositories never do; a range is keyed by both of
@@ -341,12 +345,14 @@ closed records group, large files before Load diff and files without a text diff
   while the files before it load. The viewer's own correction replaces the browser's scroll
   anchoring on the list. A file across that top is followed by the line the reader last scrolled
   to: a change above that line moves the list with it, a change below it does not. A skeleton line
-  replaced by its diff cannot be followed; that file is then not corrected for.
+  replaced by its diff cannot be followed; that file is then not corrected for. Expand all, Collapse
+  all, Wrap lines, Split view and a new width keep the file at that top there in the same way.
 
 ## Keyboard and accessibility
 
-- The list is a sequence of sections, each named by its file; a header is a heading holding the
-  disclosure button. A collapsed file's body is not in the tab order.
+- The files are a list named "Files", the SpecFlow records a list of their own; each item is named by
+  its file and says its place in the whole list ("12 of 1 200"), mounted neighbours or not. A header
+  is a heading holding the disclosure button. A collapsed file's body is not in the tab order.
 - **Alt+↓ / Alt+↑** move focus to the next or previous file header (scrolled under the toolbar)
   while focus is in the viewer outside a text field; Jump to file's tooltip names them.
 - An expanded diff whose lines overflow is a focusable scroll region named "Diff of <path>", so the
@@ -359,7 +365,9 @@ closed records group, large files before Load diff and files without a text diff
 The viewer is the `features/git/changes/` capability of `@nevo/specflow-ui`, its renderer
 (`@git-diff-view/react` with lowlight) included under `features/git/changes/diff/`. The renderer is
 not in `shared/`: only this feature renders diffs, and code moves to `shared/` when a second feature
-needs it ([code organization](../../../engineering/shared/code-organization.md)). The View
+needs it ([code organization](../../../engineering/shared/code-organization.md)). The window of
+mounted rows is `shared/windowed-list/` (`useListWindow` for cards of any height, `WindowedRows` for
+rows of a known height with headings); it knows nothing of changes. The View
 changes action is the viewer's (`features/git/changes/ViewChangesAction.tsx`); the entry points are
 the workflow's, under `features/tasks/`, and the commit history's, under
 `features/git/branch-update/`.

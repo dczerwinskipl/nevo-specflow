@@ -30,18 +30,15 @@ export function cardAtTop({ viewer, scroller, covered }: ScrollFrame): string | 
  * Alt+↓/↑). The focus ring follows keyboard use only (`:focus-visible`).
  */
 export function revealCard({ viewer, scroller, covered }: ScrollFrame, path: string) {
-  requestAnimationFrame(() => {
-    const card = viewer?.querySelector<HTMLElement>(`[data-changes-card="${CSS.escape(path)}"]`);
-    if (!viewer || !scroller || !card) {
-      return;
-    }
+  const card = viewer?.querySelector<HTMLElement>(`[data-changes-card="${CSS.escape(path)}"]`);
+  if (!viewer || !scroller || !card) {
+    return;
+  }
 
-    // One pixel past the line: the card's top border (shared with the card above) goes under it.
-    scroller.scrollTop +=
-      card.getBoundingClientRect().top - listTop(viewer, scroller, covered()) + 1;
-    const header = card.querySelector<HTMLElement>('[data-changes-file-header]');
-    card.querySelector<HTMLElement>(CHANGES_FILE_TOGGLE_SELECTOR)?.focus({ preventScroll: true });
-    header?.setAttribute('data-jumped', '');
-    window.setTimeout(() => header?.removeAttribute('data-jumped'), JUMP_HIGHLIGHT_MS);
-  });
+  // One pixel past the line: the card's top border (shared with the card above) goes under it.
+  scroller.scrollTop += card.getBoundingClientRect().top - listTop(viewer, scroller, covered()) + 1;
+  const header = card.querySelector<HTMLElement>('[data-changes-file-header]');
+  card.querySelector<HTMLElement>(CHANGES_FILE_TOGGLE_SELECTOR)?.focus({ preventScroll: true });
+  header?.setAttribute('data-jumped', '');
+  window.setTimeout(() => header?.removeAttribute('data-jumped'), JUMP_HIGHLIGHT_MS);
 }

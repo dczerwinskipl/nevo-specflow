@@ -4,18 +4,15 @@ import { Copy } from 'lucide-react';
 import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
 import { Icon, IconButton, cn } from '@nevo/ui';
 import { copyText } from '../../../../shared/clipboard/copyText';
-import { expectedDiffHeight } from '../loading/skeleton';
+import type { ScrollAnchoring } from '../loading/scrollAnchoring';
 import { CHANGES_FILE_HEADER_TOP } from '../toolbar/toolbarFrame';
 import type { FileHydration } from '../loading/useFileHydration';
-import { BodyPlaceholder, FileBody, type DiffPresentation } from './FileBody';
+import type { CardHeights } from './cardHeights';
+import { FileBody, type DiffPresentation } from './FileBody';
 import { FileMenuButton } from './FileMenu';
 import { Counts, StatusLetter } from './fileParts';
 import { useFittedPath } from './pathFit';
 import { folderOf } from './pathShortening';
-
-/** A file header's height: one line, or two under 640 px. */
-const HEADER_HEIGHT = 40;
-const TWO_LINE_HEADER_HEIGHT = 48;
 
 /** A file header's disclosure button: Jump to file and Alt+↓/↑ focus it. */
 export const CHANGES_FILE_TOGGLE_SELECTOR = '[data-changes-file-toggle]';
@@ -168,6 +165,9 @@ function FileHeader({
 
 export interface FileSectionProps {
   readonly file: CommitChangedFile;
+  /** Its place among the `total` cards of its group, from 1: they are not all in the page. */
+  readonly position: number;
+  readonly total: number;
   readonly expanded: boolean;
   /** Load diff was pressed for this file. */
   readonly loaded: boolean;
@@ -183,23 +183,21 @@ export interface FileSectionProps {
   readonly presentation: DiffPresentation;
   readonly onToggle: (file: CommitChangedFile) => void;
   readonly onLoadDiff: (file: CommitChangedFile) => void;
-  /**
-   * An expanded card may mount its diff body (the list releases many expanded bodies a few at a
-   * time); until then it holds the body's expected height.
-   */
-  readonly bodyReady?: boolean;
-  /** The list's scroll anchoring watches the card (its ref). */
-  readonly watch?: ((card: Element) => () => void) | undefined;
+  /** The list knows the card's height while it is mounted, and keeps what is read in place. */
+  readonly heights: CardHeights;
+  readonly anchoring: ScrollAnchoring;
 }
 
 /**
- * One file of the list (changes-viewer.md, "The list of file diffs"): a section named by its path, its header the
+ * One file of the list (changes-viewer.md, "The list of file diffs"): an item named by its path, its header the
  * disclosure, its body (only while expanded) the diff or one line in its place. A collapsed card
  * renders its header alone and never mounts the renderer or reads its patch. Memoised: toggling
  * one file re-renders that section alone.
  */
 export const FileSection = memo(function FileSection({
   file,
+  position,
+  total,
   expanded,
   loaded,
   narrow,
@@ -208,33 +206,30 @@ export const FileSection = memo(function FileSection({
   presentation,
   onToggle,
   onLoadDiff,
-  bodyReady = true,
-  watch,
+  heights,
+  anchoring,
 }: FileSectionProps) {
   const toggleId = useId();
-  const watched = useCallback(
-    (card: HTMLElement | null) => (card && watch ? watch(card) : undefined),
-    [watch],
+  const attach = useCallback(
+    (card: HTMLElement | null) => {
+      if (!card) {
+        return undefined;
+      }
+
+      const stops = [heights.attach(file.path, card), anchoring.watch(card)];
+
+      return () => stops.forEach((stop) => stop());
+    },
+    [heights, anchoring, file.path],
   );
-  // The height its diff took in this layout (kept across a tab switch), else the expected one.
-  const measured = hydration.window.heightOf(file.path, presentation.layout);
 
   return (
-    <section
-      ref={watched}
+    <li
+      ref={attach}
       aria-labelledby={toggleId}
-      // Off screen the browser skips the card's layout and paint at its last size; before it was
-      // ever rendered (in this mount), at its header's height and its diff's measured or expected
-      // height.
-      className="-mt-px min-w-0 [content-visibility:auto]"
-      style={{
-        containIntrinsicBlockSize: `auto ${String(
-          (narrow ? TWO_LINE_HEADER_HEIGHT : HEADER_HEIGHT) +
-            (expanded
-              ? (measured ?? expectedDiffHeight(file, presentation.mode, presentation.lineHeight))
-              : 0),
-        )}px`,
-      }}
+      aria-posinset={position}
+      aria-setsize={total}
+      className="-mt-px min-w-0"
       data-changes-card={file.path}
     >
       <FileHeader
@@ -245,10 +240,7 @@ export const FileSection = memo(function FileSection({
         sticky={stickyHeader}
         onToggle={() => onToggle(file)}
       />
-      {expanded && !bodyReady ? (
-        <BodyPlaceholder file={file} presentation={presentation} height={measured} />
-      ) : null}
-      {expanded && bodyReady ? (
+      {expanded ? (
         <FileBody
           file={file}
           loaded={loaded}
@@ -258,6 +250,6 @@ export const FileSection = memo(function FileSection({
           onLoadDiff={() => onLoadDiff(file)}
         />
       ) : null}
-    </section>
+    </li>
   );
 });

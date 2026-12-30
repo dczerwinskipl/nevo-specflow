@@ -58,6 +58,28 @@ class NearIntersectionObserver {
 let viewerWidth = 800;
 /** Cards laid out below the top, by path (every other box sits at the top). */
 let cardTops: Record<string, number> = {};
+/** The list is laid out as a browser would: rows below each other, moved by the viewer's scroll. */
+let laidOut = false;
+
+/** The top of the list, or of one of its rows, on a page whose viewer is scrolled. */
+function laidOutTop(element: HTMLElement): number | undefined {
+  const list = element.closest('ul');
+  const viewer = element.closest('[data-changes-viewer]');
+  if (!laidOut || !list || !viewer || element.closest('li')?.parentElement !== list) {
+    return laidOut && element === list && viewer ? -viewer.scrollTop : undefined;
+  }
+
+  let top = -viewer.scrollTop;
+  for (const row of list.children) {
+    if (row.contains(element)) {
+      break;
+    }
+
+    top += (Number.parseFloat((row as HTMLElement).style.height) || 40) - 1;
+  }
+
+  return top;
+}
 
 beforeEach(() => {
   stubLayoutApis();
@@ -67,15 +89,17 @@ beforeEach(() => {
     this: HTMLElement,
   ) {
     const width = this.hasAttribute('data-changes-viewer') ? viewerWidth : 0;
-    const top = cardTops[this.dataset.changesCard ?? ''] ?? 0;
+    const top = laidOutTop(this) ?? cardTops[this.dataset.changesCard ?? ''] ?? 0;
+    // A card is one header high: the list mounts those near its 800 px viewport.
+    const height = this.dataset.changesCard === undefined ? 800 : 40;
 
     return {
       width,
-      height: 800,
+      height,
       top,
       left: 0,
       right: width,
-      bottom: top + 800,
+      bottom: top + height,
       x: 0,
       y: 0,
     } as DOMRect;
@@ -95,6 +119,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   viewerWidth = 800;
   cardTops = {};
+  laidOut = false;
   scrollOwner = null;
 });
 
@@ -624,6 +649,75 @@ describe('the Changes viewer', () => {
 
     await waitFor(() => expect(manifest).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(api.calls.flatMap((call) => call.paths)).toEqual(['src/a.ts']));
+  });
+
+  describe('with 1 200 files', () => {
+    const files = Array.from({ length: 1200 }, (_, index) =>
+      fakeChangedFile(`src/f${String(index).padStart(4, '0')}.ts`),
+    );
+    const cards = () => document.querySelectorAll('[data-changes-card]').length;
+    const viewer = () => document.querySelector<HTMLElement>('[data-changes-viewer]')!;
+    const scrollTo = (top: number) => {
+      viewer().scrollTop = top;
+      fireEvent.scroll(viewer());
+    };
+
+    beforeEach(async () => {
+      laidOut = true;
+      renderViewer(createFakeCommitChangesApi({ commits: { [FAKE_SHA]: fakeManifest(files) } }));
+      await waitFor(() => expect(expandedPaths()).toEqual(['src/f0000.ts']));
+    });
+
+    it('mounts the cards near the viewport alone, each with its place in the whole list', () => {
+      expect(cards()).toBeLessThan(100);
+
+      scrollTo(600 * 39);
+
+      expect(cards()).toBeLessThan(100);
+      const card = document.querySelector('[data-changes-card="src/f0600.ts"]');
+      expect(card?.getAttribute('aria-posinset')).toBe('601');
+      expect(card?.getAttribute('aria-setsize')).toBe('1200');
+      expect(toggle('src/f0000.ts')).toBeNull();
+    });
+
+    it('keeps the file with the focus while the list scrolls away, and goes on from it', async () => {
+      toggle('src/f0003.ts')!.focus();
+
+      scrollTo(600 * 39);
+
+      expect(document.activeElement).toBe(toggle('src/f0003.ts'));
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown', altKey: true });
+      await waitFor(() => expect(document.activeElement).toBe(toggle('src/f0004.ts')));
+      expect(viewer().scrollTop).toBeLessThan(200);
+    });
+
+    it('steps with Alt+↓ to a file that is not mounted yet', async () => {
+      scrollTo(600 * 39);
+      const last = [...document.querySelectorAll<HTMLElement>('[data-changes-file-toggle]')].at(
+        -1,
+      )!;
+      const next =
+        files[files.findIndex((file) => file.path === last.dataset.changesFileToggle) + 1]!;
+      expect(toggle(next.path)).toBeNull();
+      last.focus();
+
+      fireEvent.keyDown(last, { key: 'ArrowDown', altKey: true });
+
+      await waitFor(() => expect(document.activeElement).toBe(toggle(next.path)));
+    });
+
+    it('finds any file in the picker and gives its header the focus once the picker is closed', async () => {
+      fireEvent.click(screen.getByRole('button', { name: /files, jump to file/ }));
+      const picker = within(await screen.findByRole('dialog'));
+      expect(picker.getAllByRole('button').length).toBeLessThan(80);
+
+      fireEvent.change(picker.getByRole('searchbox'), { target: { value: 'f1199' } });
+      fireEvent.click(await picker.findByRole('button', { name: /f1199\.ts/ }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(toggle('src/f1199.ts')));
+      expect(cards()).toBeLessThan(120);
+    });
   });
 
   it('turns the fixture commits into manifests that add up', () => {

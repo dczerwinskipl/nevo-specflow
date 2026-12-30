@@ -308,10 +308,11 @@ describe('what an address shows', () => {
   });
 
   it.each([
-    ['of the commit that is here', HEAD, { allIn: 'main' }],
-    ['of a commit that is not', shaOf('there'), {}],
-  ])('knows a pull request that brings nothing: %s', (_name, headCommit, more) => {
-    const requests = requestsOf([pullOf({ range: undefined, headCommit })]);
+    ['of the commit that is here', { headCommit: HEAD }, { allIn: 'main' }],
+    ['of a commit that is not', { headCommit: shaOf('there') }, {}],
+    ['into another branch', { headCommit: HEAD, base: 'release/1.x' }, {}],
+  ])('knows a pull request that brings nothing: %s', (_name, of, more) => {
+    const requests = requestsOf([pullOf({ range: undefined, ...of })]);
     const comparison = comparisonOf({ integration: { state: 'integrated' } });
 
     expect(show({ show: 'pull' }, { requests, comparison })).toEqual({

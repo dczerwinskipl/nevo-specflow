@@ -464,9 +464,10 @@ export function shownFor(
   }
 }
 
-/** An open one whose commits are the branch's, with all of them in the integration branch. */
+/** An open one into the integration branch, which has all of its commits already. */
 const bringsNothing = (model: RepositoryModel, pull: ChangeRequest) =>
   pull.state === 'open' &&
+  pull.base === model.target &&
   model.comparison?.integration.state === 'integrated' &&
   model.origin.total === 0 &&
   !isOfOtherCommit(model, pull);

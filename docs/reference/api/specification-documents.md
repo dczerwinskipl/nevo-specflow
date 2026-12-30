@@ -196,7 +196,9 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
     Git attributes come from the checkout, as `git status` reads them.
   - The manifest has `readAt` in place of a commit, and lists every file: there is no limit.
     `content` is a digest of what the file holds, absent when nothing readable is there; of a
-    symbolic link it is the link's own target, which is never followed. `unmerged` marks a file in
+    symbolic link it is the link's own target, which is never followed. A linked folder is not followed
+    either: a file Git finds behind a Windows junction is listed without `content` and line counts, and
+    its patch is `missing`. So is an untracked file whose name is not UTF-8. `unmerged` marks a file in
     conflict, listed also when it equals the last commit.
   - A patches request names each file as the manifest does, `content` included. `stale` is the
     answer for one that is no longer uncommitted or no longer holds that content, checked before and
@@ -206,7 +208,8 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
     the `readKey` names.
   - The readiness of a branch update (`conflicts`, `outsideChanges`, `included`) carries the same
     `content`, so a client can tell whether the text it shows is the one the review fingerprint
-    covers.
+    covers. It is absent without `repository.view` at `{projectId}` and for a hidden file; the
+    fingerprint covers those files too.
 - `GET /api/specs/{specId}/branch/comparison` compares the branch with its integration branch as of the
   last fetch, and `POST /api/specs/{specId}/branch/comparison/conflict-patches` reads the predicted
   conflicts ([ADR 0048](../../architecture/decisions/0048-what-the-git-host-merges.md), decisions 21 and
@@ -231,7 +234,7 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
   need `repository.view` at `{projectId}`. A page has `limit` commits (1 to 200, 50 by default), and
   `nextCursor` reads the next one; `BRANCH_UPDATE_STALE` (409) means that the range changed, so the
   client lists from the start. `q` searches the whole range, not the page, and `total` counts the
-  matches. `recordsOnly` marks a commit that changes only `specs/`.
+  matches. `recordsOnly` marks a commit that changes only `specs/`; an empty commit is not one.
 - The patches routes are POSTs that only read. Like a GET, their Git reads end when the client
   disconnects.
 

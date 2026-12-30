@@ -53,6 +53,7 @@ import {
   type LastMergedChangesOf,
   type MergedChangesOf,
 } from './reads';
+import { readableReadiness } from './readable-readiness';
 import {
   createBranchUpdateResolver,
   engineBranchUpdatePort,
@@ -119,6 +120,9 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
     } as const;
   };
 
+  /** Never without a project: its files are the project's. */
+  const mayReadRepository = (request: FastifyRequest) =>
+    projectId() !== undefined && request.authz.can(repositoryView());
   const reads = options.reads ?? (engine ? engineBranchReads(engine) : undefined);
   const preHandler = requireCapability({
     resource: SpecCapabilities,
@@ -212,21 +216,27 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
     },
     (request, reply) =>
       answerRead(reply, async (current) => {
-        const project = projectId();
+        const { specId } = request.params;
+        const status = await current.status(
+          specId,
+          request.query.from,
+          // Not asked for with an open update: that one is already decided.
+          () => mergedFor(specId, request.query.from, { fresh: false }),
+        );
+        const canUpdate = request.authz.can({
+          resource: SpecCapabilities,
+          capability: SpecCapabilities.capabilities.UpdateBranch,
+          scope: specScope(projectId(), specId),
+        });
+        const canCompare = mayReadRepository(request);
 
         return {
-          ...(await current.status(
-            request.params.specId,
-            request.query.from,
-            // Not asked for with an open update: that one is already decided.
-            () => mergedFor(request.params.specId, request.query.from, { fresh: false }),
-          )),
-          canUpdate: request.authz.can({
-            resource: SpecCapabilities,
-            capability: SpecCapabilities.capabilities.UpdateBranch,
-            scope: specScope(project, request.params.specId),
-          }),
-          canCompare: project !== undefined && request.authz.can(repositoryView()),
+          ...status,
+          ...(status.kind === 'operation' && status.readiness !== undefined
+            ? { readiness: await readableReadiness(engine, specId, status.readiness, canCompare) }
+            : {}),
+          canUpdate,
+          canCompare,
         };
       }),
   );
@@ -298,7 +308,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
         tags,
         summary: 'Read the readiness of a branch update to continue',
         description:
-          'What the Engine checks before Continue with the given `include` paths: markers left, conflicts waiting for a choice (with `accept` paths kept as Git left them), changed paths outside the conflicts, a running agent Turn, and the `reviewFingerprint` Continue sends back. It says the merge CAN be concluded, never that it was resolved correctly.' +
+          'What the Engine checks before Continue with the given `include` paths: markers left, conflicts waiting for a choice (with `accept` paths kept as Git left them), changed paths outside the conflicts, a running agent Turn, and the `reviewFingerprint` Continue sends back. `content` of a file is a digest of what it holds, only for a caller with `repository.view` at the project scope `{projectId}` and never for a file hidden from the changes reads; the fingerprint covers those files all the same. It says the merge CAN be concluded, never that it was resolved correctly.' +
           REFUSALS,
         params: BranchUpdateOperationParamsSchema,
         querystring: BranchUpdateReadinessQuerySchema,
@@ -306,15 +316,22 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
       },
     },
     (request, reply) =>
-      answer(reply, (current) => {
+      answer(reply, async (current) => {
         const { include, accept } = request.query;
         const list = (value: string | string[]) => (typeof value === 'string' ? [value] : value);
 
-        return readContinueReadiness(current, {
+        const readiness = await readContinueReadiness(current, {
           ...request.params,
           ...(include !== undefined ? { include: list(include) } : {}),
           ...(accept !== undefined ? { acceptedAsIs: list(accept) } : {}),
         });
+
+        return readableReadiness(
+          current,
+          request.params.specId,
+          readiness,
+          mayReadRepository(request),
+        );
       }),
   );
 
@@ -518,7 +535,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
 
         return {
           ...page,
-          canViewChanges: projectId() !== undefined && request.authz.can(repositoryView()),
+          canViewChanges: mayReadRepository(request),
         };
       }),
   );

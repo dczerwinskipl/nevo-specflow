@@ -19,9 +19,11 @@ export const WorktreeChangedFileSchema = Type.Object(
   {
     ...CommitChangedFileSchema.properties,
     /**
-     * What the path held when the list was read; absent when it holds no file (a deletion, a
-     * submodule, a repository inside the checkout, whose path ends with `/`) and for a hidden file.
-     * A patches request sends it back.
+     * What the path held when the list was read, the bytes only: a change of the mode alone keeps it.
+     * Absent when the path holds no file (a deletion, a submodule, a repository inside the checkout,
+     * whose path ends with `/`), for a hidden file and for one in a linked folder, whose lines are not
+     * counted either. A file taken out of the index alone is a deletion that has it. A patches request
+     * sends it back.
      */
     content: Type.Optional(WorktreeContentSchema),
     /**

@@ -12,11 +12,16 @@ import {
   readBranchUpdateOccupants,
   readBranchUpdateProgress,
   readBranchUpdateStatus,
+  readContinueReadiness,
+  resolveSpecificationForRead,
   SpecificationError,
   updateBranch,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 import Fastify from 'fastify';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RUNTIME_FASTIFY_OPTIONS } from '../../../server/app';
@@ -45,6 +50,8 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   readBranchUpdateOccupants: vi.fn(),
   readBranchUpdateProgress: vi.fn(),
   readBranchUpdateStatus: vi.fn(),
+  readContinueReadiness: vi.fn(),
+  resolveSpecificationForRead: vi.fn(),
   updateBranch: vi.fn(),
   resumeBranchUpdates: vi.fn(() => Promise.resolve([])),
 }));
@@ -60,6 +67,20 @@ const MERGED = {
   headCommit: 'c'.repeat(40),
   mergeCommit: 'd'.repeat(40),
   base: 'main',
+};
+const OPEN_OPERATION = {
+  operationId: OPERATION,
+  specId: SPEC,
+  occupants: [SPEC],
+  stage: 'conflicts',
+  branch: 'feature/x',
+  head: 'a'.repeat(40),
+  integration: { branch: 'main', source: 'configured', commit: 'b'.repeat(40) },
+  base: 'git',
+  conflicts: [],
+  resolvers: [],
+  createdAt: '2026-12-30T00:00:00.000Z',
+  updatedAt: '2026-12-30T00:00:00.000Z',
 };
 const occupant = (specId: string) => ({ specId, directory: 'specs/active/' + specId });
 const engine = { context: { project: { projectId: PROJECT } } } as unknown as SpecFlowEngine;
@@ -293,6 +314,83 @@ describe('branch update routes', () => {
       expect(mergedChanges).toHaveBeenCalledExactlyOnceWith(SPEC, { fresh: false });
     } finally {
       await app.close();
+    }
+  });
+
+  it('name the content of a file only to who may read it, and never of a hidden one', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'readiness-content-'));
+    await writeFile(join(root, '.nevoignore'), 'private/\n');
+    const content = 'c'.repeat(64);
+    const conflict = (path: string) => ({
+      ...{ path, kind: 'content', resolution: 'open', content },
+      ...{ markers: true, unmerged: true, present: true, edited: false },
+    });
+    const outside = (path: string) => ({ path, change: 'untracked', content });
+    const readiness = {
+      conflicts: [conflict('app.txt'), conflict('private/a.txt')],
+      markersRemaining: ['app.txt', 'private/a.txt'],
+      choiceRequired: [],
+      acceptedAsIs: [],
+      invalidAccept: [],
+      outsideChanges: [outside('.env'), outside('new.txt')],
+      included: [outside('private/b.txt'), outside('also.txt')],
+      invalidInclude: [],
+      turnRunning: false,
+      ready: false,
+      reviewFingerprint: 'f'.repeat(64),
+    };
+    vi.mocked(readContinueReadiness).mockResolvedValue(readiness as never);
+    vi.mocked(readBranchUpdateStatus).mockResolvedValue({
+      kind: 'operation',
+      operation: OPEN_OPERATION,
+      readiness,
+    } as never);
+    vi.mocked(resolveSpecificationForRead).mockResolvedValue({
+      status: 'available',
+      workspaceRoot: root,
+    } as never);
+    const read = async (canRead: boolean) => {
+      const app = appWithEngine(
+        authz().require,
+        undefined,
+        ({ capability }) => canRead && capability === 'repository.view',
+      );
+      const base = `/api/specs/${SPEC}/branch-update`;
+      try {
+        const own = await app.inject({ url: `${base}/${OPERATION}/readiness` });
+        const status = await app.inject({ url: base });
+        expect([own.statusCode, status.statusCode], own.body + status.body).toEqual([200, 200]);
+
+        return [own.json<object>(), status.json<{ readiness: object }>().readiness];
+      } finally {
+        await app.close();
+      }
+    };
+
+    try {
+      for (const answer of await read(true)) {
+        expect(answer).toMatchObject({ reviewFingerprint: readiness.reviewFingerprint });
+        const { conflicts, outsideChanges, included } = answer as typeof readiness;
+        const named = [...conflicts, ...outsideChanges, ...included].map((file) => [
+          file.path,
+          file.content,
+        ]);
+        expect(named).toEqual([
+          ['app.txt', content],
+          ['private/a.txt', undefined],
+          ['.env', undefined],
+          ['new.txt', content],
+          ['private/b.txt', undefined],
+          ['also.txt', content],
+        ]);
+      }
+
+      for (const answer of await read(false)) {
+        expect(answer).toMatchObject({ reviewFingerprint: readiness.reviewFingerprint });
+        expect(JSON.stringify(answer)).not.toContain(content);
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
     }
   });
 

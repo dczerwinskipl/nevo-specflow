@@ -109,7 +109,7 @@ export const BranchRemoteStateSchema = Type.Union([
             ahead: Type.Optional(Count),
             /**
              * What a push sends: commits that no branch of the remote and no merged change request
-             * has. `records` change only SpecFlow's records. It is not `ahead`: a commit that is on
+             * has. `records` change only SpecFlow's records; `code` is the rest, merges and empty commits too. It is not `ahead`: a commit that is on
              * another branch of the remote counts there and not here. So both are 0 with `to-push` when the branch only moved to commits of
              * another remote branch (after a fast-forward to `origin/main`): a push then sends no
              * commit, it moves the remote's branch.

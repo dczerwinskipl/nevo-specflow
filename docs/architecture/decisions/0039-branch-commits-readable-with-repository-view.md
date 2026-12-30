@@ -80,7 +80,10 @@ Specification-scoped grant or a viewer can read, and without rebuilding the auth
      They use `git status` and `git diff-index` without optional locks; `git diff HEAD` is not
      used, because it rewrites the index.
    - A symbolic link is shown as a link, by its own target. Nothing opens what it points at, inside
-     the checkout or outside.
+     the checkout or outside. The same holds for a linked folder on the way to a file: Git for Windows
+     goes through a junction, so such a file is named without its content and line counts.
+   - The digest of a file's content in the readiness of a branch update follows the same rules: only
+     with `repository.view`, and never for a hidden file.
 
 ## Consequences
 

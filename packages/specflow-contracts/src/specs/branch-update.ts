@@ -225,7 +225,10 @@ const OutsideChangeSchema = Type.Object(
       Type.Literal('modified'),
       Type.Literal('untracked'),
     ]),
-    /** As `WorktreeChangedFile.content`: which text of the file the fingerprint covers. */
+    /**
+     * As `WorktreeChangedFile.content`: which text of the file the fingerprint covers. Absent for a
+     * reader without `repository.view` at the project, and for a hidden file.
+     */
     content: Type.Optional(Hash),
   },
   closed,
@@ -259,7 +262,7 @@ export const ContinueReadinessSchema = Type.Object(
           present: Type.Boolean(),
           /** Changed since the conflicts were pinned: Abort discards it (needs a confirmation). */
           edited: Type.Boolean(),
-          /** As `WorktreeChangedFile.content`: which text of the file the fingerprint covers. */
+          /** As the `content` of an outside change. */
           content: Type.Optional(Hash),
         },
         closed,
@@ -769,7 +772,7 @@ export const BranchCommitSchema = Type.Object(
     merge: Type.Boolean(),
     /**
      * It changes only SpecFlow's files, by the rule `outgoing.records` of the state against the remote
-     * counts by. Never a merge.
+     * counts by. Never a merge, nor a commit that changes no file.
      */
     recordsOnly: Type.Optional(Type.Literal(true)),
     /** The SpecFlow record of a commit the Engine made; absent for any other commit. */

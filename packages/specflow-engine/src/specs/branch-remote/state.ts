@@ -15,6 +15,7 @@ import {
   type BranchUpdateTarget,
   type MergedChange,
 } from '../branch-update';
+import { closeIntegration } from '../lifecycle/close-integration';
 import { isPushing } from './activity';
 import { pushBlockers } from './blockers';
 import { projectRemote, remoteStateOf, type RepositoryRemoteState } from './fetch';
@@ -71,6 +72,8 @@ export type BranchRemoteState =
   | { readonly remote: null }
   | (Exclude<RepositoryRemoteState, { readonly remote: null }> &
       BranchAgainstRemote & {
+        /** A Close integrates the branch here, not through a change request. */
+        readonly closesLocally?: true;
         /** Why the branch cannot be pushed now, whatever its relation to the remote. */
         readonly blockers: readonly BranchUpdateBlocker[];
         /** This process is pushing the branch. */
@@ -128,10 +131,12 @@ export async function readTargetRemoteState(
   ]);
 
   const pinned = integration?.branch !== target.policy.integrationTargetBranch;
+  const closesLocally = closeIntegration(target.policy, target.workspace, true) === 'local';
 
   return {
     ...remoteStateOf(remote, record),
     ...(integration ? { integration: { ...integration, ...(pinned ? { pinned } : {}) } } : {}),
+    ...(closesLocally ? { closesLocally } : {}),
     ...(branch ? { branch } : {}),
     blockers,
   };

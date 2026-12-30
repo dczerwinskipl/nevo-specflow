@@ -3876,6 +3876,12 @@
                     },
                     "additionalProperties": false
                   },
+                  "closesLocally": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
                   "branch": {
                     "type": "object",
                     "required": [
@@ -86125,6 +86131,12 @@
                               },
                               "additionalProperties": false
                             },
+                            "closesLocally": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            },
                             "branch": {
                               "type": "object",
                               "required": [
@@ -87771,6 +87783,12 @@
                               },
                               "additionalProperties": false
                             },
+                            "closesLocally": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            },
                             "branch": {
                               "type": "object",
                               "required": [
@@ -89370,6 +89388,12 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "closesLocally": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
                         },
                         "branch": {
                           "type": "object",

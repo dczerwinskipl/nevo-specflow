@@ -89,6 +89,12 @@ export const BranchRemoteStateSchema = Type.Union([
           closed,
         ),
       ),
+      /**
+       * A Close brings the branch into the integration branch here, without a pull request: the
+       * project says so (`git.integration`), the Specification is in the main folder, or it is
+       * pinned to another branch. Without a remote it always does.
+       */
+      closesLocally: Type.Optional(Type.Literal(true)),
       /** The checkout's branch against the same name on the remote; absent on a detached HEAD. */
       branch: Type.Optional(
         Type.Object(

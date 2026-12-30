@@ -618,7 +618,9 @@ describe.concurrent('push and pull', { timeout: 120_000 }, () => {
     expect(git(root, 'merge-base', 'HEAD', published)).toBe(published);
     expect(await update('integration')).toMatchObject(completed);
     expect(await readNewChangeRequest(engine, specId, merged)).toBe('available');
-    expect((await push()).state).toMatchObject({ branch: { state: 'in-sync' } });
+    const { state } = await push();
+    expect(state).toMatchObject({ branch: { state: 'in-sync' } });
+    expect(state).not.toHaveProperty('closesLocally');
 
     // Put back by somebody else, a version this branch once had is not its own.
     git(colleague, 'fetch', 'origin');
@@ -667,6 +669,7 @@ describe.concurrent('push and pull', { timeout: 120_000 }, () => {
     await fetchProjectRemote(engine);
     expect(await readBranchRemoteState(engine, specId, { commits: false })).toMatchObject({
       integration: { branch: feature, pinned: true, local: { ahead: 0, behind: 1 } },
+      closesLocally: true,
     });
     await expect(pullIntegrationBranch(engine, { branch: feature })).rejects.toMatchObject({
       code: 'PULL_STALE',
@@ -680,7 +683,11 @@ describe.concurrent('push and pull', { timeout: 120_000 }, () => {
     expect(refs()).toEqual(before);
 
     const own = await readBranchRemoteState(engine, parent.specId, { commits: false });
-    expect(own).toMatchObject({ integration: { branch: 'main', local: { behind: 1 } } });
+    // In the main folder, so a Close has no branch to propose.
+    expect(own).toMatchObject({
+      integration: { branch: 'main', local: { behind: 1 } },
+      closesLocally: true,
+    });
     expect(own).not.toHaveProperty('integration.pinned');
   });
 

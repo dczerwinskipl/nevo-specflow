@@ -1332,4 +1332,27 @@ describe('Session feed and a deleted or archived Session', () => {
     expect(reopened.interactionDraft('q-stale')).toEqual({ optionIds: [], text: '' });
     reopened.disconnect();
   });
+  it('discards an unconfirmed retained request and restores its message to the draft', async () => {
+    const { storage, api } = setup();
+    api.start = vi
+      .fn<ManagedSessionsApi['start']>()
+      .mockRejectedValueOnce(new Error('Network lost'));
+    const feed = createSessionFeed(api, 'session', 'actor', storage);
+    feed.connect();
+    await vi.waitFor(() => expect(feed.getSnapshot().snapshot).toBeDefined());
+
+    feed.setDraft('Unsent instruction');
+    await feed.send();
+    expect(feed.getSnapshot().pending?.message).toBe('Unsent instruction');
+    expect(feed.getSnapshot().sendFailure).toBe('unconfirmed');
+    expect(storage.getItem('nevo:session:actor:session:pending')).not.toBeNull();
+
+    expect(feed.discardPending()).toBe(true);
+    expect(feed.getSnapshot().pending).toBeUndefined();
+    expect(feed.getSnapshot().commandError).toBe(false);
+    expect(feed.getSnapshot().draft).toBe('Unsent instruction');
+    expect(storage.getItem('nevo:session:actor:session:pending')).toBeNull();
+    expect(storage.getItem('nevo:session:actor:session:draft')).toBe('Unsent instruction');
+    feed.disconnect();
+  });
 });

@@ -1250,16 +1250,35 @@ export function createSessionFeed(
       }
     },
     /**
-     * The explicit way out of an unreadable retained Turn record (it may already have been
-     * applied). Resolves whether the record is gone and a new command may be sent.
+     * The explicit way out of a retained Turn record (unreadable or unconfirmed; it may already have
+     * been applied). Resolves whether the record is gone and a new command may be sent.
      */
     discardPending() {
-      if (retention !== 'unreadable' || !releaseRetained()) {
+      if (retention === 'unreadable') {
+        if (!releaseRetained()) {
+          return false;
+        }
+
+        retention = 'ready';
+        notify({ ...state, pendingUnreadable: false, commandError: false });
+
+        return true;
+      }
+
+      const request = state.pending;
+      if (!request || state.commandBusy || !releaseRetained(JSON.stringify(request))) {
         return false;
       }
 
-      retention = 'ready';
-      notify({ ...state, pendingUnreadable: false, commandError: false });
+      sentSince = undefined;
+      const draft = state.draft || (parseAnswerMessage(request.message) ? '' : request.message);
+      if (!state.draft && draft) {
+        save(':draft', draft);
+      }
+
+      const next: FeedState = { ...state, draft, commandError: false };
+      delete next.pending;
+      notify(next);
 
       return true;
     },

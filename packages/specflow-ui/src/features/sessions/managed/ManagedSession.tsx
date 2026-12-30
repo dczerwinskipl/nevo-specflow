@@ -1289,13 +1289,23 @@ function ManagedSessionConversation({
                                     : 'managedSession.unconfirmedCheckBody',
                                 )}
                               </p>
-                              <Button
-                                size="sm"
-                                disabled={state.commandBusy}
-                                onClick={() => void feed.checkUnconfirmed()}
-                              >
-                                {t('managedSession.unconfirmedCheck')}
-                              </Button>
+                              <div className="flex flex-wrap gap-2">
+                                <Button
+                                  size="sm"
+                                  disabled={state.commandBusy}
+                                  onClick={() => void feed.checkUnconfirmed()}
+                                >
+                                  {t('managedSession.unconfirmedCheck')}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  disabled={state.commandBusy}
+                                  onClick={() => feed.discardPending()}
+                                >
+                                  {t('managedSession.discardSavedRequest')}
+                                </Button>
+                              </div>
                             </Alert>
                           ) : state.sendFailure ? (
                             <Alert

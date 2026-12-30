@@ -6,6 +6,11 @@ import type { CloseStandingKind } from '../model';
  * an archive that needs none is merged without them. One that nobody requires can still start later.
  */
 const CI_STARTS_MS = 3 * 60_000;
+/**
+ * Until then a host may still work out whether an archive without checks can be merged: it starts again
+ * whenever the integration branch moves. After it a person is asked.
+ */
+const HOST_SETTLES_MS = 2 * CI_STARTS_MS;
 
 /**
  * A result is missing and nothing is known to run: no check has started, one waits for a person, or an
@@ -49,8 +54,19 @@ export function mergeWaitsFor(
       return 'ci-running';
     }
 
+    if (ci === 'not-started') {
+      switch (merge?.state) {
+        case 'unchecked':
+          return asked;
+        case 'underway':
+          return 'ci-running';
+        case 'checking':
+          return quietMs < HOST_SETTLES_MS ? 'ci-running' : 'ci-silent';
+      }
+    }
+
     // A check that waits, a required one that is missing and a host that does not say need a person.
-    return ci === 'not-started' && merge?.state === 'unchecked' ? asked : 'ci-silent';
+    return 'ci-silent';
   }
 
   if (ci === 'running') {

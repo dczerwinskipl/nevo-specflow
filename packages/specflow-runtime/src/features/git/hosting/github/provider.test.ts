@@ -562,6 +562,7 @@ describe('the merge', () => {
       ['no base branch', { baseRef: null }],
       ['an error at the rules', {}, [{ type: 'INTERNAL', path: at('rules') }]],
       ['an error at the update rule', {}, [{ type: 'FORBIDDEN', path: at('refUpdateRule') }]],
+      ['an error that does not say where', {}, [{ type: 'INTERNAL' }]],
       ['a failure at the protection', {}, [{ type: 'INTERNAL', path: at('branchProtectionRule') }]],
     ])('is not said to need none with %s', async (_name, fields, errors) => {
       expect(await without(fields, errors)).not.toHaveProperty('needsNoChecks');

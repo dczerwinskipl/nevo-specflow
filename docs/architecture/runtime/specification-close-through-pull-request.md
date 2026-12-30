@@ -101,11 +101,13 @@ When the host is silent, the last known kind stays and `failedLooks` counts up t
 
 `ci-running` ends after 3 minutes in which the archive commit has no CI results and nothing is known to run:
 
-| What the host shows                                                                        | Then                  |
-| ------------------------------------------------------------------------------------------ | --------------------- |
-| No check at all. It surely requires none and allows the merge                              | The archive is merged |
-| No check at all, and a required one is missing, or the host does not say one of the above  | `ci-silent`           |
-| A check that waits for a person, or an external CI with only `pending`. It may be building | `ci-silent`           |
+| What the host shows                                                                        | Then                                              |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| No check at all. It surely requires none and allows the merge                              | The archive is merged                             |
+| No check at all, and a required one is missing, or the host does not surely allow it       | `ci-silent`                                       |
+| No check at all, and the host still works out the merge                                    | `ci-running` for 3 more minutes, then `ci-silent` |
+| No check at all, and the host merges it already or has it in its queue                     | `ci-running`                                      |
+| A check that waits for a person, or an external CI with only `pending`. It may be building | `ci-silent`                                       |
 
 A path filter that leaves out `specs/**` is the usual reason for the first row. The journal has the time as
 `quiet`, so a restart does not start it again. A check that is queued or running, a new commit and the change
@@ -113,8 +115,9 @@ from a waiting check to none do. With `ci-silent` the looks go on as before.
 
 For GitHub "surely" means that all of this was read:
 
-- `mergeStateStatus` is `CLEAN`. A run that waits for an approval is not in the list of checks, but makes it
-  `UNSTABLE`. A required check that is missing makes it `BLOCKED`.
+- `mergeStateStatus` is `CLEAN`, or `HAS_HOOKS` on a server with pre-receive hooks. A run that waits for an
+  approval is not in the list of checks, but makes it `UNSTABLE`. A required check that is missing makes it
+  `BLOCKED`.
 - No ruleset and no classic protection names a required check. An account that may not read the classic
   protection sees its checks in `refUpdateRule`.
 - The base branch has no merge queue, and every rule is of a type that never waits for a run.

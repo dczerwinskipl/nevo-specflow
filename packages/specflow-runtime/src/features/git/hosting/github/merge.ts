@@ -179,7 +179,8 @@ const RULES_WITHOUT_RUNS: ReadonlySet<string> = new Set([
  * - The rules, all of them read. The names of required checks are checks themselves (`expected`), so
  *   what is left are rules that wait for something else, such as a merge queue or a required workflow.
  *   An account without the right to read `branchProtectionRule` gets `null` or FORBIDDEN there, and the
- *   same names in `refUpdateRule`; any other error hides them.
+ *   same names in `refUpdateRule`; any other error hides them. One without a path can be about
+ *   anything.
  */
 export function requiresNoChecks(pull: PullRequest, errors: AnswerErrors): boolean {
   const rules = pull.baseRef?.rules?.nodes;
@@ -190,6 +191,9 @@ export function requiresNoChecks(pull: PullRequest, errors: AnswerErrors): boole
     rules != null &&
     rules.length < PAGE &&
     rules.every((rule) => rule?.type != null && RULES_WITHOUT_RUNS.has(rule.type)) &&
-    !errors.some(({ type, path }) => path?.includes('branchProtectionRule') && type !== 'FORBIDDEN')
+    !errors.some(
+      ({ type, path }) =>
+        !path?.length || (path.includes('branchProtectionRule') && type !== 'FORBIDDEN'),
+    )
   );
 }

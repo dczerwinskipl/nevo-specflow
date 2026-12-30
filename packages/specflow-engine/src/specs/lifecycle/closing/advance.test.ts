@@ -73,9 +73,9 @@ describe('what an archive waits for before SpecFlow merges it', () => {
     ['no check, and a required one is missing', { ci: 'not-started' }, 'ci-silent'],
     ['no check, and "ready" alone', { ci: 'not-started', merge: ready }, 'ci-silent'],
     [
-      'no check, and a host that works it out',
-      { ci: 'not-started', merge: { state: 'checking', blockers: [] } },
-      'ci-silent',
+      'no check, and a host that merges it already',
+      { ci: 'not-started', merge: { state: 'underway', blockers: [] } },
+      'ci-running',
     ],
     ['no check, and another rule', { ci: 'not-started', merge: blocked('other') }, 'ci-silent'],
     ['no check, and a missing review', { ci: 'not-started', merge: blocked('review') }, 'review'],
@@ -89,6 +89,19 @@ describe('what an archive waits for before SpecFlow merges it', () => {
     expect(mergeWaitsFor(request, can, 3 * MINUTE - 1)).toBe(
       expected === undefined || expected === 'ci-silent' ? 'ci-running' : expected,
     );
+  });
+
+  it('a host that works out the merge without checks, for 3 more minutes', () => {
+    const waitsFor = (ci: 'not-started' | 'waiting', quietMs: number) =>
+      mergeWaitsFor(
+        { ci, merge: { state: 'checking', blockers: [] } },
+        { boundMerge: true },
+        quietMs,
+      );
+
+    expect(waitsFor('not-started', 6 * MINUTE - 1)).toBe('ci-running');
+    expect(waitsFor('not-started', 6 * MINUTE)).toBe('ci-silent');
+    expect(waitsFor('waiting', 3 * MINUTE)).toBe('ci-silent');
   });
 
   it('somebody at a host that cannot merge one commit only', () => {

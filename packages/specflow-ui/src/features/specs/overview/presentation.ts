@@ -1,3 +1,4 @@
+import type { SpecificationClosing } from '@nevo/specflow-contracts/specs';
 import type { SituationAttention } from '../../tasks';
 import { mapAttentionItem } from '../read-model';
 import type {
@@ -19,6 +20,7 @@ type PullRequests =
  *
  * - `workflow`: where its workflow run stands, the Overview's Now in a few lines; with `attention`
  *   when the workflow needs a person (the item the Overview's Requires attention lists first);
+ * - `closing`: it is being closed through a pull request, unless the workflow needs a person;
  * - `attention`: an attention signal that is not the workflow's (a Session, demo evidence only);
  * - `sessions`: Sessions execute while the workflow position is unknown (demo evidence only);
  * - `unreadable`: the workflow could not be read, and why;
@@ -26,6 +28,7 @@ type PullRequests =
  */
 export type CurrentSummary =
   | { kind: 'workflow'; workflow: CurrentSpecWorkflow; attention?: SituationAttention }
+  | { kind: 'closing'; closing: SpecificationClosing }
   | { kind: 'attention'; reason?: CurrentSpecAttentionReason; count?: number }
   | { kind: 'sessions'; executionCount: number }
   | { kind: 'unreadable'; reason: CurrentSpecUnreadableReason }
@@ -62,6 +65,8 @@ export interface ArchiveSpecRowModel extends RowIdentity {
   readonly pullRequests?: PullRequests;
   /** When it was closed, or when its work was completed where only that is known. */
   readonly closedAt: string | undefined;
+  /** What a Close through a pull request still has to do. */
+  readonly closing?: SpecificationClosing;
 }
 
 export type SpecRowModel = CurrentSpecRowModel | ArchiveSpecRowModel;
@@ -118,6 +123,7 @@ export function archiveRow(item: ArchivedSpecOverviewItem): ArchiveSpecRowModel 
           : undefined,
     collection: 'archive',
     closedAt: closedAt(item),
+    ...(item.closing ? { closing: item.closing } : {}),
   };
 }
 
@@ -142,6 +148,10 @@ export function sortArchiveItems(items: readonly ArchivedSpecOverviewItem[]) {
 function currentSummary(item: CurrentSpecOverviewItem): CurrentSummary {
   if (item.unreadable) {
     return { kind: 'unreadable', reason: item.unreadable.reason };
+  }
+
+  if (item.closing && !item.attention) {
+    return { kind: 'closing', closing: item.closing };
   }
 
   switch (item.classification.section) {

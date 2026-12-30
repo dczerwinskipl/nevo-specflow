@@ -77,6 +77,15 @@ describe('SpecsOverview states', () => {
     expect(document.querySelector('[data-spec-id]')).toBeNull();
   });
 
+  it('says that it could not read what is being closed', () => {
+    const state = loaded();
+    renderOverview({ ...state, projection: { ...state.projection!, closingsUnreadable: true } });
+    expect(
+      screen.getByText('SpecFlow could not read which specifications are being closed.'),
+    ).toBeTruthy();
+    expect(document.querySelector('[data-spec-id]')).toBeTruthy();
+  });
+
   it('says the list is unavailable and retries on request when nothing could be read', () => {
     const { onRefresh } = renderOverview({
       collection: 'current',

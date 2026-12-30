@@ -5,6 +5,7 @@ import {
   AppContentContainer,
   AppWorkspace,
   AppWorkspaceBody,
+  InlineNote,
   SegmentedControl,
   TextInput,
   Typography,
@@ -161,6 +162,11 @@ export function SpecsOverview({
                   {...(state.errorCause ? { cause: state.errorCause } : {})}
                   onRetry={onRefresh}
                 />
+              ) : null}
+              {projection?.closingsUnreadable ? (
+                <InlineNote tone="attention" announce="status">
+                  {t('specifications.closingsUnreadable')}
+                </InlineNote>
               ) : null}
               {operationsPanel}
               <div ref={appearance} className="flex min-w-0 flex-1 flex-col">

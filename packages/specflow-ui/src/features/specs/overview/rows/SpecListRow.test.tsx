@@ -11,6 +11,7 @@ import {
   workflowFixtures,
 } from '../../../../../test-support/specs/overview/fixtures';
 import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
+import { closings } from '../../../git/next-action/closing.stories-support';
 import { archiveRow, currentRow } from '../presentation';
 import { SpecListRow, type SpecListRowProps } from './SpecListRow';
 
@@ -152,6 +153,47 @@ describe('SpecListRow situation', () => {
     expect(screen.getByRole('img', { name: 'Step 6 of 7: Waiting for Tasks' })).toBeTruthy();
     // The Tasks the owner can start stand with the Task progress, in the Now's words.
     expect(document.querySelector('[data-task-progress-side]')?.textContent).toBe('5 ready');
+  });
+
+  it('says how its Close stands in place of a finished workflow', () => {
+    expect(
+      situation({
+        closing: closings['ci-running'](),
+        classification: { section: 'in-progress' },
+      }),
+    ).toBe('Closing | Step 2 of 5 | PR #83 with the archive is waiting for CI');
+    cleanup();
+
+    expect(
+      situation({
+        closing: closings['ci-failed'](),
+        classification: { section: 'requires-attention' },
+      }),
+    ).toBe('PR #83 with the archive: CI failed | Closing | Step 2 of 5');
+  });
+
+  it('leads with what the workflow needs also during a Close', () => {
+    expect(
+      situation({
+        closing: closings['ci-running'](),
+        workflow: waitingForTasks(),
+        attention: startReviewAttention,
+        classification: { section: 'requires-attention' },
+      }),
+    ).not.toContain('Closing');
+  });
+
+  it('says of a closed one only what waits for the person', () => {
+    const closed = (scenario: 'worktree' | 'main-behind') => {
+      renderRow({ item: archiveRow({ ...createArchiveItem(), closing: closings[scenario]() }) });
+      const left = document.querySelector('[data-closing-stopped]')?.textContent ?? '';
+      cleanup();
+
+      return left.replaceAll('\u00a0', ' ');
+    };
+
+    expect(closed('worktree')).toBe('');
+    expect(closed('main-behind')).toContain('has 2 commits of its own');
   });
 
   it('shows no bar and no zero counts when every Task was cancelled', () => {

@@ -1,5 +1,6 @@
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { build } from 'tsdown';
@@ -36,7 +37,7 @@ it('declares an entry that another entry imports before the entry itself is reso
   writeFileSync(join(fixture, 'src', 'extra.ts'), 'export const extra: number = 2;\n');
 
   let importedFirst = false;
-  const transformed = Promise.withResolvers<void>();
+  const transformed = Promise.withResolvers<boolean>();
 
   // The options that decide about declarations are those of `tools/build-package.mjs`.
   await build({
@@ -59,8 +60,8 @@ it('declares an entry that another entry imports before the entry itself is reso
           order: 'pre',
           async handler(source, importer, { isEntry }) {
             if (!importer && isEntry && source.endsWith('extra.ts')) {
-              await transformed.promise;
-              importedFirst = true;
+              // Without an import before the entry this order is gone: let the build end and fail below.
+              importedFirst = await Promise.race([transformed.promise, setTimeout(2000, false)]);
             }
 
             return null;
@@ -70,7 +71,7 @@ it('declares an entry that another entry imports before the entry itself is reso
           order: 'post',
           handler(_code, id) {
             if (id.endsWith('extra.ts')) {
-              transformed.resolve();
+              transformed.resolve(true);
             }
           },
         },
@@ -85,4 +86,4 @@ it('declares an entry that another entry imports before the entry itself is reso
     'index.d.ts',
     'index.js',
   ]);
-});
+}, 30_000);

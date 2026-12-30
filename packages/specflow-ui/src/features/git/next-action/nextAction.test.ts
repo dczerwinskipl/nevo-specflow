@@ -1,5 +1,4 @@
 import {
-  CLOSING_STANDINGS,
   NOT_INTEGRATED_REASONS,
   type ChangeRequest,
   type SpecificationClosing,
@@ -24,8 +23,8 @@ import {
   requestsOf,
   statusOf,
 } from '../repository/reads.stories-support';
-import { kindOfRefusal } from './closing';
 import { nextAction, type NextFacts } from './nextAction';
+import { kindOfRefusal } from './notIntegrated';
 
 const pl = createSpecFlowI18n('pl');
 
@@ -115,7 +114,7 @@ describe('the next action of finished work', () => {
     [
       'its CI failed',
       [{}, { closing: closing({ kind: 'ci-failed', at }) }],
-      ['closing', 'CI w PR #81 z archiwum nie przeszło ›host', 'open-request'],
+      ['closing', 'CI w PR #81 z archiwum nie przeszło', 'open-request'],
     ],
     [
       'the host is silent for the third time',
@@ -130,17 +129,12 @@ describe('the next action of finished work', () => {
     [
       'the person lost the right',
       [{}, { closing: closing({ kind: 'not-allowed', at }) }],
-      ['closing', 'Brak uprawnień do zamknięcia ›host', 'close'],
+      ['closing', 'Brak uprawnień do zamknięcia ›host', 'take-closing'],
     ],
     [
       'closed, local main has commits of its own',
       [{}, { closing: closing({ kind: 'main-not-level', at, reason: 'own-commits', count: 2 }) }],
-      ['main-not-level', 'Lokalny main ma 2 własne commity ›host', 'open-project-repository'],
-    ],
-    [
-      'an archive of before closings',
-      [everything, { isArchiveWaiting: true }],
-      ['archive-not-merged', 'Archiwum nie jest w main', 'open-branch'],
+      ['main-not-level', 'W lokalnym main są 2 własne commity ›host', 'resume-closing'],
     ],
     // 4–6: the checkout
     [
@@ -514,17 +508,9 @@ describe('the next action of finished work', () => {
       'closing',
       cancelling.cancelling
         ? 'Trwa anulowanie zamykania ›host'
-        : 'Trwa zamykanie specyfikacji ›host',
+        : 'Sprawdzanie PR #81 z archiwum ›host',
       '–',
     ]);
-  });
-
-  it.each(CLOSING_STANDINGS)('has a line for a closing that waits: %s', (kind) => {
-    const [, line, action] = said({}, { closing: closing({ kind, at }) });
-
-    expect(line).not.toMatch(/git\.next|\{\{/);
-    // Only CI goes on by itself.
-    expect(action === '–').toBe(kind === 'ci-running');
   });
 
   it('gives every refusal of a Close an action of the screen', () => {

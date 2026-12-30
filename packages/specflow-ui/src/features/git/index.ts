@@ -22,12 +22,21 @@ export { useFreshIntegration, type IntegrationPull } from './remote/useFreshInte
 export { ListedPullRequest, useListedPullRequests } from './change-requests/ListedPullRequest';
 /** The next action of finished work, up to its Close: one rule for every place that names it. */
 export {
+  ClosingProgress,
   NextActionButton,
   NextLine,
-  kindOfRefusal,
-  type NextAction,
-  type NextKind,
+  NextStepButton,
+  RefusedCloseAction,
+  RefusedCloseStatus,
+  closingAction,
+  isClosingStopped,
+  mainNotLevelHelp,
+  useMergesThroughRequests,
+  useNextAction,
+  type ClosingCommands,
 } from './next-action';
+/** A page of the host, in a new tab. */
+export { ExternalLink } from './change-requests/ExternalLink';
 /** The pull request in Now once the Tasks are finished, while the workflow has steps left. */
 export { PullRequestInNow } from './change-requests/CurrentPullRequest';
 /** One file's difference, from its patch. */

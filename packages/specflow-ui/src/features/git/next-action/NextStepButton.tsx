@@ -22,6 +22,12 @@ interface StepProps {
   readonly variant: StepVariant;
 }
 
+/** Goes on with a closing that waits, or gives it up. */
+export interface ClosingCommands {
+  readonly start: (command: 'resume' | 'cancel') => void;
+  readonly isPending: boolean;
+}
+
 /** Holds a step while what it follows from is read again. */
 interface Held {
   readonly isHeld: boolean;
@@ -116,8 +122,8 @@ export interface NextStepButtonProps extends StepProps, Partial<Held> {
   readonly provider: HostingProvider | undefined;
   /** Opens the Close dialog; absent where there is none. */
   readonly onClose?: (() => void) | undefined;
-  /** Goes on with a closing that waits, or gives it up. */
-  readonly onClosing?: ((step: 'resume' | 'cancel') => void) | undefined;
+  /** Absent for a person who may not close it. */
+  readonly closing?: ClosingCommands | undefined;
 }
 
 /** The button of the next action: it does it here, or opens the page that has it. */
@@ -129,7 +135,7 @@ export function NextStepButton({
   variant,
   isHeld = false,
   onClose,
-  onClosing,
+  closing,
 }: NextStepButtonProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -139,6 +145,17 @@ export function NextStepButton({
       {label}
     </Button>
   );
+  const closingButton = (label: string, command: 'resume' | 'cancel') =>
+    closing ? (
+      <Button
+        variant={variant}
+        disabled={closing.isPending}
+        aria-busy={closing.isPending || undefined}
+        onClick={() => closing.start(command)}
+      >
+        {label}
+      </Button>
+    ) : null;
   const toBranch = (
     state: { specflowUpdateBranch?: true; specflowCreateChangeRequest?: true } = {},
   ) =>
@@ -196,16 +213,11 @@ export function NextStepButton({
     case 'close':
       return onClose ? button(t('workflowExecution.close.action'), onClose) : null;
     case 'resume-closing':
-      return onClosing
-        ? button(t('git.changeRequests.checkAgain'), () => onClosing('resume'))
-        : null;
+      return closingButton(t('git.changeRequests.checkAgain'), 'resume');
+    case 'take-closing':
+      return closingButton(t('git.next.step.take-closing'), 'resume');
     case 'cancel-closing':
-      return onClosing
-        ? button(t('git.next.step.cancel-closing'), () => onClosing('cancel'))
-        : null;
-    // The Repository page of the project does not exist yet.
-    case 'open-project-repository':
-      return null;
+      return closingButton(t('git.next.step.cancel-closing'), 'cancel');
   }
 }
 

@@ -195,6 +195,8 @@
     "staleCommandsOff": "Polecenia są wyłączone, dopóki strona nie zostanie odczytana ponownie.",
     "details": {
       "title": "Szczegóły",
+      "closed": "Zamknięta",
+      "archive": "PR z archiwum",
       "workflow": "Przepływ pracy",
       "revision": "Rewizja",
       "revisionValue": "Wersja {{version}} · {{revision}}",
@@ -220,6 +222,7 @@
     "moreActions": "Akcje specyfikacji",
     "search": "Szukaj specyfikacji",
     "loading": "Ładowanie specyfikacji",
+    "closingsUnreadable": "Nie udało się odczytać, które specyfikacje są zamykane.",
     "unavailable": "Nie udało się wczytać specyfikacji",
     "refreshFailed": "Nie udało się odświeżyć specyfikacji",
     "refreshFailedDescription": "Wyświetlana jest ostatnio wczytana kolekcja. Spróbuj ponownie, aby pobrać aktualny stan.",
@@ -3543,7 +3546,8 @@
         "forbidden": "Nie masz uprawnień do tej operacji.",
         "filesNeedDecision": "W worktree są pliki spoza Gita. Sprawdź ponownie, aby je zobaczyć.",
         "notMerged": "Branch docelowy nie ma wszystkich zmian z tego brancha. Najpierw je zmerguj.",
-        "nothingClosed": "Nic nie zostało zamknięte. Sprawdź ponownie."
+        "nothingClosed": "Nic nie zostało zamknięte. Sprawdź ponownie.",
+        "alreadyMerging": "Archiwum jest już mergowane, zamykania nie da się anulować."
       },
       "repository": {
         "checkout": {
@@ -3618,7 +3622,7 @@
         },
         "throughRequest": {
           "title": "Branch trafia do brancha integracyjnego przez pull request",
-          "line": "Najpierw zmerguj jego pull request."
+          "line": "Zaktualizuj branch albo zmerguj jego pull request."
         },
         "named": {
           "projectConfig": {
@@ -3820,6 +3824,12 @@
       "unknown": {
         "title": "Nie wiadomo, czy zamknięto",
         "line": "Odpowiedź zaginęła. Sprawdź ponownie."
+      },
+      "throughRequest": {
+        "merged": "PR {{reference}} jest zmergowany",
+        "integrated": "Zmiany są w {{branch}}",
+        "archive": "Archiwum trafi do {{branch}} przez osobny PR. SpecFlow zmerguje go, gdy przejdzie CI i spełni pozostałe wymagania repozytorium.",
+        "byHand": "SpecFlow wypchnie branch z archiwum. Zmerguj go do {{branch}} na hoście Gita."
       }
     },
     "abandon": {
@@ -5776,7 +5786,6 @@
     "next": {
       "agentWorking": "Agent pracuje",
       "agentUnknown": "Nie wiadomo, czy agent skończył",
-      "archiveWaits": "Archiwum nie jest w {{target}}",
       "host": "Host Gita",
       "request": "{{request}} {{reference}} · {{state}}",
       "leavesOut_one": "{{request}} {{reference}} nie obejmuje {{count}} commita",
@@ -5798,11 +5807,29 @@
         "merge": "Zmerguj…",
         "open-ci": "Otwórz CI/CD",
         "open-request": "Otwórz PR #{{number}}",
-        "cancel-closing": "Anuluj zamykanie"
+        "cancel-closing": "Anuluj zamykanie",
+        "take-closing": "Wznów zamykanie"
       },
       "closing": {
-        "running": "Trwa zamykanie specyfikacji",
+        "title": "Zamykanie specyfikacji",
+        "short": "Zamykanie",
+        "step": {
+          "request": "Pull request z archiwum",
+          "waiting": "CI i wymagania repozytorium",
+          "merge": "Merge archiwum",
+          "local-branch": "Aktualizacja lokalnego brancha",
+          "worktree": "Usunięcie worktree"
+        },
+        "running": {
+          "request": "Tworzenie {{request}}",
+          "waiting": "Sprawdzanie {{request}}",
+          "merge": "Trwa merge {{request}}",
+          "local-branch": "Aktualizowanie lokalnego {{target}}",
+          "worktree": "Usuwanie worktree"
+        },
         "cancelling": "Trwa anulowanie zamykania",
+        "failed": "Zamykanie przerwał błąd. Opis jest w logu SpecFlow.",
+        "cancelFailed": "Anulowanie przerwał błąd. Opis jest w logu SpecFlow.",
         "request": "PR z archiwum",
         "requestNumbered": "PR #{{number}} z archiwum",
         "not-fetched": "Fetch się nie udał",
@@ -5823,25 +5850,65 @@
         "other-changes": "W {{request}} są też inne zmiany",
         "other-base": "{{request}} ma inny branch docelowy",
         "request-closed": "{{request}} został zamknięty",
+        "merge-arrives": "{{request}} jest zmergowany, trwa fetch",
         "merge-not-in-main": "{{request}} jest zmergowany, ale nie ma go w {{target}}",
         "files-changed": "Pliki specyfikacji zmieniły się",
-        "not-allowed": "Brak uprawnień do zamknięcia"
+        "not-allowed": "Brak uprawnień do zamknięcia",
+        "because": {
+          "auth": "Git nie może się zalogować do repozytorium",
+          "no-remote": "Repozytorium nie ma remote'a",
+          "no-integration-branch": "Remote nie ma brancha docelowego",
+          "pre-push-hook": "Hook pre-push odrzucił push archiwum",
+          "remote": "Remote odrzucił push archiwum",
+          "other-repository": "Push trafia do innego repozytorium niż fetch",
+          "nothing-new": "{{host}} nie widzi zmian w branchu z archiwum",
+          "branch-not-found": "{{host}} nie ma brancha z archiwum",
+          "new-commits": "{{request}} ma nowe commity",
+          "changed": "{{request}} zmienił się w trakcie merge",
+          "not-confirmed": "{{host}} nie potwierdził merge"
+        }
       },
       "main": {
+        "own-commits_one": "W lokalnym {{target}} jest {{count}} własny commit",
+        "own-commits_few": "W lokalnym {{target}} są {{count}} własne commity",
+        "own-commits_many": "W lokalnym {{target}} jest {{count}} własnych commitów",
+        "own-commits_other": "W lokalnym {{target}} jest {{count}} własnego commita",
+        "dirty_one": "Główny folder ma {{count}} niezacommitowany plik",
+        "dirty_few": "Główny folder ma {{count}} niezacommitowane pliki",
+        "dirty_many": "Główny folder ma {{count}} niezacommitowanych plików",
+        "dirty_other": "Główny folder ma {{count}} niezacommitowanego pliku",
+        "not-fetched": "Fetch się nie udał",
+        "not-on-remote": "Remote nie ma już brancha docelowego",
         "main-folder-elsewhere": "Główny folder jest na innym branchu",
         "busy": "W głównym folderze trwa inna operacja",
         "unfinished-operation": "Operacja Git w głównym folderze nie jest skończona",
-        "dirty_one": "Główny folder ma {{count}} niezacommitowany plik",
-        "dirty_few": "Główny folder ma {{count}} niezacommitowane pliki",
-        "dirty_many": "Główny folder ma {{count}} niezacommitowanych plików",
-        "dirty_other": "Główny folder ma {{count}} niezacommitowanego pliku",
-        "own-commits_one": "Lokalny {{target}} ma {{count}} własny commit",
-        "own-commits_few": "Lokalny {{target}} ma {{count}} własne commity",
-        "own-commits_many": "Lokalny {{target}} ma {{count}} własnych commitów",
-        "own-commits_other": "Lokalny {{target}} ma {{count}} własnego commita",
         "ignored-file-in-the-way": "Ignorowany plik w głównym folderze blokuje pull",
-        "archive-missing": "W {{target}} nie ma już archiwum. Przywróć je tam.",
-        "other": "Lokalny {{target}} nie ma jeszcze archiwum"
+        "archive-missing": "W {{target}} nie ma już archiwum",
+        "specification-unreadable": "Nie da się odczytać specyfikacji w głównym folderze",
+        "binding-changed": "Specyfikacja jest już powiązana z innym folderem",
+        "other": "W lokalnym {{target}} nie ma jeszcze archiwum",
+        "help": {
+          "own-commits": "Przenieś je na inny branch.",
+          "dirty": "Zrób ich commit na innym branchu albo stash.",
+          "main-folder-elsewhere": "Przełącz go na {{target}}.",
+          "unfinished-operation": "Dokończ ją albo przerwij.",
+          "ignored-file-in-the-way": "Przenieś go albo zmień mu nazwę.",
+          "archive-missing": "Przywróć je w {{target}} na hoście Gita.",
+          "specification-unreadable": "Popraw jej pliki."
+        }
+      },
+      "target": "branchu integracyjnym",
+      "refused": {
+        "request-open": "PR #{{number}} nie jest zmergowany",
+        "merge-by-hand": "Branch nie jest zmergowany do {{branch}}",
+        "missing": "Nie wszystkie zmiany są w {{branch}}",
+        "pull-first": "Branch na remote ma nowe commity",
+        "push-blocked": "Push jest teraz zablokowany",
+        "unknown": "Nie wiadomo, czy zmiany są w {{branch}}",
+        "taken-back": "Zmiany z brancha wycofano z {{branch}}",
+        "other-archive-in-main": "W {{branch}} jest już inne archiwum tej specyfikacji",
+        "afterMerge": "Specyfikację zamkniesz po merge.",
+        "since": "Powstały po merge PR {{reference}}."
       }
     },
     "repository": {

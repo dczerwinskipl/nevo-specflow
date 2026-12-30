@@ -1,0 +1,83 @@
+import {
+  CLOSING_STANDING_REASONS,
+  CLOSING_STANDINGS,
+  type SpecificationClosing,
+} from '@nevo/specflow-contracts/specs';
+import { describe, expect, it } from 'vitest';
+import { createSpecFlowI18n } from '../../../i18n';
+import { translateMessage } from '../../../i18n/message';
+import { closingAction, closingSteps } from './closing';
+
+const pl = createSpecFlowI18n('pl');
+const NOW = Date.parse('2026-12-30T10:00:00Z');
+const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+const closing = (overrides: Partial<SpecificationClosing> = {}): SpecificationClosing => ({
+  operationId: '6f2cf0b5-7a53-4a59-9d0c-3f1f1b8d9a10',
+  step: 'waiting',
+  startedAt: ago(30),
+  changeRequest: { number: 81, url: 'https://github.com/demo/rezerwacje/pull/81' },
+  ...overrides,
+});
+
+function said(one: SpecificationClosing) {
+  const { line, action } = closingAction(one, { host: 'GitHub', target: 'main', now: NOW });
+
+  return [translateMessage(pl.t, line!.text, 'pl').replaceAll('\u00a0', ' '), action?.do ?? '–'];
+}
+
+const statuses = (one: SpecificationClosing) => closingSteps(one, NOW).map(({ status }) => status);
+
+describe('what a closing waits for', () => {
+  it.each(CLOSING_STANDINGS)(
+    'has a line, and an action unless it goes on by itself: %s',
+    (kind) => {
+      const [line, action] = said(closing({ standing: { kind, at: ago(20) } }));
+
+      expect(line).not.toMatch(/git\.next|\{\{/);
+      expect(action === '–').toBe(kind === 'ci-running' || kind === 'host-silent');
+    },
+  );
+
+  it.each(CLOSING_STANDING_REASONS)('has a text for the reason %s', (reason) => {
+    for (const kind of ['request-refused', 'merge-refused', 'main-not-level'] as const) {
+      expect(said(closing({ standing: { kind, reason, at: ago(1) } }))[0]).not.toMatch(
+        /git\.next|\{\{/,
+      );
+    }
+  });
+
+  it.each<[string, Partial<SpecificationClosing>, string[]]>([
+    [
+      'a merge that has not arrived yet',
+      { standing: { kind: 'merge-not-in-main', at: ago(1) } },
+      ['PR #81 z archiwum jest zmergowany, trwa fetch', '–'],
+    ],
+    [
+      'one that did not arrive for long',
+      { standing: { kind: 'merge-not-in-main', at: ago(11) } },
+      ['PR #81 z archiwum jest zmergowany, ale nie ma go w main', 'open-request'],
+    ],
+    [
+      'an error in the background',
+      { failedAt: ago(1) },
+      ['Zamykanie przerwał błąd. Opis jest w logu SpecFlow.', 'resume-closing'],
+    ],
+    [
+      'a cancel, with what it waited for before',
+      { cancelling: true, standing: { kind: 'files-changed', at: ago(1) } },
+      ['Trwa anulowanie zamykania', '–'],
+    ],
+    [
+      'a cancel that cannot reach the host',
+      { cancelling: true, standing: { kind: 'signed-out', at: ago(1) } },
+      ['Zaloguj się do hosta Gita', 'resume-closing'],
+    ],
+  ])('%s', (_, overrides, expected) => {
+    expect(said(closing(overrides))).toEqual(expected);
+  });
+
+  it('marks the step it stopped at', () => {
+    expect(statuses(closing())).toEqual(['done', 'running', 'pending', 'pending', 'pending']);
+    expect(statuses(closing({ standing: { kind: 'ci-failed', at: ago(1) } }))[1]).toBe('failed');
+  });
+});

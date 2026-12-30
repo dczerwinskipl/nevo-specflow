@@ -195,6 +195,8 @@
     "staleCommandsOff": "Commands are off until the page is read again.",
     "details": {
       "title": "Details",
+      "closed": "Closed",
+      "archive": "Archive PR",
       "workflow": "Workflow",
       "revision": "Revision",
       "revisionValue": "Version {{version}} · {{revision}}",
@@ -220,6 +222,7 @@
     "moreActions": "Specification actions",
     "search": "Search specifications",
     "loading": "Loading specifications",
+    "closingsUnreadable": "SpecFlow could not read which specifications are being closed.",
     "unavailable": "Couldn't load specifications",
     "refreshFailed": "Could not refresh specifications",
     "refreshFailedDescription": "Showing the last loaded collection. Try again to get the latest state.",
@@ -3543,7 +3546,8 @@
         "forbidden": "You do not have permission to do this.",
         "filesNeedDecision": "The worktree has files that are not in Git. Check again to see them.",
         "notMerged": "The target branch does not have all changes of this branch. Merge them first.",
-        "nothingClosed": "Nothing was closed. Check again."
+        "nothingClosed": "Nothing was closed. Check again.",
+        "alreadyMerging": "The archive is being merged, so the closing cannot be cancelled."
       },
       "repository": {
         "checkout": {
@@ -3618,7 +3622,7 @@
         },
         "throughRequest": {
           "title": "The branch goes into the integration branch through a pull request",
-          "line": "Merge its pull request first."
+          "line": "Update the branch, or merge its pull request."
         },
         "named": {
           "projectConfig": {
@@ -3820,6 +3824,12 @@
       "unknown": {
         "title": "It is not known whether it closed",
         "line": "The answer was lost. Check again."
+      },
+      "throughRequest": {
+        "merged": "PR {{reference}} is merged",
+        "integrated": "The changes are in {{branch}}",
+        "archive": "The archive goes into {{branch}} through a pull request of its own. SpecFlow merges it once CI passes and the other rules of the repository are met.",
+        "byHand": "SpecFlow pushes a branch with the archive. Merge it into {{branch}} on the Git host."
       }
     },
     "abandon": {
@@ -5776,7 +5786,6 @@
     "next": {
       "agentWorking": "An agent is working",
       "agentUnknown": "Couldn't tell whether the agent finished",
-      "archiveWaits": "The archive is not in {{target}}",
       "host": "The Git host",
       "request": "{{request}} {{reference}} · {{state}}",
       "leavesOut_one": "{{request}} {{reference}} leaves out {{count}} commit",
@@ -5798,12 +5807,30 @@
         "merge": "Merge…",
         "open-ci": "Open CI/CD",
         "open-request": "Open PR #{{number}}",
-        "cancel-closing": "Cancel closing"
+        "cancel-closing": "Cancel closing",
+        "take-closing": "Resume closing"
       },
       "closing": {
-        "running": "The specification is being closed",
+        "title": "Closing the specification",
+        "short": "Closing",
+        "step": {
+          "request": "Pull request with the archive",
+          "waiting": "CI and the rules of the repository",
+          "merge": "Merge of the archive",
+          "local-branch": "Update of the local branch",
+          "worktree": "Removal of the worktree"
+        },
+        "running": {
+          "request": "Opening {{request}}",
+          "waiting": "Checking {{request}}",
+          "merge": "Merging {{request}}",
+          "local-branch": "Updating local {{target}}",
+          "worktree": "Removing the worktree"
+        },
         "cancelling": "The closing is being cancelled",
-        "request": "The PR with the archive",
+        "failed": "An error stopped the closing. The SpecFlow log describes it.",
+        "cancelFailed": "An error stopped the cancelling. The SpecFlow log describes it.",
+        "request": "PR with the archive",
         "requestNumbered": "PR #{{number}} with the archive",
         "not-fetched": "The fetch failed",
         "push-refused": "The archive could not be pushed",
@@ -5823,25 +5850,65 @@
         "other-changes": "{{request}} has other changes too",
         "other-base": "{{request}} goes into another branch",
         "request-closed": "{{request}} was closed",
+        "merge-arrives": "{{request}} is merged, fetching it",
         "merge-not-in-main": "{{request}} is merged, but {{target}} does not have it",
         "files-changed": "The files of the specification changed",
-        "not-allowed": "You do not have permission to close it"
+        "not-allowed": "You do not have permission to close it",
+        "because": {
+          "auth": "Git cannot sign in to the repository",
+          "no-remote": "The repository has no remote",
+          "no-integration-branch": "The remote does not have the target branch",
+          "pre-push-hook": "The pre-push hook refused the push of the archive",
+          "remote": "The remote refused the push of the archive",
+          "other-repository": "A push goes to another repository than a fetch",
+          "nothing-new": "{{host}} sees no changes in the branch with the archive",
+          "branch-not-found": "{{host}} does not have the branch with the archive",
+          "new-commits": "{{request}} has new commits",
+          "changed": "{{request}} changed during the merge",
+          "not-confirmed": "{{host}} did not confirm the merge"
+        }
       },
       "main": {
+        "own-commits_one": "The local copy of {{target}} has {{count}} commit of its own",
+        "own-commits_few": "The local copy of {{target}} has {{count}} commits of its own",
+        "own-commits_many": "The local copy of {{target}} has {{count}} commits of its own",
+        "own-commits_other": "The local copy of {{target}} has {{count}} commits of its own",
+        "dirty_one": "The main folder has {{count}} uncommitted file",
+        "dirty_few": "The main folder has {{count}} uncommitted files",
+        "dirty_many": "The main folder has {{count}} uncommitted files",
+        "dirty_other": "The main folder has {{count}} uncommitted files",
+        "not-fetched": "The fetch failed",
+        "not-on-remote": "The remote no longer has the target branch",
         "main-folder-elsewhere": "The main folder is on another branch",
         "busy": "Another operation is running in the main folder",
         "unfinished-operation": "A Git operation in the main folder is unfinished",
-        "dirty_one": "The main folder has {{count}} uncommitted file",
-        "dirty_few": "The main folder has {{count}} uncommitted files",
-        "dirty_many": "The main folder has {{count}} uncommitted files",
-        "dirty_other": "The main folder has {{count}} uncommitted files",
-        "own-commits_one": "Local {{target}} has {{count}} commit of its own",
-        "own-commits_few": "Local {{target}} has {{count}} commits of its own",
-        "own-commits_many": "Local {{target}} has {{count}} commits of its own",
-        "own-commits_other": "Local {{target}} has {{count}} commits of its own",
         "ignored-file-in-the-way": "An ignored file in the main folder blocks the pull",
-        "archive-missing": "{{target}} no longer has the archive. Bring it back there.",
-        "other": "Local {{target}} does not have the archive yet"
+        "archive-missing": "{{target}} no longer has the archive",
+        "specification-unreadable": "The specification in the main folder cannot be read",
+        "binding-changed": "The specification now belongs to another folder",
+        "other": "The local copy of {{target}} does not have the archive yet",
+        "help": {
+          "own-commits": "Move them to another branch.",
+          "dirty": "Commit them on another branch or stash them.",
+          "main-folder-elsewhere": "Switch it to {{target}}.",
+          "unfinished-operation": "Finish it or abort it.",
+          "ignored-file-in-the-way": "Move it or rename it.",
+          "archive-missing": "Bring it back into {{target}} on the Git host.",
+          "specification-unreadable": "Fix its files."
+        }
+      },
+      "target": "the integration branch",
+      "refused": {
+        "request-open": "PR #{{number}} is not merged",
+        "merge-by-hand": "The branch is not merged into {{branch}}",
+        "missing": "Some changes are not in {{branch}}",
+        "pull-first": "The branch on the remote has new commits",
+        "push-blocked": "Nothing can be pushed now",
+        "unknown": "Couldn't tell whether the changes are in {{branch}}",
+        "taken-back": "The changes of the branch were reverted in {{branch}}",
+        "other-archive-in-main": "{{branch}} already has another archive of this specification",
+        "afterMerge": "You can close the specification after the merge.",
+        "since": "They came after the merge of PR {{reference}}."
       }
     },
     "repository": {

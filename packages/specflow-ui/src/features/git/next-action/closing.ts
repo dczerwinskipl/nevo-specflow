@@ -1,63 +1,188 @@
-import type { NotIntegratedReason, SpecificationClosing } from '@nevo/specflow-contracts/specs';
+import { CLOSING_STEPS, type SpecificationClosing } from '@nevo/specflow-contracts/specs';
 import { message, type Message } from '../../../i18n/message';
-import type { NextAction, NextKind, NextStep } from './action';
+import type { OperationProgressStep } from '../../../shared/operations/progress/OperationProgress';
+import type { LineTarget, NextAction, NextStep } from './action';
+
+type Standing = NonNullable<SpecificationClosing['standing']>;
 
 /** After so many looks without an answer the host is said to be silent, not what was known before. */
 const FAILED_LOOKS = 3;
+
+/** How long a merge may need to be seen in the integration branch; the Runtime waits as long. */
+const MERGE_ARRIVES_MS = 10 * 60_000;
+
+/** What a cancel waits for too: SpecFlow has to reach the host to close the pull request. */
+const isOutOfReach = ({ standing }: SpecificationClosing) =>
+  standing?.kind === 'not-fetched' ||
+  standing?.kind === 'signed-out' ||
+  standing?.kind === 'no-access';
+
+/**
+ * Whether it goes on only after somebody did something: the same rule as the attention of the list,
+ * which the Runtime decides. One that is being cancelled keeps what it waited for before.
+ */
+export function isClosingStopped(closing: SpecificationClosing, now: number): boolean {
+  const { standing, failedAt, cancelling } = closing;
+  if (failedAt !== undefined || (standing?.failedLooks ?? 0) >= FAILED_LOOKS) {
+    return true;
+  }
+
+  if (cancelling) {
+    return isOutOfReach(closing);
+  }
+
+  switch (standing?.kind) {
+    case undefined:
+    case 'ci-running':
+    case 'host-silent':
+      return false;
+    case 'merge-not-in-main':
+      return now - Date.parse(standing.at) >= MERGE_ARRIVES_MS;
+    default:
+      return true;
+  }
+}
+
+/** The parts of a closing: done, the one it is at (failed when it stopped there), and those to come. */
+export function closingSteps(
+  closing: SpecificationClosing,
+  now: number,
+): readonly OperationProgressStep[] {
+  const at = CLOSING_STEPS.indexOf(closing.step);
+
+  return CLOSING_STEPS.map((step, index) => ({
+    id: step,
+    label: message(`git.next.closing.step.${step}`),
+    status:
+      index < at
+        ? 'done'
+        : index > at
+          ? 'pending'
+          : isClosingStopped(closing, now)
+            ? 'failed'
+            : 'running',
+  }));
+}
+
+export interface ClosingNames {
+  readonly host: Message | string;
+  /** The integration branch, or how to call it where its name is not known. */
+  readonly target: Message | string;
+  readonly now: number;
+}
 
 /**
  * What a closing waits for: its line, and the one thing to do where it does not go on by itself. The
  * Runtime does the closing, so a line without an action asks for nothing.
  */
-export function closingAction(
-  { cancelling, changeRequest, standing }: SpecificationClosing,
-  { host, target }: { readonly host: Message | string; readonly target: string },
-): NextAction {
+export function closingAction(closing: SpecificationClosing, names: ClosingNames): NextAction {
+  const { changeRequest, standing } = closing;
   const kind = standing?.kind === 'main-not-level' ? 'main-not-level' : 'closing';
-  const at = (text: Message, action?: NextStep): NextAction => ({
+  const isStopped = isClosingStopped(closing, names.now);
+  const text = lineOf(closing, names, isStopped);
+  const action = isStopped ? stepOf(closing) : undefined;
+  const to: LineTarget | undefined = changeRequest && { url: changeRequest.url };
+
+  return {
     kind,
-    line: { text, ...(changeRequest ? { to: { url: changeRequest.url } } : {}) },
+    // With the same page behind the button the line is only a line.
+    line: { text, ...(to && action?.do !== 'open-request' ? { to } : {}) },
     ...(action ? { action } : {}),
-  });
-  if (cancelling) {
-    return at(message('git.next.closing.cancelling'));
+  };
+}
+
+const isSilent = ({ standing }: SpecificationClosing) =>
+  standing?.kind === 'host-silent' || (standing?.failedLooks ?? 0) >= FAILED_LOOKS;
+
+function lineOf(closing: SpecificationClosing, names: ClosingNames, isStopped: boolean): Message {
+  const { cancelling, changeRequest, standing, step, failedAt } = closing;
+  const { host, target } = names;
+  if (isStopped && isSilent(closing)) {
+    return message('git.next.closing.host-silent', { host });
   }
 
-  if (!standing) {
-    return at(message('git.next.closing.running'));
+  if (failedAt !== undefined) {
+    return message(cancelling ? 'git.next.closing.cancelFailed' : 'git.next.closing.failed');
   }
 
-  const resume = { do: 'resume-closing' } as const;
-  if (standing.kind === 'main-not-level') {
-    return { ...at(...mainNotLevel(standing, target)), kind: 'main-not-level' };
+  if (cancelling && !isOutOfReach(closing)) {
+    return message('git.next.closing.cancelling');
   }
 
-  if (standing.kind === 'host-silent' || (standing.failedLooks ?? 0) >= FAILED_LOOKS) {
-    return at(message('git.next.closing.host-silent', { host }), resume);
+  const request = changeRequest
+    ? message('git.next.closing.requestNumbered', { number: changeRequest.number })
+    : message('git.next.closing.request');
+  if (!standing || standing.kind === 'host-silent') {
+    return message(`git.next.closing.running.${step}`, { request, target });
   }
 
-  const number = changeRequest?.number;
-  const request =
-    number === undefined
-      ? message('git.next.closing.request')
-      : message('git.next.closing.requestNumbered', { number });
-  // The CI/CD page has the pull requests of the branch, and this one has a branch of its own.
-  const open = changeRequest ? ({ do: 'open-request', ...changeRequest } as const) : resume;
-  const text = message(`git.next.closing.${standing.kind}`, { request, host, target });
   switch (standing.kind) {
-    case 'ci-running':
-      return at(text);
-    case 'files-changed':
-      return at(text, { do: 'cancel-closing' });
-    case 'not-allowed':
-      return at(text, { do: 'close' });
+    case 'main-not-level':
+      return mainNotLevel(standing, target);
+    case 'merge-not-in-main':
+      return message(
+        isStopped ? 'git.next.closing.merge-not-in-main' : 'git.next.closing.merge-arrives',
+        { request, target },
+      );
     case 'not-fetched':
     case 'push-refused':
     case 'request-refused':
-    case 'signed-out':
-    case 'no-access':
-    case 'git-failed':
-      return at(text, resume);
+    case 'merge-refused':
+      return refusedFor(standing.kind, standing.reason, { request, host, target });
+    default:
+      return message(`git.next.closing.${standing.kind}`, { request, host, target });
+  }
+}
+
+/** The steps to and at the host that were refused, each for the reason that says what to do. */
+function refusedFor(
+  kind: 'not-fetched' | 'push-refused' | 'request-refused' | 'merge-refused',
+  reason: Standing['reason'],
+  names: Pick<ClosingNames, 'host' | 'target'> & { readonly request: Message },
+): Message {
+  switch (reason) {
+    case 'auth':
+    case 'no-remote':
+    case 'pre-push-hook':
+    case 'remote':
+    case 'other-repository':
+    case 'nothing-new':
+    case 'branch-not-found':
+    case 'new-commits':
+    case 'changed':
+    case 'not-confirmed':
+      return message(`git.next.closing.because.${reason}`, names);
+    // Both are said of the integration branch.
+    case 'no-integration-branch':
+    case 'base-not-found':
+      return message('git.next.closing.because.no-integration-branch', names);
+    case 'blocked':
+      return message('git.next.closing.host-rules', names);
+    case 'not-open':
+      return message('git.next.closing.request-closed', names);
+    default:
+      return message(`git.next.closing.${kind}`, names);
+  }
+}
+
+/** What helps it on. After it did not, or where only another try can tell: look again. */
+function stepOf({
+  changeRequest,
+  standing,
+  failedAt,
+  cancelling,
+  ...closing
+}: SpecificationClosing): NextStep {
+  const again = { do: 'resume-closing' } as const;
+  if (cancelling || failedAt !== undefined || isSilent({ ...closing, standing })) {
+    return again;
+  }
+
+  switch (standing?.kind) {
+    case 'files-changed':
+      return { do: 'cancel-closing' };
+    case 'not-allowed':
+      return { do: 'take-closing' };
     case 'ci-failed':
     case 'ci-unknown':
     case 'review':
@@ -69,60 +194,50 @@ export function closingAction(
     case 'other-base':
     case 'request-closed':
     case 'merge-not-in-main':
-      return at(text, open);
+      // The CI/CD page has the pull requests of the branch, and this one has a branch of its own.
+      return changeRequest ? { do: 'open-request', ...changeRequest } : again;
+    default:
+      return again;
   }
 }
 
 /** Closed already: only the local integration branch has not followed. */
-function mainNotLevel(
-  { reason, count = 0 }: NonNullable<SpecificationClosing['standing']>,
-  target: string,
-): readonly [Message, NextStep] {
-  const resume = { do: 'resume-closing' } as const;
+function mainNotLevel({ reason, count = 0 }: Standing, target: Message | string): Message {
   switch (reason) {
     case 'own-commits':
-      return [
-        message('git.next.main.own-commits', { count, target }),
-        { do: 'open-project-repository' },
-      ];
+      return message('git.next.main.own-commits', { count, target });
     case 'dirty':
-      return [message('git.next.main.dirty', { count }), resume];
+      return message('git.next.main.dirty', { count });
+    case 'not-fetched':
+    case 'not-on-remote':
     case 'main-folder-elsewhere':
     case 'busy':
     case 'unfinished-operation':
     case 'ignored-file-in-the-way':
     case 'archive-missing':
-      return [message(`git.next.main.${reason}`, { target }), resume];
+    case 'specification-unreadable':
+    case 'binding-changed':
+      return message(`git.next.main.${reason}`, { target });
     default:
-      return [message('git.next.main.other', { target }), resume];
+      return message('git.next.main.other', { target });
   }
 }
 
-/**
- * The next action a refused Close speaks about, so that the dialog and the screen never name two. The
- * dialog shows the action the screen has, and says why the Close did not start.
- */
-const KINDS: Readonly<Record<NotIntegratedReason, NextKind>> = {
-  'no-remote': 'unread',
-  'not-fetched': 'unread',
-  'no-integration-branch': 'unknown',
-  'signed-out': 'host-unread',
-  'no-access': 'host-unread',
-  'host-silent': 'host-unread',
-  'request-open': 'request-open',
-  'push-first': 'push-first',
-  'push-blocked': 'push-first',
-  'pull-first': 'pull-first',
-  'update-first': 'update-first',
-  'agent-working': 'agent-working',
-  'request-missing': 'request-missing',
-  'merge-by-hand': 'merge-by-hand',
-  unknown: 'unknown',
-  'taken-back': 'taken-back',
-  'records-missing': 'records-missing',
-  // The branch has to get the version of the integration branch first.
-  'specification-changed-in-main': 'update-first',
-  'other-archive-in-main': 'update-first',
-};
-
-export const kindOfRefusal = (reason: NotIntegratedReason): NextKind => KINDS[reason];
+/** What to do about it, for a person who sees only that the Specification is closed. */
+export function mainNotLevelHelp(
+  { reason }: Pick<Standing, 'reason'>,
+  target: string,
+): Message | undefined {
+  switch (reason) {
+    case 'own-commits':
+    case 'dirty':
+    case 'main-folder-elsewhere':
+    case 'unfinished-operation':
+    case 'ignored-file-in-the-way':
+    case 'archive-missing':
+    case 'specification-unreadable':
+      return message(`git.next.main.help.${reason}`, { target });
+    default:
+      return undefined;
+  }
+}

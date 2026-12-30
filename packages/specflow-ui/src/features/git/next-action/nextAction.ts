@@ -22,8 +22,6 @@ import { closingAction } from './closing';
 
 export interface NextFacts {
   readonly closing?: SpecificationClosing | undefined;
-  /** An archive of before closings: it is on the branch and not in the integration branch. */
-  readonly isArchiveWaiting?: boolean | undefined;
   /** First reads that are not there yet, or ones that would change the answer in a moment. */
   readonly unread: {
     readonly files: boolean;
@@ -74,15 +72,8 @@ export function nextAction(facts: NextFacts): NextAction {
     return closingAction(closing, {
       host: hostName(reads),
       target: model.target ?? 'main',
+      now: facts.now,
     });
-  }
-
-  if (facts.isArchiveWaiting) {
-    return {
-      kind: 'archive-not-merged',
-      line: { text: message('git.next.archiveWaits', { target: model.target ?? 'main' }) },
-      action: OPEN_BRANCH,
-    };
   }
 
   if (unread.files) {

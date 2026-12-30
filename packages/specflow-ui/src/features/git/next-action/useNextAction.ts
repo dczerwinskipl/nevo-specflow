@@ -1,11 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
-import type { HostingProvider } from '@nevo/specflow-contracts/specs';
+import type { HostingProvider, SpecificationClosing } from '@nevo/specflow-contracts/specs';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNow } from '../../../shared/operations/panel/relativeTime';
 import { useSpecificationWorkspace } from '../../specs/read-model';
 import { useSpecificationActions } from '../../tasks/read-model';
 import { changeRequestKeys, useChangeRequests, useCheckoutGitState } from '../read-model';
+import { useRemoteRead } from '../remote/queries';
 import { useFetchOfMerge } from '../remote/useFetchOfMerge';
 import { pageActions } from '../repository/model/actions';
 import { modelOf, type RepositoryModel } from '../repository/model/model';
@@ -34,8 +35,19 @@ export function useIsWorkFinished(specId: string): boolean {
   return (
     data?.position.kind === 'terminal' &&
     !data.position.abandonment &&
-    workspace?.hasCheckout === true
+    workspace?.hasCheckout === true &&
+    workspace.closedAt === undefined
   );
+}
+
+/** Whether the project merges the branch through a pull request, and not SpecFlow here. */
+export function useMergesThroughRequests(
+  specId: string,
+  { enabled }: { readonly enabled: boolean },
+): boolean {
+  const { data } = useRemoteRead(specId, { enabled });
+
+  return data?.remote ? data.closesLocally !== true : false;
 }
 
 /** Whether something that was read is of before an operation, or of another commit than the checkout has. */
@@ -64,8 +76,11 @@ function useKeptWhileRead(next: NextAction): Pick<NextOfBranch, 'next' | 'isHeld
   return isReading && kept ? { next: kept, isHeld: true } : { next, isHeld: false };
 }
 
-/** Collects what {@link nextAction} decides on; it decides nothing itself. */
-export function useNextAction(specId: string): NextOfBranch {
+/**
+ * Collects what {@link nextAction} decides on; it decides nothing itself. `known`: a closing that the
+ * workspace does not have yet, such as the one that the Close dialog just started.
+ */
+export function useNextAction(specId: string, known?: SpecificationClosing): NextOfBranch {
   const { i18n } = useTranslation();
   const now = useNow();
   const client = useQueryClient();
@@ -95,7 +110,7 @@ export function useNextAction(specId: string): NextOfBranch {
     isComparingAgain && integration?.state === 'unknown' && integration.reason === 'host-unread';
   const remote = reads.remote;
   const facts: NextFacts = {
-    closing: workspace?.closing,
+    closing: known ?? workspace?.closing,
     unread: {
       files: unread.has('files'),
       others: unread.size > 0 || isFetchingMerge || isOutdated || isJudgedAgain,

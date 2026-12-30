@@ -28,12 +28,12 @@ export function NextAfterMerge(props: AfterMergeProps) {
   );
 }
 
-/** Close is on the Overview: with everything integrated there is nothing to do on this page. */
+/** Close is on the Overview: with everything integrated, or closing, there is nothing to do here. */
 function NextOfFinishedWork({ specId }: { readonly specId: string }) {
   const say = useMessage();
   const title = useSpecificationWorkspace(specId).data?.title ?? specId;
   const { next, isHeld, provider } = useNextAction(specId);
-  if (!next.line || !next.action || next.action.do === 'close') {
+  if (!next.line || !next.action || next.action.do === 'close' || next.kind === 'closing') {
     return null;
   }
 

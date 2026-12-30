@@ -4,7 +4,6 @@ import type { Message } from '../../../i18n/message';
 export type NextKind =
   | 'closing'
   | 'main-not-level'
-  | 'archive-not-merged'
   | 'git-operation'
   | 'agent-working'
   | 'uncommitted'
@@ -42,8 +41,9 @@ export type NextStep =
         | 'fetch-again'
         | 'close'
         | 'resume-closing'
-        | 'cancel-closing'
-        | 'open-project-repository';
+        /** Somebody who may close goes on with what another person started. */
+        | 'take-closing'
+        | 'cancel-closing';
     }
   | { readonly do: 'open-ci' | 'merge'; readonly number: number }
   /** The page of the pull request on the host. */

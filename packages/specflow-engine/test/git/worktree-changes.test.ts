@@ -334,7 +334,10 @@ it.skipIf(!symlinksAvailable)(
         { path: 'file', status: 'A', object: 'symlink', newMode: '120000' },
         { path: 'folder', object: 'symlink', symlink: { newTarget: outside } },
         { path: 'mod.txt', status: 'T', symlink: { newTarget: join(outside, 'secret.txt') } },
-        { path: 'same.txt', status: 'M', oldMode: '100644', newMode: '100755' },
+        // Windows has no executable bit, so chmod changes nothing there.
+        ...(process.platform === 'win32'
+          ? []
+          : [{ path: 'same.txt', status: 'M', oldMode: '100644', newMode: '100755' }]),
       ]);
       const texts = (await patches(read, ['file', 'folder', 'mod.txt'])).map(textOf);
       expect(texts[1]).toBe(

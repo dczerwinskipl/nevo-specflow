@@ -84,6 +84,9 @@ const opened = async (name: string) => {
   return found;
 };
 
+/** The title of the open pull request, which opens what it changes. */
+const PULL = /^feat\(booking\): kalendarz/;
+
 /** The parts of the page from top to bottom. */
 const parts = () =>
   [...document.querySelectorAll<HTMLElement>('[data-repository-page] [data-repository-section]')]
@@ -235,7 +238,7 @@ describe('beside the changes', () => {
   it('opens with the pull request, and every row of the branch is closed', async () => {
     open('local-work');
 
-    await waitFor(() => expect(marked()).toEqual([expect.stringMatching(/^Pull request #80/)]));
+    await waitFor(() => expect(marked()).toEqual([expect.stringMatching(PULL)]));
     const rows = (await section('state')).getAllByRole('button', { expanded: false });
     expect(rows.map(({ textContent }) => textContent)).toEqual([
       '3 uncommitted files',
@@ -243,6 +246,30 @@ describe('beside the changes', () => {
       expect.stringMatching(/^5 new commits/),
     ]);
     expect((await section('state')).queryAllByRole('button', { expanded: true })).toEqual([]);
+  });
+
+  it('says with the pull request how much it brings, and nowhere else', async () => {
+    open('pull-ready');
+
+    const pulls = await section('pulls');
+    expect(pulls.getByRole('heading', { name: 'Pull request #80' })).toBeTruthy();
+    await waitFor(() =>
+      expect(
+        document.querySelector('[data-pull-numbers]')?.textContent.replaceAll('\u00a0', ' '),
+      ).toMatch(/^149 commits · 38 files·\+\d+−\d+$/),
+    );
+    expect(document.querySelector('[data-pull-ci]')?.textContent).toMatch(/^CI passed149/);
+    // The changes beside it count the same files.
+    expect(
+      (await screen.findByRole('button', { name: /^Branch history and changes/ })).textContent,
+    ).toBe('Branch history and changes');
+  });
+
+  it('leaves out the numbers that nobody can say', async () => {
+    open('pull-elsewhere');
+
+    expect((await section('pulls')).getByText('CI passed')).toBeTruthy();
+    expect(document.querySelector('[data-pull-numbers]')).toBeNull();
   });
 
   it('opens with the first file and leaves the address alone', async () => {
@@ -289,7 +316,7 @@ describe('beside the changes', () => {
   it('opens as without an address for a value it does not know', async () => {
     open('uncommitted', 'show=everything&list=all');
 
-    await waitFor(() => expect(marked()[0]).toMatch(/^Pull request #80/));
+    await waitFor(() => expect(marked()[0]).toMatch(PULL));
   });
 
   it('does not wait for a comparison that takes long, and keeps what it opened with', async () => {
@@ -378,13 +405,13 @@ describe('beside the changes', () => {
 
   it('has one place in the history, which keeps what is chosen for Back', async () => {
     const page = open('unpushed');
-    fireEvent.click(await screen.findByRole('button', { name: /^Pull request #80/ }));
+    fireEvent.click(await screen.findByRole('button', { name: PULL }));
     await waitFor(() => expect(page.search().get('show')).toBe('pull'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Open CI/CD' }));
     await waitFor(() => expect(page.history.location.pathname).toMatch(/\/ci$/));
     act(() => page.history.back());
-    await waitFor(() => expect(marked()[0]).toContain('Pull request #80'));
+    await waitFor(() => expect(marked()[0]).toMatch(PULL));
     expect(page.search().get('show')).toBe('pull');
     expect(page.history.canGoBack()).toBe(false);
   });
@@ -430,7 +457,7 @@ describe('somebody who may not read the uncommitted files', () => {
     expect(files.getByTitle('src/booking/SlotPicker.tsx')).toBeTruthy();
     expect(files.queryByRole('button', { name: /SlotPicker/ })).toBeNull();
     // The page opens with what can be read.
-    await waitFor(() => expect(marked()).toEqual([expect.stringMatching(/^Pull request #80/)]));
+    await waitFor(() => expect(marked()).toEqual([expect.stringMatching(PULL)]));
     expect(screen.queryByText(CLOSED)).toBeNull();
     fireEvent.click((await inTheHistory()).getByRole('button', { name: /^All changes/ }));
     await waitFor(() => expect(page.search().get('show')).toBe('branch'));
@@ -549,7 +576,7 @@ describe('a read that failed', () => {
 
     page.fails.clear();
     fireEvent.click(refresh());
-    expect(await screen.findByRole('button', { name: /^Pull request #80/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: PULL })).toBeTruthy();
     expect(screen.queryByText("Couldn't check the pull requests.")).toBeNull();
   });
 });

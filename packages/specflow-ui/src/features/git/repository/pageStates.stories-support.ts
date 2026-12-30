@@ -16,6 +16,7 @@ import {
   comparisonOf,
   filesOf,
   gitOf,
+  mergeOf,
   minutesAgo,
   previewOf,
   pullOf,
@@ -77,8 +78,24 @@ const onOrigin = chain(2, {
 });
 
 const dirty = gitOf({ files: filesOf(...TWO), waits: { close: 'uncommitted-files' } });
+const PASSED = { result: 'passed', required: true, passed: 5, total: 5 } as const;
 const open = (overrides: Partial<ChangeRequest> = {}) =>
-  requestsOf([pullOf({ headline: 'ci-passed', ...overrides })]);
+  requestsOf([
+    pullOf({
+      headline: 'ready',
+      commits: 149,
+      ci: PASSED,
+      merge: mergeOf('ready', { headCommit: overrides.headCommit ?? HEAD }),
+      ...overrides,
+    }),
+  ]);
+const CONFLICTED = {
+  headline: 'conflict',
+  merge: mergeOf('blocked', { blockers: [{ kind: 'conflict' }] }),
+} satisfies Partial<ChangeRequest>;
+const REVIEW = mergeOf('blocked', {
+  blockers: [{ kind: 'review', approvals: { given: 0, required: 1 } }],
+});
 /** The pull request has every commit but the last one. */
 const without = (overrides: Partial<ChangeRequest> = {}) =>
   open({ headCommit: PUSHED, range: { base: BASE, head: PUSHED }, ...overrides });
@@ -285,7 +302,7 @@ function mergeState({
       canViewChanges: true,
     },
     lists: { incoming: commitsOfTarget },
-    requests: open({ headline: 'conflict' }),
+    requests: open(CONFLICTED),
   });
 }
 
@@ -382,7 +399,7 @@ const mergeOfPull = (options: Parameters<typeof mergeState>[0]): PageState => ({
   ...mergeState({ incoming: fiveInMain, ...options }),
   ...comparedPull,
   remote: remoteOf({ unpushed: twoToPush, blockers: [OPEN_UPDATE] }),
-  requests: withoutTwo({ headline: 'conflict' }),
+  requests: withoutTwo(CONFLICTED),
   lists: { incoming: fiveInMain, outgoing: twoToPush },
 });
 
@@ -418,26 +435,23 @@ export const pageStates = {
   'local-work': () => localWork(),
   'local-files': () => localWork(IN_PULL.slice(0, 32)),
   'pull-ready': () => allPushed({ headline: 'ready' }),
-  'pull-review': () =>
+  'pull-review': () => allPushed({ headline: 'review', merge: REVIEW }),
+  /** A required check is all that is missing, so the host says nothing else of the merge. */
+  'pull-ci-failed': () =>
     allPushed({
-      headline: 'review',
-      ci: { result: 'passed', required: true, passed: 5, total: 5 },
-    }),
-  'pull-ci-failed': () => ({
-    ...localWork(),
-    requests: withoutTwo({
       headline: 'ci-failed',
-      ci: { result: 'failed', required: true, passed: 4, total: 5 },
+      ci: { ...PASSED, result: 'failed', passed: 4 },
+      merge: undefined,
     }),
-  }),
-  'pull-ci-running': () => ({
-    ...localWork(),
-    requests: withoutTwo({
+  'pull-ci-running': () =>
+    allPushed({
       headline: 'ci-running',
-      ci: { result: 'running', required: true, passed: 3, total: 5 },
+      ci: { ...PASSED, result: 'running', passed: 3 },
+      merge: REVIEW,
     }),
-  }),
-  'pull-conflict': () => ({ ...localWork(), requests: withoutTwo({ headline: 'conflict' }) }),
+  /** The host did not say how many commits it has, and its commits are not in this repository. */
+  'pull-elsewhere': () => allPushed({ headline: 'ready', commits: undefined, range: undefined }),
+  'pull-conflict': () => ({ ...localWork(), requests: withoutTwo(CONFLICTED) }),
   'no-pull': () => ({ ...localWork(), requests: requestsOf([], { create: 'available' }) }),
   'clean-no-pull': () =>
     stateOf({ ...comparedPull, requests: requestsOf([], { create: 'available' }) }),
@@ -501,7 +515,7 @@ export const pageStates = {
   uncommitted: () => stateOf({ git: dirty }),
   unpushed: () => stateOf({ ...oneToPush, requests: without() }),
   everything: () => stateOf(everything),
-  behind: () => stateOf({ ...behind, ...conflicts, requests: open({ headline: 'conflict' }) }),
+  behind: () => stateOf({ ...behind, ...conflicts, requests: open(CONFLICTED) }),
   'behind-clean': () => stateOf(behind),
   'behind-unknown': () =>
     stateOf({
@@ -736,7 +750,7 @@ export const pageStates = {
         blockers: [OPEN_UPDATE],
       }),
       status: { ...state.status!, canUpdate: false },
-      requests: { ...open({ headline: 'conflict' }), can: NO_HOST_RIGHTS },
+      requests: { ...open(CONFLICTED), can: NO_HOST_RIGHTS },
     };
   },
   'scale-conflict': () => {
@@ -786,7 +800,7 @@ export const pageStates = {
       ...scale,
       ...farBehind,
       lists: { incoming: manyIncoming },
-      requests: open({ title: LONG_TITLE, headline: 'conflict' }),
+      requests: open({ title: LONG_TITLE, ...CONFLICTED }),
     }),
   'scale-all': () =>
     stateOf({
@@ -802,7 +816,7 @@ export const pageStates = {
       }),
       lists: { incoming: manyIncoming, outgoing: manyUnpushed },
       requests: requestsOf([
-        ...without({ title: LONG_TITLE, headline: 'conflict' }).changeRequests,
+        ...without({ title: LONG_TITLE, ...CONFLICTED }).changeRequests,
         ...ENDED,
       ]),
     }),

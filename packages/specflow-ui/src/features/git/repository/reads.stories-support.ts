@@ -2,6 +2,7 @@ import type {
   BranchComparison,
   BranchUpdatePreview,
   ChangeRequest,
+  MergeState,
   SpecChangeRequests,
 } from '@nevo/specflow-contracts/specs';
 import type { BranchCommit } from '../branch-update/api';
@@ -180,6 +181,22 @@ export const comparisonOf = (overrides: Partial<BranchComparison> = {}): BranchC
     paths: ['src/booking/SlotPicker.tsx', 'src/booking/slots.ts'],
     total: 2,
   },
+  ...overrides,
+});
+
+/** Whether the host merges it, as it says itself. */
+export const mergeOf = (
+  state: MergeState['state'],
+  overrides: Partial<MergeState> = {},
+): MergeState => ({
+  state,
+  blockers: [],
+  headCommit: HEAD,
+  base: 'main',
+  methods: [{ method: 'squash' }],
+  defaultMethod: 'squash',
+  commits: 149,
+  via: 'merge',
   ...overrides,
 });
 

@@ -31,13 +31,15 @@ export function useSourceFiles(specId: string, source: ChangesSource | undefined
   });
   const manifest = source && read.data;
   const paths = source?.paths;
-  const files = useMemo(
-    () => manifest && inTreeOrder(filteredManifest(manifest, paths).files),
-    [manifest, paths],
-  );
+  const { files, totals } = useMemo(() => {
+    const shown = manifest && filteredManifest(manifest, paths);
+
+    return { files: shown && inTreeOrder(shown.files), totals: shown?.totals };
+  }, [manifest, paths]);
 
   return {
     files,
+    totals,
     isFailed: source !== undefined && read.isError,
     readAgain: () => void read.refetch(),
   };

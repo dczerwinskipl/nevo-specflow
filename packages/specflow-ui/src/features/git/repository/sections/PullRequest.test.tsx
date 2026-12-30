@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createMemoryHistory } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
 import {
@@ -21,7 +21,9 @@ const rows = async () => {
   return [...section()!.querySelectorAll('[data-pull-request]')].map((row) => row.textContent);
 };
 
-/** What stands under the title: at most two lines. */
+/** How CI stands, with the numbers beside it. */
+const ci = () => section()!.querySelector('[data-pull-ci]')?.textContent.replaceAll('\u00a0', ' ');
+/** What stands under it: at most two lines. */
 const said = () =>
   [
     ...(section()!.querySelector('[data-pull-summary]')?.querySelectorAll('.grid > span') ?? []),
@@ -33,13 +35,14 @@ describe('the pull request of the Branch page', () => {
     show({ scenario: 'running', history });
 
     await rows();
-    // Its number and title are one target, and the heading of the section.
+    expect(screen.getByRole('heading', { name: 'Pull request #82' })).toBeTruthy();
+    // The title is the target, to what it changes.
     expect(
-      within(screen.getByRole('heading', { name: /^Pull request #82/ })).getByRole('button', {
-        name: 'Pull request #82 feat(booking): reservation form with an availability check',
+      screen.getByRole('button', {
+        name: 'feat(booking): reservation form with an availability check',
       }),
     ).toBeTruthy();
-    expect(said()).toEqual([expect.stringMatching(/^CI running · \d of \d (required )?checks$/)]);
+    expect(ci()).toMatch(/^CI running · \d of \d (required )?checks/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Open CI/CD' }));
     await waitFor(() => expect(history.location.pathname).toBe('/specs/nevo-6/ci'));
@@ -47,14 +50,15 @@ describe('the pull request of the Branch page', () => {
   });
 
   it.each([
-    ['draft', 'Draft, CI passed'],
-    ['review', 'Waiting for review · CI passed'],
-    ['conflict', 'Conflict with main · CI passed'],
-    ['behind', 'Branch behind main · CI passed'],
-    ['queued', 'In the merge queue · CI passed'],
+    ['draft', 'Draft'],
+    ['review', 'Waiting for review'],
+    ['conflict', "Can't merge: conflict with main"],
+    ['behind', 'Branch behind main'],
+    ['queued', 'In the merge queue'],
   ] as const)('says what the host says of the open one: %s', async (scenario, text) => {
     show({ scenario });
     await rows();
+    expect(ci()).toMatch(/^CI passed/);
     expect(said()).toEqual([text]);
   });
 
@@ -126,7 +130,7 @@ describe('the pull request of the Branch page', () => {
 
   it('uses the word of the provider', async () => {
     show({ scenario: 'gitlab' });
-    expect(await screen.findByRole('heading', { name: /^Merge request !82 / })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Merge request !82' })).toBeTruthy();
   });
 
   it('keeps the rows when the host cannot be reached', async () => {

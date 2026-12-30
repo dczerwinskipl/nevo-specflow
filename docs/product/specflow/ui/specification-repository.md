@@ -134,7 +134,8 @@ branch waits: no uncommitted files, no unpushed commits and no open pull request
 
 ### History and changes
 
-**Branch history and changes** ("149 commits, 38 files") opens one list in full. It has a search, and before
+**Branch history and changes** ("149 commits, 38 files", without the numbers while a pull request is open)
+opens one list in full. It has a search, and before
 the commits it answers two questions separately, because after a squash merge they differ:
 
 - how many files have changes that are not in `main`: **All changes**, or "38 files with changes that are not
@@ -287,30 +288,36 @@ removed from this branch earlier can come back."
 ## Pull requests
 
 The open pull request of the Specification's branch, or the one that ended last, as the Git host has it
-("Merge request" on GitLab). Its number and title open its changes beside the page. When its commits are not
+("Merge request" on GitLab). Its title opens its changes beside the page. When its commits are not
 in this repository, the pane says so and links to its page on the host. The others are behind **Earlier PRs**
 near the end of the page.
 
-Under the title stand at most two lines with one icon, the more important one first. They answer whether it
-can be merged and what a merge would leave out:
+Under the title of an open one stands what can be known without opening anything:
 
-- **What it leaves out:** "The PR leaves out 2 commits and 3 files.", with a note when those commits have only
-  SpecFlow's own files. It is first, with a warning, and comes with nothing green.
-- **What the host says** (the `headline` of
-  [ADR 0048](../../../architecture/decisions/0048-what-the-git-host-merges.md)) with the result of CI, so
-  nobody has to open CI/CD to learn why it is not ready: "Waiting for review · CI passed", "CI running · 3 of
-  5 checks". It goes first when it prevents the merge: failed CI, a conflict, requested changes, open
-  conversations, or the host's rules.
+1. **CI and the size of the pull request** in one row: "CI passed", then "149 commits · 38 files · +1204 −310".
+   On a phone the numbers go under CI, never one part of them alone. They are the pull request's own: the
+   commits as the host counts them, the files and lines as the changes beside the page do. A number that
+   nobody can say is left out. The row of the branch's history has no numbers then, so there is one set of
+   them. Passed CI is grey here.
+2. **What it leaves out and what the host says**, in at most two lines with one icon, the more important one
+   first:
+   - "The PR leaves out 2 commits and 3 files.": the commits that its branch on the remote does not have,
+     also when another branch of the remote does, and without the ones of `main`; with a note when all those
+     commits have only SpecFlow's own files. It has a warning, and comes with nothing green;
+   - the host's reason against a merge, the first one it gives, also while CI runs. A conflict, requested
+     changes, open conversations and the host's rules come before what is left out; a missing review, a branch
+     behind `main` and the queue after it.
 
-| The host has                                         | The page says                                                                                    |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| failed checks                                        | "CI failed · 1 of 5 checks failed" when only one check has not passed, else "CI failed"          |
-| failed checks and another reason                     | "CI failed · conflict with main", "CI failed · changes requested"                                |
-| everything, ready to merge                           | "PR ready to merge", the only green one                                                          |
-| a version ready to merge, while something is outside | "The version on GitHub is ready to merge."                                                       |
-| no result of CI                                      | nothing about CI                                                                                 |
-| a conflict that is being solved here                 | "The version on GitHub still conflicts with main."                                               |
-| not yet the commit that was just pushed              | "Checking the PR…", then "This is the PR before the push.", and nothing about what it leaves out |
+| The host has                                         | The page says                                                                                 |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| failed checks                                        | "CI failed · 1 of 5 checks failed" when only one check has not passed, else "CI failed"       |
+| running checks                                       | "CI running · 3 of 5 checks"                                                                  |
+| a conflict                                           | "Can't merge: conflict with main"                                                             |
+| a conflict that is being solved here                 | "The version on GitHub still conflicts with main."                                            |
+| everything, ready to merge                           | "PR ready to merge", the only green one                                                       |
+| a version ready to merge, while something is outside | "The version on GitHub is ready to merge."                                                    |
+| no result of CI                                      | nothing about CI                                                                              |
+| not yet the commit that was just pushed              | "Checking the PR…", then "This is the PR before the push.", in place of CI and of the numbers |
 
 The read has the number of checks that passed and of all of them, not of the failed ones, because the rest can
 still run. The names of failed checks are on the CI/CD page. What it leaves out is said only when both the files and

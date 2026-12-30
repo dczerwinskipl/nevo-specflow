@@ -72,6 +72,8 @@ export function followCreated(
   queryClient: QueryClient,
   specId: string,
   created: ChangeRequest,
+  /** Commits were pushed for it. */
+  isPushed: boolean,
 ): void {
   queryClient.setQueryData(pushedAtKey(specId), Date.now());
   queryClient.setQueryData(createdKey(specId), created);
@@ -79,7 +81,12 @@ export function followCreated(
     changeRequestKeys.list(specId),
     (list) => list && withCreated(list, created),
   );
-  readAfterOperation(queryClient, specId, () => readCheckoutAndHostAgain(queryClient, specId));
+  readAfterOperation(
+    queryClient,
+    specId,
+    () => readCheckoutAndHostAgain(queryClient, specId),
+    isPushed ? 'push' : undefined,
+  );
 }
 
 type Answer = SpecChangeRequests | ChangeRequestDetails | ChangeRequestOverview;

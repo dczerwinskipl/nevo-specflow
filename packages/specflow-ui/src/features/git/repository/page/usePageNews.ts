@@ -65,6 +65,13 @@ export function usePageNews(
       ...(isPulled ? (['origin'] as const) : []),
       ...(isUpdated ? (['incoming'] as const) : []),
     ]),
-    pushed: awaitsHost ? (now - sent.at > HOST_ANSWERS_MS ? 'failed' : 'reading') : undefined,
+    pushed: awaitsHost
+      ? now - sent.at > HOST_ANSWERS_MS
+        ? 'failed'
+        : 'reading'
+      : // The one that a new pull request needed.
+        isPushOutdated
+        ? afterRemote.state
+        : undefined,
   };
 }

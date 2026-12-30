@@ -158,6 +158,37 @@ describe('the page after its own operation, before the reads that follow it', ()
     expect(screen.getByRole('button', { name: /^Pull request #82/ })).toBeTruthy();
   });
 
+  it.each<[string, ChangeRequestPageProps['answer']]>([
+    ['created it', 'created-with-push'],
+    ['created nothing', 'create-refused'],
+    ['failed after its push', 'create-fetch-after-push-failed'],
+  ])('knows the push of a creation that %s', async (_what, answer) => {
+    const page = open({ answer });
+    await updated(page);
+    await page.arrive();
+    await waitFor(() => expect(button('Create PR')!.disabled).toBe(false));
+    expect(screen.getByText(MERGED)).toBeTruthy();
+    expect(section('unpushed')).toBeTruthy();
+
+    await press('Create PR');
+    await page.arrive();
+    await pressInDialog('Push and create PR');
+    await waitFor(() => expect(section('unpushed')).toBeNull());
+    expect(screen.queryByText(MERGED)).toBeNull();
+    expect(screen.queryByText(/The PR leaves out/u)).toBeNull();
+    await page.arrive();
+  });
+
+  it('keeps the commits as not pushed when a creation stopped before its push', async () => {
+    const page = open({ answer: 'create-hook' });
+    await press('Create PR');
+    await pressInDialog('Push and create PR');
+    await within(screen.getByRole('dialog')).findAllByText(/hook/, SEEN);
+
+    expect(section('unpushed')).toBeTruthy();
+    await page.arrive();
+  });
+
   it('says why nothing was created before the form is read again, and waits to retry', async () => {
     const page = open({ answer: 'create-refused' });
     await press('Create PR');

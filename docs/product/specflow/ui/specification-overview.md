@@ -581,8 +581,7 @@ Runtime stops), and its documents, Sessions and history are the demo data
   Rows are the Notes page's simplified rows, the title held to two lines. No actions, no disclosure.
 - **Repository** reads the checkout's Git state (`GET /api/specs/:specId/git`). One line, the
   same here and on the Task page, says what the files wait for ([below](#what-the-repository-block-says)). Its header's
-  **Open repository** opens the [Repository page](specification-repository.md). The Changes page
-  needs a repository projection, which project mode does not have, and is hidden there. Under "N uncommitted files" one
+  **Open repository** opens the [Repository page](specification-repository.md). Under "N uncommitted files" one
   quieter line says whose they are, only the kinds there are: "15 by the agent · 2 saved by
   SpecFlow · 3 changed outside SpecFlow" (ADR 0029 kinds `attempt`, `saved`, `outside`). The agent's
   files are the ones the take-over dialog lists; "1 uncommitted file · 1 saved by SpecFlow" after a

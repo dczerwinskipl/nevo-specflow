@@ -186,11 +186,11 @@ entry, an `Alert` (failed: danger; stopped, interrupted: attention); a completed
   write, command, test in its digest), from the real state when the Runtime reports the
   Specification's changes and that state was read after the last Turn ended (each Turn end reads it
   again; while a Turn runs, or the new read is not in or failed, the count is not known): "3 files are uncommitted in the workspace now." or "The workspace has no
-  uncommitted changes now."; only when it does not (a Runtime without the changes view): "Some
+  uncommitted changes now."; only when it does not (a Runtime without a checkout to read): "Some
   workspace changes may already have been made."
-- **Actions**: **Review workspace changes** opens the Specification's uncommitted changes (the
-  changes view of the Specification's own workspace, where its agent works) when that view exists
-  and reports some, or while the count is not known yet; never a "not available" page. **View technical details** discloses the error code
+- **Actions**: **Review workspace changes** opens the uncommitted files on the
+  [Repository page](specification-repository.md) of the Specification whose workspace the agent works in,
+  when there are some or while the count is not known yet; without a checkout to read it is not offered. **View technical details** discloses the error code
   and the Runtime's message.
 
 ## Work history (L2)

@@ -6736,7 +6736,7 @@
       "status": "draft",
       "file": "docs/ideas/specflow-ui/changes-viewer.md",
       "read_when": [
-        "adding a source of changes beyond one attempt commit (a Session's commits, a Turn, the start-point dialog's files)",
+        "adding a source of changes that the viewer does not have (a Session's commits, a Turn, the start-point dialog's files)",
         "deciding the deferred Changes viewer items (hidden context, opening a file from the history)",
         "fixing a known limitation of the shipped Changes viewer"
       ],
@@ -7552,7 +7552,7 @@
         "changing how a commit's file diffs are listed, rendered, loaded or cached in the UI",
         "adding a new source of changes (a Session's commits), or changing how a range, the uncommitted files or a conflict is shown"
       ],
-      "summary": "The Changes viewer of an agent attempt commit, or of a commit of the Specification's branch, compared with its first parent, or of a pinned range of the branch against its integration branch (Branch changes, Incoming changes), of the uncommitted files (with the time they were read and Refresh) and of the conflict of a merge (each version under its name): where it opens (Session root tab \"Changes · sha7\", pushed over Task, Activity and the Repository's commit history, replacing the Secondary from Now), the pane's one compact toolbar row (narrow panes move actions into ⋯), the phone controls (files pill and actions in the header and the floating row), the list of collapsible file diffs with hairline separation, Jump to file, the SpecFlow records group, Load diff for large files, commit and file states, progressive loading, cache identity, scroll anchoring and wrap rules.",
+      "summary": "The Changes viewer of an agent attempt commit, or of a commit of the Specification's branch, compared with its first parent, or of a pinned range of the branch against its integration branch (Branch changes, Incoming changes), of the uncommitted files (with the time they were read and Refresh) and of the conflict of a merge (each version under its name): where it opens (Session root tab \"Changes · sha7\", pushed over Task, Activity and the Repository's commit history, replacing the Secondary from Now, beside the Repository page), the pane's one compact toolbar row (narrow panes move actions into ⋯), the phone controls (files pill and actions in the header and the floating row), the list of collapsible file diffs with hairline separation, Jump to file, the SpecFlow records group, Load diff for large files, commit and file states, progressive loading, cache identity, scroll anchoring and wrap rules.",
       "related": [
         "product.specflow.ui.full-session",
         "product.specflow.ui.workflow-execution",
@@ -8068,14 +8068,16 @@
       "status": "current",
       "file": "docs/product/specflow/ui/specification-repository.md",
       "read_when": [
-        "changing the Repository page of a Specification at /specs/:specId/repository",
-        "changing fetch, push, pull or the diverged panel on the Repository page",
+        "changing the Repository page of a Specification at /specs/:specId/repository, its sections or its addresses",
+        "changing what the page shows first, its lists in full, or what stands beside it",
+        "changing when Commit, Push, Pull, Update branch or Create PR is held, or the text that says why",
         "changing the pull requests shown on the Repository page",
         "changing the dialog that creates a pull request, or what its answers say",
-        "changing the branch update flow, its conflicts, dialogs, recovery or the branch commit history"
+        "changing the branch update flow, its conflicts, the review of a merge, dialogs, recovery or the branch commit history"
       ],
-      "summary": "The Repository page of one Specification: its sections (Repository & checkout, Branch status, Pull requests, Remote, Working tree) in one column or two from 1 040 px, View branch changes and View incoming changes, the branch commit history behind the header's history control, the project's Git remote (fetch, push, pull, a branch that diverged), and the branch update flow shown in Branch status: the preview and its blockers, Update branch and Update from start point, conflicts with Resolve with agent or Resolve locally, the Engine's checks and the owner's review, Continue, Abort, Stop agent & abort, recovery and the result.",
+      "summary": "The Repository page of one Specification: the branch with its last fetch, then only the sections that have something (a merge that waits, uncommitted files, unpushed commits, new commits on the remote and in the integration branch, pull requests, the branch against the integration branch, Repository details), and the changes of what is chosen beside it. Its addresses, what it opens first, lists in full, why an action is held, what follows an operation, rights, the branch update with its conflicts and the review bound to the content that was shown, Abort and recovery.",
       "related": [
+        "adr.0039-branch-commits-readable-with-repository-view",
         "adr.0044-git-remote",
         "adr.0046-pull-requests-of-the-git-host",
         "adr.0048-what-the-git-host-merges",
@@ -8103,7 +8105,8 @@
         "conflicts",
         "resolver",
         "start-point",
-        "commit-history"
+        "commit-history",
+        "uncommitted-files"
       ]
     },
     {

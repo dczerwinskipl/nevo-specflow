@@ -26,10 +26,12 @@ summary: >
   The Changes viewer of an agent attempt commit, or of a commit of the Specification's branch,
   compared with its first parent, or of a pinned range of the branch against its integration branch
   (Branch changes, Incoming changes), of the uncommitted files (with the time they were read and
-  Refresh) and of the conflict of a merge (each version under its name): where it opens (Session root tab "Changes · sha7", pushed over
-  Task, Activity and the Repository's commit history, replacing the Secondary from Now), the pane's one compact toolbar row (narrow panes move actions into ⋯), the phone controls (files pill and actions
-  in the header and the floating row), the list of collapsible file diffs with hairline separation,
-  Jump to file, the SpecFlow records group, Load diff for large files,
+  Refresh) and of the conflict of a merge (each version under its name): where it opens (Session root
+  tab "Changes · sha7", pushed over Task, Activity and the Repository's commit history, replacing the
+  Secondary from Now, beside the Repository page), the pane's one compact toolbar row (narrow panes
+  move actions into ⋯), the phone controls (files pill and actions in the header and the floating
+  row), the list of collapsible file diffs with hairline separation, Jump to file, the SpecFlow
+  records group, Load diff for large files,
   commit and file states, progressive loading, cache identity, scroll anchoring and wrap rules.
 related:
   - product.specflow.ui.full-session
@@ -77,7 +79,7 @@ that file.
 | Task history and Activity history ("Committed · sha7", and a file of the attempt's "N changed files")                                   | pushed onto the history's stack; Back returns to the history                              |
 | The Repository's commit history (each entry's commit line)                                                                              | pushed over the history; Back returns to the history                                      |
 | Now: Last completed, Last hand-off, the agent's result waiting for confirmation                                                         | replaces the Secondary, as the Feedback view does; Back or Close returns to Now           |
-| The Repository's Branch status: View branch changes, View incoming changes (a range)                                                    | pushed over the Repository's Secondary; Back or Close returns to it                       |
+| The Repository page: a file, a commit, a pull request, **All changes** or another row of its sections                                   | beside the page; on a phone as a screen over it, whose Back returns to it                 |
 
 Where each entry point sits is owned by its screen: Session Context's Changes section by
 [Full Session](full-session.md#context); the hand-off record, the Result preview, Now and the
@@ -109,12 +111,12 @@ history by [Specification Repository](specification-repository.md#commit-history
 The host opens the viewer on a source; the viewer has one layout for all of them.
 
 - **Commit** (`commit:<sha>`): one commit against its first parent, as above.
-- **Range** (`range:<base>..<head>`): `base` → `head`, as `git diff <base> <head>` reads it, offered
-  by the Repository's Branch status ([Specification Repository](specification-repository.md#branch-status-before-an-update)).
-  **Branch changes** is the merge base → the branch's head; **Incoming changes** is the same merge
-  base → the integration branch's head. Both commits are **pinned** when the owner chooses the
-  action, from the status the screen shows: a branch that moves later never changes what the tab
-  shows, and every patch request names the same two commits as its manifest. The Runtime serves a
+- **Range** (`range:<base>..<head>`): `base` → `head`, as `git diff <base> <head>` reads it. The
+  [Repository page](specification-repository.md#the-changes-beside-the-page) uses it for the changes of the
+  branch (the merge base → the branch's head), of the new commits in the integration branch (the same
+  merge base → its head), of the commits of a list together and of a pull request. Both commits are
+  **pinned** by the host: a diff never mixes two states of a branch, and every patch request names
+  the same two commits as its manifest. The Runtime serves a
   range only to a user with `repository.view` on the project, and only where `head` is the
   branch's or the integration branch's and `base` is a common ancestor of both
   ([ADR 0039](../../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)).
@@ -132,6 +134,10 @@ the viewer starts it at its top. A file that is not in the list any more reads "
 longer on the list" ([States](#states)).
 
 ### Uncommitted files
+
+The host opens them only for a user who has `repository.view-worktree` besides `repository.view` and may
+see every Specification of the checkout
+([ADR 0039](../../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)).
 
 - **As of 22:14 · Refresh** ("Stan z 22:14 · Odśwież"; the day too when it was not today) says when
   the list was read, on the left of the toolbar and on a phone after the counts. The list is read
@@ -456,8 +462,8 @@ needs it ([code organization](../../../engineering/shared/code-organization.md))
 mounted rows is `shared/windowed-list/` (`useListWindow` for cards of any height, `WindowedRows` for
 rows of a known height with headings); it knows nothing of changes. The View
 changes action is the viewer's (`features/git/changes/ViewChangesAction.tsx`); the entry points are
-the workflow's, under `features/tasks/`, and the commit history's, under
-`features/git/branch-update/`.
+the workflow's, under `features/tasks/`, the commit history's, under
+`features/git/branch-update/`, and the Repository page's, under `features/git/repository/`.
 
 Open items (more sources, hidden context, known limitations) are in the
 [Changes viewer idea note](../../../ideas/specflow-ui/changes-viewer.md).

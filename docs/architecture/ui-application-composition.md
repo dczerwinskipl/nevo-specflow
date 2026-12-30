@@ -229,7 +229,7 @@ The current product routes under the guarded layout are:
 - `/specs/:specId` for the owning Specification, with `?collection=current|archive` as parent return
   context; loads server state via TanStack Query and renders the Specification Workspace;
 - `/specs/:specId/documents` and `/specs/:specId/documents/:documentId` for Documents List and Full Document;
-- `/specs/:specId/sessions`, `/specs/:specId/changes`, `/specs/:specId/repository` for feature-owned pages (list data temporarily reads the Workspace projection);
+- `/specs/:specId/sessions` and `/specs/:specId/repository` for feature-owned pages; what the Repository page shows is in its search ([addresses](../product/specflow/ui/specification-repository.md#addresses)), and `/specs/:specId/changes` only redirects there with `replace`;
 - `/specs/:specId/tasks/:taskId` for Full Task detail, with the collection as optional return context;
   reads Task detail directly, independently of Workspace Task groups or Workspace read availability;
 - `/specs/:specId/sessions/new` for New Session of that Specification;

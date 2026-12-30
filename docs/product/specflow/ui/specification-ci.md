@@ -100,7 +100,7 @@ The reasons and their actions (on touch each row is 32 px tall, as is the target
 | Waiting for review                             | none                                        |
 
 **Update branch** opens the Repository page with the confirmation of its
-[update](specification-repository.md#branch-status-before-an-update). It is left out when the pull
+[update](specification-repository.md#updating-the-branch). It is left out when the pull
 request goes to another branch than the integration one, as the update would merge the wrong one.
 
 A user without `spec.merge-change-request` sees "You do not have permission to merge in SpecFlow" in

@@ -170,7 +170,10 @@ export interface FinishState {
   readonly note?: Message;
   /** What the reason is about can be read again. */
   readonly canReadAgain?: true;
-  /** Files that cannot be opened, or that Git does not name, can be confirmed together. */
+  /**
+   * All files can be confirmed together: they cannot be opened here, or the merge has no conflict and
+   * its result was not recorded.
+   */
   readonly canReview: boolean;
 }
 

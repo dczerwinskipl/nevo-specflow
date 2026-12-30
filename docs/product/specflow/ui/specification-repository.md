@@ -357,7 +357,8 @@ An open pull request has at most one next step, the first of these that applies:
   the last read of the pull requests failed.
 - **Merge…** opens the same confirmation as on the [CI/CD page](specification-ci.md). When the host allows the
   merge although something else comes first, it is a text action beside **Open CI/CD**: what the pull request
-  leaves out never blocks a merge, and the confirmation names it.
+  leaves out never blocks a merge, and the confirmation names it. While that is not known, because the branch is
+  read again after an operation or that read failed, the text action is held and an open confirmation says so.
 - While a merge runs, or nobody knows how it ended, that is said in the place of the lines under CI, and there is
   no next step.
 - The step does not depend on the Tasks. This page is about the branch; **Now** names the next Task.

@@ -5721,7 +5721,8 @@
         "leftOut_one": "{{count}} commit with code will not go into {{base}}",
         "leftOut_few": "{{count}} commits with code will not go into {{base}}",
         "leftOut_many": "{{count}} commits with code will not go into {{base}}",
-        "leftOut_other": "{{count}} commits with code will not go into {{base}}"
+        "leftOut_other": "{{count}} commits with code will not go into {{base}}",
+        "leftOutUnknown": "Can't tell whether all commits will go into {{base}}"
       },
       "mergeRun": {
         "merged": "{{reference}} is merged",

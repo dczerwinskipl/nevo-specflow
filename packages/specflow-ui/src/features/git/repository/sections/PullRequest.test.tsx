@@ -8,6 +8,7 @@ import {
   type ChangeRequestPageProps,
 } from '../../change-requests/ChangeRequestPage.stories-support';
 import { changeRequestAnswers } from '../../change-requests/changeRequestAnswers.stories-support';
+import { knownLeftOut } from './NextStep';
 import { forgetMerge } from '../../change-requests/merge/mergeRun';
 
 beforeEach(() => {
@@ -37,6 +38,18 @@ const said = () =>
   [
     ...(section()!.querySelector('[data-pull-summary]')?.querySelectorAll('.grid > span') ?? []),
   ].map((line) => line.textContent.replaceAll('\u00a0', ' '));
+
+it('leaves out what the last read says, and nothing is said of it until there is one', () => {
+  const leftOut = (isRemoteKnown: boolean, ...waiting: 'push'[]) =>
+    knownLeftOut(
+      { model: { isRemoteKnown, remoteBranch: undefined }, waiting: new Set(waiting) },
+      { state: 'open' },
+    );
+
+  expect(leftOut(true)?.total).toBe(0);
+  expect(leftOut(true, 'push')).toBeUndefined();
+  expect(leftOut(false)).toBeUndefined();
+});
 
 describe('the pull request of the Branch page', () => {
   it('leads with the open one, and to its checks', async () => {

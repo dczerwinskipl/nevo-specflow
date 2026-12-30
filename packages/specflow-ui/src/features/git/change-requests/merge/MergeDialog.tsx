@@ -108,14 +108,15 @@ function MethodAndLeftOut({
   readonly provider: HostingProvider;
   readonly method: MergeMethod | undefined;
   readonly onMethod: (method: MergeMethod) => void;
-  readonly leftOut: LeftOut;
+  /** `undefined`: nobody knows now. */
+  readonly leftOut: LeftOut | undefined;
   readonly rebasing: boolean;
   readonly disabled: boolean;
 }) {
   const { t } = useTranslation();
-  const { code, records, commits } = leftOut;
+  const { code, records, commits } = leftOut ?? { code: 0, records: 0, commits: [] };
   const hasChoice = via === 'merge' && methods.length > 1 && method !== undefined;
-  if (code === 0 && !hasChoice && !rebasing) {
+  if (leftOut && code === 0 && !hasChoice && !rebasing) {
     return null;
   }
 
@@ -145,6 +146,7 @@ function MethodAndLeftOut({
           </RadioGroup>
         </Row>
       ) : null}
+      {leftOut ? null : <Row name={t('git.changeRequests.mergeDialog.leftOutUnknown', { base })} />}
       {code > 0 ? (
         <Row
           name={t('git.changeRequests.mergeDialog.leftOut', { count: code, base })}
@@ -190,7 +192,8 @@ export function MergeDialog({
   readonly shown: ChangeRequest;
   /** Absent: nothing was asked for yet. */
   readonly progress: MergeProgress | undefined;
-  readonly leftOut: LeftOut;
+  /** `undefined`: nobody knows now. */
+  readonly leftOut: LeftOut | undefined;
   /** The commits of the branch are being rebased in the checkout: the merge takes those on the host. */
   readonly rebasing: boolean;
   /** The pull request is read again because the user asked for it. */

@@ -222,6 +222,22 @@ describe('the pull request while it is read again', () => {
     expect(screen.getByText(/^Couldn't refresh the data/)).toBeTruthy();
   });
 
+  it('does not merge while nobody knows what it leaves out', async () => {
+    const { fails } = open('local-work');
+    fireEvent.click(await screen.findByRole('button', { name: 'Merge…' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.queryByText("Can't tell whether all commits will go into main")).toBeNull();
+    fails.add('remote');
+    fireEvent.click(screen.getByRole('button', { name: 'Fetch', hidden: true }));
+
+    // An open confirmation says it, and no other can be opened.
+    expect(
+      await dialog.findByText("Can't tell whether all commits will go into main"),
+    ).toBeTruthy();
+    const merge = screen.getByRole<HTMLButtonElement>('button', { name: 'Merge…', hidden: true });
+    expect(merge.disabled).toBe(true);
+  });
+
   it('says why its number of commits is larger than the one to push', async () => {
     open('pull-two-elsewhere');
     const row = await section('unpushed');

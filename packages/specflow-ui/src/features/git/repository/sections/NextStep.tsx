@@ -2,20 +2,37 @@ import type { ChangeRequest } from '@nevo/specflow-contracts/specs';
 import { Trans, useTranslation } from 'react-i18next';
 import type { MessageKey } from '../../../../i18n/message';
 import { TextAction } from '../../../../shared/actions';
-import { leftOutOf } from '../../remote/leftOut';
+import { leftOutOf, type LeftOut } from '../../remote/leftOut';
 import type { ActionId } from '../model/actions';
 import type { PullRequestList } from '../model/model';
 import { nextStepOf, type NextStep } from '../model/nextStep';
 import type { BranchPageState } from '../page/useRepositoryPage';
 
+/**
+ * What the pull request leaves out, or `undefined` while nobody knows: after an operation, until the
+ * branch is read again, the counts are the ones of before it, and so they are when that read failed.
+ */
+export const knownLeftOut = (
+  {
+    model,
+    waiting,
+  }: Pick<BranchPageState, 'waiting'> & {
+    readonly model: Pick<BranchPageState['model'], 'isRemoteKnown' | 'remoteBranch'>;
+  },
+  pull: Pick<ChangeRequest, 'state'>,
+): LeftOut | undefined =>
+  model.isRemoteKnown && !waiting.has('push') ? leftOutOf(model.remoteBranch, pull) : undefined;
+
 /** The next step of the open pull request, from what the page knows now. */
 export function pullStepOf(
-  { model, reads, actions, update, upstream, remote, waiting }: BranchPageState,
+  page: BranchPageState,
   { can, failure }: PullRequestList,
   pull: ChangeRequest,
   /** The host answers about another commit. */
   isOutdated: boolean,
 ): NextStep | undefined {
+  const { model, reads, actions, update, upstream, remote } = page;
+
   return nextStepOf({
     isBusy:
       model.merge !== undefined ||
@@ -27,11 +44,7 @@ export function pullStepOf(
       (actions.cause !== undefined && actions.cause.kind !== 'access'),
     files: model.areFilesKnown ? model.files.length : undefined,
     isDiverged: upstream.isDiverged,
-    // After a commit, until the branch is read again, the count is the one of before it.
-    leftOut:
-      model.isRemoteKnown && !waiting.has('push')
-        ? leftOutOf(model.remoteBranch, pull).code
-        : undefined,
+    leftOut: knownLeftOut(page, pull)?.code,
     target: model.target,
     pull: isOutdated || failure || !model.arePullsRead ? undefined : pull,
     canMerge: can.merge,

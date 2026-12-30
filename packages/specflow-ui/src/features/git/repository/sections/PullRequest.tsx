@@ -12,7 +12,6 @@ import { MergeRunDialog, MergeRunLine } from '../../change-requests/merge/Reques
 import { usePullRequestMerge } from '../../change-requests/merge/usePullRequestMerge';
 import { ChangeRequestIcon, CiStateIcon } from '../../change-requests/stateIcons';
 import { usePullRequestRead } from '../../change-requests/usePullRequestRead';
-import { leftOutOf } from '../../remote/leftOut';
 import { currentPullOf, openPullOf, type PullRequestList } from '../model/model';
 import {
   endedSummary,
@@ -23,7 +22,7 @@ import {
 } from '../model/pulls';
 import type { BranchPageState } from '../page/useRepositoryPage';
 import { entryOf, type PageNavigation } from './navigation';
-import { NextStepLink, pullStepOf } from './NextStep';
+import { knownLeftOut, NextStepLink, pullStepOf } from './NextStep';
 import { Row } from './Row';
 import { Note, Section } from './Section';
 
@@ -232,6 +231,7 @@ function OpenPull({
   const mergeLabel = t(
     pull.merge?.via === 'queue' ? 'git.changeRequests.mergeDialog.queue' : 'git.page.action.merge',
   );
+  const leftOut = knownLeftOut(page, pull);
   const { isHostAwaited } = page;
   const openCi = () => page.links.onOpenPullRequest(pull.number);
 
@@ -299,18 +299,15 @@ function OpenPull({
               </TextAction>
             )}
             {mayMerge && step !== 'merge' ? (
-              <TextAction disabled={isHostAwaited} onClick={merge.open}>
+              // The confirmation names what the merge leaves out: it waits until that is known.
+              <TextAction disabled={isHostAwaited || leftOut === undefined} onClick={merge.open}>
                 {mergeLabel}
               </TextAction>
             ) : null}
           </div>
         </div>
       </div>
-      <MergeRunDialog
-        merge={merge}
-        leftOut={leftOutOf(model.remoteBranch, pull)}
-        onCloseAutoFocus={onCloseAutoFocus}
-      />
+      <MergeRunDialog merge={merge} leftOut={leftOut} onCloseAutoFocus={onCloseAutoFocus} />
     </Section>
   );
 }

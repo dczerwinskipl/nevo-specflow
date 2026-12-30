@@ -122,7 +122,7 @@ export function MergeRunDialog({
   leftOut,
   onCloseAutoFocus,
 }: Props & {
-  readonly leftOut: LeftOut;
+  readonly leftOut: LeftOut | undefined;
   readonly onCloseAutoFocus: (event: Event) => void;
 }) {
   const { dialog } = merge;

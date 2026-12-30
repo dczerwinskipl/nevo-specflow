@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { SessionListFilter, SessionListOrder } from '@nevo/specflow-contracts/sessions';
 import { openSessionStore, type SessionStore } from './store';
 import type {
@@ -402,16 +402,19 @@ describe('Session association store', () => {
         counters: { inputTokens: 1, outputTokens: 1 },
       },
     });
+    // The Turn is published already; the next change is the telemetry.
+    const published = new Promise<void>((resolve) => {
+      store!.subscribe(sessionId, resolve);
+    });
     const old = '2000-01-01T00:00:00.000Z';
     setActivity(sessionId, old);
-    await vi.waitFor(async () => {
-      const replay = await store!.call<{ events: { kind: string }[] }>({
-        op: 'events',
-        sessionId,
-        after: before.eventSeq,
-      });
-      expect(replay.events.some((event) => event.kind === 'telemetry')).toBe(true);
+    await published;
+    const replay = await store!.call<{ events: { kind: string }[] }>({
+      op: 'events',
+      sessionId,
+      after: before.eventSeq,
     });
+    expect(replay.events.some((event) => event.kind === 'telemetry')).toBe(true);
     expect(activityOf(sessionId)).toEqual([old, old]);
   });
 

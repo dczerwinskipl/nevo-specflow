@@ -122,7 +122,10 @@ export interface NextStepButtonProps extends StepProps, Partial<Held> {
   readonly provider: HostingProvider | undefined;
   /** Opens the Close dialog; absent where there is none. */
   readonly onClose?: (() => void) | undefined;
-  /** Absent for a person who may not close it. */
+  /**
+   * Absent where no closing goes on. Whether this person may close it is not known on the page: what
+   * they start without the right is refused, and Now and the dialog say why.
+   */
   readonly closing?: ClosingCommands | undefined;
 }
 

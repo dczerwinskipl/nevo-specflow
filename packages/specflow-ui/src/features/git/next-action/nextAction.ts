@@ -181,15 +181,20 @@ const requestText = (
     state,
   });
 
+/**
+ * The branch on the remote has work that is not here, and so not in the comparison. A host that
+ * answered has compared it, and the Engine closes by that answer; without one only the count tells.
+ */
+const isWorkOnRemote = ({ origin }: RepositoryModel, requests: PullRequestList | undefined) =>
+  requests?.create === undefined ? origin.total > 0 : requests.create === 'pull-first';
+
 function integratedAction({ model, reads, now, locale, states }: NextFacts) {
   if (model.comparison?.integration.state !== 'integrated') {
     return undefined;
   }
 
   const requests = reads.requests?.status === 'available' ? reads.requests : undefined;
-  // The branch on the remote has work that is not here, and so not in the comparison. A host that
-  // answered has compared it, and the Engine closes by that answer; without one only the count tells.
-  if (requests?.create === undefined ? model.origin.total > 0 : requests.create === 'pull-first') {
+  if (isWorkOnRemote(model, requests)) {
     return pullFirst(model, states, reads);
   }
 
@@ -249,7 +254,11 @@ function pullFirst(
   };
 }
 
-/** The same step as the Branch page has for it, for the same facts (`nextStepOf`). */
+/**
+ * The same step as the Branch page has for it, for the same facts (`nextStepOf`). One exception is
+ * known: of an open pull request into another branch the Branch page names the next step, and here the
+ * work still needs one into the integration branch.
+ */
 function openAction(facts: NextFacts): NextAction | undefined {
   const { model, reads, states, now, locale } = facts;
   const pull = integratingPullOf(model, reads);
@@ -350,7 +359,7 @@ function missingAction({ model, reads, states }: NextFacts): NextAction {
     };
   }
 
-  if (requests?.create === 'pull-first' || model.origin.total > 0) {
+  if (isWorkOnRemote(model, requests)) {
     return pullFirst(model, states, reads);
   }
 
@@ -417,7 +426,9 @@ function missingAction({ model, reads, states }: NextFacts): NextAction {
 
   // Nothing to propose, and still not all of it is there: only records of SpecFlow are missing.
   if (requests.create === 'nothing-new') {
-    return { kind: 'records-missing', line: left, action: offered(states, 'push') };
+    return leftOutOf(model.remoteBranch, { state: 'open' }).records > 0
+      ? { kind: 'push-first', line: left, action: offered(states, 'push') }
+      : { kind: 'records-missing', line: left, action: OPEN_BRANCH };
   }
 
   return { kind: 'request-missing', line: left, action: offered(states, 'create') };

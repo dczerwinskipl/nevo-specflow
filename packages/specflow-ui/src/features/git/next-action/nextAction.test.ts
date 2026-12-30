@@ -129,12 +129,12 @@ describe('the next action of finished work', () => {
     [
       'the person lost the right',
       [{}, { closing: closing({ kind: 'not-allowed', at }) }],
-      ['closing', 'Brak uprawnień do zamknięcia ›host', 'take-closing'],
+      ['closing', 'Osoba, która zamykała, nie ma już uprawnień ›host', 'take-closing'],
     ],
     [
       'closed, local main has commits of its own',
       [{}, { closing: closing({ kind: 'main-not-level', at, reason: 'own-commits', count: 2 }) }],
-      ['main-not-level', 'W lokalnym main są 2 własne commity ›host', 'resume-closing'],
+      ['main-not-level', 'W lokalnym main są 2 niewypchnięte commity ›host', 'resume-closing'],
     ],
     // 4–6: the checkout
     [
@@ -474,14 +474,24 @@ describe('the next action of finished work', () => {
       ['unknown', 'Nie masz dostępu do zmian ›', 'open-branch'],
     ],
     [
-      'only records are missing',
+      'only records are missing, which are not pushed',
       [
         {
           remote: remoteOf({ unpushed: records }),
           requests: requestsOf([], { create: 'nothing-new' }),
         },
       ],
-      ['records-missing', '7 commitów nie ma w main ›', 'push'],
+      ['push-first', '7 commitów nie ma w main ›', 'push'],
+    ],
+    [
+      'only records are missing, and all is pushed',
+      [{ requests: requestsOf([], { create: 'nothing-new' }) }],
+      ['records-missing', '7 commitów nie ma w main ›', 'open-branch'],
+    ],
+    [
+      'not integrated, with commits on the remote that the host finds in main',
+      [{ remote: theirs, requests: requestsOf([], { create: 'available' }) }],
+      ['request-missing', '7 commitów nie ma w main ›', 'create'],
     ],
     [
       'the branch could not be read',

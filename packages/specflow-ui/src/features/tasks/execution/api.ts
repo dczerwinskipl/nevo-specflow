@@ -65,7 +65,14 @@ export interface WorkflowSubjectRef {
  */
 export type ClosePreviewResult = Pick<
   ClosePreview,
-  'operationId' | 'merge' | 'securedWork' | 'setAsideWork' | 'worktree' | 'via' | 'mergedRequest'
+  | 'operationId'
+  | 'merge'
+  | 'securedWork'
+  | 'setAsideWork'
+  | 'worktree'
+  | 'via'
+  | 'mergedRequest'
+  | 'openChangeRequest'
 >;
 
 /** `POST .../worktree/close`. `finishAfterExternalMerge`: the person says that the branch was merged elsewhere. */

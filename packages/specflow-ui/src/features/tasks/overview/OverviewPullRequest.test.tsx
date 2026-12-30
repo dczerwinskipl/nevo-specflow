@@ -120,6 +120,11 @@ describe('the pull request on the Overview', () => {
       ['Pull request #80 · Merged yesterday > ci', '*Close specification'],
     ],
     [
+      'everything is in main another way',
+      { pullRequest: 'running', inMain: true },
+      ['All of the work is already in main > ci', '*Close specification'],
+    ],
+    [
       'uncommitted files',
       { pullRequest: 'passed', checkout: 'uncommitted' },
       ['2 uncommitted files > repository', '*Commit'],
@@ -400,6 +405,34 @@ describe('the pull request on the Overview', () => {
   });
 });
 
+describe('the same next action on the Branch page', () => {
+  const showBranch = (
+    props: Omit<OverviewPullRequestProps, 'phase'>,
+    phase: 'closing' | 'working',
+  ) => show({ phase, ...props }, {}, `/specs/${SPEC}/repository`);
+  const pulls = () => document.querySelector<HTMLElement>('[data-repository-section="pulls"]')!;
+
+  it('is the Close where everything is in main, whatever the open pull request waits for', async () => {
+    showBranch({ pullRequest: 'running', inMain: true }, 'closing');
+
+    const step = await screen.findByRole('button', { name: 'Next step: Close specification' });
+    expect(within(pulls()).getByText('All of the work is already in main')).toBeTruthy();
+    expect(pulls().querySelector('[data-section-action]')).toBeNull();
+    // The state of the branch does not say it again.
+    expect(screen.queryByText(/changes are in main|no changes/i)).toBeNull();
+    fireEvent.click(step);
+    await waitFor(() => expect(next()[1]).toBe('*Close specification'));
+  });
+
+  it('names no Close while the work goes on', async () => {
+    showBranch({ pullRequest: 'running', inMain: true }, 'working');
+
+    await screen.findByText('All of the work is already in main');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(screen.queryByRole('button', { name: /^Next step/ })).toBeNull();
+  });
+});
+
 describe('a Close through a pull request, on the Overview', () => {
   const said = (element: HTMLElement) => element.textContent?.replaceAll('\u00a0', ' ');
   const openDialog = async () => {
@@ -426,6 +459,37 @@ describe('a Close through a pull request, on the Overview', () => {
     );
     expect(within(dialog).getByRole('button', { name: 'Dismiss' })).toBeTruthy();
     expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('closes the open pull request of work that is in main, and says so before', async () => {
+    show({ phase: 'closing', pullRequest: 'running', inMain: true });
+    const dialog = await openDialog();
+
+    await waitFor(() => expect(said(dialog)).toContain('The open PR #82 will be closed'));
+    expect(within(dialog).getByRole('link', { name: 'Open PR, #82' }).getAttribute('href')).toMatch(
+      /\/pull\/82$/,
+    );
+  });
+
+  it.each([
+    ['new-commits', 'PR #82 stays open: it has new commits', 'It has new commits'],
+    ['not-closed', "Couldn't close PR #82", "Couldn't close it"],
+  ] as const)('says that the pull request is still open: %s', async (leftOpen, text, inDetails) => {
+    const props = { phase: 'closing', pullRequest: 'running', inMain: true, leftOpen } as const;
+    show({ ...props, close: 'done' });
+    const dialog = await openDialog();
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
+    await waitFor(() => expect(said(dialog)).toContain(text));
+    cleanup();
+
+    show({ ...props, archived: true });
+    expect(await screen.findByText(inDetails)).toBeTruthy();
+    cleanup();
+
+    // It ended on the host since.
+    const { list } = show({ ...props, pullRequest: 'merged-now', archived: true });
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByText(inDetails)).toBeNull());
   });
 
   it('says in the dialog that it is closed once the archive arrived', async () => {

@@ -129,6 +129,7 @@ export function mapWorkspaceResponse(
     ...(dto.closing ? { closing: dto.closing } : {}),
     ...(dto.closedAt !== undefined ? { closedAt: dto.closedAt } : {}),
     ...(dto.archiveChangeRequest ? { archiveChangeRequest: dto.archiveChangeRequest } : {}),
+    ...(dto.branchChangeRequest ? { branchChangeRequest: dto.branchChangeRequest } : {}),
     sectionAvailability: {
       tasks: sections.tasks.state,
       documents: sections.documents.state,

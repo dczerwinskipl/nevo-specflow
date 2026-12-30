@@ -140,6 +140,8 @@ function useRepositoryNavigation(specId: string) {
       }),
     onOpenDocuments: () =>
       void navigate({ to: '/specs/$specId/documents', params: { specId }, search: { collection } }),
+    onOpenOverview: () =>
+      void navigate({ to: '/specs/$specId', params: { specId }, search: { collection } }),
     onOpenPullRequest: (number) =>
       void navigate({
         to: '/specs/$specId/ci',

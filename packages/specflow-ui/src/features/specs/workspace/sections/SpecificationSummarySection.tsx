@@ -106,7 +106,7 @@ export function SpecificationSummarySection({
             {isClosed ? (
               <>
                 {' · '}
-                <span className="inline-flex items-center gap-1 font-medium text-status-success">
+                <span className="inline-flex items-center gap-1 align-bottom font-medium text-status-success">
                   <Icon name="circle-check" size="sm" />
                   {t('specifications.closed')}
                 </span>

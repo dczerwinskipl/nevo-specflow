@@ -230,6 +230,16 @@ describe('the next action of finished work', () => {
       ],
     ],
     [
+      'everything is integrated, and an open one still waits for CI',
+      [{ comparison: integrated, ...open(ci('running')) }],
+      ['integrated', 'Cała praca jest już w main ›CI 80', 'close'],
+    ],
+    [
+      'everything is integrated but the files of the checkout, with an open one',
+      [{ ...everything, comparison: integrated }],
+      ['uncommitted', '2 niezacommitowane pliki ›', 'commit'],
+    ],
+    [
       'all but newer records, which are not pushed',
       [
         {

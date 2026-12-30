@@ -5,6 +5,8 @@ import {
   useCreatePullRequest,
   type CreatePullRequest,
 } from '../../change-requests/create/useCreatePullRequest';
+import type { NextAction } from '../../next-action/action';
+import { useIsWorkFinished, useNextOfPage } from '../../next-action/useNextAction';
 import { useRemoteActions, type RemoteActions } from '../../remote/useRemoteActions';
 import { useUpstreamMerge, type UpstreamMerge } from '../../remote/useUpstreamMerge';
 import type { Selection } from '../address';
@@ -27,6 +29,8 @@ import { usePageNews, type AfterOperation } from './usePageNews';
 export interface RepositoryLinks {
   readonly onOpenSession: (sessionId: string) => void;
   readonly onOpenDocuments: () => void;
+  /** The Overview, where the Specification is closed. */
+  readonly onOpenOverview: () => void;
   readonly onOpenPullRequest: (number: number) => void;
 }
 
@@ -42,6 +46,11 @@ export interface RepositoryPageState extends PageReads {
   readonly specId: string;
   readonly model: RepositoryModel;
   readonly actions: PageActions;
+  /** The same as in Now (`nextAction`); `isHeld`: of before a read that is on its way. */
+  readonly next: NextAction;
+  readonly isNextHeld: boolean;
+  /** Now offers the Close: before that the work goes on, even with all of it integrated. */
+  readonly isWorkFinished: boolean;
   readonly after: AfterOperation;
   /** Of what the open pull request changes; `undefined`: it cannot be read here. */
   readonly pullTotals: PullTotals | 'reading' | undefined;
@@ -125,26 +134,36 @@ export function useRepositoryPage(
     }
   }, [isCreateAsked]);
 
+  const actions = pageActions(
+    model,
+    read.reads,
+    {
+      running:
+        remote?.running ??
+        (upstream.isRunning
+          ? 'pull'
+          : update.isRunning || update.view?.kind === 'working'
+            ? 'update'
+            : undefined),
+      waiting: read.waiting,
+      isOld: read.isOld,
+    },
+    upstream,
+  );
+  const { next, isHeld: isNextHeld } = useNextOfPage(specId, read, {
+    model,
+    states: actions.states,
+  });
+  const isWorkFinished = useIsWorkFinished(specId);
+
   return {
     ...read,
     specId,
     model,
-    actions: pageActions(
-      model,
-      read.reads,
-      {
-        running:
-          remote?.running ??
-          (upstream.isRunning
-            ? 'pull'
-            : update.isRunning || update.view?.kind === 'working'
-              ? 'update'
-              : undefined),
-        waiting: read.waiting,
-        isOld: read.isOld,
-      },
-      upstream,
-    ),
+    actions,
+    next,
+    isNextHeld,
+    isWorkFinished,
     after: usePageNews(specId, model, read, remote, update),
     pullTotals: pullFiles.totals ?? (range && !pullFiles.isFailed ? 'reading' : undefined),
     remote,

@@ -61,6 +61,16 @@ export const ClosingDuringUpdate: Story = {
 };
 /** Everything is in `main`: only now Close is the next action. */
 export const ClosingMerged: Story = { ...visual, args: { pullRequest: 'merged-now' } };
+/** Everything got into `main` another way, and the pull request is still open. */
+export const ClosingInMain: Story = {
+  ...visual,
+  args: { pullRequest: 'running', inMain: true },
+};
+/** The Branch page names the same action as Now. */
+export const BranchInMain: Story = {
+  ...visual,
+  args: { pullRequest: 'running', inMain: true, page: 'repository' },
+};
 /** The project has no pull requests: the Close merges the branch. */
 export const ClosingHere: Story = { args: { pullRequest: 'no-host', checkout: 'closes-here' } };
 /** The host cannot be reached: the result it gave before is not repeated as if it were current. */
@@ -88,10 +98,16 @@ export const CloseToTakeOver: Story = {
   args: { pullRequest: 'merged-now', closing: 'not-allowed' },
 };
 export const CloseCancelling: Story = {
+  ...visual,
   args: { pullRequest: 'merged-now', closing: 'cancelling' },
 };
 /** Closed, with nothing left to do. */
 export const Closed: Story = { ...visual, args: { pullRequest: 'merged-now', archived: true } };
+/** Closed, and the pull request of the work is still open. */
+export const ClosedLeftOpen: Story = {
+  ...visual,
+  args: { pullRequest: 'running', archived: true, leftOpen: 'new-commits' },
+};
 /** Closed all the same: only the local `main` waits for the person. */
 export const ClosedMainBehind: Story = {
   ...visual,
@@ -122,11 +138,33 @@ const opensCloseFromMenu: NonNullable<Story['play']> = async ({ canvas, userEven
   await expect(await screen.findByRole('dialog')).toBeVisible();
 };
 
+/** While it waits the menu gives it up. */
+export const CloseMenu: Story = {
+  ...visual,
+  tags: ['contract', 'visual'],
+  // The menu hides the page behind it, which axe then judges as if it were there.
+  parameters: { ...visual.parameters, a11y: { test: 'off' } },
+  args: { pullRequest: 'merged-now', closing: 'ci-running' },
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByText(/#83 with the archive is|#83 z archiwum czeka/);
+    await userEvent.click(
+      await canvas.findByRole('button', { name: /^(More actions|Więcej akcji)$/ }),
+    );
+    await screen.findByRole('menuitem', { name: /^(Cancel closing|Anuluj zamykanie)$/ });
+  },
+};
 /** The branch is merged: the dialog names that pull request and what SpecFlow does. */
 export const CloseDialog: Story = {
   ...visual,
   tags: ['contract', 'visual'],
   args: { pullRequest: 'merged-now' },
+  play: opensClose,
+};
+/** The same with a pull request that is still open: the Close closes it. */
+export const CloseDialogClosesOpen: Story = {
+  ...visual,
+  tags: ['contract', 'visual'],
+  args: { pullRequest: 'running', inMain: true },
   play: opensClose,
 };
 /** Confirmed: the same progress as in Now, and nothing more to do in the dialog. */
@@ -153,6 +191,13 @@ export const CloseDialogClosed: Story = {
       }),
     ).toBeVisible();
   },
+};
+/** And the host did not close the pull request of the work. */
+export const CloseDialogLeftOpen: Story = {
+  ...visual,
+  tags: ['contract', 'visual'],
+  args: { pullRequest: 'running', inMain: true, close: 'done', leftOpen: 'not-closed' },
+  play: CloseDialogClosed.play!,
 };
 /** The pull request is open: nothing to confirm, one thing to do. */
 export const CloseDialogRequestOpen: Story = {

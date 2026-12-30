@@ -58,6 +58,11 @@ export interface OverviewPullRequestProps {
   readonly checkout?: 'uncommitted' | 'agent-working' | 'unpushed' | 'closes-here';
   /** A Close that was accepted, or in the archive what is left of it. */
   readonly closing?: ClosingScenario;
+  /** Everything of the branch is in `main`, whatever its pull request says. */
+  readonly inMain?: boolean;
+  /** Why the closing left the open pull request of the work as it is. */
+  readonly leftOpen?: 'new-commits' | 'not-closed';
+  readonly page?: 'repository';
   /** It is closed: its Overview in the archive. */
   readonly archived?: boolean;
   /** What the Close dialog is answered with; `done`: the archive was merged at once. */
@@ -65,14 +70,22 @@ export interface OverviewPullRequestProps {
   readonly locale?: AppLocale;
 }
 
+/** The one of the work, in the scenarios with an open one. */
+const WORK_REQUEST = { number: 82, url: 'https://github.com/nevo/nevo-crm/pull/82' };
+
 async function workspaceOf(
   scenario: 'completed' | 'waiting',
   without: OverviewPullRequestProps['tasks'],
-  { closing, archived = false }: Pick<OverviewPullRequestProps, 'closing' | 'archived'>,
+  {
+    closing,
+    archived = false,
+    leftOpen,
+  }: Pick<OverviewPullRequestProps, 'closing' | 'archived' | 'leftOpen'>,
 ): ReturnType<typeof controlCenterWorkspace> {
   const workspace = await controlCenterWorkspace(scenario);
   const { tasks } = workspace.sections;
   const cancelled = without === 'cancelled' ? 2 : 0;
+  const branchChangeRequest = leftOpen && { ...WORK_REQUEST, outcome: leftOpen };
 
   return {
     ...workspace,
@@ -85,7 +98,15 @@ async function workspaceOf(
             integrationBranch: { branch: 'main', source: 'configured' as const },
           },
         }),
-    ...(closing ? { closing: closings[closing]() } : {}),
+    ...(closing
+      ? {
+          closing: {
+            ...closings[closing](),
+            ...(branchChangeRequest ? { branchChangeRequest } : {}),
+          },
+        }
+      : {}),
+    ...(archived && branchChangeRequest ? { branchChangeRequest } : {}),
     ...(archived ? { closedAt: beforeClosing(12), archiveChangeRequest: ARCHIVE_REQUEST } : {}),
     ...(without && tasks.state === 'available'
       ? {
@@ -122,6 +143,7 @@ function branchOf({
   longBranch = false,
   operation,
   checkout,
+  inMain = false,
 }: OverviewPullRequestProps): Pick<ControlCenterSource, 'git' | 'branchRemote' | 'branchUpdate'> {
   const name = longBranch ? LONG_BRANCH : BRANCH;
   const host =
@@ -130,7 +152,7 @@ function branchOf({
       : changeRequestScenarios[pullRequest];
   const create = host && 'create' in host ? host.create : undefined;
   const behind = (host && 'behind' in host ? host.behind : undefined) ?? 0;
-  const isIntegrated = INTEGRATED.has(pullRequest);
+  const isIntegrated = inMain || INTEGRATED.has(pullRequest);
   const own = chain(checkout === 'unpushed' ? 20 : 7, { head: REMOTE_HEAD });
   const wait = operation
     ? 'git-operation-in-progress'
@@ -215,7 +237,7 @@ function closesOf(
   props: OverviewPullRequestProps,
   onAccepted: () => void,
 ): Partial<WorkflowExecutionApi> {
-  const { close, closing } = props;
+  const { close, closing, inMain } = props;
   const accepted = acceptedOf(props);
   const { operationId } = closings.worktree();
 
@@ -240,7 +262,9 @@ function closesOf(
           : Promise.resolve({
               operationId,
               via: 'pull-request',
-              mergedRequest: { reference: '#82' },
+              ...(inMain
+                ? { openChangeRequest: WORK_REQUEST }
+                : { mergedRequest: { reference: '#82' } }),
               merge: {
                 status: 'integrates',
                 sourceBranch: BRANCH,
@@ -315,7 +339,11 @@ export function OverviewPullRequest({ locale, ...props }: OverviewPullRequestPro
     <RoutedSpecificationApp
       source={source}
       locale={locale}
-      {...(props.archived ? { path: `/specs/${SPEC}?collection=archive` } : {})}
+      {...(props.archived
+        ? { path: `/specs/${SPEC}?collection=archive` }
+        : props.page
+          ? { path: `/specs/${SPEC}/${props.page}` }
+          : {})}
     />
   );
 }

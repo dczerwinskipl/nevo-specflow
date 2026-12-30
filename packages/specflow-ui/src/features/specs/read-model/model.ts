@@ -245,6 +245,8 @@ export interface SpecificationWorkspaceData {
   readonly closedAt?: string;
   /** The pull request that brought its archive, with `closedAt`. */
   readonly archiveChangeRequest?: NonNullable<SpecificationClosing['changeRequest']>;
+  /** The pull request of the work that was still open, as the closing left it, with `closedAt`. */
+  readonly branchChangeRequest?: NonNullable<SpecificationClosing['branchChangeRequest']>;
   /** Specification-owned entries only, not other features' Attention. */
   readonly attentionItems: readonly AttentionItem[];
   /** Facts provided by the owning Runtime feature sections. */

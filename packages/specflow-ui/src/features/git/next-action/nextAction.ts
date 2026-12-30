@@ -38,6 +38,12 @@ export interface NextFacts {
   readonly closesHere: boolean;
   readonly reads: RepositoryReads;
   readonly model: RepositoryModel;
+  /**
+   * The open pull request a place is about; else the one into the integration branch. The one known
+   * case of two answers: of one into another branch the Branch page names the next step, while the
+   * finished work still needs one into the integration branch.
+   */
+  readonly about?: ChangeRequest | undefined;
   /** What the Branch page offers, and what it holds (`pageActions`). */
   readonly states: Partial<Record<ActionId, ActionState>>;
   readonly now: number;
@@ -67,11 +73,11 @@ export const integratingPullOf = (
  * a branch nobody can judge is never called integrated.
  */
 export function nextAction(facts: NextFacts): NextAction {
-  const { closing, reads, unread, closesHere, model } = facts;
+  const { closing, reads, unread, closesHere } = facts;
   if (closing) {
     return closingAction(closing, {
       host: hostName(reads),
-      target: model.target ?? 'main',
+      target: facts.model.target ?? 'main',
       now: facts.now,
     });
   }
@@ -98,12 +104,14 @@ export function nextAction(facts: NextFacts): NextAction {
     return { kind: 'reading' };
   }
 
-  if (closesHere && !integratingPullOf(model, reads)) {
+  if (closesHere && !openOf(facts)) {
     return { kind: 'close-here', action: { do: 'close' } };
   }
 
   return hostAction(facts) ?? integratedAction(facts) ?? openAction(facts) ?? missingAction(facts);
 }
+
+const openOf = ({ about, model, reads }: NextFacts) => about ?? integratingPullOf(model, reads);
 
 const hostName = ({ requests }: RepositoryReads): Message | string =>
   requests?.provider?.name ?? message('git.next.host');
@@ -115,6 +123,7 @@ const uncommitted = (count: number, git: RepositoryReads['git']): NextAction => 
     git?.canCommit && !git.incompleteCause && git.waits.commit !== 'agent-working'
       ? { do: 'commit' }
       : OPEN_BRANCH,
+  waitsFor: 'commit',
 });
 
 /** What Close waits for in the checkout, as the Engine names it. */
@@ -188,7 +197,8 @@ const requestText = (
 const isWorkOnRemote = ({ origin }: RepositoryModel, requests: PullRequestList | undefined) =>
   requests?.create === undefined ? origin.total > 0 : requests.create === 'pull-first';
 
-function integratedAction({ model, reads, now, locale, states }: NextFacts) {
+function integratedAction(facts: NextFacts) {
+  const { model, reads, now, locale, states } = facts;
   if (model.comparison?.integration.state !== 'integrated') {
     return undefined;
   }
@@ -198,31 +208,41 @@ function integratedAction({ model, reads, now, locale, states }: NextFacts) {
     return pullFirst(model, states, reads);
   }
 
+  const open = openOf(facts);
   const merged = mergedPull(model, requests);
 
   return {
     kind: 'integrated',
-    ...(merged && requests
+    // It has nothing more to bring, whatever its checks say.
+    ...(open
       ? {
           line: {
-            text: requestText(
-              requests.provider,
-              merged,
-              stateText(
-                {
-                  changeRequest: merged,
-                  provider: requests.provider,
-                  integration: requests.integration,
-                },
-                now,
-                locale,
-              ),
-            ),
-            to: { ci: merged.number },
+            text: message('git.next.allIn', { target: model.target ?? open.base }),
+            to: { ci: open.number },
           },
         }
-      : {}),
+      : merged && requests
+        ? {
+            line: {
+              text: requestText(
+                requests.provider,
+                merged,
+                stateText(
+                  {
+                    changeRequest: merged,
+                    provider: requests.provider,
+                    integration: requests.integration,
+                  },
+                  now,
+                  locale,
+                ),
+              ),
+              to: { ci: merged.number },
+            },
+          }
+        : {}),
     action: { do: 'close' },
+    waitsFor: 'close',
   } satisfies NextAction;
 }
 
@@ -251,17 +271,14 @@ function pullFirst(
     },
     // Two histories are joined by a merge, which is confirmed on the Branch page.
     action: isReady(states, 'pull') && !isDiverged ? { do: 'pull' } : OPEN_BRANCH,
+    waitsFor: isDiverged ? 'pull-and-merge' : 'pull',
   };
 }
 
-/**
- * The same step as the Branch page has for it, for the same facts (`nextStepOf`). One exception is
- * known: of an open pull request into another branch the Branch page names the next step, and here the
- * work still needs one into the integration branch.
- */
+/** What the open pull request waits for (`nextStepOf`). */
 function openAction(facts: NextFacts): NextAction | undefined {
   const { model, reads, states, now, locale } = facts;
-  const pull = integratingPullOf(model, reads);
+  const pull = openOf(facts);
   if (!pull || reads.requests?.status !== 'available') {
     return undefined;
   }
@@ -294,6 +311,7 @@ function openAction(facts: NextFacts): NextAction | undefined {
     kind: 'request-open',
     line: text,
     ...(action ? { action } : {}),
+    ...(step ? { waitsFor: step } : {}),
   });
 
   switch (step) {
@@ -313,6 +331,7 @@ function openAction(facts: NextFacts): NextAction | undefined {
           to: 'branch',
         },
         action: offered(states, 'push'),
+        waitsFor: step,
       };
     case 'update': {
       const isConflict =

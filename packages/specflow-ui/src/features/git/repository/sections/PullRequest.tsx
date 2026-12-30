@@ -22,7 +22,7 @@ import {
 } from '../model/pulls';
 import type { BranchPageState } from '../page/useRepositoryPage';
 import { entryOf, type PageNavigation } from './navigation';
-import { knownLeftOut, NextStepLink, pullStepOf } from './NextStep';
+import { knownLeftOut, NextStepLink, stepOf } from './NextStep';
 import { Row } from './Row';
 import { Note, Section } from './Section';
 
@@ -212,7 +212,12 @@ function OpenPull({
   const { read, shown } = usePullRequestRead(specId, listed, { onlyForMerge: true });
   const pull = shown ?? listed;
   const context = usePullContext(page, list);
-  const { outdated, ci, said } = openPullState(model, pull, context);
+  const { outdated, ci, said: ofPull } = openPullState(model, pull, context);
+  // It has nothing more to bring: what it waits for is not the next thing.
+  const said =
+    page.next.kind === 'integrated' && page.next.line
+      ? { icon: 'passed' as const, first: page.next.line.text }
+      : ofPull;
   const isOutdated = outdated !== undefined;
   // Of before a read that failed, it can be anything by now.
   const isUnread = failure !== undefined || !model.arePullsRead;
@@ -226,13 +231,13 @@ function OpenPull({
   });
   // Merged a moment ago: the list says it with its next read.
   const isEnded = pull.state !== 'open';
-  const step = merge.line || isEnded ? undefined : pullStepOf(page, list, pull, isOutdated);
+  const step = merge.line || isEnded ? undefined : stepOf(page);
   const mayMerge = isOffered(pull) && list.can.merge && !isOutdated && !isUnread && !merge.line;
   const mergeLabel = t(
     pull.merge?.via === 'queue' ? 'git.changeRequests.mergeDialog.queue' : 'git.page.action.merge',
   );
   const leftOut = knownLeftOut(page, pull);
-  const { isHostAwaited } = page;
+  const isHeld = page.isHostAwaited || page.isNextHeld;
   const openCi = () => page.links.onOpenPullRequest(pull.number);
   const name = `${t(`git.changeRequests.one.${provider.term}`)} ${pull.reference}`;
 
@@ -246,7 +251,7 @@ function OpenPull({
           : step === 'merge'
             ? {
                 label: mergeLabel,
-                state: { kind: isHostAwaited ? 'held' : 'ready' },
+                state: { kind: isHeld ? 'held' : 'ready' },
                 onPress: merge.open,
               }
             : undefined
@@ -303,7 +308,7 @@ function OpenPull({
             )}
             {mayMerge && step !== 'merge' ? (
               // The confirmation names what the merge leaves out: it waits until that is known.
-              <TextAction disabled={isHostAwaited || leftOut === undefined} onClick={merge.open}>
+              <TextAction disabled={isHeld || leftOut === undefined} onClick={merge.open}>
                 {mergeLabel}
               </TextAction>
             ) : null}

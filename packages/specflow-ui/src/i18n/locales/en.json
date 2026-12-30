@@ -196,6 +196,11 @@
     "details": {
       "title": "Details",
       "closed": "Closed",
+      "openRequest": "Open PR",
+      "leftOpen": {
+        "new-commits": "It has new commits",
+        "not-closed": "Couldn't close it"
+      },
       "archive": "Archive PR",
       "workflow": "Workflow",
       "revision": "Revision",
@@ -3829,7 +3834,8 @@
         "merged": "PR {{reference}} is merged",
         "integrated": "The changes are in {{branch}}",
         "archive": "The archive goes into {{branch}} through a pull request of its own. SpecFlow merges it once CI passes and the other rules of the repository are met.",
-        "byHand": "SpecFlow pushes a branch with the archive. Merge it into {{branch}} on the Git host."
+        "byHand": "SpecFlow pushes a branch with the archive. Merge it into {{branch}} on the Git host.",
+        "closesOpen": "The open PR #{{number}} will be closed"
       }
     },
     "abandon": {
@@ -5799,6 +5805,7 @@
       "commitsMissing_other": "{{count}} commits are not in {{target}}",
       "mergeByHand": "Merge the branch into {{target}} on the Git host",
       "unread": "Couldn't read the state of the branch",
+      "allIn": "All of the work is already in {{target}}",
       "unpushed_one": "{{count}} unpushed commit",
       "unpushed_few": "{{count}} unpushed commits",
       "unpushed_many": "{{count}} unpushed commits",
@@ -5910,6 +5917,10 @@
         "other-archive-in-main": "{{branch}} already has another archive of this specification",
         "afterMerge": "You can close the specification after the merge.",
         "since": "They came after the merge of PR {{reference}}."
+      },
+      "leftOpen": {
+        "new-commits": "PR #{{number}} stays open: it has new commits",
+        "not-closed": "Couldn't close PR #{{number}}"
       }
     },
     "repository": {

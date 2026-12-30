@@ -289,7 +289,7 @@ function InOrderLine({ state: { lines, mark } }: { readonly state: InOrder }) {
 const NOTHING_SAID: InOrder = { mark: 'quiet', lines: [] };
 
 function orderOf(
-  { model, after, remote, reads, update, unread, failure, notRead }: BranchPageState,
+  { model, after, remote, reads, update, unread, failure, notRead, next }: BranchPageState,
   saysNothingYet: boolean,
 ): InOrder {
   const isBusy =
@@ -313,7 +313,11 @@ function orderOf(
       (remote !== undefined && !remote.fetch.failure && remote.fetch.at !== undefined),
     isOld: notRead === 'old',
     saysNothingYet,
-    integrated: said?.kind === 'integrated' ? said.text : undefined,
+    // Said of the open pull request already, above it.
+    integrated:
+      said?.kind === 'integrated' && !(next.kind === 'integrated' && openPullOf(model))
+        ? said.text
+        : undefined,
     // With something that still waits the branch does not look finished.
     takenBack: changes ? undefined : takenBack?.label,
   });

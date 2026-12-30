@@ -1,8 +1,8 @@
 import type { SpecificationClosing } from '@nevo/specflow-contracts/specs';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../../i18n/message';
-import { StatusFact } from '../../../../../shared/dialog-status';
-import { ClosingProgress, useNextAction } from '../../../../git';
+import { Row, Rows, StatusFact } from '../../../../../shared/dialog-status';
+import { ClosingProgress, ExternalLink, useLeftOpenRequest, useNextAction } from '../../../../git';
 import { useSpecificationWorkspace } from '../../../../specs/read-model';
 
 /**
@@ -19,16 +19,32 @@ export function GoingOn({
 }) {
   const { t } = useTranslation();
   const say = useMessage();
-  const target = useSpecificationWorkspace(specId).data?.checkout?.integrationBranch?.branch;
+  const { checkout, branchChangeRequest } = useSpecificationWorkspace(specId).data ?? {};
+  const target = checkout?.integrationBranch?.branch;
+  const left = useLeftOpenRequest(specId, branchChangeRequest ?? closing.branchChangeRequest);
   const { kind, line } = useNextAction(specId, closing).next;
 
   return closing.closedAt === undefined ? (
     <ClosingProgress specId={specId} closing={closing} />
   ) : (
-    <StatusFact
-      tone="success"
-      title={t('git.next.closing.arrived', { target: target ?? t('git.next.target') })}
-      detail={kind === 'main-not-level' && line ? say(line.text) : undefined}
-    />
+    <div className="grid gap-6">
+      <StatusFact
+        tone="success"
+        title={t('git.next.closing.arrived', { target: target ?? t('git.next.target') })}
+        detail={kind === 'main-not-level' && line ? say(line.text) : undefined}
+      />
+      {left ? (
+        <Rows>
+          <Row
+            name={t(`git.next.leftOpen.${left.outcome}`, { number: left.number })}
+            link={
+              <ExternalLink href={left.url} about={`#${left.number}`}>
+                {t('git.page.action.openPull')}
+              </ExternalLink>
+            }
+          />
+        </Rows>
+      ) : null}
+    </div>
   );
 }

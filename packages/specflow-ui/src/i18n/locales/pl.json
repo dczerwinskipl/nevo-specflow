@@ -196,6 +196,11 @@
     "details": {
       "title": "Szczegóły",
       "closed": "Zamknięta",
+      "openRequest": "Otwarty PR",
+      "leftOpen": {
+        "new-commits": "Ma nowe commity",
+        "not-closed": "Nie udało się go zamknąć"
+      },
       "archive": "PR z archiwum",
       "workflow": "Przepływ pracy",
       "revision": "Rewizja",
@@ -3829,7 +3834,8 @@
         "merged": "PR {{reference}} jest zmergowany",
         "integrated": "Zmiany są w {{branch}}",
         "archive": "Archiwum trafi do {{branch}} przez osobny PR. SpecFlow zmerguje go, gdy przejdzie CI i spełni pozostałe wymagania repozytorium.",
-        "byHand": "SpecFlow wypchnie branch z archiwum. Zmerguj go do {{branch}} na hoście Gita."
+        "byHand": "SpecFlow wypchnie branch z archiwum. Zmerguj go do {{branch}} na hoście Gita.",
+        "closesOpen": "Otwarty PR #{{number}} zostanie zamknięty"
       }
     },
     "abandon": {
@@ -5799,6 +5805,7 @@
       "commitsMissing_other": "{{count}} commita nie ma w {{target}}",
       "mergeByHand": "Zmerguj branch do {{target}} na hoście Gita",
       "unread": "Nie udało się odczytać stanu brancha",
+      "allIn": "Cała praca jest już w {{target}}",
       "unpushed_one": "{{count}} niewypchnięty commit",
       "unpushed_few": "{{count}} niewypchnięte commity",
       "unpushed_many": "{{count}} niewypchniętych commitów",
@@ -5910,6 +5917,10 @@
         "other-archive-in-main": "W {{branch}} jest już inne archiwum tej specyfikacji",
         "afterMerge": "Specyfikację zamkniesz po merge.",
         "since": "Powstały po merge PR {{reference}}."
+      },
+      "leftOpen": {
+        "new-commits": "PR #{{number}} pozostał otwarty: ma nowe commity",
+        "not-closed": "Nie udało się zamknąć PR #{{number}}"
       }
     },
     "repository": {

@@ -6,8 +6,9 @@ export {
   useIsWorkFinished,
   useMergesThroughRequests,
   useNextAction,
+  useNextOfPage,
   type NextOfBranch,
 } from './useNextAction';
 export { closingAction, isClosingStopped, mainNotLevelHelp } from './closing';
 export { RefusedCloseAction, RefusedCloseStatus } from './RefusedClose';
-export type { NextAction, NextKind, NextStep } from './action';
+export type { BranchStep, NextAction, NextKind, NextStep } from './action';

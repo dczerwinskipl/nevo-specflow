@@ -9,7 +9,7 @@ import { changeRequestKeys, useChangeRequests, useCheckoutGitState } from '../re
 import { useRemoteRead } from '../remote/queries';
 import { useFetchOfMerge } from '../remote/useFetchOfMerge';
 import { pageActions } from '../repository/model/actions';
-import { modelOf, type RepositoryModel } from '../repository/model/model';
+import { modelOf, openPullOf, type RepositoryModel } from '../repository/model/model';
 import { useComparisonWithHost } from '../repository/reads/useComparisonWithHost';
 import { useRepositoryReads, type PageReads } from '../repository/reads/useRepositoryReads';
 import type { NextAction } from './action';
@@ -61,14 +61,16 @@ function oldOf({ reads, waiting, isOld, isReading }: PageReads, head: string | u
 }
 
 /**
- * A push or a pull goes on being shown while what it did is read: its answer stands at its button, and
- * would be gone with it.
+ * An action goes on being shown while what it did is read: its answer stands at its button, and would
+ * be gone with it. In Now only of a push or a pull, for which the place is not held.
  */
-function useKeptWhileRead(next: NextAction): Pick<NextOfBranch, 'next' | 'isHeld'> {
+function useKeptWhileRead(
+  next: NextAction,
+  keeps: (step: string | undefined) => boolean,
+): Pick<NextOfBranch, 'next' | 'isHeld'> {
   const [kept, setKept] = useState<NextAction | undefined>(undefined);
   const isReading = next.kind === 'reading';
-  const step = next.action?.do;
-  const own = step === 'push' || step === 'pull' ? next : undefined;
+  const own = keeps(next.action?.do) ? next : undefined;
   if (!isReading && JSON.stringify(own) !== JSON.stringify(kept)) {
     setKept(own);
   }
@@ -76,30 +78,20 @@ function useKeptWhileRead(next: NextAction): Pick<NextOfBranch, 'next' | 'isHeld
   return isReading && kept ? { next: kept, isHeld: true } : { next, isHeld: false };
 }
 
-/**
- * Collects what {@link nextAction} decides on; it decides nothing itself. `known`: a closing that the
- * workspace does not have yet, such as the one that the Close dialog just started.
- */
-export function useNextAction(specId: string, known?: SpecificationClosing): NextOfBranch {
+/** What {@link nextAction} decides on, where the branch and its pull requests are read already. */
+function useNextFacts(
+  specId: string,
+  page: PageReads,
+  model: RepositoryModel,
+): Omit<NextFacts, 'states'> {
   const { i18n } = useTranslation();
   const now = useNow();
   const client = useQueryClient();
   const workspace = useSpecificationWorkspace(specId).data;
-  const page = useRepositoryReads(specId);
-  const { reads, unread, isComparingAgain, waiting, isOld } = page;
-  useComparisonWithHost(reads);
+  const { reads, unread, isComparingAgain } = page;
   const { isFailed } = useCheckoutGitState(specId);
   const { isFetching, isError } = useChangeRequests(specId);
-  const model = modelOf(reads);
-  const requests = reads.requests?.status === 'available' ? reads.requests : undefined;
   const integration = model.comparison?.integration;
-  const isFetchingMerge = useFetchOfMerge(
-    specId,
-    requests?.create === 'update-first' &&
-      (requests.behind ?? 0) === 0 &&
-      integratingPullOf(model, reads) === undefined &&
-      integration?.state !== 'integrated',
-  );
   // The checkout changed after the list was read. A read that nothing asked for, such as on a return
   // to the window, does not make it outdated, and one that failed marks the list the same way.
   const isOutdated =
@@ -108,13 +100,11 @@ export function useNextAction(specId: string, known?: SpecificationClosing): Nex
     client.getQueryState(changeRequestKeys.list(specId))?.isInvalidated === true;
   const isJudgedAgain =
     isComparingAgain && integration?.state === 'unknown' && integration.reason === 'host-unread';
-  const remote = reads.remote;
-  const facts: NextFacts = {
-    closing: known ?? workspace?.closing,
-    unread: {
-      files: unread.has('files'),
-      others: unread.size > 0 || isFetchingMerge || isOutdated || isJudgedAgain,
-    },
+  const { remote } = reads;
+
+  return {
+    closing: workspace?.closing,
+    unread: { files: unread.has('files'), others: unread.size > 0 || isOutdated || isJudgedAgain },
     isGitFailed: isFailed,
     old: oldOf(page, model.head),
     closesHere:
@@ -123,14 +113,48 @@ export function useNextAction(specId: string, known?: SpecificationClosing): Nex
       (remote?.remote ? remote.closesLocally === true : false),
     reads,
     model,
-    states: pageActions(model, reads, { waiting, isOld }).states,
     now,
     locale: i18n.language,
   };
+}
 
-  return {
-    model,
-    provider: reads.requests?.provider,
-    ...useKeptWhileRead(nextAction(facts)),
-  };
+/** The next action for the Branch page, which has read everything and knows what its buttons do. */
+export function useNextOfPage(
+  specId: string,
+  page: PageReads,
+  { model, states }: Pick<NextFacts, 'model' | 'states'>,
+): Pick<NextOfBranch, 'next' | 'isHeld'> {
+  const facts = useNextFacts(specId, page, model);
+
+  return useKeptWhileRead(nextAction({ ...facts, states, about: openPullOf(model) }), () => true);
+}
+
+const isRemoteStep = (step: string | undefined) => step === 'push' || step === 'pull';
+
+/**
+ * Collects what {@link nextAction} decides on; it decides nothing itself. `known`: a closing that the
+ * workspace does not have yet, such as the one that the Close dialog just started.
+ */
+export function useNextAction(specId: string, known?: SpecificationClosing): NextOfBranch {
+  const page = useRepositoryReads(specId);
+  const { reads, waiting, isOld } = page;
+  useComparisonWithHost(reads);
+  const model = modelOf(reads);
+  const requests = reads.requests?.status === 'available' ? reads.requests : undefined;
+  const isFetchingMerge = useFetchOfMerge(
+    specId,
+    requests?.create === 'update-first' &&
+      (requests.behind ?? 0) === 0 &&
+      integratingPullOf(model, reads) === undefined &&
+      model.comparison?.integration.state !== 'integrated',
+  );
+  const { closing, unread, ...facts } = useNextFacts(specId, page, model);
+  const next = nextAction({
+    ...facts,
+    closing: known ?? closing,
+    unread: { ...unread, others: unread.others || isFetchingMerge },
+    states: pageActions(model, reads, { waiting, isOld }).states,
+  });
+
+  return { model, provider: reads.requests?.provider, ...useKeptWhileRead(next, isRemoteStep) };
 }

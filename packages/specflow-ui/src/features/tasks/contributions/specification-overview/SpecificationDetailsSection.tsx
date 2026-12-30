@@ -2,7 +2,12 @@ import { DescriptionList } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../../shared/actions';
 import { WorkspaceSection } from '../../../../shared/workspace-section';
-import { ExternalLink, MergedPullRequestLinks, useMergedPullRequests } from '../../../git';
+import {
+  ExternalLink,
+  MergedPullRequestLinks,
+  useLeftOpenRequest,
+  useMergedPullRequests,
+} from '../../../git';
 import type { SpecificationWorkSectionContext } from '../../../specs';
 import { formatWhen } from '../../execution/presentation';
 import { useSpecificationWorkflow } from '../../execution/specification/SpecificationWorkflow';
@@ -30,6 +35,12 @@ export function SpecificationDetailsSection({
   const work = useMergedPullRequests(specId, {
     enabled: closedAt !== undefined && data.hasCheckout !== true,
   });
+  const left = useLeftOpenRequest(
+    specId,
+    closedAt === undefined
+      ? undefined
+      : (data.branchChangeRequest ?? data.closing?.branchChangeRequest),
+  );
   if (!workflow && !data.key && closedAt === undefined) {
     return null;
   }
@@ -58,6 +69,19 @@ export function SpecificationDetailsSection({
             </DescriptionList.Term>
             <DescriptionList.Detail>
               <MergedPullRequestLinks specId={specId} merged={work.merged} />
+            </DescriptionList.Detail>
+          </DescriptionList.Item>
+        ) : null}
+        {left ? (
+          <DescriptionList.Item data-left-open="">
+            <DescriptionList.Term>{t('specification.details.openRequest')}</DescriptionList.Term>
+            <DescriptionList.Detail>
+              <ExternalLink href={left.url} about={t('specification.details.openRequest')}>
+                {`#${left.number}`}
+              </ExternalLink>
+              <span className="block text-body-sm text-content-secondary">
+                {t(`specification.details.leftOpen.${left.outcome}`)}
+              </span>
             </DescriptionList.Detail>
           </DescriptionList.Item>
         ) : null}

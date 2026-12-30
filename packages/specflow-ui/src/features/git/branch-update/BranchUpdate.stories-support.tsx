@@ -1204,6 +1204,7 @@ function useRepositoryFixture({
       onOpenSession: () => undefined,
       onOpenDocuments: () => undefined,
       onOpenPullRequest: () => undefined,
+      onOpenOverview: () => undefined,
     },
     asked: { operation, onAnswered },
     onShow: setAsked,

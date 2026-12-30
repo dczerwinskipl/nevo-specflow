@@ -927,6 +927,7 @@ function OpenCloseDialog({
                     onPulled: checkAgain,
                   }
                 }
+                openRequest={preview.data?.openChangeRequest}
                 abandoned={position?.kind === 'terminal' && position.outcome === 'abandoned'}
                 reason={abandonment?.reason}
                 documents={documents}

@@ -1,4 +1,5 @@
 import type { Message } from '../../../i18n/message';
+import type { OpenRequestStep } from '../repository/model/nextStep';
 
 /** What finished work waits for. The names of a refused Close lead to one of these too (`kindOfRefusal`). */
 export type NextKind =
@@ -61,8 +62,16 @@ export interface NextLine {
   readonly to?: LineTarget | undefined;
 }
 
+/**
+ * The same as the Branch page names it: a button in the branch's state, or what to do with the open
+ * pull request.
+ */
+export type BranchStep = OpenRequestStep | 'pull' | 'close';
+
 export interface NextAction {
   readonly kind: NextKind;
   readonly line?: NextLine | undefined;
   readonly action?: NextStep | undefined;
+  /** Absent where the Branch page has nothing more to name. */
+  readonly waitsFor?: BranchStep | undefined;
 }

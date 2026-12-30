@@ -26,11 +26,12 @@ type Read<T extends (engine: SpecFlowEngine, ...rest: never[]) => unknown> = T e
 
 /**
  * What the host says was merged from a Specification's branch; `fresh`: asked now, for the update
- * itself. Never rejects.
+ * itself; `strict`: `unknown` also when the project has a remote whose host cannot be read. Never
+ * rejects.
  */
 export type MergedChangesOf = (
   specId: string,
-  options?: { readonly fresh?: boolean },
+  options?: { readonly fresh?: boolean; readonly strict?: boolean },
 ) => Promise<MergedFacts>;
 
 /** As {@link MergedChangesOf} said last, at once: for what is only shown. Never rejects. */

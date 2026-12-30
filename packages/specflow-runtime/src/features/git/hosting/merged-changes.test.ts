@@ -130,3 +130,25 @@ it('are none without a host or a branch', async () => {
 
   expect(asked).not.toHaveBeenCalled();
 });
+
+it('are unknown for a strict read when a remote is there that cannot be read', async () => {
+  const { host } = hostOf(() => Promise.resolve(answer));
+  const strict = { fresh: false, strict: true };
+  const other = (status: 'unsupported' | 'unknown-host' | 'switched-off' | 'no-remote') =>
+    mergedAt(host, { host: () => Promise.resolve({ status }) });
+
+  for (const source of [
+    other('unsupported'),
+    other('unknown-host'),
+    other('switched-off'),
+    mergedAt(host, { host: () => Promise.reject(new Error('no settings')) }),
+    mergedAt(host, { branchOf: () => Promise.resolve({}) }),
+  ]) {
+    expect(await source.read('spec', strict)).toBe('unknown');
+    // Update branch goes on with what Git knows.
+    expect(await source.read('spec')).toEqual([]);
+  }
+
+  expect(await other('no-remote').read('spec', strict)).toEqual([]);
+  expect(await mergedAt(host).read('spec', strict)).toEqual([fact]);
+});

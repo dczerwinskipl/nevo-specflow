@@ -56,26 +56,29 @@ function setUp({ canReadRepository = true } = {}) {
         },
       }) as unknown as RequestAuthorization,
   });
+  const mergedChanges = vi.fn(() => Promise.resolve([MERGED]));
   void app.register(specsBranchComparisonEndpoint, {
     reads: reads as unknown as BranchReads,
     projectId: () => PROJECT,
-    mergedChanges: () => Promise.resolve([MERGED]),
+    mergedChanges,
   });
   const patches = (payload: object) =>
     app.inject({ method: 'POST', url: `${URL}/conflict-patches`, payload });
 
-  return { app, checks, reads, patches };
+  return { app, checks, reads, patches, mergedChanges };
 }
 
 describe('the comparison of a branch', () => {
   it('is read with spec.view, whole and with what the host merged', async () => {
-    const { app, checks, reads } = setUp({ canReadRepository: false });
+    const { app, checks, reads, mergedChanges } = setUp({ canReadRepository: false });
     const response = await app.inject({ method: 'GET', url: URL });
 
     expect(response.json()).toEqual(COMPARISON);
     expect(response.headers['cache-control']).toBe('no-store');
     expect(checks).toEqual([['spec.view', { projectId: PROJECT, specId: SPEC }]]);
     expect(reads.comparison).toHaveBeenCalledWith(SPEC, [MERGED]);
+    // A host that cannot be read is not one where nothing was merged.
+    expect(mergedChanges).toHaveBeenCalledWith(SPEC, { fresh: false, strict: true });
   });
 
   it('shows the content of the conflicts only with repository.view at the project', async () => {

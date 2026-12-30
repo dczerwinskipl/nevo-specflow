@@ -19,14 +19,12 @@ interface Props {
 const ListInFull = ({
   page: { model, unread },
   selection: { navigation },
-  list: { name, isBeside, item, compared, onShow, onBack },
+  list: { name, isBeside, onShow, onBack },
 }: Props & { readonly list: OpenList }) => (
   <FullList
-    key={`${name}/${item ?? ''}`}
+    key={name}
     model={model}
     list={name}
-    item={item}
-    compared={compared}
     isComparing={unread.has('comparison')}
     selected={navigation.selected}
     onShow={onShow}
@@ -67,17 +65,13 @@ export function RepositoryContent({
       return;
     }
 
-    // The row that opened it; a comparison is opened by the row that is chosen, without a list of
-    // its own on the page.
-    const name = from === 'branch' ? 'history' : from;
+    // The row that opened it.
     const opener = root.current?.querySelector<HTMLElement>(
-      `button[data-opens-list="${name}"], [data-opens-list="${name}"] button`,
+      `button[data-opens-list="${from}"], [data-opens-list="${from}"] button`,
     );
     const section =
       opener?.closest('[data-repository-section]') ??
-      root.current?.querySelector(
-        `[data-repository-section="${name === 'pull' ? 'pulls' : name}"]`,
-      );
+      root.current?.querySelector(`[data-repository-section="${from}"]`);
     const row =
       section?.querySelector<HTMLElement>('[aria-current="true"]') ??
       opener ??

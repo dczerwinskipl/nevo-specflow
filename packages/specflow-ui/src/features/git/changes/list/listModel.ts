@@ -1,3 +1,4 @@
+import type { CommitChangeStatus } from '@nevo/specflow-contracts/documents';
 import type { ChangedFile } from '../api';
 import { isLargeFile } from '../loading/patchNeed';
 import { isNestedRepository } from './pathShortening';
@@ -6,6 +7,16 @@ import { isNestedRepository } from './pathShortening';
 export const INITIAL_EXPANDED_FILES = 50;
 /** …and up to this many changed lines in them, large files left out. */
 export const INITIAL_EXPANDED_LINES = 3000;
+
+/** A changed file as a row says it, from any source: the counts where they were read. */
+export interface RowFile {
+  readonly path: string;
+  /** `U`: a file of a merge that waits. */
+  readonly status: CommitChangeStatus | 'U';
+  readonly additions?: number;
+  readonly deletions?: number;
+  readonly uncounted?: boolean;
+}
 
 /** The viewer's list of a commit: its cards, then the SpecFlow records group. */
 export interface ChangesListModel {
@@ -46,10 +57,21 @@ export function compareTreeOrder(left: string, right: string): number {
   return a.length - b.length;
 }
 
+interface ListedFile {
+  readonly path: string;
+  readonly kind?: string | undefined;
+}
+
+const isRecord = ({ kind }: ListedFile) => kind === 'specflow-record';
+
+/** The order of the list from top to bottom: tree order, the SpecFlow records after everything else. */
+export const compareListOrder = (left: ListedFile, right: ListedFile): number =>
+  Number(isRecord(left)) - Number(isRecord(right)) || compareTreeOrder(left.path, right.path);
+
 export function changesListModel(files: readonly ChangedFile[]): ChangesListModel {
-  const ordered = [...files].sort((left, right) => compareTreeOrder(left.path, right.path));
-  const code = ordered.filter((file) => file.kind !== 'specflow-record');
-  const records = ordered.filter((file) => file.kind === 'specflow-record');
+  const ordered = [...files].sort(compareListOrder);
+  const code = ordered.filter((file) => !isRecord(file));
+  const records = ordered.filter(isRecord);
 
   return { code, records, onlyRecords: code.length === 0 && records.length > 0 };
 }

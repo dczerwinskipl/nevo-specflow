@@ -3,6 +3,7 @@ import type { ConflictFile } from '../../branch-update/statusView';
 import type { OutsideFile } from './model';
 import {
   firstOfMerge,
+  listProgress,
   nextToReview,
   reviewFiles,
   reviewProgress,
@@ -61,24 +62,46 @@ describe('the files of a merge on their way into its commit', () => {
     ]);
     // The files that nobody took in are no part of it.
     expect(reviewProgress(files)).toEqual({ done: 2, all: 7 });
+    // Each list has all of its own.
+    expect(listProgress(files, 'conflict')).toEqual({ done: 1, all: 5 });
+    expect(listProgress(files, 'outside')).toEqual({ done: 1, all: 3 });
   });
 });
 
-describe('the next file to read', () => {
+describe('the next file to answer for', () => {
   const next = (states: readonly ReviewState[], after?: number) =>
     nextToReview(
       states.map((state, index) => file(String(index), state)),
+      () => 'code',
       after === undefined ? undefined : { show: 'conflict', item: String(after) },
     )?.item;
 
   it.each([
     ['the first one at the beginning', ['reviewed', 'ready', 'ready'], undefined, '1'],
     ['the one after it', ['ready', 'ready', 'ready'], 1, '2'],
-    ['over what is not resolved', ['ready', 'open', 'choice', 'left', 'ready'], 0, '4'],
+    ['over what waits for somebody else', ['ready', 'open', 'staged', 'ready'], 0, '3'],
+    ['also one with a choice', ['ready', 'choice', 'ready'], 0, '1'],
+    ['also one that is not taken in', ['ready', 'reviewed', 'left'], 0, '2'],
     ['from the beginning, after the end', ['ready', 'reviewed', 'ready'], 2, '0'],
     ['none, when it was the last one', ['reviewed', 'ready', 'open'], 1, undefined],
   ] as const)('is %s', (_which, states, after, item) => {
     expect(next(states, after)).toBe(item);
+  });
+
+  it('is the next one down, not the next one of the page', () => {
+    const files = ['src/b.ts', 'src/a.ts', 'src/deep/c.ts'].map((path) => file(path, 'ready'));
+    const after = { show: 'conflict', item: 'src/deep/c.ts' } as const;
+    expect(nextToReview(files, () => 'code', after)?.item).toBe('src/a.ts');
+  });
+
+  it('is a record of SpecFlow only after the other files, as the changes have it', () => {
+    const files = ['.nevo/specs/a.json', 'src/a.ts', 'src/b.ts'].map((path) => file(path, 'ready'));
+    const kindOf = (path: string) => (path.startsWith('.nevo/') ? 'specflow-record' : undefined);
+    const after = (item: string) => nextToReview(files, kindOf, { show: 'conflict', item })?.item;
+
+    expect(nextToReview(files, kindOf)?.item).toBe('src/a.ts');
+    expect(after('src/b.ts')).toBe('.nevo/specs/a.json');
+    expect(after('.nevo/specs/a.json')).toBe('src/a.ts');
   });
 });
 

@@ -1,12 +1,11 @@
 import type { ChangeRequest } from '@nevo/specflow-contracts/specs';
 import type { ChangesStackParams } from '../../changes/changesStack';
-import type { ChangesIdentity, ConflictChangesIdentity } from '../../changes/identity/identity';
+import type { ChangesIdentity } from '../../changes/identity/identity';
 import type { ChangesSource } from '../../changes/source';
 import type { BranchCommit } from '../../branch-update/api';
-import type { ConflictFile } from '../../branch-update/statusView';
 import { TAKEN_BACK, type ListName, type Selection } from '../address';
 import { branchState } from './integration';
-import { isCommitList, isCompared, isFolded } from './lists';
+import { isCommitList, isFolded } from './lists';
 import {
   canOpen,
   isUntouched,
@@ -17,7 +16,6 @@ import {
   type PageFile,
   type RepositoryModel,
 } from './model';
-import { whatHappened } from './merge';
 import { isOfOtherCommit } from './pulls';
 import type { MergeFile } from './review';
 import { baseOfCommits } from './ranges';
@@ -56,10 +54,13 @@ export type Shown =
   | { readonly kind: 'pull-unreadable'; readonly url: string; readonly allIn?: string }
   /** Changes that this person may not see; `worktree`: only those of uncommitted files. */
   | { readonly kind: 'no-right'; readonly what: 'repository' | 'worktree' }
-  /** What the address asks for is not there any more; `conflict`, `outside`: a file of a merge. */
+  /**
+   * What the address asks for is not there any more. Of files only when none of the set is left: without
+   * the chosen one the others stay, and the reader where they are.
+   */
   | {
       readonly kind: 'gone';
-      readonly what: 'commit' | 'file' | 'files' | 'conflict' | 'outside' | 'pull' | 'changes';
+      readonly what: 'commit' | 'files' | 'conflict' | 'outside' | 'pull' | 'changes';
     }
   /** It could not be read: it can be there. */
   | { readonly kind: 'unread'; readonly what: 'commit' | 'files' | 'pull' | 'changes' }
@@ -88,9 +89,18 @@ export const knownCommit = (
     .flatMap(({ first }) => first)
     .find((commit) => commit.sha === sha);
 
+type OnDisk = Pick<RepositoryModel, 'files' | 'held'>;
+
 /** Everything on the disk that no commit has, also while a merge waits. */
-export const uncommitted = ({ files, held }: RepositoryModel): readonly PageFile[] =>
+export const uncommitted = ({ files, held }: OnDisk): readonly PageFile[] =>
   held.length > 0 ? held : files;
+
+/** What happened to a file on the disk, by its path. */
+export function statusOf(model: OnDisk): (path: string) => PageFile['status'] {
+  const known = new Map(uncommitted(model).map(({ path, status }) => [path, status]));
+
+  return (path) => known.get(path) ?? 'M';
+}
 
 /** The files of a list of files that the page itself knows; a pull request's are read with its range. */
 export function knownPaths(model: RepositoryModel, list: ListName): readonly string[] {
@@ -111,12 +121,6 @@ export const commitsOf = (model: RepositoryModel, list: ListName): Commits | und
 
 /** What stands beside a list that was just opened: its first entry. */
 export function firstOfList(model: RepositoryModel, list: ListName): Selection {
-  if (isCompared(list)) {
-    const pull = list === 'pull' ? currentPullOf(model) : undefined;
-
-    return { show: list, ...(pull ? { item: String(pull.number) } : {}) };
-  }
-
   // Its first entry is all changes of the branch together, while there are any.
   if (list === 'history') {
     const state = branchState(model, { isRead: true });
@@ -238,21 +242,32 @@ export function selectionOf(
   return pull ? { ...asked, item: String(pull.number) } : asked;
 }
 
+/**
+ * The Changes viewer has all files of a set, with its own picker and search, so a list of files opens
+ * as their changes. A list stays one of commits, and of the names somebody may see without the
+ * changes.
+ */
+export function withoutFileList({ list, ...asked }: Selection, model: RepositoryModel): Selection {
+  if (!list) {
+    return asked;
+  }
+
+  if (isCommitList(list) || !canOpen(model, { show: list })) {
+    return { ...asked, list };
+  }
+
+  return asked.show ? asked : { ...asked, show: list };
+}
+
 /** The long list that holds a selection of which the page shows only the beginning. */
 export function longListOf(
   model: RepositoryModel,
   { show, item }: Selection,
 ): ListName | undefined {
-  if (show === 'commit') {
-    return (['unpushed', 'origin', 'incoming'] as const).find(
-      (list) => isFolded(model[list].total) && model[list].first.some(({ sha }) => sha === item),
-    );
-  }
-
-  return show === 'uncommitted' || show === 'conflict' || show === 'outside'
-    ? isFolded(knownPaths(model, show).length)
-      ? show
-      : undefined
+  return show === 'commit'
+    ? (['unpushed', 'origin', 'incoming'] as const).find(
+        (list) => isFolded(model[list].total) && model[list].first.some(({ sha }) => sha === item),
+      )
     : undefined;
 }
 
@@ -271,7 +286,6 @@ function together(
   commits: Commits,
   readBase: SelectionReads['base'],
   identity: ChangesIdentity,
-  one: ((path: string) => string[]) | undefined,
   file: string | undefined,
 ): Shown {
   const head = commits.first[0]?.sha;
@@ -290,9 +304,7 @@ function together(
   const base =
     typeof readBase === 'object' && !isWhole(commits) ? readBase.sha : baseOfCommits(commits.first);
 
-  return base === undefined
-    ? gone('changes')
-    : range(model.specId, base, head, identity, one, file);
+  return base === undefined ? gone('changes') : range(model.specId, base, head, identity, file);
 }
 
 const range = (
@@ -300,23 +312,16 @@ const range = (
   base: string,
   head: string,
   identity: ChangesIdentity,
-  one: ((path: string) => string[]) | undefined,
   file: string | undefined,
   paths?: readonly string[],
 ): Shown =>
-  one && file
-    ? changes({ kind: 'range', specId, base, head, paths: one(file) }, identity)
-    : changes({ kind: 'range', specId, base, head, ...(paths ? { paths } : {}) }, identity, file);
+  changes({ kind: 'range', specId, base, head, ...(paths ? { paths } : {}) }, identity, file);
 
-/**
- * The changes a selection stands for, from what is read. `isListed`: a list in full stands beside it
- * and names the other files, so only the chosen one is shown.
- */
+/** The changes a selection stands for, from what is read: always all files of a set, at the chosen one. */
 export function shownFor(
   selection: Selection | 'loading',
   model: RepositoryModel,
   { unread, commit: readCommit, base, texts }: SelectionReads,
-  isListed: boolean,
 ): Shown {
   if (selection === 'loading') {
     return LOADING;
@@ -336,8 +341,6 @@ export function shownFor(
       : { kind: 'no-right', what: model.canView ? 'worktree' : 'repository' };
   }
 
-  const one = isListed ? (path: string) => [path] : undefined;
-
   switch (show) {
     case 'history':
       return { kind: 'history' };
@@ -347,34 +350,26 @@ export function shownFor(
         return LOADING;
       }
 
-      const isListed =
-        item === undefined
-          ? uncommitted(model).length > 0
-          : uncommitted(model).some(({ path }) => path === item);
-      if (!isListed) {
-        return !model.areFilesKnown
-          ? unreadable('files')
-          : gone(uncommitted(model).length === 0 ? 'files' : 'file');
+      if (uncommitted(model).length === 0) {
+        return model.areFilesKnown ? gone('files') : unreadable('files');
       }
 
       const identity = { kind: 'worktree', view: 'uncommitted' } as const;
 
-      return item !== undefined && one
-        ? changes({ kind: 'worktree', specId, paths: one(item) }, identity)
-        : changes({ kind: 'worktree', specId }, identity, item);
+      return changes({ kind: 'worktree', specId }, identity, item);
     }
 
     case 'outside': {
       const outside = knownPaths(model, 'outside');
-      const paths = item === undefined ? outside : outside.filter((path) => path === item);
 
       return unread.has('branch')
         ? LOADING
-        : paths.length === 0
+        : outside.length === 0
           ? gone('outside')
           : changes(
-              { kind: 'worktree', specId, paths },
+              { kind: 'worktree', specId, paths: outside, pathsOf: 'outside' },
               { kind: 'worktree', view: 'outside-conflict' },
+              item,
             );
     }
 
@@ -405,10 +400,10 @@ export function shownFor(
     case 'origin':
       return unread.has('branch')
         ? LOADING
-        : together(model, model[show], base, { kind: 'commit', title: texts[show] }, one, file);
+        : together(model, model[show], base, { kind: 'commit', title: texts[show] }, file);
 
     case 'incoming':
-      return unread.has('branch') ? LOADING : incomingChanges(model, base, one, file);
+      return unread.has('branch') ? LOADING : incomingChanges(model, base, file);
 
     case 'pull': {
       const pull = model.pulls.find(({ number }) => String(number) === item);
@@ -426,7 +421,6 @@ export function shownFor(
           pull.range.base,
           pull.range.head,
           { kind: 'pull-request', reference: pull.reference },
-          one,
           file,
         );
       }
@@ -459,7 +453,7 @@ export function shownFor(
         return state === undefined && !model.merge ? { kind: 'nothing' } : gone('changes');
       }
 
-      return range(specId, files.base, head, identity, one, file, files.paths);
+      return range(specId, files.base, head, identity, file, files.paths);
     }
   }
 }
@@ -476,7 +470,6 @@ const bringsNothing = (model: RepositoryModel, pull: ChangeRequest) =>
 function incomingChanges(
   model: RepositoryModel,
   base: SelectionReads['base'],
-  one: ((path: string) => string[]) | undefined,
   file: string | undefined,
 ): Shown {
   const { specId, incoming, mergeBase, merge, tip, target = '' } = model;
@@ -488,19 +481,11 @@ function incomingChanges(
   } as const;
 
   return merge
-    ? together(model, incoming, base, identity, one, file)
+    ? together(model, incoming, base, identity, file)
     : incoming.total === 0 || !mergeBase || !tip
       ? gone('changes')
-      : range(specId, mergeBase, tip, identity, one, file);
+      : range(specId, mergeBase, tip, identity, file);
 }
-
-/** Of a file of a merge, how the viewer reads it. */
-const CONFLICT_STATES = {
-  open: 'markers',
-  'choice-required': 'choice',
-  accepted: 'choice',
-  resolved: 'resolved',
-} as const satisfies Record<ConflictFile['state'], ConflictChangesIdentity['state']>;
 
 function conflict(
   model: RepositoryModel,
@@ -509,33 +494,32 @@ function conflict(
 ): Shown {
   const { specId, merge, willConflict, head, tip } = model;
   if (merge) {
-    const file = item === undefined ? undefined : merge.conflicts.find(({ path }) => path === item);
+    const paths = merge.conflicts.map(({ path }) => path);
 
-    return file
-      ? changes(
-          { kind: 'worktree', specId, paths: [file.path] },
+    return paths.length === 0
+      ? gone('conflict')
+      : changes(
+          { kind: 'worktree', specId, paths, pathsOf: 'conflict' },
           {
             kind: 'conflict',
             target: merge.target,
-            state: CONFLICT_STATES[file.state],
-            note: whatHappened(file),
+            withMarkers: merge.conflicts
+              .filter(({ state }) => state === 'open')
+              .map(({ path }) => path),
           },
-        )
-      : item === undefined && merge.conflicts.length > 0
-        ? conflict(model, merge.conflicts[0]!.path, unread)
-        : gone('conflict');
+          item,
+        );
   }
 
   if (unread.has('branch') || unread.has('comparison')) {
     return LOADING;
   }
 
-  const paths = item === undefined ? willConflict : willConflict.filter((path) => path === item);
-
-  return paths.length === 0 || !head || !tip
+  return willConflict.length === 0 || !head || !tip
     ? gone('conflict')
     : changes(
-        { kind: 'conflict', specId, head, tip, paths },
-        { kind: 'conflict', target: model.target ?? '', state: 'markers' },
+        { kind: 'conflict', specId, head, tip, paths: willConflict },
+        { kind: 'conflict', target: model.target ?? '' },
+        item,
       );
 }

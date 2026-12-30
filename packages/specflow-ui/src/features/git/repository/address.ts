@@ -21,8 +21,6 @@ export const LISTS = [
   'incoming',
   'conflict',
   'outside',
-  'pull',
-  'branch',
   'history',
 ] as const;
 export type ListName = (typeof LISTS)[number];
@@ -54,11 +52,15 @@ const textOf = (value: unknown): string | undefined =>
 /** `item` of {@link SHOWS} `branch`: the merged work that the integration branch no longer has. */
 export const TAKEN_BACK = 'taken-back';
 
+const COMPARED = ['pull', 'branch'] as const;
+
 /** A value the page does not know is left out: the page then opens as without it. */
 export function parseSelection(search: {
   readonly [name in keyof SelectionSearch]?: unknown;
 }): Selection {
-  const show = SHOWS.find((one) => one === search.show);
+  // The files of a comparison had lists of their own once: such an address names its changes.
+  const asked = search.show ?? COMPARED.find((one) => one === search.list);
+  const show = SHOWS.find((one) => one === asked);
   const list = LISTS.find((one) => one === search.list);
   const named = show && textOf(search.item);
   // A pull request has a number, and nothing else names it.

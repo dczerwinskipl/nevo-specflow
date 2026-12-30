@@ -6353,7 +6353,6 @@
       "uncommittedTitle": "Uncommitted files",
       "outsideConflictTitle": "Changed outside the conflict",
       "conflictTitle": "Conflict with {{target}}",
-      "conflictResolvedTitle": "Resolved conflict",
       "conflictOurs": "Your branch",
       "conflictBase": "Merge base",
       "conflictMoved": "The branch changed after the conflict was checked.",
@@ -6366,9 +6365,7 @@
       "goneTitle": "This file is no longer on the list",
       "goneUncommittedDescription": "It was committed or its changes were undone. Choose another file or commit.",
       "goneDescription": "Choose another file or commit.",
-      "sameFileTitle": "This file is the same as in the last commit",
-      "sameFileDescription": "The merge commit does not change it.",
-      "sameFileChoice": "If you keep this version, the merge commit does not change the file."
+      "sameFile": "This file is the same as in the last commit."
     },
     "remote": {
       "fetch": "Fetch",
@@ -6842,6 +6839,7 @@
         "undoReview": "Undo",
         "toReview": "Reviewed: {{done}} of {{all}}. Then you finish the merge.",
         "reviewProgress": "Reviewed: {{done}} of {{all}}",
+        "reviewCount": "{{done}} of {{all}}",
         "changedAndReviewed": "{{changed}} Reviewed: {{done}} of {{all}}.",
         "reviewedNext": "{{file}} reviewed. {{next}}, {{index}} of {{all}}."
       },
@@ -6849,15 +6847,11 @@
         "unpushed": "Changes in unpushed commits",
         "origin": "New changes on {{remote}}",
         "conflict": "Conflict with {{target}}",
-        "merge": "Merge with {{target}}",
-        "branch": "Changes against {{target}}",
-        "pull": "Changes in {{reference}}"
+        "merge": "Merge with {{target}}"
       },
       "nothingYet": "No changes yet",
       "nothingYetText": "They appear here when you or an agent change files.",
       "gone": {
-        "file": "This file is no longer in the list",
-        "fileText": "It was committed or its changes were undone. Choose another file or commit.",
         "files": "No uncommitted files",
         "filesText": "Everything is committed. Choose a commit or the changes of the whole branch.",
         "commit": "This commit is no longer in the list",
@@ -6866,8 +6860,10 @@
         "pullText": "Choose a commit or the changes of the whole branch.",
         "changes": "No changes to show here any more",
         "changesText": "Choose a commit or a file from the list.",
-        "conflictText": "It is no longer in conflict. Choose another file.",
-        "outsideText": "It has no changes outside the conflict any more. Choose another file."
+        "conflict": "No files in conflict",
+        "conflictText": "Choose a commit or a file from the list.",
+        "outside": "No changes outside the conflict",
+        "outsideText": "Choose a commit or a file from the list."
       },
       "pullUnreadable": "The commits of this PR are not in this repository",
       "pullUnreadableText": "Fetch, or see the changes on the page of the PR.",

@@ -70,6 +70,8 @@ export type ChangedFile = CommitChangedFile &
      * decode): nothing is known of its change, so its zero lines say nothing either.
      */
     readonly unread?: true;
+    /** The host's list has it, and the source does not change it: a merge left it as it was. */
+    readonly unchanged?: true;
   };
 
 /** What the viewer reads of a manifest, whatever its source. */
@@ -82,22 +84,24 @@ export interface ChangesManifest {
   readonly files: readonly ChangedFile[];
 }
 
+/** A file of which only the name is known. */
+export const namedFile = (path: string): ChangedFile => ({
+  path,
+  status: 'M',
+  additions: 0,
+  deletions: 0,
+  binary: false,
+  object: 'file',
+  kind: 'code',
+});
+
 /** The files the comparison found in conflict, as a manifest: nothing else is known before a patch. */
 export function conflictManifest(source: ConflictChangesSource): ChangesManifest {
   return {
     repository: source.specId,
     readKey: 'conflict',
     totals: { files: source.paths.length, additions: 0, deletions: 0 },
-    files: source.paths.map((path) => ({
-      path,
-      status: 'M',
-      additions: 0,
-      deletions: 0,
-      binary: false,
-      object: 'file',
-      kind: 'code',
-      uncounted: true,
-    })),
+    files: source.paths.map((path) => ({ ...namedFile(path), uncounted: true })),
   };
 }
 

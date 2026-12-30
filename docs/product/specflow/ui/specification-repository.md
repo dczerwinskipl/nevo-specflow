@@ -136,7 +136,7 @@ branch waits: no uncommitted files, no unpushed commits and no open pull request
 ### History and changes
 
 **Branch history and changes** ("149 commits, 38 files", without the numbers while a pull request is open)
-opens one list in full. It has a search, and before
+opens the list of its commits in full. It has a search, and before
 the commits it answers two questions separately, because after a squash merge they differ:
 
 - how many files have changes that are not in `main`: **All changes**, or "38 files with changes that are not
@@ -165,6 +165,11 @@ What is chosen opens beside the page in the [Changes viewer](changes-viewer.md),
 [commit history](#commit-history). The pane is never empty: it has the changes, the shape of a diff while
 they load, or a sentence that says why there is nothing.
 
+**All files of a set open together**, whatever was pressed: the files of a pull request, of a commit or of
+commits taken together, the uncommitted ones, the ones of a merge. A chosen file is scrolled to among
+them, as [Jump to file](changes-viewer.md#jump-to-file) does; pressed again, it is scrolled to again. The
+files pill of the changes has the whole list and its search, so the page has no list of files in full.
+
 The page's column is 384 px wide, 460 px from 1 532 px of workspace width and 520 px from 2 032 px; the
 changes have the rest. On a phone, and wherever the workspace does not split, a row opens the changes as a
 screen over the page, and Back returns to the page.
@@ -178,11 +183,13 @@ are not in this repository, does not hold up the rest. New commits in `main` ope
 because they are not in the branch. Data that is read later does not
 replace what somebody already reads. When that is gone, the next one in this order takes its place.
 
-**Lists in full.** A list of eight or more rows shows the first five and **Show all (120)**; the files of a
-merge have [limits of their own](#files-of-a-merge). That opens the whole list with a search in the place
-of the page's parts; **Branch** above it leads back to where it was opened. Only a press or an address opens
-it, never the page by itself: the pull request and the status would be gone. From 2 732 px the list stands in
-a column of its own between the page and the changes. Long lists of commits are read page by page.
+**Show all.** A list of eight or more rows shows the first five and **Show all (120)**; the files of a
+merge have [limits of their own](#files-of-a-merge). For files it opens all changes of the set. For commits
+it opens the list in full with a search in the place of the page's parts; **Branch** above it leads back to
+where it was opened. Only a press or an address opens a list, never the page by itself: the pull request and
+the status would be gone. From 2 732 px the list stands in a column of its own between the page and the
+changes. Long lists of commits are read page by page. A user who may see the names of files and not their
+changes has the names in full as such a list.
 
 ### Addresses
 
@@ -194,11 +201,14 @@ opens what needs a decision at that moment.
 | `show` | `uncommitted`, `commit`, `unpushed`, `origin`, `incoming`, `conflict`, `outside`, `pull`, `branch` or `history`                   |
 | `item` | the path of a file, the id of a commit or the number of a pull request; with `branch`, `taken-back` for the work `main` took back |
 | `file` | a file of the commit or of the comparison, where the changes open                                                                 |
-| `list` | a list in full: `uncommitted`, `unpushed`, `origin`, `incoming`, `conflict`, `outside`, `pull`, `branch` or `history`             |
+| `list` | a list of commits in full: `unpushed`, `origin`, `incoming` or `history`                                                          |
 
-A value the page does not know is ignored. When a file or a commit is no longer there, the pane says so and
-what to choose instead. Links to the former Changes page (`/specs/:specId/changes`) lead to the same changes
-here: without a source or with `source=base` to `show=branch`, with `source=uncommitted` to
+A value the page does not know is ignored. A link with a list of files (`uncommitted`, `conflict`,
+`outside`, `pull`, `branch`) opens the changes of these files. A file that is no longer in its set does
+not take the others away: the changes stay open where they are, or open at the top. When nothing of the
+set is left, or a commit or a pull request is not there, the pane says so and what to choose instead. Links
+to the former Changes page (`/specs/:specId/changes`) lead to the same changes here: without a source or
+with `source=base` to `show=branch`, with `source=uncommitted` to
 `show=uncommitted`, with `source=mr` to `show=pull`.
 
 ## Why an action is held
@@ -543,7 +553,8 @@ answer, a grey tick what has one, and a green tick what somebody has read. A fil
 happened ("One side deleted this file, the other changed it.") and has the answer under it: **Keep the
 file**, **Keep it deleted** or **Keep the version that is in the worktree now**. Another version is chosen in
 Git (`git add`, `git rm`). A file with conflict markers opens beside the page with the lines of both sides
-named after their branches; a resolved one opens with what the merge commit will change in it.
+named after their branches; a resolved one opens with what the merge commit will change in it. All files in
+conflict open together, and the ones changed outside the conflict together too.
 
 The heading has the one way forward, and the line under it says what that waits for:
 
@@ -570,9 +581,9 @@ the agent was stopped, or stopped by itself, the section says so and that its ch
 ### Files of a merge
 
 The files that still need something stand first: to resolve, to choose, then the finished ones. A list that is
-cut has the files that are not reviewed before the reviewed ones; the list in full keeps its order while it is
-read. So that a merge with many files does not push the pull request off the screen, a page in one column shows only a
-few, and **Show all (38)** opens the rest with a search:
+cut has the files that are not reviewed before the reviewed ones. So that a merge with many files does not push
+the pull request off the screen, a page in one column shows only a few, and **Show all (38)** opens all of them
+as changes:
 
 | The merge                                     | Files in conflict shown                                    | Changed outside the conflict |
 | --------------------------------------------- | ---------------------------------------------------------- | ---------------------------- |
@@ -582,6 +593,7 @@ few, and **Show all (38)** opens the rest with a search:
 
 Another line above the list, for example that the agent was stopped, takes one file from the longer of the two
 lists. The link never stands for one plain row. Beside the changes both lists have the usual five of eight.
+Without `repository.view-worktree` the page shows every file of the merge, because nothing opens.
 
 **Stop agent and abort merge…** asks for confirmation, stops the agent first and aborts only once its stop is
 confirmed. If that cannot be confirmed, the merge stays open: "It is not known whether the agent stopped. It
@@ -595,17 +607,25 @@ Whether the resolution is right is the owner's judgement.
 - The row "**1** file changed outside the conflict" lists files that changed since the merge began and are not
   in conflict. It opens by itself when the last conflict is resolved. Each file can
   be included in the merge commit or undone. Files that are in the index already are taken out of it in Git.
-- Every file of the merge commit is read in its own diff and marked there: "Reviewed: 12 of 38" and **Mark as
-  reviewed** in the header of the pane, or after the diff on a phone. In a pane too narrow for both only the
-  button stays. A file that needs a choice has the
-  choice in that place (**Keep it deleted**, **Include in the merge commit**), and one press makes it and
-  marks the file.
+- Every file of the merge commit is answered for on its own, under its diff: **Mark as reviewed**. A file that
+  needs a choice says there what happened and has the choice in that place (**Keep it deleted**, **Include in
+  the merge commit**); one press makes it and marks the file. No answer stands for several files.
+- A file that cannot be answered for yet says what it waits for in the same place, with the triangle and
+  without a button: "To resolve".
+- On a phone, where the changes cover the page, the line of the answer ends with "12 of 38".
+- [Jump to file](changes-viewer.md#jump-to-file) shows the state of every file, as the icon that the page has
+  for it, and "Reviewed: 12 of 38".
+- A count among the changes is of the files shown there, the same number as on their files pill: those in
+  conflict, or those changed outside the conflict, included in the merge commit or not. The count under the
+  heading of the page is of the merge commit: all files in conflict, with the ones outside it that are included
+  or staged. Without files outside the conflict both are the same.
 
-A mark is the owner's word about the content on the screen, so the button is held until the diff is there and
-is as new as the file on the disk. After it the next file to read opens by itself and the button keeps the
-focus; a key that is held down, or a double click, marks one file only. After the last file the focus is on **Finish merge**. A file
-that is opened again says **Reviewed** and has **Undo**, which takes back the mark and not the choice. Another
-choice about a file in the list takes its mark away.
+A mark is the owner's word about the content on the screen. The button of a file is held until its own diff is
+on the screen and is as new as the file on the disk; a collapsed file has no button, and a large one has to be
+shown with **Load diff** first. After the press the next file that waits for an answer is scrolled to and its
+header has the focus; a key that is held down, or a double click, marks one file only. After the last file the
+focus is on **Finish merge**. A marked file says **Reviewed** and has **Undo**, which takes back the whole
+answer, the choice included. Another choice about a file on the page takes its mark away.
 
 The marks stay in this tab when the page is loaded again (`sessionStorage`, by person and by merge). Each one
 names the content that was shown, so it falls when the file has another. They only save the reading: the

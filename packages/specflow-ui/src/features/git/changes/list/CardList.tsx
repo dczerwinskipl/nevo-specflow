@@ -3,9 +3,9 @@ import type { ChangedFile } from '../api';
 import { useListWindow } from '../../../../shared/windowed-list';
 import type { ScrollAnchoring } from '../loading/scrollAnchoring';
 import type { FileHydration } from '../loading/useFileHydration';
-import type { ScrollFrame } from '../viewerFrame';
+import type { FileFooter, ScrollFrame } from '../viewerFrame';
 import type { CardHeights, CardLayout } from './cardHeights';
-import { revealCard } from './cardNavigation';
+import { revealCard, type RisingCard } from './cardNavigation';
 import { FileSection } from './FileSection';
 
 /** A card shares its top hairline with the card above it (`-mt-px`). */
@@ -31,10 +31,12 @@ export function CardList({
   hydration,
   anchoring,
   heights,
+  rising,
   target,
   onRevealed,
   onToggle,
   onLoadDiff,
+  fileFooter,
 }: {
   readonly files: readonly ChangedFile[];
   readonly label: string;
@@ -45,10 +47,12 @@ export function CardList({
   readonly hydration: FileHydration;
   readonly anchoring: ScrollAnchoring;
   readonly heights: CardHeights;
+  readonly rising: RisingCard;
   readonly target: CardTarget | null;
   readonly onRevealed: () => void;
   readonly onToggle: (file: ChangedFile) => void;
   readonly onLoadDiff: (file: ChangedFile) => void;
+  readonly fileFooter: FileFooter | undefined;
 }) {
   const [list, setList] = useState<HTMLUListElement | null>(null);
   const heightOf = useCallback(
@@ -82,16 +86,32 @@ export function CardList({
     keys,
     beforeMove: anchoring.record,
   });
-  useLayoutEffect(() => anchoring.followResizes(remeasure), [anchoring, remeasure]);
+  const rise = useEffectEvent(() => rising.rise(frame));
+  useLayoutEffect(
+    () =>
+      anchoring.followResizes(() => {
+        rise();
+        remeasure();
+      }),
+    [anchoring, remeasure],
+  );
 
   const reveal = useEffectEvent(({ path, isFocused }: CardTarget) => {
-    revealCard(frame, path, isFocused);
+    const isInPlace = revealCard(frame, path, isFocused);
+    if (!isInPlace && frame.scroller) {
+      rising.start(frame.scroller, path);
+    }
+
     anchoring.record();
     follow();
     onRevealed();
   });
   const found = targetIndex >= 0;
   useLayoutEffect(() => {
+    if (target) {
+      rising.rest();
+    }
+
     if (!target || !found) {
       return undefined;
     }
@@ -100,7 +120,7 @@ export function CardList({
     const next = requestAnimationFrame(() => reveal(target));
 
     return () => cancelAnimationFrame(next);
-  }, [target, found]);
+  }, [target, found, rising]);
 
   return (
     <ul ref={setList} aria-label={label}>
@@ -133,6 +153,7 @@ export function CardList({
             presentation={layout.presentation}
             onToggle={onToggle}
             onLoadDiff={onLoadDiff}
+            fileFooter={fileFooter}
             heights={heights}
             anchoring={anchoring}
           />

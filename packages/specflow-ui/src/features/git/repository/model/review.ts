@@ -1,5 +1,7 @@
+import { message, type Message } from '../../../../i18n/message';
 import type { MergeView } from '../../branch-update/statusView';
-import type { OpenMerge } from './model';
+import { compareListOrder } from '../../changes/list/listModel';
+import type { OpenMerge, PageFile } from './model';
 
 /** A file of an open merge, as the page's address names it. */
 export interface MergeFile {
@@ -47,6 +49,35 @@ export function reviewFiles(
   ];
 }
 
+/** How the state of a file is shown. `waits`: for somebody; `done`: resolved or chosen, and not read yet. */
+export interface FileMark {
+  readonly icon: 'waits' | 'done' | 'reviewed';
+  readonly label: Message;
+}
+
+/** `isResolved`: in its text, not by choosing one of the versions. */
+export function markOf(state: ReviewState, isResolved: boolean): FileMark {
+  switch (state) {
+    case 'open':
+      return { icon: 'waits', label: message('git.page.merge.state.open') };
+    case 'choice':
+    case 'left':
+      return { icon: 'waits', label: message('git.page.merge.state.choice') };
+    case 'staged':
+      return { icon: 'waits', label: message('git.page.merge.state.staged') };
+    case 'reviewed':
+      // Green is only what the owner has seen.
+      return { icon: 'reviewed', label: message('git.page.merge.state.reviewed') };
+    case 'ready':
+      return {
+        icon: 'done',
+        label: message(
+          isResolved ? 'git.page.merge.state.resolved' : 'git.page.merge.state.chosen',
+        ),
+      };
+  }
+}
+
 /** Of the files that the merge commit takes, how many were read. */
 export function reviewProgress(files: readonly ReviewFile[]): {
   readonly done: number;
@@ -58,17 +89,52 @@ export function reviewProgress(files: readonly ReviewFile[]): {
   };
 }
 
+/**
+ * The same of one of the lists of the merge, for the changes that show it: every file there is counted,
+ * also one that is not taken in yet, so that the count is of the files on the screen.
+ */
+export function listProgress(
+  files: readonly ReviewFile[],
+  list: ReviewFile['show'],
+): { readonly done: number; readonly all: number } {
+  const inList = files.filter(({ show }) => show === list);
+
+  return {
+    done: inList.filter(({ state }) => state === 'reviewed').length,
+    all: inList.length,
+  };
+}
+
 export const isSameFile = (one: MergeFile | undefined, other: MergeFile | undefined): boolean =>
   one !== undefined && one.show === other?.show && one.item === other.item;
 
-/** The next file to read after this one: to the end of the list, then from its beginning. */
+const WAITS: readonly ReviewState[] = ['ready', 'choice', 'left'];
+
+/** What the changes know a file as: the records of SpecFlow stand after the others there. */
+export type KindOf = (path: string) => PageFile['kind'];
+
+/** As the changes show them, whatever order the page has: each list of the merge from top to bottom. */
+function asShown(files: readonly ReviewFile[], kindOf: KindOf): readonly ReviewFile[] {
+  const ordered = files
+    .map((file) => ({ file, path: file.item, kind: kindOf(file.item) }))
+    .sort(compareListOrder)
+    .map(({ file }) => file);
+
+  return (['conflict', 'outside'] as const).flatMap((show) =>
+    ordered.filter((file) => file.show === show),
+  );
+}
+
+/** The next file down that waits for an answer: to the end, then from the beginning. */
 export function nextToReview(
-  files: readonly ReviewFile[],
+  answered: readonly ReviewFile[],
+  kindOf: KindOf,
   after?: MergeFile,
 ): MergeFile | undefined {
+  const files = asShown(answered, kindOf);
   const at = files.findIndex((file) => isSameFile(file, after));
   const next = [...files.slice(at + 1), ...files.slice(0, at + 1)].find(
-    (file) => file.state === 'ready' && !isSameFile(file, after),
+    (file) => WAITS.includes(file.state) && !isSameFile(file, after),
   );
 
   return next && { show: next.show, item: next.item };

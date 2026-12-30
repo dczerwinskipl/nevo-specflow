@@ -144,7 +144,7 @@ export interface SourceStoryArgs {
 
 function shown({ show }: SourceStoryArgs): { source: ChangesSource; identity: ChangesIdentity } {
   const worktree = { kind: 'worktree', specId: SPEC } as const;
-  const conflict = { kind: 'conflict', target: 'main', state: 'markers' } as const;
+  const conflict = { kind: 'conflict', target: 'main' } as const;
   const uncommitted = { kind: 'worktree', view: 'uncommitted' } as const;
   switch (show) {
     case 'uncommitted':
@@ -154,7 +154,7 @@ function shown({ show }: SourceStoryArgs): { source: ChangesSource; identity: Ch
     case 'gone':
       return { source: { ...worktree, paths: ['src/gone.ts'] }, identity: uncommitted };
     case 'unmerged':
-      return { source: { ...worktree, paths: [API] }, identity: conflict };
+      return { source: { ...worktree, paths: [API], pathsOf: 'conflict' }, identity: conflict };
     case 'conflict':
     case 'long-conflict':
     case 'binary':
@@ -270,7 +270,7 @@ function RepositoryPane({ args }: { readonly args: SourceStoryArgs }) {
   useEffect(() => {
     if (measured && !supportsSplit && !pushed.current) {
       pushed.current = true;
-      void navigation.open(changesStack, { source, identity, namedByHost: true });
+      void navigation.open(changesStack, { source, identity });
     }
   }, [measured, supportsSplit, navigation, source, identity]);
 
@@ -281,7 +281,7 @@ function RepositoryPane({ args }: { readonly args: SourceStoryArgs }) {
       </AppWorkspace.Primary>
       <AppWorkspace.Secondary header={<WorkspaceHeaderIdentity headingLevel={2} title={title} />}>
         <div className="h-full" style={{ width: args.paneWidth }}>
-          <ChangesViewer namedByHost splitByDefault source={source} identity={identity} />
+          <ChangesViewer namedByHost source={source} identity={identity} />
         </div>
       </AppWorkspace.Secondary>
     </AppWorkspace>

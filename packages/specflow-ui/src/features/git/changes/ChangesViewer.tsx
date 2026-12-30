@@ -9,13 +9,13 @@ import {
   useWorkspaceScrollMemory,
 } from '@nevo/ui';
 import { useCoarsePointer } from '../../../shared/pointer/useCoarsePointer';
-import { filteredManifest, type ChangesManifest } from './api';
+import { filteredManifest, namedFile, type ChangedFile, type ChangesManifest } from './api';
 import { IdentityFacts } from './identity/IdentityFacts';
 import type { ChangesIdentity } from './identity/identity';
 import { LoadedList } from './list/LoadedList';
 import { LoadingList } from './list/LoadingList';
 import { useChangesManifest } from './queries';
-import { sourceKey, type ChangesSource } from './source';
+import { isOfMerge, sourceKey, type ChangesSource } from './source';
 import { CommitState, commitStateOf } from './states/CommitState';
 import { ChangesHead } from './toolbar/ChangesHead';
 import type { ChangesFreshness } from './toolbar/Freshness';
@@ -27,7 +27,7 @@ import {
 } from './toolbar/viewerPreferences';
 import { useElementSize } from './useElementSize';
 import { useSameSource } from './useSameSource';
-import { CODE_LINE_HEIGHT, type ShownFiles, type ViewerFrame } from './viewerFrame';
+import { CODE_LINE_HEIGHT, type HostParts, type ViewerFrame } from './viewerFrame';
 
 /** Viewer widths (changes-viewer.md, "Diff presentation"): Split is offered from 1 100 px, one-line headers from 640 px. */
 const SPLIT_FROM = 1100;
@@ -63,38 +63,58 @@ export interface ChangesViewerProps {
   readonly chrome?: ChangesChrome | undefined;
   /**
    * The host is a page whose pane header names what is open (`useChangesTitle`): the toolbar leaves
-   * the title out. A phone's header has the controls, so there the list names it, set apart from
-   * the files.
+   * the title out. A phone's header has the controls, so there the list names it as everywhere.
    */
   readonly namedByHost?: boolean | undefined;
-  /** Split where it is offered until the owner chooses; a conflict is never split. */
-  readonly splitByDefault?: boolean | undefined;
   /** The branches of a `conflict` source moved, or the owner asks again: read the comparison again. */
   readonly onMovedBranch?: (() => void) | undefined;
-  /** What the host shows after the files: something to do once they were read. */
-  readonly afterFiles?: ((files: ShownFiles) => ReactNode) | undefined;
+  /** What the host asks about each file and knows of it. */
+  readonly hostParts?: HostParts | undefined;
 }
 
 const NOTHING_COVERED = () => 0;
 
-/** The files of the source the viewer shows, without their counts where these say nothing. */
+/**
+ * The files of the source the viewer shows. A merge has all files of the host's list, also the ones it
+ * left as they were, without counts while they hold both versions: to Git these are added lines,
+ * which are not the reader's.
+ */
 function shownManifest(
   manifest: ChangesManifest,
   source: ChangesSource,
-  markers: boolean,
+  conflict: { readonly withMarkers: string | undefined } | undefined,
 ): ChangesManifest {
-  const filtered = source.kind === 'conflict' ? manifest : filteredManifest(manifest, source.paths);
-  if (!markers) {
-    return filtered;
+  if (source.kind === 'conflict') {
+    return manifest;
   }
 
-  return {
-    ...filtered,
-    totals: { ...filtered.totals, additions: 0, deletions: 0 },
+  if (!isOfMerge(source)) {
+    return filteredManifest(manifest, source.paths);
+  }
+
+  const listed = new Map(manifest.files.map((file) => [file.path, file]));
+  const withMarkers = new Set(conflict && (conflict.withMarkers?.split('\n') ?? source.paths));
+  const files = source.paths.map((path): ChangedFile => {
+    const file = listed.get(path);
+    if (!file) {
+      return { ...namedFile(path), unchanged: true };
+    }
+
     // One the same as in the last commit keeps its zero lines: there is no patch to read.
-    files: filtered.files.map((file) =>
-      file.additions + file.deletions > 0 ? { ...file, uncounted: true as const } : file,
-    ),
+    return withMarkers.has(path) && file.additions + file.deletions > 0
+      ? { ...file, uncounted: true }
+      : file;
+  });
+  const counted = files.filter(({ uncounted }) => !uncounted);
+
+  return {
+    ...manifest,
+    totals: {
+      files: files.length,
+      additions: counted.reduce((sum, { additions }) => sum + additions, 0),
+      deletions: counted.reduce((sum, { deletions }) => sum + deletions, 0),
+    },
+    files,
   };
 }
 
@@ -114,9 +134,8 @@ export function ChangesViewer({
   keepsFocus = false,
   chrome,
   namedByHost = false,
-  splitByDefault = false,
   onMovedBranch,
-  afterFiles,
+  hostParts,
 }: ChangesViewerProps) {
   const source = useSameSource(givenSource);
   const [viewer, setViewer] = useState<HTMLDivElement | null>(null);
@@ -138,15 +157,18 @@ export function ChangesViewer({
   const beside = layout.mode === 'split';
   useSecondaryPresentation({ primaryHidden: beside && fullWidth });
   const manifest = useChangesManifest(source);
-  // Both versions of an open conflict are added lines to Git: its counts would not be the reader's.
-  const markers = identity.kind === 'conflict' && identity.state === 'markers';
+  const isConflict = identity.kind === 'conflict';
+  // One value while the host passes equal lists: the diffs are read for one manifest.
+  const withMarkers = isConflict ? identity.withMarkers?.join('\n') : undefined;
   const list = useMemo(
-    () => (manifest.data ? shownManifest(manifest.data, source, markers) : undefined),
-    [manifest.data, source, markers],
+    () =>
+      manifest.data
+        ? shownManifest(manifest.data, source, isConflict ? { withMarkers } : undefined)
+        : undefined,
+    [manifest.data, source, isConflict, withMarkers],
   );
   // Another source in the same viewer starts at its top; the page around a phone's list is the host's.
   const key = sourceKey(source);
-  const [onScreen, setOnScreen] = useState<ShownFiles>('reading');
   const shownKey = useRef(key);
   useLayoutEffect(() => {
     if (shownKey.current !== key) {
@@ -166,8 +188,10 @@ export function ChangesViewer({
 
   const width = size.width;
   const narrow = width > 0 && width < WIDE_FROM;
-  const splitOffered = width >= SPLIT_FROM && !markers && source.kind !== 'conflict';
-  const split = preferences.split ?? splitByDefault;
+  // Two versions stand one after the other in their file: there is no side beside a side.
+  const isAnyCounted = !isConflict || list?.files.some(({ uncounted }) => !uncounted) === true;
+  const splitOffered = width >= SPLIT_FROM && isAnyCounted;
+  const split = preferences.split ?? false;
   const wrap = supportsSplit ? preferences.wrapWide : preferences.wrapNarrow;
   const readAt = manifest.data?.readAt;
   // The files of a merge that waits are read again by the page, which follows that merge.
@@ -241,19 +265,7 @@ export function ChangesViewer({
     content = (
       <>
         {stateHead}
-        <CommitState
-          kind="empty"
-          source={source}
-          mergeFile={
-            identity.kind === 'conflict'
-              ? {
-                  isChoice: identity.state === 'choice',
-                  note: stateHead ? undefined : identity.note,
-                }
-              : undefined
-          }
-          onRetry={() => undefined}
-        />
+        <CommitState kind="empty" source={source} onRetry={() => undefined} />
       </>
     );
   } else {
@@ -262,6 +274,7 @@ export function ChangesViewer({
         key={key}
         source={source}
         manifest={list}
+        isReading={manifest.isFetching}
         frame={frame}
         facts={facts(list.totals)}
         mode={splitOffered && split ? 'split' : 'unified'}
@@ -272,7 +285,7 @@ export function ChangesViewer({
         keepsFocus={keepsFocus}
         conflictWith={identity.kind === 'conflict' ? identity.target : undefined}
         onMovedBranch={onMovedBranch}
-        onScreen={afterFiles && setOnScreen}
+        hostParts={hostParts}
       />
     );
   }
@@ -291,12 +304,7 @@ export function ChangesViewer({
         data-changes-viewer={narrow ? 'narrow' : splitOffered ? 'split-offered' : 'wide'}
       >
         {content}
-        {afterFiles?.(filesShown())}
       </div>
     </AppContent>
   );
-
-  function filesShown(): ShownFiles {
-    return manifest.isError ? 'unread' : list?.files.length === 0 ? 'shown' : onScreen;
-  }
 }

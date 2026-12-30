@@ -2,19 +2,14 @@ import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAppServices } from '../../../../app/useAppServices';
 import { filteredManifest, readSourceManifest } from '../../changes/api';
-import { compareTreeOrder } from '../../changes/list/listModel';
+import { compareListOrder } from '../../changes/list/listModel';
 import { commitChangesKeys, retryOnceOnServerFailure } from '../../changes/queries';
 import { sourceRevision, type ChangesSource } from '../../changes/source';
 import type { PageFile } from '../model/model';
 
-/** In the order of the changes beside them, which put the records of SpecFlow last. */
-export function inTreeOrder(files: readonly PageFile[]): readonly PageFile[] {
-  const isRecord = (file: PageFile) => Number(file.kind === 'specflow-record');
-
-  return [...files].sort(
-    (one, other) => isRecord(one) - isRecord(other) || compareTreeOrder(one.path, other.path),
-  );
-}
+/** In the order of the changes beside them. */
+export const inTreeOrder = (files: readonly PageFile[]): readonly PageFile[] =>
+  [...files].sort(compareListOrder);
 
 /**
  * The files of a source, without their content: what the Changes viewer reads first, shared with it.

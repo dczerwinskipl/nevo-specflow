@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CommitChanges } from '@nevo/specflow-contracts/documents';
 import { Icon, Skeleton, cn } from '@nevo/ui';
-import { translateMessage } from '../../../../i18n/message';
 import { CopyableIdentifier } from '../../../../shared/clipboard/CopyableIdentifier';
 import { productIcons } from '../../../../shared/product-icons';
 import { Counts } from '../list/fileParts';
@@ -114,11 +113,6 @@ export function IdentityFacts({
         <span className="min-w-0 [overflow-wrap:anywhere]">{identity.detail}</span>
       ) : null}
       {counts}
-      {identity.kind === 'conflict' && identity.note ? (
-        <span className="min-w-0 [overflow-wrap:anywhere]">
-          {translateMessage(t, identity.note)}
-        </span>
-      ) : null}
       {freshness ? <Freshness freshness={freshness} /> : null}
       {identity.kind === 'attempt' && identity.workInProgress ? (
         <span className="inline-flex items-center gap-1 text-status-attention">
@@ -136,8 +130,7 @@ export function IdentityFacts({
 }
 
 /**
- * A range in a row of its own (a phone, a range-level state): the GitCompare mark and the title on
- * one line, then "base 3c1a2b4 → feature/x a1a1a1a" with both commits copyable, and the counts.
+ * A range in a row of its own (a phone, a range-level state): the title on one line, then "base 3c1a2b4 → feature/x a1a1a1a" with both commits copyable, and the counts.
  */
 function RangeFacts({
   source,
@@ -154,14 +147,8 @@ function RangeFacts({
 
   return (
     <span className="grid w-full min-w-0 gap-1" data-changes-range={identity.direction}>
-      <span className="flex min-w-0 items-center gap-2">
-        <productIcons.changes
-          aria-hidden="true"
-          className="block size-icon-sm shrink-0 text-content-secondary"
-        />
-        <span className="min-w-0 text-label-md text-content-primary [overflow-wrap:anywhere]">
-          {title}
-        </span>
+      <span className="min-w-0 text-label-md text-content-primary [overflow-wrap:anywhere]">
+        {title}
       </span>
       <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
         <span title={t('git.changes.rangeBaseHint', { integration: identity.integration })}>

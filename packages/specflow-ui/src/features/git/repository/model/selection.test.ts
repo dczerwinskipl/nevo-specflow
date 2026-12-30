@@ -20,7 +20,13 @@ import {
   statusOf,
 } from '../reads.stories-support';
 import { modelOf, type RepositoryReads } from './model';
-import { selectionOf, shownFor, type SelectionReads } from './selection';
+import {
+  selectionOf,
+  shownFor,
+  withoutFileList,
+  type SelectionReads,
+  type Shown,
+} from './selection';
 
 const READ: SelectionReads = {
   unread: new Set(),
@@ -36,13 +42,15 @@ const select = (
 function show(
   asked: Selection,
   overrides: Partial<RepositoryReads> = {},
-  more: Partial<SelectionReads> & { readonly isListed?: boolean } = {},
+  more: Partial<SelectionReads> = {},
 ) {
   const model = modelOf(readsOf(overrides));
   const reads = { ...READ, ...more };
 
-  return shownFor(selectionOf(asked, model, reads.unread), model, reads, more.isListed === true);
+  return shownFor(selectionOf(asked, model, reads.unread), model, reads);
 }
+
+const sourceOf = (shown: Shown) => (shown.kind === 'changes' ? shown.params.source : undefined);
 
 const dirty = { git: gitOf({ files: filesOf('src/a.ts', 'src/b.ts') }) };
 const toPush = { remote: remoteOf({ unpushed: chain(3) }) };
@@ -118,7 +126,6 @@ describe('a read that failed', () => {
     expect(show({ show: 'uncommitted', item: 'src/a.ts' }, failed)).toMatchObject({
       kind: 'changes',
     });
-    expect(show({ show: 'uncommitted', item: 'src/c.ts' }, failed)).toEqual(unread('files'));
   });
 });
 
@@ -224,23 +231,25 @@ describe('what the page opens with', () => {
 });
 
 describe('what an address shows', () => {
-  it('opens uncommitted files at the chosen one, and alone beside a full list', () => {
+  it('opens all files of a list, at the chosen one', () => {
     const asked = { show: 'uncommitted', item: 'src/b.ts' } as const;
 
     expect(show(asked, dirty)).toMatchObject({
       kind: 'changes',
       params: { source: { kind: 'worktree', specId: SPEC }, initialPath: 'src/b.ts' },
     });
-    expect(show(asked, dirty, { isListed: true })).toMatchObject({
-      params: { source: { kind: 'worktree', paths: ['src/b.ts'] } },
+    const behind = {
+      status: statusOf(previewOf({ behind: 3 })),
+      comparison: comparisonOf({
+        conflicts: { state: 'exact', paths: ['src/a.ts', 'src/b.ts'], total: 2 },
+      }),
+    };
+    expect(show({ show: 'conflict', item: 'src/b.ts' }, behind)).toMatchObject({
+      params: { source: { paths: ['src/a.ts', 'src/b.ts'] }, initialPath: 'src/b.ts' },
     });
   });
 
   it('says what is gone, and not before the reads that would have it', () => {
-    expect(show({ show: 'uncommitted', item: 'src/gone.ts' }, dirty)).toEqual({
-      kind: 'gone',
-      what: 'file',
-    });
     expect(show({ show: 'uncommitted' })).toEqual({ kind: 'gone', what: 'files' });
     expect(show({ show: 'uncommitted' }, {}, { unread: new Set(['files']) })).toEqual({
       kind: 'loading',
@@ -255,6 +264,33 @@ describe('what an address shows', () => {
     expect(show({ show: 'incoming' })).toEqual({ kind: 'gone', what: 'changes' });
     expect(show({ show: 'conflict', item: 'src/a.ts' })).toMatchObject({ what: 'conflict' });
     expect(show({ show: 'outside', item: 'src/a.ts' })).toMatchObject({ what: 'outside' });
+  });
+
+  it('keeps the other files of a set when the chosen one is not in it any more', () => {
+    const item = 'src/gone.ts';
+    const outside = [{ path: 'src/week.ts', change: 'modified' as const, present: true }];
+    const conflict = { path: 'src/a.ts', kind: 'content' as const };
+    const readiness = { ...readinessOf([conflict], []), outsideChanges: outside };
+    const merge = { status: openOf(operationOf({ conflicts: [conflict] }), readiness) };
+    const behind = {
+      status: statusOf(previewOf({ behind: 3 })),
+      comparison: comparisonOf({ conflicts: { state: 'exact', paths: ['src/a.ts'], total: 1 } }),
+    };
+
+    for (const [set, reads] of [
+      ['uncommitted', dirty],
+      ['uncommitted', { ...dirty, areFilesRead: false }],
+      ['conflict', merge],
+      ['conflict', behind],
+      ['outside', merge],
+    ] as const) {
+      const shown = show({ show: set, item }, reads);
+      expect(shown.kind).toBe('changes');
+      // The same changes as with a file that is there: the viewer stays where it is.
+      expect(shown).toMatchObject({
+        params: { source: sourceOf(show({ show: set }, reads)) },
+      });
+    }
   });
 
   it('finds a commit in the lists, or asks for it, or says that it is gone', () => {
@@ -355,6 +391,26 @@ describe('what an address shows', () => {
   });
 });
 
+describe('a list of an address', () => {
+  const opened = (asked: Selection, overrides: Partial<RepositoryReads> = {}) =>
+    withoutFileList(asked, modelOf(readsOf(overrides)));
+
+  it('opens as the changes of its files, and stays one of commits', () => {
+    expect(opened({ list: 'uncommitted' }, dirty)).toEqual({ show: 'uncommitted' });
+    expect(opened({ show: 'uncommitted', item: 'src/a.ts', list: 'uncommitted' }, dirty)).toEqual({
+      show: 'uncommitted',
+      item: 'src/a.ts',
+    });
+    expect(opened({ list: 'incoming' })).toEqual({ list: 'incoming' });
+  });
+
+  it('keeps the names for somebody who may not see the changes', () => {
+    const status = { ...statusOf(previewOf()), canCompare: false };
+
+    expect(opened({ list: 'uncommitted' }, { ...dirty, status })).toEqual({ list: 'uncommitted' });
+  });
+});
+
 describe('of a merge that waits', () => {
   const merge = (file: Partial<ContinueReadiness['conflicts'][number]>) => {
     const conflict = {
@@ -377,21 +433,16 @@ describe('of a merge that waits', () => {
   };
 
   it.each([
-    ['content', 'open', 'markers', undefined],
-    ['content', 'resolved', 'resolved', undefined],
-    ['rename', 'choice-required', 'choice', 'git.page.merge.happened.renamed'],
-    ['binary', 'choice-required', 'choice', 'git.page.merge.happened.binary'],
-  ] as const)('names a file by what it is: %s, %s', (kind, resolution, state, note) => {
+    ['content', 'open', ['src/a.ts']],
+    ['content', 'resolved', []],
+    ['rename', 'choice-required', []],
+  ] as const)('says which files hold both versions: %s, %s', (kind, resolution, withMarkers) => {
     expect(show({ show: 'conflict', item: 'src/a.ts' }, merge({ kind, resolution }))).toMatchObject(
       {
         params: {
           source: { kind: 'worktree', paths: ['src/a.ts'] },
-          identity: {
-            kind: 'conflict',
-            target: 'main',
-            state,
-            ...(note && { note: { key: note } }),
-          },
+          identity: { kind: 'conflict', target: 'main', withMarkers },
+          initialPath: 'src/a.ts',
         },
       },
     );

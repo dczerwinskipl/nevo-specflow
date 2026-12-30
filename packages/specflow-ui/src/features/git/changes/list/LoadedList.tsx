@@ -21,13 +21,12 @@ import { sourceKey, type ChangesSource } from '../source';
 import { useChangesTabState, type ChangesTabState } from '../state/changesTabState';
 import { listTop } from '../toolbar/toolbarFrame';
 import { ViewerHead } from '../toolbar/ViewerHead';
-import { CODE_LINE_HEIGHT, type ShownFiles, type ViewerFrame } from '../viewerFrame';
+import { CODE_LINE_HEIGHT, type HostParts, type ViewerFrame } from '../viewerFrame';
 import { CardHeights, type CardLayout } from './cardHeights';
 import { CardList, type CardTarget } from './CardList';
-import { cardAtTop } from './cardNavigation';
+import { RisingCard, cardAtTop, onOwnMove } from './cardNavigation';
 import type { DiffPresentation } from './FileBody';
 import { FileMenuProvider } from './FileMenu';
-import { FilesOnScreen } from './FilesOnScreen';
 import { cardsStart, changesListModel, expandedCards, type ChangesListModel } from './listModel';
 import { PathFitProvider, usePathFit } from './pathFit';
 
@@ -43,6 +42,7 @@ const shownOpens = new WeakSet<object>();
 export function LoadedList({
   source,
   manifest,
+  isReading,
   frame,
   facts,
   mode,
@@ -53,10 +53,12 @@ export function LoadedList({
   keepsFocus,
   conflictWith,
   onMovedBranch,
-  onScreen,
+  hostParts,
 }: {
   readonly source: ChangesSource;
   readonly manifest: ChangesManifest;
+  /** The list is of before: it is being read again. */
+  readonly isReading: boolean;
   readonly frame: ViewerFrame;
   readonly facts: ReactNode;
   readonly mode: DiffPresentation['mode'];
@@ -68,8 +70,7 @@ export function LoadedList({
   /** See `DiffPresentation.conflictWith`. */
   readonly conflictWith?: string | undefined;
   readonly onMovedBranch?: (() => void) | undefined;
-  /** The host has something after the files: it is told whether they are on the screen. */
-  readonly onScreen?: ((shown: ShownFiles) => void) | undefined;
+  readonly hostParts?: HostParts | undefined;
 }) {
   const { t } = useTranslation();
   const { viewer, scroller, covered } = frame;
@@ -144,6 +145,8 @@ export function LoadedList({
     [presentation, frame.narrow, expanded, loaded],
   );
   const [heights] = useState(() => new CardHeights(hydration.window.geometry.cards));
+  const [rising] = useState(() => new RisingCard());
+  useEffect(() => rising.rest, [rising]);
 
   const setExpanded = useCallback(
     (paths: readonly string[], on: boolean) =>
@@ -186,7 +189,10 @@ export function LoadedList({
     [updateTab, hydration],
   );
 
+  const [mountKey] = useState(() => ({}));
+  const open = openKey ?? mountKey;
   const choose = (file: ChangedFile, isFocused = true) => {
+    shownOpens.add(open);
     // A record chosen while the records are closed opens them: it is found in the list they make.
     const opening = file.kind === 'specflow-record' && !recordsOpen;
     if (opening) {
@@ -200,28 +206,49 @@ export function LoadedList({
 
   // Opened at a file (a history's file row): that file, as Jump to file chooses it, once the list
   // can scroll; once per open, so a manifest read again or the entry shown again stays where it is.
-  const [mountKey] = useState(() => ({}));
-  const open = openKey ?? mountKey;
+  const [firstOpen] = useState(open);
+  const initialFile = useMemo(
+    () => manifest.files.find(({ path }) => path === initialPath),
+    [manifest, initialPath],
+  );
   const goToInitialFile = useEffectEvent(() => {
-    if (!initialPath || shownOpens.has(open)) {
+    if (shownOpens.has(open)) {
       return;
     }
 
-    shownOpens.add(open);
-    const file = manifest.files.find((candidate) => candidate.path === initialPath);
-    if (file) {
-      choose(file, !keepsFocus);
+    if (!initialPath) {
+      // The whole set asked for again, over the file that is read: from its beginning.
+      if (open !== firstOpen) {
+        shownOpens.add(open);
+        rising.rest();
+        scroller?.scrollTo?.({ top: 0 });
+      }
+
+      return;
+    }
+
+    if (initialFile) {
+      choose(initialFile, !keepsFocus);
+    } else if (!isReading) {
+      shownOpens.add(open);
     }
   });
   useEffect(() => {
     if (viewer && scroller) {
       goToInitialFile();
     }
-  }, [viewer, scroller]);
+  }, [viewer, scroller, open, manifest, isReading]);
+  // A list kept from before may not have the file yet. Whoever moves in it meanwhile stays there.
+  const isAwaited = initialPath !== undefined && !initialFile && isReading;
+  useEffect(
+    () =>
+      isAwaited && scroller ? onOwnMove(scroller, () => void shownOpens.add(open)) : undefined,
+    [isAwaited, scroller, open],
+  );
 
   const jumpFiles: JumpFiles = useMemo(
-    () => ({ model, totals: manifest.totals }),
-    [model, manifest.totals],
+    () => ({ model, totals: manifest.totals, hostParts }),
+    [model, manifest.totals, hostParts],
   );
   // The phone's sheet, and the file at the top of the list when it opened (marked as current).
   const [sheet, setSheet] = useState<{ open: boolean; current: string | undefined }>({
@@ -264,10 +291,12 @@ export function LoadedList({
     hydration,
     anchoring,
     heights,
+    rising,
     target,
     onRevealed,
     onToggle: toggle,
     onLoadDiff: loadDiff,
+    fileFooter: hostParts?.FileFooter,
   };
 
   return (
@@ -339,17 +368,8 @@ export function LoadedList({
             ) : null}
           </PathFitProvider>
         </FileMenuProvider>
-        {onScreen ? (
-          <FilesOnScreen
-            files={files}
-            loaded={loaded}
-            reader={hydration.reader}
-            onChange={onScreen}
-          />
-        ) : (
-          // Room to bring the last card's header under the toolbar.
-          <div aria-hidden="true" className="h-24" />
-        )}
+        {/* Room to bring the last card's header under the toolbar. */}
+        <div aria-hidden="true" className="h-24" />
       </div>
     </div>
   );

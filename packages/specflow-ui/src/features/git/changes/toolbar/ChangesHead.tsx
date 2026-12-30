@@ -152,20 +152,10 @@ export function ChangesToolbarActions({
  * the controls are in the screen's header and floating row (`StackedControls`), and in a
  * commit-level state, which has no toolbar. Here the copyable sha stays in view.
  */
-export function ChangesHead({
-  facts,
-  spaced = false,
-}: {
-  readonly facts: ReactNode;
-  /** Room between the facts and the first file (`ChangesViewerProps.namedByHost`). */
-  readonly spaced?: boolean;
-}) {
+export function ChangesHead({ facts }: { readonly facts: ReactNode }) {
   return (
     // The body's inset and top padding of the sibling screens (`AppWorkspaceBody` md: 16 px).
-    <div
-      className={cn(FACTS_ROW, 'flex-wrap px-4 pt-4', spaced && 'pb-3.5')}
-      data-changes-identity=""
-    >
+    <div className={cn(FACTS_ROW, 'flex-wrap px-4 pt-4 pb-2')} data-changes-identity="">
       {facts}
     </div>
   );

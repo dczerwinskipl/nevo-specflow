@@ -16,6 +16,14 @@ describe('address of the Branch page', () => {
     });
   });
 
+  it('reads a list of the files of a comparison as the comparison', () => {
+    expect(parseSelection({ list: 'pull' })).toEqual({ show: 'pull' });
+    expect(parseSelection({ show: 'pull', item: 80, list: 'pull' })).toEqual({
+      show: 'pull',
+      item: '80',
+    });
+  });
+
   it('leaves out what the page does not know, and what belongs to it', () => {
     expect(parseSelection({ show: 'stash', item: 'x', file: 'y', list: 'tags' })).toEqual({});
     expect(parseSelection({ item: 'src/a.ts' })).toEqual({});

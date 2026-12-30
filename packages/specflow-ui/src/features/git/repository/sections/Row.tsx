@@ -4,9 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../../shared/actions';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import type { BranchCommit } from '../../branch-update/api';
-import { StatusLetter } from '../../changes/list/fileParts';
 import type { ListName } from '../address';
-import type { PageFile } from '../model/model';
 import { commitTime } from '../times';
 
 export interface RowEntry {
@@ -18,7 +16,7 @@ export interface RowEntry {
 const ROW =
   'flex min-h-7 min-w-0 items-center gap-2 py-1 text-left text-body-sm text-content-primary pointer-coarse:min-h-11 pointer-coarse:text-body-md';
 
-/** One thing of a list: the whole row opens its changes. */
+/** One thing of a list that is no file (`FileRow`): the whole row opens its changes. */
 export function Row({
   selected,
   onOpen,
@@ -76,75 +74,6 @@ export const More = ({
     <TextAction onClick={onPress}>{children}</TextAction>
   </div>
 );
-
-/** Letters that always stay at the end of a shortened name: its ending and its extension. */
-const TAIL = 14;
-
-/** The one rule for a name that does not fit: it loses its middle. Sentences wrap instead. */
-export function Name({ text, className }: { readonly text: string; readonly className?: string }) {
-  if (text.length <= 2 * TAIL) {
-    return <span className={cn('truncate', className)}>{text}</span>;
-  }
-
-  // A folder keeps its last part whole, when it is short enough.
-  const last = text.length - text.lastIndexOf('/');
-  const tail = text.includes('/') && last <= 2 * TAIL ? last : TAIL;
-
-  return (
-    <span className={cn('flex min-w-0 whitespace-pre', className)}>
-      <span className="truncate">{text.slice(0, -tail)}</span>
-      <span className="shrink-0">{text.slice(-tail)}</span>
-    </span>
-  );
-}
-
-/** "SlotPicker.tsx  src/booking": the name first, as Git clients list files. */
-export function FileName({ path }: { readonly path: string }) {
-  const at = path.lastIndexOf('/');
-  const folder = path.slice(0, Math.max(at, 0));
-
-  return (
-    <span
-      className="flex min-w-0 flex-1 items-baseline gap-2 pointer-coarse:grid pointer-coarse:gap-0"
-      title={path}
-    >
-      <Name
-        text={path.slice(at + 1)}
-        className="max-w-[calc(100%-6.5rem)] shrink-0 pointer-coarse:max-w-full"
-      />
-      {/* Gives way first; a long name leaves it its last part. */}
-      {folder ? <Name text={folder} className="min-w-0 text-body-sm text-content-muted" /> : null}
-    </span>
-  );
-}
-
-export function FileRow({
-  file: { path, status },
-  isInFolder = false,
-  ...entry
-}: RowEntry & {
-  readonly file: PageFile;
-  /** Under its folder's name, so without it in the row. */
-  readonly isInFolder?: boolean;
-}) {
-  const name = path.slice(path.lastIndexOf('/') + 1);
-
-  return (
-    <Row {...entry} data-focus-key={path}>
-      <span className={cn('flex h-[1lh] items-center', !isInFolder && 'pointer-coarse:self-start')}>
-        {/* A file of a conflict that waits is one that both sides changed. */}
-        <StatusLetter status={status === 'U' ? 'M' : status} />
-      </span>
-      {isInFolder ? (
-        <span className="flex min-w-0 flex-1" title={path}>
-          <Name text={name} className="min-w-0" />
-        </span>
-      ) : (
-        <FileName path={path} />
-      )}
-    </Row>
-  );
-}
 
 export function CommitRow({ commit, ...entry }: RowEntry & { readonly commit: BranchCommit }) {
   const { t, i18n } = useTranslation();

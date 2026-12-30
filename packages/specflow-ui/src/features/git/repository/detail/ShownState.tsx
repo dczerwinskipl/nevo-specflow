@@ -98,9 +98,7 @@ export function NotShown({
     <EmptyState
       variant="pane"
       icon={shown.what === 'commit' ? productIcons.commit : productIcons.changes}
-      title={t(
-        `git.page.gone.${shown.what === 'conflict' || shown.what === 'outside' ? 'file' : shown.what}`,
-      )}
+      title={t(`git.page.gone.${shown.what}`)}
       description={t(`git.page.gone.${shown.what}Text`)}
     />
   );

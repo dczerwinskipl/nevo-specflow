@@ -1,4 +1,4 @@
-import { expect, waitFor, within } from 'storybook/test';
+import { expect, fireEvent, waitFor, within } from 'storybook/test';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { pageStates } from './pageStates.stories-support';
 import { RepositoryPageStory } from './RepositoryPage.stories-support';
@@ -105,8 +105,54 @@ export const HalfReviewed: Story = { ...visual, args: { state: 'merge-review' } 
 export const HalfReviewedOnPhone: Story = { ...HalfReviewed, ...onPhone };
 export const ChangedAfterItsReview: Story = { args: { state: 'merge-review-changed' } };
 export const ChangedAfterItsReviewOnPhone: Story = { ...ChangedAfterItsReview, ...onPhone };
-export const LastFileToReview: Story = { args: { state: 'merge-review-last' } };
-export const LastFileToReviewOnPhone: Story = { ...LastFileToReview, ...onPhone };
+/** It opens at the last file, before the diffs around it are read: its button is on the screen anyway. */
+export const LastFileToReview: Story = {
+  tags: ['contract'],
+  args: { state: 'merge-review-last' },
+  play: async ({ canvasElement }) => {
+    const button = () =>
+      canvasElement.querySelector('[data-merge-file="src/ui/TimeRange.tsx"] [data-review-file]');
+    await waitFor(() => expect(button()).not.toBeNull(), { timeout: 10000 });
+    await waitFor(() => {
+      const { bottom } = button()!.closest('[data-changes-viewer]')!.getBoundingClientRect();
+      void expect(button()!.getBoundingClientRect().bottom).toBeLessThan(
+        Math.min(bottom, window.innerHeight),
+      );
+    });
+
+    const list = button()!.closest<HTMLElement>('[data-changes-viewer]')!;
+    let height = 0;
+    // The diffs around the last file are read and measured: the list has its final end.
+    await waitFor(
+      async () => {
+        const before = height;
+        height = list.scrollHeight;
+        await expect(height).toBe(before);
+      },
+      { interval: 100 },
+    );
+
+    // Where the list ends, the header of the file at its top can stand over a part of that file's
+    // button, and the check of the visible targets would measure what is left of it. How much depends on
+    // the fonts of the machine. The reader scrolls up by that much; the room under the last file is more.
+    const covered = [...list.querySelectorAll<HTMLElement>('[data-review-file]')].map((answer) => {
+      const header = answer
+        .closest('[data-changes-card]')!
+        .querySelector('[data-changes-file-header]')!
+        .getBoundingClientRect();
+      const { top, bottom } = answer.getBoundingClientRect();
+
+      return top < header.bottom && bottom > header.bottom ? header.bottom - top : 0;
+    });
+    await fireEvent.wheel(list);
+    list.scrollTop -= Math.max(...covered);
+    await waitFor(() =>
+      expect(button()!.getBoundingClientRect().bottom).toBeLessThan(window.innerHeight),
+    );
+  },
+};
+/** On a phone the page opens no file by itself. */
+export const LastFileToReviewOnPhone: Story = { args: LastFileToReview.args, ...onPhone };
 /** Newer work after a squash merge. */
 export const MergedWithNewerWork: Story = { args: { state: 'after-merge' } };
 export const MergedWithNewerWorkOnPhone: Story = { ...MergedWithNewerWork, ...onPhone };

@@ -1,5 +1,4 @@
 import type { ListName, Selection } from '../address';
-import type { PageFile } from '../model/model';
 import type { Shown } from '../model/selection';
 import type { PageNavigation } from '../sections/navigation';
 
@@ -7,8 +6,6 @@ import type { PageNavigation } from '../sections/navigation';
 export interface OpenList {
   readonly name: ListName;
   readonly isBeside: boolean;
-  readonly item: string | undefined;
-  readonly compared: readonly PageFile[] | undefined;
   readonly onShow: (next: Selection) => void;
   readonly onBack: () => void;
 }

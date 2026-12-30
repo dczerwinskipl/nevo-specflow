@@ -247,6 +247,10 @@ function CiScreen({ specId }: { readonly specId: string }) {
   const navigate = ciRoute.useNavigate();
   const { content, read, refresh, refreshing } = useCiPage(specId, number);
   const outgoing = useRemoteState(specId)?.branch?.outgoing;
+  // In the entry's state, as the operations of the Branch page (`useAskedOperation`).
+  const isMergeAsked = useRouterState({
+    select: ({ location: { state } }) => state.specflowMergeChangeRequest === true,
+  });
   const openRepository = (
     state: { specflowUpdateBranch?: true; specflowCreateChangeRequest?: true } = {},
   ) =>
@@ -269,6 +273,10 @@ function CiScreen({ specId }: { readonly specId: string }) {
       onOpenRepository={() => openRepository()}
       onUpdateBranch={() => openRepository({ specflowUpdateBranch: true })}
       onCreate={() => openRepository({ specflowCreateChangeRequest: true })}
+      asked={{
+        isAsked: isMergeAsked,
+        onAnswered: () => void navigate({ to: '.', search: true, replace: true }),
+      }}
     />
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react';
 import { Button } from '@nevo/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import type {
@@ -40,6 +40,12 @@ export interface PullRequestRead extends LastRead {
     readonly failure?: HostingFailure | undefined;
     readonly error?: Error;
   }>;
+}
+
+/** Another page asked for the merge: the dialog opens once, when it is known that it can. */
+export interface AskedMerge {
+  readonly isAsked: boolean;
+  readonly onAnswered: () => void;
 }
 
 interface Dialog {
@@ -139,6 +145,7 @@ export function PullRequestMerge({
   outgoing,
   note,
   onUpdateBranch,
+  asked,
   resultRef,
 }: {
   readonly specId: string;
@@ -151,6 +158,7 @@ export function PullRequestMerge({
   readonly outgoing: Outgoing | undefined;
   readonly note: string | undefined;
   readonly onUpdateBranch: (() => void) | undefined;
+  readonly asked?: AskedMerge | undefined;
   /** Gets the focus when the dialog closes by itself: what opened it may be gone. */
   readonly resultRef: RefObject<HTMLElement | null>;
 }) {
@@ -268,6 +276,21 @@ export function PullRequestMerge({
     closedItself.current = false;
     show(changeRequest);
   };
+
+  // Until the checks are read the pull request is the one of the list, which can be older.
+  const isAsked = asked?.isAsked === true && read.at > 0;
+  const answer = useEffectEvent(() => {
+    if (can.merge && !stale && isOffered(changeRequest) && progress === undefined) {
+      open();
+    }
+
+    asked?.onAnswered();
+  });
+  useEffect(() => {
+    if (isAsked) {
+      answer();
+    }
+  }, [isAsked]);
 
   const refused = progress?.kind === 'refused' && !dialog.open ? progress.refusal : undefined;
   const refusal = refused && refusalText(refused, changeRequest, provider, now, i18n.language);

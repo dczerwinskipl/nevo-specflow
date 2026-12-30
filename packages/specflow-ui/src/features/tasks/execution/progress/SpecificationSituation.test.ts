@@ -113,7 +113,7 @@ const states: readonly {
       outline: { stepCount: 7, steps: NO_STEPS },
       position: { kind: 'terminal', outcome: 'completed' },
     },
-    title: 'Completed',
+    title: 'Work completed',
   },
   {
     name: 'abandoned',

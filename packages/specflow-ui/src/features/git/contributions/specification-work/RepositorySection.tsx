@@ -1,6 +1,9 @@
 import type { SpecificationWorkSectionContext } from '../../../specs';
 import { isCommitAsked, useCheckoutGitState } from '../../read-model';
 import { PullRequestFact } from '../../change-requests/CurrentPullRequest';
+import { useIsWorkFinished, useNextAction } from '../../next-action';
+import { leftOutCount } from '../../repository/model/pulls';
+import { openPullOf } from '../../repository/model/model';
 import { CheckoutRepository } from '../../repository/CheckoutRepository';
 
 /**
@@ -10,9 +13,39 @@ import { CheckoutRepository } from '../../repository/CheckoutRepository';
  * blocker), so Commit here is secondary (F7).
  * Its header links to the Repository screen (branch status, update, history).
  */
-export function RepositorySection({ specId, data, actions }: SpecificationWorkSectionContext) {
+export function RepositorySection(context: SpecificationWorkSectionContext) {
+  return useIsWorkFinished(context.specId) ? (
+    <FinishedRepository {...context} />
+  ) : (
+    <Repository {...context} />
+  );
+}
+
+/** Beside the next action in Now: with a push to do, neither place says that all is in order. */
+function FinishedRepository(context: SpecificationWorkSectionContext) {
+  const { next, model } = useNextAction(context.specId);
+  const pull = openPullOf(model);
+  const unpushed =
+    next.kind !== 'push-first' ? 0 : pull ? leftOutCount(model, pull) : model.unpushed.total;
+
+  return (
+    <Repository {...context} unpushed={unpushed} doesNowCommit={next.action?.do === 'commit'} />
+  );
+}
+
+function Repository({
+  specId,
+  data,
+  actions,
+  unpushed = 0,
+  doesNowCommit = false,
+}: SpecificationWorkSectionContext & {
+  readonly unpushed?: number;
+  /** Now has the same Commit as its next action. */
+  readonly doesNowCommit?: boolean;
+}) {
   const git = useCheckoutGitState(specId).state;
-  const nowLeads = git?.waits.runWithAgent !== undefined && isCommitAsked(git);
+  const nowLeads = doesNowCommit || (git?.waits.runWithAgent !== undefined && isCommitAsked(git));
 
   return (
     <CheckoutRepository
@@ -20,7 +53,8 @@ export function RepositorySection({ specId, data, actions }: SpecificationWorkSe
       title={data.title}
       commitEmphasis={nowLeads ? 'secondary' : 'primary'}
       onOpenRepository={actions.openRepository}
-      pullRequest={<PullRequestFact specId={specId} />}
+      pullRequest={<PullRequestFact specId={specId} isCiOnly={unpushed > 0} />}
+      unpushed={unpushed}
     />
   );
 }

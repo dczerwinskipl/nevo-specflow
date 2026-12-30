@@ -7,7 +7,7 @@ import { useMessage } from '../../../i18n/message';
 import { textActionClassName } from '../../../shared/actions';
 import { useNow } from '../../../shared/operations/panel/relativeTime';
 import { useChangeRequests } from '../read-model';
-import { stateText } from './changeRequestView';
+import { ciResult, openText, stateText } from './changeRequestView';
 import { useCurrentPullRequest, type CurrentPullRequest } from './useCurrentPullRequest';
 
 /** `#82 · CI running`, the way to its checks. */
@@ -15,12 +15,15 @@ function PullRequestLink({
   specId,
   pullRequest,
   before,
+  isCiOnly = false,
   className,
   chevronClassName,
 }: {
   readonly specId: string;
   readonly pullRequest: CurrentPullRequest;
   readonly before?: ReactNode;
+  /** The result of CI and not whether it can be merged. */
+  readonly isCiOnly?: boolean;
   readonly className: string;
   readonly chevronClassName?: string;
 }) {
@@ -29,6 +32,12 @@ function PullRequestLink({
   const now = useNow();
   const collection = useApplicationCollection();
   const { changeRequest } = pullRequest;
+  const text =
+    isCiOnly && changeRequest.state === 'open'
+      ? changeRequest.ci
+        ? ciResult(changeRequest.ci.result)
+        : openText(changeRequest)
+      : stateText(pullRequest, now, i18n.language);
 
   return (
     <Link
@@ -40,7 +49,7 @@ function PullRequestLink({
     >
       <span className="min-w-0 [overflow-wrap:anywhere]">
         {before}
-        {changeRequest.reference} · {say(stateText(pullRequest, now, i18n.language))}
+        {changeRequest.reference} · {say(text)}
       </span>
       <Icon
         name="chevron-right"
@@ -56,7 +65,14 @@ function PullRequestLink({
  * The Specification's pull request among the facts of its Repository block: label and value for a
  * description list. It is the one reader of the Overview that follows the checks.
  */
-export function PullRequestFact({ specId }: { readonly specId: string }) {
+export function PullRequestFact({
+  specId,
+  isCiOnly = false,
+}: {
+  readonly specId: string;
+  /** The branch has commits it leaves out: "Ready to merge" would be about the older ones alone. */
+  readonly isCiOnly?: boolean;
+}) {
   const { t } = useTranslation();
   const pullRequest = useCurrentPullRequest(specId, { enabled: true, follow: true });
   if (!pullRequest) {
@@ -84,6 +100,7 @@ export function PullRequestFact({ specId }: { readonly specId: string }) {
         <PullRequestLink
           specId={specId}
           pullRequest={pullRequest}
+          isCiOnly={isCiOnly}
           className={textActionClassName}
         />
       </dd>
@@ -95,7 +112,7 @@ export function PullRequestFact({ specId }: { readonly specId: string }) {
 const nowLineClassName = `${hitAreaClassName} rounded-control-inline font-medium text-content-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring`;
 
 /** "Pull request #82 · CI running ›", the way to its checks. */
-export function OpenPullRequestLine({
+function OpenPullRequestLine({
   specId,
   pullRequest,
 }: {
@@ -117,15 +134,12 @@ export function OpenPullRequestLine({
   );
 }
 
-/** What there is to do on the Repository page. */
-export function RepositoryLine({
+/** The way to the dialog of a new pull request on the Branch page. */
+function CreateLine({
   specId,
-  creates = false,
   children,
 }: {
   readonly specId: string;
-  /** Opens the dialog of a new pull request there. */
-  readonly creates?: boolean;
   readonly children: ReactNode;
 }) {
   const collection = useApplicationCollection();
@@ -136,9 +150,9 @@ export function RepositoryLine({
         to="/specs/$specId/repository"
         params={{ specId }}
         search={{ collection }}
-        {...(creates ? { state: { specflowCreateChangeRequest: true } } : {})}
+        state={{ specflowCreateChangeRequest: true }}
         className={cn(nowLineClassName, 'inline-flex w-fit max-w-full items-center gap-1')}
-        data-create-pull-request={creates ? '' : undefined}
+        data-create-pull-request=""
       >
         <span className="min-w-0">{children}</span>
         <Icon
@@ -172,9 +186,9 @@ export function PullRequestInNow({ specId }: { readonly specId: string }) {
 
   if (data?.status === 'available' && data.create === 'available') {
     return (
-      <RepositoryLine specId={specId} creates>
+      <CreateLine specId={specId}>
         {t(`git.changeRequests.create.action.${data.provider.term}`)}
-      </RepositoryLine>
+      </CreateLine>
     );
   }
 

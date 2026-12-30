@@ -41,6 +41,8 @@ export interface PageReads {
   readonly readAt: number;
   readonly readAgain: () => void;
   readonly isReading: boolean;
+  /** The comparison is read, also when there is one already. */
+  readonly isComparingAgain: boolean;
   /** Of the branch against its remote: what this page did last, until it is read again. */
   readonly afterRemote: AwaitedRead | undefined;
   readonly afterUpdate: AwaitedRead | undefined;
@@ -194,6 +196,7 @@ export function useRepositoryReads(specId: string): PageReads {
       }
     },
     isReading: [git, status, remote, requests].some(({ isFetching }) => isFetching),
+    isComparingAgain: comparison.isFetching,
     afterRemote,
     afterUpdate,
     updated: { at: lastUpdate, isRead: !awaitsUpdate },

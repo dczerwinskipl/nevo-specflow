@@ -175,7 +175,9 @@ under the result names it.
 ## After a merge
 
 The Specification's current pull request, merged into its integration branch, has one line about what
-is next:
+is next. When the workflow ended, it is the line and the action that
+[Now has](specification-overview.md#actions-of-finished-work); with everything integrated there is none,
+as Close is on the Overview. While the workflow goes on:
 
 | Branch                                                 | Says                                   | Action                         |
 | ------------------------------------------------------ | -------------------------------------- | ------------------------------ |

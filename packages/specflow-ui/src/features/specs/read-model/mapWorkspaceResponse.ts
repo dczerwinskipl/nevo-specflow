@@ -126,6 +126,7 @@ export function mapWorkspaceResponse(
     // The checkout's registration makes the Repository a destination without a Git projection.
     hasCheckout: dto.checkout ? true : hasRepository,
     ...(dto.checkout ? { checkout: dto.checkout } : {}),
+    ...(dto.closing ? { closing: dto.closing } : {}),
     sectionAvailability: {
       tasks: sections.tasks.state,
       documents: sections.documents.state,

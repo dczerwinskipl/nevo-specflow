@@ -6,6 +6,7 @@ import type {
   WorkspaceAttention,
   WorkspaceCheckout,
 } from '@nevo/specflow-contracts/specs/workspace';
+import type { SpecificationClosing } from '@nevo/specflow-contracts/specs';
 import type { DocumentContentState } from '@nevo/specflow-contracts/documents';
 import type { AgentStepOrigin } from '@nevo/specflow-contracts/sessions';
 import type {
@@ -238,6 +239,8 @@ export interface SpecificationWorkspaceData {
    * current Git state, which the Repository screen reads with Git.
    */
   readonly checkout?: WorkspaceCheckout;
+  /** It is being closed through a pull request with its archive. */
+  readonly closing?: SpecificationClosing;
   /** Specification-owned entries only, not other features' Attention. */
   readonly attentionItems: readonly AttentionItem[];
   /** Facts provided by the owning Runtime feature sections. */

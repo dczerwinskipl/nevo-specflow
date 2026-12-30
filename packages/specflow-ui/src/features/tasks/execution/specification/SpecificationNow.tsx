@@ -10,7 +10,7 @@ import type {
 import type { NoteAction } from '../../../../app/navigation/noteAction';
 import { useSpecificationWorkspace, type TaskProgressData } from '../../../specs/read-model';
 import { TextAction } from '../../../../shared/actions';
-import { CloseAfterIntegration, LeftToIntegrateLine, PullRequestInNow } from '../../../git';
+import { NextActionButton, NextLine, PullRequestInNow } from '../../../git';
 import { useCheckoutGitState } from '../../../git/read-model';
 import {
   leftToOwnerOf,
@@ -115,7 +115,7 @@ export interface SpecificationNowProps {
  * (project Runtime, current Specification) the block, else `fallback`. With phase facts the step is
  * the heading over the phase bar (O4 = D). At the wait step: the Task progress, then the work
  * groups (Needs you, In progress, Next) and why the wait cannot continue; Last completed closes
- * it. Once the workflow ended, Close specification is its one action.
+ * it. Once the workflow ended, it has the one next action of finished work (`nextAction`).
  */
 export function SpecificationNow(props: SpecificationNowProps) {
   const { t } = useTranslation();
@@ -295,17 +295,12 @@ function SpecificationNowBlock({
   // block's alone. An ended workflow is finished also when it made no Tasks, or all were cancelled.
   const isWorkDone = terminal ? !abandonment : progress !== undefined && allTasksDone(progress);
   const hasChanges = isWorkDone && workspace.data?.hasCheckout === true;
-  const operation = git.isPending && !git.isFetched ? 'reading' : git.state?.operation;
   const pullRequest = !hasChanges ? undefined : terminal ? (
-    <LeftToIntegrateLine specId={specId} operation={operation} />
+    <NextLine specId={specId} />
   ) : (
     <PullRequestInNow specId={specId} />
   );
-  const closeButton = (variant: 'primary' | 'secondary') => (
-    <Button variant={variant} onClick={() => workflow.openExit('close')}>
-      {t('workflowExecution.close.action')}
-    </Button>
-  );
+  const openClose = () => workflow.openExit('close');
 
   const waitingContent = (ownRow: ReactNode | undefined) => (
     <>
@@ -513,11 +508,13 @@ function SpecificationNowBlock({
                 {t('workflowExecution.close.noRepository')}
               </Typography>
             ) : hasChanges ? (
-              <CloseAfterIntegration specId={specId} operation={operation}>
-                {closeButton}
-              </CloseAfterIntegration>
+              <NextActionButton
+                specId={specId}
+                title={workspace.data?.title ?? specId}
+                onClose={openClose}
+              />
             ) : (
-              closeButton('primary')
+              <Button onClick={openClose}>{t('workflowExecution.close.action')}</Button>
             )
           ) : undefined
         }

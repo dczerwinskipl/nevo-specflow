@@ -116,7 +116,8 @@ In reading order:
    as its title, the reason under it, and where the workflow stands as the quiet line ("Not started ·
    First step · Implement"), with **Resume** as the main action; the header does not repeat the
    hold while Now shows it.
-2. **Position**: the step title, or Not started / Completed / Abandoned; on the Overview the step
+2. **Position**: the step title, or Not started / Completed / Abandoned (a Specification reads "Work
+   completed": it is not closed yet); on the Overview the step
    track and its label (see [Specification Overview](specification-overview.md#sections-and-order));
    and one quiet line ("In progress since 11:18 · started by you"; or the first step, "First step · Design" before a Task's first start; or how
    it continues; "Starting…" while a start is recorded). **The Task screen is compact** (owner
@@ -575,9 +576,8 @@ Task history opens beside the page as the workspace's Secondary.
 
 ## Close
 
-**Close specification** is in the Overview header overflow and, once the workflow ended, an action of
-the Now block: the main one, unless the branch [has changes left to
-integrate](specification-overview.md#actions-of-finished-work) (in the demo, which has no repository, it is unavailable with that reason). It
+**Close specification** is in the Overview header overflow and, once the workflow ended and the work is
+integrated, [the next action](specification-overview.md#actions-of-finished-work) in the Now block (in the demo, which has no repository, it is unavailable with that reason). It
 opens the Close dialog. Exactly one outcome is shown at a time (`closeDialogOutcome`). The dialog says
 only what the person needs to act.
 

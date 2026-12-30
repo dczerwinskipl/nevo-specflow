@@ -290,7 +290,7 @@
     "newestMilestoneFirst": "Newest milestone first",
     "dateUnavailable": "Date unavailable",
     "milestone": {
-      "completed": "Completed",
+      "completed": "Work completed",
       "archived": "Archived"
     },
     "unreadable": {
@@ -3181,7 +3181,8 @@
       "cannotStartTitle": "Cannot start",
       "terminal": {
         "completed": "Completed",
-        "abandoned": "Abandoned"
+        "abandoned": "Abandoned",
+        "workDone": "Work completed"
       },
       "abandonedBy": "{{at}} by {{actor}}",
       "showLess": "Show less",
@@ -5773,6 +5774,77 @@
       "cherry-pick": "Cherry-pick in progress",
       "revert": "Revert in progress",
       "other": "Git operation in progress"
+    },
+    "next": {
+      "agentWorking": "An agent is working",
+      "agentUnknown": "Couldn't tell whether the agent finished",
+      "archiveWaits": "The archive is not in {{target}}",
+      "host": "The Git host",
+      "request": "{{request}} {{reference}} · {{state}}",
+      "leavesOut_one": "{{request}} {{reference}} leaves out {{count}} commit",
+      "leavesOut_few": "{{request}} {{reference}} leaves out {{count}} commits",
+      "leavesOut_many": "{{request}} {{reference}} leaves out {{count}} commits",
+      "leavesOut_other": "{{request}} {{reference}} leaves out {{count}} commits",
+      "otherCommit": "{{provider}} has another commit",
+      "commitsMissing_one": "{{count}} commit is not in {{target}}",
+      "commitsMissing_few": "{{count}} commits are not in {{target}}",
+      "commitsMissing_many": "{{count}} commits are not in {{target}}",
+      "commitsMissing_other": "{{count}} commits are not in {{target}}",
+      "mergeByHand": "Merge the branch into {{target}} on the Git host",
+      "unread": "Couldn't read the state of the branch",
+      "unpushed_one": "{{count}} unpushed commit",
+      "unpushed_few": "{{count}} unpushed commits",
+      "unpushed_many": "{{count}} unpushed commits",
+      "unpushed_other": "{{count}} unpushed commits",
+      "step": {
+        "merge": "Merge…",
+        "open-ci": "Open CI/CD",
+        "open-request": "Open PR #{{number}}",
+        "cancel-closing": "Cancel closing"
+      },
+      "closing": {
+        "running": "The specification is being closed",
+        "cancelling": "The closing is being cancelled",
+        "request": "The PR with the archive",
+        "requestNumbered": "PR #{{number}} with the archive",
+        "not-fetched": "The fetch failed",
+        "push-refused": "The archive could not be pushed",
+        "request-refused": "{{host}} did not open the pull request with the archive",
+        "ci-running": "{{request}} is waiting for CI",
+        "ci-failed": "{{request}}: CI failed",
+        "ci-unknown": "{{request}}: CI cannot be read",
+        "review": "{{request}} is waiting for a review",
+        "host-rules": "The rules of the repository block the merge",
+        "merge-by-hand": "{{request}} is waiting to be merged",
+        "merge-refused": "{{host}} refused the merge",
+        "host-silent": "{{host}} does not answer",
+        "signed-out": "Sign in to the Git host",
+        "no-access": "This account has no access to the repository",
+        "git-failed": "Git reported an error",
+        "specification-changed-in-main": "The specification changed in {{target}}",
+        "other-changes": "{{request}} has other changes too",
+        "other-base": "{{request}} goes into another branch",
+        "request-closed": "{{request}} was closed",
+        "merge-not-in-main": "{{request}} is merged, but {{target}} does not have it",
+        "files-changed": "The files of the specification changed",
+        "not-allowed": "You do not have permission to close it"
+      },
+      "main": {
+        "main-folder-elsewhere": "The main folder is on another branch",
+        "busy": "Another operation is running in the main folder",
+        "unfinished-operation": "A Git operation in the main folder is unfinished",
+        "dirty_one": "The main folder has {{count}} uncommitted file",
+        "dirty_few": "The main folder has {{count}} uncommitted files",
+        "dirty_many": "The main folder has {{count}} uncommitted files",
+        "dirty_other": "The main folder has {{count}} uncommitted files",
+        "own-commits_one": "Local {{target}} has {{count}} commit of its own",
+        "own-commits_few": "Local {{target}} has {{count}} commits of its own",
+        "own-commits_many": "Local {{target}} has {{count}} commits of its own",
+        "own-commits_other": "Local {{target}} has {{count}} commits of its own",
+        "ignored-file-in-the-way": "An ignored file in the main folder blocks the pull",
+        "archive-missing": "{{target}} no longer has the archive. Bring it back there.",
+        "other": "Local {{target}} does not have the archive yet"
+      }
     },
     "repository": {
       "heading": "Branch",

@@ -1,0 +1,232 @@
+import { Button, Skeleton } from '@nevo/ui';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
+import type { HostingProvider } from '@nevo/specflow-contracts/specs';
+import { ExternalLink } from 'lucide-react';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useApplicationCollection } from '../../../app/navigation/ApplicationLocation';
+import { useAppServices } from '../../../app/useAppServices';
+import { CommitPanel } from '../commit/CommitPanel';
+import { readCheckoutAndHostAgain } from '../read-model';
+import { FirstPushDialog } from '../remote/FirstPushDialog';
+import { GitNotice } from '../remote/GitNotice';
+import { useRemoteActions } from '../remote/useRemoteActions';
+import type { NextStep } from './nextAction';
+import { useNextAction } from './useNextAction';
+
+export type StepVariant = 'primary' | 'secondary';
+
+interface StepProps {
+  readonly specId: string;
+  readonly variant: StepVariant;
+}
+
+/** Commits, in the panel of the Branch block. */
+function CommitStep({ specId, title, variant }: StepProps & { readonly title: string }) {
+  const { t } = useTranslation();
+  const [isOpen, setOpen] = useState(false);
+
+  return (
+    <>
+      <Button variant={variant} onClick={() => setOpen(true)}>
+        {t('git.repository.commit')}
+      </Button>
+      <CommitPanel
+        specId={specId}
+        open={isOpen}
+        onOpenChange={setOpen}
+        defaultMessage={(count) => t('git.commit.defaultMessage', { title, count })}
+      />
+    </>
+  );
+}
+
+/** Pushes or pulls here; a refusal says why under the button. */
+function RemoteStep({ specId, variant, id }: StepProps & { readonly id: 'push' | 'pull' }) {
+  const { t } = useTranslation();
+  // Nothing is fetched on its own here: the Branch page does that.
+  const remote = useRemoteActions(specId, { isPaused: true });
+  if (!remote) {
+    return null;
+  }
+
+  const isRunning = remote.running !== undefined;
+  const notice = id === 'push' ? remote.pushNotice : remote.pullNotice;
+
+  return (
+    <div className="grid min-w-0 justify-items-start gap-2">
+      <Button
+        variant={variant}
+        disabled={isRunning}
+        aria-busy={isRunning}
+        onClick={id === 'push' ? remote.push : remote.pull}
+      >
+        {t(isRunning ? `git.page.running.${id}` : `git.remote.${id}`)}
+      </Button>
+      {notice ? <GitNotice tone={notice.tone} text={notice.text} detail={notice.detail} /> : null}
+      <FirstPushDialog
+        open={remote.firstPush.isOpen}
+        state={remote.state}
+        onCancel={remote.firstPush.onCancel}
+        onConfirm={remote.firstPush.onConfirm}
+        onCloseAutoFocus={() => undefined}
+      />
+    </div>
+  );
+}
+
+/** Asks again; `fetches`: Git first, where the host cannot be asked. */
+function ReadAgainStep({ specId, variant, fetches }: StepProps & { readonly fetches: boolean }) {
+  const { t } = useTranslation();
+  const { branchRemoteApi } = useAppServices();
+  const client = useQueryClient();
+  const again = useMutation({
+    mutationFn: async () => (fetches ? branchRemoteApi.fetch({}) : undefined),
+    // Also after a fetch that failed: what is read says that it did.
+    onSettled: () => readCheckoutAndHostAgain(client, specId),
+  });
+
+  return (
+    <Button
+      variant={variant}
+      disabled={again.isPending}
+      aria-busy={again.isPending}
+      onClick={() => again.mutate()}
+    >
+      {t('git.changeRequests.checkAgain')}
+    </Button>
+  );
+}
+
+export interface NextStepButtonProps extends StepProps {
+  readonly step: NextStep;
+  /** Names the Specification in the message of a commit. */
+  readonly title: string;
+  readonly provider: HostingProvider | undefined;
+  /** Opens the Close dialog; absent where there is none. */
+  readonly onClose?: (() => void) | undefined;
+  /** Goes on with a closing that waits, or gives it up. */
+  readonly onClosing?: ((step: 'resume' | 'cancel') => void) | undefined;
+}
+
+/** The button of the next action: it does it here, or opens the page that has it. */
+export function NextStepButton({
+  specId,
+  step,
+  title,
+  provider,
+  variant,
+  onClose,
+  onClosing,
+}: NextStepButtonProps) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const collection = useApplicationCollection();
+  const button = (label: string, onClick: () => void) => (
+    <Button variant={variant} onClick={onClick}>
+      {label}
+    </Button>
+  );
+  const toBranch = (
+    state: { specflowUpdateBranch?: true; specflowCreateChangeRequest?: true } = {},
+  ) =>
+    void navigate({
+      to: '/specs/$specId/repository',
+      params: { specId },
+      search: { collection },
+      state,
+    });
+  const toCi = (number: number, state: { specflowMergeChangeRequest?: true } = {}) =>
+    void navigate({
+      to: '/specs/$specId/ci',
+      params: { specId },
+      search: { collection, number },
+      state,
+    });
+
+  switch (step.do) {
+    case 'commit':
+      return <CommitStep specId={specId} title={title} variant={variant} />;
+    case 'push':
+    case 'pull':
+      return <RemoteStep key={step.do} specId={specId} variant={variant} id={step.do} />;
+    case 'read-again':
+    case 'fetch-again':
+      return (
+        <ReadAgainStep specId={specId} variant={variant} fetches={step.do === 'fetch-again'} />
+      );
+    case 'open-branch':
+      return button(t('git.repository.openRepository'), () => toBranch());
+    case 'update':
+      return button(t('git.branchUpdate.update'), () => toBranch({ specflowUpdateBranch: true }));
+    case 'create':
+      return button(t(`git.changeRequests.create.action.${provider?.term ?? 'pull-request'}`), () =>
+        toBranch({ specflowCreateChangeRequest: true }),
+      );
+    case 'open-ci':
+      return button(t('git.next.step.open-ci'), () => toCi(step.number));
+    case 'merge':
+      return button(t('git.next.step.merge'), () =>
+        toCi(step.number, { specflowMergeChangeRequest: true }),
+      );
+    case 'open-request':
+      return (
+        <Button
+          variant={variant}
+          trailingIcon={ExternalLink}
+          onClick={() => window.open(step.url, '_blank', 'noopener,noreferrer')}
+        >
+          {t('git.next.step.open-request', { number: step.number })}
+        </Button>
+      );
+    case 'close':
+      return onClose ? button(t('workflowExecution.close.action'), onClose) : null;
+    case 'resume-closing':
+      return onClosing
+        ? button(t('git.changeRequests.checkAgain'), () => onClosing('resume'))
+        : null;
+    case 'cancel-closing':
+      return onClosing
+        ? button(t('git.next.step.cancel-closing'), () => onClosing('cancel'))
+        : null;
+    // The Repository page of the project does not exist yet.
+    case 'open-project-repository':
+      return null;
+  }
+}
+
+/**
+ * The one action of finished work in Now. Close is not beside another action: until everything is
+ * integrated it is in the page's menu. While the first answers are read the place is held, so that
+ * no action changes or moves under the pointer.
+ */
+export function NextActionButton({
+  specId,
+  title,
+  onClose,
+}: {
+  readonly specId: string;
+  readonly title: string;
+  readonly onClose: () => void;
+}) {
+  const { next, provider } = useNextAction(specId);
+  if (next.kind === 'reading') {
+    return (
+      <div aria-hidden="true" data-next-waits="">
+        <Skeleton className="h-control-height-default w-44 rounded-control" />
+      </div>
+    );
+  }
+
+  return next.action ? (
+    <NextStepButton
+      specId={specId}
+      step={next.action}
+      title={title}
+      provider={provider}
+      variant="primary"
+      onClose={onClose}
+    />
+  ) : null;
+}

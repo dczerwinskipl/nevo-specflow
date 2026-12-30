@@ -290,7 +290,7 @@
     "newestMilestoneFirst": "Najnowszy etap najpierw",
     "dateUnavailable": "Data niedostępna",
     "milestone": {
-      "completed": "Ukończono",
+      "completed": "Prace ukończone",
       "archived": "Zarchiwizowano"
     },
     "unreadable": {
@@ -3181,7 +3181,8 @@
       "cannotStartTitle": "Nie można rozpocząć",
       "terminal": {
         "completed": "Ukończono",
-        "abandoned": "Porzucono"
+        "abandoned": "Porzucono",
+        "workDone": "Prace ukończone"
       },
       "abandonedBy": "{{at}}, porzucone przez {{actor}}",
       "showLess": "Pokaż mniej",
@@ -5773,6 +5774,77 @@
       "cherry-pick": "Trwa cherry-pick",
       "revert": "Trwa revert",
       "other": "Trwa operacja Git"
+    },
+    "next": {
+      "agentWorking": "Agent pracuje",
+      "agentUnknown": "Nie wiadomo, czy agent skończył",
+      "archiveWaits": "Archiwum nie jest w {{target}}",
+      "host": "Host Gita",
+      "request": "{{request}} {{reference}} · {{state}}",
+      "leavesOut_one": "{{request}} {{reference}} nie obejmuje {{count}} commita",
+      "leavesOut_few": "{{request}} {{reference}} nie obejmuje {{count}} commitów",
+      "leavesOut_many": "{{request}} {{reference}} nie obejmuje {{count}} commitów",
+      "leavesOut_other": "{{request}} {{reference}} nie obejmuje {{count}} commita",
+      "otherCommit": "{{provider}} ma inny commit",
+      "commitsMissing_one": "{{count}} commita nie ma w {{target}}",
+      "commitsMissing_few": "{{count}} commitów nie ma w {{target}}",
+      "commitsMissing_many": "{{count}} commitów nie ma w {{target}}",
+      "commitsMissing_other": "{{count}} commita nie ma w {{target}}",
+      "mergeByHand": "Zmerguj branch do {{target}} na hoście Gita",
+      "unread": "Nie udało się odczytać stanu brancha",
+      "unpushed_one": "{{count}} niewypchnięty commit",
+      "unpushed_few": "{{count}} niewypchnięte commity",
+      "unpushed_many": "{{count}} niewypchniętych commitów",
+      "unpushed_other": "{{count}} niewypchniętego commita",
+      "step": {
+        "merge": "Zmerguj…",
+        "open-ci": "Otwórz CI/CD",
+        "open-request": "Otwórz PR #{{number}}",
+        "cancel-closing": "Anuluj zamykanie"
+      },
+      "closing": {
+        "running": "Trwa zamykanie specyfikacji",
+        "cancelling": "Trwa anulowanie zamykania",
+        "request": "PR z archiwum",
+        "requestNumbered": "PR #{{number}} z archiwum",
+        "not-fetched": "Fetch się nie udał",
+        "push-refused": "Push archiwum się nie udał",
+        "request-refused": "{{host}} nie utworzył pull requestu z archiwum",
+        "ci-running": "{{request}} czeka na CI",
+        "ci-failed": "CI w {{request}} nie przeszło",
+        "ci-unknown": "Nie da się odczytać CI w {{request}}",
+        "review": "{{request}} czeka na review",
+        "host-rules": "Reguły repozytorium blokują merge",
+        "merge-by-hand": "{{request}} czeka na merge",
+        "merge-refused": "{{host}} odmówił merge",
+        "host-silent": "{{host}} nie odpowiada",
+        "signed-out": "Zaloguj się do hosta Gita",
+        "no-access": "To konto nie ma dostępu do repozytorium",
+        "git-failed": "Git zgłosił błąd",
+        "specification-changed-in-main": "Specyfikacja zmieniła się w {{target}}",
+        "other-changes": "W {{request}} są też inne zmiany",
+        "other-base": "{{request}} ma inny branch docelowy",
+        "request-closed": "{{request}} został zamknięty",
+        "merge-not-in-main": "{{request}} jest zmergowany, ale nie ma go w {{target}}",
+        "files-changed": "Pliki specyfikacji zmieniły się",
+        "not-allowed": "Brak uprawnień do zamknięcia"
+      },
+      "main": {
+        "main-folder-elsewhere": "Główny folder jest na innym branchu",
+        "busy": "W głównym folderze trwa inna operacja",
+        "unfinished-operation": "Operacja Git w głównym folderze nie jest skończona",
+        "dirty_one": "Główny folder ma {{count}} niezacommitowany plik",
+        "dirty_few": "Główny folder ma {{count}} niezacommitowane pliki",
+        "dirty_many": "Główny folder ma {{count}} niezacommitowanych plików",
+        "dirty_other": "Główny folder ma {{count}} niezacommitowanego pliku",
+        "own-commits_one": "Lokalny {{target}} ma {{count}} własny commit",
+        "own-commits_few": "Lokalny {{target}} ma {{count}} własne commity",
+        "own-commits_many": "Lokalny {{target}} ma {{count}} własnych commitów",
+        "own-commits_other": "Lokalny {{target}} ma {{count}} własnego commita",
+        "ignored-file-in-the-way": "Ignorowany plik w głównym folderze blokuje pull",
+        "archive-missing": "W {{target}} nie ma już archiwum. Przywróć je tam.",
+        "other": "Lokalny {{target}} nie ma jeszcze archiwum"
+      }
     },
     "repository": {
       "heading": "Branch",

@@ -11,6 +11,7 @@ export function CheckoutRepository({
   specId,
   title,
   pullRequest,
+  unpushed,
   commitEmphasis,
   onOpenRepository,
 }: {
@@ -18,6 +19,8 @@ export function CheckoutRepository({
   readonly title: string;
   /** The pull request among the facts (`RepositoryBlock`). */
   readonly pullRequest?: ReactNode;
+  /** Commits that wait for a push (`RepositoryBlock`). */
+  readonly unpushed?: number;
   /** Commit's weight (`RepositoryBlock`): `secondary` while NOW leads with the commit. */
   readonly commitEmphasis?: 'primary' | 'secondary';
   /** The link to the Repository screen (`RepositoryBlock`). */
@@ -32,6 +35,7 @@ export function CheckoutRepository({
         specId={specId}
         onCommit={() => setOpen(true)}
         pullRequest={pullRequest}
+        {...(unpushed ? { unpushed } : {})}
         {...(commitEmphasis ? { commitEmphasis } : {})}
         {...(onOpenRepository ? { onOpenRepository } : {})}
       />

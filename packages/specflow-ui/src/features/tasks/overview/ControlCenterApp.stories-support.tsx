@@ -26,7 +26,8 @@ import { createSpecFlowAppServices } from '../../../services';
 import type { DocumentApi } from '../../documents/api';
 import type { AgentNotesApi } from '../../notes/read-model';
 import { createFixtureAgentNotesApi } from '../../notes/page/noteEntries.stories-support';
-import type { ChangeRequestsApi, CheckoutGitApi } from '../../git/read-model';
+import type { BranchUpdateApi } from '../../git/branch-update/api';
+import type { BranchRemoteApi, ChangeRequestsApi, CheckoutGitApi } from '../../git/read-model';
 import type { ManagedSessionsApi } from '../../sessions';
 import type { SessionAssociationsApi } from '../../sessions/associations/api';
 import { managedProviders } from '../../sessions/start/catalogue/providerDescriptors.stories-support';
@@ -66,6 +67,9 @@ export interface ControlCenterSource {
   readonly git?: CheckoutGitApi;
   /** The pull requests of the branch; absent: their reads never answer. */
   readonly changeRequests?: ChangeRequestsApi;
+  /** The branch against its remote and against the integration branch; absent: the reads fail. */
+  readonly branchRemote?: BranchRemoteApi;
+  readonly branchUpdate?: BranchUpdateApi;
   /** The agent notes of the Specification (their list read and the owner's changes); absent: none. */
   readonly notes?: AgentNotesApi;
   /** Automation of the Specification; absent: its reads never answer, so nothing about it shows. */
@@ -90,6 +94,10 @@ export interface ControlCenterSource {
 }
 
 const never = () => new Promise<never>(() => undefined);
+const GIT_OFF: CheckoutGitApi = {
+  state: () => Promise.resolve({ git: 'off' }),
+  commit: () => Promise.reject(new Error('Git is off')),
+};
 const noAutomation: AutomationApi = {
   state: never,
   options: never,
@@ -170,7 +178,9 @@ function services(source: ControlCenterSource) {
       resumeClose: never,
     },
     documentApi: source.documents ?? taskDocumentApi,
-    ...(source.git ? { checkoutGitApi: source.git } : {}),
+    checkoutGitApi: source.git ?? GIT_OFF,
+    ...(source.branchRemote ? { branchRemoteApi: source.branchRemote } : {}),
+    ...(source.branchUpdate ? { branchUpdateApi: source.branchUpdate } : {}),
     ...(source.changeRequests ? { changeRequestsApi: source.changeRequests } : {}),
     automationApi: source.automation ?? noAutomation,
     agentNotesApi: source.notes ?? createFixtureAgentNotesApi([]),

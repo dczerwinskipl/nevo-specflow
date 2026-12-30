@@ -107,7 +107,7 @@ no trailing arrow and no row actions menu.
     tasks" (the Tasks that can start are the row's Task progress, below);
   - **Not started**, with "7 steps" on the label line, the not-started track and "First step ·
     <title>" under it when the archetype's workflow resolves;
-  - **Completed** (success check icon), with its Task progress in the Tasks column ("12 of 12"); **Abandoned** (muted archive icon) with when it was abandoned, and no track and no
+  - **Work completed** (success check icon), with its Task progress in the Tasks column ("12 of 12"); **Abandoned** (muted archive icon) with when it was abandoned, and no track and no
     Task progress.
 
   **Requires attention** leads with what to do, from its lead item (the same record as the
@@ -212,7 +212,7 @@ reads once a minute, only while the page is visible and CI runs for one of the l
 ## Archive
 
 Archive is historical browsing, not steering. Rows show the milestone, newest first (a note above
-the list says so): **Completed** with its date when `completedAt` exists, else **Archived** with
+the list says so): **Work completed** with its date when `completedAt` exists, else **Archived** with
 `archivedAt`, else **Archived** without a date. The UI never synthesises a milestone date from
 another field. Archive has no sections and no disclosure.
 

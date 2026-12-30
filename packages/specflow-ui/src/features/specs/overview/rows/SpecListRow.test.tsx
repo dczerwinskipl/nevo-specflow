@@ -259,7 +259,7 @@ describe('SpecListRow situation', () => {
         classification: { section: 'ended' },
         progress: { completed: 12, total: 12 },
       }),
-    ).toBe('Completed');
+    ).toBe('Work completed');
     expect(progress()).toBe('Tasks: 12 of 12');
     expect(screen.getByRole('img', { name: /12 of 12 tasks done/ })).toBeTruthy();
     cleanup();

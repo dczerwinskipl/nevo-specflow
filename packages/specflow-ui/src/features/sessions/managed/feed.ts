@@ -325,7 +325,7 @@ export function createSessionFeed(
     commandBusy: false,
     attemptHeld: false,
     answerExpected: false,
-    commandError: false,
+    commandError: pending !== undefined,
     answers: {},
     away: false,
     detached: false,
@@ -336,7 +336,7 @@ export function createSessionFeed(
     draft: read(':draft'),
     sending: false,
     outgoing: [],
-    ...(pending ? { pending } : {}),
+    ...(pending ? { pending, sendFailure: 'unconfirmed' } : {}),
   };
   const listeners = new Set<() => void>();
   const workListeners = new Set<(turnId: string) => void>();
@@ -1254,6 +1254,30 @@ export function createSessionFeed(
      * been applied). Resolves whether the record is gone and a new command may be sent.
      */
     discardPending() {
+      if (state.commandBusy) {
+        return false;
+      }
+
+      if (retention === 'unavailable') {
+        try {
+          const existing = storage?.getItem(key + ':pending');
+          if (existing === undefined) {
+            return false;
+          }
+
+          if (existing !== null) {
+            const expected = state.pending ? JSON.stringify(state.pending) : undefined;
+            if (expected === undefined || existing !== expected || !releaseRetained(expected)) {
+              return false;
+            }
+          }
+
+          retention = 'ready';
+        } catch {
+          return false;
+        }
+      }
+
       if (retention === 'unreadable') {
         if (!releaseRetained()) {
           return false;
@@ -1266,7 +1290,11 @@ export function createSessionFeed(
       }
 
       const request = state.pending;
-      if (!request || state.commandBusy || !releaseRetained(JSON.stringify(request))) {
+      if (!request) {
+        return true;
+      }
+
+      if (!releaseRetained(JSON.stringify(request))) {
         return false;
       }
 

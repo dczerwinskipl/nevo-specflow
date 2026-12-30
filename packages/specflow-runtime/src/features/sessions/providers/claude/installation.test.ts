@@ -155,7 +155,7 @@ describe('Claude installation and policy inspection', () => {
     async (name) => {
       const f = fixture();
       f.present.add(join('C:\\Program Files\\ClaudeCode', name));
-      await expect(f.run()).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+      await expect(f.run()).rejects.toThrow(`${name} is present`);
     },
   );
   it.each(['remote-settings.json', '.config.json'])(

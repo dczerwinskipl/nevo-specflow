@@ -1355,4 +1355,54 @@ describe('Session feed and a deleted or archived Session', () => {
     expect(storage.getItem('nevo:session:actor:session:draft')).toBe('Unsent instruction');
     feed.disconnect();
   });
+  it('marks a recovered pending request as unconfirmed on reload and warns that resending after discard uses a new requestId', async () => {
+    const { storage, api } = setup();
+    storage.setItem(
+      'nevo:session:actor:session:pending',
+      JSON.stringify({ requestId: 'req-1', message: 'Run once' }),
+    );
+    const start = vi.fn<ManagedSessionsApi['start']>().mockResolvedValue({ turnId: 'turn-2' });
+    api.start = start;
+
+    const reopened = createSessionFeed(api, 'session', 'actor', storage);
+    expect(reopened.getSnapshot().pending).toEqual({ requestId: 'req-1', message: 'Run once' });
+    expect(reopened.getSnapshot().commandError).toBe(true);
+    expect(reopened.getSnapshot().sendFailure).toBe('unconfirmed');
+
+    reopened.connect();
+    await vi.waitFor(() => expect(reopened.getSnapshot().snapshot).toBeDefined());
+    expect(reopened.discardPending()).toBe(true);
+    await reopened.send();
+    expect(start).toHaveBeenCalledOnce();
+    expect(start.mock.calls[0]?.[1].requestId).not.toBe('req-1');
+    reopened.disconnect();
+  });
+  it('recovers retention readiness on discardPending when storage was unavailable at init', async () => {
+    const { storage, api } = setup();
+    let readable = false;
+    const flakyStorage = {
+      getItem: (k: string) => {
+        if (!readable) {
+          throw new Error('Storage temporarily unavailable');
+        }
+
+        return storage.getItem(k);
+      },
+      setItem: (k: string, v: string) => storage.setItem(k, v),
+      removeItem: (k: string) => storage.removeItem(k),
+    };
+    const start = vi.fn<ManagedSessionsApi['start']>().mockResolvedValue({ turnId: 'turn' });
+    api.start = start;
+    const feed = createSessionFeed(api, 'session', 'actor', flakyStorage);
+    feed.connect();
+    await vi.waitFor(() => expect(feed.getSnapshot().snapshot).toBeDefined());
+
+    expect(feed.discardPending()).toBe(false);
+    readable = true;
+    expect(feed.discardPending()).toBe(true);
+    feed.setDraft('After storage recovery');
+    await feed.send();
+    expect(start).toHaveBeenCalledOnce();
+    feed.disconnect();
+  });
 });

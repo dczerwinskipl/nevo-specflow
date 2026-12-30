@@ -1289,6 +1289,7 @@ function ManagedSessionConversation({
                                     : 'managedSession.unconfirmedCheckBody',
                                 )}
                               </p>
+                              <p>{t('managedSession.unconfirmedDiscardWarning')}</p>
                               <div className="flex flex-wrap gap-2">
                                 <Button
                                   size="sm"

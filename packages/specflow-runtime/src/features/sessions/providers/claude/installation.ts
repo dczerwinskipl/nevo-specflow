@@ -123,14 +123,19 @@ export async function inspectClaudeInstallation(
   }
 
   async function absent(path: string, label: string) {
+    let exists = true;
     try {
       await io.stat(path);
-
-      return unavailable(`${label} is present`);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        exists = false;
+      } else {
         unavailable(`could not verify absence of ${label}`);
       }
+    }
+
+    if (exists) {
+      unavailable(`${label} is present`);
     }
   }
 
@@ -170,15 +175,17 @@ export async function inspectClaudeInstallation(
     }
 
     const managed = 'C:\\Program Files\\ClaudeCode';
+    let parent: Awaited<ReturnType<Files['stat']>> | undefined;
     try {
-      const parent = await io.stat(managed);
-      if (!parent.isDirectory() || parent.isSymbolicLink()) {
-        unavailable('managed ClaudeCode directory is not a regular directory');
-      }
+      parent = await io.stat(managed);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
         unavailable('could not inspect managed ClaudeCode directory');
       }
+    }
+
+    if (parent && (!parent.isDirectory() || parent.isSymbolicLink())) {
+      unavailable('managed ClaudeCode directory is not a regular directory');
     }
 
     for (const [path, label] of [

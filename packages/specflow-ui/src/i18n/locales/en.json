@@ -1984,6 +1984,7 @@
     "discardSavedRequest": "Discard saved request",
     "unconfirmedCheck": "Check the Session",
     "unconfirmedCheckBody": "Or check the Session: if the message arrived, SpecFlow confirms it; if not, you can edit it and send again. If it still arrives later, it shows in the conversation.",
+    "unconfirmedDiscardWarning": "Discarding the saved request only clears it in this browser—it does not cancel the operation in the Runtime. Sending the message again may run it twice.",
     "modeModelUnsupported": "{{mode}} does not run {{model}}. Pick another model or work mode to send.",
     "notice": {
       "source": "SpecFlow:",

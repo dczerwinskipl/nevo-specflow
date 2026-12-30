@@ -171,20 +171,33 @@ it('answers a file that changed since as stale alone, and all of them after a co
 it('lists the files of a merge in conflict against the branch, the unchanged ones too', async () => {
   git('checkout', '-q', '-b', 'theirs');
   await write('mod.txt', 'a\ntheirs\nc\n');
+  await write('bin.dat', Buffer.from([0, 7]));
+  await write('drawing.svg', '<svg>theirs</svg>\n');
   git('rm', '-q', 'same.txt');
-  git('commit', '-q', '-a', '-m', 'theirs');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'theirs');
   git('checkout', '-q', 'main');
   await write('mod.txt', 'a\nours\nc\n');
   await write('same.txt', 'ours\n');
-  git('commit', '-q', '-a', '-m', 'ours');
+  await write('bin.dat', Buffer.from([0, 8, 9]));
+  await write('drawing.svg', '<svg>ours</svg>\n');
+  await write('.gitattributes', '*.svg binary\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'ours');
   gitMayFail('merge', 'theirs');
 
   const read = await manifest();
 
   expect(read.files).toMatchObject([
-    { path: 'mod.txt', status: 'M', unmerged: true, additions: 4 },
+    // Git leaves our version of a binary file, by its bytes or by an attribute.
+    { path: 'bin.dat', status: 'M', unmerged: true, binary: true, oldSize: 3, newSize: 3 },
+    { path: 'drawing.svg', status: 'M', unmerged: true, binary: true, additions: 0 },
+    { path: 'mod.txt', status: 'M', unmerged: true, binary: false, additions: 4 },
     // Deleted there, kept here as it was.
-    { path: 'same.txt', status: 'M', unmerged: true, additions: 0, content: sha256Hex('ours\n') },
+    {
+      ...{ path: 'same.txt', status: 'M', unmerged: true, binary: false, additions: 0 },
+      content: sha256Hex('ours\n'),
+    },
   ]);
   const [conflict, kept] = await patches(read, ['mod.txt', 'same.txt']);
   expect(textOf(conflict)).toContain('+=======\n+theirs\n');

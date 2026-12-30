@@ -50,16 +50,21 @@ export function authenticationFingerprintOf(token: string): Promise<string> {
   return lastFingerprint.fingerprint;
 }
 
-function unavailable(): never {
+const CLAUDE_CONFIG_MAX_BYTES = 16 * 1024 * 1024;
+const CLAUDE_CREDENTIALS_MAX_BYTES = 256 * 1024;
+const BASE_UNAVAILABLE =
+  'Claude installation, authentication source or managed policy is outside the supported configuration';
+
+function unavailable(detail?: string): never {
   throw new SessionError(
     'PROVIDER_UNAVAILABLE',
-    'Claude installation, authentication source or managed policy is outside the supported configuration.',
+    detail ? `${BASE_UNAVAILABLE}: ${detail}.` : `${BASE_UNAVAILABLE}.`,
   );
 }
 
-function record(value: unknown): Record<string, unknown> {
+function record(value: unknown, detail?: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return unavailable();
+    return unavailable(detail);
   }
 
   return value as Record<string, unknown>;
@@ -86,13 +91,13 @@ export async function inspectClaudeInstallation(
 ) {
   const io = dependencies.files ?? files;
   if ((dependencies.platform ?? process.platform) !== 'win32') {
-    unavailable();
+    unavailable('Windows host is required');
   }
 
   const env = options.environment.values;
   const home = env.USERPROFILE;
   if (!home || !isAbsolute(home) || !isAbsolute(options.workspace)) {
-    unavailable();
+    unavailable('absolute home and workspace paths are required');
   }
 
   // This adapter supports only the default first-party OAuth source. Unknown
@@ -102,116 +107,147 @@ export async function inspectClaudeInstallation(
       (key) => ![...WINDOWS_BASE_ENVIRONMENT, 'CLAUDE_CODE_DISABLE_BACKGROUND_TASKS'].includes(key),
     )
   ) {
-    unavailable();
+    unavailable('unsupported environment variables are present');
   }
 
   if (
     env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS !== undefined &&
     env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS !== '1'
   ) {
-    unavailable();
+    unavailable('CLAUDE_CODE_DISABLE_BACKGROUND_TASKS must be 1 when set');
   }
 
   const executable = options.executable;
   if (!isAbsolute(executable)) {
-    unavailable();
+    unavailable('executable path must be absolute');
   }
 
-  async function absent(path: string) {
+  async function absent(path: string, label: string) {
+    let exists = true;
     try {
       await io.stat(path);
-
-      return unavailable();
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-        unavailable();
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        exists = false;
+      } else {
+        unavailable(`could not verify absence of ${label}`);
       }
     }
+
+    if (exists) {
+      unavailable(`${label} is present`);
+    }
   }
 
-  async function regular(path: string, max: number) {
+  async function regular(path: string, max: number, label: string) {
     const stat = await io.stat(path);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > max) {
-      unavailable();
+    if (!stat.isFile() || stat.isSymbolicLink()) {
+      unavailable(`${label} is not a regular file`);
+    }
+
+    if (stat.size > max) {
+      unavailable(`${label} exceeds size limit (${stat.size} > ${max} bytes)`);
     }
   }
 
-  async function json(path: string) {
-    await regular(path, 256 * 1024);
+  async function json(path: string, maxBytes: number, label: string) {
+    await regular(path, maxBytes, label);
     const bytes = await io.read(path);
-    if (bytes.length > 256 * 1024) {
-      unavailable();
+    if (bytes.length > maxBytes) {
+      unavailable(`${label} exceeds size limit (${bytes.length} > ${maxBytes} bytes)`);
     }
 
-    return record(JSON.parse(bytes.toString('utf8')));
+    return record(JSON.parse(bytes.toString('utf8')), `${label} must be a JSON object`);
   }
 
   try {
     options.signal.throwIfAborted();
-    await regular(executable, 512 * 1024 * 1024);
+    await regular(executable, 512 * 1024 * 1024, 'Claude executable');
     const sha256 = await io.hash(executable);
     if (!/^[a-f0-9]{64}$/.test(sha256)) {
-      unavailable();
+      unavailable('Claude executable hash is invalid');
     }
 
     const configDirectory = join(home, '.claude');
     const directory = await io.stat(configDirectory);
     if (!directory.isDirectory() || directory.isSymbolicLink()) {
-      unavailable();
+      unavailable('~/.claude directory is missing or a symbolic link');
     }
 
     const managed = 'C:\\Program Files\\ClaudeCode';
+    let parent: Awaited<ReturnType<Files['stat']>> | undefined;
     try {
-      const parent = await io.stat(managed);
-      if (!parent.isDirectory() || parent.isSymbolicLink()) {
-        unavailable();
-      }
+      parent = await io.stat(managed);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-        unavailable();
+        unavailable('could not inspect managed ClaudeCode directory');
       }
     }
 
-    for (const path of [
-      join(managed, 'managed-settings.json'),
-      join(managed, 'managed-settings.d'),
-      join(managed, 'managed-mcp.json'),
-      join(configDirectory, 'remote-settings.json'),
-      join(configDirectory, '.config.json'),
-      join(env.APPDATA ?? join(home, 'AppData', 'Roaming'), 'Anthropic'),
-      resolve(options.workspace, '/home/claude/.claude/remote/.api_key'),
-      resolve(options.workspace, '/home/claude/.claude/remote/.oauth_token'),
-    ]) {
-      await absent(path);
+    if (parent && (!parent.isDirectory() || parent.isSymbolicLink())) {
+      unavailable('managed ClaudeCode directory is not a regular directory');
+    }
+
+    for (const [path, label] of [
+      [join(managed, 'managed-settings.json'), 'managed-settings.json'],
+      [join(managed, 'managed-settings.d'), 'managed-settings.d'],
+      [join(managed, 'managed-mcp.json'), 'managed-mcp.json'],
+      [join(configDirectory, 'remote-settings.json'), 'remote-settings.json'],
+      [join(configDirectory, '.config.json'), '~/.claude/.config.json'],
+      [
+        join(env.APPDATA ?? join(home, 'AppData', 'Roaming'), 'Anthropic'),
+        'AppData Anthropic directory',
+      ],
+      [resolve(options.workspace, '/home/claude/.claude/remote/.api_key'), 'remote .api_key'],
+      [
+        resolve(options.workspace, '/home/claude/.claude/remote/.oauth_token'),
+        'remote .oauth_token',
+      ],
+    ] as const) {
+      await absent(path, label);
     }
 
     if (dependencies.registryAbsent) {
       if (!(await dependencies.registryAbsent())) {
-        unavailable();
+        unavailable('Windows registry policy is present');
       }
     } else {
       // Cached with the executable's identity; a transient failure is retried (registry.ts).
       if ((await claudeRegistryPolicy.read(options.environment, sha256)) !== 'absent') {
-        unavailable();
+        unavailable('Windows registry policy check failed or policy is present');
       }
     }
 
-    const config = await json(join(home, '.claude.json'));
+    const config = await json(
+      join(home, '.claude.json'),
+      CLAUDE_CONFIG_MAX_BYTES,
+      '~/.claude.json',
+    );
     if (config.primaryApiKey != null && config.primaryApiKey !== '') {
-      unavailable();
+      unavailable('~/.claude.json primaryApiKey is set');
     }
 
-    if (record(config.cachedGrowthBookFeatures ?? {}).tengu_windows_credman === true) {
-      unavailable();
+    if (
+      record(config.cachedGrowthBookFeatures ?? {}, 'cachedGrowthBookFeatures')
+        .tengu_windows_credman === true
+    ) {
+      unavailable('~/.claude.json enables tengu_windows_credman');
     }
 
-    const account = record(config.oauthAccount);
+    const account = record(config.oauthAccount, '~/.claude.json oauthAccount is missing');
     if (typeof account.accountUuid !== 'string' || !/^[0-9a-f-]{36}$/i.test(account.accountUuid)) {
-      unavailable();
+      unavailable('~/.claude.json oauthAccount.accountUuid is missing or invalid');
     }
 
     const credentials = record(
-      (await json(join(configDirectory, '.credentials.json'))).claudeAiOauth,
+      (
+        await json(
+          join(configDirectory, '.credentials.json'),
+          CLAUDE_CREDENTIALS_MAX_BYTES,
+          '~/.claude/.credentials.json',
+        )
+      ).claudeAiOauth,
+      '~/.claude/.credentials.json claudeAiOauth is missing',
     );
     if (
       (credentials.subscriptionType !== 'pro' && credentials.subscriptionType !== 'max') ||
@@ -266,6 +302,6 @@ export async function inspectClaudeInstallation(
       throw error;
     }
 
-    return unavailable();
+    return unavailable('could not inspect Claude installation or credentials');
   }
 }

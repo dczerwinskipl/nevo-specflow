@@ -22,7 +22,7 @@ export function summarizeChecks(
   const seconds = secondsRun(checks, now);
 
   return {
-    result: none && checks.length === 0 ? 'none' : resultOf(checks, counting),
+    result: none && checks.length === 0 ? 'none' : resultOf(checks, counting, required),
     required,
     passed: counting.filter(isDone).length,
     total: counting.length,
@@ -33,6 +33,7 @@ export function summarizeChecks(
 function resultOf(
   checks: readonly HostedCheck[],
   counting: readonly HostedCheck[],
+  required: boolean,
 ): CiSummary['result'] {
   if (checks.every(({ state }) => state === 'expected')) {
     return 'not-started';
@@ -44,7 +45,8 @@ function resultOf(
 
   const open = counting.filter((check) => !isDone(check));
   if (open.length === 0) {
-    return 'passed';
+    // Without required checks nothing else says that one is still missing.
+    return !required && counting.some(({ moreMayCome }) => moreMayCome) ? 'running' : 'passed';
   }
 
   // A required check that has not reported comes after the ones that run now. When nothing runs, it

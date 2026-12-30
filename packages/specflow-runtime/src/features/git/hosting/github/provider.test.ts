@@ -188,6 +188,25 @@ describe('checks', () => {
     expect(change.ci).toMatchObject({ result: 'passed', required: false, passed: 2, total: 2 });
   });
 
+  it('are not passed between two jobs: the next one is reported when its turn comes', async () => {
+    const between = (checkSuite: object, fields: object = {}) =>
+      read(pull([run('build', { checkSuite, ...fields })]));
+    const { change } = await between(suite('pull_request', 'ci.yml', 'QUEUED'));
+
+    expect(change.ci).toMatchObject({ result: 'running', passed: 1, total: 1 });
+    expect(change.merge).toMatchObject({ state: 'allowed-without-ci', ci: 'unfinished' });
+    const required = await between(suite('pull_request', 'ci.yml', 'IN_PROGRESS'), {
+      isRequired: true,
+    });
+    expect(required.change).toMatchObject({
+      ci: { result: 'passed' },
+      merge: { state: 'allowed-without-ci', ci: 'unfinished' },
+    });
+    // Its job that waits for an approval is a check too, and may wait for ever.
+    const waits = await between(suite('pull_request', 'ci.yml', 'WAITING'), { isRequired: true });
+    expect(waits.change.merge).toMatchObject({ state: 'ready' });
+  });
+
   it('that ran twice count once, by the newer run of the same workflow', async () => {
     const again = {
       databaseId: 2,
@@ -195,7 +214,10 @@ describe('checks', () => {
       completedAt: '2026-12-26T18:07:00Z',
     };
     const other = (databaseId: number, name: string) =>
-      run('title', { databaseId, checkSuite: { app: { databaseId, name }, workflowRun: null } });
+      run('title', {
+        databaseId,
+        checkSuite: { status: 'COMPLETED', app: { databaseId, name }, workflowRun: null },
+      });
     const { checks } = await read(
       pull([
         run('title', again),
@@ -236,7 +258,11 @@ describe('checks', () => {
   it.each(['.github/workflows/../../secret.yml', 'ci.yml', '.github/workflows/a/b.yml'])(
     'name no file outside the folder of the workflows: %s',
     async (path) => {
-      const checkSuite = { app: null, workflowRun: { event: 'push', file: { path } } };
+      const checkSuite = {
+        status: 'COMPLETED',
+        app: null,
+        workflowRun: { event: 'push', file: { path } },
+      };
 
       expect((await read(pull([run('x', { checkSuite })]))).checks![0]).not.toHaveProperty(
         'definition',

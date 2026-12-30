@@ -204,12 +204,17 @@ function runOf(
     ...(definition !== undefined && WORKFLOW_FILE.test(definition) ? { definition } : {}),
     required: run.isRequired === true || required.has(run.name),
     state,
+    ...(mayGrow(run) ? { moreMayCome: true } : {}),
     ...(url !== undefined ? { url } : {}),
     ...(startedAt !== undefined ? { startedAt } : {}),
     ...(endedAt !== undefined ? { endedAt } : {}),
     ...(notes.length > 0 ? { notes } : {}),
   };
 }
+
+/** A suite that waits for a person may never end; what it waits with is a check of its own. */
+const mayGrow = ({ checkSuite }: CheckRun): boolean =>
+  checkSuite != null && checkSuite.status !== 'COMPLETED' && checkSuite.status !== 'WAITING';
 
 function statusOf(status: StatusContext, required: ReadonlySet<string>): HostedCheck {
   const url = httpsLink(status.targetUrl);

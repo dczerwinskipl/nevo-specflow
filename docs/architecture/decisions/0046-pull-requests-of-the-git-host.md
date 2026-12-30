@@ -81,7 +81,9 @@ the shapes.
    summary stays pending for an optional status that never ends, and does not know a check that is
    missing. Required checks come from rulesets, from classic protection and from what someone without
    administrator rights can read of it. A run for a push and one for the pull request are two checks,
-   and both count. When the checks or the rules cannot be read whole, the result is absent, never
+   and both count. A job that `needs` another is reported only when that one has ended, so without
+   required checks the result is "running" until the check suites of the reported runs have ended. When
+   the checks or the rules cannot be read whole, the result is absent, never
    "passed".
 9. **Reads are shared and short-lived.** Nothing tells SpecFlow that something changed on the host, so
    an answer is given again for 15 seconds (a minute for the list of Specifications) and then read

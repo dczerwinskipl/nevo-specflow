@@ -95,7 +95,7 @@ const behind = (variable: string) => `baseRef { compare(headRef: ${variable}) { 
 
 const CHECK = `fragment Run on CheckRun {
   databaseId name status conclusion startedAt completedAt
-  checkSuite { app { databaseId name } workflowRun { event file { path } workflow { name } } }
+  checkSuite { status app { databaseId name } workflowRun { event file { path } workflow { name } } }
 }
 fragment Status on StatusContext { context state }`;
 

@@ -57,7 +57,11 @@ const DetailsParamsSchema = Type.Object({
   number: Type.String({ pattern: '^[1-9][0-9]{0,8}$' }),
 });
 
-function shownCheck({ definition: _definition, ...check }: HostedCheck): ChangeRequestCheck {
+function shownCheck({
+  definition: _definition,
+  moreMayCome: _moreMayCome,
+  ...check
+}: HostedCheck): ChangeRequestCheck {
   return check;
 }
 

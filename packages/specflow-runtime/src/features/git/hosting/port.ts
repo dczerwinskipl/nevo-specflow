@@ -38,6 +38,11 @@ export interface HostedCheck extends ChangeRequestCheck {
    * checkout, so the provider gives only a path that cannot lead anywhere else.
    */
   readonly definition?: string;
+  /**
+   * What it is a part of has not ended, so the host may still add checks: a job that `needs` another
+   * is reported only when that one has ended.
+   */
+  readonly moreMayCome?: boolean;
 }
 
 /** Never a text of the host or of an error: either could repeat the token. */

@@ -43,6 +43,9 @@ describe('the result of CI', () => {
     expect(resultOf(check('waiting'), check('running'))).toEqual(['running', 0, 2]);
     expect(resultOf(check('passed'), check('failed'))).toEqual(['failed', 1, 2]);
     expect(resultOf(check('waiting'))).toEqual(['waiting', 0, 1]);
+    const goesOn = { ...check('passed'), moreMayCome: true };
+    expect(resultOf(goesOn)).toEqual(['running', 1, 1]);
+    expect(resultOf(goesOn, check('failed'))).toEqual(['failed', 1, 2]);
   });
 
   it('is running while a required check runs or can still come', () => {

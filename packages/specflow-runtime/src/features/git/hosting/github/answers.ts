@@ -21,6 +21,7 @@ export const CheckRunSchema = Type.Object({
   isRequired: Type.Optional(Type.Boolean()),
   checkSuite: Maybe(
     Type.Object({
+      status: Type.String(),
       app: Maybe(Type.Object({ databaseId: Maybe(Type.Integer()), name: MaybeText })),
       workflowRun: Maybe(
         Type.Object({

@@ -732,11 +732,12 @@ asks what to do with them:
   not counted to its end reads "at least". The list scrolls in itself, so the second choice stays near.
 - **Keep the worktree** leaves it on disk; SpecFlow stops managing it.
 
-Nothing is asked when only Keep the worktree is possible (too many files, another Git repository inside,
-a locked worktree): the row has the attention icon and says why and what is left to do, "The worktree stays on
-disk: it has too many files to copy. Remove it by hand." With too many files **Why** has the limits and the
-folder with the most files. When the files changed since the list was read (`CLOSE_FILES_NEED_DECISION`),
-nothing was deleted; the new list replaces the old one with "The files changed. Check the list."
+Nothing is asked when only Keep the worktree is possible (too many or too large files, another Git
+repository inside, a locked worktree). The row "The worktree stays on disk" has the attention icon, and a line
+under it says why and what is left to do: "Too many files. Remove it by hand." For the files, **Why** has the
+limit they are over, and the folder with the most of them when they are too many. When the files changed
+since the list was read (`CLOSE_FILES_NEED_DECISION`), nothing was deleted; the new list replaces the old one
+with "The files changed. Check the list."
 
 ### Closed, and something is left
 

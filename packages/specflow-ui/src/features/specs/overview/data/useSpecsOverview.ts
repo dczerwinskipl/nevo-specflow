@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { asApiError } from '../../../../api';
 import { unreadableCauseOf } from '../../../../shared/unreadable/unreadable';
@@ -30,6 +31,8 @@ export function useSpecsOverview(api: SpecsOverviewApi, collection: SpecsCollect
     refetchInterval: ({ state }) => refreshOf(state.data).interval,
     refetchOnWindowFocus: ({ state }) => refreshOf(state.data).onReturn,
   });
+  // Reads by time and on a return to the page are silent.
+  const [asked, setAsked] = useState(false);
   const failure = asApiError(query.error, { operation: specsOverviewOperation, method: 'GET' });
   // The whole Specs area is denied or unknown to this session: nothing cached may stay on screen.
   const denied =
@@ -41,7 +44,7 @@ export function useSpecsOverview(api: SpecsOverviewApi, collection: SpecsCollect
       query.data?.collection === collection && !(query.isError && denied) ? query.data : undefined,
     loading: query.isLoading && !query.data,
     paused: query.isPending && query.fetchStatus === 'paused',
-    refreshing: query.isRefetching,
+    refreshing: asked && query.isRefetching,
     error: query.isError,
     ...(query.isError ? { errorCause: unreadableCauseOf(query.error) } : {}),
     accessDenied: failure?.kind === 'forbidden',
@@ -50,7 +53,8 @@ export function useSpecsOverview(api: SpecsOverviewApi, collection: SpecsCollect
   return {
     state,
     refresh: () => {
-      void query.refetch();
+      setAsked(true);
+      void query.refetch().finally(() => setAsked(false));
     },
   };
 }

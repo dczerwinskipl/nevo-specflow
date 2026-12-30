@@ -468,10 +468,8 @@ export const OnlyKeep: Story = {
   args: { scenario: 'close-keep-only' },
   play: async ({ canvasElement }) => {
     const dialog = await openFromNow(canvasElement);
-    const row = await openRow(
-      dialog,
-      'The worktree stays on disk: it has too many files to copy. Remove it by hand.',
-    );
+    const row = await openRow(dialog, 'The worktree stays on disk');
+    await expect(row.getByText('Too many files. Remove it by hand.')).toBeVisible();
     await expect(row.getByText('.nevo/local/scratch')).toBeVisible();
     await expect(dialog.queryByRole('radio')).toBeNull();
   },

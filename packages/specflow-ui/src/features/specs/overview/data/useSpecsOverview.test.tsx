@@ -97,27 +97,44 @@ describe('a list that shows a closing', () => {
     const client = createSpecFlowQueryClient();
     client.setQueryData(specsOverviewKeys.collection('archive'), createSpecsFixture('archive'));
     client.setQueryData(workspaceKeys.list, {});
-    const { unmount } = renderHook(() => useSpecsOverview({ getOverview }, 'current'), {
-      wrapper: ({ children }: { children: ReactNode }) => (
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
-      ),
-    });
+    const refreshing: boolean[] = [];
+    const { result, unmount } = renderHook(
+      () => {
+        const overview = useSpecsOverview({ getOverview }, 'current');
+        refreshing.push(overview.state.refreshing);
+
+        return overview;
+      },
+      {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      },
+    );
     const outdated = () =>
       [specsOverviewKeys.collection('archive'), workspaceKeys.list].map(
         (key) => client.getQueryState(key)?.isInvalidated,
       );
 
-    return { shown, getOverview, outdated, unmount };
+    return { shown, getOverview, outdated, result, refreshing, unmount };
   }
 
   it('is read every 10 s until it ended, and then the archive and the worktrees are read again', async () => {
     // By the clock of the scenarios it goes on.
-    const { shown, getOverview, outdated, unmount } = list(closings['ci-running']());
+    const { shown, getOverview, outdated, result, refreshing, unmount } = list(
+      closings['ci-running'](),
+    );
     await pass(0);
     getOverview.mockClear();
     await pass(30_000);
     expect(getOverview).toHaveBeenCalledTimes(3);
     expect(outdated()).toEqual([false, false]);
+    // Only a refresh that a person asked for is shown.
+    expect(refreshing).not.toContain(true);
+    act(() => result.current.refresh());
+    await pass(0);
+    expect(refreshing).toContain(true);
+    expect(result.current.state.refreshing).toBe(false);
 
     shown.closing = undefined;
     await pass(10_000);

@@ -235,8 +235,8 @@ the preview, and with `409 CLOSE_FILES_NEED_DECISION`):
   the person (`--seen`) for every file it deletes.
 - A changed tracked file refuses with `uncommitted-changes`.
 - A worktree can only be kept (`keepOnly`) when it has more than 200 asked files, when the `copy` group has
-  more than 10,000 files or 1 GiB (both `too-many-files`), with another Git repository in it, or locked in
-  Git. With `too-many-files`, `mostFilesIn` names the folder with the most of these files.
+  more than 10,000 files (both `too-many-files`) or more than 1 GiB (`too-large`), with another Git
+  repository in it, or locked in Git. With `too-many-files`, `mostFilesIn` names the folder with the most of these files.
 - Copies are proven by their hash and never replace a file: other content gets the start of the
   operation ID in its name. A link is not followed; its target is written to `<name>.link.txt`.
 - Sizes are "at least" when they are `partial`: counting stops at 10,000 files.

@@ -11343,6 +11343,12 @@
                   {
                     "type": "string",
                     "enum": [
+                      "too-large"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
                       "nested-repository"
                     ]
                   },
@@ -12289,6 +12295,12 @@
                   {
                     "type": "string",
                     "enum": [
+                      "too-large"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
                       "nested-repository"
                     ]
                   },
@@ -12672,6 +12684,12 @@
                         "type": "string",
                         "enum": [
                           "too-many-files"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "too-large"
                         ]
                       },
                       {
@@ -14252,6 +14270,12 @@
                         "type": "string",
                         "enum": [
                           "too-many-files"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "too-large"
                         ]
                       },
                       {
@@ -98527,6 +98551,12 @@
                                         {
                                           "type": "string",
                                           "enum": [
+                                            "too-large"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
                                             "nested-repository"
                                           ]
                                         },
@@ -100102,6 +100132,12 @@
                                           "type": "string",
                                           "enum": [
                                             "too-many-files"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "too-large"
                                           ]
                                         },
                                         {
@@ -182096,6 +182132,12 @@
                               "type": "string",
                               "enum": [
                                 "too-many-files"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "too-large"
                               ]
                             },
                             {

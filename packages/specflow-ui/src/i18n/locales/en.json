@@ -3748,11 +3748,13 @@
         "isRemoved": "The worktree will be removed",
         "stays": "The worktree stays on disk",
         "staysFor": {
-          "too-many-files": "The worktree stays on disk: it has too many files to copy. Remove it by hand.",
-          "nested-repository": "The worktree stays on disk: it contains another Git repository. Remove it by hand.",
-          "locked": "The worktree stays on disk: it is locked in Git. Remove it by hand."
+          "too-many-files": "Too many files. Remove it by hand.",
+          "too-large": "Its files take too much space. Remove it by hand.",
+          "nested-repository": "It contains another repository. Remove it by hand.",
+          "locked": "It is locked in Git. Remove it by hand."
         },
-        "limits": "SpecFlow copies at most 10,000 files or 1 GB, and asks about at most 200.",
+        "copyLimit": "SpecFlow copies at most 10,000 files or 1 GB.",
+        "askLimit": "SpecFlow asks about at most {{limit}} files, and there are {{total}}.",
         "mostFilesIn": "Most files are in <code>{{path}}</code>.",
         "removed": "To be deleted",
         "copied": "To be copied"
@@ -3775,6 +3777,7 @@
         "stillInUse": "It is still in use. Close that program and try again.",
         "keepOnly": {
           "too-many-files": "It has too many files to copy.",
+          "too-large": "Its files take too much space to copy.",
           "nested-repository": "It contains another Git repository.",
           "locked": "It is locked in Git."
         },

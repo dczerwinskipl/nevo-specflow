@@ -3748,11 +3748,13 @@
         "isRemoved": "Worktree zostanie usunięty",
         "stays": "Worktree zostanie na dysku",
         "staysFor": {
-          "too-many-files": "Worktree zostanie na dysku: ma za dużo plików do skopiowania. Usuniesz go ręcznie.",
-          "nested-repository": "Worktree zostanie na dysku: zawiera inne repozytorium Git. Usuniesz go ręcznie.",
-          "locked": "Worktree zostanie na dysku: jest zablokowany w Git. Usuniesz go ręcznie."
+          "too-many-files": "Za dużo plików. Usuniesz go ręcznie.",
+          "too-large": "Pliki zajmują za dużo miejsca. Usuniesz go ręcznie.",
+          "nested-repository": "Zawiera inne repozytorium. Usuniesz go ręcznie.",
+          "locked": "Jest zablokowany w Git. Usuniesz go ręcznie."
         },
-        "limits": "SpecFlow kopiuje najwyżej 10 000 plików lub 1 GB, a pyta najwyżej o 200.",
+        "copyLimit": "SpecFlow kopiuje najwyżej 10 000 plików lub 1 GB.",
+        "askLimit": "SpecFlow pyta najwyżej o {{limit}} plików, a jest ich {{total}}.",
         "mostFilesIn": "Najwięcej plików jest w <code>{{path}}</code>.",
         "removed": "Do usunięcia",
         "copied": "Do skopiowania"
@@ -3775,6 +3777,7 @@
         "stillInUse": "Nadal w użyciu. Zamknij ten program.",
         "keepOnly": {
           "too-many-files": "Ma za dużo plików do skopiowania.",
+          "too-large": "Pliki do skopiowania zajmują za dużo miejsca.",
           "nested-repository": "Zawiera inne repozytorium Git.",
           "locked": "Jest zablokowany w Git."
         },

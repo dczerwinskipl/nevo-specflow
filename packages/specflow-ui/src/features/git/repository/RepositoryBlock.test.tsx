@@ -20,7 +20,6 @@ const state = (files: readonly File[]): CheckoutGitState => ({
   branch: 'feature/sso',
   revision: 'r1',
   files: [...files],
-  incomplete: false,
   attempts: [],
   waits: { close: 'uncommitted-files' },
 });
@@ -301,7 +300,7 @@ describe('RepositoryBlock', () => {
   it('does not say whose the files are while an agent works, not even when they cannot be told apart', async () => {
     renderBlock({
       ...state([{ path: 'src/a.ts', status: 'M', kind: 'outside' }]),
-      incomplete: true,
+      incompleteCause: 'too-many-files',
       waits: everything('agent-working'),
     } as CheckoutGitState);
 

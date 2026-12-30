@@ -6,8 +6,8 @@ import { closedUnion } from './vocabulary';
 import { OperationIdSchema } from '../operations/progress';
 
 /**
- * Most uncommitted files the Git state names. The Engine tells at most 500 files apart (`incomplete`
- * above it) and does not count history files, see {@link UNCOMMITTED_ENTRIES_MAX}.
+ * Most uncommitted files the Git state names. The Engine tells at most 500 files apart
+ * (`incompleteCause` above it) and does not count history files, see {@link UNCOMMITTED_ENTRIES_MAX}.
  */
 export const CHECKOUT_FILES_MAX = UNCOMMITTED_ENTRIES_MAX;
 
@@ -184,8 +184,14 @@ export const CheckoutGitStateSchema = Type.Union([
       base: Type.Optional(Type.String({ minLength: 1 })),
       revision: Type.String({ minLength: 1 }),
       files: Type.Array(CheckoutFileSchema, { maxItems: CHECKOUT_FILES_MAX }),
-      /** More files than SpecFlow can tell apart: nothing can be committed from the UI. */
-      incomplete: Type.Boolean(),
+      /**
+       * SpecFlow cannot tell the uncommitted files apart, so nothing can be committed from the UI:
+       * more files than it names, records of its own or of an agent's work it cannot read, or a Git
+       * status it cannot read. Absent when it can.
+       */
+      incompleteCause: Type.Optional(
+        closedUnion(['too-many-files', 'records-unreadable', 'status-unreadable'] as const),
+      ),
       /**
        * The Git operation the checkout is in the middle of: nothing can be committed until it ends.
        * During a rebase `branch` is the branch it works on.

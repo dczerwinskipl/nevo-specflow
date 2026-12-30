@@ -109,7 +109,6 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
           ...(integration !== undefined ? { base: integration } : {}),
           revision: 'demo',
           files: [],
-          incomplete: false,
           attempts: [],
           waits: {},
         };
@@ -119,6 +118,8 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
       commitPatches: unavailable,
       rangeChanges: unavailable,
       rangePatches: unavailable,
+      worktreeChanges: unavailable,
+      worktreePatches: unavailable,
     },
     changeRequests: {
       host: () => Promise.resolve(host),

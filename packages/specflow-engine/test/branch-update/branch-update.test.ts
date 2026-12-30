@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -457,7 +457,15 @@ describe('branch update against real Git', () => {
     expect(untouched).toMatchObject({
       ready: false,
       choiceRequired: ['deps.lock'],
-      conflicts: [{ path: 'deps.lock', kind: 'content', markers: false, edited: false }],
+      conflicts: [
+        {
+          path: 'deps.lock',
+          kind: 'content',
+          markers: false,
+          edited: false,
+          content: createHash('sha256').update('branch\n').digest('hex'),
+        },
+      ],
     });
     await expect(
       continueBranchUpdate(f.engine, { ...id, reviewFingerprint: untouched.reviewFingerprint }),

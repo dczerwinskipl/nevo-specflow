@@ -125,7 +125,6 @@ function gitDuring({
     branch: 'feature/sso',
     revision: 'r1',
     files: [],
-    incomplete: false,
     attempts: [],
     operation: { kind, startedBy: 'git' as const },
     waits: { runWithAgent: held, commit: held, close: held, ...(forAll ? { confirm: held } : {}) },

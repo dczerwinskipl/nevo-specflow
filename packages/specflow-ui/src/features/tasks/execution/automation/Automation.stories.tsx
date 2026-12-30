@@ -51,7 +51,6 @@ const checkout = (files: readonly string[]): ControlCenterSource['git'] => ({
       branch: 'feature/nevo-3-single-sign-on',
       revision: 'revision',
       files: files.map((path) => ({ path, status: 'M' as const, kind: 'outside' as const })),
-      incomplete: false,
       attempts: [],
       waits:
         files.length > 0 ? { runWithAgent: 'uncommitted-files', close: 'uncommitted-files' } : {},

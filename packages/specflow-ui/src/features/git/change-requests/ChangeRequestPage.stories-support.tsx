@@ -54,7 +54,6 @@ const CLEAN: CheckoutGitState = {
   branch: 'feature/session-refresh',
   revision: 'clean',
   files: [],
-  incomplete: false,
   attempts: [],
   waits: {},
 };

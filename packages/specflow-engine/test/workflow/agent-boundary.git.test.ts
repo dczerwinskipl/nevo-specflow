@@ -255,6 +255,7 @@ describe('agent attempt attribution on a Git checkout', () => {
     }
 
     const unreadable = await facts({ byPath: new Map(), complete: false });
+    expect(unreadable.incompleteCause).toBe('records-unreadable');
     expect(() => assertFinishAttribution(unreadable, ['src/a.ts'])).toThrow(
       expect.objectContaining({
         code: 'WORKFLOW_UNDECLARED_CHANGES',

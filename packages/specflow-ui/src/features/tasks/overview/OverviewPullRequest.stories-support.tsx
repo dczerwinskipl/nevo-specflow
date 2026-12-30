@@ -80,7 +80,6 @@ export function overviewPullRequestSource({
           base: 'main',
           revision: 'clean',
           files: [],
-          incomplete: false,
           attempts: [],
           ...(operation
             ? {

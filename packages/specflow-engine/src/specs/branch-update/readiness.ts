@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { canonicalJson } from '@nevo/workflow';
 import type { SpecFlowEngine } from '../../application';
 import { sha256Hex } from '../../hash';
+import { readSymbolicLink } from '../document-rules/working-file';
 import {
   indexChangesAgainst,
   rerereResolvedPaths,
@@ -47,6 +48,11 @@ export interface ConflictPathState {
    * resolution is staged. Abort discards it, so it needs a confirmation.
    */
   readonly edited: boolean;
+  /**
+   * What the path holds, as the changes of the uncommitted files name it: a client shows which text
+   * the review fingerprint covers. Absent without a file.
+   */
+  readonly content?: string;
 }
 
 /** A path outside the conflict set that changed since the merge. */
@@ -54,6 +60,8 @@ export interface OutsideChange {
   readonly path: string;
   /** `staged`: its index entry changed; `modified`: its working file; `untracked`: a new file. */
   readonly change: 'staged' | 'modified' | 'untracked';
+  /** As {@link ConflictPathState.content}. */
+  readonly content?: string;
 }
 
 /**
@@ -159,6 +167,7 @@ export async function assess(
       unmerged,
       present: bytes !== undefined,
       edited: hash !== entry.pinned || !unmerged,
+      ...(await contentOf(root, entry.path, hash)),
     });
     hashes.push([entry.path, hash]);
   }
@@ -184,17 +193,17 @@ export async function assess(
   }
 
   const includeSet = new Set(choice.include ?? []);
-  const changes = [...outside]
-    .map(([path, change]) => ({ path, change }))
-    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const changes: OutsideChange[] = [];
+  const outsideHashes: [string, string, string | null][] = [];
+  for (const [path, change] of [...outside].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    const hash = await workingFileHash(root, path);
+    changes.push({ path, change, ...(await contentOf(root, path, hash)) });
+    outsideHashes.push([path, change, hash]);
+  }
+
   const outsideChanges = changes.filter((entry) => !includeSet.has(entry.path));
   const included = changes.filter((entry) => includeSet.has(entry.path));
   const invalidInclude = [...includeSet].filter((path) => !outside.has(path)).sort();
-  const outsideHashes: [string, string, string | null][] = [];
-  for (const entry of changes) {
-    outsideHashes.push([entry.path, entry.change, await workingFileHash(root, entry.path)]);
-  }
-
   const markersRemaining = states
     .filter((state) => state.resolution === 'open')
     .map((state) => state.path);
@@ -251,6 +260,17 @@ export async function assess(
       ...outsideHashes.map(([path, , hash]): [string, string | null] => [path, hash]),
     ]),
   };
+}
+
+/** The content of a path whose bytes have `hash`: a symbolic link's is its own, never its target's. */
+async function contentOf(
+  root: string,
+  path: string,
+  hash: string | null,
+): Promise<{ readonly content?: string }> {
+  const content = (await readSymbolicLink(join(root, path)))?.sha256 ?? hash;
+
+  return content === null ? {} : { content };
 }
 
 /** The readiness of Continue for an include set (the UI asks it again when the include set changes). */

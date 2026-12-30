@@ -77,7 +77,13 @@ export interface AttributionFacts {
    * attributed then (fail closed).
    */
   readonly incomplete: boolean;
+  /** Why, there with `incomplete`; the first of several that a commit in Git does not end. */
+  readonly incompleteCause?: AttributionIncompleteCause;
 }
+
+/** Git's status or SpecFlow's records cannot be read, or there are more files than it names. */
+export type AttributionIncompleteCause =
+  'status-unreadable' | 'records-unreadable' | 'too-many-files';
 
 export type { AttributionDetails };
 

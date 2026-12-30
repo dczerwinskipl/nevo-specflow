@@ -32,6 +32,7 @@ import {
   assertCleanBaseline,
   isEngineAttributed,
   type AttributionFacts,
+  type AttributionIncompleteCause,
   type DirtyPathFact,
 } from '../agent/boundary/attribution';
 import { heldSuspensionsOf, specificationWaitOf } from '../attempt-commit-admission';
@@ -154,7 +155,7 @@ export interface CheckoutWaits {
    * The owner can commit nothing here: Git refuses every commit (Commit & switch and Commit & suspend
    * included), an agent holds the checkout, an attempt's own commit is about to run, a document
    * commit failed, or every file waits for SpecFlow or a decision. What keeps single files out of a
-   * commit is said by them (`locked`) and by `incomplete`.
+   * commit is said by them (`locked`) and by `incompleteCause`.
    */
   readonly commit?: CheckoutWaitReason;
   /**
@@ -190,8 +191,8 @@ export type CheckoutGitState =
        */
       readonly revision: string;
       readonly files: readonly CheckoutFile[];
-      /** More files are uncommitted than SpecFlow can tell apart: nothing can be committed here. */
-      readonly incomplete: boolean;
+      /** SpecFlow cannot tell the uncommitted files apart, and why: nothing can be committed here. */
+      readonly incompleteCause?: AttributionIncompleteCause;
       /** A Git operation in the checkout is unfinished: Git refuses every commit here. */
       readonly operation?: Pick<UnfinishedGitOperation, 'kind' | 'startedBy'>;
       readonly attempts: readonly CheckoutAttempt[];
@@ -486,7 +487,10 @@ export async function readCheckoutGitFacts(
       ...(locked !== undefined ? { locked } : {}),
     };
   });
-  const incomplete = facts === undefined || facts.incomplete || !holdsRead.readable;
+  const incompleteCause =
+    facts === undefined
+      ? 'status-unreadable'
+      : (facts.incompleteCause ?? (holdsRead.readable ? undefined : 'records-unreadable'));
   const siblings = await siblingSpecificationDirectories(
     workspaceRoot,
     workspaceId,
@@ -542,7 +546,7 @@ export async function readCheckoutGitFacts(
       ]),
     ),
     files,
-    incomplete,
+    ...(incompleteCause !== undefined ? { incompleteCause } : {}),
     ...(operation ? { operation: { kind: operation.kind, startedBy: operation.startedBy } } : {}),
     attempts,
     ...(decisions.length > 0 ? { uncommittedDecisions: decisions } : {}),

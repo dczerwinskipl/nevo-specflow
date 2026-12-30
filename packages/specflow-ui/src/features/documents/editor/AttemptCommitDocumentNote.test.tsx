@@ -31,7 +31,6 @@ const merging: Extract<CheckoutGitState, { git: 'on' }> = {
   branch: 'feature/sign-in',
   revision: 'r1',
   files: [],
-  incomplete: false,
   operation: { kind: 'merge', startedBy: 'git' },
   attempts: [],
   waits: {

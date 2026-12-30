@@ -104,8 +104,8 @@ it('reads the Git state: clean, each kind of file with what waits, and off', asy
     branch: 'feature/work',
     files: [],
     attempts: [],
-    incomplete: false,
   });
+  expect(clean).not.toHaveProperty('incompleteCause');
   expect(clean.waits).toEqual({});
 
   // A SpecFlow save waits only for Close; Run with agent does not wait for it.
@@ -504,7 +504,7 @@ it('records hundreds of uncommitted history entries, runs the next steps and com
 
   // Nothing is cut: the agent's admission and the owner see every file, all of them SpecFlow's.
   const git = await stateOf(spec);
-  expect(git).toMatchObject({ incomplete: false });
+  expect(git).not.toHaveProperty('incompleteCause');
   expect(git.files.map((file) => file.path).sort()).toEqual(dirty());
   expect(new Set(git.files.map((file) => file.kind))).toEqual(new Set(['saved']));
   await commit(

@@ -8,7 +8,6 @@ const git = (branch: string): Extract<CheckoutGitState, { git: 'on' }> => ({
   branch,
   revision: 'r1',
   files: [],
-  incomplete: false,
   attempts: [],
   waits: {},
 });

@@ -18,7 +18,6 @@ const clean: Extract<CheckoutGitState, { git: 'on' }> = {
   branch: 'feature/sign-in',
   revision: 'r1',
   files: [],
-  incomplete: false,
   attempts: [],
   waits: { confirm: 'attempt-commit-failed' },
 };

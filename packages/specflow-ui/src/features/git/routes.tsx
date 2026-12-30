@@ -193,7 +193,9 @@ function RepositoryScreen({
       <CreatePullRequest
         specId={specId}
         creation={creation}
-        uncommitted={git && { paths: git.files.map(({ path }) => path), complete: !git.incomplete }}
+        uncommitted={
+          git && { paths: git.files.map(({ path }) => path), complete: !git.incompleteCause }
+        }
       />
       <RepositoryView
         showHeading={false}

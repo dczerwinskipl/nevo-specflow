@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
-import { lstat, open } from 'node:fs/promises';
+import { lstat, open, readlink } from 'node:fs/promises';
 
+import { sha256Hex } from '../../hash';
 import { isAbsent } from './errno';
 import { READ_OPEN_FLAGS, readAt } from './verified-file';
 
@@ -113,6 +114,30 @@ export async function readWorkingFile(
   } catch (error) {
     if (isAbsent(error)) {
       return { kind: 'absent' };
+    }
+
+    throw error;
+  }
+}
+
+/**
+ * The symbolic link at `absolutePath`: its own target, and the hash that tells it from a file with the
+ * same text. What it points to is never opened. `undefined`: no symbolic link is there.
+ */
+export async function readSymbolicLink(
+  absolutePath: string,
+): Promise<{ readonly target: string; readonly sha256: string } | undefined> {
+  try {
+    if (!(await lstat(absolutePath)).isSymbolicLink()) {
+      return undefined;
+    }
+
+    const target = await readlink(absolutePath);
+
+    return { target, sha256: sha256Hex(`symlink:${target}`) };
+  } catch (error) {
+    if (isAbsent(error)) {
+      return undefined;
     }
 
     throw error;

@@ -834,7 +834,6 @@ export const INTERRUPTED_FAILED_GIT: CheckoutGitApi = {
         kind: 'attempt' as const,
         attemptId: ATTEMPT_ID,
       })),
-      incomplete: false,
       attempts: [
         {
           attemptId: ATTEMPT_ID,
@@ -863,7 +862,6 @@ export const gitDuringOperation = (kind: GitOperationKind): CheckoutGitApi => ({
       base: 'main',
       revision: 'revision-during-operation',
       files: [],
-      incomplete: false,
       attempts: [],
       operation: { kind, startedBy: 'git' },
       waits: {

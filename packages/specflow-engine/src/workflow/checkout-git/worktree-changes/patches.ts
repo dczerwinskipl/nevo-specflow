@@ -1,0 +1,137 @@
+import type {
+  WorktreeFilePatch,
+  WorktreePatches,
+  WorktreePatchesRequest,
+} from '@nevo/specflow-contracts/documents';
+
+import { GitCapabilityError } from '../../../git/errors';
+import { executeGit, type GitReadOptions } from '../../../git/process';
+import { DocumentError } from '../../../specs/document-rules/errors';
+import { BASE, EXIT_CODE_REASON, PATCH_FORMAT, readGit } from '../commit-changes/git';
+import { filePatchOf, quoteGitName } from '../commit-changes/parse';
+import {
+  inBatches,
+  PATCH_CONCURRENCY,
+  pathsPairedWithHidden,
+  pathspecsOf,
+  readFilePatch,
+} from '../commit-changes/patches';
+import { contentOf, readHeldNow, type HeldNow } from './content';
+import { diffIndexOf, readUncommittedPaths, readWorktreeBase } from './git';
+
+/** The patch that adds a symbolic link. Git would follow one to a folder (`diff --no-index`). */
+function addedLinkPatch(path: string, target: string): string {
+  const lines = target.split('\n');
+  const name = quoteGitName(`b/${path}`);
+
+  return [
+    `diff --git ${quoteGitName(`a/${path}`)} ${name}`,
+    'new file mode 120000',
+    '--- /dev/null',
+    // Git ends a name with a space in it with a tab.
+    `+++ ${name}${path.includes(' ') ? '\t' : ''}`,
+    `@@ -0,0 +1${lines.length > 1 ? `,${String(lines.length)}` : ''} @@`,
+    ...lines.map((line) => `+${line}`),
+    '\\ No newline at end of file',
+    '',
+  ].join('\n');
+}
+
+/** The patch that adds a file Git does not know: a comparison with nothing, outside the index. */
+async function addedFilePatch(
+  root: string,
+  path: string,
+  options: GitReadOptions,
+): Promise<string | undefined> {
+  const { exitCode, stdout } = await executeGit(
+    root,
+    [...BASE, 'diff', '--no-index', '-p', '-U3', ...PATCH_FORMAT, '--', '/dev/null', path],
+    { ...options, env: { GIT_ATTR_NOSYSTEM: '1' } },
+  );
+  // 1 says that they differ, and also that a file could not be read.
+  if (exitCode !== 1 || stdout === '') {
+    throw new GitCapabilityError(
+      'GIT_OPERATION_FAILED',
+      'Git could not read the file.',
+      EXIT_CODE_REASON,
+    );
+  }
+
+  return filePatchOf(stdout, path, undefined);
+}
+
+/**
+ * The patches of uncommitted files of the checkout at `root`, in the request's order, within the
+ * limits of a commit's. A file that is no longer uncommitted, or no longer holds the `content` of the
+ * request before or after its patch was read, is `stale` alone. Only a path Git names as uncommitted
+ * is read, so no path of a request reaches another file. A hidden file, and one paired with a hidden
+ * one by a rename or copy, is `missing` and never read. `COMMIT_READ_STALE` when there is another
+ * last commit or other diff settings than the manifest's. The request is validated by the caller.
+ * Reads only.
+ */
+export async function readWorktreeFilePatches(
+  root: string,
+  request: WorktreePatchesRequest,
+  isHidden: (path: string) => boolean,
+): Promise<WorktreePatches> {
+  const { tree, readKey } = await readWorktreeBase(root);
+  if (readKey !== request.readKey) {
+    throw new DocumentError(
+      'COMMIT_READ_STALE',
+      'The last commit or the diff settings changed since the files were listed; list them again.',
+    );
+  }
+
+  const [{ tracked, untracked }, paired] = await Promise.all([
+    readUncommittedPaths(root),
+    pathsPairedWithHidden(root, diffIndexOf(tree, ['-z', '--name-status']), isHidden),
+  ]);
+  const added = new Set(untracked);
+  const hidden = (path: string | undefined) =>
+    path !== undefined && (isHidden(path) || paired.has(path));
+  const patchOf = (path: string, previousPath: string | undefined, held: HeldNow) =>
+    readFilePatch(path, request.full === true, async (options) => {
+      if (!added.has(path)) {
+        const args = [
+          ...diffIndexOf(tree, ['-p', '-U3']),
+          '--',
+          ...pathspecsOf(path, previousPath),
+        ];
+
+        return filePatchOf(await readGit(root, args, options), path, previousPath);
+      }
+
+      if (held.state === 'link') {
+        return addedLinkPatch(path, held.target);
+      }
+
+      return held.state === 'file' ? addedFilePatch(root, path, options) : undefined;
+    });
+
+  return {
+    files: await inBatches(
+      request.files,
+      PATCH_CONCURRENCY,
+      async ({ path, previousPath, content }): Promise<WorktreeFilePatch> => {
+        if (hidden(path) || hidden(previousPath)) {
+          return { path, state: 'missing' };
+        }
+
+        if (!tracked.has(path) && !added.has(path)) {
+          return { path, state: 'stale' };
+        }
+
+        const held = await readHeldNow(root, path);
+        if (contentOf(held) !== content) {
+          return { path, state: 'stale' };
+        }
+
+        const patch = await patchOf(path, previousPath, held);
+
+        return contentOf(await readHeldNow(root, path)) === content
+          ? patch
+          : { path, state: 'stale' };
+      },
+    ),
+  };
+}

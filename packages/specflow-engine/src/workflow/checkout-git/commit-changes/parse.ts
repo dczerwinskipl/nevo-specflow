@@ -69,11 +69,14 @@ function pathAt(tokens: readonly string[], index: number): string {
 }
 
 /**
- * `git diff-tree -r -z --raw --numstat -M -C` of two trees: every raw entry, then every numstat
- * entry, in the same order. A rename or copy names its source, then its destination (numstat with
- * an empty path field). Binary files count `-` lines.
+ * The entries of `-r -z --raw --numstat -M -C`: every raw entry, then every numstat entry. A rename
+ * or copy names its source, then its destination (numstat with an empty path field). Binary files
+ * count `-` lines.
  */
-export function parseDiffTree(output: string): DiffTreeChange[] {
+function parseEntries(output: string): {
+  readonly raw: readonly RawEntry[];
+  readonly numstat: readonly NumstatEntry[];
+} {
   const tokens = output.split('\0');
   const raw: RawEntry[] = [];
   const numstat: NumstatEntry[] = [];
@@ -147,30 +150,66 @@ export function parseDiffTree(output: string): DiffTreeChange[] {
     }
   }
 
+  return { raw, numstat };
+}
+
+function changeOf(entry: RawEntry, counted: NumstatEntry): DiffTreeChange {
+  if (counted.path !== entry.path || counted.previousPath !== entry.previousPath) {
+    unexpected('raw and numstat entries differ');
+  }
+
+  const oldSide = entry.oldMode !== ABSENT_MODE;
+  const newSide = entry.newMode !== ABSENT_MODE;
+
+  return {
+    status: entry.status,
+    path: entry.path,
+    ...(entry.previousPath !== undefined ? { previousPath: entry.previousPath } : {}),
+    ...(oldSide ? { oldMode: entry.oldMode, oldObject: entry.oldObject } : {}),
+    ...(newSide ? { newMode: entry.newMode, newObject: entry.newObject } : {}),
+    additions: counted.additions,
+    deletions: counted.deletions,
+    binary: counted.binary,
+  };
+}
+
+/** `git diff-tree` of two trees with the options of {@link parseEntries}: both lists in one order. */
+export function parseDiffTree(output: string): DiffTreeChange[] {
+  const { raw, numstat } = parseEntries(output);
   if (raw.length !== numstat.length) {
     unexpected('raw and numstat entries differ');
   }
 
-  return raw.map((entry, position) => {
-    const counted = numstat[position]!;
-    if (counted.path !== entry.path || counted.previousPath !== entry.previousPath) {
+  return raw.map((entry, position) => changeOf(entry, numstat[position]!));
+}
+
+/**
+ * `git diff-index` of a commit and the checkout with the options of {@link parseEntries}. Git names a
+ * file here also when only its times differ from the index, which nothing refreshes for a read; such
+ * a file has no line counts and is left out. The object of a file that is not staged as it is reads
+ * as absent.
+ */
+export function parseDiffIndex(output: string): DiffTreeChange[] {
+  const { raw, numstat } = parseEntries(output);
+  let position = 0;
+  const changes: DiffTreeChange[] = [];
+  for (const entry of raw) {
+    const counted = numstat[position];
+    if (counted?.path === entry.path) {
+      position += 1;
+      const { newObject, ...change } = changeOf(entry, counted);
+      const isKnown = newObject !== undefined && !/^0+$/u.test(newObject);
+      changes.push({ ...change, ...(isKnown ? { newObject } : {}) });
+    } else if (entry.status !== 'M') {
       unexpected('raw and numstat entries differ');
     }
+  }
 
-    const oldSide = entry.oldMode !== ABSENT_MODE;
-    const newSide = entry.newMode !== ABSENT_MODE;
+  if (position !== numstat.length) {
+    unexpected('raw and numstat entries differ');
+  }
 
-    return {
-      status: entry.status,
-      path: entry.path,
-      ...(entry.previousPath !== undefined ? { previousPath: entry.previousPath } : {}),
-      ...(oldSide ? { oldMode: entry.oldMode, oldObject: entry.oldObject } : {}),
-      ...(newSide ? { newMode: entry.newMode, newObject: entry.newObject } : {}),
-      additions: counted.additions,
-      deletions: counted.deletions,
-      binary: counted.binary,
-    };
-  });
+  return changes;
 }
 
 const NAME_STATUS = /^([AMDRCT])\d*$/u;

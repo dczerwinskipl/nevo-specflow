@@ -20,7 +20,6 @@ const stateOf = (paths: readonly string[]): CheckoutGitState => ({
   branch: 'feature/sso',
   revision: String(paths.length),
   files: paths.map((path) => ({ path, status: 'M', kind: 'outside' })),
-  incomplete: false,
   attempts: [],
   waits: {},
 });

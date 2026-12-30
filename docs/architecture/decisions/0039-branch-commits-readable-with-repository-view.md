@@ -12,6 +12,7 @@ summary: >
   and, for a caller with the new capability repository.view at the project scope, every commit
   reachable from the HEAD of the Specification's checkout. Every other commit, whether it exists
   elsewhere or the caller lacks the capability, is the same 404 COMMIT_NOT_FOUND as an unknown sha.
+  The content of the uncommitted files of the checkout needs the same capability.
 related:
   - adr.0029-owner-commit-of-checkout-files
   - adr.0038-specification-branch-update
@@ -65,6 +66,18 @@ Specification-scoped grant or a viewer can read, and without rebuilding the auth
 7. **UI.** The commit list answers `canViewChanges`, computed by the Runtime (true for
    `range=branch` with `repository.view` at `{projectId}`); each entry then offers the shared
    View changes action, and the viewer names the commit by its subject and its Task.
+8. **Uncommitted files** (owner decision, 2026-12-29). The content of the uncommitted files of the
+   Specification's checkout (`/git/worktree/changes` and `/patches`) needs `spec.view` and
+   `repository.view` at `{projectId}`, checked in one place in the Runtime. Without it the reads are
+   a 403: they name no commit, so there is nothing to probe. The Git state keeps naming the files
+   and their kinds under `spec.view` alone, as before.
+   - The rules of point 6 hide the same files. A hidden file is listed without its patch, as in a
+     commit.
+   - The reads never write to the repository: no index refresh, no `git add`, no temporary index.
+     They use `git status` and `git diff-index` without optional locks; `git diff HEAD` is not
+     used, because it rewrites the index.
+   - A symbolic link is shown as a link, by its own target. Nothing opens what it points at, inside
+     the checkout or outside.
 
 ## Consequences
 

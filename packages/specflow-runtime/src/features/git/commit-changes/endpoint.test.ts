@@ -114,6 +114,8 @@ function fakeSource(overrides: Partial<CommitSource> = {}) {
     commitPatches: vi.fn<CommitSource['commitPatches']>(() => Promise.resolve(patches)),
     rangeChanges: vi.fn<CommitSource['rangeChanges']>(() => Promise.resolve(rangeChanges)),
     rangePatches: vi.fn<CommitSource['rangePatches']>(() => Promise.resolve(rangePatches)),
+    worktreeChanges: vi.fn(() => Promise.reject(new Error('not expected'))),
+    worktreePatches: vi.fn(() => Promise.reject(new Error('not expected'))),
     ...overrides,
   };
 

@@ -6267,6 +6267,10 @@
                       ]
                     }
                   ]
+                },
+                "content": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
                 }
               },
               "additionalProperties": false
@@ -77818,6 +77822,10 @@
                                   },
                                   "edited": {
                                     "type": "boolean"
+                                  },
+                                  "content": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{64}$"
                                   }
                                 },
                                 "additionalProperties": false
@@ -77894,6 +77902,10 @@
                                         ]
                                       }
                                     ]
+                                  },
+                                  "content": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{64}$"
                                   }
                                 },
                                 "additionalProperties": false
@@ -77934,6 +77946,10 @@
                                         ]
                                       }
                                     ]
+                                  },
+                                  "content": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{64}$"
                                   }
                                 },
                                 "additionalProperties": false
@@ -80120,6 +80136,10 @@
                           },
                           "edited": {
                             "type": "boolean"
+                          },
+                          "content": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
                           }
                         },
                         "additionalProperties": false
@@ -80196,6 +80216,10 @@
                                 ]
                               }
                             ]
+                          },
+                          "content": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
                           }
                         },
                         "additionalProperties": false
@@ -80236,6 +80260,10 @@
                                 ]
                               }
                             ]
+                          },
+                          "content": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
                           }
                         },
                         "additionalProperties": false
@@ -101176,7 +101204,6 @@
                         "branch",
                         "revision",
                         "files",
-                        "incomplete",
                         "attempts",
                         "waits"
                       ],
@@ -101354,8 +101381,27 @@
                           },
                           "maxItems": 100000
                         },
-                        "incomplete": {
-                          "type": "boolean"
+                        "incompleteCause": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "too-many-files"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "records-unreadable"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "status-unreadable"
+                              ]
+                            }
+                          ]
                         },
                         "operation": {
                           "type": "object",
@@ -103628,6 +103674,742 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 100
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "maxItems": 15
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request or the addressed content is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media type.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/git/worktree/changes": {
+      "get": {
+        "operationId": "getSpecsBySpecIdGitWorktreeChanges",
+        "summary": "Read the changed files of the uncommitted work of a Specification",
+        "tags": [
+          "Documents"
+        ],
+        "description": "Read the manifest of every uncommitted file of the checkout of the Specification (staged or not, and files Git does not know yet; ignored ones are left out), compared with its last commit. The fields are those of the commit changes read without a commit; readAt says when. There is no limit on the number of files. content of a file is a digest of what it holds (a symbolic link: of its own target, which is never followed); a patches request sends it back, and the readiness of a branch update names the same one. unmerged marks a file in conflict, listed also when it is the same as in the last commit. Attributes come from the checkout. A hidden file is listed as in the commit changes read. Needs spec.view on the Specification and repository.view at the project scope {projectId} (a Specification- or Session-scoped grant does not count). Git off, an unavailable checkout or an unreadable repository is 503 SPEC_SOURCE_UNAVAILABLE with the details.cause of the commit changes read. Reads Git and the files; never writes, and takes no lock.",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "repository",
+                    "readKey",
+                    "readAt",
+                    "totals",
+                    "files"
+                  ],
+                  "properties": {
+                    "repository": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "readKey": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "readAt": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "totals": {
+                      "type": "object",
+                      "required": [
+                        "files",
+                        "additions",
+                        "deletions"
+                      ],
+                      "properties": {
+                        "files": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "additions": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "deletions": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "status",
+                          "additions",
+                          "deletions",
+                          "binary",
+                          "object",
+                          "kind"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4096
+                          },
+                          "previousPath": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4096
+                          },
+                          "status": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "A"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "M"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "D"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "R"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "C"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "T"
+                                ]
+                              }
+                            ]
+                          },
+                          "additions": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "deletions": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "binary": {
+                            "type": "boolean"
+                          },
+                          "oldMode": {
+                            "type": "string",
+                            "pattern": "^[0-7]{6}$"
+                          },
+                          "newMode": {
+                            "type": "string",
+                            "pattern": "^[0-7]{6}$"
+                          },
+                          "object": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "file"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "symlink"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "submodule"
+                                ]
+                              }
+                            ]
+                          },
+                          "oldSize": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "newSize": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "submodule": {
+                            "type": "object",
+                            "properties": {
+                              "old": {
+                                "type": "string",
+                                "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+                              },
+                              "new": {
+                                "type": "string",
+                                "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "symlink": {
+                            "type": "object",
+                            "properties": {
+                              "oldTarget": {
+                                "type": "string",
+                                "maxLength": 4096
+                              },
+                              "newTarget": {
+                                "type": "string",
+                                "maxLength": 4096
+                              },
+                              "truncated": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "code"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "specflow-record"
+                                ]
+                              }
+                            ]
+                          },
+                          "hidden": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ]
+                          },
+                          "content": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          },
+                          "unmerged": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request or the addressed content is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/git/worktree/patches": {
+      "post": {
+        "operationId": "postSpecsBySpecIdGitWorktreePatches",
+        "summary": "Read the patches of uncommitted files of a Specification",
+        "tags": [
+          "Documents"
+        ],
+        "description": "Read the unified patches of 1 to 15 uncommitted files, each named as in the manifest with its content (absent as it was there). The request, the answers per file, the size limits and hiding are those of the commit patches read, and one more answer: stale is a file that is no longer uncommitted or no longer holds that content, before or after its patch was read; the other files are answered, and the client reads the manifest again for this one. 409 COMMIT_READ_STALE: the checkout has another last commit, or other diff settings, than the manifest's readKey names. Rights and refusals are those of the manifest. A POST because a batch of long paths does not fit a URL: it reads and never writes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "readKey",
+                  "files"
+                ],
+                "properties": {
+                  "readKey": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{32}$"
+                  },
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "path"
+                      ],
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4096
+                        },
+                        "previousPath": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4096
+                        },
+                        "content": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{64}$"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 15
+                  },
+                  "full": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "files"
+                  ],
+                  "properties": {
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "path",
+                              "state",
+                              "patch",
+                              "bytes"
+                            ],
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 4096
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "patch"
+                                ]
+                              },
+                              "patch": {
+                                "type": "string"
+                              },
+                              "bytes": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "path",
+                              "state",
+                              "limit",
+                              "limitBytes"
+                            ],
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 4096
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "too-large"
+                                ]
+                              },
+                              "limit": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "threshold"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "hard"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "limitBytes": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "path",
+                              "state"
+                            ],
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 4096
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "missing"
+                                ]
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "path",
+                              "state",
+                              "cause"
+                            ],
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 4096
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "unavailable"
+                                ]
+                              },
+                              "cause": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "path",
+                              "state"
+                            ],
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 4096
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "stale"
+                                ]
                               }
                             },
                             "additionalProperties": false

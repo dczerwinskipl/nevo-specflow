@@ -15,15 +15,13 @@ import type {
 
 import { readRegistrySnapshot, type SpecFlowEngine } from '../../../application';
 import { ATTR_SOURCE_MIN_GIT, supportsAttrSource } from '../../../git/attr-source';
-import { GitCapabilityError } from '../../../git/errors';
 import { DocumentError } from '../../../specs/document-rules/errors';
-import { resolveSpecificationForRead } from '../../../specs/discovery';
 import { integrationBranchOf, resolveIntegrationBranch } from '../../../specs/integration-branch';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
 import { findUpstreamBranch } from '../../../version-control/remote/branches';
-import { readProjectGitPolicy } from '../../../version-control/worktrees/config';
 import type { AgentAttemptDependencies } from '../../agent/dependencies';
-import { commitNotFound, gitFailureCause, isComparisonOf, isReachableFromHead } from './git';
+import { openCheckout, readingRepository } from '../repository-read';
+import { commitNotFound, isComparisonOf, isReachableFromHead } from './git';
 import { readCommitManifest, readRangeManifest } from './manifest';
 import { readCommitFilePatches, readRangeFilePatches } from './patches';
 import { isAttemptCommitOf } from './provenance';
@@ -46,30 +44,6 @@ export type HiddenCommitPaths = (root: string) => Promise<(path: string) => bool
  * the project's repository. Any other commit reads exactly as an unknown one.
  */
 export type CommitReadAccess = 'attempts' | 'branch';
-
-/**
- * The project's Git policy and the Specification's available checkout; `SPEC_SOURCE_UNAVAILABLE`
- * with Git off (`git-off`) or the checkout unavailable (`checkout-unavailable`).
- */
-async function openCheckout(engine: SpecFlowEngine, specId: string) {
-  const policy = (await readProjectGitPolicy(engine.context)).policy;
-  if (!policy.enabled) {
-    throw new DocumentError('SPEC_SOURCE_UNAVAILABLE', 'Git is off for this project.', {
-      cause: 'git-off',
-    });
-  }
-
-  const found = await resolveSpecificationForRead(engine, specId);
-  if (found.status !== 'available') {
-    throw new DocumentError(
-      'SPEC_SOURCE_UNAVAILABLE',
-      'The checkout of the Specification is unavailable.',
-      { cause: 'checkout-unavailable' },
-    );
-  }
-
-  return { policy, found };
-}
 
 /**
  * The repository root of the Specification and its folder (`specs/active/<slug>`) once the range
@@ -154,25 +128,6 @@ async function assertCommitReadSupported(root: string): Promise<void> {
       `Reading a commit's changes needs Git ${ATTR_SOURCE_MIN_GIT} or newer.`,
       { cause: 'git-version-unsupported' },
     );
-  }
-}
-
-/**
- * A Git failure of a commit-wide read is the repository being unreadable now, with why
- * (`gitFailureCause`: a timeout, the output cap, unexpected output, no repository, no Git, a failed
- * read). A patch's own failure stays with its file (`readCommitFilePatches`).
- */
-async function readingRepository<T>(read: () => Promise<T>): Promise<T> {
-  try {
-    return await read();
-  } catch (error) {
-    if (error instanceof GitCapabilityError) {
-      throw new DocumentError('SPEC_SOURCE_UNAVAILABLE', 'The repository cannot be read.', {
-        cause: gitFailureCause(error),
-      });
-    }
-
-    throw error;
   }
 }
 

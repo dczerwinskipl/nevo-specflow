@@ -19,24 +19,23 @@ export const COMMIT_READ_TIMEOUT_MS = 60_000;
  * prefixes. A path is named by {@link literalPathspec}; the Git environment (`GIT_*_PATHSPECS`
  * included) is never inherited.
  */
-const BASE = [
+export const BASE = [
   '--no-replace-objects',
   '-c',
   'core.quotePath=false',
   '-c',
   'core.attributesFile=',
 ] as const;
-const DIFF_OPTIONS = [
-  '-r',
-  '-M',
-  '-C',
-  '--no-commit-id',
+/** How every patch is written, whatever the user's settings. */
+export const PATCH_FORMAT = [
   '--no-ext-diff',
   '--no-textconv',
   '--no-color',
   '--src-prefix=a/',
   '--dst-prefix=b/',
 ] as const;
+/** Every changed path, with renames and copies paired. */
+export const COMPARE_OPTIONS = ['-r', '-M', '-C', ...PATCH_FORMAT] as const;
 
 /**
  * A repository path as a pathspec that names exactly it: from the repository's top, no wildcards.
@@ -47,7 +46,7 @@ const DIFF_OPTIONS = [
 export const literalPathspec = (path: string): string => `:(top,literal)${path}`;
 
 /** The reason of a read Git ended with a non-zero exit. */
-const EXIT_CODE_REASON = 'exit-code';
+export const EXIT_CODE_REASON = 'exit-code';
 
 /** A read-only Git process in `root`; a non-zero exit is a failure of the read. */
 export async function readGit(
@@ -225,7 +224,8 @@ export function diffTreeOf(
     `--attr-source=${sha}`,
     'diff-tree',
     ...options,
-    ...DIFF_OPTIONS,
+    '--no-commit-id',
+    ...COMPARE_OPTIONS,
     ...(parent === null ? ['--root', sha] : [parent, sha]),
   ];
 }

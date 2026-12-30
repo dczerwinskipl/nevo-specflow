@@ -84,8 +84,10 @@ export type WorktreePatchesRequest = Static<typeof WorktreePatchesRequestSchema>
 
 /**
  * One requested file: the answers of a commit's patch ({@link CommitFilePatchSchema}), or `stale`:
- * the file no longer holds the `content` of the request, before or after its patch was read. The
- * other files are answered as usual; the client reads the manifest again for this one.
+ * the file is no longer uncommitted, or no longer holds the `content` of the request before or after
+ * its patch was read. The other files are answered as usual; the client reads the manifest again for
+ * this one. `missing`: a hidden file, one in conflict that is the same as in the last commit, or a
+ * repository inside the checkout.
  */
 export const WorktreeFilePatchSchema = Type.Union([
   ...CommitFilePatchSchema.anyOf,

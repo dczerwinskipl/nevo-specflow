@@ -95,7 +95,6 @@ describe('TaskAuthoringView layout', () => {
           branch: 'feature/sign-in',
           revision: 'r1',
           files: [],
-          incomplete: false,
           attempts: [],
           ...(merging
             ? {

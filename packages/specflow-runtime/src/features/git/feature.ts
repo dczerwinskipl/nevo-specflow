@@ -15,6 +15,7 @@ import {
   type CheckoutAgentSource,
   type CheckoutGitSource,
 } from './source';
+import { worktreeChangesEndpoint } from './worktree-changes/endpoint';
 
 export interface GitFeatureDependencies {
   /**
@@ -35,7 +36,8 @@ export interface GitFeatureDependencies {
 
 /**
  * The owner's Git of a Specification's checkout (ADR 0029): the state behind the Repository block,
- * the commit of chosen files, the changes of a commit (ADR 0039, which owns `repository.view`), the
+ * the commit of chosen files, the changes of a commit and of the uncommitted files (ADR 0039, which
+ * owns `repository.view`), the
  * project's remote (ADR 0044) and the pull requests on its host (ADR 0046). Without an Engine the
  * routes are unavailable; the demo Runtime brings sources of its own for the ones it can answer.
  */
@@ -57,6 +59,7 @@ export function createGitFeature(dependencies: GitFeatureDependencies = {}): Run
         dependencies.projectId?.() ?? dependencies.engine?.context.project.projectId;
       app.register(checkoutGitRoutes, { ...(source ? { source } : {}), projectId });
       app.register(commitChangesEndpoint, { ...(source ? { source } : {}), projectId });
+      app.register(worktreeChangesEndpoint, { ...(source ? { source } : {}), projectId });
       const changeRequests =
         dependencies.changeRequests ??
         (engine ? createEngineChangeRequestSource(engine, dependencies.environment) : undefined);

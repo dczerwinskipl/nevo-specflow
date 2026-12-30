@@ -147,7 +147,7 @@ export async function engineAttributionFacts(
     (entry) => entry.workspaceId === workspaceId,
   );
   if (!workspace) {
-    return { paths: [], incomplete: true };
+    return { paths: [], incomplete: true, incompleteCause: 'records-unreadable' };
   }
 
   // Read on both sides of Git's answer: a commit that ends in between takes its entries out of the
@@ -158,7 +158,7 @@ export async function engineAttributionFacts(
     unclean = await listUncleanPaths(workspace.root);
   } catch {
     // Git cannot tell what is uncommitted: nothing is attributed (an attribution refusal, not Close's).
-    return { paths: [], incomplete: true };
+    return { paths: [], incomplete: true, incompleteCause: 'status-unreadable' };
   }
 
   const after = await engineWritesOf(engine, workspaceId);

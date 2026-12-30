@@ -3584,7 +3584,7 @@
       "status": "current",
       "file": "docs/architecture/decisions/0039-branch-commits-readable-with-repository-view.md",
       "read_when": [],
-      "summary": "The changes reads of a Specification open its agent attempt commits under spec.view, as before, and, for a caller with the new capability repository.view at the project scope, every commit reachable from the HEAD of the Specification's checkout. Every other commit, whether it exists elsewhere or the caller lacks the capability, is the same 404 COMMIT_NOT_FOUND as an unknown sha.",
+      "summary": "The changes reads of a Specification open its agent attempt commits under spec.view, as before, and, for a caller with the new capability repository.view at the project scope, every commit reachable from the HEAD of the Specification's checkout. Every other commit, whether it exists elsewhere or the caller lacks the capability, is the same 404 COMMIT_NOT_FOUND as an unknown sha. The content of the uncommitted files of the checkout needs the same capability.",
       "related": [
         "adr.0029-owner-commit-of-checkout-files",
         "adr.0038-specification-branch-update",

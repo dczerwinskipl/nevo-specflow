@@ -24,7 +24,6 @@ const clean: GitOn = {
   branch: 'feature/sign-in',
   revision: 'r1',
   files: [],
-  incomplete: false,
   attempts: [],
   waits: {},
 };
@@ -68,8 +67,12 @@ describe('checkoutWorkingTree', () => {
       waits: { runWithAgent: held, commit: held, confirm: held, close: held },
     };
     expect(checkoutWorkingTree(working)).toEqual({ state: 'dirty', count: 1, calm: true });
-    expect(checkoutWorkingTree({ ...working, incomplete: true })).toMatchObject({ calm: true });
-    expect(checkoutWorkingTree({ ...clean, incomplete: true })).not.toHaveProperty('calm');
+    expect(checkoutWorkingTree({ ...working, incompleteCause: 'too-many-files' })).toMatchObject({
+      calm: true,
+    });
+    expect(checkoutWorkingTree({ ...clean, incompleteCause: 'too-many-files' })).not.toHaveProperty(
+      'calm',
+    );
   });
 });
 

@@ -12,7 +12,6 @@ it('names an artifact nobody commits, never one SpecFlow is still committing', (
       { ...file, path: 'specs/active/sso/design.md' },
       { ...file, path: 'specs/active/sso/overview.md', locked: 'document-save-pending' },
     ],
-    incomplete: false,
     attempts: [],
     waits: { close: 'uncommitted-files' },
   };

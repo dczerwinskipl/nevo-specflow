@@ -574,7 +574,6 @@ describe('agent work whose commit failed', () => {
           branch: 'feature/sign-in',
           revision: 'r1',
           files: [],
-          incomplete: false,
           operation: { kind: 'merge', startedBy: 'git' },
           attempts: [],
           waits: {

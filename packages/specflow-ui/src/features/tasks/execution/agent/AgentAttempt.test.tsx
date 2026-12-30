@@ -2271,7 +2271,6 @@ function gitState(paths: readonly string[]): CheckoutGitState {
       })),
       { path: record, status: 'M', kind: 'saved' },
     ],
-    incomplete: false,
     // The Engine names an attempt only while some of its work is uncommitted.
     attempts:
       paths.length > 0
@@ -2388,7 +2387,11 @@ describe('taking over an agent that stopped', () => {
   });
 
   it('names no files and does not claim there are none when the checkout cannot tell them apart', async () => {
-    renderNow('stopped', {}, { git: { ...gitState([]), incomplete: true } as CheckoutGitState });
+    renderNow(
+      'stopped',
+      {},
+      { git: { ...gitState([]), incompleteCause: 'too-many-files' } as CheckoutGitState },
+    );
 
     await openTakeOver();
     const dialog = await screen.findByRole('dialog');

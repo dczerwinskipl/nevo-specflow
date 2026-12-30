@@ -7,6 +7,9 @@ import type {
   CommitPatchesRequest,
   RangeChanges,
   RangePatches,
+  WorktreeChanges,
+  WorktreePatches,
+  WorktreePatchesRequest,
 } from '@nevo/specflow-contracts/documents';
 import {
   commitCheckoutFiles,
@@ -15,6 +18,8 @@ import {
   readCommitPatches,
   readRangeChanges,
   readRangePatches,
+  readWorktreeChanges,
+  readWorktreePatches,
   runBranchRead,
   type AgentAttemptDependencies,
   type CheckoutGitDependencies,
@@ -67,6 +72,10 @@ export interface CheckoutGitSource {
     request: CommitPatchesRequest,
     access: CommitReadAccess,
   ): Promise<RangePatches>;
+  /** The manifest of the uncommitted files; hidden files as for a commit. */
+  worktreeChanges(specId: string): Promise<WorktreeChanges>;
+  /** The patches of a batch of the uncommitted files; a hidden file's is `missing`. */
+  worktreePatches(specId: string, request: WorktreePatchesRequest): Promise<WorktreePatches>;
 }
 
 /** Who holds a checkout, as agent execution tells it (absent: the execution claim alone decides). */
@@ -147,6 +156,12 @@ export function createEngineCheckoutGitSource(
     },
     async rangePatches(specId, base, head, request, access) {
       return readRangePatches(engine, specId, base, head, request, hiddenCommitPaths, access);
+    },
+    async worktreeChanges(specId) {
+      return readWorktreeChanges(engine, specId, hiddenCommitPaths);
+    },
+    async worktreePatches(specId, request) {
+      return readWorktreePatches(engine, specId, request, hiddenCommitPaths);
     },
   };
 }

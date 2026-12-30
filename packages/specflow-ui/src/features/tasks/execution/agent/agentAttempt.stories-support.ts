@@ -149,7 +149,6 @@ export const stoppedAttemptGit: CheckoutGitApi = {
           kind: 'saved' as const,
         },
       ],
-      incomplete: false,
       attempts: [
         {
           attemptId: ATTEMPT_ID,

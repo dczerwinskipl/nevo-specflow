@@ -61,7 +61,7 @@ export function checkoutNote(t: TFunction, state: On): CheckoutNote | undefined 
   }
 
   // Nothing here can commit them, whoever they wait for.
-  if (state.incomplete) {
+  if (state.incompleteCause) {
     return { text: t('git.repository.incomplete'), tone: 'attention' };
   }
 
@@ -235,7 +235,7 @@ export function RepositoryBlock({
           ? { viewAll: { label: t('git.repository.openRepository'), onPress: onOpenRepository } }
           : {})}
         actions={
-          state && count === 0 && !state.incomplete ? (
+          state && count === 0 && !state.incompleteCause ? (
             <span className="flex items-center gap-1.5 text-body-sm text-content-secondary">
               <Icon
                 name={operation ? 'triangle-alert' : 'circle-check'}
@@ -255,7 +255,7 @@ export function RepositoryBlock({
             {state.base ? <Fact label={t('git.repository.base')} value={state.base} /> : null}
             {pullRequest}
           </dl>
-          {count > 0 || state.incomplete ? (
+          {count > 0 || state.incompleteCause ? (
             <div className="flex min-w-0 items-start gap-3 border-t border-divider pt-3">
               <productIcons.uncommittedFiles
                 aria-hidden="true"
@@ -306,7 +306,7 @@ export function RepositoryBlock({
                   </InlineNote>
                 ) : null}
               </div>
-              {!state.incomplete && !operation && count > 0 ? (
+              {!state.incompleteCause && !operation && count > 0 ? (
                 <Button
                   size="sm"
                   // Primary only while a commit is asked for: never while it waits.

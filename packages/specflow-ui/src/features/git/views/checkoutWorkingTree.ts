@@ -14,16 +14,16 @@ export function checkoutWorkingTree(
     return undefined;
   }
 
-  const uncommitted = git.files.length > 0 || git.incomplete;
+  const uncommitted = git.files.length > 0 || git.incompleteCause !== undefined;
   const agentHolds =
     git.waits.commit === 'agent-working' || git.waits.commit === 'agent-outcome-unknown';
-  const asked = isCommitAsked(git) || (git.incomplete && !agentHolds);
+  const asked = isCommitAsked(git) || (git.incompleteCause !== undefined && !agentHolds);
 
   return {
     state: git.operation?.kind ?? (uncommitted ? 'dirty' : 'clean'),
     count: git.files.length,
     ...(git.operation?.startedBy === 'git' ? { startedInGit: true } : {}),
     ...(uncommitted && !git.operation && !asked ? { calm: true } : {}),
-    ...(git.incomplete ? { incomplete: true } : {}),
+    ...(git.incompleteCause ? { incomplete: true } : {}),
   };
 }

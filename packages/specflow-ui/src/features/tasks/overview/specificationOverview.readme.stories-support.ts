@@ -220,7 +220,6 @@ function checkout(files: readonly CheckoutFile[]): CheckoutGitApi {
     base: 'main',
     revision: `revision-${files.length}`,
     files: [...files],
-    incomplete: false,
     attempts: [],
     waits: {
       ...(files.some((entry) => entry.kind !== 'saved')

@@ -131,7 +131,6 @@ describe('FailedDocumentCommits', () => {
         branch: 'feature/sign-in',
         revision: 'r1',
         files: [],
-        incomplete: false,
         operation: { kind: 'merge', startedBy: 'git' },
         attempts: [],
         waits: { commit: 'git-operation-in-progress', close: 'git-operation-in-progress' },

@@ -49,7 +49,6 @@ it.each<[string, On['waits'], string]>([
     branch: 'feature/sso',
     revision: 'r1',
     files: [{ path: 'src/a.ts', status: 'M', kind: 'outside' }],
-    incomplete: false,
     attempts: [],
     waits,
   };

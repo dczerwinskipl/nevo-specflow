@@ -127,7 +127,6 @@ function stateOf(git: GitWidgetCase): CheckoutGitState {
     base: 'main',
     revision: `revision-${git}`,
     files: [...files],
-    incomplete: false,
     attempts:
       git === 'task-page'
         ? [

@@ -38,7 +38,6 @@ const CHECKOUT: Extract<CheckoutGitState, { git: 'on' }> = {
   head: REMOTE_HEAD,
   revision: 'r1',
   files: [],
-  incomplete: false,
   attempts: [],
   waits: {},
 };

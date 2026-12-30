@@ -13,7 +13,6 @@ const git = vi.hoisted(() => ({
     branch: 'feature/sso',
     revision: 'r1',
     files: [{ path: 'src/a.ts', status: 'M', kind: 'outside' }],
-    incomplete: false,
     attempts: [],
     waits: { runWithAgent: 'uncommitted-files', close: 'uncommitted-files' },
   },

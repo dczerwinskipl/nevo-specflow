@@ -98,7 +98,10 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
 - `GET /api/specs/{specId}/git` reads the Git state of the Specification's checkout (every
   uncommitted file by kind, what waits and for whom). `head` is the commit of HEAD, and `holder` says that an
   `operation` of SpecFlow (a branch update, a Close) or an `agent` works in the checkout. A change of
-  either does not make a commit stale, as `revision` identifies only the files. `POST /api/specs/{specId}/git/commit` commits chosen
+  either does not make a commit stale, as `revision` identifies only the files.
+  `incompleteCause` is there only when the files could not be read in full, so nothing can be
+  committed: `too-many-files`, `records-unreadable` (SpecFlow's own records of what it wrote) or
+  `status-unreadable`. `POST /api/specs/{specId}/git/commit` commits chosen
   files of it as the owner, a failed or taken-over agent attempt's work included
   ([ADR 0029](../../architecture/decisions/0029-owner-commit-of-checkout-files.md)).
 - `GET /api/specs/{specId}/git/commits/{sha}/changes` reads the files a commit of the
@@ -180,6 +183,28 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
   - The branch update status (`GET /api/specs/{specId}/branch-update`) answers `canCompare`, true
     with `repository.view` at `{projectId}`, for the Repository's View branch changes and View
     incoming changes.
+- `GET /api/specs/{specId}/git/worktree/changes` and
+  `POST /api/specs/{specId}/git/worktree/patches` read the uncommitted files of the
+  Specification's checkout against its last commit: staged or not, and files Git does not know yet
+  (ignored ones are left out). Shapes, limits, batch size and causes are those of the commit reads,
+  with these differences:
+  - They need `spec.view` and `repository.view` at `{projectId}`; without it they are a 403, as
+    nothing here depends on an id the caller names
+    ([ADR 0039](../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)).
+    Git attributes come from the checkout, as `git status` reads them.
+  - The manifest has `readAt` in place of a commit, and lists every file: there is no limit.
+    `content` is a digest of what the file holds, absent when nothing readable is there; of a
+    symbolic link it is the link's own target, which is never followed. `unmerged` marks a file in
+    conflict, listed also when it equals the last commit.
+  - A patches request names each file as the manifest does, `content` included. `stale` is the
+    answer for one that is no longer uncommitted or no longer holds that content, checked before and
+    after its patch is read; the other files of the batch are answered. A file in conflict reads
+    against the last commit, conflict markers included.
+  - `COMMIT_READ_STALE` (409): the checkout has another last commit or other diff settings than
+    the `readKey` names.
+  - The readiness of a branch update (`conflicts`, `outsideChanges`, `included`) carries the same
+    `content`, so a client can tell whether the text it shows is the one the review fingerprint
+    covers.
 
 Task document writes use the Task-scoped `.../documents` and
 `.../document-operations` routes. Saving content and committing it to Git are

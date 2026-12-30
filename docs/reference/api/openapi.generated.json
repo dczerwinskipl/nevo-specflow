@@ -10930,6 +10930,216 @@
             },
             "maxItems": 10
           },
+          "notIntegrated": {
+            "type": "object",
+            "required": [
+              "reason",
+              "branch"
+            ],
+            "properties": {
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "no-remote"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "not-fetched"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "no-integration-branch"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "signed-out"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "no-access"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "host-silent"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "request-open"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "push-first"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "push-blocked"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "pull-first"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "update-first"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "agent-working"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "request-missing"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "merge-by-hand"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "unknown"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "taken-back"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "records-missing"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "specification-changed-in-main"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "other-archive-in-main"
+                    ]
+                  }
+                ]
+              },
+              "branch": {
+                "type": "string"
+              },
+              "changeRequest": {
+                "type": "object",
+                "required": [
+                  "number",
+                  "url"
+                ],
+                "properties": {
+                  "number": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "failure": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "unreachable"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "auth"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "timeout"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "other"
+                    ]
+                  }
+                ]
+              },
+              "retryAt": {
+                "type": "string"
+              },
+              "blocker": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "summary",
+                  "remedy"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  },
+                  "remedy": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "paths": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          },
           "worktree": {
             "type": "object",
             "required": [
@@ -11374,6 +11584,24 @@
                 ]
               }
             ]
+          },
+          "via": {
+            "type": "string",
+            "enum": [
+              "pull-request"
+            ]
+          },
+          "mergedRequest": {
+            "type": "object",
+            "required": [
+              "reference"
+            ],
+            "properties": {
+              "reference": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
           },
           "integrationRequired": {
             "type": "boolean"
@@ -12082,6 +12310,12 @@
               {
                 "type": "string",
                 "enum": [
+                  "main-pending"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
                   "requires-resolution"
                 ]
               },
@@ -12096,9 +12330,15 @@
                 "enum": [
                   "recovery-required"
                 ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "cancelled"
+                ]
               }
             ],
-            "description": "Close operation outcome: completed, cleanup-pending (closed; only its worktree is still on disk, see cleanup), requires-resolution, in-progress or recovery-required. Inspect/retry by unchanged operation id; do not infer Git outcome from an interrupted response."
+            "description": "Close operation outcome: completed, cleanup-pending (closed; only its worktree is still on disk, see cleanup), main-pending (closed through a pull request; the local integration branch does not have the archive yet, see closing), requires-resolution, in-progress (also a Close through a pull request that waits, see closing), recovery-required or cancelled (only in the answer that ended a Close through a pull request; the Specification is open and the operation id is gone). Inspect/retry by unchanged operation id; do not infer Git outcome from an interrupted response."
           },
           "reason": {
             "type": "string",
@@ -13097,6 +13337,474 @@
               }
             },
             "additionalProperties": false
+          },
+          "closing": {
+            "type": "object",
+            "required": [
+              "operationId",
+              "step",
+              "startedAt"
+            ],
+            "properties": {
+              "operationId": {
+                "$ref": "#/components/schemas/OperationId"
+              },
+              "step": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "request"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "waiting"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "merge"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "local-branch"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "worktree"
+                    ]
+                  }
+                ]
+              },
+              "cancelling": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              },
+              "startedAt": {
+                "type": "string"
+              },
+              "closedAt": {
+                "type": "string"
+              },
+              "changeRequest": {
+                "type": "object",
+                "required": [
+                  "number",
+                  "url"
+                ],
+                "properties": {
+                  "number": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "standing": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "at"
+                ],
+                "properties": {
+                  "kind": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "not-fetched"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "push-refused"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "request-refused"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "ci-running"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "ci-failed"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "ci-unknown"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "review"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "host-rules"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "merge-by-hand"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "merge-refused"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "host-silent"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "signed-out"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "no-access"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "git-failed"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "specification-changed-in-main"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "other-changes"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "other-base"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "request-closed"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "merge-not-in-main"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "files-changed"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "not-allowed"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "main-not-level"
+                        ]
+                      }
+                    ]
+                  },
+                  "at": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "auth"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "no-remote"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "no-integration-branch"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "pre-push-hook"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "remote"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "other-repository"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "nothing-new"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "base-not-found"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "branch-not-found"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "new-commits"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "changed"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "blocked"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "not-open"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "not-confirmed"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "refused"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "not-fetched"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "not-on-remote"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "main-folder-elsewhere"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "busy"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "unfinished-operation"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "dirty"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "host-silent"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "own-commits"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "ignored-file-in-the-way"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "changed-meanwhile"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "git-failed"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "archive-missing"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "specification-unreadable"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "binding-changed"
+                        ]
+                      }
+                    ]
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "retryAt": {
+                    "type": "string"
+                  },
+                  "failedLooks": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "additionalProperties": false
+              },
+              "cleanup": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "files-in-use"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "files-need-decision"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "worktree-changed"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "interrupted"
+                    ]
+                  }
+                ]
+              },
+              "failedAt": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "obstacle": {
+            "type": "object",
+            "properties": {
+              "paths": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10
+              },
+              "output": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "filesNotUsed": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
           }
         },
         "additionalProperties": false
@@ -73151,7 +73859,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "Reads the Current or Archive Specifications collection. Omitted collection selects Current; unknown values or extra query keys are rejected. Requires spec.view in at least one scope before accessing the repository, then filters each row using the server-derived Specification scope; no visible rows is a valid 200 response. Classification and sections are Runtime-owned; clients must not derive a new classification from signals. Current and Archive are independent projections, and the separate operations list is never embedded in this response. An invalid project Git policy does not by itself block the read. Cache-Control: no-store.",
+        "description": "Reads the Current or Archive Specifications collection. Omitted collection selects Current; unknown values or extra query keys are rejected. Requires spec.view in at least one scope before accessing the repository, then filters each row using the server-derived Specification scope; no visible rows is a valid 200 response. Classification and sections are Runtime-owned; clients must not derive a new classification from signals. A Specification that is being closed through a pull request has closing; from its closedAt on it is in Archive. Current and Archive are independent projections, and the separate operations list is never embedded in this response. An invalid project Git policy does not by itself block the read. Cache-Control: no-store.",
         "parameters": [
           {
             "schema": {
@@ -73319,6 +74027,452 @@
                                   }
                                 ],
                                 "description": "Task progress: null means unavailable/unknown, not zero completed Tasks. A real empty Task set is completed=0 and total=0."
+                              },
+                              "closing": {
+                                "type": "object",
+                                "required": [
+                                  "operationId",
+                                  "step",
+                                  "startedAt"
+                                ],
+                                "properties": {
+                                  "operationId": {
+                                    "$ref": "#/components/schemas/OperationId"
+                                  },
+                                  "step": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "request"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "waiting"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "merge"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "local-branch"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "worktree"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "cancelling": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
+                                  },
+                                  "startedAt": {
+                                    "type": "string"
+                                  },
+                                  "closedAt": {
+                                    "type": "string"
+                                  },
+                                  "changeRequest": {
+                                    "type": "object",
+                                    "required": [
+                                      "number",
+                                      "url"
+                                    ],
+                                    "properties": {
+                                      "number": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                      },
+                                      "url": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "standing": {
+                                    "type": "object",
+                                    "required": [
+                                      "kind",
+                                      "at"
+                                    ],
+                                    "properties": {
+                                      "kind": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "not-fetched"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "push-refused"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "request-refused"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "ci-running"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "ci-failed"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "ci-unknown"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "review"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "host-rules"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "merge-by-hand"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "merge-refused"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "host-silent"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "signed-out"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "no-access"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "git-failed"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "specification-changed-in-main"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "other-changes"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "other-base"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "request-closed"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "merge-not-in-main"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "files-changed"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "not-allowed"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "main-not-level"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "at": {
+                                        "type": "string"
+                                      },
+                                      "reason": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "auth"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "no-remote"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "no-integration-branch"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "pre-push-hook"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "remote"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "other-repository"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "nothing-new"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "base-not-found"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "branch-not-found"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "new-commits"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "changed"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "blocked"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "not-open"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "not-confirmed"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "refused"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "not-fetched"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "not-on-remote"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "main-folder-elsewhere"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "busy"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "unfinished-operation"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "dirty"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "host-silent"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "own-commits"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "ignored-file-in-the-way"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "changed-meanwhile"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "git-failed"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "archive-missing"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "specification-unreadable"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "binding-changed"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                      },
+                                      "retryAt": {
+                                        "type": "string"
+                                      },
+                                      "failedLooks": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "cleanup": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "files-in-use"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "files-need-decision"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "worktree-changed"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "interrupted"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "failedAt": {
+                                    "type": "string"
+                                  }
+                                },
+                                "additionalProperties": false
                               },
                               "workflow": {
                                 "anyOf": [
@@ -73899,7 +75053,7 @@
                                     }
                                   }
                                 ],
-                                "description": "Single server-owned Current classification from the Specification workflow run: requires-attention (an attention item or signal) takes precedence over in-progress (the run is at a step, or a Session executes), then not-started and ended. Unknown is used when the workflow cannot be read. Reason is optional for attention."
+                                "description": "Single server-owned Current classification from the Specification workflow run: requires-attention (an attention item or signal, or a closing that waits for somebody) takes precedence over in-progress (the run is at a step, a Session executes, or a closing goes on by itself), then not-started and ended. Unknown is used when the workflow cannot be read. Reason is optional for attention."
                               },
                               "attention": {
                                 "type": "object",
@@ -74870,6 +76024,452 @@
                                   }
                                 ],
                                 "description": "Task progress: null means unavailable/unknown, not zero completed Tasks. A real empty Task set is completed=0 and total=0."
+                              },
+                              "closing": {
+                                "type": "object",
+                                "required": [
+                                  "operationId",
+                                  "step",
+                                  "startedAt"
+                                ],
+                                "properties": {
+                                  "operationId": {
+                                    "$ref": "#/components/schemas/OperationId"
+                                  },
+                                  "step": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "request"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "waiting"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "merge"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "local-branch"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "worktree"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "cancelling": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
+                                  },
+                                  "startedAt": {
+                                    "type": "string"
+                                  },
+                                  "closedAt": {
+                                    "type": "string"
+                                  },
+                                  "changeRequest": {
+                                    "type": "object",
+                                    "required": [
+                                      "number",
+                                      "url"
+                                    ],
+                                    "properties": {
+                                      "number": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                      },
+                                      "url": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "standing": {
+                                    "type": "object",
+                                    "required": [
+                                      "kind",
+                                      "at"
+                                    ],
+                                    "properties": {
+                                      "kind": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "not-fetched"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "push-refused"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "request-refused"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "ci-running"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "ci-failed"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "ci-unknown"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "review"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "host-rules"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "merge-by-hand"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "merge-refused"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "host-silent"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "signed-out"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "no-access"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "git-failed"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "specification-changed-in-main"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "other-changes"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "other-base"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "request-closed"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "merge-not-in-main"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "files-changed"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "not-allowed"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "main-not-level"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "at": {
+                                        "type": "string"
+                                      },
+                                      "reason": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "auth"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "no-remote"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "no-integration-branch"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "pre-push-hook"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "remote"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "other-repository"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "nothing-new"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "base-not-found"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "branch-not-found"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "new-commits"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "changed"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "blocked"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "not-open"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "not-confirmed"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "refused"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "not-fetched"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "not-on-remote"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "main-folder-elsewhere"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "busy"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "unfinished-operation"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "dirty"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "host-silent"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "own-commits"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "ignored-file-in-the-way"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "changed-meanwhile"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "git-failed"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "archive-missing"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "specification-unreadable"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "binding-changed"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                      },
+                                      "retryAt": {
+                                        "type": "string"
+                                      },
+                                      "failedLooks": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "cleanup": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "files-in-use"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "files-need-decision"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "worktree-changed"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "interrupted"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "failedAt": {
+                                    "type": "string"
+                                  }
+                                },
+                                "additionalProperties": false
                               },
                               "completedAt": {
                                 "type": "string",
@@ -94285,7 +95885,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "Close (archive) a single Specification under its workflow gate, using the project Git policy and durable Engine journal. Optional integrateToTargetBranch:false archives without integration; Git-off mode supports archive-only even in a linked checkout, without a Git commit. The request never accepts finishAfterExternalMerge. A successful settled result is 200, also cleanup-pending (closed, its worktree still on disk; the same operation id finishes it), an unsettled operation 202. A worktree with files to decide about is 409 CLOSE_FILES_NEED_DECISION. Workflow/Session blockers are 409 CLOSE_BLOCKED; set-aside agent work, which a Close never deletes, is 409 CLOSE_SET_ASIDE_WORK; document commits pending are 409 DOCUMENT_COMMITS_PENDING; ordinary repository blockers are 422 CLOSE_PREFLIGHT. Do not retry uncertain Git effects with a different operationId.",
+        "description": "Close (archive) a single Specification under its workflow gate, using the project Git policy and durable Engine journal. Optional integrateToTargetBranch:false archives without integration; Git-off mode supports archive-only even in a linked checkout, without a Git commit. The request never accepts finishAfterExternalMerge. A successful settled result is 200, also cleanup-pending (closed, its worktree still on disk; the same operation id finishes it), an unsettled operation 202. In a project whose branches are merged through pull requests the branch of the Specification has to be merged there first (422 CLOSE_PREFLIGHT, notIntegrated says what to do); the Close then opens a pull request with nothing but the archive and answers 202 while it waits for the checks and rules of the repository. The Runtime goes on with it by itself; closing in the answer and GET /api/specs/{specId}/closing say how it stands, and files is kept for the removal of the worktree. A worktree with files to decide about is 409 CLOSE_FILES_NEED_DECISION. Workflow/Session blockers are 409 CLOSE_BLOCKED; set-aside agent work, which a Close never deletes, is 409 CLOSE_SET_ASIDE_WORK; document commits pending are 409 DOCUMENT_COMMITS_PENDING; ordinary repository blockers are 422 CLOSE_PREFLIGHT. Do not retry uncertain Git effects with a different operationId.",
         "requestBody": {
           "required": true,
           "content": {
@@ -94883,6 +96483,175 @@
         }
       }
     },
+    "/api/specs/{specId}/close/operations/{operationId}/cancel": {
+      "post": {
+        "operationId": "postSpecsBySpecIdCloseOperationsByOperationIdCancel",
+        "summary": "Cancel a Specification close operation that goes through a pull request",
+        "tags": [
+          "Specifications"
+        ],
+        "description": "Cancel a Close that waits for its pull request: SpecFlow closes the pull request and the Specification stays open. Needs the permissions of the Close. 200 cancelled when it is over; 202 while the Git host has not confirmed it, and SpecFlow goes on by itself. The merge can still win: closing then goes on, and closedAt says so. 409 CLOSE_ALREADY_MERGING once the merge was asked for or the archive is merged; 409 CLOSE_CONFLICT for a Close without a pull request.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/OperationId"
+            },
+            "in": "path",
+            "name": "operationId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseResult"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted: the operation continues asynchronously.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid. A request that fails its schema validation is answered in this shape too, with `error` `Bad Request` and `code` `FST_ERR_VALIDATION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CloseError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RequestErrorResponse"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/specs/{specId}/close/operations/{operationId}/resume": {
       "post": {
         "operationId": "postSpecsBySpecIdCloseOperationsByOperationIdResume",
@@ -94890,7 +96659,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "Continue an unfinished Close from where it stopped, mostly to remove its worktree (cleanup-pending). Needs the permissions of the Close. files replaces the recorded decision about the files of the worktree. 200 when completed or cleanup-pending, 202 while unsettled. A completed Close answers its result again. A Close with the reason archived-not-merged is not merged this way: start a Worktree Close with a new operationId.",
+        "description": "Continue an unfinished Close from where it stopped, mostly to remove its worktree (cleanup-pending). Needs the permissions of the Close. files replaces the recorded decision about the files of the worktree; while a Close through a pull request is not at the removal yet, it is not used (filesNotUsed). 200 when completed or cleanup-pending, 202 while unsettled. A completed Close answers its result again. A Close through a pull request looks at the Git host now, but never before the retryAt of its standing, and goes on for the caller from then on. A Close with the reason archived-not-merged is not merged this way: start a Worktree Close with a new operationId.",
         "requestBody": {
           "required": true,
           "content": {
@@ -95122,7 +96891,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "Read the Close of the Specification that is to be finished: one that stopped on its way, one whose archive is not merged (reason archived-not-merged; a new Worktree Close merges it), or a closed one whose worktree is still on disk (cleanup-pending). operation is absent when there is none. Otherwise its kind names the resume route: specification-close, worktree-close or workspace-close. Needs the permission to close the Specification and the permissions of the recorded Close. It changes nothing.",
+        "description": "Read the Close of the Specification that is to be finished: one that stopped on its way, one whose archive is not merged (reason archived-not-merged; a new Worktree Close merges it), a closed one whose worktree is still on disk (cleanup-pending), or one that goes through a pull request (closing). operation is absent when there is none. Otherwise its kind names the resume route: specification-close, worktree-close or workspace-close. Needs the permission to close the Specification and the permissions of the recorded Close. It changes nothing.",
         "parameters": [
           {
             "schema": {
@@ -95198,6 +96967,12 @@
                                 {
                                   "type": "string",
                                   "enum": [
+                                    "main-pending"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
                                     "requires-resolution"
                                   ]
                                 },
@@ -95212,9 +96987,15 @@
                                   "enum": [
                                     "recovery-required"
                                   ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "cancelled"
+                                  ]
                                 }
                               ],
-                              "description": "Close operation outcome: completed, cleanup-pending (closed; only its worktree is still on disk, see cleanup), requires-resolution, in-progress or recovery-required. Inspect/retry by unchanged operation id; do not infer Git outcome from an interrupted response."
+                              "description": "Close operation outcome: completed, cleanup-pending (closed; only its worktree is still on disk, see cleanup), main-pending (closed through a pull request; the local integration branch does not have the archive yet, see closing), requires-resolution, in-progress (also a Close through a pull request that waits, see closing), recovery-required or cancelled (only in the answer that ended a Close through a pull request; the Specification is open and the operation id is gone). Inspect/retry by unchanged operation id; do not infer Git outcome from an interrupted response."
                             },
                             "reason": {
                               "type": "string",
@@ -96213,6 +97994,474 @@
                                 }
                               },
                               "additionalProperties": false
+                            },
+                            "closing": {
+                              "type": "object",
+                              "required": [
+                                "operationId",
+                                "step",
+                                "startedAt"
+                              ],
+                              "properties": {
+                                "operationId": {
+                                  "$ref": "#/components/schemas/OperationId"
+                                },
+                                "step": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "request"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "waiting"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "merge"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "local-branch"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "worktree"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "cancelling": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
+                                },
+                                "startedAt": {
+                                  "type": "string"
+                                },
+                                "closedAt": {
+                                  "type": "string"
+                                },
+                                "changeRequest": {
+                                  "type": "object",
+                                  "required": [
+                                    "number",
+                                    "url"
+                                  ],
+                                  "properties": {
+                                    "number": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "standing": {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "at"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "not-fetched"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "push-refused"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "request-refused"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "ci-running"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "ci-failed"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "ci-unknown"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "review"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "host-rules"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "merge-by-hand"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "merge-refused"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "host-silent"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "signed-out"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "no-access"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "git-failed"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "specification-changed-in-main"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "other-changes"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "other-base"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "request-closed"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "merge-not-in-main"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "files-changed"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "not-allowed"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "main-not-level"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string"
+                                    },
+                                    "reason": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "auth"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "no-remote"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "no-integration-branch"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "pre-push-hook"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "remote"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "other-repository"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "nothing-new"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "base-not-found"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "branch-not-found"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "new-commits"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "changed"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "blocked"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "not-open"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "not-confirmed"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "refused"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "not-fetched"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "not-on-remote"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "main-folder-elsewhere"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "busy"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "unfinished-operation"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "dirty"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "host-silent"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "own-commits"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "ignored-file-in-the-way"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "changed-meanwhile"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "git-failed"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "archive-missing"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "specification-unreadable"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "binding-changed"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "retryAt": {
+                                      "type": "string"
+                                    },
+                                    "failedLooks": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "cleanup": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "files-in-use"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "files-need-decision"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "worktree-changed"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "interrupted"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "failedAt": {
+                                  "type": "string"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "obstacle": {
+                              "type": "object",
+                              "properties": {
+                                "paths": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "maxItems": 10
+                                },
+                                "output": {
+                                  "type": "string"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "filesNotUsed": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
                             }
                           },
                           "additionalProperties": false
@@ -96732,6 +98981,606 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ClosePreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid. A request that fails its schema validation is answered in this shape too, with `error` `Bad Request` and `code` `FST_ERR_VALIDATION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CloseError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RequestErrorResponse"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/closing": {
+      "get": {
+        "operationId": "getSpecsBySpecIdClosing",
+        "summary": "Read how a Specification is being closed",
+        "tags": [
+          "Specifications"
+        ],
+        "description": "Read the Close of the Specification that goes through a pull request: its step, what it waits for, and closedAt once the integration branch has the archive. closing is absent when there is none, also after it is over or was cancelled. Requires spec.view; the pull request is named only to a caller with repository.view, and no file or path to anybody. The Runtime goes on with the Close by itself about once a minute, so this route reads only what is recorded and never asks the Git host.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "closing": {
+                      "type": "object",
+                      "required": [
+                        "operationId",
+                        "step",
+                        "startedAt"
+                      ],
+                      "properties": {
+                        "operationId": {
+                          "$ref": "#/components/schemas/OperationId"
+                        },
+                        "step": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "request"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "waiting"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "merge"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "local-branch"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "worktree"
+                              ]
+                            }
+                          ]
+                        },
+                        "cancelling": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        },
+                        "startedAt": {
+                          "type": "string"
+                        },
+                        "closedAt": {
+                          "type": "string"
+                        },
+                        "changeRequest": {
+                          "type": "object",
+                          "required": [
+                            "number",
+                            "url"
+                          ],
+                          "properties": {
+                            "number": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "url": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "standing": {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "at"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not-fetched"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "push-refused"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "request-refused"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "ci-running"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "ci-failed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "ci-unknown"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "review"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "host-rules"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "merge-by-hand"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "merge-refused"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "host-silent"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "signed-out"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "no-access"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "git-failed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "specification-changed-in-main"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "other-changes"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "other-base"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "request-closed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "merge-not-in-main"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "files-changed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not-allowed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "main-not-level"
+                                  ]
+                                }
+                              ]
+                            },
+                            "at": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "auth"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "no-remote"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "no-integration-branch"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "pre-push-hook"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "remote"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "other-repository"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "nothing-new"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "base-not-found"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "branch-not-found"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "new-commits"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "changed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "blocked"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not-open"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not-confirmed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "refused"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not-fetched"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not-on-remote"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "main-folder-elsewhere"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "busy"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "unfinished-operation"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "dirty"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "host-silent"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "own-commits"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "ignored-file-in-the-way"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "changed-meanwhile"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "git-failed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "archive-missing"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "specification-unreadable"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "binding-changed"
+                                  ]
+                                }
+                              ]
+                            },
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "retryAt": {
+                              "type": "string"
+                            },
+                            "failedLooks": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "cleanup": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "files-in-use"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "files-need-decision"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "worktree-changed"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "interrupted"
+                              ]
+                            }
+                          ]
+                        },
+                        "failedAt": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
                 }
               }
             }
@@ -165172,6 +168021,452 @@
                       },
                       "additionalProperties": false
                     },
+                    "closing": {
+                      "type": "object",
+                      "required": [
+                        "operationId",
+                        "step",
+                        "startedAt"
+                      ],
+                      "properties": {
+                        "operationId": {
+                          "$ref": "#/components/schemas/OperationId"
+                        },
+                        "step": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "request"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "waiting"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "merge"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "local-branch"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "worktree"
+                              ]
+                            }
+                          ]
+                        },
+                        "cancelling": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        },
+                        "startedAt": {
+                          "type": "string"
+                        },
+                        "closedAt": {
+                          "type": "string"
+                        },
+                        "changeRequest": {
+                          "type": "object",
+                          "required": [
+                            "number",
+                            "url"
+                          ],
+                          "properties": {
+                            "number": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "url": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "standing": {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "at"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not-fetched"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "push-refused"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "request-refused"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "ci-running"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "ci-failed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "ci-unknown"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "review"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "host-rules"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "merge-by-hand"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "merge-refused"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "host-silent"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "signed-out"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "no-access"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "git-failed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "specification-changed-in-main"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "other-changes"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "other-base"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "request-closed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "merge-not-in-main"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "files-changed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not-allowed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "main-not-level"
+                                  ]
+                                }
+                              ]
+                            },
+                            "at": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "auth"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "no-remote"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "no-integration-branch"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "pre-push-hook"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "remote"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "other-repository"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "nothing-new"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "base-not-found"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "branch-not-found"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "new-commits"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "changed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "blocked"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not-open"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not-confirmed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "refused"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not-fetched"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not-on-remote"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "main-folder-elsewhere"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "busy"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "unfinished-operation"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "dirty"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "host-silent"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "own-commits"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "ignored-file-in-the-way"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "changed-meanwhile"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "git-failed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "archive-missing"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "specification-unreadable"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "binding-changed"
+                                  ]
+                                }
+                              ]
+                            },
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "retryAt": {
+                              "type": "string"
+                            },
+                            "failedLooks": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "cleanup": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "files-in-use"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "files-need-decision"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "worktree-changed"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "interrupted"
+                              ]
+                            }
+                          ]
+                        },
+                        "failedAt": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
                     "specification": {
                       "type": "object",
                       "required": [
@@ -175783,7 +179078,7 @@
         "tags": [
           "Workspaces"
         ],
-        "description": "Continue an unfinished Close from where it stopped, mostly to remove its worktree (cleanup-pending). Needs the permissions of the Close. files replaces the recorded decision about the files of the worktree. 200 when completed or cleanup-pending, 202 while unsettled. A completed Close answers its result again. A Close with the reason archived-not-merged is not merged this way: start a Worktree Close with a new operationId.",
+        "description": "Continue an unfinished Close from where it stopped, mostly to remove its worktree (cleanup-pending). Needs the permissions of the Close. files replaces the recorded decision about the files of the worktree; while a Close through a pull request is not at the removal yet, it is not used (filesNotUsed). 200 when completed or cleanup-pending, 202 while unsettled. A completed Close answers its result again. A Close through a pull request looks at the Git host now, but never before the retryAt of its standing, and goes on for the caller from then on. A Close with the reason archived-not-merged is not merged this way: start a Worktree Close with a new operationId.",
         "requestBody": {
           "required": true,
           "content": {
@@ -176800,7 +180095,7 @@
         "tags": [
           "Workspaces"
         ],
-        "description": "Continue an unfinished Close from where it stopped, mostly to remove its worktree (cleanup-pending). Needs the permissions of the Close. files replaces the recorded decision about the files of the worktree. 200 when completed or cleanup-pending, 202 while unsettled. A completed Close answers its result again. A Close with the reason archived-not-merged is not merged this way: start a Worktree Close with a new operationId.",
+        "description": "Continue an unfinished Close from where it stopped, mostly to remove its worktree (cleanup-pending). Needs the permissions of the Close. files replaces the recorded decision about the files of the worktree; while a Close through a pull request is not at the removal yet, it is not used (filesNotUsed). 200 when completed or cleanup-pending, 202 while unsettled. A completed Close answers its result again. A Close through a pull request looks at the Git host now, but never before the retryAt of its standing, and goes on for the caller from then on. A Close with the reason archived-not-merged is not merged this way: start a Worktree Close with a new operationId.",
         "requestBody": {
           "required": true,
           "content": {

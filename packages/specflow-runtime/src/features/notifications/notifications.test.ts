@@ -805,18 +805,33 @@ describe('Notifications integration, recovery, security, and lifecycle', () => {
     expect(sendCalls).toBe(1);
     await worker2.close();
 
-    // 3. Authenticated mode reconciliation passes turnId to resolve initiator & records in-flight outcome during shutdown
+    // 3. Authenticated mode reconciliation passes turnId to resolve initiator & records in-flight outcome during shutdown using a controlled promise
     const bus = createEventBus<SessionEvents & AutomationEvents>({ onFailure: () => undefined });
     const deliveredTitles: string[] = [];
+    let markSendStarted!: () => void;
+    const sendStarted = new Promise<void>((resolve) => {
+      markSendStarted = resolve;
+    });
+    let releaseSend!: () => void;
+    const sendGate = new Promise<void>((resolve) => {
+      releaseSend = resolve;
+    });
+
     const app = Fastify();
     registerSharedContracts(app);
     await createNotificationsFeature({
       stateRoot: ':memory:',
       store,
       transport: {
-        send: async ({ payload }) => {
-          await new Promise((r) => setTimeout(r, 15));
-          deliveredTitles.push(payload.title);
+        send: async ({ payload, beforeDispatch }) => {
+          markSendStarted();
+          await sendGate;
+          const finalPayload = beforeDispatch ? beforeDispatch() : payload;
+          if (!finalPayload) {
+            return { kind: 'aborted' };
+          }
+
+          deliveredTitles.push(finalPayload.title);
 
           return { kind: 'delivered' };
         },
@@ -859,13 +874,144 @@ describe('Notifications integration, recovery, security, and lifecycle', () => {
     }).register!(app);
 
     await app.ready();
-    await new Promise((r) => setTimeout(r, 40));
-    await app.close();
+    await sendStarted;
+    const closing = app.close();
+    releaseSend();
+    await closing;
 
     expect(deliveredTitles).toContain('Agent proposes a Task change');
     // Outcome of in-flight delivery was recorded before store closed
     expect(store.claimDueDeliveries('2099-01-01T00:00:00Z', 10)).toHaveLength(0);
 
+    // 4. Permission revocation during async relevance/DNS checks aborts before HTTP dispatch
+    let canView = true;
+    let httpDispatched = 0;
+    const workerRevoke = createDeliveryWorker({
+      store,
+      transport: {
+        send: ({ payload, beforeDispatch }) => {
+          // Simulate revocation during async DNS verification
+          canView = false;
+          const finalPayload = beforeDispatch ? beforeDispatch() : payload;
+          if (!finalPayload) {
+            return Promise.resolve({ kind: 'aborted' });
+          }
+
+          httpDispatched++;
+
+          return Promise.resolve({ kind: 'delivered' });
+        },
+      },
+      vapid: { subject: 'mailto:test@localhost.invalid', ...generateVapidKeys() },
+      authz: {
+        authMode: 'required',
+        projectId: () => 'proj-1',
+        authorizePrincipal: () =>
+          ({
+            can: () => canView,
+            hasCapabilityInAnyScope: () => canView,
+          }) as never,
+      },
+      checkRelevance: () => Promise.resolve('active'),
+    });
+    workerRevoke.enqueueAndDeliver(
+      'bob',
+      classifyInteractionNotification({
+        sessionId: 's-rev',
+        turnId: 't-rev',
+        interactionId: 'i-rev',
+        kind: 'question',
+        specId: 'SPEC-1',
+      }),
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    await workerRevoke.drainDue();
+    expect(httpDispatched).toBe(0);
+    await workerRevoke.close();
+
+    // 5. Recurring needsYou within TTL of previous notification sends again after clearing
+    canView = true;
+    const needTitles: string[] = [];
+    const needBus = createEventBus<SessionEvents & AutomationEvents>({
+      onFailure: () => undefined,
+    });
+    let needTime = new Date('2026-12-30T12:00:00Z');
+    let needSnapshot: {
+      specId: string;
+      principal: string;
+      state: 'on';
+      standing: { number: number; kind: 'running'; since: string };
+      needsYou: { taskId: string; cause: 'owner-action' }[];
+    } = {
+      specId: 'SPEC-NEED',
+      principal: 'bob',
+      state: 'on',
+      standing: { number: 1, kind: 'running', since: '2026-12-30T12:00:00Z' },
+      needsYou: [{ taskId: 'T-REC', cause: 'owner-action' }],
+    };
+
+    const appNeed = Fastify();
+    registerSharedContracts(appNeed);
+    await createNotificationsFeature({
+      stateRoot: ':memory:',
+      store,
+      transport: {
+        send: ({ payload, beforeDispatch }) => {
+          const finalPayload = beforeDispatch ? beforeDispatch() : payload;
+          if (!finalPayload) {
+            return Promise.resolve({ kind: 'aborted' });
+          }
+
+          needTitles.push(finalPayload.title);
+
+          return Promise.resolve({ kind: 'delivered' });
+        },
+      },
+      events: needBus,
+      now: () => needTime,
+      authz: {
+        authMode: 'required',
+        projectId: () => 'proj-1',
+        authorizePrincipal: () =>
+          ({
+            can: () => true,
+            hasCapabilityInAnyScope: () => true,
+          }) as never,
+      },
+      ownsNotifications: () => true,
+      getSessionContext: () => Promise.resolve(undefined),
+      listPendingInteractions: () => Promise.resolve([]),
+      readAutomation: () => Promise.resolve(needSnapshot),
+      listAutomationStandings: () => Promise.resolve([]),
+    }).register!(appNeed);
+
+    await appNeed.ready();
+    needBus.emit('automation.standing-changed', { specId: 'SPEC-NEED', number: 1 });
+    await new Promise((r) => setTimeout(r, 25));
+
+    // Clear needsYou, then recur 10 minutes later (still within 1h TTL)
+    needTime = new Date('2026-12-30T12:05:00Z');
+    needSnapshot = {
+      ...needSnapshot,
+      standing: { number: 2, kind: 'running', since: '2026-12-30T12:05:00Z' },
+      needsYou: [],
+    };
+    needBus.emit('automation.standing-changed', { specId: 'SPEC-NEED', number: 2 });
+    await new Promise((r) => setTimeout(r, 20));
+
+    needTime = new Date('2026-12-30T12:10:00Z');
+    needSnapshot = {
+      ...needSnapshot,
+      standing: { number: 3, kind: 'running', since: '2026-12-30T12:10:00Z' },
+      needsYou: [{ taskId: 'T-REC', cause: 'owner-action' }],
+    };
+    needBus.emit('automation.standing-changed', { specId: 'SPEC-NEED', number: 3 });
+    await new Promise((r) => setTimeout(r, 25));
+
+    expect(needTitles.filter((t) => t === 'Task needs your attention')).toHaveLength(2);
+
+    await appNeed.close();
+    needBus.close();
     bus.close();
     store.close();
   });

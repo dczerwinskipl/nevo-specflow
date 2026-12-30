@@ -155,16 +155,26 @@ export function createDeliveryWorker(deps: {
       }
     }
 
-    // Re-verify right before outbound send that this exact subscription still belongs to this principal.
-    if (
-      closed ||
-      deps.store.isClosed() ||
-      !deps.store.isDeliveryStillPendingAndOwned(
-        delivery.id,
-        delivery.subscriptionId,
-        delivery.principal,
-      )
-    ) {
+    const revalidateForDispatch = () => {
+      if (closed || deps.store.isClosed()) {
+        return undefined;
+      }
+
+      if (
+        !deps.store.isDeliveryStillPendingAndOwned(
+          delivery.id,
+          delivery.subscriptionId,
+          delivery.principal,
+        )
+      ) {
+        return undefined;
+      }
+
+      return authorizeAndPreparePayload(delivery);
+    };
+
+    const initialPayload = revalidateForDispatch();
+    if (!initialPayload) {
       return;
     }
 
@@ -178,13 +188,14 @@ export function createDeliveryWorker(deps: {
         endpoint: delivery.endpoint,
         keys: { p256dh: delivery.p256dh, auth: delivery.auth },
       },
-      payload: authorizedPayload,
+      payload: initialPayload,
       ttlSeconds,
-      topic: authorizedPayload.tag,
+      topic: initialPayload.tag,
       urgency:
         delivery.category === 'agent-attention' || delivery.category === 'automation-attention'
           ? 'high'
           : 'normal',
+      beforeDispatch: revalidateForDispatch,
     });
 
     // Always record the outcome of an already-started network send unless the DB itself was closed.
@@ -195,6 +206,27 @@ export function createDeliveryWorker(deps: {
     const recordIso = now().toISOString();
     const attempts = delivery.attempts + 1;
     switch (outcome.kind) {
+      case 'aborted':
+        if (
+          deps.store.isDeliveryStillPendingAndOwned(
+            delivery.id,
+            delivery.subscriptionId,
+            delivery.principal,
+          ) &&
+          !authorizeAndPreparePayload(delivery)
+        ) {
+          deps.store.recordDeliveryOutcome({
+            id: delivery.id,
+            status: 'resolved',
+            attempts: delivery.attempts,
+            nextAttemptAt: recordIso,
+            lastError: 'Principal no longer authorized or subscribed before dispatch',
+            now: recordIso,
+          });
+        }
+
+        break;
+
       case 'delivered':
         deps.store.recordDeliveryOutcome({
           id: delivery.id,

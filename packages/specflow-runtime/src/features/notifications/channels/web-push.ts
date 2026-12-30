@@ -19,6 +19,7 @@ export interface VapidIdentity {
 
 export type PushDeliveryOutcome =
   | { readonly kind: 'delivered' }
+  | { readonly kind: 'aborted' }
   | { readonly kind: 'expired'; readonly statusCode: number }
   | { readonly kind: 'throttled'; readonly retryAfterSeconds?: number }
   | { readonly kind: 'transient'; readonly reason: string }
@@ -32,6 +33,8 @@ export interface PushTransport {
     readonly ttlSeconds: number;
     readonly topic?: string;
     readonly urgency?: 'very-low' | 'low' | 'normal' | 'high';
+    /** Invoked after async destination/DNS checks, immediately before the outbound HTTP request. */
+    readonly beforeDispatch?: () => WebPushPayload | undefined;
   }): Promise<PushDeliveryOutcome>;
 }
 
@@ -54,7 +57,7 @@ export function createWebPushTransport(options?: {
   const agent = createPinnedPushAgent();
 
   return {
-    async send({ vapid, subscription, payload, ttlSeconds, topic, urgency }) {
+    async send({ vapid, subscription, payload, ttlSeconds, topic, urgency, beforeDispatch }) {
       try {
         await verifyDestination(subscription.endpoint);
       } catch (error) {
@@ -64,13 +67,18 @@ export function createWebPushTransport(options?: {
         };
       }
 
+      const finalPayload = beforeDispatch ? beforeDispatch() : payload;
+      if (!finalPayload) {
+        return { kind: 'aborted' };
+      }
+
       try {
         await webpush.sendNotification(
           {
             endpoint: subscription.endpoint,
             keys: subscription.keys,
           },
-          JSON.stringify(payload),
+          JSON.stringify(finalPayload),
           {
             TTL: ttlSeconds,
             timeout,

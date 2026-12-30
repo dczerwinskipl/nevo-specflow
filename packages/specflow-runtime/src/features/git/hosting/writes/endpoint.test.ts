@@ -72,6 +72,7 @@ function setUp(granted: readonly string[] = DEVELOPER) {
   const source = {
     host: vi.fn<ChangeRequestSource['host']>(() => Promise.resolve(host)),
     closedBranchOf: () => Promise.resolve(undefined),
+    isBeingClosed: vi.fn<ChangeRequestSource['isBeingClosed']>(() => Promise.resolve(false)),
     branchOf: vi.fn<ChangeRequestSource['branchOf']>(() =>
       Promise.resolve({ branch: 'feature/a', integration: 'main' }),
     ),
@@ -137,6 +138,25 @@ it('need the capability on every Specification of the checkout', async () => {
   }
 
   expect(source.host).not.toHaveBeenCalled();
+});
+
+it('are refused while the Specification is being closed, before the host is asked', async () => {
+  const { source, host, form, create, ready, merge } = setUp([
+    ...DEVELOPER,
+    'spec.merge-change-request',
+  ]);
+  source.isBeingClosed.mockResolvedValue(true);
+
+  for (const response of [await create(), await ready(), await merge()]) {
+    expect([response.statusCode, response.json<{ code: string }>().code]).toEqual([
+      409,
+      'CHANGE_REQUEST_BUSY',
+    ]);
+  }
+
+  expect(source.host).not.toHaveBeenCalled();
+  expect(host.merge).not.toHaveBeenCalled();
+  expect((await form()).json()).toEqual({ status: 'available', provider, readAt });
 });
 
 describe('the form of a new pull request', () => {

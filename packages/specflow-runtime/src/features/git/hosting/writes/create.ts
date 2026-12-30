@@ -32,7 +32,8 @@ export class CreationRefusedError extends Error {
   readonly reason: 'fork' | 'pull-first' | HostingUnavailableReason | undefined;
 
   /**
-   * `CHANGE_REQUEST_BUSY`: another request creates one of the branch already. `reason` is for
+   * `CHANGE_REQUEST_BUSY`: another request creates one of the branch already, or the Specification is
+   * being closed. `reason` is for
    * `CHANGE_REQUEST_UNAVAILABLE`.
    */
   constructor(

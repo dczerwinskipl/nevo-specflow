@@ -156,6 +156,13 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
     }
   }
 
+  /** Before the host is asked: what is open of the branch now is closed by the closing itself. */
+  async function refuseWhileClosing(current: ChangeRequestSource, specId: string): Promise<void> {
+    if (await current.isBeingClosed(specId)) {
+      throw new CreationRefusedError('CHANGE_REQUEST_BUSY');
+    }
+  }
+
   async function readyHost(current: ChangeRequestSource): Promise<ChangeRequestHost> {
     const host = await current.host();
     if (host.status !== 'ready') {
@@ -173,7 +180,7 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
         tags: ['Specifications'],
         summary: "Read what a new pull request of a Specification's branch starts with",
         description:
-          "The texts the form starts with, for the user to change, and what it has to send. `form` is there only with `create: available` (the states of the list), so not while any pull request of the branch is open, whatever its base is. `form.push` says that commits have to be pushed first: `new-branch` when the remote does not have the branch. `title` is the Specification's, or the one of the only Task finished since the last merged pull request, with `feat: ` where most of the last 20 titles on the integration branch have a type. `description` is the repository's template with the titles of the finished Tasks. With a `failure` beside `form` the template could not be read and is missing. A `failure` of the kind `moved` is there when the repository was renamed: the host then takes no new one at the address of the remote. Nothing is sent but reads." +
+          "The texts the form starts with, for the user to change, and what it has to send. `form` is there only with `create: available` (the states of the list), so not while any pull request of the branch is open, whatever its base is, or while the Specification is being closed. `form.push` says that commits have to be pushed first: `new-branch` when the remote does not have the branch. `title` is the Specification's, or the one of the only Task finished since the last merged pull request, with `feat: ` where most of the last 20 titles on the integration branch have a type. `description` is the repository's template with the titles of the finished Tasks. With a `failure` beside `form` the template could not be read and is missing. A `failure` of the kind `moved` is there when the repository was renamed: the host then takes no new one at the address of the remote. Nothing is sent but reads." +
           PUSH_ACCESS,
         params: BranchUpdateSpecParamsSchema,
         response: { 200: NewChangeRequestSchema, ...errors },
@@ -193,12 +200,14 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
         }
 
         const { branch } = await current.branchOf(specId);
+        const isClosing = await current.isBeingClosed(specId);
         const [read, template] = await Promise.all([
           branch === undefined ? unread : host.ofBranch(branch),
           host.template(),
         ]);
         const { value, readAt } = read;
         const isPossible =
+          !isClosing &&
           value !== undefined &&
           read.failure === undefined &&
           !value.fork &&
@@ -242,7 +251,7 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
         tags: ['Specifications'],
         summary: "Create a pull request of a Specification's branch",
         description:
-          'Looks for an open pull request of the branch into `base`, pushes the commit `head` when the remote does not have it and `push` allows it, and creates the pull request into `base`. `result`: `created`; `exists`, one is open already and none was created; `not-created` with a `reason`; or `unknown`, the host was asked and did not answer. `pushed` says that commits were sent: they stay on the remote whatever the result is. No step is repeated, and sending the request again is safe after every result: an open pull request is found first, and the host refuses a second one of the branch into `base`. Nothing is sent when the branch, its commit or its integration branch are not the ones of the request, or the host has another commit of the branch (409 `CHANGE_REQUEST_STALE`, after a fetch in the last case, `CHANGE_REQUEST_UNAVAILABLE` with `pull-first` when that brought commits to pull, or 503 `PUSH_FAILED` with `failure` when that fetch fails), when a new one makes no sense now (409 `CHANGE_REQUEST_UNAVAILABLE` with `reason`: `agent-working`, `update-first`, `pull-first`, `nothing-new`, `fork`, or why there is no host), or while another request creates one (409 `CHANGE_REQUEST_BUSY`). After a push the commit is compared once more: the host may then still name the one from before the push, any other is refused in the same way, with `pushed: true` in the error whatever its `code` is, because what was pushed stays on the remote. A push that `push` does not allow is 409 `PUSH_CONFIRMATION_REQUIRED`; a push that fails has the codes of the push (`PUSH_*`), and nothing was created then; without `pushed: true` the push itself failed, or the fetch before it. It can take several minutes; `operationId` is for reading its stage meanwhile.' +
+          'Looks for an open pull request of the branch into `base`, pushes the commit `head` when the remote does not have it and `push` allows it, and creates the pull request into `base`. `result`: `created`; `exists`, one is open already and none was created; `not-created` with a `reason`; or `unknown`, the host was asked and did not answer. `pushed` says that commits were sent: they stay on the remote whatever the result is. No step is repeated, and sending the request again is safe after every result: an open pull request is found first, and the host refuses a second one of the branch into `base`. Nothing is sent when the branch, its commit or its integration branch are not the ones of the request, or the host has another commit of the branch (409 `CHANGE_REQUEST_STALE`, after a fetch in the last case, `CHANGE_REQUEST_UNAVAILABLE` with `pull-first` when that brought commits to pull, or 503 `PUSH_FAILED` with `failure` when that fetch fails), when a new one makes no sense now (409 `CHANGE_REQUEST_UNAVAILABLE` with `reason`: `agent-working`, `update-first`, `pull-first`, `nothing-new`, `fork`, or why there is no host), or while another request creates one or the Specification is being closed (409 `CHANGE_REQUEST_BUSY`). After a push the commit is compared once more: the host may then still name the one from before the push, any other is refused in the same way, with `pushed: true` in the error whatever its `code` is, because what was pushed stays on the remote. A push that `push` does not allow is 409 `PUSH_CONFIRMATION_REQUIRED`; a push that fails has the codes of the push (`PUSH_*`), and nothing was created then; without `pushed: true` the push itself failed, or the fetch before it. It can take several minutes; `operationId` is for reading its stage meanwhile.' +
           PUSH_ACCESS,
         params: BranchUpdateSpecParamsSchema,
         body: CreateChangeRequestRequestSchema,
@@ -253,9 +262,11 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
       answer(request, reply, (current, specId, occupants) => {
         const { operationId, ...input } = request.body;
 
-        return stages.run({ specId, operationId, occupants }, async (enter) =>
-          createChangeRequest(current, await readyHost(current), specId, input, enter),
-        );
+        return stages.run({ specId, operationId, occupants }, async (enter) => {
+          await refuseWhileClosing(current, specId);
+
+          return createChangeRequest(current, await readyHost(current), specId, input, enter);
+        });
       }),
   );
 
@@ -303,7 +314,7 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
         tags: ['Specifications'],
         summary: 'Mark a draft pull request as ready for review',
         description:
-          "Ends the draft on the host, which can ask reviewers. `ready` also when it was no draft; `not-changed` with a `reason`; `unknown`: the host did not answer, and sending it again is safe. A number that is not a pull request of the Specification's branch is 404 `CHANGE_REQUEST_NOT_FOUND`; without a host it is 409 `CHANGE_REQUEST_UNAVAILABLE`." +
+          "Ends the draft on the host, which can ask reviewers. `ready` also when it was no draft; `not-changed` with a `reason`; `unknown`: the host did not answer, and sending it again is safe. A number that is not a pull request of the Specification's branch is 404 `CHANGE_REQUEST_NOT_FOUND`; without a host it is 409 `CHANGE_REQUEST_UNAVAILABLE`, and while the Specification is being closed 409 `CHANGE_REQUEST_BUSY`." +
           PUSH_ACCESS,
         params: NumberParamsSchema,
         response: { 200: ReadyChangeRequestResultSchema, ...errors },
@@ -311,6 +322,7 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
     },
     (request, reply) =>
       answer(request, reply, async (current, specId) => {
+        await refuseWhileClosing(current, specId);
         const host = await readyHost(current);
         const { branch } = await current.branchOf(specId);
         if (branch === undefined) {
@@ -347,7 +359,7 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
         tags: ['Specifications'],
         summary: 'Merge a pull request of a Specification',
         description:
-          "Merges the commit the user saw, or adds it to the merge queue with `via: queue`. The pull request is read anew first, and nothing is sent when it is not as the request says: `not-merged` with `reason` `new-commits`, `changed` (base branch, methods or queue), `ci-changed` (CI has not passed, and `withoutCi` does not name the way), `blocked` (the host does not allow it), `checking` or `not-open`, each with the `changeRequest` as it is now. A squash commit gets exactly `commitTitle` and `commitBody` of the request, which the read `squash-message` gave, also when the description was changed since; more than 65,000 bytes together is 400 `COMMIT_MESSAGE_TOO_LONG`, because the host would cut it. The host gets the commit too and refuses another one; it is never asked to bypass a rule. The merge is asked for once and then watched for up to two minutes: `merged` only when the host says so (also when it was merged before, with `headCommit` when that was another commit), `queued`, `not-merged` with `refused` when the host refused it for a reason of its own, `other-merge` when it runs one with another commit or method, `not-confirmed` when it is still open after that time, and `unknown` when the host does not answer. After `not-confirmed` or `unknown` the same request is safe to send again: a merge that still runs is found and not repeated. While SpecFlow merges it the answer is 409 `CHANGE_REQUEST_BUSY`. After `merged` the project's remote is fetched. No branch is deleted, and the Specification stays open." +
+          "Merges the commit the user saw, or adds it to the merge queue with `via: queue`. The pull request is read anew first, and nothing is sent when it is not as the request says: `not-merged` with `reason` `new-commits`, `changed` (base branch, methods or queue), `ci-changed` (CI has not passed, and `withoutCi` does not name the way), `blocked` (the host does not allow it), `checking` or `not-open`, each with the `changeRequest` as it is now. A squash commit gets exactly `commitTitle` and `commitBody` of the request, which the read `squash-message` gave, also when the description was changed since; more than 65,000 bytes together is 400 `COMMIT_MESSAGE_TOO_LONG`, because the host would cut it. The host gets the commit too and refuses another one; it is never asked to bypass a rule. The merge is asked for once and then watched for up to two minutes: `merged` only when the host says so (also when it was merged before, with `headCommit` when that was another commit), `queued`, `not-merged` with `refused` when the host refused it for a reason of its own, `other-merge` when it runs one with another commit or method, `not-confirmed` when it is still open after that time, and `unknown` when the host does not answer. After `not-confirmed` or `unknown` the same request is safe to send again: a merge that still runs is found and not repeated. While SpecFlow merges it, or closes the Specification, the answer is 409 `CHANGE_REQUEST_BUSY`. After `merged` the project's remote is fetched. No branch is deleted, and the Specification stays open." +
           needs('spec.merge-change-request'),
         params: NumberParamsSchema,
         body: MergeChangeRequestRequestSchema,
@@ -363,6 +375,7 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
             throw new MessageTooLongError();
           }
 
+          await refuseWhileClosing(current, specId);
           const host = await readyHost(current);
           const { branch } = await current.branchOf(specId);
           if (branch === undefined) {

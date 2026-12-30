@@ -1,6 +1,7 @@
 import type { ChangeRequestReference, HostingProvider } from '@nevo/specflow-contracts/specs';
 import {
   BranchRemoteError,
+  closeInProgress,
   fetchMergedHeads,
   fetchProjectRemote,
   listChangeRequestBranches,
@@ -103,6 +104,11 @@ export interface ChangeRequestSource {
   branchOf(specId: string): Promise<Partial<ChangeRequestBranch> & { readonly root?: string }>;
   /** The branch a Specification that is closed now was made on; `undefined`: `branchOf` tells it. */
   closedBranchOf(specId: string): Promise<ChangeRequestBranch | undefined>;
+  /**
+   * From the start of a Close until it is cancelled or the Specification is closed. SpecFlow alone
+   * settles the change requests of the branch then.
+   */
+  isBeingClosed(specId: string): Promise<boolean>;
   /** Commits of the integration branch that its branch does not have, as of the last fetch. */
   behind(specId: string): Promise<number | undefined>;
   /**
@@ -227,6 +233,7 @@ export function createEngineChangeRequestSource(
         ? undefined
         : { branch, ...(integration !== undefined ? { integration } : {}) };
     },
+    isBeingClosed: (specId) => closeInProgress(engine, specId),
     behind: (specId) => readCommitsBehind(engine, specId),
     ranges: (specId, changes) =>
       readProposedRanges(

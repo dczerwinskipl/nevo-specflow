@@ -1,5 +1,6 @@
 import {
   BranchUpdateError,
+  closeInProgress,
   listChangeRequestBranches,
   readBranchRemoteState,
   readChangeRequestBranch,
@@ -18,6 +19,7 @@ import { base, details, failedRun, HEAD, list, pull, run } from './github/answer
 
 vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nevo/specflow-engine')>()),
+  closeInProgress: vi.fn(),
   listChangeRequestBranches: vi.fn(),
   readBranchRemoteState: vi.fn(),
   readChangeRequestBranch: vi.fn(),
@@ -54,6 +56,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetched);
   vi.stubEnv('TEST_TOKEN', TOKEN);
   onHost('github.com');
+  vi.mocked(closeInProgress).mockResolvedValue(false);
   vi.mocked(readProposedRanges).mockResolvedValue([]);
   vi.mocked(readChangeRequestBranch).mockResolvedValue({
     root: 'C:/none',
@@ -147,6 +150,24 @@ describe('the pull requests of a Specification', () => {
     // Any other archived one has none to ask for.
     vi.mocked(readClosingsOf).mockResolvedValue({});
     expect((await appFor(may).inject(LIST)).statusCode).toBe(422);
+  });
+
+  it.each<[string, () => Promise<boolean>]>([
+    ['it is being closed', () => Promise.resolve(true)],
+    ['nobody can tell', () => Promise.reject(new Error('unreadable'))],
+  ])('are shown and offer nothing when %s', async (_name, closing) => {
+    vi.mocked(readClosingsOf).mockResolvedValue({});
+    vi.mocked(closeInProgress).mockImplementation(closing);
+    vi.mocked(readNewChangeRequest).mockResolvedValue('available');
+    answers(list([pull([], { state: 'MERGED', closedAt: '2026-12-30T08:10:00Z' })]));
+    const may = [...DEVELOPER, 'spec.push-branch', 'spec.merge-change-request'];
+    const shown = (await appFor(may).inject(LIST)).json<object>();
+
+    expect(shown).toMatchObject({
+      can: { push: false, merge: false },
+      changeRequests: [{ number: 540 }],
+    });
+    expect(shown).not.toHaveProperty('create');
   });
 
   it('are offered as for any open Specification after it was opened again', async () => {

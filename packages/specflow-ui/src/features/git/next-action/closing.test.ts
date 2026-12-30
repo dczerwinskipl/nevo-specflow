@@ -7,7 +7,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { createSpecFlowI18n } from '../../../i18n';
 import { translateMessage } from '../../../i18n/message';
-import { closingAction, closingSteps } from './closing';
+import { closingAction, closingSteps, mainNotLevelHelp } from './closing';
 
 const pl = createSpecFlowI18n('pl');
 const NOW = Date.parse('2026-12-30T10:00:00Z');
@@ -29,6 +29,24 @@ function said(one: SpecificationClosing) {
     line!.to !== undefined,
   ] as const;
 }
+
+const helps = (reason: 'own-commits' | 'dirty', count: number, { t } = pl) =>
+  translateMessage(t, mainNotLevelHelp({ reason, count }, 'main')!, 'pl');
+
+it('says what to do with what the local main has, for as much as there is', () => {
+  const en = createSpecFlowI18n('en');
+
+  expect([1, 2, 5].map((count) => helps('own-commits', count))).toEqual([
+    'Przenieś go na inny branch.',
+    'Przenieś je na inny branch.',
+    'Przenieś je na inny branch.',
+  ]);
+  expect(helps('dirty', 1)).toBe('Zrób commit na innym branchu albo stash.');
+  expect([1, 2].map((count) => helps('dirty', count, en))).toEqual([
+    'Commit it on another branch or stash it.',
+    'Commit them on another branch or stash them.',
+  ]);
+});
 
 const statuses = (one: SpecificationClosing) => closingSteps(one, NOW).map(({ status }) => status);
 

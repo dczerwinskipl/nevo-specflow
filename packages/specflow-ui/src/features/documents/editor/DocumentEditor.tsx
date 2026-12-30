@@ -11,6 +11,7 @@ import { documentKindOf, documentViewOf } from '../content-kinds/documentContent
 import { DocumentFileView, DocumentImageView, documentHtml } from '../content/DocumentFileViews';
 import { DocumentOrigin } from '../content/DocumentOrigin';
 import { refusalReason } from '../mutationErrors';
+import { useIsBeingClosed } from '../../tasks/read-model';
 import { AttemptCommitDocumentNote } from './AttemptCommitDocumentNote';
 import { MarkdownSourceEditor } from './MarkdownSourceEditor';
 import { operationRunningCode } from './useDocumentSave';
@@ -83,6 +84,7 @@ function ReadOnlyLine({ session }: { session: DocumentEditorSession }) {
 function SaveRefusal({ session }: { session: DocumentEditorSession }) {
   const { t } = useTranslation();
   const text = useMessage();
+  const isBeingClosed = useIsBeingClosed(session.specId);
   if (session.saveError === undefined) {
     return null;
   }
@@ -133,8 +135,9 @@ function SaveRefusal({ session }: { session: DocumentEditorSession }) {
       actions = tryAgain;
       break;
     case 'SPEC_BUSY':
-      title = t('documents.save.busy');
-      actions = tryAgain;
+      // A Close takes minutes: another try is of use only after it was cancelled.
+      title = t(isBeingClosed ? 'documents.save.closing' : 'documents.save.busy');
+      actions = isBeingClosed ? null : tryAgain;
       break;
     case operationRunningCode:
       title = t('documents.save.operationRunning');

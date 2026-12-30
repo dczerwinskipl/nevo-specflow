@@ -246,12 +246,13 @@ function mainNotLevel({ reason, count = 0 }: Standing, target: Message | string)
 
 /** What to do about it, for a person who sees only that the Specification is closed. */
 export function mainNotLevelHelp(
-  { reason }: Pick<Standing, 'reason'>,
+  { reason, count = 0 }: Pick<Standing, 'reason' | 'count'>,
   target: string,
 ): Message | undefined {
   switch (reason) {
     case 'own-commits':
     case 'dirty':
+      return message(`git.next.main.help.${reason}`, { count });
     case 'main-folder-elsewhere':
     case 'unfinished-operation':
     case 'ignored-file-in-the-way':

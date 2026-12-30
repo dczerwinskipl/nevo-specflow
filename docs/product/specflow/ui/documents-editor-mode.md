@@ -187,6 +187,8 @@ Use the shell's 840 px split threshold; smaller workspaces stack. The screen doe
 | `DOCUMENT_FILE_MISSING`                                   | Not saved: the file is missing                                    | The tab becomes the missing state (5.5) and keeps the draft.                                                                                                                               |
 | `DOCUMENT_COMMITS_PENDING` (`cause: attempt-commit`)      | Not saved: the agent's work on this document is not committed yet | The tree is read again; once it reports the hold the Alert gives way to the `attempt-commit` note (5.1) with **Retry commit**, and the draft is kept.                                      |
 
+- While the Specification is being closed, `SPEC_BUSY` says "Not saved: the specification is being closed"
+  without **Try again**. The draft is kept, and **Try again** is back once the Close is cancelled.
 - Close tab / leave with a draft after a refusal uses the existing Unsaved changes dialog.
 
 ### 5.3 Image and binary

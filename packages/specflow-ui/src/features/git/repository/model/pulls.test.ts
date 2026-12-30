@@ -3,6 +3,8 @@ import type { ChangeRequest } from '@nevo/specflow-contracts/specs';
 import { createSpecFlowI18n } from '../../../../i18n';
 import { translateMessage } from '../../../../i18n/message';
 import {
+  BASE,
+  HEAD,
   chain,
   filesOf,
   gitOf,
@@ -48,19 +50,75 @@ describe('what the page says of a pull request', () => {
   });
 
   it.each([
-    ['a commit that is not pushed', { remote: remoteOf({ unpushed: chain(1) }) }],
-    ['a file without a commit', { git: gitOf({ files: filesOf('a') }) }],
-  ] as const)('is not green with %s', (_what, overrides) => {
-    expect(factsOf(pullOf(), overrides)).toMatchObject({
+    ['a commit that is not pushed', { remote: remoteOf({ unpushed: chain(1) }) }, BASE],
+    ['a file without a commit', { git: gitOf({ files: filesOf('a') }) }, HEAD],
+    ['files that could not be read', { areFilesRead: false }, HEAD],
+    ['a remote that could not be read', { isRemoteRead: false }, HEAD],
+  ] as const)('is not green with %s', (_what, overrides, headCommit) => {
+    expect(factsOf(pullOf({ headCommit }), overrides)).toMatchObject({
       kind: 'ready-there',
       text: 'Wersja na GitHubie jest gotowa do merge',
     });
   });
 
-  it('is not green for a commit the host does not have, a reader without the right, or old data', () => {
+  // Pushed from a terminal, by an agent, or before the page was opened again.
+  it.each(['ready', 'ci-passed', 'conflict'] as const)(
+    'gives no result of another commit than the pushed one: %s',
+    (headline) => {
+      const other = pullOf({ headline, headCommit: shaOf('older') });
+
+      expect(factsOf(other)).toMatchObject({
+        kind: 'old',
+        isBlocked: false,
+        text: 'Stan PR dotyczy innego commita niż ten na origin.',
+      });
+    },
+  );
+
+  it('gives the result of the pushed commit beside commits that are not pushed', () => {
+    const pushed = pullOf({ headline: 'ci-passed', headCommit: BASE });
+
+    expect(factsOf(pushed, { remote: remoteOf({ unpushed: chain(2) }) })).toMatchObject({
+      text: 'CI przeszło',
+      leftOut: 'PR nie obejmuje: | 2 niewypchnięte commity',
+    });
+  });
+
+  it('does not say that checks passed when nobody knows which commit was pushed', () => {
+    const other = pullOf({ headline: 'ci-passed', headCommit: shaOf('older') });
+
+    expect(factsOf(other, { remote: undefined, isRemoteRead: false }).kind).toBeUndefined();
+  });
+
+  it('does not say what a merge leaves out while one half of it is unknown', () => {
+    const waiting = {
+      git: gitOf({ files: filesOf('a') }),
+      remote: remoteOf({ unpushed: chain(1) }),
+    };
+    const pull = pullOf({ headCommit: BASE });
+
+    expect(factsOf(pull, { ...waiting, areFilesRead: false }).leftOut).toBeUndefined();
+    expect(factsOf(pull, { ...waiting, isRemoteRead: false }).leftOut).toBeUndefined();
+  });
+
+  it('counts what the remote branch does not have, also when another remote branch does', () => {
+    const remote = remoteOf();
+    const branch = {
+      ...remote.branch!,
+      state: 'to-push' as const,
+      ahead: 3,
+      remoteHead: BASE,
+    };
+
+    expect(factsOf(pullOf({ headCommit: BASE }), { remote: { ...remote, branch } })).toMatchObject({
+      kind: 'ready-there',
+      leftOut: 'PR nie obejmuje: | 3 niewypchnięte commity',
+    });
+  });
+
+  it('is not green for a reader without the right, or old data', () => {
     const list = requestsOf([]);
 
-    expect(factsOf(pullOf({ headCommit: shaOf('older') })).kind).toBe('ready-there');
     expect(
       factsOf(pullOf(), {}, { list: { ...list, can: { push: true, merge: false } } }).kind,
     ).toBe('ready-there');
@@ -83,7 +141,7 @@ describe('what the page says of a pull request', () => {
 
   it('names what a merge would leave out', () => {
     expect(
-      factsOf(pullOf(), {
+      factsOf(pullOf({ headCommit: BASE }), {
         git: gitOf({ files: filesOf('a', 'b') }),
         remote: remoteOf({ unpushed: chain(1) }),
       }).leftOut,
@@ -99,13 +157,14 @@ describe('what the page says of a pull request', () => {
 
   it('puts a conflict first, unless it is solved here and only not pushed', () => {
     const conflict = pullOf({ headline: 'conflict' });
+    const before = pullOf({ headline: 'conflict', headCommit: BASE });
     const [head] = chain(1);
 
     expect(factsOf(conflict)).toMatchObject({
       isBlocked: true,
       text: 'Nie można zmergować: konflikt z main',
     });
-    expect(factsOf(conflict, { remote: remoteOf({ unpushed: [head!] }) })).toMatchObject({
+    expect(factsOf(before, { remote: remoteOf({ unpushed: [head!] }) })).toMatchObject({
       isBlocked: false,
       text: 'Wersja na GitHubie ma jeszcze konflikt z main',
     });

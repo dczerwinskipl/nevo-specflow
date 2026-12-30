@@ -324,14 +324,17 @@ function causeText(
 }
 
 /** Something works in the checkout although no action of the page waits for it. */
-function quietCause({ git }: RepositoryReads): PageCauseKind | undefined {
+function quietCause({ git, status }: RepositoryReads): PageCauseKind | undefined {
   return git?.operation?.startedBy === 'git'
     ? 'operation'
-    : git?.waits.commit === 'agent-outcome-unknown'
-      ? 'agent-unknown'
-      : git?.waits.commit === 'agent-working' || git?.holder === 'agent'
-        ? 'agent'
-        : undefined;
+    : // Its own section comes with the read of the update.
+      git?.operation && status?.kind !== 'operation'
+      ? 'specflow'
+      : git?.waits.commit === 'agent-outcome-unknown'
+        ? 'agent-unknown'
+        : git?.waits.commit === 'agent-working' || git?.holder === 'agent'
+          ? 'agent'
+          : undefined;
 }
 
 /**
@@ -372,11 +375,14 @@ export function pageActions(
 
     return hold !== undefined && 'page' in hold;
   });
+  // Each read has its own moment: one of before can still name a merge in Git that was SpecFlow's.
+  const isOwn = reads.git?.operation?.startedBy === 'specflow';
   const kinds = new Set(
     onPage.map((id) => {
       const hold = held.get(id);
+      const cause = hold && 'page' in hold ? hold.page : undefined;
 
-      return hold && 'page' in hold ? hold.page : undefined;
+      return cause === 'operation' && isOwn ? 'specflow' : cause;
     }),
   );
   const kind = PAGE_CAUSES.find((one) => kinds.has(one)) ?? quietCause(reads);

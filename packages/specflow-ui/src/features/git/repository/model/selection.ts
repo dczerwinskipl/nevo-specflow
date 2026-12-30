@@ -18,14 +18,16 @@ export interface SelectionTexts {
   readonly commitDetail: (commit: BranchCommit) => string;
 }
 
+export type ReadApart = 'reading' | 'missing' | 'failed';
+
 /** What is read apart from the page's model, only when a selection asks for it. */
 export interface SelectionReads {
   /** The first reads of the page that are not there yet. */
   readonly unread: ReadonlySet<'files' | 'branch' | 'pulls' | 'comparison'>;
-  /** The chosen commit when no list of the page has it: `missing` when no commit of the branch has it. */
-  readonly commit?: BranchCommit | 'reading' | 'missing' | undefined;
+  /** The chosen commit when no list of the page has it: `missing` when the branch does not either. */
+  readonly commit?: BranchCommit | ReadApart | undefined;
   /** Where a list longer than its first commits begins. */
-  readonly base?: { readonly sha: string } | 'reading' | 'missing' | undefined;
+  readonly base?: { readonly sha: string } | ReadApart | undefined;
   readonly texts: SelectionTexts;
 }
 
@@ -37,12 +39,22 @@ export type Shown =
   | { readonly kind: 'history' }
   /** The commits of a pull request are not in this repository. */
   | { readonly kind: 'pull-unreadable'; readonly url: string }
-  /** What the address asks for is not there any more. */
-  | { readonly kind: 'gone'; readonly what: 'commit' | 'file' | 'files' | 'pull' | 'changes' }
+  /** What the address asks for is not there any more; `conflict`, `outside`: a file of a merge. */
+  | {
+      readonly kind: 'gone';
+      readonly what: 'commit' | 'file' | 'files' | 'conflict' | 'outside' | 'pull' | 'changes';
+    }
+  /** It could not be read: it can be there. */
+  | { readonly kind: 'unread'; readonly what: 'commit' | 'files' | 'pull' | 'changes' }
   | { readonly kind: 'changes'; readonly params: ChangesStackParams };
 
 const LOADING: Shown = { kind: 'loading' };
 const gone = (what: Extract<Shown, { kind: 'gone' }>['what']): Shown => ({ kind: 'gone', what });
+
+const unreadable = (what: Extract<Shown, { kind: 'unread' }>['what']): Shown => ({
+  kind: 'unread',
+  what,
+});
 
 const lists = (model: RepositoryModel) => [model.unpushed, model.origin, model.incoming];
 
@@ -223,7 +235,11 @@ function together(
   }
 
   if (!isWhole(commits) && typeof readBase !== 'object') {
-    return readBase === 'missing' ? gone('changes') : LOADING;
+    return readBase === 'missing'
+      ? gone('changes')
+      : readBase === 'failed'
+        ? unreadable('changes')
+        : LOADING;
   }
 
   const base =
@@ -275,12 +291,14 @@ export function shownFor(
         return LOADING;
       }
 
-      if (uncommitted(model).length === 0) {
-        return gone('files');
-      }
-
-      if (item !== undefined && !uncommitted(model).some(({ path }) => path === item)) {
-        return gone('file');
+      const isListed =
+        item === undefined
+          ? uncommitted(model).length > 0
+          : uncommitted(model).some(({ path }) => path === item);
+      if (!isListed) {
+        return !model.areFilesKnown
+          ? unreadable('files')
+          : gone(uncommitted(model).length === 0 ? 'files' : 'file');
       }
 
       const identity = { kind: 'worktree', view: 'uncommitted' } as const;
@@ -297,7 +315,7 @@ export function shownFor(
       return unread.has('branch')
         ? LOADING
         : paths.length === 0
-          ? gone(item === undefined ? 'files' : 'file')
+          ? gone('outside')
           : changes(
               { kind: 'worktree', specId, paths },
               { kind: 'worktree', view: 'outside-conflict' },
@@ -316,13 +334,15 @@ export function shownFor(
 
       return commit === 'missing'
         ? gone('commit')
-        : commit === undefined || commit === 'reading'
-          ? LOADING
-          : changes(
-              { kind: 'commit', specId, sha: commit.sha },
-              { kind: 'commit', title: commit.subject, detail: texts.commitDetail(commit) },
-              file,
-            );
+        : commit === 'failed'
+          ? unreadable('commit')
+          : commit === undefined || commit === 'reading'
+            ? LOADING
+            : changes(
+                { kind: 'commit', specId, sha: commit.sha },
+                { kind: 'commit', title: commit.subject, detail: texts.commitDetail(commit) },
+                file,
+              );
     }
 
     case 'unpushed':
@@ -337,7 +357,11 @@ export function shownFor(
     case 'pull': {
       const pull = model.pulls.find(({ number }) => String(number) === item);
       if (!pull) {
-        return unread.has('pulls') ? LOADING : gone('pull');
+        return unread.has('pulls')
+          ? LOADING
+          : model.arePullsRead
+            ? gone('pull')
+            : unreadable('pull');
       }
 
       return pull.range
@@ -427,7 +451,7 @@ function conflict(
         )
       : item === undefined && merge.conflicts.length > 0
         ? conflict(model, merge.conflicts[0]!.path, unread)
-        : gone('file');
+        : gone('conflict');
   }
 
   if (unread.has('branch') || unread.has('comparison')) {
@@ -437,7 +461,7 @@ function conflict(
   const paths = item === undefined ? willConflict : willConflict.filter((path) => path === item);
 
   return paths.length === 0 || !head || !tip
-    ? gone('file')
+    ? gone('conflict')
     : changes(
         { kind: 'conflict', specId, head, tip, paths },
         { kind: 'conflict', target: model.targetRef ?? model.target ?? '', state: 'markers' },

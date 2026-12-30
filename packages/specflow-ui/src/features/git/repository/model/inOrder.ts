@@ -27,11 +27,14 @@ export function inOrder(
   {
     news,
     isFetched,
+    isOld,
     saysNothingYet,
   }: {
     readonly news?: PageNews | undefined;
     /** The last fetch succeeded, or there is nowhere to fetch from: else nobody knows what the target has. */
     readonly isFetched: boolean;
+    /** Read before the last operation of this page. */
+    readonly isOld: boolean;
     /** The page says elsewhere that nothing was changed yet. */
     readonly saysNothingYet: boolean;
   },
@@ -67,18 +70,25 @@ export function inOrder(
     return { mark: 'done', lines: [line] };
   }
 
+  // Nothing is said to be in order that nobody could look at.
+  if (!model.areFilesKnown || isOld) {
+    return { mark: 'quiet', lines: [] };
+  }
+
   if (isUntouched(model)) {
     return { mark: 'quiet', lines: saysNothingYet ? [] : [message('git.page.inOrder.noCommits')] };
   }
-
-  const isPushed = model.remote !== undefined && model.unpushed.total === 0;
 
   return {
     mark: 'quiet',
     lines: [
       ...(model.files.length === 0
-        ? [message(isPushed ? 'git.page.inOrder.committedAndPushed' : 'git.page.inOrder.committed')]
-        : isPushed
+        ? [
+            message(
+              model.isPushed ? 'git.page.inOrder.committedAndPushed' : 'git.page.inOrder.committed',
+            ),
+          ]
+        : model.isPushed
           ? [message('git.page.inOrder.nothingToPush')]
           : []),
       ...(model.incoming.total === 0 && model.target && model.preview?.relation && isFetched

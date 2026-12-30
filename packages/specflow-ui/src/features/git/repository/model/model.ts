@@ -34,14 +34,20 @@ export interface PageFile {
 export interface RepositoryReads {
   readonly specId: string;
   readonly git: GitOn | undefined;
+  /** The last read of the checkout names its files, or says that there is no Git to name them. */
+  readonly areFilesRead: boolean;
   /** Every uncommitted file, where the state of the checkout does not name them all. */
   readonly worktree: readonly PageFile[] | undefined;
   readonly status: BranchUpdateStatusView | undefined;
   readonly remote: BranchRemoteState | undefined;
+  /** The last read of the branch against its remote answered. */
+  readonly isRemoteRead: boolean;
   readonly comparison: BranchComparison | undefined;
   /** The comparison is being read for the first time, or again for other commits. */
   readonly isComparing: boolean;
   readonly requests: SpecChangeRequests | undefined;
+  /** The last read of them answered, also that there is nobody to ask. */
+  readonly arePullsRead: boolean;
   /** The commits an update brings in; read only when there are some. */
   readonly incoming: BranchCommitPage | undefined;
   /** The commits of the branch, where there is no remote to push them to. */
@@ -60,6 +66,17 @@ export interface RepositoryModel {
   readonly mergeBase: string | undefined;
   /** The name of the remote. */
   readonly remote: string | undefined;
+  /**
+   * The commit the remote has the branch at, as of the last fetch or push; `undefined` when the
+   * remote does not have the branch, or nobody could say.
+   */
+  readonly published: string | undefined;
+  /** Every commit of the branch is on its own branch of the remote. Unknown is not pushed. */
+  readonly isPushed: boolean;
+  /** Without it `files` can be of before, or empty although there are some. */
+  readonly areFilesKnown: boolean;
+  /** Without it nobody knows what is pushed. */
+  readonly isRemoteKnown: boolean;
   /** The uncommitted files that wait for a commit of their own. */
   readonly files: readonly PageFile[];
   /** The ones an open update holds: what it merged, and what was changed since. */
@@ -67,6 +84,11 @@ export interface RepositoryModel {
   readonly unpushed: Commits;
   readonly origin: Commits;
   readonly incoming: Commits;
+  /**
+   * The commits the branch's own branch on the remote does not have. More than `unpushed`, when
+   * another branch of the remote has some of them.
+   */
+  readonly notPublished: number;
   /** The commits the integration branch does not have in its history. */
   readonly ahead: number;
   readonly preview: BranchUpdatePreview | undefined;
@@ -79,6 +101,7 @@ export interface RepositoryModel {
   readonly pulls: readonly ChangeRequest[];
   /** Whether somebody could say what of the branch was merged; without it `pulls` is empty. */
   readonly arePullsKnown: boolean;
+  readonly arePullsRead: boolean;
 }
 
 /** An update that stopped on conflicts. */
@@ -161,6 +184,10 @@ export function modelOf(reads: RepositoryReads): RepositoryModel {
   const ahead = relation?.ahead ?? comparison?.commits.total ?? 0;
   const outgoing = branch?.outgoing;
   const listed = reads.worktree ?? git?.files ?? [];
+  // The checkout's own state can say it before the read of the update does, and after it.
+  const isHeld = operation !== undefined || git?.operation?.startedBy === 'specflow';
+  const isRemoteKnown = reads.isRemoteRead && remote !== undefined;
+  const isPublished = branch?.state === 'in-sync' || branch?.state === 'to-pull';
 
   return {
     specId: reads.specId,
@@ -171,8 +198,12 @@ export function modelOf(reads: RepositoryReads): RepositoryModel {
     tip,
     mergeBase: relation?.mergeBase,
     remote: remote?.remote?.name,
-    files: operation ? [] : listed,
-    held: operation ? listed : [],
+    published: isRemoteKnown ? branch?.remoteHead : undefined,
+    isPushed: isRemoteKnown && isPublished && (git?.head === undefined || git.head === branch.head),
+    areFilesKnown: reads.areFilesRead,
+    isRemoteKnown,
+    files: isHeld ? [] : listed,
+    held: isHeld ? listed : [],
     unpushed: remote?.remote
       ? {
           range: 'outgoing',
@@ -187,6 +218,7 @@ export function modelOf(reads: RepositoryReads): RepositoryModel {
       ? { range: 'origin', total: branch.incoming.total, first: branch.incoming.commits ?? [] }
       : { range: 'origin', ...NO_COMMITS },
     incoming: incomingOf(reads, relation),
+    notPublished: branch?.ahead ?? 0,
     ahead,
     preview,
     merge: mergeOf(status),
@@ -198,6 +230,7 @@ export function modelOf(reads: RepositoryReads): RepositoryModel {
     comparison,
     pulls: requests?.status === 'available' ? requests.changeRequests : [],
     arePullsKnown: requests?.status === 'available',
+    arePullsRead: reads.arePullsRead,
   };
 }
 
@@ -207,6 +240,7 @@ export const openPullOf = ({ pulls }: Pick<RepositoryModel, 'pulls'>): ChangeReq
 
 /** Nothing was changed on the branch, and nothing was merged from it. */
 export const isUntouched = (model: RepositoryModel): boolean =>
+  model.areFilesKnown &&
   model.files.length === 0 &&
   model.ahead === 0 &&
   model.unpushed.total === 0 &&

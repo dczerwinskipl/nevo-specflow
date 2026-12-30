@@ -46,7 +46,11 @@ export const remoteBranchOf = (
   state,
   ...(state === 'unpublished'
     ? {}
-    : { ahead: state === 'to-push' || state === 'diverged' ? 5 : 0 }),
+    : {
+        ahead: state === 'to-push' || state === 'diverged' ? 5 : 0,
+        // The commit of the pull requests, whatever waits here.
+        remoteHead: REMOTE_HEAD,
+      }),
   outgoing:
     state === 'in-sync' || state === 'to-pull'
       ? { code: 0, records: 0, commits: [] }

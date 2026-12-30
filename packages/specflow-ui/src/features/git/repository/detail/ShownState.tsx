@@ -1,5 +1,6 @@
 import { EmptyState, Skeleton } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
+import { TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
 import { ExternalLink } from '../../change-requests/ExternalLink';
 import type { Shown } from '../model/selection';
@@ -37,11 +38,31 @@ export function ShownLoading() {
   );
 }
 
-export type NotThere = Extract<Shown, { kind: 'gone' | 'pull-unreadable' }>;
+export type NotThere = Extract<Shown, { kind: 'gone' | 'unread' | 'pull-unreadable' }>;
+
+export const isNotThere = (shown: Shown): shown is NotThere =>
+  shown.kind === 'gone' || shown.kind === 'unread' || shown.kind === 'pull-unreadable';
 
 /** What a link asked for cannot be shown: why, and what to do. */
-export function NotShown({ shown }: { readonly shown: NotThere }) {
+export function NotShown({
+  shown,
+  onReadAgain,
+}: {
+  readonly shown: NotThere;
+  readonly onReadAgain: () => void;
+}) {
   const { t } = useTranslation();
+  if (shown.kind === 'unread') {
+    return (
+      <EmptyState
+        variant="pane"
+        icon={shown.what === 'commit' ? productIcons.commit : productIcons.changes}
+        title={t(`git.page.notReadShown.${shown.what}`)}
+        actions={<TextAction onClick={onReadAgain}>{t('common.refresh')}</TextAction>}
+      />
+    );
+  }
+
   if (shown.kind === 'pull-unreadable') {
     return (
       <EmptyState
@@ -58,7 +79,9 @@ export function NotShown({ shown }: { readonly shown: NotThere }) {
     <EmptyState
       variant="pane"
       icon={shown.what === 'commit' ? productIcons.commit : productIcons.changes}
-      title={t(`git.page.gone.${shown.what}`)}
+      title={t(
+        `git.page.gone.${shown.what === 'conflict' || shown.what === 'outside' ? 'file' : shown.what}`,
+      )}
       description={t(`git.page.gone.${shown.what}Text`)}
     />
   );

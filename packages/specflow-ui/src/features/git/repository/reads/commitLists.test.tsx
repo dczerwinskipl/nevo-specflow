@@ -38,7 +38,7 @@ describe('a list of commits in full', () => {
   it('reads a page at a time up to the last commit', async () => {
     const { result } = read(() => useCommitList(SPEC, 'incoming', ''));
     await waitFor(() => expect(result.current.commits).toHaveLength(100));
-    expect(result.current).toMatchObject({ total: 312, hasMore: true });
+    expect(result.current).toMatchObject({ hasMore: true });
 
     for (const read of [200, 300, 312]) {
       act(() => result.current.readMore());
@@ -118,6 +118,29 @@ describe('a commit that an address names', () => {
     const { result } = read(() => useNamedCommit(SPEC, sha, { hasRemote: true }));
 
     await waitFor(() => expect(result.current).toMatchObject({ sha }));
+  });
+
+  it('is found although a list of others could not be read', async () => {
+    const api = fakeBranchUpdateApi(statusOf(previewOf()), {
+      commits: [...chain(4, { head: shaOf('mine') })],
+    });
+    const { result } = read(() => useNamedCommit(SPEC, shaOf('mine'), { hasRemote: true }), {
+      commits: (spec, input, signal) =>
+        input.range === 'origin'
+          ? Promise.reject(new Error('No answer'))
+          : api.commits(spec, input, signal),
+    });
+
+    await waitFor(() => expect(result.current).toMatchObject({ sha: shaOf('mine') }));
+  });
+
+  it('is not missing when a list that can have it could not be read', async () => {
+    const commits = () => Promise.reject(new Error('No answer'));
+    const named = read(() => useNamedCommit(SPEC, shaOf('mine'), { hasRemote: true }), { commits });
+    const base = read(() => useRangeBase(SPEC, 'incoming', incoming[0]!.sha), { commits });
+
+    await waitFor(() => expect(named.result.current).toBe('failed'));
+    await waitFor(() => expect(base.result.current).toBe('failed'));
   });
 
   it('is missing when no list has it', async () => {

@@ -47,6 +47,34 @@ function show(
 const dirty = { git: gitOf({ files: filesOf('src/a.ts', 'src/b.ts') }) };
 const toPush = { remote: remoteOf({ unpushed: chain(3) }) };
 
+describe('a read that failed', () => {
+  const unread = (what: string) => ({ kind: 'unread', what });
+
+  it('is not a file, a commit or a pull request that is gone', () => {
+    const files = { git: undefined, areFilesRead: false };
+    const pulls = { requests: undefined, arePullsRead: false };
+
+    expect(show({ show: 'uncommitted' }, files)).toEqual(unread('files'));
+    expect(show({ show: 'uncommitted', item: 'src/a.ts' }, files)).toEqual(unread('files'));
+    expect(show({ show: 'pull', item: '80' }, pulls)).toEqual(unread('pull'));
+    expect(show({ show: 'commit', item: 'f'.repeat(40) }, {}, { commit: 'failed' })).toEqual(
+      unread('commit'),
+    );
+    expect(
+      show({ show: 'unpushed' }, { remote: remoteOf({ unpushed: chain(30) }) }, { base: 'failed' }),
+    ).toEqual(unread('changes'));
+  });
+
+  it('hides nothing that was read before it', () => {
+    const failed = { ...dirty, areFilesRead: false };
+
+    expect(show({ show: 'uncommitted', item: 'src/a.ts' }, failed)).toMatchObject({
+      kind: 'changes',
+    });
+    expect(show({ show: 'uncommitted', item: 'src/c.ts' }, failed)).toEqual(unread('files'));
+  });
+});
+
 describe('what the page opens with', () => {
   it('is what needs a decision first', () => {
     const origin = chain(2, { head: shaOf('review') });
@@ -153,8 +181,8 @@ describe('what an address shows', () => {
       kind: 'loading',
     });
     expect(show({ show: 'incoming' })).toEqual({ kind: 'gone', what: 'changes' });
-    expect(show({ show: 'conflict', item: 'src/a.ts' })).toEqual({ kind: 'gone', what: 'file' });
-    expect(show({ show: 'outside', item: 'src/a.ts' })).toEqual({ kind: 'gone', what: 'file' });
+    expect(show({ show: 'conflict', item: 'src/a.ts' })).toMatchObject({ what: 'conflict' });
+    expect(show({ show: 'outside', item: 'src/a.ts' })).toMatchObject({ what: 'outside' });
   });
 
   it('finds a commit in the lists, or asks for it, or says that it is gone', () => {

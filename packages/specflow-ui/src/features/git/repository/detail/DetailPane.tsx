@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { AppContent, AppWorkspaceBody, WorkspaceHeader, useSecondaryNavigation } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { CommitHistoryPanel, useCommitHistoryTitle } from '../../branch-update/CommitHistoryPanel';
@@ -5,6 +6,7 @@ import { ChangesViewer } from '../../changes/ChangesViewer';
 import { changesStack, type ChangesStackParams } from '../../changes/changesStack';
 import { useChangesTitle } from '../../changes/identity/identity';
 import { sourceKey } from '../../changes/source';
+import { readShownAgain } from '../reads/readShownAgain';
 import type { Shown } from '../model/selection';
 import { NothingYet, NotShown, ShownLoading } from './ShownState';
 
@@ -49,6 +51,7 @@ export function DetailBody({
   readonly onMovedBranch: () => void;
 }) {
   const stack = useSecondaryNavigation();
+  const client = useQueryClient();
   switch (shown.kind) {
     case 'loading':
       return <ShownLoading />;
@@ -79,6 +82,6 @@ export function DetailBody({
         />
       );
     default:
-      return <NotShown shown={shown} />;
+      return <NotShown shown={shown} onReadAgain={() => void readShownAgain(client, specId)} />;
   }
 }

@@ -25,6 +25,8 @@ import {
   statusOf,
 } from './reads.stories-support';
 
+export type PageRead = 'git' | 'files' | 'branch' | 'remote' | 'pulls' | 'commits' | 'upstream';
+
 /** What the Runtime answers about one branch, with every commit of its lists and every file. */
 export interface PageState extends RepositoryReads {
   readonly lists?: Partial<
@@ -34,6 +36,8 @@ export interface PageState extends RepositoryReads {
   readonly changed?: Readonly<Record<string, readonly string[]>>;
   /** Reads that never answer. */
   readonly holds?: readonly ('all' | 'comparison' | 'files')[];
+  /** Reads that fail. */
+  readonly fails?: readonly PageRead[];
   /** The first push, pull or update stays at this. */
   readonly runs?: 'update';
 }
@@ -532,6 +536,12 @@ export const pageStates = {
     }),
   loading: () => stateOf({ holds: ['all'] }),
   'files-unread': () => stateOf({ git: dirty, holds: ['files'] }),
+  'files-failed': () => stateOf({ ...oneToPush, requests: without(), fails: ['git'] }),
+  /** Git answers, and not about the files: the checkout says so with an empty list. */
+  'files-unreadable': () =>
+    stateOf({ git: gitOf({ incompleteCause: 'status-unreadable' }), fails: ['files'] }),
+  'remote-failed': () => stateOf({ git: dirty, fails: ['remote'] }),
+  'pulls-failed': () => stateOf({ ...oneToPush, fails: ['pulls'] }),
   'scale-unpushed': () =>
     stateOf({
       ...scale,

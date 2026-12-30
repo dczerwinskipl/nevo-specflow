@@ -26,19 +26,24 @@ const CAUSE_ICONS = {
 const FACTS =
   'flex flex-wrap items-center gap-x-2 pl-[calc(var(--spacing-icon-md)+0.5rem)] text-body-sm text-content-secondary pointer-coarse:text-body-md';
 
+const NOT_READ = {
+  repository: 'git.page.unread',
+  files: 'git.page.filesUnread',
+  remote: 'git.page.remoteUnread',
+} as const;
+
 /** How old what the page shows is, once, and the way to read it again. */
 function Freshness({ page }: { readonly page: RepositoryPageState }) {
   const { t, i18n } = useTranslation();
   const say = useMessage();
   const now = useNow();
-  const { remote, failure, isOld, isRemoteUnread, isReading, readAt, readAgain, reads } = page;
+  const { remote, failure, notRead, isReading, readAt, readAgain, reads } = page;
   const time = (iso: string) => moment(iso, now, i18n.language);
-  if (failure || isOld || isRemoteUnread) {
-    const text: Message = failure
-      ? message('git.page.unread')
-      : isRemoteUnread
-        ? message('git.page.remoteUnread')
-        : message('git.page.notRead', { time: time(new Date(readAt).toISOString()) });
+  if (notRead) {
+    const text: Message =
+      notRead === 'old'
+        ? message('git.page.notRead', { time: time(new Date(readAt).toISOString()) })
+        : message(NOT_READ[notRead]);
 
     return (
       <div className={FACTS} role="alert">
@@ -144,6 +149,7 @@ export function BranchHead({
         isFetched:
           reads.remote?.remote === null ||
           (remote !== undefined && !remote.fetch.failure && remote.fetch.at !== undefined),
+        isOld: page.notRead === 'old',
         saysNothingYet,
       });
 

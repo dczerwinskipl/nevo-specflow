@@ -52,9 +52,13 @@ function LeftOutFact({
           {index > 0 ? ` ${t('git.page.pulls.and')} ` : null}
           {/* On touch only text: they are in the sections above, and two links would overlap. */}
           <span className="hidden pointer-coarse:inline">{say(text)}</span>
-          <TextAction className="pointer-coarse:hidden" onClick={() => navigation.onShow(show)}>
-            {say(text)}
-          </TextAction>
+          {show ? (
+            <TextAction className="pointer-coarse:hidden" onClick={() => navigation.onShow(show)}>
+              {say(text)}
+            </TextAction>
+          ) : (
+            <span className="pointer-coarse:hidden">{say(text)}</span>
+          )}
         </span>
       ))}
       {isOnlyRecords ? ` ${t('git.page.pulls.onlyRecords')}` : null}.
@@ -137,7 +141,7 @@ export function Pulls({
   const { t, i18n } = useTranslation();
   const say = useMessage();
   const now = useNow();
-  const { model, reads, actions, run, after, links, unread } = page;
+  const { model, reads, actions, run, after, links, unread, arePullsUnread } = page;
   const { pulls, unpushed } = model;
   const create = actions.states.create;
   const list = reads.requests?.status === 'available' ? reads.requests : undefined;
@@ -150,7 +154,7 @@ export function Pulls({
   const hasNews =
     failure !== undefined &&
     (list?.readAt === undefined || failure.kind === 'no-credentials' || failure.kind === 'auth');
-  if (pulls.length === 0 && !create && !hasNews) {
+  if (pulls.length === 0 && !create && !hasNews && !arePullsUnread) {
     return null;
   }
 
@@ -175,7 +179,18 @@ export function Pulls({
       }
       lead={
         <>
-          {list && failure ? (
+          {arePullsUnread ? (
+            <div
+              className="flex flex-wrap items-center gap-x-2 text-body-sm pointer-coarse:text-body-md"
+              role="alert"
+            >
+              <Note>{t('git.page.pullsUnread')}</Note>
+              {page.isReading ? null : (
+                <TextAction onClick={page.readAgain}>{t('common.refresh')}</TextAction>
+              )}
+            </div>
+          ) : null}
+          {list && failure && !arePullsUnread ? (
             <HostNotice
               failure={failure}
               provider={list.provider}

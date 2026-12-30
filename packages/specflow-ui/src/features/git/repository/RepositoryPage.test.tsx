@@ -3,7 +3,7 @@ import { createMemoryHistory } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
-import type { PageStateName } from './pageStates.stories-support';
+import { pageStates, type PageStateName } from './pageStates.stories-support';
 import { SPEC, shaOf } from './reads.stories-support';
 import { RepositoryPageStory } from './RepositoryPage.stories-support';
 
@@ -40,9 +40,10 @@ function open(state: PageStateName, search = '', on: 'desktop' | 'phone' = 'desk
   width = on === 'phone' ? 375 : 1440;
   const address = `/specs/${SPEC}/repository${search ? `?${search}` : ''}`;
   const history = createMemoryHistory({ initialEntries: [address] });
-  render(<RepositoryPageStory state={state} history={history} locale="en" />);
+  const fails = new Set(pageStates[state]().fails);
+  render(<RepositoryPageStory state={state} history={history} fails={fails} locale="en" />);
 
-  return { history, search: () => new URLSearchParams(history.location.search) };
+  return { history, fails, search: () => new URLSearchParams(history.location.search) };
 }
 
 const section = async (name: string) =>
@@ -87,6 +88,11 @@ describe('beside the changes', () => {
     ['a commit', 'show=commit&item=abc', 'This commit is no longer in the list'],
     ['a file', 'show=uncommitted&item=src%2Fnot-there.ts', 'This file is no longer in the list'],
     ['a pull request', 'show=pull&item=7', 'This pull request is not here'],
+    [
+      'a file of a conflict',
+      'show=conflict&item=a.ts',
+      'It is no longer in conflict. Choose another file.',
+    ],
   ])('says that %s is not there any more, and the page stays', async (_what, search, text) => {
     open('everything', search);
 
@@ -164,6 +170,61 @@ describe('beside the changes', () => {
 
     await waitFor(() => expect(document.querySelector('[data-full-list="pull"]')).toBeTruthy());
     expect(screen.getByRole('searchbox', { name: 'Find a file' })).toBeTruthy();
+  });
+});
+
+describe('a read that failed', () => {
+  const inOrder = () => document.querySelector('[data-in-order]')?.textContent;
+  const refresh = () =>
+    within(screen.getAllByRole('alert')[0]!).getByRole('button', { name: 'Refresh' });
+
+  it.each(['files-failed', 'files-unreadable'] as const)(
+    'does not call everything committed when the files are unknown: %s',
+    async (state) => {
+      open(state);
+
+      const [text, more] = ["Couldn't read the files.", { timeout: 3000 }] as const;
+      expect(await screen.findByText(text, {}, more)).toBeTruthy();
+      expect(inOrder()).toBeUndefined();
+      expect(screen.queryByText(/leaves out/)).toBeNull();
+      expect(document.querySelector('[data-repository-section="uncommitted"]')).toBeNull();
+    },
+  );
+
+  it('says the same beside the page, and reads again on request', async () => {
+    const page = open('files-failed', 'show=uncommitted');
+
+    expect(await screen.findByText("Couldn't read the files")).toBeTruthy();
+    expect(screen.queryByText('No uncommitted files')).toBeNull();
+    page.fails.clear();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Refresh' })[0]!);
+    expect(await screen.findByText('No uncommitted files')).toBeTruthy();
+    expect(screen.queryByText("Couldn't read the files.")).toBeNull();
+  });
+
+  it('does not call the branch pushed when the remote is unknown', async () => {
+    const page = open('remote-failed');
+
+    expect(await screen.findByText("Couldn't check the remote.")).toBeTruthy();
+    expect(inOrder() ?? '').not.toMatch(/pushed/);
+    expect(screen.queryByText(/leaves out/)).toBeNull();
+
+    page.fails.clear();
+    fireEvent.click(refresh());
+    await waitFor(() => expect(inOrder()).toContain('pushed'));
+  });
+
+  it('keeps the place of the pull requests', async () => {
+    const page = open('pulls-failed');
+
+    const pulls = await section('pulls');
+    expect(pulls.getByRole('heading', { name: 'Pull request' })).toBeTruthy();
+    expect(pulls.getByText("Couldn't check the pull requests.")).toBeTruthy();
+
+    page.fails.clear();
+    fireEvent.click(refresh());
+    expect(await pulls.findByRole('button', { name: /^#80/ })).toBeTruthy();
+    expect(screen.queryByText("Couldn't check the pull requests.")).toBeNull();
   });
 });
 

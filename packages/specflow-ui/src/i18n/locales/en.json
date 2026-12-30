@@ -6455,7 +6455,8 @@
         "conflict": "Can't merge: conflict with {{base}}",
         "conflictThere": "The version on {{provider}} still conflicts with {{base}}",
         "ready": "PR ready to merge",
-        "readyThere": "The version on {{provider}} is ready to merge"
+        "readyThere": "The version on {{provider}} is ready to merge",
+        "otherCommit": "The PR status is for another commit than the one on {{remote}}."
       },
       "branch": {
         "historyOutside_one": "{{count}} commit that is not in {{target}}",
@@ -6615,7 +6616,9 @@
         "pull": "This pull request is not here",
         "pullText": "Choose a commit or the changes of the whole branch.",
         "changes": "No changes to show here any more",
-        "changesText": "Choose a commit or a file from the list."
+        "changesText": "Choose a commit or a file from the list.",
+        "conflictText": "It is no longer in conflict. Choose another file.",
+        "outsideText": "It has no changes outside the conflict any more. Choose another file."
       },
       "pullUnreadable": "The commits of this PR are not in this repository",
       "pullUnreadableText": "Fetch, or see the changes on the page of the PR.",
@@ -6633,6 +6636,14 @@
         "still": "Git still does not show this merge. End the other Git operation in this worktree, then check again.",
         "concluded": "The merge was finished in Git. Check again so that SpecFlow records it. No file changes.",
         "aborted": "The merge was aborted in Git. Check again so that SpecFlow records it. No file changes."
+      },
+      "filesUnread": "Couldn't read the files.",
+      "pullsUnread": "Couldn't check the pull requests.",
+      "notReadShown": {
+        "files": "Couldn't read the files",
+        "commit": "Couldn't read the commit",
+        "changes": "Couldn't read the changes",
+        "pull": "Couldn't check the pull requests"
       }
     }
   },

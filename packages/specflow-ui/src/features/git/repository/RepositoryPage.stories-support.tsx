@@ -5,6 +5,7 @@ import { createMemoryHistory, RouterProvider, type RouterHistory } from '@tansta
 import { useState } from 'react';
 import { createSpecsFixture } from '../../../../test-support/specs/overview/fixtures';
 import { createSpecificationWorkspaceFixture } from '../../../../test-support/specs/workspace/fixtures';
+import { ApiError } from '../../../api';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { createSpecFlowRouter } from '../../../app/router';
 import { builtInUiModuleRegistry } from '../../../app/ui-modules/builtInUiModules';
@@ -14,6 +15,8 @@ import type { AppLocale } from '../../../i18n';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import { createSpecFlowAppServices } from '../../../services';
 import { specificationKeys } from '../../specs/read-model';
+import type { BranchUpdateApi } from '../branch-update/api';
+import type { BranchRemoteApi } from '../read-model';
 import { fakeBranchUpdateApi } from '../branch-update/BranchUpdate.stories-support';
 import { fakeChangeRequestsApi } from '../change-requests/changeRequests.stories-support';
 import type { CommitChangesApi } from '../changes/api';
@@ -24,7 +27,12 @@ import {
   samplePatch,
 } from '../changes/api.stories-support';
 import { fakeBranchRemoteApi } from '../remote/remote.stories-support';
-import { pageStates, type PageState, type PageStateName } from './pageStates.stories-support';
+import {
+  pageStates,
+  type PageRead,
+  type PageState,
+  type PageStateName,
+} from './pageStates.stories-support';
 import { chain, SPEC } from './reads.stories-support';
 
 const localSession: AuthSessionResponse = {
@@ -34,6 +42,16 @@ const localSession: AuthSessionResponse = {
   loginMethods: { password: { enabled: false }, oidc: [] },
 };
 
+const noAnswer = () =>
+  new ApiError({
+    kind: 'server',
+    operation: 'git.read',
+    outcome: 'not-applied',
+    retryable: false,
+    status: 500,
+    code: 'GIT_UNREADABLE',
+    cause: new Error('Git did not answer'),
+  });
 const never = () => new Promise<never>(() => undefined);
 
 const FEW = [
@@ -93,10 +111,26 @@ export interface RepositoryPageStoryProps {
   readonly locale?: AppLocale;
   /** In place of a new one, for a test that reads where the application went. */
   readonly history?: RouterHistory;
+  /** In place of the reads that fail in this state: a test can let them answer again. */
+  readonly fails?: Set<PageRead>;
 }
 
-function createApplication({ state: name, search = '', history }: RepositoryPageStoryProps) {
+function createApplication({
+  state: name,
+  search = '',
+  history,
+  ...props
+}: RepositoryPageStoryProps) {
   const state: PageState = pageStates[name]();
+  const fails = props.fails ?? new Set(state.fails);
+  /** `answer`, unless this read fails now. */
+  const unlessFails =
+    <Input extends readonly unknown[], Answer>(
+      read: PageRead,
+      answer: (...input: Input) => Promise<Answer>,
+    ) =>
+    (...input: Input): Promise<Answer> =>
+      fails.has(read) ? Promise.reject(noAnswer()) : answer(...input);
   const { status, remote, requests, comparison, lists, holds } = state;
   const isHeld = holds?.includes('all') === true;
   const held = <T extends object>(api: T, ...reads: readonly (keyof T)[]): T =>
@@ -129,6 +163,8 @@ function createApplication({ state: name, search = '', history }: RepositoryPage
     return isOver ? { ...git, files: [], waits: {} } : state.git!;
   };
 
+  const changes = changesApi(state);
+  const remotes = fakeBranchRemoteApi(remote?.remote ? remote : undefined);
   const services = createSpecFlowAppServices({
     authStore: createAuthStore(
       {
@@ -143,21 +179,54 @@ function createApplication({ state: name, search = '', history }: RepositoryPage
     specsOverviewApi: { getOverview: () => Promise.resolve(createSpecsFixture()) },
     specificationApi: { getSpecificationWorkspace: never },
     workspaceApi: { list: () => Promise.resolve({ projectFolderId: 'project', workspaces: [] }) },
-    commitChangesApi: changesApi(state),
+    commitChangesApi: {
+      ...changes,
+      worktreeManifest: unlessFails(
+        'files',
+        (...input: Parameters<CommitChangesApi['worktreeManifest']>) =>
+          changes.worktreeManifest(...input),
+      ),
+    },
     checkoutGitApi: held(
       {
-        state: gitState,
+        state: unlessFails('git', gitState),
         commit: () => Promise.reject(new Error('Nothing is committed in this story')),
       },
       'state',
     ),
     branchUpdateApi: {
-      ...held(branches, 'status', 'comparison', 'commits'),
+      ...held(
+        {
+          ...branches,
+          status: (spec, signal, from) =>
+            unlessFails(
+              from === 'upstream' ? 'upstream' : 'branch',
+              (...input: Parameters<BranchUpdateApi['status']>) => branches.status(...input),
+            )(spec, signal, from),
+          commits: unlessFails('commits', (...input: Parameters<BranchUpdateApi['commits']>) =>
+            branches.commits(...input),
+          ),
+        },
+        'status',
+        'comparison',
+        'commits',
+      ),
       ...(holds?.includes('comparison') ? { comparison: never } : {}),
     },
-    branchRemoteApi: held(fakeBranchRemoteApi(remote?.remote ? remote : undefined), 'state'),
+    branchRemoteApi: held(
+      {
+        ...remotes,
+        state: unlessFails('remote', (...input: Parameters<BranchRemoteApi['state']>) =>
+          remotes.state(...input),
+        ),
+      },
+      'state',
+    ),
     changeRequestsApi: held(
-      { ...fakeChangeRequestsApi('running'), list: () => Promise.resolve(requests!) },
+      {
+        ...fakeChangeRequestsApi('running'),
+        list: unlessFails('pulls', () => Promise.resolve(requests!)),
+      },
       'list',
     ),
   });

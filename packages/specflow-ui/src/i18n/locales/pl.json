@@ -6455,7 +6455,8 @@
         "conflict": "Nie można zmergować: konflikt z {{base}}",
         "conflictThere": "Wersja na {{provider}}ie ma jeszcze konflikt z {{base}}",
         "ready": "PR gotowy do merge",
-        "readyThere": "Wersja na {{provider}}ie jest gotowa do merge"
+        "readyThere": "Wersja na {{provider}}ie jest gotowa do merge",
+        "otherCommit": "Stan PR dotyczy innego commita niż ten na {{remote}}."
       },
       "branch": {
         "historyOutside_one": "{{count}} commit, którego nie ma w {{target}}",
@@ -6615,7 +6616,9 @@
         "pull": "Nie ma tego pull requestu",
         "pullText": "Wybierz commit albo zmiany całego brancha.",
         "changes": "Nie ma tu już zmian do pokazania",
-        "changesText": "Wybierz commit albo plik z listy."
+        "changesText": "Wybierz commit albo plik z listy.",
+        "conflictText": "Nie jest już w konflikcie. Wybierz inny plik.",
+        "outsideText": "Nie ma już zmian poza konfliktem. Wybierz inny plik."
       },
       "pullUnreadable": "Commitów tego PR nie ma w tym repozytorium",
       "pullUnreadableText": "Zrób fetch albo zobacz zmiany na stronie PR.",
@@ -6633,6 +6636,14 @@
         "still": "Git nadal nie pokazuje tego merge. Zakończ inną operację Gita w tym worktree i sprawdź ponownie.",
         "concluded": "Merge dokończono w Gicie. Sprawdź ponownie, żeby SpecFlow to zapisał. W plikach nic się nie zmieni.",
         "aborted": "Merge przerwano w Gicie. Sprawdź ponownie, żeby SpecFlow to zapisał. W plikach nic się nie zmieni."
+      },
+      "filesUnread": "Nie udało się odczytać plików.",
+      "pullsUnread": "Nie udało się sprawdzić pull requestów.",
+      "notReadShown": {
+        "files": "Nie udało się odczytać plików",
+        "commit": "Nie udało się odczytać commita",
+        "changes": "Nie udało się odczytać zmian",
+        "pull": "Nie udało się sprawdzić pull requestów"
       }
     }
   },

@@ -4,6 +4,7 @@ import { commitHistoryStack } from '../../branch-update/CommitHistoryPanel';
 import { changesStack } from '../../changes/changesStack';
 import type { ListName, Selection } from '../address';
 import { aboveThePage, listKey, listStack, notShownStack } from '../detail/stacks';
+import { isNotThere } from '../detail/ShownState';
 import { useShown } from '../detail/useShown';
 import { isCompared, isFolded } from '../model/lists';
 import { openPullOf, type PageFile, type RepositoryModel } from '../model/model';
@@ -154,8 +155,8 @@ export function useRepositorySelection(
       void stack.open(changesStack, aboveThePage(shown.params));
     } else if (shown.kind === 'history') {
       void stack.open(commitHistoryStack, { specId });
-    } else if (shown.kind === 'gone' || shown.kind === 'pull-unreadable') {
-      void stack.open(notShownStack, { shown });
+    } else if (isNotThere(shown)) {
+      void stack.open(notShownStack, { specId, shown });
     }
   });
   const isWanted = measured && !isSplit && wanted !== undefined;

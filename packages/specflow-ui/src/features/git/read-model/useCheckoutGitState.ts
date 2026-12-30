@@ -50,6 +50,8 @@ export function useCheckoutGitState(
     /** Read before the page's last operation ended: its files may be committed by now. */
     isAwaited,
     hidden: unanswered || code === 'SPEC_SOURCE_UNAVAILABLE' || data?.git === 'off',
+    /** The last read failed: `state` can be of before. The demo has no checkout, which is no failure. */
+    isFailed: query.isError && code !== 'SPEC_SOURCE_UNAVAILABLE',
     // What was read before the repository was replaced says nothing about the one there now.
     state: data?.git === 'on' && !isReplacedRepository(query.error) ? data : undefined,
   };

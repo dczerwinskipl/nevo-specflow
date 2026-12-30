@@ -150,6 +150,7 @@ export function remoteOf({
       name: PAGE_BRANCH,
       head: HEAD,
       state,
+      remoteHead: origin[0]?.sha ?? unpushed.at(-1)?.parents[0] ?? HEAD,
       ahead: unpushed.length,
       outgoing: {
         code: unpushed.length - records,
@@ -210,6 +211,9 @@ export const requestsOf = (
 export const readsOf = (overrides: Partial<RepositoryReads> = {}): RepositoryReads => ({
   specId: SPEC,
   git: gitOf(),
+  areFilesRead: true,
+  isRemoteRead: true,
+  arePullsRead: true,
   worktree: undefined,
   status: { kind: 'preview', preview: previewOf(), canUpdate: true, canCompare: true },
   remote: remoteOf(),

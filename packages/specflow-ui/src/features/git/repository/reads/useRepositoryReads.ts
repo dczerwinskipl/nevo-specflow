@@ -20,16 +20,23 @@ import type { RepositoryReads } from '../model/model';
 import type { SelectionReads } from '../model/selection';
 import { inTreeOrder, useSourceFiles } from './sourceFiles';
 
+/**
+ * What the page could not read, the one thing it says of it: `repository`, nothing of it is known;
+ * `old`, it is as before, read at `readAt`.
+ */
+export type NotRead = 'repository' | 'files' | 'remote' | 'old';
+
 export interface PageReads {
   readonly reads: RepositoryReads;
   /** The first reads that are not there yet. */
   readonly unread: SelectionReads['unread'];
   /** The branch could not be read even once: the page has nothing to show of it. */
   readonly failure: { readonly error: unknown } | undefined;
-  /** A read after an operation of this page failed: what is shown is from `readAt`. */
+  /** A read after an operation of this page failed. */
   readonly isOld: boolean;
-  /** The branch against its remote was never read: what it has to push and to pull is not shown. */
-  readonly isRemoteUnread: boolean;
+  readonly notRead: NotRead | undefined;
+  /** Whether there are pull requests, or how they are now. */
+  readonly arePullsUnread: boolean;
   readonly readAt: number;
   readonly readAgain: () => void;
   readonly isReading: boolean;
@@ -107,16 +114,39 @@ export function useRepositoryReads(specId: string): PageReads {
     waiting.add('create');
   }
 
+  const areFilesFailed =
+    git.isFailed ||
+    // Git named none of them, and could not say that there are none.
+    (checkout?.incompleteCause !== undefined && !worktree.files && checkout.files.length === 0);
+  const areFilesUnread = areFilesFailed && !unread.has('files');
+  const isRemoteUnread = remote.isError || (remote.isFetched && remote.data === undefined);
+  const failure = status.isError && status.data === undefined ? { error: status.error } : undefined;
+  const notRead: NotRead | undefined =
+    failure || (!isOld && areFilesUnread && isRemoteUnread)
+      ? 'repository'
+      : isOld
+        ? 'old'
+        : areFilesUnread
+          ? 'files'
+          : isRemoteUnread
+            ? 'remote'
+            : status.isError
+              ? 'old'
+              : undefined;
+
   const reads: RepositoryReads = {
     specId,
     git: checkout,
+    areFilesRead: !areFilesFailed,
     // Without the whole list the page has the first ones, as the checkout's state names them.
     worktree: checkout?.incompleteCause && !worktree.files ? undefined : files,
     status: status.data,
     remote: remote.data,
+    isRemoteRead: !isRemoteUnread,
     comparison: comparison.data,
     isComparing: comparison.isLoading,
     requests: requests.data,
+    arePullsRead: !requests.isError,
     incoming: incoming.data,
     own: own.data?.pages[0],
   };
@@ -124,16 +154,26 @@ export function useRepositoryReads(specId: string): PageReads {
   return {
     reads,
     unread,
-    failure: status.isError && status.data === undefined ? { error: status.error } : undefined,
+    failure,
     isOld,
-    isRemoteUnread: remote.data === undefined && remote.isFetched,
+    notRead,
+    // Old data says so once, for all of them.
+    arePullsUnread: requests.isError && !(isOld && requests.data !== undefined),
     readAt: status.dataUpdatedAt,
     readAgain: () => {
       for (const read of [git, status, remote, requests]) {
         void read.refetch();
       }
+
+      if (checkout?.incompleteCause) {
+        worktree.readAgain();
+      }
+
+      if (comparison.isError) {
+        void comparison.refetch();
+      }
     },
-    isReading: status.isFetching,
+    isReading: [git, status, remote, requests].some(({ isFetching }) => isFetching),
     afterRemote,
     afterUpdate,
     waiting,

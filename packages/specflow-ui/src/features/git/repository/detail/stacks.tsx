@@ -3,9 +3,11 @@ import {
   AppWorkspaceBody,
   WorkspaceHeaderIdentity,
   defineSecondaryStack,
+  useSecondaryNavigation,
   useSecondaryStack,
   type SecondaryData,
 } from '@nevo/ui';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { translateNow, useMessage } from '../../../../i18n/message';
 import { productIcons } from '../../../../shared/product-icons';
@@ -16,10 +18,11 @@ import { listCount, listTitle } from '../list/listOf';
 import { isCommitList, isCompared } from '../model/lists';
 import { modelOf, type PageFile, type RepositoryModel } from '../model/model';
 import { shownFor, type SelectionReads } from '../model/selection';
+import { readShownAgain } from '../reads/readShownAgain';
 import { useSourceFiles } from '../reads/sourceFiles';
 import { useRepositoryReads } from '../reads/useRepositoryReads';
 import { useListPlace } from '../state/listPlace';
-import { NotShown, type NotThere } from './ShownState';
+import { NotShown, isNotThere, type NotThere } from './ShownState';
 import { useSelectionTexts } from './useShown';
 
 interface ListParams {
@@ -97,8 +100,8 @@ function ListScreen({
             const shown = shownFor(next, model, { unread, commit, texts }, true);
             if (shown.kind === 'changes') {
               void stack.navTo(changesStack, aboveThePage(shown.params));
-            } else if (shown.kind === 'gone' || shown.kind === 'pull-unreadable') {
-              void stack.navTo(notShownStack, { shown });
+            } else if (isNotThere(shown)) {
+              void stack.navTo(notShownStack, { specId, shown });
             }
           }}
         />
@@ -130,10 +133,35 @@ function NotShownHeader() {
   return <WorkspaceHeaderIdentity headingLevel={2} title={t('git.changes.title')} />;
 }
 
+interface NotShownParams {
+  readonly specId: string;
+  readonly shown: NotThere;
+}
+
+function NotShownScreen({ data: { specId, shown } }: { readonly data: NotShownParams }) {
+  const client = useQueryClient();
+  const stack = useSecondaryNavigation();
+
+  return (
+    <AppContent className="w-full">
+      <AppWorkspaceBody>
+        <NotShown
+          shown={shown}
+          // The page under it shows what the read brings, and its row opens it.
+          onReadAgain={() => {
+            void readShownAgain(client, specId);
+            void stack.close();
+          }}
+        />
+      </AppWorkspaceBody>
+    </AppContent>
+  );
+}
+
 /** What an address asked for on a phone and cannot be shown; under it stands the page. */
 export const notShownStack = defineSecondaryStack<
-  { readonly shown: NotThere },
-  { readonly shown: NotThere },
+  NotShownParams,
+  NotShownParams,
   { state: Record<never, never> }
 >({
   id: 'repository-not-shown',
@@ -145,13 +173,7 @@ export const notShownStack = defineSecondaryStack<
         return translateNow('git.changes.title');
       },
       header: NotShownHeader,
-      component: ({ data }) => (
-        <AppContent className="w-full">
-          <AppWorkspaceBody>
-            <NotShown shown={data.shown} />
-          </AppWorkspaceBody>
-        </AppContent>
-      ),
+      component: NotShownScreen,
     },
   },
 });

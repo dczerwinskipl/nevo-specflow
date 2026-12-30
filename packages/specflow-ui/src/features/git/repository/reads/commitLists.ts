@@ -14,6 +14,7 @@ import {
 } from '../../branch-update/api';
 import { branchUpdateKeys } from '../../read-model';
 import { baseOfCommits } from '../model/ranges';
+import type { ReadApart } from '../model/selection';
 
 /** Commits a full list reads at once; the next ones come as the reader gets near the last. */
 const PAGE = 100;
@@ -25,8 +26,6 @@ const isStaleCursor = (error: unknown) =>
 
 export interface CommitList {
   readonly commits: readonly BranchCommit[] | undefined;
-  /** Of a search: how many it found. */
-  readonly total: number | undefined;
   readonly isFailed: boolean;
   readonly hasMore: boolean;
   readonly isReadingMore: boolean;
@@ -63,7 +62,6 @@ export function useCommitList(specId: string, range: BranchCommitRange, query: s
 
   return {
     commits: list.data?.pages.flatMap(({ commits }) => commits),
-    total: list.data?.pages[0]?.total,
     isFailed: list.isError && !isStaleCursor(list.error),
     hasMore: list.hasNextPage,
     isReadingMore: list.isFetchingNextPage,
@@ -112,7 +110,7 @@ export function useRangeBase(
   specId: string,
   range: BranchCommitRange,
   head: string | undefined,
-): { readonly sha: string } | 'reading' | 'missing' | undefined {
+): { readonly sha: string } | ReadApart | undefined {
   const { branchUpdateApi } = useAppServices();
   const { data, isError } = useQuery({
     queryKey: branchUpdateKeys.rangeBase(specId, range, head ?? ''),
@@ -125,7 +123,7 @@ export function useRangeBase(
     retry: false,
   });
 
-  return head === undefined ? undefined : (data ?? (isError ? 'missing' : 'reading'));
+  return head === undefined ? undefined : (data ?? (isError ? 'failed' : 'reading'));
 }
 
 /** One commit by its id, from every range of the branch that can have it. */
@@ -133,26 +131,30 @@ export function useNamedCommit(
   specId: string,
   sha: string | undefined,
   { hasRemote }: { readonly hasRemote: boolean },
-): BranchCommit | 'reading' | 'missing' | undefined {
+): BranchCommit | ReadApart | undefined {
   const { branchUpdateApi } = useAppServices();
   const { data, isError } = useQuery({
     queryKey: branchUpdateKeys.commit(specId, sha ?? ''),
     queryFn: async ({ signal }) => {
       const ranges = ['branch', 'incoming', ...(hasRemote ? (['origin'] as const) : [])] as const;
-      const found = await Promise.all(
+      const answers = await Promise.allSettled(
         ranges.map((range) =>
           branchUpdateApi.commits(specId, { range, q: sha!, limit: 1 }, signal),
         ),
       );
+      const found = answers
+        .flatMap((answer) => (answer.status === 'fulfilled' ? answer.value.commits : []))
+        .find((commit) => commit.sha === sha);
+      const failed = answers.find((answer) => answer.status === 'rejected');
+      if (!found && failed) {
+        throw failed.reason;
+      }
 
-      return (
-        found.flatMap(({ commits }) => commits).find((commit) => commit.sha === sha) ??
-        ('missing' as const)
-      );
+      return found ?? ('missing' as const);
     },
     enabled: sha !== undefined,
     retry: false,
   });
 
-  return sha === undefined ? undefined : (data ?? (isError ? 'missing' : 'reading'));
+  return sha === undefined ? undefined : (data ?? (isError ? 'failed' : 'reading'));
 }

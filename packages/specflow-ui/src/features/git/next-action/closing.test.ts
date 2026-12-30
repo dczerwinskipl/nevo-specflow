@@ -7,7 +7,13 @@ import {
 import { describe, expect, it } from 'vitest';
 import { createSpecFlowI18n } from '../../../i18n';
 import { translateMessage } from '../../../i18n/message';
-import { closingAction, closingSteps, mainNotLevelHelp } from './closing';
+import {
+  closingAction,
+  closingSteps,
+  hasClosingFailed,
+  isClosingStopped,
+  mainNotLevelHelp,
+} from './closing';
 
 const pl = createSpecFlowI18n('pl');
 const NOW = Date.parse('2026-12-30T10:00:00Z');
@@ -112,8 +118,36 @@ describe('what a closing waits for', () => {
     expect(said(closing(overrides)).slice(0, 2)).toEqual(expected);
   });
 
-  it.each(['ci-silent', 'ci-failed'] as const)('marks the step it stopped at: %s', (kind) => {
+  it('marks the step at which it went wrong', () => {
     expect(statuses(closing())).toEqual(['done', 'running', 'pending', 'pending', 'pending']);
-    expect(statuses(closing({ standing: { kind, at: ago(1) } }))[1]).toBe('failed');
+    expect(statuses(closing({ standing: { kind: 'ci-failed', at: ago(1) } }))[1]).toBe('failed');
+  });
+
+  it('keeps the step as it goes on where only the part of a person is missing', () => {
+    const waits = CLOSING_STANDINGS.filter((kind) => {
+      const one = closing({ standing: { kind, at: ago(20) } });
+
+      return isClosingStopped(one, NOW) && !hasClosingFailed(one, NOW);
+    });
+
+    expect(waits).toEqual([
+      'ci-silent',
+      'ci-unknown',
+      'review',
+      'host-rules',
+      'merge-by-hand',
+      'signed-out',
+      'no-access',
+      'not-allowed',
+      'main-not-level',
+    ]);
+    expect(statuses(closing({ standing: { kind: 'review', at: ago(1) } }))[1]).toBe('running');
+  });
+
+  it.each<[string, Partial<SpecificationClosing>]>([
+    ['an error in the background', { failedAt: ago(1) }],
+    ['a host that is silent', { standing: { kind: 'review', at: ago(9), failedLooks: 3 } }],
+  ])('has failed, whatever it waited for before: %s', (_, overrides) => {
+    expect(hasClosingFailed(closing(overrides), NOW)).toBe(true);
   });
 });

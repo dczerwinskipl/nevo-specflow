@@ -302,7 +302,9 @@ dashboard configuration). The Overview renders what the reads deliver.
     Specification reads it again every 10 s until the archive is merged. The workflow, the Tasks and the
     documents can be read.
   - SpecFlow goes on by itself, and nobody has to keep the page open. There is a button only when somebody has
-    to act, and then the part it is at and the icon of the line are red: **Open PR #83** for what is settled at
+    to act. Where only that is missing (a review, CI results, a merge by hand, a sign-in, a permission) the icon of
+    the line is amber and the bar stays as it was. Where something went wrong (failed CI, a refused push or
+    merge, a conflict, an error) the icon and the part it is at are red. The button is **Open PR #83** for what is settled at
     the host, **Cancel closing** when the files of the Specification changed, **Resume closing** when the person
     who started it no longer has permission, else **Check again**.
   - The ⋯ menu has **Cancel closing** in place of Close specification until the merge of the archive begins.

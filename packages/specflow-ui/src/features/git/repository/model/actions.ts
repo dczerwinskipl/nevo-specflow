@@ -58,6 +58,8 @@ export interface PageActions {
   readonly cause: PageCause | undefined;
   /** Of the actions the page shows. */
   readonly states: Partial<Record<ActionId, ActionState>>;
+  /** Whether an open pull request can be merged from here; what the host says of it comes on top. */
+  readonly mayMerge: boolean;
 }
 
 /**
@@ -415,14 +417,18 @@ export function pageActions(
         wayOut: { kind: 'overview' },
       },
       states: {},
+      mayMerge: false,
     };
   }
 
   const shown = shownActions(model, reads);
+  const mayMerge =
+    reads.close === undefined && reads.requests?.status === 'available' && reads.requests.can.merge;
   if (isReadOnly(reads)) {
     return {
       cause: { kind: 'access', text: causeText('access', shown, reads) },
       states: Object.fromEntries(shown.map((id) => [id, { kind: 'held' }])),
+      mayMerge,
     };
   }
 
@@ -497,5 +503,6 @@ export function pageActions(
       ...(wayOut ? { wayOut } : {}),
     },
     states,
+    mayMerge,
   };
 }

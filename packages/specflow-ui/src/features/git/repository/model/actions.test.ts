@@ -315,6 +315,7 @@ describe('what the page can change', () => {
 
     const stopped = actionsOf({ git: dirty, close: 'stopped' });
     expect(stopped.states).toEqual({});
+    expect(stopped.mayMerge).toBe(false);
     expect(stopped.cause).toMatchObject({ kind: 'closing-stopped', wayOut: { kind: 'overview' } });
   });
 

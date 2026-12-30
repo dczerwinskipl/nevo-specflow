@@ -1023,7 +1023,7 @@ function OpenCloseDialog({
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <DialogBody className="grid gap-4">
-          {/* Its text is announced, also when it changes by itself: the same element in every state. */}
+          {/* `StatusFact` and `GoingOn` announce what changes in them by itself. */}
           <DialogDescription asChild className="text-content-primary">
             <div>{'title' in view.status ? <StatusFact {...view.status} /> : view.status}</div>
           </DialogDescription>

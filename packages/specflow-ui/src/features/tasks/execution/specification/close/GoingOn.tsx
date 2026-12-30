@@ -37,16 +37,18 @@ export function GoingOn({
 
   const goesOnAlone = isAccepted && !closing.cancelling && !isClosingStopped(closing, now);
 
+  // One live region for all of it: it changes by itself while the dialog is open.
   return closing.closedAt === undefined ? (
-    <div className="grid gap-2">
+    <div className="grid gap-2" aria-live="polite">
       <ClosingProgress specId={specId} closing={closing} />
       {goesOnAlone ? (
         <p className="text-body-sm text-content-muted">{t('git.next.closing.goesOnAlone')}</p>
       ) : null}
     </div>
   ) : (
-    <div className="grid gap-6">
+    <div className="grid gap-6" aria-live="polite">
       <StatusFact
+        silent
         tone="success"
         title={t('git.next.closing.arrived', { target: target ?? t('git.next.target') })}
         detail={kind === 'main-not-level' && line ? say(line.text) : undefined}

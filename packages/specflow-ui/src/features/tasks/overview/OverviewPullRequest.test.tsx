@@ -462,12 +462,28 @@ describe('the same next action on the Branch page', () => {
     await waitFor(() => expect(next()[0]).toContain('waiting for CI'));
   });
 
+  it.each(['repository', 'ci'])(
+    'offers no merge of the open pull request while the Close goes on: %s',
+    async (view) => {
+      const name = /^Merge/;
+      const props = { phase: 'closing', pullRequest: 'passed', inMain: true } as const;
+      show(props, {}, `/specs/${SPEC}/${view}`);
+      expect(await screen.findByRole('button', { name })).toBeTruthy();
+      cleanup();
+
+      show({ ...props, closing: 'ci-running' }, {}, `/specs/${SPEC}/${view}`);
+      await screen.findByText('CI passed');
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    },
+  );
+
   it('says that the Close stopped, and leads to what it waits for', async () => {
     showBranch({ pullRequest: 'merged-behind', closing: 'ci-failed' }, 'closing');
 
     const overview = await screen.findByRole('button', { name: 'Open Overview' });
     const cause = overview.closest('[data-page-cause]')!;
-    expect(cause.textContent).toBe('The closing has stopped. Open Overview');
+    expect(cause.textContent).toBe('The closing needs attention. Open Overview');
     expect(cause.getAttribute('data-page-cause')).toBe('closing-stopped');
     fireEvent.click(overview);
     await waitFor(() => expect(next()[0]).toContain('CI failed'));
@@ -508,14 +524,15 @@ describe('a Close through a pull request, on the Overview', () => {
     return screen.findByRole('dialog');
   };
 
-  const ALONE = 'You can dismiss this dialog. SpecFlow finishes by itself.';
+  const ALONE = 'You can dismiss this dialog. The closing goes on in the background.';
 
   it.each([
-    ['ci-silent', 'has no CI results'],
-    ['ci-failed', 'CI failed'],
+    ['ci-silent', 'has no CI results', 'triangle-alert'],
+    ['merge-by-hand', 'PR #83', 'triangle-alert'],
+    ['ci-failed', 'CI failed', 'circle-alert'],
   ] as const)(
     'does not say in the dialog that it goes on alone once it stopped: %s',
-    async (closing, why) => {
+    async (closing, why, icon) => {
       const props = { phase: 'closing', pullRequest: 'merged-now' } as const;
       const { closes } = overviewPullRequestSource(props);
       const stopped = closings[closing]();
@@ -533,8 +550,28 @@ describe('a Close through a pull request, on the Overview', () => {
 
       await waitFor(() => expect(said(dialog)).toContain(why));
       expect(said(dialog)).not.toContain(ALONE);
+      // In red only where something went wrong.
+      expect(dialog.querySelector(`[data-closing-line] .lucide-${icon}`)).toBeTruthy();
     },
   );
+
+  it('announces in the dialog how far it got, in one live region', async () => {
+    const props = { phase: 'closing', pullRequest: 'merged-now' } as const;
+    let answer: (result: never) => void = () => undefined;
+    const close = () => new Promise<never>((resolve) => (answer = resolve));
+    show(props, { closes: { ...overviewPullRequestSource(props).closes, close } });
+    const dialog = await openDialog();
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
+    await waitFor(() => expect(said(dialog)).toContain('PR with the archive'));
+    const region = dialog.querySelector<HTMLElement>('[aria-live="polite"]')!;
+
+    const closing = closings['ci-running']();
+    const { operationId } = closing;
+    act(() => answer({ operationId, specId: SPEC, status: 'in-progress', closing } as never));
+    await waitFor(() => expect(said(region)).toContain('is waiting for CI'));
+    expect(said(region)).toContain(ALONE);
+    expect(region.isConnected).toBe(true);
+  });
 
   it('is confirmed for what is merged, then followed in the dialog and in Now', async () => {
     const props = { phase: 'closing', pullRequest: 'merged-now', close: 'accepted' } as const;

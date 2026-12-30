@@ -5888,7 +5888,7 @@
           "not-confirmed": "{{host}} did not confirm the merge"
         },
         "arrived": "The archive is in {{target}}",
-        "goesOnAlone": "You can dismiss this dialog. SpecFlow finishes by itself."
+        "goesOnAlone": "You can dismiss this dialog. The closing goes on in the background."
       },
       "main": {
         "own-commits_one": "The local copy of {{target}} has {{count}} unpushed commit",
@@ -6547,7 +6547,7 @@
         "specflow": "Another SpecFlow operation is running. {{will}} when it ends.",
         "specflow-alone": "Another SpecFlow operation is running.",
         "closing": "The specification is being closed.",
-        "closing-stopped": "The closing has stopped."
+        "closing-stopped": "The closing needs attention."
       },
       "will": {
         "commit": "You can commit",

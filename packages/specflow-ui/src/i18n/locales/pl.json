@@ -5888,7 +5888,7 @@
           "not-confirmed": "{{host}} nie potwierdził merge"
         },
         "arrived": "Archiwum jest w {{target}}",
-        "goesOnAlone": "Możesz zamknąć okno. SpecFlow dokończy sam."
+        "goesOnAlone": "Możesz zamknąć okno. Zamykanie trwa dalej w tle."
       },
       "main": {
         "own-commits_one": "W lokalnym {{target}} jest {{count}} niewypchnięty commit",
@@ -6547,7 +6547,7 @@
         "specflow": "Trwa inna operacja SpecFlow. {{will}} po jej zakończeniu.",
         "specflow-alone": "Trwa inna operacja SpecFlow.",
         "closing": "Trwa zamykanie specyfikacji.",
-        "closing-stopped": "Zamykanie stanęło."
+        "closing-stopped": "Zamykanie wymaga uwagi."
       },
       "will": {
         "commit": "Commit będzie możliwy",

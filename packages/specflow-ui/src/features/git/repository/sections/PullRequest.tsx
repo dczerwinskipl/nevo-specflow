@@ -203,7 +203,7 @@ function OpenPull({
   pull: listed,
 }: PullRequestProps & { readonly list: PullRequestList; readonly pull: ChangeRequest }) {
   const { t } = useTranslation();
-  const { model } = page;
+  const { model, actions } = page;
   const { provider, failure } = list;
   // The list is enough to show it. A merge that was asked for is followed closer.
   const { read, shown } = usePullRequestRead(specId, listed, { onlyForMerge: true });
@@ -220,13 +220,13 @@ function OpenPull({
     provider,
     changeRequest: pull,
     read,
-    can: list.can,
+    can: { merge: actions.mayMerge },
     stale: isOutdated || isUnread,
   });
   // Merged a moment ago: the list says it with its next read.
   const isEnded = pull.state !== 'open';
   const step = merge.line || isEnded ? undefined : stepOf(page);
-  const mayMerge = isOffered(pull) && list.can.merge && !isOutdated && !isUnread && !merge.line;
+  const mayMerge = isOffered(pull) && actions.mayMerge && !isOutdated && !isUnread && !merge.line;
   const mergeLabel = t(
     pull.merge?.via === 'queue' ? 'git.changeRequests.mergeDialog.queue' : 'git.page.action.merge',
   );

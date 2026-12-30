@@ -7,6 +7,7 @@ import {
   type SpecChangeRequests,
 } from '@nevo/specflow-contracts/specs';
 import { isApiError } from '../../../api';
+import { useSpecificationWorkspace } from '../../specs/read-model';
 import { useChangeRequests } from '../read-model';
 import { usePullRequestRead } from './usePullRequestRead';
 
@@ -120,10 +121,16 @@ export function useCiPage(specId: string, number: number | undefined) {
   const listed =
     list.data?.status === 'available' ? selectedOf(list.data.changeRequests, number) : undefined;
   const { read, details } = usePullRequestRead(specId, listed);
+  const isClosing = useSpecificationWorkspace(specId).data?.closing !== undefined;
+  const content = contentOf(list.data, list.error, listed, details.data, details.isError);
 
   return {
     read,
-    content: contentOf(list.data, list.error, listed, details.data, details.isError),
+    // Nothing is merged while the Specification is being closed, also by a list of before that.
+    content:
+      isClosing && content.kind === 'change-request'
+        ? { ...content, can: { ...content.can, merge: false } }
+        : content,
     refresh: () => {
       void list.refetch();
       if (listed) {

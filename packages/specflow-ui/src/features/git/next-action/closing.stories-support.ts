@@ -24,6 +24,8 @@ export const closings = {
   'ci-running': () => waiting({ standing: { kind: 'ci-running', at: beforeClosing(3) } }),
   'ci-silent': () => waiting({ standing: { kind: 'ci-silent', at: beforeClosing(1) } }),
   'ci-failed': () => waiting({ standing: { kind: 'ci-failed', at: beforeClosing(1) } }),
+  review: () => waiting({ standing: { kind: 'review', at: beforeClosing(1) } }),
+  'merge-by-hand': () => waiting({ standing: { kind: 'merge-by-hand', at: beforeClosing(1) } }),
   'files-changed': () => waiting({ standing: { kind: 'files-changed', at: beforeClosing(1) } }),
   /** The person who closed it may not any more. */
   'not-allowed': () => waiting({ standing: { kind: 'not-allowed', at: beforeClosing(1) } }),

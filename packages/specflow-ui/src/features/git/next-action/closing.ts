@@ -44,7 +44,51 @@ export function isClosingStopped(closing: SpecificationClosing, now: number): bo
   }
 }
 
-/** The parts of a closing: done, the one it is at (failed when it stopped there), and those to come. */
+/**
+ * Whether what stopped it went wrong: an error, a refusal, failed CI, or something that is not as the
+ * Close left it. Otherwise nothing did, and it waits only for the part of a person.
+ */
+export function hasClosingFailed(closing: SpecificationClosing, now: number): boolean {
+  const { standing, failedAt } = closing;
+  if (!isClosingStopped(closing, now)) {
+    return false;
+  }
+
+  if (failedAt !== undefined || isSilent(closing)) {
+    return true;
+  }
+
+  switch (standing?.kind) {
+    case undefined:
+    case 'ci-running':
+    case 'ci-silent':
+    case 'ci-unknown':
+    case 'review':
+    case 'host-rules':
+    case 'merge-by-hand':
+    case 'signed-out':
+    case 'no-access':
+    case 'not-allowed':
+    case 'main-not-level':
+      return false;
+    case 'ci-failed':
+    case 'not-fetched':
+    case 'push-refused':
+    case 'request-refused':
+    case 'merge-refused':
+    case 'host-silent':
+    case 'git-failed':
+    case 'specification-changed-in-main':
+    case 'other-changes':
+    case 'other-base':
+    case 'request-closed':
+    case 'merge-not-in-main':
+    case 'files-changed':
+      return true;
+  }
+}
+
+/** The parts of a closing: done, the one it is at (failed when it went wrong there), and those to come. */
 export function closingSteps(
   closing: SpecificationClosing,
   now: number,
@@ -59,7 +103,7 @@ export function closingSteps(
         ? 'done'
         : index > at
           ? 'pending'
-          : isClosingStopped(closing, now)
+          : hasClosingFailed(closing, now)
             ? 'failed'
             : 'running',
   }));

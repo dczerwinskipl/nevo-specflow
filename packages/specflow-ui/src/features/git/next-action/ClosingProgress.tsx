@@ -3,7 +3,7 @@ import type { SpecificationClosing } from '@nevo/specflow-contracts/specs';
 import { message } from '../../../i18n/message';
 import { OperationProgress } from '../../../shared/operations/progress/OperationProgress';
 import { useNow } from '../../../shared/operations/panel/relativeTime';
-import { closingSteps, isClosingStopped } from './closing';
+import { closingSteps, hasClosingFailed, isClosingStopped } from './closing';
 import { NextLineText } from './NextLine';
 import { useNextAction } from './useNextAction';
 
@@ -27,8 +27,10 @@ export function ClosingProgress({
       {line ? (
         <div className="flex min-w-0 items-start gap-2" data-closing-line="">
           <span className="flex h-[1lh] shrink-0 items-center text-body-sm" aria-hidden="true">
-            {isClosingStopped(closing, now) ? (
+            {hasClosingFailed(closing, now) ? (
               <Icon name="circle-alert" size="sm" className="text-status-danger" />
+            ) : isClosingStopped(closing, now) ? (
+              <Icon name="triangle-alert" size="sm" className="text-status-attention" />
             ) : (
               <Spinner size="sm" className="text-status-info" />
             )}

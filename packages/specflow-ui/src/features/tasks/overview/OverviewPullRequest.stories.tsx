@@ -112,6 +112,14 @@ export const CloseStopped: Story = {
 export const CloseSilentCi: Story = {
   args: { pullRequest: 'merged-now', closing: 'ci-silent' },
 };
+/** Nothing failed: only the part of a person is missing. */
+export const CloseNeedsReview: Story = {
+  args: { pullRequest: 'merged-now', closing: 'review' },
+};
+/** SpecFlow cannot merge at this host. */
+export const CloseNeedsMerge: Story = {
+  args: { pullRequest: 'merged-now', closing: 'merge-by-hand' },
+};
 /** What helps is a decision of the person: SpecFlow writes the archive again. */
 export const CloseStoppedForGood: Story = {
   args: { pullRequest: 'merged-now', closing: 'files-changed' },

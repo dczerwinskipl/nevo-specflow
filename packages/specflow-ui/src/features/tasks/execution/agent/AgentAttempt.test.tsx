@@ -2261,6 +2261,7 @@ function gitState(paths: readonly string[]): CheckoutGitState {
   return {
     git: 'on',
     canCommit: true,
+    canViewWorktree: true,
     branch: 'feature/sso',
     revision: 'r1',
     files: [

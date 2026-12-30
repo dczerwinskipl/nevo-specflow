@@ -47,6 +47,7 @@ it.each<[string, On['waits'], string]>([
   const state: On = {
     git: 'on',
     canCommit: true,
+    canViewWorktree: true,
     branch: 'feature/sso',
     revision: 'r1',
     files: [{ path: 'src/a.ts', status: 'M', kind: 'outside' }],

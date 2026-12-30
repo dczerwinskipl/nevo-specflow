@@ -217,6 +217,7 @@ function checkout(files: readonly CheckoutFile[]): CheckoutGitApi {
   const state: CheckoutGitState = {
     git: 'on',
     canCommit: true,
+    canViewWorktree: true,
     branch: 'feature/nevo-3-single-sign-on',
     base: 'main',
     revision: `revision-${files.length}`,

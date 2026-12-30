@@ -572,6 +572,7 @@ describe('agent work whose commit failed', () => {
         Promise.resolve({
           git: 'on',
           canCommit: true,
+          canViewWorktree: true,
           branch: 'feature/sign-in',
           revision: 'r1',
           files: [],

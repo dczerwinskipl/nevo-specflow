@@ -135,6 +135,7 @@ export const stoppedAttemptGit: CheckoutGitApi = {
     return Promise.resolve({
       git: 'on',
       canCommit: true,
+      canViewWorktree: true,
       branch: 'feature/nevo-3-single-sign-on',
       revision: 'revision-stopped',
       files: [

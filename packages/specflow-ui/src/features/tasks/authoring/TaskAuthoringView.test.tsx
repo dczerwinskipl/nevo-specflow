@@ -93,6 +93,7 @@ describe('TaskAuthoringView layout', () => {
         Promise.resolve({
           git: 'on' as const,
           canCommit: true,
+          canViewWorktree: true,
           branch: 'feature/sign-in',
           revision: 'r1',
           files: [],

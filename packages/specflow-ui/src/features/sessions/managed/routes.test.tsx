@@ -49,6 +49,7 @@ const checkoutGitApi = {
     Promise.resolve({
       git: 'on',
       canCommit: true,
+      canViewWorktree: true,
       branch: 'spec/auth',
       revision: 'r1',
       files: [{ path: 'src/auth.ts', kind: 'outside', status: 'M' }],

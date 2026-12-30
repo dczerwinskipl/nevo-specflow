@@ -42,7 +42,7 @@ function WholeBranch({ page: { model, unread }, navigation }: Omit<BranchPart, '
         selected?.show === 'branch' ||
         selected?.show === 'history' ||
         // A commit that no other row has was opened from here.
-        (selected?.show === 'commit' && rowOf(model, selected) === undefined)
+        (selected?.show === 'commit' && rowOf(model, selected, navigation.from) === undefined)
       }
       // Without the right to see the changes there is the history alone, by names.
       onOpen={() => navigation.onShow(canView ? { list: 'history' } : { show: 'history' })}

@@ -50,13 +50,16 @@ export function RepositoryContent({
   const { model, update } = page;
   const { navigation } = selection;
   const { onClickCapture, onCloseAutoFocus } = usePageFocus(root, model.merge !== undefined);
-  const rows = useOpenRows(navigation.selected && rowOf(model, navigation.selected), {
-    opensOutside:
-      model.merge !== undefined &&
-      update.view?.kind === 'merge' &&
-      areOutsideNext(model.merge, update.view),
-    operationId: model.merge?.operationId,
-  });
+  const rows = useOpenRows(
+    navigation.selected && rowOf(model, navigation.selected, navigation.from),
+    {
+      opensOutside:
+        model.merge !== undefined &&
+        update.view?.kind === 'merge' &&
+        areOutsideNext(model.merge, update.view),
+      operationId: model.merge?.operationId,
+    },
+  );
   const list = selection.list?.isBeside ? undefined : selection.list;
   const from = list ? undefined : selection.returnedFrom;
   useEffect(() => {

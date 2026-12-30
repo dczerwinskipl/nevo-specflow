@@ -246,6 +246,7 @@ export function useRepositorySelection(
       isSplit,
       selected: isSplit && selection !== 'loading' ? selection : undefined,
       beside,
+      from: list ?? returnedFrom,
       canOpen: (to) => canOpen(model, to),
       onShow: (next) => {
         if (!isSplit) {

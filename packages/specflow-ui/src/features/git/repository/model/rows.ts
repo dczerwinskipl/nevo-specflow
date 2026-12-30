@@ -1,4 +1,4 @@
-import type { Selection } from '../address';
+import type { ListName, Selection } from '../address';
 import { currentPullOf, type BranchModel } from './model';
 
 /** The rows of the page that open their list in place. */
@@ -25,8 +25,15 @@ export function stateRows(
   ].filter((row) => row === 'uncommitted' || !outdated.has(row));
 }
 
+const COMMIT_ROWS = ['unpushed', 'origin', 'incoming'] as const;
+
 /** The row whose list has what stands beside the page; `undefined`: another part of the page has it. */
-export function rowOf(model: BranchModel, { show, item }: Selection): RowName | undefined {
+export function rowOf(
+  model: BranchModel,
+  { show, item }: Selection,
+  /** The full list it was chosen in: the page itself knows only its first commits. */
+  from?: ListName,
+): RowName | undefined {
   switch (show) {
     case 'uncommitted':
       return model.files.length > 0 ? show : undefined;
@@ -39,8 +46,9 @@ export function rowOf(model: BranchModel, { show, item }: Selection): RowName | 
     case 'conflict':
       return model.merge ? undefined : 'incoming';
     case 'commit':
-      return (['unpushed', 'origin', 'incoming'] as const).find((name) =>
-        model[name].first.some(({ sha }) => sha === item),
+      return (
+        COMMIT_ROWS.find((name) => model[name].first.some(({ sha }) => sha === item)) ??
+        COMMIT_ROWS.find((name) => name === from)
       );
     case 'pull':
       return item !== undefined && item !== String(currentPullOf(model)?.number)

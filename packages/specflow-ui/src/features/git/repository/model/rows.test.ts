@@ -72,4 +72,15 @@ describe('the row that has what stands beside the page', () => {
   ] as const)('%o: %s', (selection, row) => {
     expect(held(selection)).toBe(row);
   });
+
+  it('is the one whose full list a commit was chosen in, when the page does not list it', () => {
+    const model = modelOf(readsOf({ ...everything, requests }));
+    const far = { show: 'commit', item: shaOf('far down') } as const;
+
+    expect(rowOf(model, far, 'unpushed')).toBe('unpushed');
+    expect(rowOf(model, far, 'incoming')).toBe('incoming');
+    expect(rowOf(model, far, 'history')).toBeUndefined();
+    // What the page lists goes first.
+    expect(rowOf(model, { show: 'commit', item: chain(2)[1]!.sha }, 'incoming')).toBe('unpushed');
+  });
 });

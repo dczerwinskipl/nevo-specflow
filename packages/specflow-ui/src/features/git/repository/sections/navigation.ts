@@ -9,6 +9,8 @@ export interface PageNavigation {
   readonly selected: Selection | undefined;
   /** The list that stands in full next to the page. */
   readonly beside: ListName | undefined;
+  /** The full list that the selected entry was chosen in, as far as the page knows. */
+  readonly from: ListName | undefined;
   readonly onShow: (next: Selection) => void;
   /** Otherwise a row says what there is, and does not open. */
   readonly canOpen: (to: Selection) => boolean;

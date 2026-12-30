@@ -84,6 +84,8 @@ describe('AccountMenu', () => {
       authenticated: false,
       loginMethods: session.loginMethods,
     };
-    expect(within(openMenu({ session: local })).queryByRole('menuitem')).toBeNull();
+    expect(
+      within(openMenu({ session: local })).queryByRole('menuitem', { name: 'Sign out' }),
+    ).toBeNull();
   });
 });

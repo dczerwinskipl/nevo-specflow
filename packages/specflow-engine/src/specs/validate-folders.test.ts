@@ -11,6 +11,7 @@ import { createFilesystemWorkflowStore } from '../workflow/state/filesystem-stor
 import {
   agentNote,
   creating,
+  endedAttempt,
   manifest,
   record,
   SPEC,
@@ -41,15 +42,19 @@ async function change(path: string, from: string, to: string) {
   await write(path, text.replace(from, to));
 }
 
-/** A Specification at work, with a run, two Tasks and a note, as the Engine writes them. */
+/** A Specification at work, with a run that has a history, two Tasks and a note, as the Engine writes them. */
 async function payments() {
   await writeSpecificationManifestFixture(root, { slug: 'payments', specId: SPEC });
   await write(`${PAYMENTS}/overview.md`, '# Payments\n');
+  const { run, ...specification } = record('requirements');
   await createFilesystemWorkflowStore({
     stateRoot: join(root, 'state'),
     specificationDirectory: () => Promise.resolve(join(root, PAYMENTS)),
   }).apply(SPEC, {
-    specification: { expected: null, next: record('requirements') },
+    specification: {
+      expected: null,
+      next: { ...specification, run: { ...run, attempts: [endedAttempt(1)] } },
+    },
     ...creating([manifest('api'), manifest('web')]),
     notes: [agentNote(NOTE, '2026-12-30T10:00:00.000Z')],
   });
@@ -104,6 +109,7 @@ describe('the Specifications of a checkout', () => {
   it.each([
     ['.execution/specification.yaml', 'state: ready', 'state: unheard'],
     ['.execution/tasks/api.yaml', 'taskId: api', 'taskId: "API?"'],
+    ['.execution/history/specification/000001.yaml', 'sequence: 1', 'sequence: 7'],
     ['tasks/index.yaml', 'tasks:', 'work:'],
     ['tasks/web/task.yaml', 'status: ready', 'status: great'],
     [`.execution/notes/${NOTE}.yaml`, 'kind: issue', 'kind: song'],
@@ -117,6 +123,8 @@ describe('the Specifications of a checkout', () => {
   it('fail when the files of a run do not fit together', async () => {
     await payments();
     await rm(join(root, PAYMENTS, '.execution/history/tasks/api/workflow.yaml'));
+    // The Engine does not read a leftover of another tool, so it is not the cause.
+    await write(`${PAYMENTS}/.execution/tasks/api.yaml.orig`, 'taskId: [');
 
     const { problems } = await validateSpecificationFolders(root);
     expect(problems).toHaveLength(1);

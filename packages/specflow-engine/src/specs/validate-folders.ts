@@ -9,12 +9,13 @@ import { TASK_INDEX_FILE, TASK_MANIFEST_FILE, TASKS_FOLDER } from '../tasks/reso
 import { validateTaskContext, type TaskResourceIssue } from '../tasks/resource/validate';
 import {
   parseFindingDecision,
+  parseRunEntry,
   parseSpecificationState,
   parseTaskRunState,
   type EntryOwner,
 } from '../workflow/state/codec';
 import { createFilesystemWorkflowStore } from '../workflow/state/filesystem-store';
-import { findingOfDecisionFile } from '../workflow/state/run-history';
+import { findingOfDecisionFile, sequenceOfEntryFile } from '../workflow/state/run-history';
 import {
   EXECUTION_DIRECTORY,
   EXECUTION_HISTORY_DIRECTORY,
@@ -133,7 +134,7 @@ async function contentProblems(
 
   await missing('', documents);
   const store = createFilesystemWorkflowStore({
-    // A change that was interrupted on this computer is read as the Engine reads it.
+    // The Engine keeps an interrupted change in the main folder: only there is it read with the files.
     stateRoot: join(root, PROJECT_STATE_RELATIVE_PATH),
     specificationDirectory: () => Promise.resolve(directory),
   });
@@ -206,24 +207,29 @@ async function damagedFiles(directory: string, specId: string): Promise<Specific
   };
 
   const histories = `${EXECUTION_DIRECTORY}/${EXECUTION_HISTORY_DIRECTORY}`;
-  const decisions = async (folder: string, owner: EntryOwner) => {
+  const history = async (folder: string, owner: EntryOwner) => {
     for (const name of await namesIn(join(directory, folder))) {
       const finding = findingOfDecisionFile(name);
+      const sequence = sequenceOfEntryFile(name);
       if (finding !== undefined) {
         await parsed(`${folder}/${name}`, (text) => parseFindingDecision(text, owner, finding));
+      } else if (sequence !== undefined) {
+        await parsed(`${folder}/${name}`, (text) => parseRunEntry(text, owner, sequence));
       }
     }
   };
 
   await parsed(runRecordPath({}), parseSpecificationState);
-  await decisions(`${histories}/${EXECUTION_SPECIFICATION_HISTORY}`, { specId });
+  await history(`${histories}/${EXECUTION_SPECIFICATION_HISTORY}`, { specId });
   const runs = `${EXECUTION_DIRECTORY}/${EXECUTION_RUNS_DIRECTORY}`;
   for (const name of await namesIn(join(directory, runs))) {
-    await parsed(`${runs}/${name}`, parseTaskRunState);
+    if (name.endsWith('.yaml')) {
+      await parsed(`${runs}/${name}`, parseTaskRunState);
+    }
   }
 
   for (const taskId of await namesIn(join(directory, histories, EXECUTION_RUNS_DIRECTORY))) {
-    await decisions(`${histories}/${EXECUTION_RUNS_DIRECTORY}/${taskId}`, { specId, taskId });
+    await history(`${histories}/${EXECUTION_RUNS_DIRECTORY}/${taskId}`, { specId, taskId });
   }
 
   const index = await parsed(`${TASKS_FOLDER}/${TASK_INDEX_FILE}`, parseTaskIndex);

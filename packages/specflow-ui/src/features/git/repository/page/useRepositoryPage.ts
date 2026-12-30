@@ -11,6 +11,7 @@ import type { Selection } from '../address';
 import { useMergeDiff } from '../merge/useMergeDiff';
 import { pageActions, type ActionId, type PageActions } from '../model/actions';
 import { modelOf, type RepositoryModel } from '../model/model';
+import { useComparisonWithHost } from '../reads/useComparisonWithHost';
 import { useRepositoryReads, type PageReads } from '../reads/useRepositoryReads';
 import { usePageNews, type AfterOperation } from './usePageNews';
 
@@ -61,6 +62,7 @@ export function useRepositoryPage(
   },
 ): RepositoryPageState {
   const read = useRepositoryReads(specId);
+  useComparisonWithHost(read.reads);
   const model = modelOf(read.reads);
   const [isUpdateAsked, setUpdateAsked] = useState(false);
   const [isCommitting, setCommitting] = useState(false);

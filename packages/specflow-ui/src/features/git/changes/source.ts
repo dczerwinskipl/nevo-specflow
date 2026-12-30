@@ -1,3 +1,4 @@
+import { UNCOMMITTED } from '../read-model';
 /**
  * What a Changes viewer shows: one commit, a range of the branch (#428 B4), the uncommitted files or
  * the conflict a merge would leave. The viewer, the loading and the renderer depend on the source
@@ -75,7 +76,7 @@ export function sourceRevision(source: ChangesSource): string {
     case 'range':
       return `${source.base}..${source.head}`;
     case 'worktree':
-      return 'current';
+      return UNCOMMITTED;
     case 'conflict':
       return `${source.head}..${source.tip}`;
   }

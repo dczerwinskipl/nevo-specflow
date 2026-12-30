@@ -6,7 +6,7 @@ import { ChangesViewer } from '../../changes/ChangesViewer';
 import { changesStack, type ChangesStackParams } from '../../changes/changesStack';
 import { useChangesTitle } from '../../changes/identity/identity';
 import { sourceKey } from '../../changes/source';
-import { readShownAgain } from '../reads/readShownAgain';
+import { readCheckoutAgain } from '../../read-model';
 import type { Shown } from '../model/selection';
 import { NothingYet, NotShown, ShownLoading } from './ShownState';
 
@@ -82,6 +82,6 @@ export function DetailBody({
         />
       );
     default:
-      return <NotShown shown={shown} onReadAgain={() => void readShownAgain(client, specId)} />;
+      return <NotShown shown={shown} onReadAgain={() => void readCheckoutAgain(client, specId)} />;
   }
 }

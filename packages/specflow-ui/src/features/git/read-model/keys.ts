@@ -1,6 +1,14 @@
 /** The keys of what is read about a Specification's checkout, its branch and its pull requests. */
 export const checkoutGitKey = (specId: string) => ['git', 'state', specId] as const;
 
+/**
+ * The files of one source, as the changes of it are read: a commit's never change, and those of
+ * {@link UNCOMMITTED} do with the checkout, so whoever reads the checkout again reads them too.
+ */
+export const changedFilesKey = (specId: string, revision: string) =>
+  ['git', 'changes', 'manifest', specId, revision] as const;
+export const UNCOMMITTED = 'current';
+
 export const branchUpdateKeys = {
   all: (specId: string) => ['git', 'branch-update', specId] as const,
   status: (specId: string) => ['git', 'branch-update', specId, 'status'] as const,

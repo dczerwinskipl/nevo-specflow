@@ -1,0 +1,52 @@
+import { QueryClient } from '@tanstack/react-query';
+import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
+import { describe, expect, it } from 'vitest';
+import { commitChangesKeys } from '../changes/queries';
+import { followCheckout } from './followCheckout';
+import { readCheckoutAgain } from './readAgain';
+
+const SPEC = 'nevo-6';
+const checkout = (revision: string): CheckoutGitState => ({
+  git: 'on',
+  canCommit: true,
+  branch: 'feature/nevo-6',
+  revision,
+  files: [],
+  attempts: [],
+  waits: {},
+});
+
+describe('the diff of the uncommitted files', () => {
+  const uncommitted = commitChangesKeys.manifest(SPEC, 'current');
+  const commit = commitChangesKeys.manifest(SPEC, 'a'.repeat(40));
+
+  function shown() {
+    const client = new QueryClient();
+    client.setQueryData(uncommitted, {});
+    client.setQueryData(commit, {});
+
+    return {
+      client,
+      isOld: () => client.getQueryState(uncommitted)?.isInvalidated,
+      isCommitOld: () => client.getQueryState(commit)?.isInvalidated,
+    };
+  }
+
+  it('is read again when somebody changed the files, and not otherwise', () => {
+    const page = shown();
+    followCheckout(page.client, SPEC, checkout('r1'), checkout('r1'));
+    expect(page.isOld()).toBe(false);
+
+    followCheckout(page.client, SPEC, checkout('r1'), checkout('r2'));
+    expect(page.isOld()).toBe(true);
+    expect(page.isCommitOld()).toBe(false);
+  });
+
+  it('is read again after an operation of this page', async () => {
+    const page = shown();
+    await readCheckoutAgain(page.client, SPEC);
+
+    expect(page.isOld()).toBe(true);
+    expect(page.isCommitOld()).toBe(false);
+  });
+});

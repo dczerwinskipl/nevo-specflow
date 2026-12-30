@@ -11,6 +11,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { translateNow, useMessage } from '../../../../i18n/message';
 import { productIcons } from '../../../../shared/product-icons';
+import { readCheckoutAgain } from '../../read-model';
 import { changesStack, type ChangesStackParams } from '../../changes/changesStack';
 import type { ListName } from '../address';
 import { FullList } from '../list/FullList';
@@ -18,7 +19,6 @@ import { listCount, listTitle } from '../list/listOf';
 import { isCommitList, isCompared } from '../model/lists';
 import { modelOf, type PageFile, type RepositoryModel } from '../model/model';
 import { shownFor, type SelectionReads } from '../model/selection';
-import { readShownAgain } from '../reads/readShownAgain';
 import { useSourceFiles } from '../reads/sourceFiles';
 import { useRepositoryReads } from '../reads/useRepositoryReads';
 import { useListPlace } from '../state/listPlace';
@@ -149,7 +149,7 @@ function NotShownScreen({ data: { specId, shown } }: { readonly data: NotShownPa
           shown={shown}
           // The page under it shows what the read brings, and its row opens it.
           onReadAgain={() => {
-            void readShownAgain(client, specId);
+            void readCheckoutAgain(client, specId);
             void stack.close();
           }}
         />

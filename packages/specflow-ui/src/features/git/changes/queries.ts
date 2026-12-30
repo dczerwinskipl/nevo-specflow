@@ -1,6 +1,7 @@
 import { queryOptions, useQuery, type QueryKey } from '@tanstack/react-query';
 import { useAppServices } from '../../../app/useAppServices';
 import { isApiError } from '../../../api';
+import { changedFilesKey } from '../read-model';
 import { PatchUnavailableError, type PatchReader } from './loading/patchReader';
 import { conflictManifest, readSourceManifest, type ChangedFile } from './api';
 import { sourceKey, sourceRevision, type ChangesSource } from './source';
@@ -14,8 +15,7 @@ import { sourceKey, sourceRevision, type ChangesSource } from './source';
  */
 export const commitChangesKeys = {
   /** `revision`: what the source reads, without its limit to some files (`sourceRevision`). */
-  manifest: (specId: string, revision: string) =>
-    ['git', 'changes', 'manifest', specId, revision] as const,
+  manifest: changedFilesKey,
   /** Every patch of a repository read under one read key; the next part is `PatchReader.revisionOf`. */
   patches: (repository: string, readKey: string) =>
     ['git', 'changes', 'patch', repository, readKey] as const,

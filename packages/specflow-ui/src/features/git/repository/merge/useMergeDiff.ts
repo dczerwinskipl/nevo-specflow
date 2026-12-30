@@ -3,6 +3,7 @@ import type { ContinueReadiness } from '@nevo/specflow-contracts/specs';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAppServices } from '../../../../app/useAppServices';
 import { readSourceManifest, type ChangesManifest } from '../../changes/api';
+import { UNCOMMITTED } from '../../read-model';
 import { commitChangesKeys, retryOnceOnServerFailure } from '../../changes/queries';
 import type { ShownDiff } from '../model/merge';
 
@@ -40,7 +41,7 @@ export function useMergeDiff(
 ): { readonly shown: ShownDiff; readonly readAgain: () => void } {
   const { commitChangesApi } = useAppServices();
   const client = useQueryClient();
-  const queryKey = commitChangesKeys.manifest(specId, 'current');
+  const queryKey = commitChangesKeys.manifest(specId, UNCOMMITTED);
   const isWaiting = files !== undefined;
   const { data, dataUpdatedAt, isFetching, isStale } = useQuery({
     queryKey,

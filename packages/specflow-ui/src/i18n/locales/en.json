@@ -8242,7 +8242,6 @@
     "testSent": "Test notification sent.",
     "status": {
       "enabled": "Active",
-      "disabled": "Disabled",
       "denied": "Denied",
       "unsupported": "Unsupported",
       "unavailable": "Unavailable"

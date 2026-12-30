@@ -8242,7 +8242,6 @@
     "testSent": "Wysłano powiadomienie testowe.",
     "status": {
       "enabled": "Aktywne",
-      "disabled": "Wyłączone",
       "denied": "Zablokowane",
       "unsupported": "Niewspierane",
       "unavailable": "Niedostępne"

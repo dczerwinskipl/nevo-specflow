@@ -96,12 +96,16 @@ Specification-scoped grant or a viewer can read, and without rebuilding the auth
      the checkout or outside. The same holds for a linked folder on the way to a file: Git for Windows
      goes through a junction, so such a file is named without its content and line counts.
    - The digest of a file's content in the readiness of a branch update follows the same rules: only
-     for a caller these reads admit, and never for a hidden file. When the rules for hidden files cannot be
+     for a caller these reads admit, and never for a hidden file or one
+     that Git pairs with it as renamed or copied, by the rule the list of files uses. When the rules for hidden files cannot be
      read, no file has it, and the readiness is still answered.
-   - Known limit: the `reviewFingerprint` of that readiness covers every file, and everybody with
-     `spec.view` gets it. While an update is open, somebody who knows the content of all the other files
-     of the review could test guesses of a short, guessable content of one they may not read. A random value in the update's journal, included
-     in the hash, would close it.
+   - Two values that everybody with `spec.view` gets cover the content of these files, hidden ones too:
+     the `revision` of the Git state and the `reviewFingerprint` of the readiness. A plain hash would let
+     them test guesses of a short content, such as a PIN in `.env`. So `revision` is keyed with a random
+     value of the server process, and the fingerprint with one in the journal of the update. A restart
+     only makes the client read the state again.
+   - What is left: both still tell that something changed. An update that was open before the journal had
+     that value has a plain fingerprint until it ends.
 
 ## Consequences
 

@@ -5,7 +5,7 @@
 // group, stale state, a save still waiting in the queue whatever the file's kind). Each case runs on
 // a copy of one template (`../support/agent-attempt-project.ts`). An entry that forgot older operations
 // keeps the state readable and makes every saved file one group (#259).
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -130,6 +130,18 @@ it('reads the Git state: clean, each kind of file with what waits, and off', asy
     close: 'uncommitted-files',
   });
   expect(outside.revision).not.toBe(saved.revision);
+  // It is no plain hash of what everybody with the state sees and a guessed content.
+  const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+  expect(saved.revision).not.toBe(
+    sha256(
+      JSON.stringify([
+        saved.branch,
+        saved.files.map((file) => [file.path, file.kind, file.group ?? null, null]),
+        [[overview, sha256('# Saved in SpecFlow\n')]],
+        [],
+      ]),
+    ),
+  );
   expect(outside.operation).toBeUndefined();
 
   // An unfinished merge is named: it has its own way to finish, and nothing is committed meanwhile.

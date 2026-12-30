@@ -15,6 +15,7 @@ import type { AttemptCommitPathHold } from '../../specs/uncommitted/attempts';
 import { openVersionControl } from '../../version-control';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import { effectiveAutoCommit } from '../../version-control/worktrees/policy';
+import { createHmac, randomBytes } from 'node:crypto';
 import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -43,6 +44,15 @@ import { readAttemptCommitHolds } from '../agent/finalize/attempt-commit/holds';
 import type { AgentAttemptJournal } from '../agent/journal/model';
 import { agentAttemptBindingOf } from '../state/model';
 import { attemptWorkPaths, attemptWorkState } from './attempt-work';
+
+const REVISION_KEY = randomBytes(32);
+/**
+ * The revision of the files as `facts` tell them. Everybody who sees the state gets it, so it must not
+ * let them test guesses of a file's content: its key is a random value of this process. It is only
+ * compared with another one of the same process; after a restart the state is read again.
+ */
+const keyedRevision = (facts: string): string =>
+  createHmac('sha256', REVISION_KEY).update(facts).digest('hex');
 
 /**
  * What one uncommitted file of the checkout is (ADR 0029):
@@ -187,7 +197,7 @@ export type CheckoutGitState =
       readonly base?: string;
       /**
        * The identity of the files the owner looked at: a commit of another state is stale. `head` and
-       * `holder` are not in it, so neither makes a commit stale.
+       * `holder` are not in it, so neither makes a commit stale. Good in this process only.
        */
       readonly revision: string;
       readonly files: readonly CheckoutFile[];
@@ -537,7 +547,7 @@ export async function readCheckoutGitFacts(
     ...(head !== undefined ? { head } : {}),
     ...(holder !== undefined ? { holder } : {}),
     ...(policy.integrationTargetBranch ? { base: policy.integrationTargetBranch } : {}),
-    revision: sha256Hex(
+    revision: keyedRevision(
       JSON.stringify([
         branch,
         files.map((file) => [file.path, file.kind, file.group ?? null, file.locked ?? null]),

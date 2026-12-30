@@ -165,7 +165,7 @@ export type UncommittedDecision = Static<typeof UncommittedDecisionSchema>;
  * read in that order for one answer, so it never asks for a commit of what SpecFlow commits itself,
  * whichever Specification of the checkout the agent works for. Not told apart: what a stopped agent of
  * another Specification left, which reads as changed outside SpecFlow. `revision` is what a commit
- * quotes; `head` and `holder` are not part of it, so a commit does not become stale when one of them
+ * quotes, good until the server restarts; `head` and `holder` are not part of it, so a commit does not become stale when one of them
  * changes. `holder` names the agent of `waits`, from the same read.
  */
 export const CheckoutGitStateSchema = Type.Union([

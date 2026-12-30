@@ -381,6 +381,16 @@ describe('a whole Close through a change request', () => {
     expect(await shown()).toMatchObject({ step: 'waiting', specId: spec.specId });
     expect(await shown()).not.toHaveProperty('closedAt');
 
+    // A process that died while it wrote a journal blocks nothing; a journal nobody can read does.
+    const journals = join(engine.context.project.stateRoot, 'engine', 'operations', 'close');
+    await writeFile(join(journals, `.${randomUUID()}.json.${randomUUID()}.tmp`), '{');
+    expect(await shown()).toMatchObject({ step: 'waiting' });
+    expect(await look()).toMatchObject({ journal: { stage: 'request-waiting' } });
+    const broken = join(journals, `${randomUUID()}.json`);
+    await writeFile(broken, '{');
+    await expect(shown()).rejects.toMatchObject({ code: 'CLOSE_JOURNAL_CORRUPT' });
+    await rm(broken);
+
     mergeByHand(journal.request!.branch);
     await writeFile(join(root, 'notes.txt'), 'mine\n');
     const before = headOf(root);

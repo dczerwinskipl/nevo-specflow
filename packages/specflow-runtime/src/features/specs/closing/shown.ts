@@ -78,9 +78,18 @@ const SILENT_LOOKS = 3;
 const MERGE_ARRIVES_MS = 10 * 60_000;
 
 /** Whether a Specification that is not closed yet goes on only after somebody did something. */
-export function needsSomebody({ standing, failedAt }: SpecificationClosing): boolean {
+export function needsSomebody({ standing, failedAt, cancelling }: SpecificationClosing): boolean {
   if (failedAt !== undefined || (standing?.failedLooks ?? 0) >= SILENT_LOOKS) {
     return true;
+  }
+
+  // It keeps what it waited for before; only what a cancel waits for too is about now.
+  if (cancelling) {
+    return (
+      standing?.kind === 'not-fetched' ||
+      standing?.kind === 'signed-out' ||
+      standing?.kind === 'no-access'
+    );
   }
 
   switch (standing?.kind) {

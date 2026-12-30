@@ -3,13 +3,14 @@ import {
   inspectRegisteredWorkspace,
   resolveSpecWorkspaceId,
 } from '../../project/workspace/registry/registry';
+import { runReadRequest } from '../../project/request-verification-memo';
 import type {
   WorkspaceRegistration,
   WorkspaceRegistry,
 } from '../../project/workspace/registry/types';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import type { GitWorktreePolicy } from '../../version-control/worktrees/policy';
-import { resolveSpecification, resolveSpecificationForRead } from '../discovery';
+import { resolveSpecification } from '../discovery';
 import { DocumentError } from '../document-rules/errors';
 import type { CloseRepositoryBlocker } from '../lifecycle/model';
 import { findCloseAwaitingMerge, isUnmergedArchive } from '../lifecycle/pending';
@@ -67,26 +68,28 @@ export async function readBranchUpdateOccupants(
  * the occupants {@link readBranchUpdateOccupants} names. Whatever the state of its branch, and also
  * with Git off.
  */
-export async function readCheckoutSpecifications(
+export function readCheckoutSpecifications(
   engine: SpecFlowEngine,
   specId: string,
 ): Promise<readonly string[]> {
-  const found = await resolveSpecificationForRead(engine, specId);
-  const registry = await engine.readRegistry();
-  const workspace = registry.workspaces.find(
-    ({ workspaceId }) => workspaceId === found.workspaceId,
-  );
-  if (found.status !== 'available' || !workspace) {
-    throw new DocumentError(
-      'SPEC_SOURCE_UNAVAILABLE',
-      'The checkout of the Specification is unavailable.',
-      { cause: 'checkout-unavailable' },
+  return runReadRequest(async () => {
+    const found = await resolveSpecification(engine, specId);
+    const registry = await engine.readRegistry();
+    const workspace = registry.workspaces.find(
+      ({ workspaceId }) => workspaceId === found.workspaceId,
     );
-  }
+    if (found.status !== 'available' || !workspace) {
+      throw new DocumentError(
+        'SPEC_SOURCE_UNAVAILABLE',
+        'The checkout of the Specification is unavailable.',
+        { cause: 'checkout-unavailable' },
+      );
+    }
 
-  const occupants = await occupantsOf(engine, registry, workspace, found.workspaceRoot, specId);
+    const occupants = await occupantsOf(engine, registry, workspace, found.workspaceRoot, specId);
 
-  return [...new Set([specId, ...occupants.map((occupant) => occupant.specId)])];
+    return [...new Set([specId, ...occupants.map((occupant) => occupant.specId)])];
+  });
 }
 
 /**

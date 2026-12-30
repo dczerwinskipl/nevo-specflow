@@ -58,10 +58,10 @@ describe('the pull request of the Branch page', () => {
 
     await rows();
     expect(screen.getByRole('heading', { name: 'Pull request #82' })).toBeTruthy();
-    // The title is the target, to what it changes.
+    // The title is the target, to what it changes; the focus of a new one comes to it alone.
     expect(
       screen.getByRole('button', {
-        name: 'feat(booking): reservation form with an availability check',
+        name: 'Pull request #82, feat(booking): reservation form with an availability check',
       }),
     ).toBeTruthy();
     expect(ci()).toMatch(/^CI running · \d of \d (required )?checks/);

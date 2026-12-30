@@ -85,7 +85,7 @@ const opened = async (name: string) => {
 };
 
 /** The title of the open pull request, which opens what it changes. */
-const PULL = /^feat\(booking\): kalendarz/;
+const PULL = /^Pull request #80, feat\(booking\): kalendarz/;
 
 /** The parts of the page from top to bottom. */
 const parts = () =>

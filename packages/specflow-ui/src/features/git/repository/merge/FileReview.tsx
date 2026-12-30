@@ -317,12 +317,14 @@ export function ReviewInHeader() {
   const review = current && reviews?.of(current);
 
   return review ? (
-    <div className="flex shrink-0 items-center gap-3 text-body-sm text-content-secondary">
+    // Beside a long button and a narrow pane the words wrap under the edge, and never the button: how
+    // far the review is stands on the page too. The padding is the room of the focus ring.
+    <div className="-m-1.5 flex h-11 min-w-min shrink-[999] flex-wrap-reverse content-end items-center justify-end gap-3 overflow-hidden p-1.5 text-body-sm text-content-secondary">
       {review.isReviewed ? (
         <ReviewedMark />
       ) : (
         <span className="shrink-0 tabular-nums">
-          {t('git.page.merge.reviewCount', { done: review.done, all: review.all })}
+          {t('git.page.merge.reviewProgress', { done: review.done, all: review.all })}
         </span>
       )}
       <ReviewButton review={review} onPress={() => reviews?.onPress(current)} />

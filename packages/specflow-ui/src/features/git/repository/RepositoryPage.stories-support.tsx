@@ -158,7 +158,7 @@ function changesApi(state: PageState, disk?: MergeDisk): CommitChangesApi {
 
       return fakeWorktree(
         onDisk
-          .filter((path) => !disk?.unchanged?.has(path))
+          .filter((path) => !disk?.unchanged?.has(path) && !state.asInLastCommit?.includes(path))
           .map((path) => ({
             path,
             ...(path.endsWith('.png')

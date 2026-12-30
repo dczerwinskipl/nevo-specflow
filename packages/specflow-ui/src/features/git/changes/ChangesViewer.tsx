@@ -247,7 +247,14 @@ export function ChangesViewer({
         <CommitState
           kind="empty"
           source={source}
-          isMergeFile={identity.kind === 'conflict'}
+          mergeFile={
+            identity.kind === 'conflict'
+              ? {
+                  isChoice: identity.state === 'choice',
+                  note: stateHead ? undefined : identity.note,
+                }
+              : undefined
+          }
           onRetry={() => undefined}
         />
       </>

@@ -1,5 +1,5 @@
 import type { ChangeRequest } from '@nevo/specflow-contracts/specs';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import type { MessageKey } from '../../../../i18n/message';
 import { TextAction } from '../../../../shared/actions';
 import { leftOutOf } from '../../remote/leftOut';
@@ -77,6 +77,8 @@ export function NextStepLink({
 
   return (
     <TextAction
+      // What to press has the colour of an action; the words before it only name it.
+      className="group font-normal text-content-primary hover:text-content-primary"
       data-next-step={isFetch ? 'fetch' : step}
       onClick={({ currentTarget }) =>
         currentTarget
@@ -89,7 +91,15 @@ export function NextStepLink({
           ?.focus({ focusVisible: true })
       }
     >
-      {t('git.page.nextStep', { action: t(isFetch ? 'git.page.fetch' : label) })}
+      <Trans
+        i18nKey="git.page.nextStep"
+        values={{ action: t(isFetch ? 'git.page.fetch' : label) }}
+        components={{
+          action: (
+            <span className="font-medium text-content-link group-hover:text-content-link-hover" />
+          ),
+        }}
+      />
     </TextAction>
   );
 }

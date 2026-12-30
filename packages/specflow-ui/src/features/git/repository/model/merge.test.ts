@@ -145,9 +145,14 @@ describe('what the end of a merge waits for', () => {
 
   it('names the files that are other ones since the review, or says that it changed', () => {
     const since = (paths: readonly string[]) => finish({ ...NOT_READ, changed: paths }).note;
-    expect(since(['src/a.ts'])).toMatchObject({ values: { count: 1, files: 'a.ts' } });
+    // How far the review is stays on the page beside the news.
+    expect(since(['src/a.ts'])).toMatchObject({
+      values: { changed: { values: { count: 1, files: 'a.ts' } }, done: 0, all: 2 },
+    });
     expect(since(['1/a', '1/b', '1/c', '1/d', '1/e'])).toMatchObject({
-      values: { count: 5, files: { values: { files: 'a, b, c', count: 2 } } },
+      values: {
+        changed: { values: { count: 5, files: { values: { files: 'a, b, c', count: 2 } } } },
+      },
     });
     // Which one is not known: the files that are to be read again say it themselves.
     expect(since([])?.key).toBe('git.page.merge.toReview');

@@ -251,7 +251,11 @@ export function finishState(
       action: { kind: 'ready' },
       note:
         view.changed && view.changed.length > 0
-          ? changedText(view.changed)
+          ? message('git.page.merge.changedAndReviewed', {
+              changed: changedText(view.changed),
+              done,
+              all,
+            })
           : message('git.page.merge.toReview', { done, all }),
       canReview: false,
     };

@@ -6183,7 +6183,8 @@
       "goneUncommittedDescription": "It was committed or its changes were undone. Choose another file or commit.",
       "goneDescription": "Choose another file or commit.",
       "sameFileTitle": "This file is the same as in the last commit",
-      "sameFileDescription": "The merge commit does not change it."
+      "sameFileDescription": "The merge commit does not change it.",
+      "sameFileChoice": "If you keep this version, the merge commit does not change the file."
     },
     "remote": {
       "fetch": "Fetch",
@@ -6646,7 +6647,7 @@
         "undoReview": "Undo",
         "toReview": "Reviewed: {{done}} of {{all}}. Then you finish the merge.",
         "reviewProgress": "Reviewed: {{done}} of {{all}}",
-        "reviewCount": "{{done}} of {{all}}",
+        "changedAndReviewed": "{{changed}} Reviewed: {{done}} of {{all}}.",
         "reviewedNext": "{{file}} reviewed. {{next}}, {{index}} of {{all}}."
       },
       "title": {
@@ -6698,7 +6699,7 @@
         "pull": "Couldn't check the pull requests"
       },
       "upstreamUnread": "Couldn't compare the branch with {{remote}}.",
-      "nextStep": "Next step: {{action}}"
+      "nextStep": "Next step: <action>{{action}}</action>"
     }
   },
   "agentNotes": {

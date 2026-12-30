@@ -88,6 +88,12 @@ export const VersionsToChooseBesideTheDiffOnPhone: Story = {
   ...VersionsToChooseBesideTheDiff,
   ...onPhone,
 };
+/** Right after the conflict: Git leaves the branch's own picture in the checkout. */
+export const PictureOfTheBranchToChoose: Story = { args: { state: 'conflict-binary' } };
+export const PictureOfTheBranchToChooseOnPhone: Story = {
+  ...PictureOfTheBranchToChoose,
+  ...onPhone,
+};
 /** Git solved every conflict from memory and names none of the files. */
 export const SolvedFromMemory: Story = { args: { state: 'conflict-remembered' } };
 export const SolvedFromMemoryOnPhone: Story = { ...SolvedFromMemory, ...onPhone };

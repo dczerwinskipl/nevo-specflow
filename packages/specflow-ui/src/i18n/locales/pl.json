@@ -6183,7 +6183,8 @@
       "goneUncommittedDescription": "Został zacommitowany albo zmiany cofnięto. Wybierz inny plik lub commit.",
       "goneDescription": "Wybierz inny plik lub commit.",
       "sameFileTitle": "Ten plik jest taki sam jak w ostatnim commicie",
-      "sameFileDescription": "Merge commit go nie zmieni."
+      "sameFileDescription": "Merge commit go nie zmieni.",
+      "sameFileChoice": "Jeśli zostawisz tę wersję, merge commit nie zmieni pliku."
     },
     "remote": {
       "fetch": "Fetch",
@@ -6646,7 +6647,7 @@
         "undoReview": "Cofnij",
         "toReview": "Przejrzane: {{done}} z {{all}}. Potem dokończysz merge.",
         "reviewProgress": "Przejrzane: {{done}} z {{all}}",
-        "reviewCount": "{{done}} z {{all}}",
+        "changedAndReviewed": "{{changed}} Przejrzane: {{done}} z {{all}}.",
         "reviewedNext": "{{file}} przejrzany. {{next}}, {{index}} z {{all}}."
       },
       "title": {
@@ -6698,7 +6699,7 @@
         "pull": "Nie udało się sprawdzić pull requestów"
       },
       "upstreamUnread": "Nie udało się porównać brancha z {{remote}}.",
-      "nextStep": "Następny krok: {{action}}"
+      "nextStep": "Następny krok: <action>{{action}}</action>"
     }
   },
   "agentNotes": {

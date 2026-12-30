@@ -619,7 +619,7 @@ describe('the branch update of the Branch page', () => {
       control.write?.('src/Persistence/Inbox.cs');
       readAgain();
       expect(
-        await screen.findByText('Inbox.cs changed after the review. Review it again.'),
+        await screen.findByText(/^Inbox\.cs changed after the review\. Review it again\./),
       ).toBeTruthy();
       expect(await toReview()).toBeTruthy();
 
@@ -649,7 +649,7 @@ describe('the branch update of the Branch page', () => {
       fireEvent.click(finish());
 
       expect(
-        await screen.findByText('Outbox.cs changed after the review. Review it again.'),
+        await screen.findByText(/^Outbox\.cs changed after the review\. Review it again\./),
       ).toBeTruthy();
       expect(screen.queryByText('The reviewed files changed.')).toBeNull();
       expect(screen.queryByRole('alert')).toBeNull();

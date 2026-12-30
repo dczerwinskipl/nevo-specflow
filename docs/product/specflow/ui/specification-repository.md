@@ -536,6 +536,9 @@ The heading has the one way forward, and the line under it says what that waits 
    the merge."). It opens the next one.
 5. **Finish merge**.
 
+A file that is another one since its review is named there, and how far the review is after it: "api.ts changed
+after the review. Review it again. Reviewed: 12 of 38."
+
 **Resolve with agent** asks for a **New session** or an **Existing session**. A new one takes the agent
 configuration of Run with agent. An existing one is named only after that choice: its agent and title, and
 with two to choose from a list where one that cannot be continued now says why. If the chosen session
@@ -573,9 +576,9 @@ Whether the resolution is right is the owner's judgement.
 - The row "**1** file changed outside the conflict" lists files that changed since the merge began and are not
   in conflict. It opens by itself when the last conflict is resolved. Each file can
   be included in the merge commit or undone. Files that are in the index already are taken out of it in Git.
-- Every file of the merge commit is read in its own diff and marked there: "12 of 38" and **Mark as
-  reviewed** in the header of the pane, or after the diff on a phone.
-  A file that needs a choice has the
+- Every file of the merge commit is read in its own diff and marked there: "Reviewed: 12 of 38" and **Mark as
+  reviewed** in the header of the pane, or after the diff on a phone. In a pane too narrow for both only the
+  button stays. A file that needs a choice has the
   choice in that place (**Keep it deleted**, **Include in the merge commit**), and one press makes it and
   marks the file.
 

@@ -927,6 +927,25 @@ describe('a merge that waits', () => {
     expect(reviewed.map(({ path }) => path)).toEqual(paths);
   });
 
+  it('says why there is a choice, also of a picture that is the same as in the last commit', async () => {
+    open('conflict-binary');
+    expect(
+      await screen.findByText(
+        'Each side has its own version of this file. If you keep this version, the merge commit does not change the file.',
+      ),
+    ).toBeTruthy();
+    await pressFile('Keep the version that is in the worktree now');
+    cleanup();
+
+    // On a phone the screen of the file has no row beside it that says it.
+    open('conflict-choice', '', 'phone');
+    await openFile('docs/images/kalendarz.png');
+    await waitFor(() => {
+      const why = screen.getAllByText('Each side has its own version of this file.');
+      expect(why.some((line) => line.closest('[data-changes-viewer]'))).toBe(true);
+    });
+  });
+
   it.each([
     ['an included file', 'conflict-outside', WEEK, 'written'],
     ['a kept version', 'conflict-choice', 'docs/images/kalendarz.png', 'written'],
@@ -1003,7 +1022,9 @@ describe('a merge that waits', () => {
     fireEvent.click(finish());
 
     expect(
-      await screen.findByText('api.ts changed after the review. Review it again.'),
+      await screen.findByText(
+        'api.ts changed after the review. Review it again. Reviewed: 1 of 2.',
+      ),
     ).toBeTruthy();
     const merge = await section('conflict');
     fireEvent.click(merge.getByRole('button', { name: 'Review files' }));

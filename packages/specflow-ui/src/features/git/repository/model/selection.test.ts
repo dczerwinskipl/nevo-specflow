@@ -365,8 +365,7 @@ describe('of a merge that waits', () => {
     ['content', 'open', 'markers', undefined],
     ['content', 'resolved', 'resolved', undefined],
     ['rename', 'choice-required', 'choice', 'git.page.merge.happened.renamed'],
-    // A picture shows both versions itself.
-    ['binary', 'choice-required', 'choice', undefined],
+    ['binary', 'choice-required', 'choice', 'git.page.merge.happened.binary'],
   ] as const)('names a file by what it is: %s, %s', (kind, resolution, state, note) => {
     expect(show({ show: 'conflict', item: 'src/a.ts' }, merge({ kind, resolution }))).toMatchObject(
       {

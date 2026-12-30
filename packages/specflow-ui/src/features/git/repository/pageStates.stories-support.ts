@@ -44,6 +44,8 @@ export interface PageState extends RepositoryReads {
   readonly reviewed?: readonly string[];
   /** Of those, the ones that hold something else by now. */
   readonly changedSince?: readonly string[];
+  /** Files the checkout has as the last commit does: no list of uncommitted files names them. */
+  readonly asInLastCommit?: readonly string[];
   /** The first push, pull or update stays at this. */
   readonly runs?: 'update';
   /** The host never answers about a pushed commit. */
@@ -765,6 +767,11 @@ export const pageStates = {
   'conflict-agent-stopped': () => mergeState({ resolved: [BOTH[1]!], agent: 'stopped' }),
   /** Files that Git left without markers: each asks which version stays. */
   'conflict-choice': () => mergeState({ conflicts: [...WITHOUT_MARKERS], resolved: [] }),
+  /** As Git leaves it: the picture in the checkout is the one of the branch. */
+  'conflict-binary': () => ({
+    ...mergeState({ conflicts: [...WITHOUT_MARKERS], resolved: [] }),
+    asInLastCommit: ['docs/images/kalendarz.png'],
+  }),
   'conflict-everything': () =>
     mergeState({
       conflicts: [...stopped, ...WITHOUT_MARKERS],

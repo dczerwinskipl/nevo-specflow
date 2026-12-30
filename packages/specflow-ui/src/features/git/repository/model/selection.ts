@@ -496,8 +496,7 @@ function conflict(
             kind: 'conflict',
             target: merge.target,
             state: CONFLICT_STATES[file.state],
-            // A picture shows both versions itself.
-            ...(file.kind === 'binary' ? {} : { note: whatHappened(file) }),
+            note: whatHappened(file),
           },
         )
       : item === undefined && merge.conflicts.length > 0

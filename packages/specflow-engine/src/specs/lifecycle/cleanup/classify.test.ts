@@ -101,6 +101,23 @@ describe('files of a worktree a Close removes', () => {
     ]);
   });
 
+  it('removes build output of the scratch folder and copies the rest of it', () => {
+    const local = [{ path: '.nevo/local/scratch' }, { path: '.nevo/local/cache' }];
+    const buildOutput = ['.nevo/local/scratch/app/bin/'];
+    const groups = ({ remove, copy }: ReturnType<typeof classify>) => ({ remove, copy });
+
+    // First, so that a long list does not hide it.
+    const remove = [...buildOutput, '.nevo/local/cache'];
+    expect(groups(classify({ local, scratch: { buildOutput, rest: true } }))).toEqual({
+      remove,
+      copy: ['.nevo/local/scratch'],
+    });
+    expect(groups(classify({ local, scratch: { buildOutput, rest: false } }))).toEqual({
+      remove,
+      copy: [],
+    });
+  });
+
   it.each([
     ['unchanged', 1, 0],
     ['changed', 0, 1],

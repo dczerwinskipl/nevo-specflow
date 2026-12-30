@@ -26,11 +26,12 @@ const write = async (path: string, content: string) => {
 };
 
 const read = (path: string) => readFile(join(base, 'closed', path), 'utf8');
-const preserve = () =>
+const preserve = (remove: readonly string[] = []) =>
   preserveFiles({
     root: join(base, 'work'),
     destination: join(base, 'closed'),
     copy: ['.nevo/local/scratch'],
+    remove,
     chosen: ['report.md'],
     operationId: '1a2b3c4d-0000-4000-8000-000000000000',
   });
@@ -48,6 +49,21 @@ describe('copying the kept files of a worktree', () => {
     expect(await read('scratch/deep/note.md')).toBe('note');
     expect(await read('files/report.md')).toBe('report');
     expect(await readdir(join(base, 'closed/files'))).toEqual(['report.md']);
+  });
+
+  it('leaves out exactly what is removed of a copied folder', async () => {
+    await write('work/.nevo/local/scratch/app/bin/app.dll', 'binary');
+    await write('work/.nevo/local/scratch/app/other/bin/kept.txt', 'appeared later');
+    await write('work/.nevo/local/scratch/app/binary.md', 'text');
+    const remove = ['.nevo/local/scratch/app/bin/'];
+
+    expect(await preserve(remove)).toBe(false);
+    expect(await preserve(remove)).toBe(true);
+    expect((await readdir(join(base, 'closed/scratch/app'))).sort()).toEqual([
+      'binary.md',
+      'other',
+    ]);
+    expect(await read('scratch/app/other/bin/kept.txt')).toBe('appeared later');
   });
 
   it('never replaces another file with the same name', async () => {

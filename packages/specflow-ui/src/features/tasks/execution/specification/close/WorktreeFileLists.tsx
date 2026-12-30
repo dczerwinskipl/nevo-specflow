@@ -31,6 +31,8 @@ function FileList({
     readonly path: string;
     readonly bytes?: number;
     readonly partial?: true;
+    /** What it is about, when it is not all of `path`. */
+    readonly only?: string;
   }[];
   readonly count: number;
 }) {
@@ -56,15 +58,17 @@ function FileList({
       )}
       {/* Focusable, so a list longer than its box scrolls from the keyboard. */}
       <ul className={LONG_LIST} tabIndex={0} aria-label={title}>
-        {entries.map(({ path, bytes, partial }) => (
+        {entries.map(({ path, bytes, partial, only }) => (
           <li
             key={path}
-            className="flex min-w-0 items-start justify-between gap-3 py-0.5 text-body-sm"
+            // The words of `only` go under a path that leaves no room for them; a size stays beside it.
+            className={`flex min-w-0 items-start justify-between gap-x-3 py-0.5 text-body-sm ${only === undefined ? '' : 'flex-wrap'}`}
           >
             <span className={MONO}>{path}</span>
             {bytes === undefined ? null : (
               <FileSize bytes={bytes} {...(partial ? { partial } : {})} />
             )}
+            {only === undefined ? null : <span className="text-content-muted">{only}</span>}
           </li>
         ))}
         {more > 0 ? (
@@ -85,7 +89,14 @@ export function WorktreeFileLists({ files }: { readonly files: WorktreeFiles }) 
     <div className="grid min-w-0 gap-3">
       <FileList
         title={t('workflowExecution.close.worktree.removed')}
-        entries={files.remove.entries.map((path) => ({ path }))}
+        entries={files.remove.entries.map(({ path, buildOutput }) => ({
+          path,
+          ...(buildOutput === undefined
+            ? {}
+            : {
+                only: t('workflowExecution.close.worktree.buildOutputIn', { total: buildOutput }),
+              }),
+        }))}
         count={files.remove.count}
       />
       <FileList

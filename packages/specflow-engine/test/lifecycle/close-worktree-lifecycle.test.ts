@@ -305,6 +305,12 @@ describe('E2.T12–T13 linked Worktree Close lifecycle', () => {
     await write('report.md', 'report\n');
     await write('.nevo/local/config.yaml', 'ai: { edited: true }\n');
     await write('.nevo/local/scratch/note.md', 'agent note\n');
+    await write('.nevo/local/scratch/app/bin/app.dll', 'binary\n');
+    await symlink(
+      outside,
+      join(spec.workspaceRoot, '.nevo/local/scratch/node_modules'),
+      'junction',
+    );
     await symlink(outside, join(spec.workspaceRoot, 'linked'), 'junction');
 
     const operationId = randomUUID();
@@ -313,8 +319,13 @@ describe('E2.T12–T13 linked Worktree Close lifecycle', () => {
     expect(refusal).toMatchObject({
       code: 'CLOSE_FILES_NEED_DECISION',
       worktree: {
-        remove: { entries: expect.arrayContaining(['bin/']) as string[] },
-        copy: { entries: [{ path: '.nevo/local/scratch', files: 1 }] },
+        remove: {
+          entries: expect.arrayContaining([
+            { path: '.nevo/local/scratch/app/bin/' },
+            { path: 'bin/' },
+          ]) as object[],
+        },
+        copy: { entries: [{ path: '.nevo/local/scratch', files: 2 }] },
         ask: {
           entries: [
             { path: '.nevo/local/config.yaml', kind: 'local-config' },
@@ -368,6 +379,11 @@ describe('E2.T12–T13 linked Worktree Close lifecycle', () => {
     const closed = join(root, '.nevo/local/closed');
     const copies = join(closed, (await readdir(closed))[0]!);
     expect(await readFile(join(copies, 'scratch/note.md'), 'utf8')).toBe('agent note\n');
+    // Its build output is gone, and a link with such a name is noted and never followed.
+    expect((await readdir(join(copies, 'scratch'))).sort()).toEqual([
+      'node_modules.link.txt',
+      'note.md',
+    ]);
     expect(await readFile(join(copies, 'files/report.md'), 'utf8')).toBe('report\n');
     expect(await readFile(join(copies, 'files/.nevo/local/config.yaml'), 'utf8')).toContain(
       'edited',

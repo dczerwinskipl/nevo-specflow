@@ -25,13 +25,20 @@ export interface MeasuredSize extends FolderSize {
   readonly partial?: true;
 }
 
+export interface RemovedPath {
+  /** Relative to the worktree; a folder ends with `/`. */
+  readonly path: string;
+  /** Only so many files and folders of build output below `path` are deleted; the rest is copied. */
+  readonly buildOutput?: number;
+}
+
 /** The files of a worktree a Close removes, as a person decides about them. No absolute path. */
 export interface WorktreeFiles {
   /**
    * Deleted with the worktree. Without sizes: counting them means reading `node_modules` and every
    * `bin` file by file.
    */
-  readonly remove: { readonly entries: readonly string[]; readonly count: number };
+  readonly remove: { readonly entries: readonly RemovedPath[]; readonly count: number };
   /** Copied to `destination`, relative to the project folder. */
   readonly copy: {
     readonly entries: readonly (MeasuredSize & { readonly path: string })[];

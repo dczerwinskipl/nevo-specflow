@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto';
 
+import { AGENT_SCRATCH_DIRECTORY } from '@nevo/specflow-contracts/documents';
+
 import {
   LOCAL_CONFIG_COPY_RECORD_RELATIVE_PATH,
   type LocalConfigCopyState,
 } from '../../../project/workspace/local-config-copy';
 import { LOCAL_CONFIG_RELATIVE_PATH } from '../../../project/git-checkout';
 import { WORKSPACE_IDENTITY_RELATIVE_PATH } from '../../../project/workspace/identity';
+import type { LeftOut } from './files';
 import type {
   AskedFile,
   AskedFileKind,
@@ -17,6 +20,8 @@ import type {
 
 /** The folder whose content only SpecFlow and its agents write; Git ignores it as a whole. */
 export const LOCAL_FOLDER = '.nevo/local/';
+/** Where agents try things out, so it can hold whole builds. */
+export const SCRATCH_FOLDER = `${AGENT_SCRATCH_DIRECTORY}/`;
 const CACHE = '.nevo/local/cache';
 const STATE = '.nevo/local/state/';
 const ENGINE_FILES: ReadonlySet<string> = new Set([
@@ -34,6 +39,13 @@ export interface StatusPath {
   readonly link?: true;
 }
 
+export interface ScratchContents {
+  /** Build output by its name alone, because Git ignores all of the folder. */
+  readonly buildOutput: readonly string[];
+  /** Whether it has any other file. */
+  readonly rest: boolean;
+}
+
 /** What a worktree holds besides unchanged tracked files. */
 export interface WorktreeFacts {
   readonly status: readonly StatusPath[];
@@ -41,12 +53,14 @@ export interface WorktreeFacts {
   readonly uncompared: readonly string[];
   /** The entries of `.nevo/local/`, those of its `state/` one by one. */
   readonly local: readonly { readonly path: string; readonly link?: true }[];
+  /** What {@link SCRATCH_FOLDER} holds; absent when there is no such folder. */
+  readonly scratch?: ScratchContents;
   readonly localConfig: LocalConfigCopyState | 'tracked';
   readonly keepOnly?: Exclude<KeepOnlyReason, 'too-many-files' | 'too-large'>;
 }
 
 export interface ClassifyOptions {
-  /** Whether the last segment of an ignored path is build output (`git.worktrees.buildOutput`). */
+  /** Whether a name, the last segment of a path, is build output (`git.worktrees.buildOutput`). */
   readonly isBuildOutput: (name: string) => boolean;
   /** The folders of the Specifications the Close is for, each ending with `/`. */
   readonly specificationFolders: readonly string[];
@@ -57,7 +71,7 @@ export interface ClassifiedFiles {
   /** Changed tracked files and untracked files of the closing Specifications: nothing is removed. */
   readonly changed: readonly string[];
   readonly remove: readonly string[];
-  /** Below {@link LOCAL_FOLDER}. */
+  /** Below {@link LOCAL_FOLDER}; without what `remove` names inside of them ({@link removedIn}). */
   readonly copy: readonly string[];
   readonly ask: readonly AskedFile[];
   readonly keepOnly?: KeepOnlyReason;
@@ -74,7 +88,8 @@ export interface WorktreeContents extends ClassifiedFiles {
 
 export function classifyWorktree(facts: WorktreeFacts, options: ClassifyOptions): ClassifiedFiles {
   const changed = new Set<string>();
-  const remove = new Set<string>();
+  // First, because only the name says that it is build output: a person should see it.
+  const remove = new Set(facts.scratch?.buildOutput);
   const copy = new Set<string>();
   const ask = new Map<string, AskedFileKind>();
 
@@ -108,7 +123,7 @@ export function classifyWorktree(facts: WorktreeFacts, options: ClassifyOptions)
       remove.add(path);
     } else if (path.startsWith(STATE) || path + '/' === STATE) {
       ask.set(path, link ? 'link' : 'ignored');
-    } else {
+    } else if (path + '/' !== SCRATCH_FOLDER || facts.scratch?.rest !== false) {
       copy.add(path);
     }
   }
@@ -126,6 +141,13 @@ export function classifyWorktree(facts: WorktreeFacts, options: ClassifyOptions)
     ask: asked,
     ...(keepOnly ? { keepOnly } : {}),
   };
+}
+
+/** What is left out of a copy of an entry of `copy`: what `remove` names inside of it. */
+export function removedIn({ remove }: Pick<ClassifiedFiles, 'remove'>): (entry: string) => LeftOut {
+  const removed = new Set(remove);
+
+  return (entry) => (path) => removed.has(entry + '/' + path);
 }
 
 export function withSizes(files: ClassifiedFiles, ask: WorktreeContents['ask']): WorktreeContents {
@@ -170,7 +192,7 @@ export function chosenCopies(
   return contents.ask.map((file) => file.path).filter((path) => !deleted.has(path));
 }
 
-function lastSegment(path: string): string {
+export function lastSegment(path: string): string {
   return path.replace(/\/$/u, '').split('/').pop() ?? '';
 }
 

@@ -77,8 +77,8 @@ const measuredSize = {
 /**
  * The files of the worktree a Close removes that are not in Git, relative to the worktree (a folder
  * ends with `/`); at most 200 entries of each `count`. `remove`: build output
- * (`git.worktrees.buildOutput`) and SpecFlow's own state, deleted with it. `copy`: copied to
- * `destination`, relative to the project folder. `ask`: the owner decides, with
+ * (`git.worktrees.buildOutput`), also in `.nevo/local/scratch/`, and SpecFlow's own state, deleted
+ * with it. `copy`: copied to `destination`, relative to the project folder, but what `remove` names. `ask`: the owner decides, with
  * {@link CloseFilesChoiceSchema}. `keepOnly`: the worktree cannot be removed by a Close. With
  * `too-many-files`, to decide about or to copy, `mostFilesIn` is the folder that has the most of them.
  */
@@ -86,7 +86,20 @@ export const WorktreeFilesSchema = Type.Object(
   {
     remove: Type.Object(
       {
-        entries: Type.Array(WorktreePathSchema, { maxItems: 200 }),
+        entries: Type.Array(
+          Type.Object(
+            {
+              path: WorktreePathSchema,
+              /**
+               * So many files and folders of build output below `path`, a folder in
+               * `.nevo/local/scratch/`, are deleted, and nothing else of it. Absent: all of `path` is.
+               */
+              buildOutput: Type.Optional(Type.Integer({ minimum: 2 })),
+            },
+            { additionalProperties: false },
+          ),
+          { maxItems: 200 },
+        ),
         count: Type.Integer({ minimum: 0 }),
       },
       { additionalProperties: false },

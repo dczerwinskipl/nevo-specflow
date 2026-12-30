@@ -11182,8 +11182,21 @@
                   "entries": {
                     "type": "array",
                     "items": {
-                      "type": "string",
-                      "maxLength": 4096
+                      "type": "object",
+                      "required": [
+                        "path"
+                      ],
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "maxLength": 4096
+                        },
+                        "buildOutput": {
+                          "type": "integer",
+                          "minimum": 2
+                        }
+                      },
+                      "additionalProperties": false
                     },
                     "maxItems": 200
                   },
@@ -12134,8 +12147,21 @@
                   "entries": {
                     "type": "array",
                     "items": {
-                      "type": "string",
-                      "maxLength": 4096
+                      "type": "object",
+                      "required": [
+                        "path"
+                      ],
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "maxLength": 4096
+                        },
+                        "buildOutput": {
+                          "type": "integer",
+                          "minimum": 2
+                        }
+                      },
+                      "additionalProperties": false
                     },
                     "maxItems": 200
                   },
@@ -12528,8 +12554,21 @@
                       "entries": {
                         "type": "array",
                         "items": {
-                          "type": "string",
-                          "maxLength": 4096
+                          "type": "object",
+                          "required": [
+                            "path"
+                          ],
+                          "properties": {
+                            "path": {
+                              "type": "string",
+                              "maxLength": 4096
+                            },
+                            "buildOutput": {
+                              "type": "integer",
+                              "minimum": 2
+                            }
+                          },
+                          "additionalProperties": false
                         },
                         "maxItems": 200
                       },
@@ -14114,8 +14153,21 @@
                       "entries": {
                         "type": "array",
                         "items": {
-                          "type": "string",
-                          "maxLength": 4096
+                          "type": "object",
+                          "required": [
+                            "path"
+                          ],
+                          "properties": {
+                            "path": {
+                              "type": "string",
+                              "maxLength": 4096
+                            },
+                            "buildOutput": {
+                              "type": "integer",
+                              "minimum": 2
+                            }
+                          },
+                          "additionalProperties": false
                         },
                         "maxItems": 200
                       },
@@ -98390,8 +98442,21 @@
                                         "entries": {
                                           "type": "array",
                                           "items": {
-                                            "type": "string",
-                                            "maxLength": 4096
+                                            "type": "object",
+                                            "required": [
+                                              "path"
+                                            ],
+                                            "properties": {
+                                              "path": {
+                                                "type": "string",
+                                                "maxLength": 4096
+                                              },
+                                              "buildOutput": {
+                                                "type": "integer",
+                                                "minimum": 2
+                                              }
+                                            },
+                                            "additionalProperties": false
                                           },
                                           "maxItems": 200
                                         },
@@ -99976,8 +100041,21 @@
                                         "entries": {
                                           "type": "array",
                                           "items": {
-                                            "type": "string",
-                                            "maxLength": 4096
+                                            "type": "object",
+                                            "required": [
+                                              "path"
+                                            ],
+                                            "properties": {
+                                              "path": {
+                                                "type": "string",
+                                                "maxLength": 4096
+                                              },
+                                              "buildOutput": {
+                                                "type": "integer",
+                                                "minimum": 2
+                                              }
+                                            },
+                                            "additionalProperties": false
                                           },
                                           "maxItems": 200
                                         },
@@ -181976,8 +182054,21 @@
                             "entries": {
                               "type": "array",
                               "items": {
-                                "type": "string",
-                                "maxLength": 4096
+                                "type": "object",
+                                "required": [
+                                  "path"
+                                ],
+                                "properties": {
+                                  "path": {
+                                    "type": "string",
+                                    "maxLength": 4096
+                                  },
+                                  "buildOutput": {
+                                    "type": "integer",
+                                    "minimum": 2
+                                  }
+                                },
+                                "additionalProperties": false
                               },
                               "maxItems": 200
                             },

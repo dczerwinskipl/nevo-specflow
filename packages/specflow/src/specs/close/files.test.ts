@@ -13,7 +13,10 @@ import { closeResultLines } from './result';
 
 const seen = 'a'.repeat(64);
 const files: WorktreeFiles = {
-  remove: { entries: ['node_modules/'], count: 1 },
+  remove: {
+    entries: [{ path: '.nevo/local/scratch/app/', buildOutput: 12 }, { path: 'node_modules/' }],
+    count: 2,
+  },
   copy: {
     entries: [{ path: '.nevo/local/notes/', files: 2, bytes: 2048 }],
     count: 1,
@@ -114,7 +117,7 @@ describe('What the CLI prints about a worktree', () => {
 
   it('says what the preview of a Close found', () => {
     expect(worktreeFilesLines(files)).toEqual([
-      'Deleted with the worktree: node_modules/',
+      'Deleted with the worktree: .nevo/local/scratch/app/ (build output in 12 places), node_modules/',
       'Copied to .nevo/local/closed/sso: .nevo/local/notes/ (2 files, 2.0 KB)',
       'Files not in Git:',
       ...list,

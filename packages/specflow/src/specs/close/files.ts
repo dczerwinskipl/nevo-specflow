@@ -129,7 +129,9 @@ export function worktreeFilesLines(files: WorktreeFiles): string[] {
   const { remove, copy, ask } = files;
 
   return [
-    ...(remove.count > 0 ? ['Deleted with the worktree: ' + listed(remove.entries, remove)] : []),
+    ...(remove.count > 0
+      ? ['Deleted with the worktree: ' + listed(remove.entries.map(removedText), remove)]
+      : []),
     ...(copy.count > 0
       ? [
           `Copied to ${copy.destination}: ` +
@@ -141,6 +143,10 @@ export function worktreeFilesLines(files: WorktreeFiles): string[] {
       : []),
     ...(ask.count > 0 ? ['Files not in Git:', ...askedLines(files)] : []),
   ];
+}
+
+function removedText({ path, buildOutput }: WorktreeFiles['remove']['entries'][number]): string {
+  return buildOutput === undefined ? path : `${path} (build output in ${buildOutput} places)`;
 }
 
 function askedLines({ ask }: WorktreeFiles): string[] {

@@ -6,9 +6,14 @@ import { LOCAL_CONFIG_RELATIVE_PATH } from '../../../project/git-checkout';
 import { inspectLocalConfigCopy } from '../../../project/workspace/local-config-copy';
 import {
   classifyWorktree,
+  lastSegment,
+  removedIn,
   withSizes,
   LOCAL_FOLDER,
+  SCRATCH_FOLDER,
+  type ClassifiedFiles,
   type ClassifyOptions,
+  type ScratchContents,
   type StatusPath,
   type WorktreeContents,
   type WorktreeFacts,
@@ -68,6 +73,7 @@ export async function inspectWorktree(
     : tracked.repository || (await exists(join(gitDir, 'modules')))
       ? ('nested-repository' as const)
       : undefined;
+  const scratch = await inspectScratch(root, options.isBuildOutput);
   const facts: WorktreeFacts = {
     status: await Promise.all(
       parseStatus(status).map(async (entry) => {
@@ -79,12 +85,13 @@ export async function inspectWorktree(
     ),
     uncompared: tracked.uncompared,
     local: await listLocalFolder(root),
+    ...(scratch ? { scratch } : {}),
     localConfig: tracked.localConfig ? 'tracked' : await inspectLocalConfigCopy(root),
     ...(keepOnly ? { keepOnly } : {}),
   };
   const classified = classifyWorktree(facts, options);
   const contents = withSizes(classified, await measureAll(root, classified.ask));
-  const kept = contents.keepOnly ?? (await overCopyLimit(root, contents.copy));
+  const kept = contents.keepOnly ?? (await overCopyLimit(root, contents));
   const [commit, ref] = head.trim().split('\n');
 
   return {
@@ -94,16 +101,45 @@ export async function inspectWorktree(
   };
 }
 
+/**
+ * Finds the build output in the scratch folder. It stops once the other files are over the limit of
+ * the copies: the worktree stays then, and what was not found counts as a file to copy.
+ */
+export async function inspectScratch(
+  root: string,
+  isBuildOutput: ClassifyOptions['isBuildOutput'],
+  limit = COPY_LIMIT.files,
+): Promise<ScratchContents | undefined> {
+  const folder = join(root, SCRATCH_FOLDER);
+  if (!(await isRealFolder(join(root, LOCAL_FOLDER))) || !(await isRealFolder(folder))) {
+    return undefined;
+  }
+
+  const buildOutput: string[] = [];
+  const files = await countFiles(folder, limit + 1, (path) => {
+    const found = isBuildOutput(lastSegment(path));
+    if (found) {
+      buildOutput.push(SCRATCH_FOLDER + path);
+    }
+
+    return found;
+  });
+
+  return { buildOutput: buildOutput.sort(), rest: files > 0 };
+}
+
 /** Which part of the limit `copy` is over; `too-many-files` when it is over both. */
 export async function overCopyLimit(
   root: string,
-  copy: readonly string[],
+  files: Pick<ClassifiedFiles, 'copy' | 'remove'>,
   limit: FolderSize = COPY_LIMIT,
 ): Promise<'too-many-files' | 'too-large' | undefined> {
+  const { copy } = files;
+  const leftOutOf = removedIn(files);
   const budget = { ...limit };
   let over = false;
   for (const path of copy) {
-    over ||= (await measure(join(root, path), budget)).partial === true;
+    over ||= (await measure(join(root, path), budget, leftOutOf(path))).partial === true;
   }
 
   if (!over && budget.bytes >= 0) {
@@ -111,10 +147,10 @@ export async function overCopyLimit(
   }
 
   // Measuring stops at the part that ends first, so the files are counted on their own.
-  let files = 0;
+  let count = 0;
   for (const path of copy) {
-    files += await countFiles(join(root, path), limit.files + 1 - files);
-    if (files > limit.files) {
+    count += await countFiles(join(root, path), limit.files + 1 - count, leftOutOf(path));
+    if (count > limit.files) {
       return 'too-many-files';
     }
   }

@@ -1,4 +1,4 @@
-import { queryOptions, useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery, type QueryKey } from '@tanstack/react-query';
 import { useAppServices } from '../../../app/useAppServices';
 import { isApiError } from '../../../api';
 import { PatchUnavailableError, type PatchReader } from './loading/patchReader';
@@ -16,7 +16,7 @@ export const commitChangesKeys = {
   /** `revision`: what the source reads, without its limit to some files (`sourceRevision`). */
   manifest: (specId: string, revision: string) =>
     ['git', 'changes', 'manifest', specId, revision] as const,
-  /** Every patch of a repository read under one read key. */
+  /** Every patch of a repository read under one read key; the next part is `PatchReader.revisionOf`. */
   patches: (repository: string, readKey: string) =>
     ['git', 'changes', 'patch', repository, readKey] as const,
   patch: (repository: string, readKey: string, revision: string, path: string, full: boolean) =>
@@ -31,6 +31,9 @@ export const commitChangesKeys = {
       full ? 'full' : 'batched',
     ] as const,
 };
+
+/** The `revision` of a patch's key. */
+export const patchRevision = (key: QueryKey): string => String(key[5]);
 
 /** A failure the same read may not repeat: the server's (5xx), the network's, a file's Git read. */
 function isServerFailure(error: unknown): boolean {
@@ -52,7 +55,8 @@ function isServerFailure(error: unknown): boolean {
 /**
  * Retry once on a server or network failure, never on a refusal (4xx): a commit's changes change
  * only with the repository's read key, whose refusal (`COMMIT_READ_STALE`) reads the manifest again
- * instead (`createPatchReader`). After that, only the owner's Retry reads again.
+ * instead (`createPatchReader`). After that a file is read again only when the owner asks
+ * (`FileHydration`).
  */
 export function retryOnceOnServerFailure(failureCount: number, error: unknown): boolean {
   return failureCount < 1 && isServerFailure(error);
@@ -109,8 +113,8 @@ export function patchQueryOptions(reader: PatchReader, file: ChangedFile, full: 
     // of a list that is gone are stopped by its reader (`PatchReader.stop`).
     queryFn: () => reader.read(file, full),
     staleTime: Infinity,
-    // Kept while its card is mounted; 5 min after the viewer closes it goes, which bounds the
-    // memory of a large commit ("life of the page" would keep every patch ever read).
+    // The list keeps what it read while it is open (`HeldPatches`); 5 min after it closes a patch
+    // goes, which bounds the memory ("life of the page" would keep every patch ever read).
     gcTime: PATCH_GC_TIME_MS,
     retry: retryOnceOnServerFailure,
   });

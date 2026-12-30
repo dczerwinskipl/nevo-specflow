@@ -50,6 +50,11 @@ export function isMovedBranch(error: unknown): boolean {
   return isApiError(error) && error.code === 'BRANCH_UPDATE_STALE';
 }
 
+/** The Runtime refused the request because the list it belongs to is not the current one. */
+export function isRefusedList(error: unknown): boolean {
+  return isMovedBranch(error) || (isApiError(error) && error.code === 'COMMIT_READ_STALE');
+}
+
 /**
  * Reads the patches of one source of one repository. Batched reads of up to 15 files: every read
  * asked for within 20 ms joins one request, and a full batch leaves at once. A full read (Load
@@ -62,8 +67,8 @@ export interface PatchReader {
   readonly readKey: string;
   /**
    * What a file's patch is read from: part of its cache identity. The source's commits
-   * (`sourceRevision`), or an uncommitted file's content, so after the list is read again only the
-   * files that changed are.
+   * (`sourceRevision`), or an uncommitted file's content and what Git says of it, so after the list
+   * is read again only the files that changed are.
    */
   revisionOf(path: string): string;
   read(file: ChangedFile, full: boolean): Promise<FilePatch>;
@@ -115,10 +120,7 @@ export function createPatchReader(
         call.controller.signal,
       );
     } catch (error) {
-      if (
-        !stale &&
-        (isMovedBranch(error) || (isApiError(error) && error.code === 'COMMIT_READ_STALE'))
-      ) {
+      if (!stale && isRefusedList(error)) {
         stale = true;
         onStale();
       }
@@ -147,9 +149,10 @@ export function createPatchReader(
       return revision;
     }
 
-    const { previousPath = '', content = '' } = files.get(path) ?? {};
+    const { status, oldMode, newMode, unmerged, content, previousPath } = files.get(path) ?? {};
 
-    return `${revision}:${content}:${previousPath}`;
+    // The same content can have another diff: removed from the index, another mode, a conflict over.
+    return [revision, content, status, oldMode, newMode, unmerged, previousPath].join(':');
   };
 
   // batshit 0.14.0 (the latest release) marked the wrong batch settled, so a settled batch and its

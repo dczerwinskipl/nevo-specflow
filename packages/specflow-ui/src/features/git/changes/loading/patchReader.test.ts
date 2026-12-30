@@ -6,6 +6,7 @@ import {
   FAKE_SHA as SHA,
   fakeChangedFile as changedFile,
   fakeManifest as manifestOf,
+  fakeWorktree,
 } from '../api.stories-support';
 import { createPatchReader, PatchUnavailableError } from './patchReader';
 
@@ -64,6 +65,28 @@ describe('createPatchReader', () => {
     expect(api.calls).toEqual([
       { paths: ['src/New.cs'], previousPaths: ['src/Old.cs'], full: false },
     ]);
+  });
+
+  it('keeps an uncommitted file’s patch for as long as Git says the same of the file', () => {
+    const file = { path: 'src/a.ts', oldMode: '100644', newMode: '100644' };
+    const revision = (change: object) =>
+      createPatchReader(
+        createFakeCommitChangesApi({ commits: {} }),
+        { kind: 'worktree', specId: 'spec-1' },
+        fakeWorktree([{ ...file, ...change }]),
+        noStale,
+      ).revisionOf('src/a.ts');
+
+    expect(revision({ kind: 'code' })).toBe(revision({}));
+    const others = [
+      { content: '2'.repeat(64) },
+      { status: 'D' },
+      { oldMode: '100755' },
+      { newMode: '100755' },
+      { unmerged: true },
+      { status: 'R', previousPath: 'src/b.ts' },
+    ].map(revision);
+    expect(new Set([revision({}), ...others]).size).toBe(7);
   });
 
   it('resolves a path the answer leaves out as missing', async () => {

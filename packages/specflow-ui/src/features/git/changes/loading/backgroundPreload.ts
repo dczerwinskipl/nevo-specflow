@@ -16,8 +16,7 @@ export interface BackgroundPreloadDeps {
  * restarting it.
  *
  * The owner (one per list) starts it while it is shown and stops it when it is not. The background
- * never reads a file that failed again; its card does when it is mounted again (expanded again)
- * and comes near the viewport, and its Retry does at once.
+ * never reads a file that failed again; an explicit request does.
  */
 export class BackgroundPreload {
   private wanted: readonly ChangedFile[] = [];

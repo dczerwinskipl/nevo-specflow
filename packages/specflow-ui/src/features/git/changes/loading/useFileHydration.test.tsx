@@ -324,6 +324,90 @@ describe('useFileHydration', () => {
     await waitFor(() => expect(screen.getByTestId('src/f1.ts').dataset.status).toBe('success'));
   });
 
+  it('reads a failed file again only when it is asked for, never because its card is back', async () => {
+    const one = files.slice(0, 1);
+    const commit = fakeManifest(one);
+    const { api, calls } = heldApi(commit);
+    const expanded = new Set(pathsOf(one));
+    const view = renderList(api, { manifest: commit, files: one, expanded });
+    const status = () => screen.getByTestId('src/f0.ts').dataset.status;
+    const unavailable = (path: string): CommitFilePatch => ({
+      path,
+      state: 'unavailable',
+      cause: 'git-timeout',
+    });
+    await settle();
+    act(() => calls[0]!.answer(unavailable));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    act(() => calls[1]!.answer(unavailable));
+    await waitFor(() => expect(status()).toBe('error'));
+
+    for (let time = 0; time < 3; time += 1) {
+      // The card leaves the window of mounted cards and comes back; the list stays open.
+      view.rerender({ manifest: commit, files: one, expanded: none });
+      view.rerender({ manifest: commit, files: one, expanded });
+      bringNear('src/f0.ts');
+      expect(status()).toBe('error');
+      await settle();
+    }
+
+    expect(calls).toHaveLength(2);
+    act(() => hydration!.request(one[0]!));
+    await settle();
+    expect(calls).toHaveLength(3);
+  });
+
+  it('reads the failed files again when the viewer opens again', async () => {
+    const one = files.slice(0, 1);
+    const commit = fakeManifest(one);
+    const { api, calls } = heldApi(commit);
+    const props = { manifest: commit, files: one, expanded: new Set(pathsOf(one)) };
+    const view = renderList(api, props);
+    const unavailable = (path: string): CommitFilePatch => ({
+      path,
+      state: 'unavailable',
+      cause: 'git-timeout',
+    });
+    await settle();
+    act(() => calls[0]!.answer(unavailable));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    act(() => calls[1]!.answer(unavailable));
+    await waitFor(() => expect(screen.getByTestId('src/f0.ts').dataset.status).toBe('error'));
+
+    view.rerender(null);
+    view.rerender(props);
+    await settle();
+
+    expect(calls).toHaveLength(3);
+  });
+
+  it('keeps every patch it read while the list is open, and for 5 minutes after', async () => {
+    const { api, calls } = heldApi(manifest);
+    const expanded = new Set(pathsOf(files.slice(0, 15)));
+    const view = renderList(api, { manifest, files, expanded });
+    await settle();
+    vi.useFakeTimers();
+    try {
+      act(() => calls[0]!.answer());
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      const kept = () => view.client.getQueryCache().findAll({ predicate: (q) => !!q.state.data });
+      expect(kept()).toHaveLength(15);
+
+      // None of its cards is mounted any more: they are all outside the window.
+      view.rerender({ manifest, files, expanded: none });
+      await act(() => vi.advanceTimersByTimeAsync(60 * 60_000));
+      expect(kept()).toHaveLength(15);
+
+      view.rerender(null);
+      await act(() => vi.advanceTimersByTimeAsync(4 * 60_000));
+      expect(kept()).toHaveLength(15);
+      await act(() => vi.advanceTimersByTimeAsync(2 * 60_000));
+      expect(kept()).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('cancels the reads on their way when another source takes the place, and leaves no failure', async () => {
     const { api, calls } = heldApi(manifest);
     const view = renderList(api, { manifest, files, expanded: all });

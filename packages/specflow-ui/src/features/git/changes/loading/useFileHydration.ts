@@ -2,12 +2,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChangedFile, ChangesManifest } from '../api';
 import { useAppServices } from '../../../../app/useAppServices';
-import { commitChangesKeys, patchKey, patchQueryOptions } from '../queries';
+import { commitChangesKeys, patchKey, patchQueryOptions, patchRevision } from '../queries';
 import { sourceRevision, type ChangesSource } from '../source';
 import { useSameSource } from '../useSameSource';
 import { BackgroundPreload } from './backgroundPreload';
 import { patchNeed, type PatchNeed } from './patchNeed';
-import { StaleFileError, createPatchReader, type PatchReader } from './patchReader';
+import { HeldPatches } from './heldPatches';
+import { createPatchReader, isRefusedList, type PatchReader } from './patchReader';
 import { RendererWindow, type RendererGeometry } from './rendererWindow';
 
 export interface FileHydrationInput {
@@ -39,8 +40,9 @@ export interface FileHydrationInput {
  *
  * Reads within 20 ms join one request of up to 15 files; a file is read once whoever asks (its
  * query). Collapsed cards, the files of a closed group, large files before Load diff and files
- * without a text diff are never read. The reads still on their way when the list goes, or shows
- * another source, are cancelled.
+ * without a text diff are never read. What the list read stays while it is open. The reads still on
+ * their way when the list goes, or shows another source, are cancelled. A file whose read failed is
+ * read again by a request, by a refresh and when a list opens, never because its card is mounted again.
  */
 export interface FileHydration {
   readonly reader: PatchReader;
@@ -48,6 +50,8 @@ export interface FileHydration {
   readonly window: RendererWindow;
   /** Priority 1. `full`: Load diff (the file alone, past the size threshold). */
   readonly request: (file: ChangedFile, full?: boolean) => void;
+  /** The list reads this file's patch: it is kept until the list closes. */
+  readonly hold: (file: ChangedFile, full: boolean) => void;
   /**
    * The owner asks for a file that changed after the list was read: the list is read again, or a
    * conflict's comparison by the host.
@@ -81,7 +85,9 @@ export function useFileHydration(input: FileHydrationInput): FileHydration {
     [commitChangesApi, queryClient, source, manifest],
   );
   useStoppedReads(reader);
-  useStaleFilesReadAgain(reader, source);
+  useFailedFilesReadAgain(reader, source);
+  const held = useMemo(() => new HeldPatches(queryClient, reader), [queryClient, reader]);
+  useEffect(() => () => held.release(), [held]);
   const [rendererWindow] = useState(() => new RendererWindow(geometry));
   const preload = useMemo(
     () =>
@@ -93,9 +99,13 @@ export function useFileHydration(input: FileHydrationInput): FileHydration {
             state === undefined || (state.status === 'pending' && state.fetchStatus === 'idle')
           );
         },
-        read: (file) => queryClient.prefetchQuery(patchQueryOptions(reader, file, false)),
+        read: (file) => {
+          held.hold(file, false);
+
+          return queryClient.prefetchQuery(patchQueryOptions(reader, file, false));
+        },
       }),
-    [queryClient, reader],
+    [queryClient, reader, held],
   );
 
   // Work proportional to the list only when the set changes, never per read.
@@ -106,6 +116,15 @@ export function useFileHydration(input: FileHydrationInput): FileHydration {
       ),
     [files, expanded, loaded],
   );
+
+  // Read before this list opened, or before it was read again: the preload passes them by.
+  useEffect(() => {
+    for (const file of wanted) {
+      if (queryClient.getQueryState(patchKey(reader, file.path, false))) {
+        held.hold(file, false);
+      }
+    }
+  }, [queryClient, reader, held, wanted]);
 
   useEffect(() => {
     if (!root) {
@@ -131,10 +150,11 @@ export function useFileHydration(input: FileHydrationInput): FileHydration {
     (file: ChangedFile, full = false) => {
       const need = patchNeed(file, full);
       if (need === 'batch' || need === 'full') {
+        held.hold(file, need === 'full');
         void queryClient.prefetchQuery(patchQueryOptions(reader, file, need === 'full'));
       }
     },
-    [queryClient, reader],
+    [queryClient, reader, held],
   );
 
   const refresh = useCallback(
@@ -155,8 +175,14 @@ export function useFileHydration(input: FileHydrationInput): FileHydration {
   );
 
   return useMemo(
-    () => ({ reader, window: rendererWindow, request, refresh }),
-    [reader, rendererWindow, request, refresh],
+    () => ({
+      reader,
+      window: rendererWindow,
+      request,
+      refresh,
+      hold: (file: ChangedFile, full: boolean) => held.hold(file, full),
+    }),
+    [reader, rendererWindow, request, refresh, held],
   );
 }
 
@@ -184,10 +210,17 @@ export function useFilePatch(hydration: FileHydration, file: ChangedFile, loaded
         : undefined,
     [rendererWindow],
   );
+  const reads = reached && (need === 'batch' || need === 'full');
   const query = useQuery({
     ...patchQueryOptions(hydration.reader, file, need === 'full'),
-    enabled: reached && (need === 'batch' || need === 'full'),
+    // A card that scrolls back shows the failure it had: only an explicit read tries again.
+    enabled: ({ state }) => reads && state.status !== 'error',
   });
+  useEffect(() => {
+    if (reads) {
+      hydration.hold(file, need === 'full');
+    }
+  }, [hydration, file, reads, need]);
 
   return { need, query, ref, near };
 }
@@ -226,19 +259,19 @@ function useStoppedReads(reader: PatchReader): void {
 }
 
 /**
- * A list of uncommitted files read again gives a changed file a new content, and so a new read. One
- * that came back to the content it had would keep its refusal: those are read again too.
+ * A list that opens, or is read again, tries the files it could not read before: a failure, and an
+ * uncommitted file that is back to the content it had. Not what was refused because the whole list
+ * is out of date ({@link isRefusedList}), which only another list answers.
  */
-function useStaleFilesReadAgain(reader: PatchReader, source: ChangesSource): void {
+function useFailedFilesReadAgain(reader: PatchReader, source: ChangesSource): void {
   const queryClient = useQueryClient();
   useEffect(() => {
-    if (source.kind !== 'worktree') {
-      return;
-    }
-
     void queryClient.resetQueries({
       queryKey: commitChangesKeys.patches(reader.repository, reader.readKey),
-      predicate: (query) => query.state.error instanceof StaleFileError,
+      predicate: ({ queryKey, state }) =>
+        state.status === 'error' &&
+        !isRefusedList(state.error) &&
+        patchRevision(queryKey).startsWith(sourceRevision(source)),
     });
   }, [queryClient, reader, source]);
 }

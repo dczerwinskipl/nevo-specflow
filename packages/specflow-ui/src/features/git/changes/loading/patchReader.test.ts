@@ -133,6 +133,44 @@ describe('createPatchReader', () => {
     expect(stale).toHaveBeenCalledTimes(1);
   });
 
+  it('stops the requests nobody waits for, sent or not, and only those', async () => {
+    const signals: AbortSignal[] = [];
+    const fake = createFakeCommitChangesApi({ commits: { [SHA]: manifestOf(files) } });
+    const api = {
+      ...fake,
+      patches: (...[specId, sha, request, signal]: Parameters<CommitChangesApi['patches']>) => {
+        signals.push(signal!);
+
+        return fake.patches(specId, sha, request);
+      },
+    };
+    const reader = createPatchReader(api, SOURCE, manifestOf(files), noStale);
+    const reads = files.map((file) => reader.read(file, false));
+    void reader.read(files[19]!, true);
+    // The first 15 are sent, 5 wait for the window, and Load diff is alone.
+    expect(signals).toHaveLength(2);
+
+    const stopped: string[] = [];
+    reader.stop(
+      (path, full) => !full && (path === 'src/f3.ts' || path === 'src/f17.ts'),
+      (path, full) => stopped.push(`${path}${full ? ' full' : ''}`),
+    );
+    await vi.advanceTimersByTimeAsync(20);
+
+    // f3 keeps its whole request; of the waiting ones f17 alone is sent.
+    expect(signals.map((signal) => signal.aborted)).toEqual([false, true, false]);
+    expect(api.calls.map((call) => call.paths.length)).toEqual([15, 1, 1]);
+    expect(api.calls[2]?.paths).toEqual(['src/f17.ts']);
+    expect(stopped).toEqual([
+      'src/f15.ts',
+      'src/f16.ts',
+      'src/f18.ts',
+      'src/f19.ts',
+      'src/f19.ts full',
+    ]);
+    await expect(reads[17]).resolves.toMatchObject({ path: 'src/f17.ts', state: 'patch' });
+  });
+
   it("reads a range's patches from the range, under its pinned commits", async () => {
     const base = 'b'.repeat(40);
     const fake = createFakeCommitChangesApi({ commits: { [SHA]: manifestOf(files) } });

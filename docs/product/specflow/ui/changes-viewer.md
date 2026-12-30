@@ -337,6 +337,10 @@ closed records group, large files before Load diff and files without a text diff
   meanwhile: changed local diff settings give it a new read key, whose patches are read again;
   under the same key the cached patches stay. A patch stays cached while its file is mounted and
   for five minutes after the viewer closes.
+- **Reads nobody waits for are cancelled:** when the viewer closes or shows another source, its
+  requests on their way are aborted and those not sent yet are dropped, unless another viewer waits
+  for one of their files. A file so cancelled is unread, not failed. Scrolling past a file does not
+  cancel its read, a Load diff included.
 - **Retry:** a server or network failure is retried once, a refusal (4xx) never; after that only the
   owner's Retry reads again.
 - **Scroll anchoring:** what the reader looks at stays in place while files above the list's top

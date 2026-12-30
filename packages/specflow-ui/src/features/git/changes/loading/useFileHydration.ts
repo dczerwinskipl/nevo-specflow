@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
 import type { ChangesManifest } from '../api';
 import { useAppServices } from '../../../../app/useAppServices';
@@ -37,7 +37,8 @@ export interface FileHydrationInput {
  *
  * Reads within 20 ms join one request of up to 15 files; a file is read once whoever asks (its
  * query). Collapsed cards, the files of a closed group, large files before Load diff and files
- * without a text diff are never read.
+ * without a text diff are never read. The reads still on their way when the list goes, or shows
+ * another source, are cancelled.
  */
 export interface FileHydration {
   readonly reader: PatchReader;
@@ -61,6 +62,7 @@ export function useFileHydration(input: FileHydrationInput): FileHydration {
       }),
     [commitChangesApi, queryClient, source, manifest],
   );
+  useStoppedReads(reader);
   const [rendererWindow] = useState(() => new RendererWindow(geometry));
   const preload = useMemo(
     () =>
@@ -160,6 +162,41 @@ export function useFilePatch(hydration: FileHydration, file: CommitChangedFile, 
   });
 
   return { need, query, ref, near };
+}
+
+/**
+ * Cancels the reads of a reader whose list is gone (another source or manifest, the viewer closed),
+ * but not of a file that another list waits for: both read it with one query.
+ */
+function useStoppedReads(reader: PatchReader): void {
+  const queryClient = useQueryClient();
+  const shown = useRef<PatchReader | undefined>(undefined);
+  useEffect(() => {
+    shown.current = reader;
+
+    return () => {
+      shown.current = undefined;
+      // Once the cards have let go of their queries too; not when the same list is mounted again.
+      queueMicrotask(() => {
+        if (shown.current === reader) {
+          return;
+        }
+
+        const keyOf = (path: string, full: boolean) =>
+          commitChangesKeys.patch(reader.repository, reader.readKey, reader.revision, path, full);
+        reader.stop(
+          (path, full) =>
+            (queryClient
+              .getQueryCache()
+              .find({ queryKey: keyOf(path, full), exact: true })
+              ?.getObserversCount() ?? 0) > 0,
+          // The query first: it goes back to unread, and keeps no failure.
+          (path, full) =>
+            void queryClient.cancelQueries({ queryKey: keyOf(path, full), exact: true }),
+        );
+      });
+    };
+  }, [reader, queryClient]);
 }
 
 /** The first of equal sources a host passes: a new object naming the same changes keeps the reader. */

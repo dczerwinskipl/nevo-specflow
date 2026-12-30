@@ -41,7 +41,23 @@ export interface PatchReader {
   readonly readKey: string;
   /** The commits read (`sourceRevision`): part of every patch's cache identity. */
   readonly revision: string;
-  read(file: CommitChangedFile, full: boolean, signal?: AbortSignal): Promise<FilePatch>;
+  read(file: CommitChangedFile, full: boolean): Promise<FilePatch>;
+  /**
+   * Stops the reads on their way that nobody waits for any more: aborts each request none of whose
+   * files is `wanted`, and leaves such a file out of a request not sent yet. What a
+   * stopped read answers means nothing: `stopping` is told of its file first, to give up on it.
+   */
+  stop(
+    wanted: (path: string, full: boolean) => boolean,
+    stopping: (path: string, full: boolean) => void,
+  ): void;
+}
+
+/** A request on its way. */
+interface SentRequest {
+  readonly paths: readonly string[];
+  readonly full: boolean;
+  readonly controller: AbortController;
 }
 
 /**
@@ -59,17 +75,18 @@ export function createPatchReader(
   const { repository, readKey } = manifest;
   const revision = sourceRevision(source);
   let stale = false;
-  const request = async (
-    files: { path: string; previousPath?: string }[],
-    full: boolean,
-    signal?: AbortSignal,
-  ) => {
+  const sent = new Set<SentRequest>();
+  /** Asked for within the batch window, not sent yet. */
+  const queued = new Set<string>();
+  const request = async (paths: readonly string[], full: boolean) => {
+    const call: SentRequest = { paths, full, controller: new AbortController() };
+    sent.add(call);
     try {
       return await readSourcePatches(
         api,
         source,
-        { readKey, files, ...(full ? { full } : {}) },
-        signal,
+        { readKey, files: paths.map(named), ...(full ? { full } : {}) },
+        call.controller.signal,
       );
     } catch (error) {
       if (!stale && isApiError(error) && error.code === 'COMMIT_READ_STALE') {
@@ -78,6 +95,8 @@ export function createPatchReader(
       }
 
       throw error;
+    } finally {
+      sent.delete(call);
     }
   };
 
@@ -101,8 +120,12 @@ export function createPatchReader(
   const batcher = create<readonly CommitFilePatch[], string, CommitFilePatch>({
     name: `commit-patches:${repository}:${revision}`,
     // One file's cancellation never aborts the request the other files share: the batch is not
-    // bound to a query's signal, and what it reads lands in the cache.
-    fetcher: (paths, signal) => request(paths.map(named), false, signal),
+    // bound to a query's signal, and what it reads lands in the cache. Only `stop` aborts it.
+    fetcher: async (paths) => {
+      const asked = paths.filter((path) => queued.delete(path));
+
+      return asked.length > 0 ? request(asked, false) : [];
+    },
     // A path the answer leaves out is not a change of this commit: `missing`, never undefined.
     resolver: (files, path) =>
       files.find((file) => file.path === path) ?? { path, state: 'missing' },
@@ -124,14 +147,29 @@ export function createPatchReader(
     repository,
     readKey,
     revision,
-    read: async (file, full, signal) => {
+    read: async (file, full) => {
       if (!full) {
+        queued.add(file.path);
+
         return settle(await batcher.fetch(file.path));
       }
 
-      const answer = await request([named(file.path)], true, signal);
+      const answer = await request([file.path], true);
 
       return settle(answer[0] ?? { path: file.path, state: 'missing' });
+    },
+    stop: (wanted, stopping) => {
+      for (const path of [...queued].filter((candidate) => !wanted(candidate, false))) {
+        stopping(path, false);
+        queued.delete(path);
+      }
+
+      for (const { paths, full, controller } of [...sent]) {
+        if (!paths.some((path) => wanted(path, full))) {
+          paths.forEach((path) => stopping(path, full));
+          controller.abort();
+        }
+      }
     },
   };
 }

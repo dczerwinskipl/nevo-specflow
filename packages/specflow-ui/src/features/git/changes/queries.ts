@@ -91,9 +91,10 @@ export function patchQueryOptions(reader: PatchReader, file: CommitChangedFile, 
       file.path,
       full,
     ),
-    // A batched read ignores the query's signal: the request is shared with other files. A full
-    // read is the file's own request and is cancelled with its query.
-    queryFn: ({ signal }) => reader.read(file, full, full ? signal : undefined),
+    // Without the query's signal: the list mounts only the cards near the viewport, and a card that
+    // scrolls away must not cancel its read (nor the other files' in the same request). The reads
+    // of a list that is gone are stopped by its reader (`PatchReader.stop`).
+    queryFn: () => reader.read(file, full),
     staleTime: Infinity,
     // Kept while its card is mounted; 5 min after the viewer closes it goes, which bounds the
     // memory of a large commit ("life of the page" would keep every patch ever read).

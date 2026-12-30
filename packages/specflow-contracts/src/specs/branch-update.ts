@@ -225,6 +225,8 @@ const OutsideChangeSchema = Type.Object(
       Type.Literal('modified'),
       Type.Literal('untracked'),
     ]),
+    /** As `WorktreeChangedFile.content`: which text of the file the fingerprint covers. */
+    content: Type.Optional(Hash),
   },
   closed,
 );
@@ -257,6 +259,8 @@ export const ContinueReadinessSchema = Type.Object(
           present: Type.Boolean(),
           /** Changed since the conflicts were pinned: Abort discards it (needs a confirmation). */
           edited: Type.Boolean(),
+          /** As `WorktreeChangedFile.content`: which text of the file the fingerprint covers. */
+          content: Type.Optional(Hash),
         },
         closed,
       ),

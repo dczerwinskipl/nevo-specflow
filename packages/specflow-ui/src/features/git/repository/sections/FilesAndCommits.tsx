@@ -66,7 +66,7 @@ function Files({
         />
       ))}
       {isLong && navigation.beside !== list ? (
-        <More onPress={() => navigation.onShow({ list })}>
+        <More list={list} onPress={() => navigation.onShow({ list })}>
           {t('git.page.showAll', { count: files.length })}
         </More>
       ) : null}
@@ -102,7 +102,7 @@ function CommitRows({
         />
       ))}
       {first.length > 0 && listed.length < total && navigation.beside !== list ? (
-        <More onPress={() => navigation.onShow({ list })}>
+        <More list={list} onPress={() => navigation.onShow({ list })}>
           {t('git.page.showAll', { count: total })}
         </More>
       ) : null}
@@ -290,6 +290,7 @@ export function Incoming({ page, navigation, shown }: SectionProps) {
             icon={productIcons.commit}
             label={t('git.page.allCommits')}
             detail={String(incoming.total)}
+            list="incoming"
             selected={navigation.beside === 'incoming'}
             onOpen={() => navigation.onShow({ list: 'incoming' })}
           />

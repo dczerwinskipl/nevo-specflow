@@ -5,6 +5,7 @@ import { TextAction } from '../../../../shared/actions';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import type { BranchCommit } from '../../branch-update/api';
 import { StatusLetter } from '../../changes/list/fileParts';
+import type { ListName } from '../address';
 import type { PageFile } from '../model/model';
 import { commitTime } from '../times';
 
@@ -28,6 +29,7 @@ export function Row({
   readonly 'data-pull-request'?: number;
   /** Tells rows of one name apart, when the focus returns to a list that was mounted again. */
   readonly 'data-focus-key'?: string;
+  readonly 'data-opens-list'?: ListName;
 }) {
   return !onOpen ? (
     <div className={ROW} {...marker}>
@@ -59,12 +61,18 @@ export function Row({
 /** Reads more of what is there: blue text, as every link; a row opens beside the list. */
 export const More = ({
   children,
+  list,
   onPress,
 }: {
   readonly children: ReactNode;
+  /** The list it opens in full, whose way back leads here. */
+  readonly list?: ListName;
   readonly onPress: () => void;
 }) => (
-  <div className="flex min-h-7 items-center text-body-sm pointer-coarse:min-h-11 pointer-coarse:text-body-md">
+  <div
+    data-opens-list={list}
+    className="flex min-h-7 items-center text-body-sm pointer-coarse:min-h-11 pointer-coarse:text-body-md"
+  >
     <TextAction onClick={onPress}>{children}</TextAction>
   </div>
 );
@@ -164,14 +172,17 @@ export function LabelRow({
   icon,
   label,
   detail,
+  list,
   ...entry
 }: RowEntry & {
   readonly icon: IconGlyph;
+  /** The list it opens in full. */
+  readonly list?: ListName;
   readonly label: string;
   readonly detail?: string | undefined;
 }) {
   return (
-    <Row {...entry}>
+    <Row {...entry} {...(list ? { 'data-opens-list': list } : {})}>
       <span
         className={cn('flex h-[1lh] shrink-0 items-center', detail && 'pointer-coarse:self-start')}
       >

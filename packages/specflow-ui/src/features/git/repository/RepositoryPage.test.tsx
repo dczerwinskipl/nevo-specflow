@@ -3,7 +3,7 @@ import { createMemoryHistory } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
-import { pageStates, type PageStateName } from './pageStates.stories-support';
+import { manyPaths, pageStates, type PageStateName } from './pageStates.stories-support';
 import { SPEC, shaOf } from './reads.stories-support';
 import { RepositoryPageStory } from './RepositoryPage.stories-support';
 
@@ -165,6 +165,47 @@ describe('beside the changes', () => {
     );
   });
 
+  it('goes back to the row that opened the list when what was chosen in it has no other', async () => {
+    const page = open('scale-all');
+    fireEvent.click(await (await section('uncommitted')).findByRole('button', { name: /^Show/ }));
+    const field = await screen.findByRole('searchbox', { name: 'Find a file' });
+    const deep = manyPaths(1200)[900]!;
+    fireEvent.change(field, { target: { value: deep } });
+    const list = () => document.querySelector<HTMLElement>('[data-full-list="uncommitted"]')!;
+    const name = deep.slice(deep.lastIndexOf('/') + 1);
+    await waitFor(() => expect(within(list()).getAllByTitle(new RegExp(name))).toHaveLength(1));
+    fireEvent.click(within(list()).getByTitle(new RegExp(name)).closest('button')!);
+    await waitFor(() => expect(page.search().get('item')).toBe(deep));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Repository' }));
+    await section('uncommitted');
+    expect(document.activeElement?.textContent).toMatch(/^Show/);
+  });
+
+  it('opens a long list at the file an address names', async () => {
+    const deep = manyPaths(1200)[900]!;
+    open('scale-all', `show=uncommitted&list=uncommitted&item=${encodeURIComponent(deep)}`);
+
+    await waitFor(() =>
+      expect(marked()).toEqual([expect.stringContaining(deep.slice(deep.lastIndexOf('/') + 1))]),
+    );
+  });
+
+  it('has one place in the history, which keeps what is chosen for Back', async () => {
+    const page = open('unpushed');
+    fireEvent.click(
+      await (await section('branch')).findByRole('button', { name: /changed in these commits/ }),
+    );
+    await waitFor(() => expect(page.search().get('show')).toBe('branch'));
+
+    fireEvent.click((await section('pulls')).getAllByRole('button', { name: 'CI/CD' })[0]!);
+    await waitFor(() => expect(page.history.location.pathname).toMatch(/\/ci$/));
+    act(() => page.history.back());
+    await waitFor(() => expect(marked()[0]).toContain('changed in these commits'));
+    expect(page.search().get('show')).toBe('branch');
+    expect(page.history.canGoBack()).toBe(false);
+  });
+
   it('opens a comparison of many files with the list of them', async () => {
     open('scale-all', 'show=pull&item=80');
 
@@ -186,14 +227,14 @@ describe('somebody who may not see the changes', () => {
 
     const branch = await section('branch');
     expect(branch.getAllByRole('button')).toHaveLength(1);
-    fireEvent.click(branch.getByRole('button', { name: /^149 commits in/ }));
+    fireEvent.click(branch.getByRole('button', { name: /^149\s+commits in/ }));
     await waitFor(() => expect(page.search().get('show')).toBe('history'));
   });
 
   it('opens with the history', async () => {
     open('viewer');
 
-    await waitFor(() => expect(marked()).toEqual([expect.stringMatching(/^149 commits in/)]));
+    await waitFor(() => expect(marked()).toEqual([expect.stringMatching(/^149\s+commits in/)]));
   });
 });
 
@@ -236,6 +277,22 @@ describe('a read that failed', () => {
     page.fails.clear();
     fireEvent.click(refresh());
     await waitFor(() => expect(inOrder()).toContain('pushed'));
+  });
+
+  it('still names the branch the changes go to while the remote is unknown', async () => {
+    open('remote-failed');
+
+    expect(await heading('Branch against main')).toBeTruthy();
+  });
+
+  it('says that a list of commits could not be read, and reads it again', async () => {
+    const page = open('scale-behind', 'list=incoming');
+    page.fails.add('commits');
+
+    expect(await screen.findByText("Couldn't load the list.", {}, { timeout: 3000 })).toBeTruthy();
+    page.fails.clear();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('button', { name: /#1409/ })).toBeTruthy();
   });
 
   it('keeps the place of the pull requests', async () => {

@@ -45,17 +45,24 @@ export function RepositoryContent({
   const list = selection.list?.isBeside ? undefined : selection.list;
   const from = list ? undefined : selection.returnedFrom;
   useEffect(() => {
+    if (!from) {
+      return;
+    }
+
+    // The row that opened it; a comparison is opened by the row of its section that is chosen.
+    const opener = root.current?.querySelector<HTMLElement>(
+      `button[data-opens-list="${from}"], [data-opens-list="${from}"] button`,
+    );
     const section =
-      from &&
+      opener?.closest('[data-repository-section]') ??
       root.current?.querySelector(
         `[data-repository-section="${from === 'pull' ? 'pulls' : from}"]`,
       );
-    if (section) {
-      const row =
-        section.querySelector<HTMLElement>('[aria-current="true"]') ??
-        section.querySelector<HTMLElement>('button:not(:disabled)');
-      row?.focus();
-    }
+    const row =
+      section?.querySelector<HTMLElement>('[aria-current="true"]') ??
+      opener ??
+      section?.querySelector<HTMLElement>('button:not(:disabled)');
+    row?.focus();
   }, [from]);
 
   return (

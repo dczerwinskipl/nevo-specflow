@@ -92,6 +92,9 @@ export function MergeFileList({
           scroller={scroller}
           label={say(listTitle(model, list, item))}
           focus={focus}
+          start={lines.findIndex(
+            (line) => line.kind !== 'folder' && entryOf(line.file.path).selected,
+          )}
         >
           {(index) => {
             const line = lines[index];

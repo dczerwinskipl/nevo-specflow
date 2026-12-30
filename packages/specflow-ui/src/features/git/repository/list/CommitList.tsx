@@ -1,11 +1,13 @@
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Skeleton, Spinner } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../../shared/actions';
+import { useStartAt } from '../../../../shared/windowed-list';
 import type { BranchCommit } from '../../branch-update/api';
 import type { CommitList as Read } from '../reads/commitLists';
 import { CommitRow, type RowEntry } from '../sections/Row';
 import { Note } from '../sections/Section';
+import { useListScroller } from './folders';
 
 /** Far enough below what is seen that the next commits are there when the reader arrives. */
 const AHEAD = '600px 0px';
@@ -63,6 +65,12 @@ export function CommitList({
   readonly entryOf: (commit: BranchCommit) => RowEntry;
 }) {
   const { t } = useTranslation();
+  const list = useRef<HTMLUListElement>(null);
+  // Among the commits that are read; one further down is marked when the reader comes to it.
+  useStartAt(
+    useListScroller(),
+    () => commits && (list.current?.querySelector('[aria-current="true"]') ?? null),
+  );
   if (isFailed && !commits) {
     return (
       <div className="flex flex-wrap items-center gap-x-2 text-body-sm" role="alert">
@@ -86,7 +94,7 @@ export function CommitList({
     <Note>{t('git.page.noMatch')}</Note>
   ) : (
     <>
-      <ul>
+      <ul ref={list}>
         {commits.map((commit) => (
           <li key={commit.sha}>
             <CommitRow commit={commit} {...entryOf(commit)} />

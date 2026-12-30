@@ -59,7 +59,9 @@ export function parseSelection(search: {
 }): Selection {
   const show = SHOWS.find((one) => one === search.show);
   const list = LISTS.find((one) => one === search.list);
-  const item = show && textOf(search.item);
+  const named = show && textOf(search.item);
+  // A pull request has a number, and nothing else names it.
+  const item = show === 'pull' && !/^\d+$/.test(named ?? '') ? undefined : named;
   const file = show && textOf(search.file);
 
   return {

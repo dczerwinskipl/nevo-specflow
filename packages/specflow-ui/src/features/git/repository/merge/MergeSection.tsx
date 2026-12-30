@@ -222,7 +222,7 @@ function Conflicts({ merge, view, page, navigation, shown }: Omit<Props, 'refusa
         />
       ))}
       {isLong && navigation.beside !== 'conflict' ? (
-        <More onPress={() => navigation.onShow({ list: 'conflict' })}>
+        <More list="conflict" onPress={() => navigation.onShow({ list: 'conflict' })}>
           {t('git.page.showAll', { count: conflicts.length })}
         </More>
       ) : null}
@@ -272,7 +272,7 @@ function Outside({ merge, view, page, navigation, shown }: Omit<Props, 'refusal'
           />
         ))}
         {isLong && navigation.beside !== 'outside' ? (
-          <More onPress={() => navigation.onShow({ list: 'outside' })}>
+          <More list="outside" onPress={() => navigation.onShow({ list: 'outside' })}>
             {t('git.page.showAll', { count: outside.length })}
           </More>
         ) : null}

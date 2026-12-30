@@ -40,7 +40,13 @@ export function FileList({
   const scroller = useListScroller();
 
   return (
-    <WindowedRows rows={rows} scroller={scroller} label={label} focus={focus}>
+    <WindowedRows
+      rows={rows}
+      scroller={scroller}
+      label={label}
+      focus={focus}
+      start={lines.findIndex((line) => line.kind === 'file' && entryOf(line.file.path).selected)}
+    >
       {(index) => {
         const line = lines[index];
         if (!line) {

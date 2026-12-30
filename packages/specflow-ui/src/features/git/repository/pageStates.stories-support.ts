@@ -81,6 +81,13 @@ const open = (overrides: Partial<ChangeRequest> = {}) =>
 /** The pull request has every commit but the last one. */
 const without = (overrides: Partial<ChangeRequest> = {}) =>
   open({ headCommit: PUSHED, range: { base: BASE, head: PUSHED }, ...overrides });
+/** The pull request has what origin has and the checkout does not. */
+const atOrigin = () => {
+  const head = shaOf('origin/branch');
+
+  return open({ headCommit: head, range: { base: BASE, head } });
+};
+
 const commits = { total: 149, merged: [], rest: 149 };
 /** An update waits for the files on disk. */
 const DIRTY_BLOCKS = {
@@ -394,12 +401,17 @@ export const pageStates = {
         integration: { state: 'unknown', reason: 'host-unread' },
       }),
     }),
-  pull: () => stateOf({ remote: remoteOf({ origin: onOrigin }), lists: { origin: onOrigin } }),
+  pull: () =>
+    stateOf({
+      remote: remoteOf({ origin: onOrigin }),
+      lists: { origin: onOrigin },
+      requests: atOrigin(),
+    }),
   diverged: () =>
     stateOf({
       remote: remoteOf({ unpushed: latest, origin: onOrigin }),
       lists: { origin: onOrigin, outgoing: latest },
-      requests: without(),
+      requests: atOrigin(),
     }),
   'first-push': () =>
     stateOf({
@@ -577,6 +589,8 @@ export const pageStates = {
       ...scale,
       ...manyDirty,
       ...farBehind,
+      // As the Runtime answers: the first ones here, all of them only in the list of the changes.
+      git: { ...manyDirty.git!, incompleteCause: 'too-many-files' },
       status: preview({
         behind: 312,
         bothSides: manyConflicts,

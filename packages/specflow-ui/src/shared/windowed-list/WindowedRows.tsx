@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useListWindow } from './useListWindow';
+import { useStartAt } from './useStartAt';
 
 /** One line of a {@link WindowedRows} list. */
 export interface WindowedRow {
@@ -89,6 +90,7 @@ export function WindowedRows({
   scroller,
   label,
   focus,
+  start,
   children,
 }: {
   /** Keep the array while the rows are the same. */
@@ -97,6 +99,8 @@ export function WindowedRows({
   readonly label: string;
   /** From {@link useRowKeys}: the row that takes the focus. */
   readonly focus?: RowFocus | undefined;
+  /** The row the list opens at; none, or -1: at its beginning. */
+  readonly start?: number | undefined;
   readonly children: (index: number) => ReactNode;
 }) {
   const [list, setList] = useState<HTMLUListElement | null>(null);
@@ -111,7 +115,14 @@ export function WindowedRows({
     scroller,
     list,
     elementOf,
-    target: focus?.index,
+    target: focus?.index ?? start,
+  });
+  useStartAt(scroller, () => {
+    if (!list || start === undefined || start < 0) {
+      return null;
+    }
+
+    return elementOf(start) ?? undefined;
   });
   const positions = useMemo(() => {
     let position = 0;

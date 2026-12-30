@@ -19,6 +19,7 @@ describe('address of the Repository page', () => {
   it('leaves out what the page does not know, and what belongs to it', () => {
     expect(parseSelection({ show: 'stash', item: 'x', file: 'y', list: 'tags' })).toEqual({});
     expect(parseSelection({ item: 'src/a.ts' })).toEqual({});
+    expect(parseSelection({ show: 'pull', item: 'abc' })).toEqual({ show: 'pull' });
     expect(parseSelection({ show: 'commit', item: {}, file: ['a'] })).toEqual({ show: 'commit' });
   });
 

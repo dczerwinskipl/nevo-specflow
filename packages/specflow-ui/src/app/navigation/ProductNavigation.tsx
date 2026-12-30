@@ -99,7 +99,6 @@ export function ProductNavigation({
     specId,
     location.pathname,
     {
-      git: identity?.hasGit,
       checkout: identity?.hasCheckout,
       changeRequests:
         changeRequests?.status === 'available' && changeRequests.changeRequests.length > 0,
@@ -212,9 +211,7 @@ export function ProductNavigation({
                     <Link
                       to={view.to}
                       params={{ specId }}
-                      search={
-                        view.id === 'changes' ? { collection, source: 'base' } : { collection }
-                      }
+                      search={{ collection }}
                       className={className}
                       activeOptions={{ exact: view.id === 'overview' }}
                     >

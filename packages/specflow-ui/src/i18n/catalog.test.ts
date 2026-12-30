@@ -83,7 +83,6 @@ describe('message catalogues', () => {
       'documents.tabs.typeAndPath',
       'common.pullRequestNumber',
       'playground.title',
-      'specification.changesSourcePr',
       // A shell command, the same in every language.
       'create.archetype.installCommand',
       // "Model" is the same word in Polish; nothing else in the string is translatable.

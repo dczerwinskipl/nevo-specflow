@@ -1,4 +1,4 @@
-import { createRoute, useRouterState } from '@tanstack/react-router';
+import { createRoute, redirect, useRouterState } from '@tanstack/react-router';
 import { AppWorkspace, AppWorkspaceProvider } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { SpecificationAggregatePage } from '../specs';
@@ -24,10 +24,11 @@ import {
   type Selection,
   type SelectionSearch,
 } from './repository';
-import { ChangesView } from './views/ChangesView';
 import { useSpecificationWorkspace } from '../specs/read-model';
 
-function parseChangesSource(source: unknown): 'base' | 'uncommitted' | 'mr' {
+const formerSources = { base: 'branch', uncommitted: 'uncommitted', mr: 'pull' } as const;
+
+function parseChangesSource(source: unknown): keyof typeof formerSources {
   return source === 'mr' || source === 'uncommitted' ? source : 'base';
 }
 
@@ -43,6 +44,10 @@ export const repositoryRoute = createRoute({
   component: RepositoryRouteScreen,
 });
 
+/**
+ * The addresses of the former Changes page, kept for saved links: each of its sources is a choice
+ * on the Repository page.
+ */
 export const changesRoute = createRoute({
   getParentRoute: () => specificationRoute,
   path: 'changes',
@@ -50,7 +55,13 @@ export const changesRoute = createRoute({
     collection: parseSpecificationCollection(search),
     source: parseChangesSource(search.source),
   }),
-  component: ChangesRouteScreen,
+  beforeLoad: ({ params, search }) =>
+    redirect({
+      to: '/specs/$specId/repository',
+      params: { specId: params.specId },
+      search: { collection: search.collection, show: formerSources[search.source] },
+      replace: true,
+    }),
 });
 
 /** One pull request of the Specification's branch with its checks; `number` names which. */
@@ -259,33 +270,6 @@ function CiScreen({ specId }: { readonly specId: string }) {
       onUpdateBranch={() => openRepository({ specflowUpdateBranch: true })}
       onCreate={() => openRepository({ specflowCreateChangeRequest: true })}
     />
-  );
-}
-
-function ChangesRouteScreen() {
-  const { specId } = changesRoute.useParams();
-  const { source, collection } = changesRoute.useSearch();
-  const navigate = changesRoute.useNavigate();
-  const { t } = useTranslation();
-
-  return (
-    <SpecificationAggregatePage
-      specId={specId}
-      title={t('specification.changesHeading')}
-      section="changes"
-      loadingShape="summary"
-    >
-      {(data) => (
-        <ChangesView
-          showHeading={false}
-          changes={data.changes}
-          currentSource={source}
-          onSourceChange={(nextSource) => {
-            void navigate({ search: { collection, source: nextSource } });
-          }}
-        />
-      )}
-    </SpecificationAggregatePage>
   );
 }
 

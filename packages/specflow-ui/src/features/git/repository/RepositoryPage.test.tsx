@@ -59,6 +59,34 @@ const marked = () =>
   [...document.querySelectorAll('[aria-current="true"]')].map((row) => row.textContent);
 const heading = (name: string | RegExp) => screen.findByRole('heading', { name });
 
+describe('a link to the former Changes page', () => {
+  /** The headings of the pane; the page has one "Uncommitted files" of its own. */
+  const AGAINST_MAIN = { title: 'Changes against main', times: 1 };
+  it.each([
+    ['/changes', 'branch', AGAINST_MAIN],
+    ['/changes?source=base', 'branch', AGAINST_MAIN],
+    ['/changes?source=uncommitted', 'uncommitted', { title: 'Uncommitted files', times: 2 }],
+    ['/changes?source=mr', 'pull', { title: 'Changes in #80', times: 1 }],
+    ['/changes?source=unknown', 'branch', AGAINST_MAIN],
+    ['?view=changes', 'branch', AGAINST_MAIN],
+  ])('opens %s at the same changes', async (link, show, { title, times }) => {
+    const address = `/specs/${SPEC}${link}${link.includes('?') ? '&' : '?'}collection=archive`;
+    const history = createMemoryHistory({ initialEntries: ['/settings', address] });
+    render(<RepositoryPageStory state="everything" history={history} locale="en" />);
+
+    await waitFor(() =>
+      expect(screen.getAllByRole('heading', { level: 2, name: title })).toHaveLength(times),
+    );
+    expect(history.location.pathname).toBe(`/specs/${SPEC}/repository`);
+    expect(Object.fromEntries(new URLSearchParams(history.location.search))).toEqual({
+      collection: 'archive',
+      show,
+    });
+    // In place of the old address: Back does not return to it.
+    expect(history).toHaveLength(2);
+  });
+});
+
 describe('beside the changes', () => {
   it('opens with the first file and leaves the address alone', async () => {
     const page = open('uncommitted');

@@ -34,7 +34,6 @@ export type ApplicationView =
   | 'tasks'
   | 'documents'
   | 'notes'
-  | 'changes'
   | 'repository'
   | 'ci'
   | 'task'
@@ -56,7 +55,6 @@ const viewIcons: Partial<Record<ApplicationView, LucideIcon>> = {
   tasks: productIcons.task.collection,
   documents: productIcons.document.collection,
   notes: productIcons.note.collection,
-  changes: productIcons.changes,
   repository: productIcons.repository,
   ci: productIcons.ci,
   task: productIcons.task.item,

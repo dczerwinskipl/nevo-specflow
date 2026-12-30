@@ -34,7 +34,6 @@ const sectionViews = {
   sessions: 'sessions',
   activity: 'overview',
   repository: 'repository',
-  changes: 'changes',
 } as const satisfies Record<SpecificationSectionId, ApplicationView>;
 
 /**

@@ -40,7 +40,6 @@ describe('Specification navigation source', () => {
         title: data.title,
         key: 'UI-1234',
         documentCount: data.documents.length,
-        hasGit: false,
         hasCheckout: false,
         stale: false,
       },
@@ -52,13 +51,13 @@ describe('Specification navigation source', () => {
       data: {
         ...data,
         documents: [],
-        hasGit: undefined,
+        hasCheckout: undefined,
         sectionAvailability: { ...data.sectionAvailability, documents: 'unavailable' },
       },
       error: null,
       status: 'success',
     });
-    expect(projected.metadata).toMatchObject({ documentCount: undefined, hasGit: undefined });
+    expect(projected.metadata).toMatchObject({ documentCount: undefined, hasCheckout: undefined });
   });
 
   it.each([401, 403, 404])('does not expose retained metadata after HTTP %i', (status) => {

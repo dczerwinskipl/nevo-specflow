@@ -19,7 +19,7 @@ import {
 } from '../associations/queries';
 import { homeSpecification } from '../associations/useSessionHomeSpecification';
 import { ManagedSession } from './ManagedSession';
-import { useSpecificationWorkspace } from '../../specs/read-model';
+import { useCheckoutGitState } from '../../git/read-model';
 import { useSessionContextNavigation } from './useSessionContextNavigation';
 
 /**
@@ -138,24 +138,23 @@ export function ManagedSessionRouteView({
   const toSpecifications = () =>
     navigate({ to: '/', search: { collection: 'current' }, replace: true });
   const home = homeSpecification(data);
-  // The Specification's uncommitted files as the Runtime reports them (only where its changes
-  // view exists): the Session reads them again whenever a Turn ends before stating a count.
-  const homeWorkspace = useSpecificationWorkspace(home?.specId ?? '', services.specificationApi);
-  const uncommitted =
-    homeWorkspace.data?.sectionAvailability?.changes === 'available'
-      ? homeWorkspace.data.changes?.uncommitted
-      : undefined;
-  const refreshWorkspace = homeWorkspace.refetch;
+  // The uncommitted files of the Specification's checkout: the Session reads them again whenever a
+  // Turn ends before stating a count.
+  const { state: git, refetch: readGitAgain } = useCheckoutGitState(home?.specId ?? '', {
+    onlyDuringOperation: true,
+    enabled: home !== undefined && home.collection !== 'archived',
+  });
+  const uncommitted = git?.files.length;
   const workspaceChanges = useMemo(
     () =>
-      uncommitted
-        ? {
-            count: uncommitted.length,
+      uncommitted === undefined
+        ? undefined
+        : {
+            count: uncommitted,
             // A failed read is not a new count.
-            refresh: async () => !(await refreshWorkspace()).isError,
-          }
-        : undefined,
-    [uncommitted, refreshWorkspace],
+            refresh: async () => !(await readGitAgain()).isError,
+          },
+    [uncommitted, readGitAgain],
   );
   // A Session made for a workflow step shows what that step's workflow offers there.
   const workflowSpecification = home

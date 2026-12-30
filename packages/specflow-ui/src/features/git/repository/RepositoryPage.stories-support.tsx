@@ -144,7 +144,6 @@ function createApplication({
     key: SPEC,
     title: 'Kalendarz rezerwacji',
     checkout: { kind: 'linked' },
-    hasGit: false,
     hasCheckout: true,
   });
   const branches = fakeBranchUpdateApi(status!, {

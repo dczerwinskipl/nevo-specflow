@@ -30,7 +30,7 @@ const show = (waits: object) => {
       {...({
         specId: 'sso',
         data: { title: 'Single sign-on' },
-        actions: { openRepository: vi.fn(), openChanges: vi.fn() },
+        actions: { openRepository: vi.fn() },
       } as unknown as Parameters<typeof RepositorySection>[0])}
     />,
     fakeTaskAuthoringApi(),

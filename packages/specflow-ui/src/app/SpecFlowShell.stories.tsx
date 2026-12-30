@@ -704,7 +704,6 @@ function assertSpecificationNavigation(
     `/specs/${specId}`,
     `/specs/${specId}/sessions`,
     `/specs/${specId}/documents`,
-    `/specs/${specId}/changes`,
     `/specs/${specId}/repository`,
   ];
   const links = [...navigation.querySelectorAll<HTMLAnchorElement>('a[href]')];
@@ -1169,15 +1168,6 @@ export const DrawerRouteCommitFocus: Story = {
   },
 };
 
-export const NavigationChangesActive: Story = {
-  args: { path: '/specs/admission/changes?collection=current&source=base' },
-  tags: ['integration'],
-  play: async ({ canvas }) => {
-    const nav = await canvas.findByRole('navigation', { name: 'Product navigation' });
-    assertSpecificationNavigation(nav, 'admission', '/specs/admission/changes');
-  },
-};
-
 export const NavigationRepositoryActive: Story = {
   args: { path: '/specs/admission/repository?collection=current' },
   tags: ['integration'],
@@ -1374,12 +1364,6 @@ export const PeerAreaDocumentsNarrow: Story = {
   tags: ['contract'],
   globals: { viewport: { value: 'mobile1', isRotated: false } },
   args: { path: '/specs/admission/documents?collection=current' },
-  play: peerAreaHasNoBodyBack,
-};
-export const PeerAreaChangesNarrow: Story = {
-  tags: ['contract'],
-  globals: { viewport: { value: 'mobile1', isRotated: false } },
-  args: { path: '/specs/admission/changes?collection=current&source=base' },
   play: peerAreaHasNoBodyBack,
 };
 

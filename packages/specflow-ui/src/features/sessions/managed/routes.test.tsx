@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { ReactNode } from 'react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { defineSecondaryStack, useSecondaryNavigation } from '@nevo/ui';
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router';
@@ -11,30 +11,51 @@ import { createSpecFlowRouter } from '../../../app/router';
 import { createAuthStore } from '../../../auth/store';
 import { createSpecFlowAppServices } from '../../../services';
 import { NotificationProvider } from '../../../shared/notifications/notifications';
+import { sessionAssociationKeys } from '../associations/queries';
 import { ManagedSessionRouteView } from './routes';
 
-/** Session `B` is associated with the archived Specification `spec-s`; every other is standalone. */
+/**
+ * Session `B` is associated with the archived Specification `spec-s`, `C` with a current one; every
+ * other is standalone.
+ */
 const association = (sessionId: string): SessionAssociationRead =>
-  sessionId === 'B'
+  sessionId === 'B' || sessionId === 'C'
     ? {
         sessionId,
         association: {
           kind: 'specification',
           specification: {
             state: 'available',
-            value: { specId: 'spec-s', title: 'Auth', collection: 'archived' },
+            value: {
+              specId: 'spec-s',
+              title: 'Auth',
+              collection: sessionId === 'B' ? 'archived' : 'current',
+            },
           },
           tasks: [],
         },
       }
     : { sessionId, association: { kind: 'standalone' } };
 vi.mock('../../../app/useAppServices', () => ({
-  useAppServices: () => ({ managedSessionsApi: {} }),
+  useAppServices: () => ({ managedSessionsApi: {}, checkoutGitApi }),
 }));
 const sessionAssociationsApi = {
   association: (sessionId: string) => Promise.resolve(association(sessionId)),
   list: () => Promise.resolve({ items: [] }),
   createInSpecification: () => Promise.reject(new Error('unused')),
+};
+const checkoutGitApi = {
+  state: vi.fn(() =>
+    Promise.resolve({
+      git: 'on',
+      canCommit: true,
+      branch: 'spec/auth',
+      revision: 'r1',
+      files: [{ path: 'src/auth.ts', kind: 'outside', status: 'M' }],
+      attempts: [],
+      waits: {},
+    }),
+  ),
 };
 // The application shell is not what these tests are about: only its Outlet.
 vi.mock('../../../app/SpecFlowShell', () => ({
@@ -58,9 +79,11 @@ vi.mock('./ManagedSession', () => ({
   ManagedSession: ({
     sessionId,
     onSessionDeleted,
+    workspaceChanges,
   }: {
     sessionId: string;
     onSessionDeleted?: () => void;
+    workspaceChanges?: { readonly count: number };
   }) => {
     const navigation = useSecondaryNavigation();
 
@@ -75,6 +98,7 @@ vi.mock('./ManagedSession', () => ({
         <button type="button" onClick={onSessionDeleted}>
           deleted
         </button>
+        <output data-testid="uncommitted">{workspaceChanges?.count}</output>
         <output data-testid="tabs">{navigation.tabs.tabs.map((tab) => tab.id).join(',')}</output>
       </>
     );
@@ -117,6 +141,21 @@ describe('ManagedSessionRouteView', () => {
     rerender(<ManagedSessionRouteView sessionId="B" />);
 
     expect(screen.getByTestId('tabs').textContent).toBe('');
+  });
+
+  it('knows the uncommitted files of the checkout of its Specification', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    client.setQueryData(sessionAssociationKeys.read('C'), association('C'));
+    render(
+      <QueryClientProvider client={client}>
+        <NotificationProvider>
+          <ManagedSessionRouteView sessionId="C" />
+        </NotificationProvider>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId('uncommitted').textContent).toBe('1'));
+    expect(checkoutGitApi.state).toHaveBeenCalledExactlyOnceWith('spec-s', expect.anything());
   });
 });
 

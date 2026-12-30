@@ -136,9 +136,9 @@ export const specificationRoute = createRoute({
 
     if (search.view === 'changes') {
       return redirect({
-        to: '/specs/$specId/changes',
+        to: '/specs/$specId/repository',
         params: { specId: params.specId },
-        search: { collection: search.collection, source: 'base' },
+        search: { collection: search.collection, show: 'branch' },
         replace: true,
       });
     }
@@ -373,13 +373,6 @@ function SpecificationRouteScreen() {
           to: '/specs/$specId/repository',
           params: { specId },
           search: { collection },
-        })
-      }
-      onOpenChanges={(source = 'base') =>
-        void navigate({
-          to: '/specs/$specId/changes',
-          params: { specId },
-          search: { collection, source },
         })
       }
     />

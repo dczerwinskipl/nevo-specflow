@@ -161,7 +161,6 @@ function createApplication({
       key,
       title,
       checkout: { kind: 'linked' },
-      hasGit: false,
       hasCheckout: true,
     });
   }

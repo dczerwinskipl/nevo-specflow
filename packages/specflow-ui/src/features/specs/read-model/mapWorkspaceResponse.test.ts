@@ -99,7 +99,7 @@ describe('Workspace response mapping', () => {
         documents: { state: 'unavailable', reason: 'source_unavailable' },
       },
     });
-    expect(mapped.hasGit).toBeUndefined();
+    expect(mapped.hasCheckout).toBeUndefined();
     expect(mapped.sectionAvailability?.repository).toBe('unavailable');
     expect(mapped.sectionAvailability?.documents).toBe('unavailable');
     expect(mapped.documents).toEqual([]);
@@ -107,7 +107,7 @@ describe('Workspace response mapping', () => {
 
   it('hides Git navigation only when capability is explicitly unsupported, not on transient errors', async () => {
     const dto = await createWorkspaceIntegrationApi().getSpecificationWorkspace('api-integration');
-    expect(mapWorkspaceResponse(dto).hasGit).toBe(false);
+    expect(mapWorkspaceResponse(dto).hasCheckout).toBe(false);
 
     const unavailable = mapWorkspaceResponse({
       ...dto,
@@ -116,7 +116,7 @@ describe('Workspace response mapping', () => {
         repository: { state: 'unavailable', reason: 'source_unavailable' },
       },
     });
-    expect(unavailable.hasGit).toBeUndefined();
+    expect(unavailable.hasCheckout).toBeUndefined();
   });
 
   it('makes the Repository a destination from a registered checkout while the repository section is not implemented', async () => {
@@ -136,8 +136,7 @@ describe('Workspace response mapping', () => {
     const mapped = mapWorkspaceResponse({ ...notProjected, checkout });
     expect(mapped.hasCheckout).toBe(true);
     expect(mapped.checkout).toEqual(checkout);
-    // Not a repository projection: Changes stays unavailable, nothing claims the current branch.
-    expect(mapped.hasGit).toBe(false);
+    // Not a repository projection: nothing claims the current branch.
     expect(mapped.repoContext).toBeUndefined();
 
     // Git off: no checkout, no Repository.
@@ -155,7 +154,7 @@ describe('Workspace response mapping', () => {
         repository: { state: 'forbidden' },
       },
     });
-    expect(mapped.hasGit).toBe(false);
+    expect(mapped.hasCheckout).toBe(false);
     expect(mapped.sectionAvailability?.repository).toBe('forbidden');
   });
 });

@@ -11,7 +11,6 @@ import { isUnderLinkedFolder, readSymbolicLink } from '../document-rules/working
 import {
   indexChangesAgainst,
   readIndexEntries,
-  rerereResolvedPaths,
   unmergedPaths,
   worktreeChanges,
   workingFileHash,
@@ -96,12 +95,6 @@ export interface ContinueReadiness {
   readonly invalidInclude: readonly string[];
   /** An agent Turn holds the checkout. */
   readonly turnRunning: boolean;
-  /**
-   * Git reported conflicts but left no unmerged entry (rerere staged recorded resolutions): the
-   * files rerere resolved, for the owner to review. Present only then; may be empty when Git
-   * cannot name them.
-   */
-  readonly rerereResolved?: readonly string[];
   /**
    * No marker, no conflict waiting for a choice, no outside change that is not included, no Turn, and
    * Git could say what it would commit: the Engine can conclude the merge.
@@ -304,7 +297,6 @@ export async function assess(
     ...digests,
     ...outsideDigests.map(([path, , digest]): [string, string | null] => [path, digest]),
   ]);
-  const rerereResolved = conflicts.length === 0 ? await rerereResolvedPaths(root) : undefined;
 
   return {
     readiness: {
@@ -317,7 +309,6 @@ export async function assess(
       included,
       invalidInclude,
       turnRunning,
-      ...(rerereResolved !== undefined ? { rerereResolved } : {}),
       // A choice naming what it cannot name (a path resolved meanwhile, an unchanged path) is never
       // ready: the lists say which paths to drop from it.
       ready:

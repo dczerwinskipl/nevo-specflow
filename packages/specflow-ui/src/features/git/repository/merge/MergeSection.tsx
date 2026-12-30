@@ -4,7 +4,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { message, useMessage } from '../../../../i18n/message';
 import { TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
-import { hasUnnamedFiles, UNNAMED_FILES } from '../../branch-update/reviewedFiles';
+import { isWithoutConflicts, WHOLE_MERGE } from '../../branch-update/reviewedFiles';
 import type { ConflictFile, MergeView } from '../../branch-update/statusView';
 import {
   areConflictsDone,
@@ -50,17 +50,17 @@ export function MergeSection({ refusal, ...part }: Props) {
   const finish = finishState(merge, view, mergeDiff.shown, canOpenFiles);
   const isFinishing = view.isFinishing === true;
   const left = leftOf(merge, view);
-  // One word about all files, only where none can be marked beside its diff: they cannot be opened, or
-  // Git does not name them. It is there from the last answer on.
+  // One word about all files, only where none is marked beside its diff: they cannot be opened, or there
+  // is no conflict among them. It is there from the last answer on.
   const files = reviewFiles(merge, view);
-  const areUnnamed = hasUnnamedFiles(view.readiness);
+  const isWhole = isWithoutConflicts(view.readiness);
   const together = [
     ...(canOpenFiles ? [] : files.map(({ item }) => item)),
-    ...(areUnnamed ? [UNNAMED_FILES] : []),
+    ...(isWhole ? [WHOLE_MERGE] : []),
   ];
   const isReviewed = together.every((path) => view.reviewed.has(path));
   const asksForReview =
-    (!canOpenFiles || (areUnnamed && finish.does === 'finish')) &&
+    (!canOpenFiles || (isWhole && finish.does === 'finish')) &&
     areConflictsDone(left) &&
     left.outside + left.staged === 0 &&
     finish.canReadAgain !== true;
@@ -75,18 +75,16 @@ export function MergeSection({ refusal, ...part }: Props) {
     left,
     isOneColumn: !navigation.isSplit,
     isOutsideOpen: rows.isOpen('outside'),
-    linesAbove: [
-      refusal,
-      phase !== 'agent' && isStopped,
-      view.readiness?.rerereResolved !== undefined,
-      !merge.canAnswer,
-    ].filter(Boolean).length,
+    linesAbove: [refusal, phase !== 'agent' && isStopped, isWhole, !merge.canAnswer].filter(Boolean)
+      .length,
   });
 
   return (
     <Section
       marker="conflict"
-      title={t('git.page.title.conflict', { target: merge.target })}
+      title={t(isWhole ? 'git.page.title.merge' : 'git.page.title.conflict', {
+        target: merge.target,
+      })}
       action={merge.canAnswer ? actionOf() : undefined}
       lead={
         <>
@@ -98,7 +96,7 @@ export function MergeSection({ refusal, ...part }: Props) {
       {/* Every row brings its own space. */}
       <div>
         <Conflicts {...part} files={ordered.conflicts} shown={shown.conflicts} />
-        {areUnnamed && canOpenFiles ? (
+        {isWhole && canOpenFiles ? (
           // On a phone nothing stands beside the page, and no row leads to them.
           <More onPress={() => navigation.onShow({ show: 'uncommitted' })}>
             {t('git.page.merge.mergedFiles')}
@@ -109,7 +107,7 @@ export function MergeSection({ refusal, ...part }: Props) {
       {phase === 'finishing' && merge.canAnswer && asksForReview ? (
         <div className="grid gap-1 pt-1" data-merge-review="">
           <Choice
-            label={t('git.page.merge.reviewed')}
+            label={t(isWhole ? 'git.page.merge.reviewedWhole' : 'git.page.merge.reviewed')}
             checked={isReviewed}
             disabled={!finish.canReview}
             onChange={confirmAll}
@@ -124,7 +122,7 @@ export function MergeSection({ refusal, ...part }: Props) {
       ) : null}
       {canAct ? (
         <div className="flex flex-wrap gap-x-6 pointer-coarse:-mt-2">
-          {phase === 'finishing' ? (
+          {phase === 'finishing' && !isWhole ? (
             <More onPress={actions.onResolveWithAgent}>
               {t('git.branchUpdate.resolveWithAgent')}
             </More>
@@ -279,7 +277,7 @@ function Lead({
           <TextAction onClick={mergeDiff.readAgain}>{t('common.refresh')}</TextAction>
         </div>
       ) : null}
-      {view.readiness?.rerereResolved ? <Note>{t('git.page.merge.remembered')}</Note> : null}
+      {isWithoutConflicts(view.readiness) ? <Note>{t('git.page.merge.unconfirmed')}</Note> : null}
       {noRight}
     </>
   );

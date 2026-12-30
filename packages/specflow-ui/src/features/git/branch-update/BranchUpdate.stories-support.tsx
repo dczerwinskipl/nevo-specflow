@@ -666,9 +666,9 @@ export const branchUpdateScenarios = {
         ],
       }),
     ),
-  /** All of them solved from memory and staged at once: Git names none. */
-  rerere: () =>
-    openOf(operationOf({ conflicts: [] }), readinessOf([], 'all', { rerereResolved: [] })),
+  /** Git merged, and SpecFlow ended before it recorded that. */
+  unconfirmed: () =>
+    openOf(operationOf({ conflicts: [], reason: 'merge-unconfirmed' }), readinessOf([], 'all')),
   recovery: () =>
     openOf(operationOf({ stage: 'recovery-required', reason: 'process-gone' }), undefined),
   /** Someone committed the merge with plain Git: Check again records it. */

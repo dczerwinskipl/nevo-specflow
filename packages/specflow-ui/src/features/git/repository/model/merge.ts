@@ -1,5 +1,5 @@
 import { message, type Message } from '../../../../i18n/message';
-import { hasUnnamedFiles, UNNAMED_FILES } from '../../branch-update/reviewedFiles';
+import { isWithoutConflicts, WHOLE_MERGE } from '../../branch-update/reviewedFiles';
 import type { ConflictFile, MergeView } from '../../branch-update/statusView';
 import type { ActionState } from './actions';
 import { isFolded, SHOWN } from './lists';
@@ -239,7 +239,7 @@ export function finishState(
   }
 
   const { done, all } = reviewProgress(reviewFiles(merge, view));
-  const isUnnamedLeft = hasUnnamedFiles(readiness) && !view.reviewed.has(UNNAMED_FILES);
+  const isWholeLeft = isWithoutConflicts(readiness) && !view.reviewed.has(WHOLE_MERGE);
   const does = canOpenFiles && done < all ? 'review' : 'finish';
   if (view.isUnread || diff === 'unread') {
     return held(message('git.page.merge.unread'), { does, canReadAgain: true });
@@ -272,12 +272,12 @@ export function finishState(
       : held(message('git.page.merge.oldChanges'), { does, canReadAgain: true });
   }
 
-  if (done < all || isUnnamedLeft) {
+  if (done < all || isWholeLeft) {
     return held(
       view.changed
         ? changedText(view.changed)
         : // Another line of the section says already what to look at.
-          isUnnamedLeft
+          isWholeLeft
           ? undefined
           : message('git.page.merge.allResolved', { count: Math.max(merge.conflicts.length, 1) }),
       { canReview: true },

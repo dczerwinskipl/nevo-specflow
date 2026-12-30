@@ -599,10 +599,13 @@ submodule included. When a file is another one, whoever changed it, nothing is c
 review. Review it again."), takes their marks away and shows the new content; the other marks stay. A change
 that the page notices by itself does the same, also when the file is then changed back.
 
-Files that Git resolved the way they were resolved before are no conflict for the Engine, so their marks are not
-sent. The ones it names are read in their diffs like the others. When Git has put them in the index already
-(`rerere.autoupdate`) it names none, and one tick, **The resolved files are reviewed**, stands for all of them.
-It falls with every change of the merge. The uncommitted files open beside it, and with **View merged files**.
+Files that Git resolved the way they were resolved before (`rerere.autoupdate`) are in the list too, as resolved
+ones, and are reviewed like the others.
+
+A merge without a conflict waits only when SpecFlow stopped before it recorded that Git had merged. The heading
+is then **Merge with main** and nothing is offered to an agent. One tick, **The changes of this merge
+are reviewed**, stands for all of its files. It falls with every change of the merge. The uncommitted files open
+beside it, and with **View merged files**.
 
 Without `repository.view-worktree` the files do not open here. The page then asks for a review in the editor
 with one tick for all of them, **The resolved files are reviewed**, and their content is sent as not shown.

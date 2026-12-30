@@ -9,30 +9,25 @@ export interface HeldFile {
 export type ReviewedFiles = ReadonlyMap<string, HeldFile>;
 
 /**
- * Git resolved every conflict from memory and put the files in the index at once (`rerere.autoupdate`):
- * then it does not name them. What they hold is confirmed together, under this path of no file.
+ * A merge that stopped without a conflict: SpecFlow ended before it recorded that Git had merged. No
+ * file is to be read on its own then, and one word is about all of it, under this path of no file.
  */
-export const UNNAMED_FILES = '';
+export const WHOLE_MERGE = '';
 
-export const hasUnnamedFiles = (
-  readiness: Pick<ContinueReadiness, 'rerereResolved'> | undefined,
-): boolean => readiness?.rerereResolved?.length === 0;
+export const isWithoutConflicts = (
+  readiness: Pick<ContinueReadiness, 'conflicts'> | undefined,
+): boolean => readiness?.conflicts.length === 0;
 
 /** Every file that a merge commit made now would take its content from. */
 export const filesOfReadiness = ({
   conflicts,
   included,
   outsideChanges,
-  rerereResolved,
-}: Pick<
-  ContinueReadiness,
-  'conflicts' | 'included' | 'outsideChanges' | 'rerereResolved'
->): ReviewedFiles =>
+}: Pick<ContinueReadiness, 'conflicts' | 'included' | 'outsideChanges'>): ReviewedFiles =>
   new Map([
-    // Git names the files that it solved from memory, and nothing of what they hold.
-    ...(hasUnnamedFiles({ rerereResolved }) ? [UNNAMED_FILES] : (rerereResolved ?? [])).map(
-      (path) => [path, { content: undefined, isThere: true }] as const,
-    ),
+    ...(isWithoutConflicts({ conflicts })
+      ? [[WHOLE_MERGE, { content: undefined, isThere: true }] as const]
+      : []),
     ...[...conflicts, ...included, ...outsideChanges].map(
       ({ path, content, present }) => [path, { content, isThere: present }] as const,
     ),

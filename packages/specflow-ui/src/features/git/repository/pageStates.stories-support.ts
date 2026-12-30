@@ -272,7 +272,7 @@ function mergeState({
 } = {}): PageState {
   const onDisk = [
     ...[...files, ...outside].map(({ path }) => path),
-    ...(readiness.rerereResolved ? BOTH : []),
+    ...(files.length === 0 ? BOTH : []),
   ];
 
   return stateOf({
@@ -782,10 +782,8 @@ export const pageStates = {
     mergeState({ outside: [{ path: 'src/rooms/index.ts', change: 'staged' }] }),
   'conflict-resolved': () => mergeState(),
   'conflict-outside': () => mergeState({ outside: [{ path: 'src/booking/week.ts' }] }),
-  /** Git left no conflict: it solved the files as before, put them in the index and names none. */
-  'conflict-remembered': () => mergeState({ conflicts: [], readiness: { rerereResolved: [] } }),
-  'conflict-remembered-named': () =>
-    mergeState({ conflicts: [], readiness: { rerereResolved: ['src/booking/api.ts'] } }),
+  /** Git merged, and SpecFlow ended before it recorded that: no conflict, and nobody has seen it. */
+  'merge-unconfirmed': () => ({ ...mergeState({ conflicts: [] }), requests: open() }),
   'conflict-read-only': () => {
     const state = mergeState({
       resolved: [BOTH[1]!],

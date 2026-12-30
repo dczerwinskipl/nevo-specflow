@@ -423,13 +423,13 @@ export const BlockedIndex: Story = {
   },
 };
 
-export const Rerere: Story = {
+export const MergeWithoutARecordedResult: Story = {
   tags: ['contract'],
-  args: { scenario: 'rerere' },
+  args: { scenario: 'unconfirmed' },
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
     await expect(
-      block.getByText(/^Git resolved this conflict the way it was resolved before/),
+      block.getByText(/^SpecFlow stopped before it recorded the result of this merge/),
     ).toBeVisible();
   },
 };

@@ -78042,15 +78042,6 @@
                             "turnRunning": {
                               "type": "boolean"
                             },
-                            "rerereResolved": {
-                              "type": "array",
-                              "items": {
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 4096
-                              },
-                              "maxItems": 1000
-                            },
                             "ready": {
                               "type": "boolean"
                             },
@@ -80409,15 +80400,6 @@
                     },
                     "turnRunning": {
                       "type": "boolean"
-                    },
-                    "rerereResolved": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 4096
-                      },
-                      "maxItems": 1000
                     },
                     "ready": {
                       "type": "boolean"

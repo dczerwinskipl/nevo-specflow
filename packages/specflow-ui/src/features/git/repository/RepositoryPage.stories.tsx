@@ -94,9 +94,12 @@ export const PictureOfTheBranchToChooseOnPhone: Story = {
   ...PictureOfTheBranchToChoose,
   ...onPhone,
 };
-/** Git solved every conflict from memory and names none of the files. */
-export const SolvedFromMemory: Story = { args: { state: 'conflict-remembered' } };
-export const SolvedFromMemoryOnPhone: Story = { ...SolvedFromMemory, ...onPhone };
+/** Git merged, and SpecFlow ended before it recorded that. */
+export const MergeWithoutARecordedResult: Story = { args: { state: 'merge-unconfirmed' } };
+export const MergeWithoutARecordedResultOnPhone: Story = {
+  ...MergeWithoutARecordedResult,
+  ...onPhone,
+};
 /** 38 files are resolved, and 12 of them were read. */
 export const HalfReviewed: Story = { ...visual, args: { state: 'merge-review' } };
 export const HalfReviewedOnPhone: Story = { ...HalfReviewed, ...onPhone };

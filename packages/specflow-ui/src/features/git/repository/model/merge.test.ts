@@ -22,7 +22,7 @@ const file = (path: string, overrides: Partial<ConflictFile> = {}): ConflictFile
 });
 const view = (overrides: Partial<MergeView> = {}): MergeView => ({
   operationId: 'update-1',
-  readiness: readinessOf([], 'all'),
+  readiness: readinessOf([{ path: 'src/a.ts', kind: 'content' }], 'all'),
   included: new Set(),
   accepted: new Set(),
   reviewed: new Set(['src/a.ts', 'src/b.ts', 'src/c.ts', 'src/logo.png']),
@@ -110,8 +110,8 @@ describe('what the end of a merge waits for', () => {
     expect(finish({}, TOGETHER)).toMatchObject({ does: 'finish', action: { kind: 'ready' } });
   });
 
-  it('is one word about the files that Git solved from memory and does not name', () => {
-    const readiness = readinessOf([], 'all', { rerereResolved: [] });
+  it('is one word about a merge that stopped without a conflict', () => {
+    const readiness = readinessOf([], 'all');
     const part = { conflicts: [] };
     const asked = finish({ readiness, reviewed: new Set() }, part);
     expect(asked).toMatchObject({ does: 'finish', action: { kind: 'held' }, canReview: true });

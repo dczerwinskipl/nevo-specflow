@@ -1095,12 +1095,14 @@ describe('a merge that waits', () => {
     expect(screen.getByText('Reviewed: 1 of 2. Then you finish the merge.')).toBeTruthy();
   });
 
-  it('asks for one word about the files that Git resolved from memory and does not name', async () => {
+  it('asks for one word about a merge without conflicts whose result was not recorded', async () => {
     const calls: BranchUpdateCall[] = [];
     const disk: MergeDisk = { files: new Map([[API, 'a'.repeat(64)]]) };
-    open('conflict-remembered', '', 'desktop', { calls, disk });
+    open('merge-unconfirmed', '', 'desktop', { calls, disk });
     const merge = await section('conflict');
-    expect(await merge.findByText(/^Git resolved this conflict the way/)).toBeTruthy();
+    expect(await merge.findByText(/^SpecFlow stopped before it recorded/)).toBeTruthy();
+    expect(merge.getByRole('heading').textContent).toBe('Merge with main');
+    expect(merge.queryByRole('button', { name: 'Resolve with agent' })).toBeNull();
     expect(await heading('Uncommitted files')).toBeTruthy();
     const all = () => merge.getByRole<HTMLButtonElement>('checkbox');
     await waitFor(() => expect(all().disabled).toBe(false));
@@ -1122,22 +1124,11 @@ describe('a merge that waits', () => {
     expect(calls[0]!.input).toMatchObject({ reviewed: [] });
   });
 
-  it('leads to the files that Git does not name, on a phone', async () => {
-    open('conflict-remembered', '', 'phone');
+  it('leads to the files of a merge without conflicts, on a phone', async () => {
+    open('merge-unconfirmed', '', 'phone');
     fireEvent.click(await screen.findByRole('button', { name: 'View merged files' }));
 
     expect(await screen.findByTitle('src/booking/api.ts')).toBeTruthy();
-  });
-
-  it('has the files read that Git resolved from memory and names, and does not send them', async () => {
-    const calls: BranchUpdateCall[] = [];
-    open('conflict-remembered-named', '', 'desktop', { calls });
-    await review(API);
-    await waitFor(() => expect(finish().disabled).toBe(false));
-    fireEvent.click(finish());
-
-    await waitFor(() => expect(calls).toHaveLength(1));
-    expect(calls[0]!.input).toMatchObject({ reviewed: [] });
   });
 
   it('remembers what was read when the page is loaded again', async () => {

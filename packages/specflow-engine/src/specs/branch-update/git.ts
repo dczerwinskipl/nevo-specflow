@@ -63,29 +63,6 @@ export async function gitRead(
 
 const nul = (text: string): string[] => text.split('\0').filter((entry) => entry !== '');
 
-/**
- * The paths Git's rerere handled in the merge in progress (`git rerere status`): with
- * `rerere.autoupdate` a recorded resolution was staged for them, so Git reported conflicts and left
- * no unmerged entry. Empty when rerere is off or Git cannot say.
- */
-export async function rerereResolvedPaths(root: string): Promise<string[]> {
-  const result = await executeGit(root, ['rerere', 'status']);
-  if (result.exitCode !== 0) {
-    return [];
-  }
-
-  return [
-    ...new Set(
-      result.stdout
-        .split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean),
-    ),
-  ]
-    .sort()
-    .slice(0, 200);
-}
-
 /** The commit `ref` names, or `undefined`. */
 export const resolveCommit = refCommit;
 

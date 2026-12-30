@@ -197,6 +197,8 @@ export const CheckoutGitStateSchema = Type.Union([
        * During a rebase `branch` is the branch it works on.
        */
       operation: Type.Optional(GitOperationSchema),
+      /** Whether the caller may commit these files: `spec.manage` on this Specification. */
+      canCommit: Type.Boolean(),
       attempts: Type.Array(CheckoutAttemptSchema, { maxItems: 100 }),
       /**
        * The owner's decisions whose files still wait for their commit. SpecFlow keeps trying a failed one;

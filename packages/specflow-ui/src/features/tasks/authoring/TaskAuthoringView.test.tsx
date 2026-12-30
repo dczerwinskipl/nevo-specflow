@@ -92,6 +92,7 @@ describe('TaskAuthoringView layout', () => {
       const state = vi.fn(() =>
         Promise.resolve({
           git: 'on' as const,
+          canCommit: true,
           branch: 'feature/sign-in',
           revision: 'r1',
           files: [],

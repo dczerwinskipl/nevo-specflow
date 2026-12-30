@@ -46,6 +46,7 @@ it.each<[string, On['waits'], string]>([
 ])('sends the owner to commit their files only while %s', async (_, waits, line) => {
   const state: On = {
     git: 'on',
+    canCommit: true,
     branch: 'feature/sso',
     revision: 'r1',
     files: [{ path: 'src/a.ts', status: 'M', kind: 'outside' }],

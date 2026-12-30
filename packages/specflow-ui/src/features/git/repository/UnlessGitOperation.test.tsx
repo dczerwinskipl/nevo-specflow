@@ -15,6 +15,7 @@ afterEach(cleanup);
 
 const clean: Extract<CheckoutGitState, { git: 'on' }> = {
   git: 'on',
+  canCommit: true,
   branch: 'feature/sign-in',
   revision: 'r1',
   files: [],

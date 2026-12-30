@@ -122,6 +122,7 @@ function gitDuring({
 
   return {
     git: 'on' as const,
+    canCommit: true,
     branch: 'feature/sso',
     revision: 'r1',
     files: [],

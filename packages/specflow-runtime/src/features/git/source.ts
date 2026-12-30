@@ -29,12 +29,17 @@ import {
 
 import { hiddenCommitPaths } from '../workspaces';
 
+/** The state of the checkout before the route says what its caller may do with it. */
+export type CheckoutStateRead =
+  | Extract<CheckoutGitState, { git: 'off' }>
+  | Omit<Extract<CheckoutGitState, { git: 'on' }>, 'canCommit'>;
+
 /**
  * What the Git routes ask: the Engine's checkout Git state, the owner's commit, and the changes of a
  * commit of the Specification readable under the caller's access.
  */
 export interface CheckoutGitSource {
-  state(specId: string): Promise<CheckoutGitState>;
+  state(specId: string): Promise<CheckoutStateRead>;
   /** `principal`: who commits (the authenticated subject), recorded in the commit's journal. */
   commit(
     specId: string,

@@ -123,6 +123,7 @@ function stateOf(git: GitWidgetCase): CheckoutGitState {
 
   return {
     git: 'on',
+    canCommit: true,
     branch: BRANCH,
     base: 'main',
     revision: `revision-${git}`,

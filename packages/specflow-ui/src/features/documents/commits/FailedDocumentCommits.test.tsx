@@ -128,6 +128,7 @@ describe('FailedDocumentCommits', () => {
     renderCommits(failedStatus(), {}, () =>
       Promise.resolve({
         git: 'on',
+        canCommit: true,
         branch: 'feature/sign-in',
         revision: 'r1',
         files: [],

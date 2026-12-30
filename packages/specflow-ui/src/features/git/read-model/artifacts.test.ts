@@ -6,6 +6,7 @@ it('names an artifact nobody commits, never one SpecFlow is still committing', (
   const file = { status: 'M', kind: 'saved' } as const;
   const state: Extract<CheckoutGitState, { git: 'on' }> = {
     git: 'on',
+    canCommit: true,
     branch: 'feature/sso',
     revision: 'r1',
     files: [

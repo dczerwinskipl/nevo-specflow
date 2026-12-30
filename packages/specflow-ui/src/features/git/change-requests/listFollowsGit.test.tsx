@@ -34,6 +34,7 @@ import { fakeChangeRequestsApi, github } from './changeRequests.stories-support'
 const SPEC = 'nevo-6';
 const CHECKOUT: Extract<CheckoutGitState, { git: 'on' }> = {
   git: 'on',
+  canCommit: true,
   branch: 'feature/calendar',
   head: REMOTE_HEAD,
   revision: 'r1',

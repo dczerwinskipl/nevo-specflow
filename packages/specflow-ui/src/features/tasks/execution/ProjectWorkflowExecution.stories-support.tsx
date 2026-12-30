@@ -825,6 +825,7 @@ export const INTERRUPTED_FAILED_GIT: CheckoutGitApi = {
   state: () =>
     Promise.resolve({
       git: 'on',
+      canCommit: true,
       branch: 'feature/nevo-3-single-sign-on',
       base: 'main',
       revision: 'revision-interrupted',
@@ -858,6 +859,7 @@ export const gitDuringOperation = (kind: GitOperationKind): CheckoutGitApi => ({
   state: () =>
     Promise.resolve({
       git: 'on',
+      canCommit: true,
       branch: 'feature/nevo-3-single-sign-on',
       base: 'main',
       revision: 'revision-during-operation',

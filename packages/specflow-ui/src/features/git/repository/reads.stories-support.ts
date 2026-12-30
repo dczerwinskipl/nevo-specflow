@@ -75,6 +75,7 @@ const SUBJECTS = [
 
 export const gitOf = (overrides: Partial<GitOn> = {}): GitOn => ({
   git: 'on',
+  canCommit: true,
   branch: PAGE_BRANCH,
   head: HEAD,
   base: 'main',

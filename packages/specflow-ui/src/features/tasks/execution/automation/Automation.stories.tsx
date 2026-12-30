@@ -48,6 +48,7 @@ const checkout = (files: readonly string[]): ControlCenterSource['git'] => ({
   state: () =>
     Promise.resolve({
       git: 'on',
+      canCommit: true,
       branch: 'feature/nevo-3-single-sign-on',
       revision: 'revision',
       files: files.map((path) => ({ path, status: 'M' as const, kind: 'outside' as const })),

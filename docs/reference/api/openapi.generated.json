@@ -102131,7 +102131,7 @@
         "tags": [
           "Documents"
         ],
-        "description": "Read the branch and every uncommitted file of the Specification checkout under spec.view, each with its kind (saved in SpecFlow, changed outside SpecFlow, an agent attempt work), its status letter and the group it is committed with, the attempts whose work it is and which actions wait (Run with agent, Commit, Confirm, Close), each with its reason: a Git operation, an agent at work or of unknown outcome, an attempt commit, a held suspension, a document commit, the work of an open attempt or uncommitted files. `git: off` while Git is disabled. Checkout-relative paths only. Reads Git; never writes.",
+        "description": "Read the branch and every uncommitted file of the Specification checkout under spec.view, each with its kind (saved in SpecFlow, changed outside SpecFlow, an agent attempt work), its status letter and the group it is committed with, the attempts whose work it is and which actions wait (Run with agent, Commit, Confirm, Close), each with its reason: a Git operation, an agent at work or of unknown outcome, an attempt commit, a held suspension, a document commit, the work of an open attempt or uncommitted files. `canCommit` says whether the caller may commit them (spec.manage). `git: off` while Git is disabled. Checkout-relative paths only. Reads Git; never writes.",
         "parameters": [
           {
             "schema": {
@@ -102176,6 +102176,7 @@
                         "branch",
                         "revision",
                         "files",
+                        "canCommit",
                         "attempts",
                         "waits"
                       ],
@@ -102434,6 +102435,9 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "canCommit": {
+                          "type": "boolean"
                         },
                         "attempts": {
                           "type": "array",

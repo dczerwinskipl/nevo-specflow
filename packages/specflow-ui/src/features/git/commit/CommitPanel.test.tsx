@@ -17,6 +17,7 @@ afterEach(cleanup);
 
 const stateOf = (paths: readonly string[]): CheckoutGitState => ({
   git: 'on',
+  canCommit: true,
   branch: 'feature/sso',
   revision: String(paths.length),
   files: paths.map((path) => ({ path, status: 'M', kind: 'outside' })),

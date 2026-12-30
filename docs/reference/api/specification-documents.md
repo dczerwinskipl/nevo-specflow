@@ -102,7 +102,8 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
   either does not make a commit stale, as `revision` identifies only the files.
   `incompleteCause` is there only when the files could not be read in full, so nothing can be
   committed: `too-many-files`, `records-unreadable` (SpecFlow's own records of what it wrote) or
-  `status-unreadable`. `POST /api/specs/{specId}/git/commit` commits chosen
+  `status-unreadable`. `canCommit` says whether the caller may commit them: `spec.manage`.
+  `POST /api/specs/{specId}/git/commit` commits chosen
   files of it as the owner, a failed or taken-over agent attempt's work included
   ([ADR 0029](../../architecture/decisions/0029-owner-commit-of-checkout-files.md)).
 - `GET /api/specs/{specId}/git/commits/{sha}/changes` reads the files a commit of the

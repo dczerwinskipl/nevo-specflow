@@ -51,6 +51,7 @@ const localSession: AuthSessionResponse = {
 
 const CLEAN: CheckoutGitState = {
   git: 'on',
+  canCommit: true,
   branch: 'feature/session-refresh',
   revision: 'clean',
   files: [],

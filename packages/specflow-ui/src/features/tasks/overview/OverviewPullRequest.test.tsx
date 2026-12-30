@@ -478,6 +478,18 @@ describe('the same next action on the Branch page', () => {
     },
   );
 
+  it.each(['passed', 'draft'] as const)(
+    'says on the CI/CD page why nothing can be merged: %s',
+    async (pullRequest) => {
+      const props = { phase: 'closing', pullRequest, inMain: true, closing: 'ci-failed' } as const;
+      show(props, {}, `/specs/${SPEC}/ci`);
+
+      await screen.findByText('The specification is being closed.');
+      expect(screen.queryByText(/permission/)).toBeNull();
+      expect(screen.queryByRole('button', { name: /^(Merge|Mark)/ })).toBeNull();
+    },
+  );
+
   it('says that the Close stopped, and leads to what it waits for', async () => {
     showBranch({ pullRequest: 'merged-behind', closing: 'ci-failed' }, 'closing');
 

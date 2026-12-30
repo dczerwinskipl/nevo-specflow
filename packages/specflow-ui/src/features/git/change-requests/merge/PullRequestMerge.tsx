@@ -1,11 +1,13 @@
 import { useEffect, useEffectEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../i18n/message';
+import { useSpecificationWorkspace } from '../../../specs/read-model';
 import { changeRequestKeys, useAwaitedRead } from '../../read-model';
 import type { LeftOut } from '../../remote/leftOut';
 import { MergeLine } from './MergeLine';
 import { isOffered } from './mergeRequest';
 import { MergeRunDialog, MergeRunLine } from './RequestedMerge';
+import { StatusLine } from './StatusLine';
 import { useMarkReady } from './useMarkReady';
 import { usePullRequestMerge, type MergedPullRequest } from './usePullRequestMerge';
 
@@ -34,11 +36,14 @@ export function PullRequestMerge({
 }) {
   const { t } = useTranslation();
   const say = useMessage();
-  const { specId, provider, changeRequest, can, stale } = pullRequest;
+  const { specId, provider, changeRequest, stale } = pullRequest;
+  // Nothing is merged then, also by a list that was read before.
+  const isClosing = useSpecificationWorkspace(specId).data?.closing !== undefined;
+  const can = isClosing ? { push: false, merge: false } : pullRequest.can;
   const { number, state, merge: hostState } = changeRequest;
   const waiting = useAwaitedRead(specId, changeRequestKeys.details(specId, number))?.holds === true;
   const ready = useMarkReady(specId, provider, changeRequest);
-  const merge = usePullRequestMerge(pullRequest);
+  const merge = usePullRequestMerge({ ...pullRequest, can });
   const { refusal, mergedCommit } = merge;
 
   // Until the checks are read the pull request is the one of the list, which can be older.
@@ -58,6 +63,8 @@ export function PullRequestMerge({
 
   const line = merge.line ? (
     <MergeRunLine merge={merge} />
+  ) : isClosing && state === 'open' ? (
+    <StatusLine tone="info" title={t('git.page.cause.closing')} />
   ) : hostState && !stale && state === 'open' ? (
     <MergeLine
       provider={provider}

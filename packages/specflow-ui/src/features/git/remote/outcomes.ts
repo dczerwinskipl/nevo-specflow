@@ -28,6 +28,13 @@ export function branchRemoteRefusal(error: unknown): BranchRemoteErrorBody | und
     : undefined;
 }
 
+/** Nothing is created, merged or marked as ready while the Specification is being closed. */
+export function isRefusedByClosing(error: unknown): boolean {
+  const body = branchRemoteRefusal(error);
+
+  return body?.code === 'CHANGE_REQUEST_BUSY' && 'reason' in body && body.reason === 'closing';
+}
+
 /** The remote has no such branch any more: the push needs the owner's confirmation. */
 export const needsPublish = (error: unknown): boolean =>
   branchRemoteRefusal(error)?.code === 'PUSH_CONFIRMATION_REQUIRED';

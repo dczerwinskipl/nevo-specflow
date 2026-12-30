@@ -105,7 +105,8 @@ request goes to another branch than the integration one, as the update would mer
 
 A user without `spec.merge-change-request` sees "You do not have permission to merge in SpecFlow" in
 place of a line with **Merge**. Without `spec.push-branch` a draft has no button, and the line says so.
-**Mark as ready** asks nothing. When it did not work, the reason stands under "Draft" and the button
+While the Specification is being closed an open pull request has only "The specification is being closed."
+in this place, without an action. **Mark as ready** asks nothing. When it did not work, the reason stands under "Draft" and the button
 stays.
 
 When required CI is the only thing missing the line is absent, because the result above says it. It
@@ -160,6 +161,7 @@ Everything else stays in the dialog, or in the line of the page when the dialog 
 | Still open after that              | "GitHub did not confirm the merge", "#82 is still open."                                                  | **Retry**       |
 | The host or SpecFlow does not tell | "It is not known whether it was merged"; the dialog adds who does not answer                              | **Check again** |
 | Another merge of it runs           | "#82 is already being merged"                                                                             | none            |
+| The Specification is being closed  | "Not merged", "The specification is being closed."                                                        | none            |
 | It changed since the confirmation  | "Pull request has new commits", "Pull request has changed" or "The CI result has changed", nothing merged | **Check again** |
 | The host blocks it                 | "Not merged" and the reasons                                                                              | none            |
 | The host refused it                | "GitHub refused the merge" with a link to the reason                                                      | none            |

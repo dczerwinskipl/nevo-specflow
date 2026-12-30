@@ -243,6 +243,13 @@ describe('what came of creating one', () => {
     expect(await inDialog().findByText(/^Checking whether/, SEEN)).toBeTruthy();
   });
 
+  it('says that the Specification is being closed, and does not wait for another request', async () => {
+    await submit('create-closing');
+    expect(await inDialog().findByText('The specification is being closed.')).toBeTruthy();
+    expect(inDialog().queryByText(/already being created/)).toBeNull();
+    expect(inDialog().queryByRole('button', { name: 'Check again' })).toBeNull();
+  });
+
   it('keeps what was typed in a closed dialog', async () => {
     await openForm('form-push');
     await inDialog().findByRole('textbox', { name: 'Title' });

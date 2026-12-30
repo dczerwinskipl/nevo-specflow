@@ -10,6 +10,7 @@ import { useAppServices } from '../../../../app/useAppServices';
 import { message, useMessage, type Message } from '../../../../i18n/message';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { readAfterOperation, readChangeRequestsAgain } from '../../read-model';
+import { isRefusedByClosing } from '../../remote/outcomes';
 import { hostRefusalText } from '../hostFailure';
 import type { ReadyAction } from './MergeLine';
 
@@ -21,6 +22,10 @@ function failureText(
   now: number,
   locale: string,
 ): Message | undefined {
+  if (isRefusedByClosing(error)) {
+    return message('git.page.cause.closing');
+  }
+
   if (error) {
     return !isApiError(error) || error.outcome === 'unknown'
       ? message('git.changeRequests.refusal.silent', { provider: 'SpecFlow' })

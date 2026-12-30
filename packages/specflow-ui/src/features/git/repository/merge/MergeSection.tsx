@@ -274,28 +274,31 @@ function Outside({ merge, view, page, navigation, rows, shown }: ListProps) {
   }
 
   const left = leftOf(merge, view);
+  // Above the panel and not in it: the panel cuts what comes up to the heading.
+  const hint =
+    rows.isOpen('outside') && merge.canAnswer ? (
+      <div className="grid gap-1">
+        {outside.length > left.staged ? <Note>{t('git.page.merge.outsideHint')}</Note> : null}
+        {left.staged > 0 ? (
+          <Note>
+            <Trans
+              i18nKey="git.page.merge.stagedHint"
+              components={{ command: <span className="whitespace-nowrap" /> }}
+            />
+          </Note>
+        ) : null}
+      </div>
+    ) : undefined;
 
   return (
     <StateRow
       marker="outside"
+      lead={hint}
       label={<Counted i18nKey="git.page.row.outside" count={outside.length} />}
       {...inPlace(rows, 'outside')}
     >
       {/* The next row stands as close as to a closed one. */}
       <div className="-mb-3 [&>:last-child]:pb-0">
-        {merge.canAnswer ? (
-          <div className="-mt-1 grid gap-1 pointer-coarse:-mt-3">
-            {outside.length > left.staged ? <Note>{t('git.page.merge.outsideHint')}</Note> : null}
-            {left.staged > 0 ? (
-              <Note>
-                <Trans
-                  i18nKey="git.page.merge.stagedHint"
-                  components={{ command: <span className="whitespace-nowrap" /> }}
-                />
-              </Note>
-            ) : null}
-          </div>
-        ) : null}
         {outside.slice(0, shown).map((file) => (
           <OutsideRow
             key={file.path}

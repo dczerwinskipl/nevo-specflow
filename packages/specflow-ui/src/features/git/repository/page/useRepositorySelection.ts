@@ -6,36 +6,14 @@ import { listKey, listStack, notShownStack, openAboveThePage } from '../detail/s
 import { isNotThere } from '../detail/ShownState';
 import { useShown } from '../detail/useShown';
 import { isCompared, isFolded } from '../model/lists';
-import { canOpen, openPullOf, type PageFile, type RepositoryModel } from '../model/model';
+import { canOpen, openPullOf, type RepositoryModel } from '../model/model';
 import type { MergeFile } from '../model/review';
-import { firstOfList, longListOf, selectionOf, type Shown } from '../model/selection';
+import { firstOfList, longListOf, selectionOf } from '../model/selection';
 import { useSourceFiles } from '../reads/sourceFiles';
 import type { PageReads } from '../reads/useRepositoryReads';
-import type { PageNavigation } from '../sections/navigation';
 import { useListPlaces } from '../state/listPlace';
 import { columnsFor } from './columns';
-
-/** A list in full, in the place of the sections or between them and the changes. */
-export interface OpenList {
-  readonly name: ListName;
-  readonly isBeside: boolean;
-  readonly item: string | undefined;
-  readonly compared: readonly PageFile[] | undefined;
-  readonly onShow: (next: Selection) => void;
-  readonly onBack: () => void;
-}
-
-export interface RepositorySelection {
-  readonly navigation: PageNavigation;
-  readonly shown: Shown;
-  readonly openKey: object;
-  readonly list: OpenList | undefined;
-  /** The list that was left by its way back: the reader stands again where it was opened. */
-  readonly returnedFrom: ListName | undefined;
-  /** The changes stand beside the page; otherwise they open over it. */
-  readonly isSplit: boolean;
-  readonly pageWidth: number;
-}
+import type { RepositorySelection } from './repositorySelection';
 
 const keyOf = ({ show, item, file, list }: Selection) => JSON.stringify([show, item, file, list]);
 

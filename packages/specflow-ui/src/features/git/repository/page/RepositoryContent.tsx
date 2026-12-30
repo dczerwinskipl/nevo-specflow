@@ -9,7 +9,7 @@ import { RepositorySections } from '../sections/RepositorySections';
 import { useOpenRows } from './useOpenRows';
 import { usePageFocus } from './usePageFocus';
 import type { RepositoryPageState } from './useRepositoryPage';
-import type { OpenList, RepositorySelection } from './useRepositorySelection';
+import type { OpenList, RepositorySelection } from './repositorySelection';
 
 interface Props {
   readonly page: RepositoryPageState;

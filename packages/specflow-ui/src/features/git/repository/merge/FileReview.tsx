@@ -11,7 +11,7 @@ import { Button, Icon, cn, useSecondaryNavigation } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { message, useMessage, type Message } from '../../../../i18n/message';
 import { useAnnouncer } from '../../../../shared/a11y/useAnnouncer';
-import type { ShownFiles } from '../../changes/ChangesViewer';
+import type { ShownFiles } from '../../changes/viewerFrame';
 import { keepsWhat, phaseOf } from '../model/merge';
 import {
   isSameFile,
@@ -22,7 +22,7 @@ import {
 } from '../model/review';
 import { shownFor, type SelectionReads, type Shown } from '../model/selection';
 import type { RepositoryPageState } from '../page/useRepositoryPage';
-import type { RepositorySelection } from '../page/useRepositorySelection';
+import type { RepositorySelection } from '../page/repositorySelection';
 
 /** What stands beside the diff of a file that somebody reviews. */
 interface FileReview {

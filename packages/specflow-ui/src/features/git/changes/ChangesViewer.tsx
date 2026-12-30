@@ -27,14 +27,11 @@ import {
 } from './toolbar/viewerPreferences';
 import { useElementSize } from './useElementSize';
 import { useSameSource } from './useSameSource';
-import { CODE_LINE_HEIGHT, type ViewerFrame } from './viewerFrame';
+import { CODE_LINE_HEIGHT, type ShownFiles, type ViewerFrame } from './viewerFrame';
 
 /** Viewer widths (changes-viewer.md, "Diff presentation"): Split is offered from 1 100 px, one-line headers from 640 px. */
 const SPLIT_FROM = 1100;
 const WIDE_FROM = 640;
-
-/** Whether the files of the source are on the screen, each with its diff or why it has none. */
-export type ShownFiles = 'reading' | 'shown' | 'unread';
 
 export interface ChangesViewerProps {
   readonly source: ChangesSource;

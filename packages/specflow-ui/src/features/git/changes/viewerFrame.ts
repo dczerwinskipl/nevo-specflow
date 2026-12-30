@@ -7,6 +7,9 @@ import type { ChangesChrome } from './toolbar/stackedChrome';
 /** One code line (`text-code-md`'s line height, 1.25rem), in px. */
 export const CODE_LINE_HEIGHT = 20;
 
+/** Whether the files of the source are on the screen, each with its diff or why it has none. */
+export type ShownFiles = 'reading' | 'shown' | 'unread';
+
 /**
  * The viewer's element, the element that scrolls it (itself, or a stacked layout's page) and how
  * much of the scroller's top the page's floating navigation row covers.

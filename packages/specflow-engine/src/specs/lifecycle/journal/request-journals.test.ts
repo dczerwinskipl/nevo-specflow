@@ -151,12 +151,15 @@ describe('the journal of a Close through a change request', () => {
     }
   });
 
-  it('remembers since when no check runs, only while it waits for them', () => {
-    const quietSince = '2026-12-30T10:16:00.000Z';
+  it('remembers since when no check runs, only until the merge', () => {
+    const quiet = { ci: 'not-started', since: '2026-12-30T10:16:00.000Z' };
 
-    expect(isValid(changed('request-waiting', { quietSince }))).toBe(true);
-    expect(isValid(changed('request-waiting', { quietSince: 'now' }))).toBe(false);
-    expect(isValid(changed('merge-initiated', { quietSince }))).toBe(false);
+    expect(isValid(changed('request-waiting', { quiet }))).toBe(true);
+    expect(isValid(changed('merge-initiated', { quiet }))).toBe(true);
+    expect(isValid(changed('merge-confirmed', { quiet }))).toBe(false);
+    for (const wrong of [{ since: 'now' }, { ci: 'passed' }]) {
+      expect(isValid(changed('request-waiting', { quiet: { ...quiet, ...wrong } }))).toBe(false);
+    }
   });
 
   it('names the files that are in the way in the main folder', () => {

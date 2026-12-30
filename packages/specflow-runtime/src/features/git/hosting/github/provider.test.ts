@@ -518,6 +518,62 @@ describe('the merge', () => {
     expect(await ci({}, [{ type: 'FORBIDDEN', path: ['about', 'workflows'] }])).toBe('not-started');
   });
 
+  describe('without any check', () => {
+    const rules = (...types: readonly (string | null)[]) => ({
+      ...base.none,
+      rules: { nodes: types.map((type) => (type === null ? null : { type, parameters: {} })) },
+    });
+    const at = (part: string) => ['repository', 'pullRequest', 'baseRef', part];
+    const without = async (fields: object, errors?: readonly object[]) =>
+      (await read(pull(null, { isMergeQueueEnabled: false, ...fields }), errors)).change;
+
+    it.each<[string, object, (readonly object[])?]>([
+      ['no rules', {}],
+      ['rules about other things', { baseRef: rules('PULL_REQUEST', 'DELETION') }],
+      ['classic protection without checks', { baseRef: base.classic(false) }],
+      [
+        'protection only an administrator may read',
+        { baseRef: base.updateRule() },
+        [{ type: 'FORBIDDEN', path: at('branchProtectionRule') }],
+      ],
+    ])('needs none with %s', async (_name, fields, errors) => {
+      const change = await without(fields, errors);
+
+      expect(change).toMatchObject({ needsNoChecks: true, ci: { result: 'not-started' } });
+      // A person is still told that CI has not started.
+      expect(change.merge).toMatchObject({ state: 'allowed-without-ci', ci: 'unfinished' });
+    });
+
+    it.each<[string, object, (readonly object[])?]>([
+      ['a run that waits for an approval', { mergeStateStatus: 'UNSTABLE' }],
+      ['a merge GitHub still works out', { mergeStateStatus: 'UNKNOWN' }],
+      ['a merge GitHub refuses', { mergeStateStatus: 'BLOCKED' }],
+      ['a check of a ruleset', { baseRef: base.ruleset('build') }],
+      ['a check of classic protection', { baseRef: base.classic(true, 'build') }],
+      ['a check only the update rule names', { baseRef: base.updateRule('build') }],
+      ['a merge queue', { isMergeQueueEnabled: true }],
+      ['a merge queue in the rules', { baseRef: rules('MERGE_QUEUE') }],
+      ['nothing about a merge queue', { isMergeQueueEnabled: null }],
+      ['a required workflow', { baseRef: rules('WORKFLOWS') }],
+      ['a rule of later', { baseRef: rules('PULL_REQUEST', 'SOMETHING_NEW') }],
+      ['a rule that is left out', { baseRef: rules('PULL_REQUEST', null) }],
+      ['more rules than a page', { baseRef: rules(...Array<string>(100).fill('DELETION')) }],
+      ['no rules read', { baseRef: { ...base.none, rules: null } }],
+      ['no base branch', { baseRef: null }],
+      ['an error at the rules', {}, [{ type: 'INTERNAL', path: at('rules') }]],
+      ['an error at the update rule', {}, [{ type: 'FORBIDDEN', path: at('refUpdateRule') }]],
+      ['a failure at the protection', {}, [{ type: 'INTERNAL', path: at('branchProtectionRule') }]],
+    ])('is not said to need none with %s', async (_name, fields, errors) => {
+      expect(await without(fields, errors)).not.toHaveProperty('needsNoChecks');
+    });
+
+    it('is not said to need none once one is there', async () => {
+      const { change } = await read(pull([status('build')], { isMergeQueueEnabled: false }));
+
+      expect(change).not.toHaveProperty('needsNoChecks');
+    });
+  });
+
   it('keeps its checks when the branch was deleted and cannot be compared', async () => {
     const path = ['repository', 'pullRequest', 'baseRef', 'compare'];
     const { change } = await read(

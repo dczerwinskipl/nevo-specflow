@@ -82,7 +82,7 @@ The journal has the stage before the call that it announces.
 
 | `standing.kind`                                                       | What ends it                                                                         |
 | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `ci-running`                                                          | The checks end. A host that still works out the merge says this too                  |
+| `ci-running`                                                          | The checks end, or none appears for 3 minutes. Also while the host works out a merge |
 | `ci-silent`                                                           | The CI results come, or somebody merges the pull request. A person has to look at it |
 | `ci-failed`, `ci-unknown`                                             | The checks pass, or the account may read them                                        |
 | `review`, `host-rules`                                                | A review, or another rule of the repository                                          |
@@ -99,11 +99,25 @@ The journal has the stage before the call that it announces.
 
 When the host is silent, the last known kind stays and `failedLooks` counts up to three.
 
-`ci-running` becomes `ci-silent` when the archive commit has no CI results yet and for 3 minutes nothing is
-known to run: nothing started, a check waits for a person, or an external CI reports only `pending`. That
-CI may be building; the host does not say. A path filter that leaves out `specs/**` also does this. The
-journal has the time as `quietSince`, so a restart does not start it again; a check that is queued or
-running and a new commit do. The looks go on as before.
+`ci-running` ends after 3 minutes in which the archive commit has no CI results and nothing is known to run:
+
+| What the host shows                                                                        | Then                  |
+| ------------------------------------------------------------------------------------------ | --------------------- |
+| No check at all. It surely requires none and allows the merge                              | The archive is merged |
+| No check at all, and a required one is missing, or the host does not say one of the above  | `ci-silent`           |
+| A check that waits for a person, or an external CI with only `pending`. It may be building | `ci-silent`           |
+
+A path filter that leaves out `specs/**` is the usual reason for the first row. The journal has the time as
+`quiet`, so a restart does not start it again. A check that is queued or running, a new commit and the change
+from a waiting check to none do. With `ci-silent` the looks go on as before.
+
+For GitHub "surely" means that all of this was read:
+
+- `mergeStateStatus` is `CLEAN`. A run that waits for an approval is not in the list of checks, but makes it
+  `UNSTABLE`. A required check that is missing makes it `BLOCKED`.
+- No ruleset and no classic protection names a required check. An account that may not read the classic
+  protection sees its checks in `refUpdateRule`.
+- The base branch has no merge queue, and every rule is of a type that never waits for a run.
 
 ## The merge
 
@@ -117,12 +131,18 @@ Right before the merge, from answers read in this look:
 4. Every commit that the archive branch adds holds the archive on its base and nothing else, and merging
    the head gives exactly that.
 5. The host says `ready`, and all checks passed or the repository surely has none. Optional checks count.
+   Or no check has appeared for 3 minutes and the host surely needs none ([above](#what-it-waits-for)).
 6. The person the Close is for still may close it.
 
 Then `merge-initiated` is written and the merge is sent once, for this head. While it may run, a cancel is
 refused with `CLOSE_ALREADY_MERGING`. Without a sign of it at the host for 60 seconds the Close waits again
 (`merge-refused`, reason `not-confirmed`) and can be cancelled. Before it is sent again, all six points are
 checked anew.
+
+Between `merge-initiated` and the request to the host the pull request is read once more: its state, head,
+base, checks and whether it can be merged. The merge is sent only when the head is the judged commit, so its content is the judged one too. A
+merge without checks needs the same answer here as before. When a check has appeared, nothing is sent and the
+Close waits for it. When this read fails, nothing is sent and the next look tries again.
 
 The archive counts as merged when `integration` has it by content, whoever merged it and in whatever way.
 Somebody who merges the pull request by hand only shortens the wait.

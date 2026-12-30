@@ -68,9 +68,10 @@ export interface ClosingRequest {
   readonly merge?: {
     /**
      * `ready` only when the host allows it and CI passed or there is none; `underway`: the host merges
-     * it without being asked again, from its queue or by itself.
+     * it without being asked again, from its queue or by itself. `unchecked`, only with `not-started`:
+     * it has no check, and the host surely requires none and allows the merge.
      */
-    readonly state: 'ready' | 'blocked' | 'checking' | 'underway' | 'other';
+    readonly state: 'ready' | 'unchecked' | 'blocked' | 'checking' | 'underway' | 'other';
     readonly blockers: readonly MergeBlockerKind[];
   };
 }
@@ -97,6 +98,8 @@ export interface ArchiveMergeInput {
   readonly branch: string;
   readonly base: string;
   readonly headCommit: string;
+  /** Merge it only if it still is `unchecked` in a read made right before. */
+  readonly withoutChecks?: boolean;
 }
 
 /** `unknown`: it was sent and has no answer, so it may have happened. */
@@ -114,6 +117,11 @@ export type Merging =
   | { readonly outcome: 'merged' }
   /** The host does not merge it, for sure: nothing runs there. */
   | { readonly outcome: 'refused'; readonly reason: MergeRefusal }
+  /**
+   * With `withoutChecks`: it is not `unchecked` any more, for example because a check appeared, and was
+   * not merged. The next look judges it anew.
+   */
+  | { readonly outcome: 'stale' }
   /** It runs, waits in a queue or has no answer. */
   | { readonly outcome: 'unknown' };
 

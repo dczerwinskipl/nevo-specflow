@@ -29,7 +29,7 @@ export async function ciSkipHint(root: string): Promise<string | undefined> {
 
   return [
     `${subject(running)} when only specs/ changes. To skip those runs:`,
-    "- no required checks: add paths-ignore: ['specs/**']",
+    "- no required checks: add paths-ignore: ['specs/**']. Close then merges the archive after 3 minutes without a check.",
     '- required checks: use an if: on the job. A path filter would block the merge.',
   ].join('\n');
 }

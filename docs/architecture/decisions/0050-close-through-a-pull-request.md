@@ -79,6 +79,18 @@ survive a restart, a lost answer and two programs that work on it.
    that was judged. It is sent only when the host says it is ready and every check has passed, required
    or not. A repository that surely has no checks does not wait for any. When the checks cannot be read,
    nothing is merged. SpecFlow never asks the host to bypass a rule.
+
+   A project can leave the archive out of its CI, for example with `paths-ignore: ['specs/**']`. SpecFlow
+   then merges it without checks, when all of this is true:
+   - for 3 minutes no check has appeared for this archive commit;
+   - the host requires none and allows the merge. A host that does not surely say so counts as a no;
+   - the pull request holds the archive and nothing else;
+   - a read made right before the merge says the same.
+
+   A check that appears, also in that last read, is waited for as usual. In any doubt nothing is merged and
+   the Close asks for a person. The rule is for the archive only. It never applies to a pull request with
+   code, which a person merges.
+
 5. **The Specification is closed when the integration branch of the remote has the archive.** The proof is
    the content: a commit on the first-parent line of that branch, newer than the start of the Close, that
    has exactly the recorded files in the archive folder and no active folder. It is the same for a merge,
@@ -136,9 +148,9 @@ survive a restart, a lost answer and two programs that work on it.
 
 - **Not tried with a merge queue or with required checks.** The code handles both, but no archive was
   merged on GitHub through a queue or under required checks yet, nor on GitHub Enterprise Server. Tests
-  cover them only with simulated answers of the host. Tried on GitHub.com, with a direct squash merge: a
-  merge bound to a wrong commit, a lost answer, closing during a merge and asking for the same merge
-  again.
+  cover them, and the merge without checks, only with simulated answers of the host. Tried on GitHub.com,
+  with a direct squash merge: a merge bound to a wrong commit, a lost answer, closing during a merge and
+  asking for the same merge again.
 - The archive commit is not signed. A rule that requires signed commits blocks its pull request
   (`host-rules`).
 - **A force-push of the integration branch during a Close** can drop commits that the archive branch was
@@ -152,10 +164,15 @@ survive a restart, a lost answer and two programs that work on it.
 - **External CI can be missed.** A repository without workflows, whose external CI reports only on pull
   requests and is not required, can be read as having no checks. The archive is merged without waiting
   for that CI.
-- **The archive's pull request can stay without CI results.** With `paths-ignore: ['specs/**']` nothing
-  starts for it, or a check waits for a person. SpecFlow does not merge it then: after 3 minutes the Close
-  asks for a person (`ci-silent`). It does so also for an external CI that reports only `pending` while it
-  builds, and goes on by itself when the results come.
+- **A check that starts late can be missed.** One that is not required and starts more than 3 minutes
+  after the archive commit does not hold back the merge. The owner accepted this.
+- **The archive's pull request can stay without CI results.** A check waits for a person, a required one
+  never starts, or the host does not say that it requires none. After 3 minutes the Close asks for a person
+  (`ci-silent`). It does so also for an external CI that reports only `pending` while it builds, and goes on
+  by itself when the results come.
+- **A repository rule that can wait for something else than a check** (a merge queue, a required workflow,
+  a deployment, code scanning, or a type SpecFlow does not know) keeps an archive without checks waiting for
+  a person.
 - **The open pull request of the branch can stay open** when the host does not answer. It is tried again
   only while the local integration branch is not up to date. After that it is left to a person.
 - **Closed through a pull request, reopened and then closed locally:** SpecFlow still shows the time and

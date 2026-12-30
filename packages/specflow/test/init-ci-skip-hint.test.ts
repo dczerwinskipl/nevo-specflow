@@ -55,7 +55,7 @@ describe('the hint of init', () => {
     expect(await ciSkipHint(root)).toBe(
       [
         'ci.yml also runs when only specs/ changes. To skip those runs:',
-        "- no required checks: add paths-ignore: ['specs/**']",
+        "- no required checks: add paths-ignore: ['specs/**']. Close then merges the archive after 3 minutes without a check.",
         '- required checks: use an if: on the job. A path filter would block the merge.',
       ].join('\n'),
     );

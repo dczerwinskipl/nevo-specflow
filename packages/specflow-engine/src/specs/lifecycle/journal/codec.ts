@@ -487,8 +487,8 @@ const REQUEST_PARTS: Readonly<Record<string, readonly string[]>> = {
   reserved: [],
   'archive-prepared': ['prepared', 'pushed?', 'changeRequest?'],
   'request-initiated': ['prepared', 'pushed'],
-  'request-waiting': ['prepared', 'pushed', 'changeRequest?', 'quietSince?'],
-  'merge-initiated': ['prepared', 'pushed', 'changeRequest', 'merge'],
+  'request-waiting': ['prepared', 'pushed', 'changeRequest?', 'quiet?'],
+  'merge-initiated': ['prepared', 'pushed', 'changeRequest', 'merge', 'quiet?'],
   'merge-confirmed': MERGED_PARTS,
   'main-level-initiated': [...MERGED_PARTS, 'level'],
   'binding-rebound': MERGED_PARTS,
@@ -504,7 +504,7 @@ const REQUEST_PART_NAMES = [
   'merged',
   'level',
   'closedAt',
-  'quietSince',
+  'quiet',
 ];
 
 /**
@@ -568,8 +568,17 @@ function isArchiveRequest(
   plan: Record<string, unknown>,
   operationId: string,
 ): boolean {
-  const { prepared, changeRequest, branchRequest, merge, refusedMerge, merged, level, standing } =
-    request;
+  const {
+    prepared,
+    changeRequest,
+    branchRequest,
+    merge,
+    refusedMerge,
+    merged,
+    level,
+    quiet,
+    standing,
+  } = request;
 
   return (
     isTime(request.startedAt) &&
@@ -607,7 +616,10 @@ function isArchiveRequest(
         typeof level.workspaceId === 'string' &&
         CLOSE_UUID.test(level.workspaceId))) &&
     (request.closedAt === undefined || isTime(request.closedAt)) &&
-    (request.quietSince === undefined || isTime(request.quietSince)) &&
+    (quiet === undefined ||
+      (isRecord(quiet) &&
+        ['not-started', 'waiting'].includes(quiet.ci as string) &&
+        isTime(quiet.since))) &&
     (standing === undefined || isStanding(standing))
   );
 }

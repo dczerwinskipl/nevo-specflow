@@ -103,6 +103,11 @@ export class FakeHost implements ClosingHost, ClosingPort {
             return { outcome: 'refused', reason: 'new-commits' };
           }
 
+          const isUnchecked = request.ci === 'not-started' && request.merge?.state === 'unchecked';
+          if (isUnchecked !== (input.withoutChecks === true)) {
+            return isUnchecked ? { outcome: 'refused', reason: 'blocked' } : { outcome: 'stale' };
+          }
+
           this.mergeNow(input.number);
         }
 

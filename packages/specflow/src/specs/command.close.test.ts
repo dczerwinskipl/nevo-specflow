@@ -288,7 +288,7 @@ describe('specs close through a pull request', () => {
     expect(stdout).toEqual([
       'Specification Close: waiting for its pull request',
       'Pull request #81: https://host.example/shop/pull/81',
-      'Its CI has not finished.',
+      'It waits for CI.',
       goesOn,
       'Operation ID: ' + WORKSPACE,
     ]);

@@ -47,11 +47,13 @@ export const CLOSING_STANDINGS = [
   'push-refused',
   /** The host did not open the pull request, for `reason`. */
   'request-refused',
+  /** Also for 3 minutes without any check. Then an archive that surely needs none is merged. */
   'ci-running',
   /**
-   * The pull request has no CI results yet, for about 3 minutes: nothing started, a check waits for a
-   * person, or an external CI reports only "pending", which it does also while it builds. It goes on by
-   * itself when the results come, or when somebody merges.
+   * The pull request has no CI results yet, for about 3 minutes: a check waits for a person, a required
+   * one has not started, an external CI reports only "pending", which it does also while it builds, or
+   * the host does not say that it needs none. It goes on by itself when the results come, or when
+   * somebody merges.
    */
   'ci-silent',
   'ci-failed',

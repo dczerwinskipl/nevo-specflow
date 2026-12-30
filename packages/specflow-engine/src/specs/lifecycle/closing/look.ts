@@ -131,23 +131,26 @@ async function judge(
 
 /**
  * Writes since when the checks are quiet, or that they are not any more. A restart does not start the
- * time anew; a clock that was set back does, because the time would be in the future.
+ * time anew; a clock that was set back does, because the time would be in the future. So does a check
+ * that waits: the time without any check is counted on its own.
  */
 async function noteQuiet(
   world: ClosingWorld,
   journal: CloseJournal,
   { ci }: ClosingRequest,
 ): Promise<CloseJournal> {
-  const { quietSince, ...request } = journal.request!;
-  const isKnown = quietSince !== undefined && Date.parse(quietSince) <= world.now();
-  const since = isQuiet(ci) ? (isKnown ? quietSince : timeOf(world)) : undefined;
-  if (since === quietSince) {
+  const { quiet, ...request } = journal.request!;
+  if (!isQuiet(ci)) {
+    return quiet === undefined ? journal : world.journal.publish(journal, { ...journal, request });
+  }
+
+  if (quiet?.ci === ci && Date.parse(quiet.since) <= world.now()) {
     return journal;
   }
 
   return world.journal.publish(journal, {
     ...journal,
-    request: since === undefined ? request : { ...request, quietSince: since },
+    request: { ...request, quiet: { ci, since: timeOf(world) } },
   });
 }
 
@@ -159,8 +162,8 @@ async function mergeWhenReady(
   seen: Required<SeenRemote>,
 ): Promise<Step> {
   const journal = await noteQuiet(world, before, request);
-  const { quietSince } = journal.request!;
-  const quietMs = quietSince === undefined ? 0 : world.now() - Date.parse(quietSince);
+  const { quiet } = journal.request!;
+  const quietMs = quiet === undefined ? 0 : world.now() - Date.parse(quiet.since);
   const waitsFor = mergeWaitsFor(request, host.capabilities, quietMs);
   if (waitsFor === 'update') {
     // With everything of the integration branch in it, the host has not looked again yet.
@@ -186,8 +189,10 @@ async function mergeWhenReady(
 
   // Written first: from here on nobody can cancel, and no other call sends it too.
   const parts = proposedOf(journal.request!);
+  const stillQuiet = quiet !== undefined ? { quiet } : {};
   const asked = await moveTo(world, journal, 'merge-initiated', {
     ...parts,
+    ...stillQuiet,
     merge: { headCommit: seen.head, startedAt: timeOf(world) },
   });
   const answer = await host.merge({
@@ -195,9 +200,17 @@ async function mergeWhenReady(
     branch: journal.request!.branch,
     base: request.base,
     headCommit: seen.head,
+    ...(request.merge?.state === 'unchecked' ? { withoutChecks: true } : {}),
   });
   if (!answer.ok) {
-    return noAnswer(world, await moveTo(world, asked, 'request-waiting', parts), answer);
+    const again = await moveTo(world, asked, 'request-waiting', { ...parts, ...stillQuiet });
+
+    return noAnswer(world, again, answer);
+  }
+
+  if (answer.value.outcome === 'stale') {
+    // Without the time so far: whatever there is now gets its own.
+    return goOn(await moveTo(world, asked, 'request-waiting', parts));
   }
 
   if (answer.value.outcome === 'refused') {
@@ -213,12 +226,14 @@ async function mergeRefused(
   journal: CloseJournal,
   reason: NonNullable<CloseArchiveRequest['refusedMerge']>['reason'],
 ): Promise<Step> {
-  const { headCommit } = journal.request!.merge!;
+  const { merge, quiet } = journal.request!;
+  const { headCommit } = merge!;
   const at = timeOf(world);
 
   return goOn(
     await moveTo(world, journal, 'request-waiting', {
       ...proposedOf(journal.request!),
+      ...(quiet !== undefined ? { quiet } : {}),
       refusedMerge: { headCommit, at, reason },
       standing: { kind: 'merge-refused', reason, at },
     }),

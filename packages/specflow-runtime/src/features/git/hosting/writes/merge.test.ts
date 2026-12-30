@@ -135,6 +135,18 @@ describe('what is not merged as the user confirmed it', () => {
       { withoutCi: 'failed' },
       undefined,
     ],
+    [
+      'no check came and none is required, which counts only for an archive',
+      change(
+        { state: 'allowed-without-ci', ci: 'unfinished' },
+        {
+          ci: { result: 'not-started', required: false, passed: 0, total: 0 },
+          needsNoChecks: true,
+        },
+      ),
+      {},
+      'ci-changed',
+    ],
     ['CI cannot be read', change({ state: 'allowed-without-ci' }), {}, 'ci-changed'],
     [
       'CI cannot be read, as confirmed',

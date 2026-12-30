@@ -356,10 +356,10 @@ export interface CloseArchiveRequest {
     readonly reason: MergeRefusal | 'not-confirmed';
   };
   /**
-   * `request-waiting` only: since when a result of the checks of `pushed` is missing and nothing is
-   * known to run. Every other commit gets there through a new stage, which does not have it.
+   * `request-waiting` and the merge that follows: since when the host says `ci` of the checks of
+   * `pushed`, and nothing is known to run. Another commit starts without it.
    */
-  readonly quietSince?: string;
+  readonly quiet?: { readonly ci: 'not-started' | 'waiting'; readonly since: string };
   /** The commit with which the integration branch of the remote got the archive. */
   readonly merged?: { readonly commit: string; readonly at: string };
   /** `main-level-initiated` only: the move of the local branch in the main folder, `workspaceId`. */

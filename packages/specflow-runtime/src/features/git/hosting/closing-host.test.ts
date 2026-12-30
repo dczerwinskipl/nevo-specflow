@@ -29,6 +29,13 @@ const change = (fields: object = {}) =>
 const input = { number: 81, branch: 'specflow/archive', base: 'main', headCommit: HEAD };
 const refused = { ok: true, value: { outcome: 'refused', reason: 'refused' } } as const;
 
+/** No check at all, where the host surely requires none. */
+const without = {
+  ci: { result: 'not-started', required: false },
+  needsNoChecks: true,
+  merge: { ...change().merge, state: 'allowed-without-ci', ci: 'unfinished' },
+};
+
 /** The branch answers `read`; a merge looks at `now`, one after the other. */
 async function setUp({
   read = { value: { changes: [change()], fork: false } },
@@ -103,6 +110,23 @@ describe('what a closing reads', () => {
       merge: { state: 'ready' },
     });
     expect(await readOne({ ci: undefined })).not.toHaveProperty('ci');
+  });
+
+  it('knows an archive that needs no checks only where the host surely says so', async () => {
+    expect(await readOne(without)).toMatchObject({
+      ci: 'not-started',
+      merge: { state: 'unchecked' },
+    });
+    for (const doubt of [
+      { needsNoChecks: undefined },
+      { merge: { ...without.merge, state: 'checking' } },
+      { merge: { ...without.merge, state: 'not-permitted' } },
+      { ci: { result: 'waiting', required: false } },
+    ]) {
+      expect(await readOne({ ...without, ...doubt })).not.toMatchObject({
+        merge: { state: 'unchecked' },
+      });
+    }
   });
 
   it('knows what the host merges without being asked again', async () => {
@@ -207,6 +231,57 @@ describe('the merge of an archive', () => {
       ok: true,
       value: { outcome: 'unknown' },
     });
+  });
+
+  it('goes without checks only when it was asked for, and only while there is none', async () => {
+    const parts = merging({ ok: true, value: { outcome: 'done', value: { state: 'merged' } } });
+    const answers = async (withoutChecks: boolean, now: object) => {
+      const { host } = await setUp({ ...parts, now: [change({ ...without, ...now })] });
+
+      return host.merge({ ...input, withoutChecks });
+    };
+
+    const stale = { ok: true, value: { outcome: 'stale' } };
+    const { merge } = without;
+    for (const appeared of [
+      { ci: { result: 'running', required: false } },
+      { ci: { result: 'waiting', required: false } },
+      { ci: { result: 'passed', required: false }, merge: { ...merge, state: 'ready' } },
+      // A required one, for which the host does not say more, and checks that cannot be read.
+      { ci: { result: 'not-started', required: true }, merge: undefined },
+      { ci: undefined, needsNoChecks: undefined, merge: { ...merge, ci: undefined } },
+      { merge: { ...merge, state: 'blocked' } },
+    ]) {
+      expect(await answers(true, appeared)).toEqual(stale);
+    }
+
+    expect(await answers(true, { headCommit: 'b'.repeat(40) })).toMatchObject({
+      value: { reason: 'new-commits' },
+    });
+    expect(await answers(true, { merge: { ...merge, state: 'checking' } })).toMatchObject({
+      ok: false,
+    });
+    expect(await answers(false, {})).toMatchObject({ value: { outcome: 'refused' } });
+    expect(parts.merge).not.toHaveBeenCalled();
+
+    expect(await answers(true, {})).toEqual({ ok: true, value: { outcome: 'merged' } });
+    expect(parts.merge).toHaveBeenCalledOnce();
+  });
+
+  it('is not sent without checks after a read that failed', async () => {
+    const parts = merging(refused);
+    const details = (() =>
+      Promise.resolve({
+        value: { change: change(without) },
+        failure: { kind: 'timeout' },
+      })) as unknown as ChangeRequestHost['details'];
+    const { host } = await setUp({ ...parts, details });
+
+    expect(await host.merge({ ...input, withoutChecks: true })).toEqual({
+      ok: false,
+      reason: 'silent',
+    });
+    expect(parts.merge).not.toHaveBeenCalled();
   });
 
   it('does not wait for the end of a long one', async () => {

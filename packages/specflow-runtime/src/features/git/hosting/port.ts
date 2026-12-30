@@ -32,6 +32,11 @@ export interface HostedChangeRequest extends ChangeRequest {
   readonly mergeCommit?: string;
   /** Some of its checks has {@link HostedCheck.moreMayCome}. No reason against a merge by a person. */
   readonly moreChecksMayCome?: boolean;
+  /**
+   * It has no check at all, and the host surely requires none and allows the merge as it is. Read only
+   * for the archive of a closing: a person who merges is told that CI has not started.
+   */
+  readonly needsNoChecks?: boolean;
 }
 
 export interface HostedCheck extends ChangeRequestCheck {

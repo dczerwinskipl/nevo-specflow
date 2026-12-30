@@ -19,7 +19,7 @@ import {
 import { askGitHub, withoutPullRequest } from './client';
 import { closePullRequest } from './closing';
 import { changeRequestOf, checksOf } from './mapping';
-import { hasNoChecks, mergeFactsOf } from './merge';
+import { hasNoChecks, mergeFactsOf, requiresNoChecks } from './merge';
 import { mergeNow, readMergeResult, requestMerge } from './merging';
 import { readSquashMessage } from './squash';
 import { createPullRequest, markPullRequestReady, readTemplate } from './writes';
@@ -49,6 +49,7 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
           ...change,
           ci: summarizeChecks(checks, now(), hasNoChecks(pull, about, errors)),
           ...(checks.some(({ moreMayCome }) => moreMayCome) ? { moreChecksMayCome: true } : {}),
+          ...(checks.length === 0 && requiresNoChecks(pull, errors) ? { needsNoChecks: true } : {}),
         }
       : change;
     const merge = mergeStateOf(known, mergeFactsOf(pull, about), checks);

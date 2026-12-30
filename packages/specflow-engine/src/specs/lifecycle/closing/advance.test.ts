@@ -11,6 +11,11 @@ const MINUTE = 60_000;
 const TEN_MINUTES = 10 * MINUTE;
 const blocked = (...blockers: MergeBlockerKind[]) => ({ state: 'blocked' as const, blockers });
 const ready = { state: 'ready' as const, blockers: [] };
+/** What the host says when no check came and it needs none. */
+const without = {
+  ci: 'not-started' as const,
+  merge: { state: 'unchecked' as const, blockers: [] },
+};
 
 /** A closing whose change request is open and waits for its checks. */
 async function waiting(): Promise<ClosingInMemory> {
@@ -62,7 +67,32 @@ describe('what an archive waits for before SpecFlow merges it', () => {
     expect(mergeWaitsFor(request, { boundMerge: true }, 0)).toBe(expected);
   });
 
+  it.each<[string, Partial<ClosingRequest>, ReturnType<typeof mergeWaitsFor>]>([
+    ['no check, and none is required', without, undefined],
+    // The host has not said that it requires none.
+    ['no check, and a required one is missing', { ci: 'not-started' }, 'ci-silent'],
+    ['no check, and "ready" alone', { ci: 'not-started', merge: ready }, 'ci-silent'],
+    [
+      'no check, and a host that works it out',
+      { ci: 'not-started', merge: { state: 'checking', blockers: [] } },
+      'ci-silent',
+    ],
+    ['no check, and another rule', { ci: 'not-started', merge: blocked('other') }, 'ci-silent'],
+    ['no check, and a missing review', { ci: 'not-started', merge: blocked('review') }, 'review'],
+    ['a check that waits', { ci: 'waiting', merge: without.merge }, 'ci-silent'],
+    ['a check that runs', { ci: 'running', merge: without.merge }, 'ci-running'],
+    ['checks nobody can read', { merge: without.merge }, 'ci-unknown'],
+  ])('after 3 minutes: %s', (_name, request, expected) => {
+    const can = { boundMerge: true };
+
+    expect(mergeWaitsFor(request, can, 3 * MINUTE)).toBe(expected);
+    expect(mergeWaitsFor(request, can, 3 * MINUTE - 1)).toBe(
+      expected === undefined || expected === 'ci-silent' ? 'ci-running' : expected,
+    );
+  });
+
   it('somebody at a host that cannot merge one commit only', () => {
+    expect(mergeWaitsFor(without, { boundMerge: false }, 3 * MINUTE)).toBe('merge-by-hand');
     expect(mergeWaitsFor({ ci: 'passed', merge: ready }, { boundMerge: false }, 0)).toBe(
       'merge-by-hand',
     );
@@ -244,7 +274,7 @@ describe('while the change request waits', () => {
       pass(closing);
       await closing.look({ after: MINUTE });
       expect(closing.stage).toBe('merge-confirmed');
-      expect(closing.journal?.request).not.toHaveProperty('quietSince');
+      expect(closing.journal?.request).not.toHaveProperty('quiet');
     },
   );
 
@@ -530,6 +560,106 @@ describe('a merge', () => {
     await closing.look({ after: MINUTE });
     expect(closing.stage).toBe('request-waiting');
     expect(closing.standing?.kind).toBe('other-base');
+  });
+});
+
+describe('an archive for which no check comes', () => {
+  /** Two of the three minutes are over. Each look reads the journal anew, as after a restart. */
+  async function almost(): Promise<ClosingInMemory> {
+    const closing = await waiting();
+    closing.host.change(80, without);
+    await closing.look({ after: MINUTE });
+    await closing.look({ after: 2 * MINUTE });
+    expect(closing.standing?.kind).toBe('ci-running');
+
+    return closing;
+  }
+
+  it('is merged after 3 minutes', async () => {
+    const closing = await almost();
+    expect(sent(closing, 'merge')).toBe(0);
+    await closing.look({ after: MINUTE });
+    expect(closing.stage).toBe('merge-confirmed');
+    expect(closing.archivedTimes).toBe(1);
+  });
+
+  it('counts only the time without any check, of one commit', async () => {
+    const closing = await waiting();
+    closing.host.change(80, { ci: 'waiting' });
+    await closing.look({ after: MINUTE });
+    closing.host.change(80, without);
+    await closing.look({ after: 3 * MINUTE });
+    expect(closing.standing?.kind).toBe('ci-running');
+
+    closing.moveMain();
+    closing.moveBranch({ withMain: true });
+    await closing.look({ after: 3 * MINUTE });
+    expect(closing.standing?.kind).toBe('ci-running');
+    await closing.look({ after: 3 * MINUTE });
+    expect(closing.stage).toBe('merge-confirmed');
+  });
+
+  it('is not merged with anything else in it, whatever the host allows', async () => {
+    const closing = await almost();
+    closing.moveBranch({ foreign: true });
+    await closing.look({ after: MINUTE });
+    expect(closing.standing?.kind).toBe('other-changes');
+    expect(sent(closing, 'merge')).toBe(0);
+  });
+
+  it('waits for a check that appears in the read right before the merge', async () => {
+    const closing = await almost();
+    closing.before.merge = () => closing.host.change(80, { ci: 'running', merge: ready });
+    await closing.look({ after: MINUTE });
+    expect(closing.stage).toBe('request-waiting');
+    expect(closing.standing?.kind).toBe('ci-running');
+    expect(closing.journal?.request).not.toHaveProperty('refusedMerge');
+    expect(closing.archivedTimes).toBe(0);
+
+    closing.host.change(80, { ci: 'failed' });
+    await closing.look({ after: 3 * MINUTE });
+    expect(closing.standing?.kind).toBe('ci-failed');
+  });
+
+  it('is not merged by a read that failed, and the next one may merge it', async () => {
+    const closing = await almost();
+    closing.host.silence = { ok: false, reason: 'silent' };
+    await closing.look({ after: MINUTE });
+    expect(closing.stage).toBe('request-waiting');
+    closing.host.silence = undefined;
+    closing.before.merge = () => {
+      closing.host.silence = { ok: false, reason: 'silent' };
+    };
+
+    await closing.look({ after: MINUTE });
+    expect(closing.stage).toBe('request-waiting');
+    expect(closing.standing?.failedLooks).toBe(1);
+    expect(closing.archivedTimes).toBe(0);
+
+    closing.host.silence = undefined;
+    await closing.look({ after: MINUTE });
+    expect(closing.stage).toBe('merge-confirmed');
+  });
+
+  it('is merged once when SpecFlow stops around the merge', async () => {
+    const whole = await almost();
+    const from = whole.writes.length;
+    await whole.look({ after: MINUTE });
+
+    for (let at = from; at < whole.writes.length; at += 1) {
+      for (const when of ['before', 'after'] as const) {
+        const closing = await almost();
+        closing.stop = { at, when };
+        await expect(closing.look({ after: MINUTE })).rejects.toThrow(Stopped);
+        closing.stop = undefined;
+        // The merge that was recorded and never arrived is sent again after the wait for its end.
+        await closing.look({ after: MINUTE });
+        await closing.look({ after: TEN_MINUTES });
+        const name = `${whole.writes[at]!} ${when}`;
+        expect(closing.stage, name).toBe('merge-confirmed');
+        expect(closing.archivedTimes, name).toBe(1);
+      }
+    }
   });
 });
 

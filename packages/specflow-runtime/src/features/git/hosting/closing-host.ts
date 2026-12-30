@@ -88,6 +88,7 @@ export async function closingHost(
       return sent.ok ? answered(creationOf(sent.value)) : noAnswer(sent.failure);
     },
     async merge(input) {
+      const { withoutChecks = false } = input;
       const known = host
         .lastOfBranch(input.branch)
         ?.value?.changes.find(({ number }) => number === input.number);
@@ -97,9 +98,20 @@ export async function closingHost(
       }
 
       try {
-        const result = await mergeChangeRequest(host, input.branch, input.number, request, timing);
+        const result = await mergeChangeRequest(
+          withoutChecks ? readyWhileUnchecked(host) : host,
+          input.branch,
+          input.number,
+          request,
+          timing,
+        );
+        // Whatever stands in the way now, the next look of the closing finds it.
+        const isStale =
+          withoutChecks &&
+          result?.result === 'not-merged' &&
+          ['ci-changed', 'blocked'].includes(result.reason);
 
-        return mergingOf(result);
+        return isStale ? answered<Merging>({ outcome: 'stale' }) : mergingOf(result);
       } catch (error) {
         if (error instanceof MergingError) {
           // Somebody merges it from the page of the Specification.
@@ -168,7 +180,7 @@ function requestOf(change: HostedChangeRequest): ClosingRequest {
     ...(merge !== undefined
       ? {
           merge: {
-            state: stateOf(merge.state),
+            state: isUnchecked(change) ? 'unchecked' : stateOf(merge.state),
             blockers: merge.blockers.map(({ kind }) => kind),
           },
         }
@@ -191,6 +203,34 @@ function ciOf({ ci, merge, moreChecksMayCome }: HostedChangeRequest): ClosingReq
 
   return merge?.ci !== undefined || moreChecksMayCome ? 'running' : 'passed';
 }
+
+const isUnchecked = ({ ci, merge, needsNoChecks }: HostedChangeRequest): boolean =>
+  needsNoChecks === true && ci?.result === 'not-started' && merge?.state === 'allowed-without-ci';
+
+/**
+ * The host for the merge of an archive without checks. Of the reads right around the merge only one
+ * without any check is ready, and one whose checks have passed is not what was decided on. The rules for
+ * the merge of a person stay as they are: they never see `needsNoChecks`.
+ */
+const readyWhileUnchecked = (host: ChangeRequestHost): ChangeRequestHost => ({
+  ...host,
+  async details(...asked) {
+    const read = await host.details(...asked);
+    const change = read.value?.change;
+    if (change?.merge === undefined) {
+      return read;
+    }
+
+    const { merge } = change;
+    const state = isUnchecked(change)
+      ? 'ready'
+      : merge.state === 'ready'
+        ? 'allowed-without-ci'
+        : merge.state;
+
+    return { ...read, value: { ...read.value, change: { ...change, merge: { ...merge, state } } } };
+  },
+});
 
 function stateOf(
   state: NonNullable<HostedChangeRequest['merge']>['state'],

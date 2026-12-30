@@ -29,6 +29,7 @@ import {
   type BranchUpdateHooks,
   type ContinueReadiness,
 } from '../../src/specs/branch-update';
+import { readWorktreeChanges } from '../../src/workflow/checkout-git';
 import { workspaceRegistryPath } from '../../src/project/workspace/registry/registry';
 import { createJournalPath, listCreateJournals } from '../../src/specs/create/journal';
 import {
@@ -574,6 +575,7 @@ describe('branch update against real Git', () => {
     expect(readiness.outsideChanges).toEqual([
       {
         path: 'extra.txt',
+        present: true,
         change: 'staged',
         content: createHash('sha256').update('outside\n').digest('hex'),
       },
@@ -1099,6 +1101,45 @@ describe('branch update against another process', () => {
     expect(committed.map((bytes) => createHash('sha256').update(bytes).digest('hex'))).toEqual(
       shown.map((file) => file.shown),
     );
+  }, 240000);
+
+  it('takes a file as unchanged only while it is what the last commit has', async () => {
+    const f = await fixture({ 'c.txt': 'line\n', 'd.txt': 'line\n' });
+    await put(f.work, { 'c.txt': 'branch\n', 'd.txt': 'branch\n' });
+    await put(f.root, { 'c.txt': 'main\n', 'd.txt': 'main\n' });
+    const { operationId } = await start(f);
+    const id = { specId: f.specId, operationId };
+    git(f.work, 'checkout', '--ours', 'c.txt');
+    await writeFile(join(f.work, 'd.txt'), 'both\n');
+    git(f.work, 'add', 'c.txt', 'd.txt');
+    // The list the owner sees has no c.txt: only the readiness names it.
+    const listed = await readWorktreeChanges(f.engine, f.specId, () =>
+      Promise.resolve(() => false),
+    );
+    expect(listed.files.map(({ path }) => path)).toEqual(['d.txt']);
+    const conclude = async (shown: Readonly<Record<string, string>>) => {
+      const { reviewFingerprint } = await readContinueReadiness(f.engine, id);
+      const reviewed = Object.entries(shown).map(([path, value]) => ({ path, shown: value }));
+
+      return continueBranchUpdate(f.engine, { ...id, reviewFingerprint, reviewed });
+    };
+
+    const both = listed.files[0]!.content!;
+    const stale = (path: string) => ({ details: { reason: 'review-stale', paths: [path] } });
+
+    await expect(conclude({ 'c.txt': 'unchanged', 'd.txt': 'unchanged' })).rejects.toMatchObject(
+      stale('d.txt'),
+    );
+    await writeFile(join(f.work, 'c.txt'), 'edited after the list\n');
+    await expect(conclude({ 'c.txt': 'unchanged', 'd.txt': both })).rejects.toMatchObject(
+      stale('c.txt'),
+    );
+    git(f.work, 'checkout', 'HEAD', '--', 'c.txt');
+    expect(await conclude({ 'c.txt': 'unchanged', 'd.txt': both })).toMatchObject({
+      stage: 'completed',
+      outcome: 'merged',
+    });
+    expect(git(f.work, 'show', 'HEAD:c.txt')).toBe('branch');
   }, 240000);
 
   it('refuses the resolver Turn another process admits while Continue stages', async () => {

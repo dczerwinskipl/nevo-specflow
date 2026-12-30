@@ -656,13 +656,19 @@ export type BranchUpdateResultView = Static<typeof BranchUpdateResultSchema>;
 
 /**
  * One file of a stopped merge as the owner was shown it: the `content` its displayed diff had,
- * `absent` for a deleted file, or `not-shown` for a file whose readiness names no `content` though it
- * is `present`.
+ * `absent` for a deleted file, `not-shown` for a file whose readiness names no `content` though it is
+ * `present`, or `unchanged` for one the displayed list of uncommitted files did not name, because it is
+ * the same as in the last commit.
  */
 export const ReviewedFileSchema = Type.Object(
   {
     path: Path,
-    shown: Type.Union([Hash, Type.Literal('absent'), Type.Literal('not-shown')]),
+    shown: Type.Union([
+      Hash,
+      Type.Literal('absent'),
+      Type.Literal('not-shown'),
+      Type.Literal('unchanged'),
+    ]),
   },
   closed,
 );
@@ -681,8 +687,8 @@ export const BranchUpdateContinueRequestSchema = Type.Object(
     /**
      * What the owner was shown of every file of the review, once each: the conflicts, those kept as they
      * are too, and the included files. The Engine compares it with what it commits: another content, a
-     * file left out or one too many, and `not-shown` for a file the caller can read, refuse
-     * `review-stale` with the paths. Never filled from a readiness that was not shown.
+     * file left out or one too many, `unchanged` for a file that is not as in the last commit, and
+     * `not-shown` for a file the caller can read, refuse `review-stale` with the paths. Never filled from a readiness that was not shown.
      */
     reviewed: Type.Array(ReviewedFileSchema, { maxItems: BRANCH_UPDATE_REVIEWED_MAX }),
   },

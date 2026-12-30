@@ -2,6 +2,7 @@
  * Continue (#264): claims the update, stages exactly what the owner reviewed and concludes the merge.
  */
 import type { SpecFlowEngine } from '../../application';
+import { readUnchangedFiles } from '../../workflow/checkout-git/worktree-changes/git';
 import { ownExecutorIdentity } from '../durable';
 import {
   gitOperationState,
@@ -102,12 +103,17 @@ export interface ContinueRequest {
  * The files of which `reviewed` does not say what the commit would take: another content, one left out,
  * named twice or not of the review, and `not-shown` for one that could be shown. The fingerprint does
  * not tell this: a client can read it for content it never showed. Of a file that cannot be shown a
- * digest is refused whatever it is, so nobody can test one here.
+ * digest is refused whatever it is, so nobody can test one here. `unchanged` stands for the content of
+ * a file that is as in the last commit: the list of the uncommitted files does not name it.
  */
-function notReviewed(
+async function notReviewed(
+  root: string,
   readiness: ContinueReadiness,
   { reviewed, cannotShow = () => false }: Pick<ContinueRequest, 'reviewed' | 'cannotShow'>,
-): readonly string[] {
+): Promise<readonly string[]> {
+  const unchanged = reviewed.some(({ shown }) => shown === 'unchanged')
+    ? await readUnchangedFiles(root)
+    : new Set<string>();
   const awaited = new Map(
     reviewedAsItIs(readiness).map(({ path, shown }) => [
       path,
@@ -116,7 +122,9 @@ function notReviewed(
   );
   const wrong = new Set<string>();
   for (const { path, shown } of reviewed) {
-    if (awaited.get(path) !== shown) {
+    const held = awaited.get(path);
+    const isUnchanged = shown === 'unchanged' && held !== 'not-shown' && unchanged.has(path);
+    if (held === undefined || (held !== shown && !isUnchanged)) {
       wrong.add(path);
     }
 
@@ -223,7 +231,7 @@ export async function continueBranchUpdate(
       );
     }
 
-    const unseen = notReviewed(readiness, request);
+    const unseen = await notReviewed(journal.plan.root, readiness, request);
     if (unseen.length > 0) {
       throw blockedContinue(
         'review-stale',

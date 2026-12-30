@@ -2,6 +2,7 @@ import { sha256Hex } from '../../../hash';
 import { PATH_LIST_MAX_OUTPUT_BYTES } from '../../../git/process';
 import { refCommit } from '../../../version-control/git/ref-commit';
 import { COMPARE_OPTIONS, readGit, readSettingsKey } from '../commit-changes/git';
+import { parseDiffIndex, type DiffTreeChange } from '../commit-changes/parse';
 
 /** The two letters of `git status` for a path in conflict. */
 const UNMERGED = new Set(['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU']);
@@ -81,3 +82,38 @@ export const diffIndexOf = (tree: string, options: readonly string[]): string[] 
   ...COMPARE_OPTIONS,
   tree,
 ];
+
+/** The files among `uncommitted` that differ from `tree`, staged or not; the untracked are apart. */
+export async function readTrackedChanges(
+  root: string,
+  tree: string,
+  uncommitted: Promise<UncommittedPaths>,
+): Promise<readonly DiffTreeChange[]> {
+  const [{ tracked }, compared] = await Promise.all([
+    uncommitted,
+    readGit(root, diffIndexOf(tree, ['-z', '--raw', '--numstat']), {
+      maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES,
+    }),
+  ]);
+
+  return parseDiffIndex(compared).filter(({ path }) => tracked.has(path));
+}
+
+/**
+ * The files of the last commit that the checkout holds unchanged: those the manifest of the
+ * uncommitted files does not list.
+ */
+export async function readUnchangedFiles(root: string): Promise<ReadonlySet<string>> {
+  const { tree } = await readWorktreeBase(root);
+  const uncommitted = readUncommittedPaths(root);
+  const [{ unmerged, untracked }, changed, files] = await Promise.all([
+    uncommitted,
+    readTrackedChanges(root, tree, uncommitted),
+    readGit(root, ['ls-tree', '-r', '-z', '--name-only', '--full-tree', tree], {
+      maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES,
+    }),
+  ]);
+  const listed = new Set([...changed.map(({ path }) => path), ...unmerged, ...untracked]);
+
+  return new Set(files.split('\0').filter((path) => path !== '' && !listed.has(path)));
+}

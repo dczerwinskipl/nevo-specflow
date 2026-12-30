@@ -112,7 +112,8 @@ export interface ContinueChoice {
 
 /**
  * What a reader of the review was shown of one file: its content (`content` of the readiness), that it
- * is deleted, or nothing, because its content could not be shown.
+ * is deleted (`absent`), that it is as in the last commit (`unchanged`), or nothing, because its
+ * content could not be shown (`not-shown`).
  */
 export interface ReviewedFile {
   readonly path: string;

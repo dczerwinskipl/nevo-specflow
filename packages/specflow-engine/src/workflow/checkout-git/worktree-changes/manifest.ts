@@ -10,15 +10,10 @@ import {
   totalsOf,
   type HeldSides,
 } from '../commit-changes/manifest';
-import {
-  LINK_TARGET_MAX,
-  parseDiffIndex,
-  type DiffTreeChange,
-  type LinkTarget,
-} from '../commit-changes/parse';
+import { LINK_TARGET_MAX, type DiffTreeChange, type LinkTarget } from '../commit-changes/parse';
 import { inBatches } from '../commit-changes/patches';
 import { contentOf, readHeldNow, type HeldNow } from './content';
-import { diffIndexOf, readUncommittedPaths, readWorktreeBase } from './git';
+import { readTrackedChanges, readUncommittedPaths, readWorktreeBase } from './git';
 
 /** Files read from the checkout at a time. */
 const FILE_CONCURRENCY = 8;
@@ -126,14 +121,12 @@ export async function readWorktreeManifest(
 ): Promise<WorktreeChanges> {
   const readAt = new Date().toISOString();
   const { tree, readKey } = await readWorktreeBase(root);
-  const [repository, paths, compared] = await Promise.all([
+  const uncommitted = readUncommittedPaths(root);
+  const [repository, paths, changed] = await Promise.all([
     repositoryIdentity(root),
-    readUncommittedPaths(root),
-    readGit(root, diffIndexOf(tree, ['-z', '--raw', '--numstat']), {
-      maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES,
-    }).then(parseDiffIndex),
+    uncommitted,
+    readTrackedChanges(root, tree, uncommitted),
   ]);
-  const changed = compared.filter(({ path }) => paths.tracked.has(path));
   const known = new Set(changed.map(({ path }) => path));
   // In conflict and the same as in the last commit: still a file to look at.
   const same = [...paths.unmerged].filter((path) => !known.has(path));

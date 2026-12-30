@@ -126,7 +126,8 @@ evidence and ledger heads. Any update has to keep those SHAs valid.
    later change invalidates the confirmation, whoever made it: the owner, an agent, an IDE. The Engine
    enforces it, because a client can show an old diff beside a fresh fingerprint. Continue therefore
    carries `reviewed`: for every conflict and every included file the digest of the content that was
-   shown, `absent` for a deleted file, or `not-shown`. The Engine compares each with the bytes in the
+   shown, `absent` for a deleted file, `not-shown`, or `unchanged` for a file that is as in the last
+   commit, so that the list of the uncommitted files does not name it. The Engine compares each with the bytes in the
    checkout and refuses (`review-stale`, naming the files) one with another content, one that was left
    out and one that is not of the review. `not-shown` is accepted only for a file whose content the
    caller could not be shown: a hidden file, one behind a linked folder, or any file for a caller

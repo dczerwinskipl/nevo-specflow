@@ -101,14 +101,18 @@ export async function readWorkFate(
   );
   const open = entries
     .map((entry) => new FileWork(entry, textOf))
-    .filter(({ isMissing }) => isMissing);
+    .filter(({ isAtHead }) => isAtHead);
 
   if (open.length > 0) {
     await followHistory(root, landed, tip, open);
   }
 
   for (const file of open) {
-    (file.isGone ? gone : changed).add(file.nameAtHead);
+    if (file.isGone) {
+      gone.add(file.nameAtHead);
+    } else if (file.isMissing) {
+      changed.add(file.nameAtHead);
+    }
   }
 
   return { names: new Set(differs.flatMap(namesOf)), gone, changed };
@@ -226,6 +230,8 @@ interface FileChange {
 class FileWork {
   readonly names: readonly string[];
   readonly nameAtHead: string;
+  /** The branch has something of the work. */
+  readonly isAtHead: boolean;
   /** The branch has something of the work that the tip does not have. */
   readonly isMissing: boolean;
   /** The lines only the work brought, and the ones it removed completely. */
@@ -233,8 +239,10 @@ class FileWork {
   readonly #removed: ReadonlySet<string>;
   /** Lines that were written in the place of added ones: the work was changed there, not removed. */
   readonly #successors = new Set<string>();
-  /** How often each of all these lines is in the file. */
+  /** How often each of all these lines is in the file, as far as it can be the work's. */
   readonly #counts = new Map<string, number>();
+  /** How often the work has a line: one more is an equal line that somebody else wrote. */
+  readonly #most = new Map<string, number>();
   readonly #before: readonly Entry[];
   readonly #after: Entry;
   readonly #present = new Map<string, string>();
@@ -258,6 +266,10 @@ class FileWork {
     );
     this.#isByLines =
       sets.every((lines) => lines !== undefined) && this.#added.size + this.#removed.size > 0;
+    this.isAtHead = this.#isByLines
+      ? [...this.#added].some((line) => atHead!.has(line)) ||
+        [...this.#removed].some((line) => !atHead!.has(line))
+      : head.includes(this.#after);
     this.isMissing = this.#isByLines
       ? [...this.#added].some((line) => atHead!.has(line) && !atTip!.has(line)) ||
         [...this.#removed].some((line) => !atHead!.has(line) && atTip!.has(line))
@@ -269,8 +281,12 @@ class FileWork {
       }
     }
 
+    for (const line of this.#added) {
+      this.#most.set(line, after!.get(line)!);
+    }
+
     for (const line of [...this.#added, ...this.#removed]) {
-      this.#counts.set(line, atLanded?.get(line) ?? 0);
+      this.#counts.set(line, this.#capped(line, atLanded?.get(line) ?? 0));
     }
 
     this.#look(false);
@@ -300,27 +316,43 @@ class FileWork {
         if (removed.some((line) => this.#added.has(line) || this.#successors.has(line))) {
           for (const line of others) {
             this.#successors.add(line);
+            this.#most.set(line, (this.#most.get(line) ?? 0) + 1);
           }
         }
 
         isRemovedAgain ||= others.length === 0 && removed.some((line) => this.#removed.has(line));
       }
-
-      for (const { added, removed } of hunks) {
-        this.#count(added, 1);
-        this.#count(removed, -1);
-      }
     }
 
+    const lines = changes.flatMap(({ hunks }) => hunks);
+    this.#count(
+      lines.flatMap(({ added }) => added),
+      lines.flatMap(({ removed }) => removed),
+    );
     this.#look(isRemovedAgain);
   }
 
-  #count(lines: readonly string[], by: number): void {
-    for (const line of lines) {
-      if (this.#counts.has(line) || this.#successors.has(line)) {
-        this.#counts.set(line, (this.#counts.get(line) ?? 0) + by);
+  /** The lines of one commit together: one that it only moved is still there. */
+  #count(added: readonly string[], removed: readonly string[]): void {
+    const changed = new Map<string, number>();
+    for (const [lines, by] of [
+      [added, 1],
+      [removed, -1],
+    ] as const) {
+      for (const line of lines) {
+        changed.set(line, (changed.get(line) ?? 0) + by);
       }
     }
+
+    for (const [line, by] of changed) {
+      if (this.#counts.has(line) || this.#successors.has(line)) {
+        this.#counts.set(line, this.#capped(line, (this.#counts.get(line) ?? 0) + by));
+      }
+    }
+  }
+
+  #capped(line: string, count: number): number {
+    return Math.max(0, Math.min(count, this.#most.get(line) ?? count));
   }
 
   #look(isRemovedAgain: boolean): void {
@@ -335,6 +367,11 @@ class FileWork {
       [...this.#removed].every(has);
     if (isAsBefore || isUndone) {
       this.#isGone = true;
+      for (const line of this.#successors) {
+        this.#most.delete(line);
+        this.#counts.delete(line);
+      }
+
       this.#successors.clear();
     } else if (this.#isGone) {
       const back = [...this.#added].filter(has).length;

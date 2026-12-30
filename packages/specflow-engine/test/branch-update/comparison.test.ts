@@ -330,6 +330,23 @@ describe('work of the branch that main does not have', { timeout: 60_000 }, () =
     }
   });
 
+  it.each(both)('is a reverted line that others have elsewhere, too (%s)', async (_, learn) => {
+    const f = await repository();
+    await f.commit('work', { 'a.txt': text({ 3: 'line 3\nreturn undefined;' }) });
+    const change = f.merge('squash');
+    const squash = git(f.root, 'rev-parse', 'main');
+    learn(f);
+    await f.commit('main', {
+      'a.txt': text({ 3: 'line 3\nreturn undefined;', 15: 'line 15\nreturn undefined;' }),
+    });
+    f.revert(squash);
+
+    expect((await compare(f, [change])).integration).toMatchObject({
+      state: 'changes',
+      takenBack: { references: ['#1'], paths: ['a.txt'] },
+    });
+  });
+
   it.each(both)('is a reverted squash with something else in its place (%s)', async (_, learn) => {
     const { f, change } = await squashed();
     learn(f);

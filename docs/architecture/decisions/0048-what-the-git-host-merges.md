@@ -324,6 +324,9 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
     as work of the named merge. To ask about each line there would make many ordinary branches `unknown`.
   - One commit took the work back and wrote other lines in its place. That looks like an ordinary edit, as
     in decision 8. The file is counted in `changedLater`.
+  - The work of a file was a single line, or most of its lines are common ones, and after a revert somebody
+    wrote equal lines elsewhere in the file. The work then looks as if it came back.
+  - Files with the same content were renamed at the same time, and Git took one for the other.
 - The comparison can say `changes` although nothing waits:
   - Somebody removed the work on purpose later, for example a file a later pull request made unnecessary,
     or moved it to another file. The work is completely gone from its file, and Git does not know the

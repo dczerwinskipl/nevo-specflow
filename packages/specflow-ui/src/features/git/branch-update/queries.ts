@@ -37,6 +37,7 @@ export const TRANSIENT_STAGES: ReadonlySet<string> = new Set([
   'reserved',
   'merge-initiated',
   'merged-clean',
+  'staging',
   'commit-initiated',
   'abort-initiated',
 ]);

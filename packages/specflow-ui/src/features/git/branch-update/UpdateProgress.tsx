@@ -11,8 +11,8 @@ const STEPS: readonly UpdateStep[] = ['checking', 'merging', 'committing'];
 /**
  * The step an update request is in, from its journal stage as the status reads it: no operation
  * yet while the Engine checks the branch again before it reserves the update; `reserved` and
- * `merge-initiated` while Git merges; `merged-clean` and `commit-initiated` while the merge commit
- * is made; `completed` once everything is done (the request is still answering). Any other stage
+ * `merge-initiated` while Git merges; `merged-clean`, `staging` and `commit-initiated` while the
+ * merge commit is made; `completed` once everything is done (the request is still answering). Any other stage
  * (a merge that stopped in conflicts, which the request answers next) leaves the merge running.
  */
 export function updateStepOf(stage: string | undefined): UpdateStep | 'done' {
@@ -20,6 +20,7 @@ export function updateStepOf(stage: string | undefined): UpdateStep | 'done' {
     case undefined:
       return 'checking';
     case 'merged-clean':
+    case 'staging':
     case 'commit-initiated':
       return 'committing';
     case 'completed':

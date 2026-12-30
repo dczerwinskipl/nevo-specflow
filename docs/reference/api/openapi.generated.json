@@ -62157,6 +62157,7 @@
                             "baseRef",
                             "buildOutput",
                             "integrationTargetBranch",
+                            "integration",
                             "worktreesRoot",
                             "protectedBranches",
                             "allowedBranches",
@@ -62445,6 +62446,97 @@
                                 "defaultValue": {
                                   "type": "string",
                                   "minLength": 1
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "integration": {
+                              "type": "object",
+                              "required": [
+                                "source"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "pull-request"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "local"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "source": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "project"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "local"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "default"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "unset"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "projectValue": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "pull-request"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "local"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "projectRefused": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
+                                },
+                                "defaultValue": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "pull-request"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "local"
+                                      ]
+                                    }
+                                  ]
                                 }
                               },
                               "additionalProperties": false

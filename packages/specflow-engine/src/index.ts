@@ -105,6 +105,7 @@ export {
   type AutoCommitSource,
   type CommitCapability,
   type EffectiveAutoCommit,
+  type GitIntegration,
   resolveWorktreesRoot,
   validateBranchPattern,
   type GitWorktreePolicy,

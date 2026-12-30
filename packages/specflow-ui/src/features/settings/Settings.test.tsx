@@ -209,6 +209,25 @@ describe('Settings', () => {
     expect(screen.getByText(/You cannot create a specification or save a document/)).toBeTruthy();
   });
 
+  it('says that a pull request needs a remote', async () => {
+    const { git } = repositorySettings;
+    if (git.status !== 'available') {
+      throw new Error('The project has Git settings.');
+    }
+
+    const integration = {
+      value: 'pull-request',
+      source: 'project',
+      defaultValue: 'local',
+    } as const;
+    await renderAt('/settings/git', {
+      read: () => Promise.resolve({ ...repositorySettings, git: { ...git, integration } }),
+    });
+    await title('Git');
+    expect(row('Closing a specification').getByText('Through a pull request')).toBeTruthy();
+    expect(row('Closing a specification').getByText(/The project has no remote/)).toBeTruthy();
+  });
+
   it('reads the files again when the reader comes back to the application', async () => {
     const read = vi.fn<SettingsApi['read']>().mockResolvedValue(repositorySettings);
     await renderAt('/settings/git', { read });

@@ -316,6 +316,7 @@ sessions:
 git:
   enabled: true
   integrationTargetBranch: main
+  integration: local
   worktrees: { branchPattern: 'work/{key}', baseRef: main, buildOutput: [publish] }
   commits: { protectedBranches: [main], allowedBranches: [work/*], auto: { documents: true } }
   hosting: { provider: github, host: git.example.test }

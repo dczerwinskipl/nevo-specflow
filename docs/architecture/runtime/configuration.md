@@ -65,7 +65,7 @@ The product owns the **configuration containers and composition**, not the meani
 settings. It owns Git-root discovery, the `.nevo/` namespace, file locations, ignore rules,
 serialization, and the top-level namespaces contributed by capabilities. Git ownership: everything
 shareable about Git (`git.enabled`, `git.worktrees.*`, `git.integrationTargetBranch`,
-`git.commits.protectedBranches`/`allowedBranches`) lives in the committed project config; the local
+`git.integration`, `git.commits.protectedBranches`/`allowedBranches`) lives in the committed project config; the local
 config holds only machine-local values such as `git.worktreesRoot`, plus `git.commits.auto.<capability>`: the
 second explicit exception (ADR 0018), allowed because turning auto-commit off never loosens a safety control.
 The third is `git.hosting` (ADR 0046): it only says where pull requests are read from.
@@ -196,7 +196,7 @@ By default, **local configuration overrides project configuration** per key (whi
 - **Project-only policy (local override rejected):**
   - `runtime.authentication` policy: `mode`, `users`, `providers.password.enabled`, and `providers.oidc.instances` (except `clientSecret`).
   - `runtime.authorization.assignments`.
-  - `git.commits.protectedBranches` and `git.commits.allowedBranches`.
+  - `git.integration`, `git.commits.protectedBranches` and `git.commits.allowedBranches`.
 - **Local-only (rejected in committed `.nevo/config.yaml`):**
   - `runtime.server.tls.certFile` and `keyFile`.
   - `runtime.authentication.localUserId`, `providers.password.accounts`, and `providers.oidc.instances.<id>.clientSecret`.

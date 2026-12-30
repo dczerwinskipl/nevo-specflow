@@ -212,6 +212,20 @@ describe('Version Control worktree policy (VC01)', () => {
     }
   });
 
+  it('reads git.integration from the committed file only', () => {
+    const git = (integration: unknown) => ({ git: { enabled: true, integration } });
+    expect(parseGitWorktreePolicy(git(undefined)).integration).toBeUndefined();
+    expect(parseGitWorktreePolicy(git('local')).integration).toBe('local');
+    expect(parseGitWorktreePolicy(git('pull-request')).integration).toBe('pull-request');
+    for (const refused of ['merge', '', null, true]) {
+      expect(() => parseGitWorktreePolicy(git(refused))).toThrow('git.integration');
+    }
+
+    expect(() =>
+      parseGitWorktreePolicy(git('local'), { git: { integration: 'pull-request' } }),
+    ).toThrow('git.integration can be set only in the project configuration.');
+  });
+
   describe('git.worktreesRoot (workstation-local)', () => {
     const home = resolve('/work/repo');
     const common = join(home, '.git');

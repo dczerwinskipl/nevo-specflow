@@ -20,6 +20,7 @@ const SHAPE = {
   git: {
     enabled: 'text',
     integrationTargetBranch: 'text',
+    integration: 'text',
     worktreesRoot: 'text',
     worktrees: { branchPattern: 'text', baseRef: 'text', buildOutput: 'text' },
     commits: {
@@ -109,6 +110,11 @@ export function gitSettings(git: ProjectGit, hosting: HostingFacts): GitSettings
       [...defaults.buildOutput],
     ),
     integrationTargetBranch: setting('integrationTargetBranch', policy.integrationTargetBranch),
+    integration: setting(
+      'integration',
+      policy.integration ?? git.defaultIntegration,
+      git.defaultIntegration,
+    ),
     worktreesRoot: setting('worktreesRoot', git.worktreesRoot, git.defaultWorktreesRoot),
     protectedBranches: setting(
       'commits.protectedBranches',

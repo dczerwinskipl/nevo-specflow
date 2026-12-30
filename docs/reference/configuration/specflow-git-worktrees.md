@@ -25,6 +25,7 @@ related:
 git:
   enabled: true
   integrationTargetBranch: develop
+  integration: pull-request # optional; unset: a pull request if the project has a remote
   worktrees:
     baseRef: develop # optional; unset starts from develop on the remote
     branchPattern: feature/{slug}
@@ -42,6 +43,7 @@ git:
 | `git.worktrees.branchPattern`   | Default `feature/{key}-{slug}`; supports `{slug}`, `{key}` (the Specification key, `nevo-12`) and `{shortId}` (each at most once, at least one required)                                                                                                                                                                                                                 |
 | `git.worktrees.buildOutput`     | Names of ignored files and folders that Close deletes with a worktree without asking; `*` and `?` match within one name. Replaces the default: `bin`, `obj`, `node_modules`, `dist`, `coverage`, `.turbo`, `.next`, `.vs`, `TestResults`, `*.tsbuildinfo`. At most 50                                                                                                    |
 | `git.integrationTargetBranch`   | Optional short local branch name for later default Close into **primary** with `git.enabled: true`; primary must physically have that branch checked out                                                                                                                                                                                                                 |
+| `git.integration`               | Optional `pull-request` or `local`: how Close brings a finished Specification into the integration branch. See [Integration](#integration)                                                                                                                                                                                                                               |
 | `git.commits.protectedBranches` | Optional list of branch patterns on which the Engine never commits (default: none). See [Engine commits and protected branches](#engine-commits-and-protected-branches)                                                                                                                                                                                                  |
 | `git.commits.allowedBranches`   | Optional allow-list of branch patterns; when non-empty the Engine commits only on matching branches (default: none = any branch)                                                                                                                                                                                                                                         |
 | `git.commits.auto.documents`    | Optional boolean (default `false`). `true`: the Engine commits document edits by itself; otherwise they are saved and recorded as uncommitted until a manual commit. See [Auto-commit per capability](#auto-commit-per-capability)                                                                                                                                       |
@@ -57,6 +59,22 @@ reservation, so a client preview cannot know its number before the Create runs.
 The workstation-local config cannot override committed `git` policy, with three exceptions: the
 machine-specific worktree folder, `git.commits.auto` (see below) and `git.hosting`, where pull
 requests are read from ([Git host configuration](git-hosting.md)).
+
+## Integration
+
+`git.integration` is a rule of the team: the workstation-local config refuses it.
+
+| Setting        | Git remote | Close                                                    |
+| -------------- | ---------- | -------------------------------------------------------- |
+| unset          | none       | local                                                    |
+| unset          | any        | through a pull request                                   |
+| `pull-request` | none       | refused: the project has no remote                       |
+| `pull-request` | any        | through a pull request                                   |
+| `local`        | any, none  | merges into the local integration branch, pushes nothing |
+
+Only a worktree that goes into `git.integrationTargetBranch` can use a pull request. A Specification in
+the main folder, or in a worktree pinned to another branch, is always closed locally. Git decides
+whether there is a remote, not the Git host: a remote without a supported host counts too.
 
 ## Engine commits and protected branches
 

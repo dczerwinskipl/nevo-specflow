@@ -248,9 +248,18 @@ function inConflict([at, text]: readonly [number, string]): readonly [number, st
   ];
 }
 
+/** Any other source file takes one of the changes above, so that a long list still reads like code. */
+const anyChange = (path: string) =>
+  /\.tsx?$/.test(path)
+    ? Object.values(CHANGES)[path.length % Object.values(CHANGES).length]
+    : undefined;
+
 /** The patch of a file of the story; a small one of any lines for a file without a text of its own. */
 export function patchOf(path: string, hasMarkers = false): string {
-  const known = CHANGES[path] ?? CHANGES_BY_KIND.find(([ending]) => path.endsWith(ending))?.[1];
+  const known =
+    CHANGES[path] ??
+    CHANGES_BY_KIND.find(([ending]) => path.endsWith(ending))?.[1] ??
+    anyChange(path);
   if (!known) {
     return samplePatch(fakeChangedFile(path));
   }

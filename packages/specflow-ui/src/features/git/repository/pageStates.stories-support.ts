@@ -289,6 +289,111 @@ function mergeState({
   });
 }
 
+/* The states that the order of the page was accepted with: a pull request of 38 files. */
+const BOOKING = [
+  ...['BookingForm.test.tsx', 'BookingForm.tsx', 'CalendarPage.tsx', 'DayView.test.tsx'],
+  ...['DayView.tsx', 'SlotPicker.test.tsx', 'SlotPicker.tsx', 'WeekView.test.tsx', 'WeekView.tsx'],
+  ...['api.test.ts', 'api.ts', 'slots.test.ts', 'slots.ts', 'week.test.ts', 'week.ts'],
+].map((name) => `src/booking/${name}`);
+const IN_PULL = [
+  'src/app/navigation.ts',
+  'src/app/routes.tsx',
+  ...BOOKING,
+  ...['CalendarGrid.test.tsx', 'CalendarGrid.tsx', 'CalendarHeader.tsx'].map(
+    (name) => `src/calendar/${name}`,
+  ),
+  ...['dates.test.ts', 'dates.ts', 'timeZones.ts'].map((name) => `src/calendar/${name}`),
+  ...['GuestPicker.tsx', 'guests.ts'].map((name) => `src/guests/${name}`),
+  ...['ReminderSettings.tsx', 'reminders.test.ts', 'reminders.ts', 'schedule.ts'].map(
+    (name) => `src/reminders/${name}`,
+  ),
+  ...['RoomFilter.tsx', 'RoomPicker.test.tsx', 'RoomPicker.tsx', 'equipment.ts', 'rooms.ts'].map(
+    (name) => `src/rooms/${name}`,
+  ),
+  ...['DateField.tsx', 'Popover.tsx', 'Tag.tsx', 'TimeRange.tsx'].map((name) => `src/ui/${name}`),
+];
+const THREE = ['src/booking/SlotPicker.tsx', 'src/booking/slots.ts', 'src/booking/week.ts'];
+const BEFORE_TWO = shaOf('head~2');
+const twoToPush = chain(2, {
+  base: BEFORE_TWO,
+  subject: named([LATEST, 'feat(booking): widok tygodnia pokazuje zajęte godziny']),
+});
+const fiveInMain = chain(5, {
+  head: TIP,
+  subject: named([
+    'feat(rooms): lista sal z wyszukiwaniem i filtrem po wyposażeniu (#84)',
+    'fix(http): przerwij zapytanie, gdy użytkownik zamknie stronę (#83)',
+    'chore: zaktualizuj React do 19.2 (#82)',
+    'fix(auth): odśwież sesję przed wygaśnięciem (#81)',
+    'docs: opis konfiguracji powiadomień (#79)',
+  ]),
+});
+const squashed = chain(1, {
+  head: TIP,
+  subject: () => 'feat(booking): kalendarz z widokiem dnia i tygodnia (#80)',
+});
+const inMain = (list: readonly BranchCommit[]) => ({
+  range: 'incoming' as const,
+  head: HEAD,
+  total: list.length,
+  commits: [...list],
+  canViewChanges: true,
+});
+/** The pull request without the last two commits. */
+const withoutTwo = (overrides: Partial<ChangeRequest> = {}) =>
+  open({
+    headline: 'ready',
+    headCommit: BEFORE_TWO,
+    range: { base: BASE, head: BEFORE_TWO },
+    ...overrides,
+  });
+const comparedPull = {
+  changed: { [HEAD]: IN_PULL, [BEFORE_TWO]: IN_PULL },
+  comparison: comparisonOf({
+    commits,
+    integration: { state: 'changes', base: BASE, paths: IN_PULL, total: IN_PULL.length },
+  }),
+} satisfies Partial<PageState>;
+
+/** Everything waits at once: files on disk, two commits here, five in main. */
+const localWork = (paths: readonly string[] = THREE): PageState =>
+  stateOf({
+    ...comparedPull,
+    status: preview({
+      behind: 5,
+      blockers: paths.length > 0 ? [{ ...DIRTY_BLOCKS, paths: [...paths] }] : [],
+    }),
+    incoming: inMain(fiveInMain),
+    remote: remoteOf({ unpushed: twoToPush }),
+    git:
+      paths.length > 0
+        ? gitOf({ files: filesOf(...paths), waits: { close: 'uncommitted-files' } })
+        : gitOf(),
+    requests: withoutTwo(),
+    lists: { incoming: fiveInMain, outgoing: twoToPush },
+  });
+
+/** The host has everything there is. */
+const allPushed = (pull: Partial<ChangeRequest>): PageState =>
+  stateOf({ ...comparedPull, requests: open(pull) });
+
+/** A merge that waits, beside the same two commits and five of main. */
+const mergeOfPull = (options: Parameters<typeof mergeState>[0]): PageState => ({
+  ...mergeState({ incoming: fiveInMain, ...options }),
+  ...comparedPull,
+  remote: remoteOf({ unpushed: twoToPush, blockers: [OPEN_UPDATE] }),
+  requests: withoutTwo({ headline: 'conflict' }),
+  lists: { incoming: fiveInMain, outgoing: twoToPush },
+});
+
+const AGENT_WORKS = {
+  kind: 'agent-turn',
+  summary: 'An agent works.',
+  reason: '-',
+  remedy: '-',
+  holder: { kind: 'external', operationId: 'turn', ownerId: 'recent', phase: 'dispatched' },
+} satisfies BranchUpdateBlocker;
+
 /** The update is open for SpecFlow, and Git shows something else. */
 function endedElsewhere(
   stage: BranchUpdateOperation['stage'],
@@ -310,6 +415,75 @@ const NO_REMOTE_RIGHTS = { fetch: false, push: false, pull: false, pullIntegrati
 const NO_HOST_RIGHTS = { push: false, merge: false };
 
 export const pageStates = {
+  'local-work': () => localWork(),
+  'local-files': () => localWork(IN_PULL.slice(0, 32)),
+  'pull-ready': () => allPushed({ headline: 'ready' }),
+  'pull-review': () =>
+    allPushed({
+      headline: 'review',
+      ci: { result: 'passed', required: true, passed: 5, total: 5 },
+    }),
+  'pull-ci-failed': () => ({
+    ...localWork(),
+    requests: withoutTwo({
+      headline: 'ci-failed',
+      ci: { result: 'failed', required: true, passed: 4, total: 5 },
+    }),
+  }),
+  'pull-ci-running': () => ({
+    ...localWork(),
+    requests: withoutTwo({
+      headline: 'ci-running',
+      ci: { result: 'running', required: true, passed: 3, total: 5 },
+    }),
+  }),
+  'pull-conflict': () => ({ ...localWork(), requests: withoutTwo({ headline: 'conflict' }) }),
+  'no-pull': () => ({ ...localWork(), requests: requestsOf([], { create: 'available' }) }),
+  'clean-no-pull': () =>
+    stateOf({ ...comparedPull, requests: requestsOf([], { create: 'available' }) }),
+  'agent-works': () => ({
+    ...localWork(),
+    status: preview({ behind: 5, blockers: [AGENT_WORKS] }),
+    git: gitOf({
+      files: filesOf(...THREE),
+      waits: { close: 'uncommitted-files', commit: 'agent-working' },
+    }),
+    remote: remoteOf({ unpushed: twoToPush, blockers: [AGENT_WORKS] }),
+  }),
+  'update-runs': () => ({ ...localWork([]), runs: 'update' }),
+  'merge-open': () =>
+    mergeOfPull({ resolved: [BOTH[1]!], outside: [{ path: 'src/booking/week.ts' }] }),
+  'merge-many': () =>
+    mergeOfPull({
+      conflicts: IN_PULL.map((path, index) => ({
+        path,
+        kind: index % 9 === 1 ? 'delete-modify' : 'content',
+      })),
+      resolved: IN_PULL.filter((_, index) => index % 5 === 4),
+      outside: [{ path: 'docs/booking.md' }],
+    }),
+  'merge-many-choices': () =>
+    mergeOfPull({
+      conflicts: IN_PULL.map((path) => ({ path, kind: 'delete-modify' })),
+      resolved: [],
+      outside: [{ path: 'docs/booking.md' }],
+    }),
+  'merge-many-last': () =>
+    mergeOfPull({
+      conflicts: IN_PULL.map((path) => ({ path, kind: 'content' })),
+      outside: ['docs/booking.md', 'docs/rooms.md', 'src/index.ts'].map((path) => ({ path })),
+    }),
+  'merged-all': () =>
+    stateOf({
+      ...merged,
+      status: preview({ behind: 1 }),
+      incoming: inMain(squashed),
+      lists: { incoming: squashed },
+      comparison: comparisonOf({
+        commits: { total: 149, merged: [{ reference: '#80', count: 149 }], rest: 0 },
+        integration: { state: 'integrated' },
+      }),
+    }),
   owner: () =>
     stateOf({
       ...oneToPush,

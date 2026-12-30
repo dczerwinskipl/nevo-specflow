@@ -155,7 +155,9 @@ export const Created: Story = {
     await waitFor(() =>
       expect(within(canvasElement.ownerDocument.body).queryByRole('dialog')).toBeNull(),
     );
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^#82/ })).toHaveFocus());
+    await waitFor(() =>
+      expect(canvas.getByRole('button', { name: /^Pull request #82/ })).toHaveFocus(),
+    );
   },
 };
 

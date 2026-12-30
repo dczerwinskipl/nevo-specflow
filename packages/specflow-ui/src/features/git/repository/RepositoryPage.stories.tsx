@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { pageStates } from './pageStates.stories-support';
 import { RepositoryPageStory } from './RepositoryPage.stories-support';
 
-/** The Repository page of a Specification: where its changes are, what waits, and what they are. */
+/** The Branch page of a Specification: its pull request, what waits on the branch, and the changes. */
 const meta = {
   title: 'SpecFlow/Git/Repository page',
   component: RepositoryPageStory,
@@ -28,3 +28,42 @@ const phone = { viewport: { value: 'mobile1', isRotated: false } };
 
 export const Everything: Story = visual;
 export const EverythingOnPhone: Story = { ...visual, globals: phone };
+
+const onPhone = { globals: phone } satisfies Partial<Story>;
+
+/** Files on disk, two commits here and five in main: the pull request leads, and says what it lacks. */
+export const OpenPullRequest: Story = { ...visual, args: { state: 'local-work' } };
+export const OpenPullRequestOnPhone: Story = { ...OpenPullRequest, ...onPhone };
+export const PullRequestReady: Story = { args: { state: 'pull-ready' } };
+export const PullRequestReadyOnPhone: Story = { ...PullRequestReady, ...onPhone };
+export const ChecksFailedOnPhone: Story = { args: { state: 'pull-ci-failed' }, ...onPhone };
+export const ChecksRunOnPhone: Story = { args: { state: 'pull-ci-running' }, ...onPhone };
+export const WaitsForReviewOnPhone: Story = { args: { state: 'pull-review' }, ...onPhone };
+export const ConflictOnTheHostOnPhone: Story = { args: { state: 'pull-conflict' }, ...onPhone };
+export const NoPullRequest: Story = { args: { state: 'no-pull' } };
+export const NoPullRequestOnPhone: Story = { ...NoPullRequest, ...onPhone };
+export const NothingToDo: Story = { args: { state: 'clean-no-pull' } };
+export const NothingToDoOnPhone: Story = { ...NothingToDo, ...onPhone };
+export const ManyFiles: Story = { args: { state: 'local-files' } };
+export const ManyFilesOnPhone: Story = { ...ManyFiles, ...onPhone };
+export const AgentWorks: Story = { args: { state: 'agent-works' } };
+export const AgentWorksOnPhone: Story = { ...AgentWorks, ...onPhone };
+export const Conflict: Story = { ...visual, args: { state: 'merge-open' } };
+export const ConflictOnPhone: Story = { ...Conflict, ...onPhone };
+/** The pull request stays on the first screen, however many files are in conflict. */
+export const ConflictOfManyFiles: Story = { args: { state: 'merge-many' } };
+export const ConflictOfManyFilesOnPhone: Story = { ...ConflictOfManyFiles, ...onPhone };
+export const VersionsToChooseOnPhone: Story = { args: { state: 'merge-many-choices' }, ...onPhone };
+export const FilesOutsideTheConflictOnPhone: Story = {
+  args: { state: 'merge-many-last' },
+  ...onPhone,
+};
+export const ReviewOfTheConflictOnPhone: Story = {
+  args: { state: 'conflict-resolved' },
+  ...onPhone,
+};
+/** Newer work after a squash merge. */
+export const MergedWithNewerWork: Story = { args: { state: 'after-merge' } };
+export const MergedWithNewerWorkOnPhone: Story = { ...MergedWithNewerWork, ...onPhone };
+export const Merged: Story = { args: { state: 'merged-all' } };
+export const MergedOnPhone: Story = { ...Merged, ...onPhone };

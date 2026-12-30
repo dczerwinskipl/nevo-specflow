@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ThemeProvider } from '@nevo/ui';
 import type { ComponentProps } from 'react';
 import type { AuthSessionResponse } from '@nevo/specflow-contracts/authentication';
@@ -73,10 +73,10 @@ describe('AccountMenu', () => {
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
   });
 
-  it('offers Sign out only to a signed-in user', () => {
+  it('offers Sign out only to a signed-in user', async () => {
     const onSignOut = vi.fn();
     fireEvent.click(within(openMenu({ onSignOut })).getByRole('menuitem', { name: 'Sign out' }));
-    expect(onSignOut).toHaveBeenCalledOnce();
+    await waitFor(() => expect(onSignOut).toHaveBeenCalledOnce());
     cleanup();
 
     const local: AuthSessionResponse = {

@@ -1970,6 +1970,7 @@
     "discardSavedRequest": "Odrzuć zapisane żądanie",
     "unconfirmedCheck": "Sprawdź sesję",
     "unconfirmedCheckBody": "Możesz też sprawdzić sesję: jeśli wiadomość dotarła, SpecFlow to potwierdzi; jeśli nie, możesz ją poprawić i wysłać ponownie. Jeśli dotrze później, pojawi się w rozmowie.",
+    "unconfirmedDiscardWarning": "Odrzucenie zapisanego żądania czyści je tylko w tej przeglądarce — nie anuluje operacji w Runtime. Ponowne wysłanie tej wiadomości może wykonać ją drugi raz.",
     "modeModelUnsupported": "Tryb {{mode}} nie obsługuje modelu {{model}}. Aby wysłać, wybierz inny model lub tryb pracy.",
     "notice": {
       "source": "SpecFlow:",

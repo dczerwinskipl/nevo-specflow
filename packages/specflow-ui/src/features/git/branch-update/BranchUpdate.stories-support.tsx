@@ -33,7 +33,13 @@ import { providerLimitsScenario } from '../../sessions/limits/providerLimits.sto
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import type { RepoContext } from '../../specs/read-model';
 import { RepositoryView } from '../views/RepositoryView';
-import type { BranchCommit, BranchUpdateAbortReport, BranchUpdateApi } from './api';
+import type {
+  BranchCommit,
+  BranchCommitRange,
+  BranchComparison,
+  BranchUpdateAbortReport,
+  BranchUpdateApi,
+} from './api';
 import { BranchUpdatePanel } from './BranchUpdatePanel';
 import { CommitHistoryPanel } from './CommitHistoryPanel';
 import type { OpenBranchCommitChanges } from './CommitHistory';
@@ -728,6 +734,10 @@ export function fakeBranchUpdateApi(
     readonly runsAt?: { readonly stage: BranchUpdateOperation['stage'] | undefined };
     /** The branch's own commits (`main..HEAD`), when not the default fixture. */
     readonly commits?: readonly BranchCommit[];
+    /** The commits of the other ranges, when not the default fixture. */
+    readonly lists?: Partial<Record<Exclude<BranchCommitRange, 'branch'>, readonly BranchCommit[]>>;
+    /** What the branch has that the integration branch does not; without it the read fails. */
+    readonly comparison?: () => BranchComparison;
   } = {},
 ): BranchUpdateApi {
   let status = initial;
@@ -969,7 +979,16 @@ export function fakeBranchUpdateApi(
       return Promise.resolve(abortReport());
     },
     commits: (_specId, input) => {
-      const all = input.range === 'incoming' ? INCOMING : branchCommits;
+      const listed =
+        input.range === 'branch'
+          ? branchCommits
+          : (options.lists?.[input.range] ?? (input.range === 'incoming' ? INCOMING : []));
+      const q = input.q?.toLowerCase();
+      const all = q
+        ? listed.filter((one) =>
+            [one.sha, one.subject, one.author.name].some((text) => text.toLowerCase().includes(q)),
+          )
+        : listed;
       const start = input.cursor ? Number(input.cursor) : 0;
       const limit = input.limit ?? 50;
       const page = all.slice(start, start + limit);
@@ -977,14 +996,20 @@ export function fakeBranchUpdateApi(
 
       return Promise.resolve({
         range: input.range,
-        integration: { branch: INTEGRATION, commit: sha('b2') },
+        ...(input.range === 'branch' || input.range === 'incoming'
+          ? { integration: { branch: INTEGRATION, commit: sha('b2') } }
+          : {}),
         head: sha('a1'),
         total: all.length,
         commits: [...page],
         ...(next ? { nextCursor: next } : {}),
-        canViewChanges: input.range === 'branch',
+        canViewChanges: true,
       });
     },
+    comparison: () =>
+      options.comparison
+        ? Promise.resolve(options.comparison())
+        : Promise.reject(new Error('No comparison in this fixture')),
   };
 }
 

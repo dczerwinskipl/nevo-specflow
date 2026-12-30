@@ -76,7 +76,15 @@ async function workspaceOf(
 
   return {
     ...workspace,
-    checkout: { kind: 'linked', integrationBranch: { branch: 'main', source: 'configured' } },
+    // The Close removed the worktree, unless something of it is left to do.
+    ...(archived && !closing
+      ? {}
+      : {
+          checkout: {
+            kind: 'linked' as const,
+            integrationBranch: { branch: 'main', source: 'configured' as const },
+          },
+        }),
     ...(closing ? { closing: closings[closing]() } : {}),
     ...(archived ? { closedAt: minutesAgo(12), archiveChangeRequest: ARCHIVE_REQUEST } : {}),
     ...(without && tasks.state === 'available'
@@ -247,7 +255,7 @@ export function overviewPullRequestSource(props: OverviewPullRequestProps): Cont
     taskList: (query) => controlCenterTaskList(scenario, query),
     history: () => controlCenterHistory(scenario),
     closes: closesOf(props),
-    ...branchOf(props),
+    ...(props.archived && !props.closing ? {} : branchOf(props)),
     changeRequests:
       pullRequest === 'reading'
         ? READING

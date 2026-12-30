@@ -427,10 +427,18 @@ describe('a Close through a pull request, on the Overview', () => {
   });
 
   it('names in a refused dialog what Now would do', async () => {
-    show({ phase: 'closing', pullRequest: 'merged-now', close: 'missing' });
-    const dialog = await openDialog();
+    show({ phase: 'closing', pullRequest: 'update-first', close: 'missing' });
+    await waitFor(() => expect(next()[1]).toBe('*Update branch'));
+    fireEvent.keyDown(await screen.findByRole('button', { name: 'More actions' }), {
+      key: 'Enter',
+    });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Close specification' }));
+    const dialog = await screen.findByRole('dialog');
 
-    await waitFor(() => expect(said(dialog)).toContain('Some changes are not in main'));
+    expect(await within(dialog).findByRole('button', { name: 'Update branch' })).toBeTruthy();
+    expect(said(dialog)).toContain('7 commits are not in main');
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Show' }));
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(7);
     expect(within(dialog).queryByRole('button', { name: 'Close specification' })).toBeNull();
   });
 
@@ -457,8 +465,16 @@ describe('a Close through a pull request, on the Overview', () => {
     const link = await screen.findByRole('link', { name: /#83/ });
     expect(link.getAttribute('href')).toBe('https://github.com/nevo/nevo-crm/pull/83');
     expect(screen.getByText('Archive PR')).toBeTruthy();
+    expect(document.querySelector('[data-page-kind]')?.textContent).toMatch(/· Closed$/);
     expect(screen.queryByRole('button', { name: 'Close specification' })).toBeNull();
-    // Its pages are those of the archive.
+  });
+
+  it('moves to the archive once it is closed, also while the local branch waits', async () => {
+    const props = { phase: 'closing', pullRequest: 'merged-now', archived: true } as const;
+    show({ ...props, closing: 'main-behind' });
+
+    expect(await screen.findByRole('button', { name: 'Check again' })).toBeTruthy();
+    expect(document.querySelector('[data-page-kind]')?.textContent).toMatch(/· Closed$/);
     await waitFor(() =>
       expect(document.querySelector('a[href^="/specs/"][href*="collection=archive"]')).toBeTruthy(),
     );

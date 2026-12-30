@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, screen } from 'storybook/test';
+import { expect, screen, within } from 'storybook/test';
 import { OverviewPullRequest } from './OverviewPullRequest.stories-support';
 
 const meta = {
@@ -89,7 +89,7 @@ export const ClosedMainBehind: Story = {
   args: { pullRequest: 'merged-now', archived: true, closing: 'main-behind' },
 };
 
-const opensClose: Story['play'] = async ({ canvas, userEvent }) => {
+const opensClose: NonNullable<Story['play']> = async ({ canvas, userEvent }) => {
   await userEvent.click(
     await canvas.findByRole('button', { name: /^(Close specification|Zamknij specyfikację)$/ }),
   );
@@ -97,7 +97,7 @@ const opensClose: Story['play'] = async ({ canvas, userEvent }) => {
 };
 
 /** The menu offers the Close while Now names another step. */
-const opensCloseFromMenu: Story['play'] = async ({ canvas, userEvent }) => {
+const opensCloseFromMenu: NonNullable<Story['play']> = async ({ canvas, userEvent }) => {
   await userEvent.click(
     await canvas.findByRole('button', { name: /^(More actions|Więcej akcji)$/ }),
   );
@@ -108,19 +108,37 @@ const opensCloseFromMenu: Story['play'] = async ({ canvas, userEvent }) => {
 /** The branch is merged: the dialog names that pull request and what SpecFlow does. */
 export const CloseDialog: Story = {
   ...visual,
+  tags: ['contract', 'visual'],
   args: { pullRequest: 'merged-now' },
   play: opensClose,
+};
+/** Confirmed: the same progress as in Now, and nothing more to do in the dialog. */
+export const CloseDialogAccepted: Story = {
+  ...visual,
+  tags: ['contract', 'visual'],
+  args: { pullRequest: 'merged-now', close: 'accepted' },
+  play: async (context) => {
+    await opensClose(context);
+    const dialog = within(await screen.findByRole('dialog'));
+    await context.userEvent.click(
+      await dialog.findByRole('button', { name: /^(Close specification|Zamknij specyfikację)$/ }),
+    );
+    await expect(await dialog.findByText(/#83 z archiwum|#83 with the archive/)).toBeVisible();
+  },
 };
 /** The pull request is open: nothing to confirm, one thing to do. */
 export const CloseDialogRequestOpen: Story = {
   ...visual,
+  tags: ['contract', 'visual'],
   args: { pullRequest: 'passed', close: 'request-open' },
   play: opensCloseFromMenu,
 };
 /** Something of the branch is not in `main`. */
 export const CloseDialogRefused: Story = {
-  args: { pullRequest: 'merged-now', close: 'missing' },
-  play: opensClose,
+  ...visual,
+  tags: ['contract', 'visual'],
+  args: { pullRequest: 'update-first', close: 'missing' },
+  play: opensCloseFromMenu,
 };
 export const NoPullRequest: Story = { args: { pullRequest: 'none' } };
 /** Somebody merges on a host that SpecFlow cannot ask. */

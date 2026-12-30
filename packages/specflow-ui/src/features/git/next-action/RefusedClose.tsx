@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@nevo/ui';
 import { message, useMessage } from '../../../i18n/message';
 import { StatusFact } from '../../../shared/dialog-status';
+import { useBranchCommits } from '../branch-update/queries';
 import { readCheckoutAndHostAgain } from '../read-model';
 import { NextStepButton } from './NextStepButton';
 import { kindOfRefusal, refusedCloseDetail, refusedCloseText } from './notIntegrated';
@@ -43,14 +44,12 @@ export function RefusedCloseStatus(props: RefusedCloseProps) {
     ({ state, base }) => state === 'merged' && base === refusal.branch,
   );
   const detail = refusedCloseDetail(refusal, merged?.reference);
-  const left = [
-    ...(refusal.paths ?? []),
-    // The newest commits are the ones that no merged pull request brought.
-    ...(merged && next
-      ? model.history.first.slice(0, model.comparison?.commits.rest ?? 0)
-      : []
-    ).map(({ subject }) => subject),
-  ];
+  // The newest commits are the ones that no merged pull request brought.
+  const rest = merged && next ? (model.comparison?.commits.rest ?? 0) : 0;
+  const commits = useBranchCommits(specId, rest > 0).data?.pages.flatMap((page) => page.commits);
+  const named = commits?.slice(0, rest).map(({ subject }) => subject) ?? [];
+  const more = named.length > 0 ? rest - named.length : 0;
+  const left = [...(refusal.paths ?? []), ...named];
 
   return (
     <StatusFact
@@ -65,6 +64,11 @@ export function RefusedCloseStatus(props: RefusedCloseProps) {
                 {name}
               </li>
             ))}
+            {more > 0 ? (
+              <li className="list-none text-content-muted">
+                {t('workflowExecution.exit.more', { count: more })}
+              </li>
+            ) : null}
           </ul>
         ) : undefined
       }

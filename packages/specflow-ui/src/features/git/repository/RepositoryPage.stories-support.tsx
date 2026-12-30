@@ -42,7 +42,7 @@ import {
   type PageState,
   type PageStateName,
 } from './pageStates.stories-support';
-import { patchOf } from './patches.stories-support';
+import { deletionOf, patchOf } from './patches.stories-support';
 import { chain, minutesAgo, previewOf, SPEC, statusOf } from './reads.stories-support';
 
 const localSession: AuthSessionResponse = {
@@ -163,7 +163,9 @@ function changesApi(state: PageState, disk?: MergeDisk): CommitChangesApi {
             path,
             ...(path.endsWith('.png')
               ? { binary: true, additions: 0, deletions: 0, oldSize: 48_200, newSize: 51_700 }
-              : {}),
+              : isDeleted(path)
+                ? { status: 'D', additions: 0, deletions: deletionOf(path).deletions }
+                : {}),
             content: disk?.files.has(path)
               ? disk.files.get(path)
               : isDeleted(path)
@@ -182,7 +184,7 @@ function changesApi(state: PageState, disk?: MergeDisk): CommitChangesApi {
             return { path, state: 'stale' as const };
           }
 
-          const patch = patchOf(path, hasMarkers(path));
+          const patch = isDeleted(path) ? deletionOf(path).patch : patchOf(path, hasMarkers(path));
 
           return { path, state: 'patch' as const, patch, bytes: patch.length };
         }),

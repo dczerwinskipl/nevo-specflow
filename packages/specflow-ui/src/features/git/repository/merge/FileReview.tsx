@@ -356,7 +356,7 @@ export function ReviewAfterFile({
   const review = onNext && reviews?.of(file);
 
   return review ? (
-    <div className="grid justify-items-start gap-2 px-4 pt-4 pb-6 text-body-md text-content-secondary">
+    <div className="grid justify-items-start gap-1 px-4 pt-4 pb-6 text-body-md text-content-secondary">
       {review.isReviewed ? (
         <ReviewedMark />
       ) : (

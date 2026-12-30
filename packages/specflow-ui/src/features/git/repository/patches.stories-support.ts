@@ -274,3 +274,23 @@ export function patchOf(path: string, hasMarkers = false): string {
 @@ -${at},${count('+')} +${at},${count('-')} @@
 ${text}`;
 }
+
+/** The patch of a file that is deleted: everything it held is taken out. */
+export function deletionOf(path: string): { readonly patch: string; readonly deletions: number } {
+  const lines = (CHANGES[path]?.[1] ?? '-\n')
+    .split('\n')
+    .slice(0, -1)
+    .filter((line) => !line.startsWith('+'))
+    .map((line) => `-${line.slice(1)}`);
+
+  return {
+    deletions: lines.length,
+    patch: `diff --git a/${path} b/${path}
+deleted file mode 100644
+--- a/${path}
++++ /dev/null
+@@ -1,${lines.length} +0,0 @@
+${lines.join('\n')}
+`,
+  };
+}

@@ -108,6 +108,10 @@ export const CloseStopped: Story = {
   ...visual,
   args: { pullRequest: 'merged-now', closing: 'ci-failed' },
 };
+/** No check of the archive runs, for example behind a path filter. */
+export const CloseSilentCi: Story = {
+  args: { pullRequest: 'merged-now', closing: 'ci-silent' },
+};
 /** What helps is a decision of the person: SpecFlow writes the archive again. */
 export const CloseStoppedForGood: Story = {
   args: { pullRequest: 'merged-now', closing: 'files-changed' },

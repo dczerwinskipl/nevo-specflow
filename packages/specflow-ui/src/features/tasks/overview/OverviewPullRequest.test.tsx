@@ -510,25 +510,31 @@ describe('a Close through a pull request, on the Overview', () => {
 
   const ALONE = 'You can dismiss this dialog. SpecFlow finishes by itself.';
 
-  it('does not say in the dialog that it goes on alone once it stopped', async () => {
-    const props = { phase: 'closing', pullRequest: 'merged-now' } as const;
-    const { closes } = overviewPullRequestSource(props);
-    const stopped = closings['ci-failed']();
-    const close = () =>
-      Promise.resolve({
-        operationId: stopped.operationId,
-        specId: SPEC,
-        kind: 'specification-close' as const,
-        status: 'in-progress' as const,
-        closing: stopped,
-      });
-    show(props, { closes: { ...closes, close } });
-    const dialog = await openDialog();
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
+  it.each([
+    ['ci-silent', 'CI did not start'],
+    ['ci-failed', 'CI failed'],
+  ] as const)(
+    'does not say in the dialog that it goes on alone once it stopped: %s',
+    async (closing, why) => {
+      const props = { phase: 'closing', pullRequest: 'merged-now' } as const;
+      const { closes } = overviewPullRequestSource(props);
+      const stopped = closings[closing]();
+      const close = () =>
+        Promise.resolve({
+          operationId: stopped.operationId,
+          specId: SPEC,
+          kind: 'specification-close' as const,
+          status: 'in-progress' as const,
+          closing: stopped,
+        });
+      show(props, { closes: { ...closes, close } });
+      const dialog = await openDialog();
+      fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
 
-    await waitFor(() => expect(said(dialog)).toContain('CI failed'));
-    expect(said(dialog)).not.toContain(ALONE);
-  });
+      await waitFor(() => expect(said(dialog)).toContain(why));
+      expect(said(dialog)).not.toContain(ALONE);
+    },
+  );
 
   it('is confirmed for what is merged, then followed in the dialog and in Now', async () => {
     const props = { phase: 'closing', pullRequest: 'merged-now', close: 'accepted' } as const;
@@ -679,6 +685,7 @@ describe('a Close through a pull request, on the Overview', () => {
 
     it.each<[ClosingScenario, string[]]>([
       ['ci-running', ['PR #83 with the archive is waiting for CI > host']],
+      ['ci-silent', ['PR #83 with the archive: CI did not start', '*Open PR #83']],
       ['ci-failed', ['PR #83 with the archive: CI failed', '*Open PR #83']],
       ['cancelling', ['The closing is being cancelled']],
     ])('is alone in Now, and nothing else can be started: %s', async (closing, said) => {

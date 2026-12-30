@@ -136,6 +136,7 @@ function lineOf(closing: SpecificationClosing, names: ClosingNames, isStopped: b
     case 'merge-refused':
       return refusedFor(standing.kind, standing.reason, { request, host, target });
     case 'ci-running':
+    case 'ci-silent':
     case 'ci-failed':
     case 'ci-unknown':
     case 'review':
@@ -204,6 +205,7 @@ function stepOf({
       return { do: 'cancel-closing' };
     case 'not-allowed':
       return { do: 'take-closing' };
+    case 'ci-silent':
     case 'ci-failed':
     case 'ci-unknown':
     case 'review':

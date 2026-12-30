@@ -5855,6 +5855,7 @@
         "push-refused": "The archive could not be pushed",
         "request-refused": "{{host}} did not open the pull request with the archive",
         "ci-running": "{{request}} is waiting for CI",
+        "ci-silent": "{{request}}: CI did not start",
         "ci-failed": "{{request}}: CI failed",
         "ci-unknown": "{{request}}: CI cannot be read",
         "review": "{{request}} is waiting for a review",

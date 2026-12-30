@@ -112,8 +112,8 @@ describe('what a closing waits for', () => {
     expect(said(closing(overrides)).slice(0, 2)).toEqual(expected);
   });
 
-  it('marks the step it stopped at', () => {
+  it.each(['ci-silent', 'ci-failed'] as const)('marks the step it stopped at: %s', (kind) => {
     expect(statuses(closing())).toEqual(['done', 'running', 'pending', 'pending', 'pending']);
-    expect(statuses(closing({ standing: { kind: 'ci-failed', at: ago(1) } }))[1]).toBe('failed');
+    expect(statuses(closing({ standing: { kind, at: ago(1) } }))[1]).toBe('failed');
   });
 });

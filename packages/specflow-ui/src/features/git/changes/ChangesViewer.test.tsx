@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
 import { ThemeProvider } from '@nevo/ui';
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
+import { NearIntersectionObserver } from '../../../../test-support/app/NearIntersectionObserver';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
@@ -38,25 +39,6 @@ vi.mock('@nevo/ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nevo/ui')>()),
   useAppContentScrollOwner: () => scrollOwner,
 }));
-
-/* The list's viewport watcher: every observed card body is near at once (jsdom has no layout). */
-class NearIntersectionObserver {
-  constructor(private readonly callback: IntersectionObserverCallback) {}
-  observe(target: Element) {
-    queueMicrotask(() =>
-      this.callback(
-        [{ isIntersecting: true, target } as unknown as IntersectionObserverEntry],
-        this as unknown as IntersectionObserver,
-      ),
-    );
-  }
-  unobserve() {
-    return undefined;
-  }
-  disconnect() {
-    return undefined;
-  }
-}
 
 /** The viewer's width as its `ResizeObserver` reads it. */
 let viewerWidth = 800;
@@ -779,6 +761,67 @@ describe('the Changes viewer', () => {
     });
   });
 
+  it('brings a file near the end up as the list grows, until the whole set is asked for', async () => {
+    laidOut = true;
+    const observers: { readonly call: () => void; readonly seen: Element[] }[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        private readonly seen: Element[] = [];
+        constructor(callback: (entries: readonly never[]) => void) {
+          observers.push({ call: () => callback([]), seen: this.seen });
+        }
+        observe(element: Element) {
+          this.seen.push(element);
+        }
+        unobserve = vi.fn();
+        disconnect = vi.fn();
+      },
+    );
+    let end = 1000;
+    const grow = (by: number) => {
+      end += by;
+      act(() =>
+        observers
+          .filter(({ seen }) => seen.some((element) => element.matches('[data-changes-card]')))
+          .forEach(({ call }) => call()),
+      );
+    };
+
+    const props = {
+      source: { kind: 'worktree', specId: 'spec-1' },
+      identity: { kind: 'worktree', view: 'uncommitted' },
+      keepsFocus: true,
+    } as const;
+    const api = createFakeCommitChangesApi({
+      commits: {},
+      worktree: () => fakeWorktree(manyFiles(48)),
+    });
+    const { show } = renderShown(api, { ...props, openKey: {} });
+    await waitFor(() => expect(expandedPaths()).not.toHaveLength(0));
+    const viewer = document.querySelector<HTMLElement>('[data-changes-viewer]')!;
+    let scrollTop = 0;
+    Object.defineProperty(viewer, 'scrollTop', {
+      get: () => scrollTop,
+      set: (to: number) => {
+        scrollTop = Math.min(to, end);
+      },
+    });
+    viewer.scrollTo = () => {
+      scrollTop = 0;
+    };
+
+    show({ ...props, openKey: {}, initialPath: 'src/f47.ts' });
+    await waitFor(() => expect(scrollTop).toBe(1000));
+    grow(100);
+    expect(scrollTop).toBe(1100);
+
+    show({ ...props, openKey: {} });
+    expect(scrollTop).toBe(0);
+    grow(100);
+    expect(scrollTop).toBe(0);
+  });
+
   describe('the uncommitted files', () => {
     const NEWER = '2'.repeat(64);
     const uncommitted: ChangesViewerProps = {
@@ -934,6 +977,82 @@ describe('the Changes viewer', () => {
       });
     });
 
+    describe('opened at a file that the list kept from before does not have', () => {
+      const listOf = (count: number) => fakeWorktree(manyFiles(count));
+      const jumped = () =>
+        document
+          .querySelector<HTMLElement>('[data-changes-file-header][data-jumped]')
+          ?.closest('[data-changes-card]');
+
+      /** The first visit left a list of 51 files; the second one reads it again and waits for it. */
+      async function openedAt(initialPath: string) {
+        const api = createFakeCommitChangesApi({ commits: {}, worktree: () => listOf(52) });
+        const read = Promise.withResolvers<ReturnType<typeof listOf>>();
+        const reads = vi.spyOn(api, 'worktreeManifest');
+        reads.mockResolvedValueOnce(listOf(51)).mockReturnValueOnce(read.promise);
+        const props = { ...uncommitted, initialPath, openKey: {}, keepsFocus: true };
+        const client = createSpecFlowQueryClient();
+        const tree = (
+          <InApp api={api} client={client}>
+            <ChangesViewer namedByHost {...props} />
+          </InApp>
+        );
+        const first = render(
+          <InApp api={api} client={client}>
+            <ChangesViewer namedByHost {...uncommitted} />
+          </InApp>,
+        );
+        await waitFor(() => expect(screen.getByText('51 files')).toBeTruthy());
+        await waitFor(() => expect(client.isFetching()).toBe(0));
+        first.unmount();
+        render(tree);
+        await waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
+        expect(screen.getByText('51 files')).toBeTruthy();
+
+        return {
+          client,
+          answer: async (count: number) => {
+            await act(async () => {
+              read.resolve(listOf(count));
+              await read.promise;
+            });
+            await waitFor(() => expect(screen.getByText(`${String(count)} files`)).toBeTruthy());
+            await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+          },
+        };
+      }
+
+      it('goes to it once the list has it', async () => {
+        const { answer } = await openedAt('src/f51.ts');
+        expect(jumped()).toBeUndefined();
+
+        await answer(52);
+        expect(jumped()?.getAttribute('data-changes-card')).toBe('src/f51.ts');
+      });
+
+      it.each(['wheel', 'touchMove', 'pointerDown', 'keyDown'] as const)(
+        'leaves a reader where they are who moved in it meanwhile: %s',
+        async (move) => {
+          const { answer } = await openedAt('src/f51.ts');
+          fireEvent[move](toggle('src/f00.ts')!);
+
+          await answer(52);
+          expect(toggle('src/f51.ts')?.getAttribute('aria-expanded')).not.toBe('true');
+          expect(jumped()).toBeUndefined();
+        },
+      );
+
+      it('does not go to it later, when the list was read without it', async () => {
+        const { answer, client } = await openedAt('src/f51.ts');
+        await answer(50);
+
+        await act(() => client.invalidateQueries());
+        await waitFor(() => expect(screen.getByText('52 files')).toBeTruthy());
+        await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+        expect(jumped()).toBeUndefined();
+      });
+    });
+
     it('keeps the toggles of each Specification apart', async () => {
       const api = createFakeCommitChangesApi({
         commits: {},
@@ -1047,7 +1166,7 @@ describe('the Changes viewer', () => {
         tip: 'c'.repeat(40),
         paths: ['src/a.ts'],
       },
-      identity: { kind: 'conflict', target: 'main', state: 'markers' },
+      identity: { kind: 'conflict', target: 'main' },
     };
 
     it('names both versions, without counts, and never beside each other', async () => {
@@ -1068,7 +1187,7 @@ describe('the Changes viewer', () => {
             '',
           ].join('\n'),
       });
-      renderShown(api, { ...conflict, splitByDefault: true });
+      renderShown(api, conflict);
 
       const headings = () =>
         [...document.querySelectorAll('tr[data-conflict="heading"]')].map((row) => row.textContent);
@@ -1125,7 +1244,7 @@ describe('the Changes viewer', () => {
     });
   });
 
-  it('splits by default where the host asks, until the owner chooses', async () => {
+  it('starts unified on every page, and keeps what was chosen last', async () => {
     viewerWidth = 1200;
     const api = createFakeCommitChangesApi({
       commits: { [FAKE_SHA]: fakeManifest([fakeChangedFile('src/a.ts')]) },
@@ -1134,13 +1253,11 @@ describe('the Changes viewer', () => {
       source: { kind: 'range', specId: 'spec-1', base: 'b'.repeat(40), head: FAKE_SHA },
       identity: { kind: 'pull-request', reference: '#80' },
     };
-    const { show } = renderShown(api, { ...pull, splitByDefault: true });
+    const { show } = renderShown(api, pull);
     const pressed = () =>
       screen.getByRole('button', { name: 'Split view' }).getAttribute('aria-pressed');
-    await waitFor(() => expect(pressed()).toBe('true'));
+    await waitFor(() => expect(pressed()).toBe('false'));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Split view' }));
-    expect(pressed()).toBe('false');
     fireEvent.click(screen.getByRole('button', { name: 'Split view' }));
     show(pull);
     expect(pressed()).toBe('true');

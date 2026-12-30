@@ -7,7 +7,7 @@ import type { BranchCommit } from '../../branch-update/api';
 import type { CommitList as Read } from '../reads/commitLists';
 import { CommitRow, type RowEntry } from '../sections/Row';
 import { Note } from '../sections/Section';
-import { useListScroller } from './folders';
+import { useListScroller } from './useListScroller';
 
 /** Far enough below what is seen that the next commits are there when the reader arrives. */
 const AHEAD = '600px 0px';

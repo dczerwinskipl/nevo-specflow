@@ -275,9 +275,14 @@ function mergeState({
     ...(files.length === 0 ? BOTH : []),
   ];
 
+  const isDeleted = (path: string) =>
+    files.some((file) => file.path === path && file.kind === 'delete-modify');
+
   return stateOf({
     git: gitOf({
-      files: filesOf(...onDisk, 'src/rooms/RoomsPage.tsx'),
+      files: filesOf(...onDisk, 'src/rooms/RoomsPage.tsx').map((file) =>
+        isDeleted(file.path) ? { ...file, status: 'D' } : file,
+      ),
       operation: { kind: 'merge', startedBy: 'specflow' },
       waits: { commit: 'git-operation-in-progress', close: 'uncommitted-files' },
     }),

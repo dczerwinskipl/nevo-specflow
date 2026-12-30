@@ -4,7 +4,6 @@ import {
   AppWorkspaceBody,
   WorkspaceHeaderIdentity,
   defineSecondaryStack,
-  useAppContentScrollOwner,
   useSecondaryNavigation,
   useSecondaryStack,
   type SecondaryData,
@@ -24,12 +23,11 @@ import {
 import type { ListName, Selection } from '../address';
 import { FullList } from '../list/FullList';
 import { listCount, listTitle } from '../list/listOf';
-import { ReviewAfterFile, useFileReviews } from '../merge/FileReview';
-import { isCommitList, isCompared } from '../model/lists';
-import { modelOf, type PageFile, type RepositoryModel } from '../model/model';
-import type { MergeFile } from '../model/review';
+import { useFileReviews } from '../merge/FileReview';
+import { ShowNextFile, mergePartsOf } from '../merge/MergeFileParts';
+import { isCommitList } from '../model/lists';
+import { modelOf, type RepositoryModel } from '../model/model';
 import { shownFor, type SelectionReads } from '../model/selection';
-import { useSourceFiles } from '../reads/sourceFiles';
 import { useRepositoryReads } from '../reads/useRepositoryReads';
 import { useListPlace } from '../state/listPlace';
 import { NotShown, ShownLoading, isNotThere, type NotThere } from './ShownState';
@@ -38,44 +36,29 @@ import { useSelectionTexts } from './useShown';
 interface ListParams {
   readonly specId: string;
   readonly list: ListName;
-  /** Of a comparison: which pull request, or which part of the branch. */
-  readonly item?: string | undefined;
 }
 
-export const listKey = ({ specId, list, item = '' }: ListParams) => `${specId}/${list}/${item}`;
+export const listKey = ({ specId, list }: ListParams) => `${specId}/${list}`;
 
 interface ListData extends ListParams {
   readonly model: RepositoryModel;
   readonly unread: SelectionReads['unread'];
-  readonly compared: readonly PageFile[] | undefined;
 }
 
 interface ListPages {
   list: Record<never, never>;
 }
 
-/** Only the files of the source are asked for, not how it is called. */
-const NO_TEXTS = { unpushed: '', origin: '', commitDetail: () => '' };
-
 function useListData(params: ListParams): SecondaryData<ListData> {
   const { reads, unread } = useRepositoryReads(params.specId);
-  const model = modelOf(reads);
-  const { list, item } = params;
-  const whole = isCompared(list)
-    ? shownFor({ show: list, item }, model, { unread, texts: NO_TEXTS }, false)
-    : undefined;
-  const { files } = useSourceFiles(
-    params.specId,
-    whole?.kind === 'changes' ? whole.params.source : undefined,
-  );
 
-  return { status: 'ready', data: { ...params, model, unread, compared: files } };
+  return { status: 'ready', data: { ...params, model: modelOf(reads), unread } };
 }
 
-function ListHeader({ data: { model, list, item, compared } }: { readonly data: ListData }) {
+function ListHeader({ data: { model, list } }: { readonly data: ListData }) {
   const say = useMessage();
-  const count = listCount(model, list, compared);
-  const title = say(listTitle(model, list, item));
+  const count = listCount(model, list);
+  const title = say(listTitle(model, list));
 
   return (
     <WorkspaceHeaderIdentity
@@ -86,13 +69,9 @@ function ListHeader({ data: { model, list, item, compared } }: { readonly data: 
   );
 }
 
-function ListScreen({
-  data: { specId, model, unread, list, item, compared },
-}: {
-  readonly data: ListData;
-}) {
+function ListScreen({ data: { specId, model, unread, list } }: { readonly data: ListData }) {
   const stack = useSecondaryStack<ListPages>();
-  const place = useListPlace(listKey({ specId, list, item }));
+  const place = useListPlace(listKey({ specId, list }));
   const texts = useSelectionTexts(model);
 
   return (
@@ -101,14 +80,12 @@ function ListScreen({
         <FullList
           model={model}
           list={list}
-          item={item}
-          compared={compared}
           isComparing={unread.has('comparison')}
           selected={undefined}
           query={place.query}
           onShow={(next, { query, commit }) => {
             place.leave(query);
-            const shown = shownFor(next, model, { unread, commit, texts }, true);
+            const shown = shownFor(next, model, { unread, commit, texts });
             if (shown.kind === 'changes') {
               openAboveThePage(
                 (above, params) => stack.navTo(above, params),
@@ -128,11 +105,11 @@ function ListScreen({
   );
 }
 
-/** A list of the page as a screen of its own, on a phone: Back returns to the page. */
+/** A list of commits, or of names without their changes, as a screen of its own on a phone (`overThePage`). */
 export const listStack = defineSecondaryStack<ListParams, ListData, ListPages>({
   id: 'repository-list',
   initial: 'list',
-  instanceId: ({ list, item = '' }) => `${list}/${item}`,
+  instanceId: ({ list }) => list,
   useData: useListData,
   screens: {
     list: {
@@ -196,25 +173,14 @@ export const notShownStack = defineSecondaryStack<
   },
 });
 
-/** The viewer as a screen over the page, with the page's own way of showing it. */
-const aboveThePage = (params: ChangesStackParams): ChangesStackParams => ({
-  ...params,
-  namedByHost: true,
-  splitByDefault: true,
-});
-
-/** One file of the merge, as `openAboveThePage` was asked for it. */
-const fileOf = ({ source, identity }: ChangesStackParams): MergeFile => ({
-  show: identity.kind === 'conflict' ? 'conflict' : 'outside',
-  item: ('paths' in source ? source.paths?.[0] : undefined) ?? '',
-});
-
-function MergeFileScreen({ data }: { readonly data: ChangesScreenData }) {
+function MergeFilesScreen({ data }: { readonly data: ChangesScreenData }) {
   const client = useQueryClient();
   const reviews = useFileReviews();
-  const scroller = useAppContentScrollOwner()?.element;
-  // The next file takes the place of the last one: Back leads to where the first was opened.
-  const [file, setFile] = useState(() => fileOf(data));
+  // The next file can be of the other list: Back leads to where the first was opened.
+  const [file, setFile] = useState<Selection>(() => ({
+    show: data.identity.kind === 'conflict' ? 'conflict' : 'outside',
+    ...(data.initialPath === undefined ? {} : { item: data.initialPath }),
+  }));
   const shown = reviews?.shown(file);
   if (shown?.kind !== 'changes') {
     return shown && isNotThere(shown) ? (
@@ -228,50 +194,48 @@ function MergeFileScreen({ data }: { readonly data: ChangesScreenData }) {
   }
 
   return (
-    <ChangesViewer
-      {...aboveThePage(shown.params)}
-      chrome={data.chrome}
-      openKey={file}
-      afterFiles={(files) => (
-        <ReviewAfterFile
-          file={file}
-          files={files}
-          onNext={(next) => {
-            setFile(next);
-            scroller?.scrollTo({ top: 0 });
-          }}
-        />
-      )}
-    />
+    <ShowNextFile value={setFile}>
+      <ChangesViewer
+        {...shown.params}
+        chrome={data.chrome}
+        openKey={file}
+        hostParts={mergePartsOf(shown.params.source)}
+      />
+    </ShowNextFile>
   );
 }
 
-/** The files of a merge that waits, one after another in one screen: what was read is marked there. */
-const mergeFileStack = defineSecondaryStack<
+/** The files of a merge that waits, as the merge has them now: the review goes on under them. */
+const mergeFilesStack = defineSecondaryStack<
   ChangesStackParams,
   ChangesScreenData,
   { changes: Record<never, never> }
 >({
   ...changesStack,
-  id: 'repository-merge-file',
+  id: 'repository-merge-files',
   screens: {
     changes: {
       ...changesStack.screens.changes,
       get title() {
         return changesStack.screens.changes.title;
       },
-      component: MergeFileScreen,
+      component: MergeFilesScreen,
     },
   },
 });
 
 /** `open`: over the page, or over the list that the file or the commit was chosen in. */
 export function openAboveThePage(
-  open: (above: typeof changesStack | typeof mergeFileStack, params: ChangesStackParams) => unknown,
+  open: (
+    above: typeof changesStack | typeof mergeFilesStack,
+    params: ChangesStackParams,
+  ) => unknown,
   { merge }: RepositoryModel,
-  { show, item }: Selection,
+  { show }: Selection,
   params: ChangesStackParams,
 ) {
-  const isMergeFile = merge && item !== undefined && (show === 'conflict' || show === 'outside');
-  void open(isMergeFile ? mergeFileStack : changesStack, aboveThePage(params));
+  void open(
+    merge && (show === 'conflict' || show === 'outside') ? mergeFilesStack : changesStack,
+    params,
+  );
 }

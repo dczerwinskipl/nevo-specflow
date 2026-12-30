@@ -239,7 +239,7 @@ function firstView() {
 async function fileList(query) {
   const painted = () =>
     new Promise((done) => requestAnimationFrame(() => setTimeout(() => done(performance.now()))));
-  const rows = () => [...document.querySelectorAll('[data-jump-row]')];
+  const rows = () => [...document.querySelectorAll('[role="dialog"] [data-focus-key]')];
   const started = performance.now();
   if (query === undefined) {
     document.querySelector('[data-changes-files-pill]').click();

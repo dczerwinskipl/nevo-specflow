@@ -1,5 +1,4 @@
 import {
-  memo,
   useCallback,
   useDeferredValue,
   useLayoutEffect,
@@ -24,20 +23,21 @@ import {
   cn,
 } from '@nevo/ui';
 import { TreeSearchBar, TreeSearchEmpty, TreeSearchField } from '../../../../shared/document-tree';
-import { WindowedRows, useRowKeys, type WindowedRow } from '../../../../shared/windowed-list';
-import { textMeasurer } from '../../../../shared/text-measure/measureText';
 import type { ChangedFile } from '../api';
-import { Counts, StatusLetter } from '../list/fileParts';
+import { FileList, useFileList } from '../list/FileList';
+import { FileRow, fileRowHeight } from '../list/FileRow';
+import { Counts } from '../list/fileParts';
 import type { ChangesListModel } from '../list/listModel';
-import { folderOf, nameOf, shortenFolder } from '../list/pathShortening';
+import type { HostParts } from '../viewerFrame';
 
 /** A commit with more files than this offers a search. */
 const SEARCH_FROM = 8;
 
-/** What the picker lists: the list's model and the commit's totals. */
+/** What the picker lists: the list's model and the commit's totals, and what the host says of the files. */
 export interface JumpFiles {
   readonly model: ChangesListModel;
   readonly totals: CommitChanges['totals'];
+  readonly hostParts?: HostParts | undefined;
 }
 
 function matches(file: ChangedFile, query: string): boolean {
@@ -50,126 +50,15 @@ function matches(file: ChangedFile, query: string): boolean {
   );
 }
 
-function byFolder(files: readonly ChangedFile[]) {
-  const groups = new Map<string, ChangedFile[]>();
-  for (const file of files) {
-    const folder = folderOf(file.path);
-    const group = groups.get(folder);
-    if (group) {
-      group.push(file);
-    } else {
-      groups.set(folder, [file]);
-    }
-  }
-
-  return [...groups.entries()];
-}
-
-/** A folder heading shortened from its middle to its line; the full folder in its tooltip. */
-function FittedFolder({ folder }: { readonly folder: string }) {
-  const ref = useRef<HTMLSpanElement | null>(null);
-  const [text, setText] = useState(folder);
-
-  useLayoutEffect(() => {
-    const node = ref.current;
-    const measure = node ? textMeasurer(node) : null;
-    if (!node || !measure) {
-      return;
-    }
-
-    const width = node.getBoundingClientRect().width;
-    setText(width > 0 ? shortenFolder(folder, (candidate) => measure(candidate) <= width) : folder);
-  }, [folder]);
-
-  return (
-    <span ref={ref} className="block min-w-0 overflow-hidden whitespace-nowrap">
-      {text}
-    </span>
-  );
-}
-
-type JumpItem =
-  | { readonly kind: 'folder'; readonly folder: string }
-  | { readonly kind: 'records'; readonly count: number }
-  | { readonly kind: 'file'; readonly file: ChangedFile };
-
-/** The heights of the picker's lines, in px: a file (`h-8`, on a sheet `h-11`) and a heading. */
-const ROW_HEIGHT = 32;
-const SHEET_ROW_HEIGHT = 44;
-const HEADING_HEIGHT = 28;
-
-function jumpItems(
-  code: readonly (readonly [string, readonly ChangedFile[]])[],
-  records: readonly ChangedFile[],
-): readonly JumpItem[] {
-  const items: JumpItem[] = [];
-  for (const [folder, files] of code) {
-    if (folder) {
-      items.push({ kind: 'folder', folder });
-    }
-
-    for (const file of files) {
-      items.push({ kind: 'file', file });
-    }
-  }
-
-  if (records.length > 0) {
-    items.push({ kind: 'records', count: records.length });
-    for (const file of records) {
-      items.push({ kind: 'file', file });
-    }
-  }
-
-  return items;
-}
-
-const jumpRow = (item: JumpItem, sheet: boolean): WindowedRow =>
-  item.kind === 'file'
-    ? { key: item.file.path, height: sheet ? SHEET_ROW_HEIGHT : ROW_HEIGHT }
-    : {
-        key: item.kind === 'folder' ? `f:${item.folder}` : 'records',
-        height: HEADING_HEIGHT,
-        heading: true,
-      };
-
-/** One file of the picker (memoised: a narrower filter keeps the rows it still shows). */
-const JumpRow = memo(function JumpRow({
-  file,
-  current,
-  sheet,
-  onChoose,
-}: {
-  readonly file: ChangedFile;
-  readonly current: boolean;
-  readonly sheet: boolean;
-  readonly onChoose: (file: ChangedFile) => void;
-}) {
-  return (
-    <button
-      type="button"
-      data-jump-row={file.path}
-      aria-current={current ? 'true' : undefined}
-      title={file.path}
-      onClick={() => onChoose(file)}
-      className={cn(
-        'flex w-full min-w-0 items-center gap-2 rounded-control px-2 text-left text-body-md outline-none',
-        sheet ? 'h-11' : 'h-8',
-        'hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring',
-        current && 'bg-surface-selected',
-      )}
-    >
-      <StatusLetter status={file.status} />
-      <span className="min-w-0 flex-1 truncate text-content-primary">{nameOf(file.path)}</span>
-      {file.additions + file.deletions > 0 && !file.uncounted ? (
-        <Counts additions={file.additions} deletions={file.deletions} className="text-body-sm" />
-      ) : null}
-    </button>
-  );
-});
+const heightOf =
+  (isNarrow: boolean) =>
+  ({ path }: ChangedFile) =>
+    fileRowHeight(path, isNarrow, true);
+const SHEET_HEIGHT = heightOf(true);
+const POPOVER_HEIGHT = heightOf(false);
 
 function JumpList({
-  model,
-  fileCount,
+  files: { model, totals, hostParts },
   current,
   query,
   sheet,
@@ -177,8 +66,7 @@ function JumpList({
   onQuery,
   onChoose,
 }: {
-  readonly model: ChangesListModel;
-  readonly fileCount: number;
+  readonly files: JumpFiles;
   readonly current: string | undefined;
   readonly query: string;
   readonly sheet: boolean;
@@ -189,20 +77,15 @@ function JumpList({
   const { t } = useTranslation();
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const searchable = fileCount > SEARCH_FROM;
+  const searchable = totals.files > SEARCH_FROM;
   // A keystroke updates the field at once; the list follows when React has time (5 000 files).
   const filter = useDeferredValue(query);
   // Every file of the commit is searched, also the many that are not in the page.
-  const items = useMemo(
-    () =>
-      jumpItems(
-        byFolder(model.code.filter((file) => matches(file, filter))),
-        model.records.filter((file) => matches(file, filter)),
-      ),
+  const files = useMemo(
+    () => [...model.code, ...model.records].filter((file) => matches(file, filter)),
     [model, filter],
   );
-  const rows = useMemo(() => items.map((item) => jumpRow(item, sheet)), [items, sheet]);
-  const { focus, onKeyDown } = useRowKeys(rows);
+  const list = useFileList(files, sheet ? SHEET_HEIGHT : POPOVER_HEIGHT);
   // The first match is seen wherever the list was scrolled to.
   useLayoutEffect(() => {
     scroller?.scrollTo?.({ top: 0 });
@@ -222,7 +105,7 @@ function JumpList({
   const onRow = useCallback((file: ChangedFile) => choose.current(file), []);
 
   return (
-    <div className="flex min-h-0 flex-col" onKeyDown={onKeyDown}>
+    <div className="flex min-h-0 flex-col" onKeyDown={list.onKeyDown}>
       {searchable ? (
         <TreeSearchBar className={sheet ? 'px-4 pt-0' : 'p-2'}>
           <TreeSearchField
@@ -235,11 +118,22 @@ function JumpList({
           />
         </TreeSearchBar>
       ) : null}
+      {hostParts && !sheet ? (
+        // The sheet has it in its heading.
+        <p
+          className={cn(
+            'px-3 pb-2 text-body-sm text-content-secondary empty:hidden',
+            !searchable && 'pt-2',
+          )}
+        >
+          <hostParts.Summary />
+        </p>
+      ) : null}
       <div
         ref={setScroller}
         className={cn('min-h-0 overflow-y-auto', sheet ? 'px-2 pb-3' : 'px-1 pb-1')}
       >
-        {items.length === 0 ? (
+        {files.length === 0 ? (
           <TreeSearchEmpty
             title={t('git.changes.noMatch', { query: filter })}
             description={t('git.changes.noMatchDescription')}
@@ -247,44 +141,18 @@ function JumpList({
             onClear={() => onQuery('')}
           />
         ) : (
-          <WindowedRows
-            rows={rows}
-            scroller={scroller}
-            label={t('git.changes.files')}
-            focus={focus}
-          >
-            {(index) => {
-              const item = items[index];
-              switch (item?.kind) {
-                case 'folder':
-                  return (
-                    <span
-                      className="block px-2 pt-2 pb-1 font-mono text-body-sm text-content-muted"
-                      title={item.folder}
-                    >
-                      <FittedFolder folder={item.folder} />
-                    </span>
-                  );
-                case 'records':
-                  return (
-                    <span className="block px-2 pt-2 pb-1 font-sans text-body-sm text-content-muted">
-                      {t('git.changes.records')} <span>{item.count}</span>
-                    </span>
-                  );
-                case 'file':
-                  return (
-                    <JumpRow
-                      file={item.file}
-                      current={item.file.path === current}
-                      sheet={sheet}
-                      onChoose={onRow}
-                    />
-                  );
-                default:
-                  return null;
-              }
-            }}
-          </WindowedRows>
+          <FileList list={list} scroller={scroller} label={t('git.changes.files')}>
+            {(file) => (
+              <FileRow
+                isInFolder
+                file={file}
+                isNarrow={sheet}
+                selected={file.path === current}
+                onOpen={onRow}
+                State={hostParts?.RowState}
+              />
+            )}
+          </FileList>
         )}
       </div>
     </div>
@@ -335,7 +203,7 @@ export function JumpToFileSheet({
   const [query, setQuery] = useState('');
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const { choosing, onCloseAutoFocus } = useFocusAfterChoice();
-  const { totals } = files;
+  const { totals, hostParts } = files;
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
@@ -361,12 +229,16 @@ export function JumpToFileSheet({
                 <Counts additions={totals.additions} deletions={totals.deletions} />
               </>
             ) : null}
+            {hostParts ? (
+              <span className="before:mr-1.5 before:content-['·'] empty:hidden">
+                <hostParts.Summary />
+              </span>
+            ) : null}
           </DrawerDescription>
         </DrawerHeader>
         <DrawerBody className="flex min-h-0 flex-col p-0">
           <JumpList
-            model={files.model}
-            fileCount={totals.files}
+            files={files}
             current={current}
             query={query}
             sheet
@@ -518,8 +390,8 @@ export function JumpToFile({ files, currentFile, sheet, viewerWidth, onChoose }:
             const content = event.currentTarget as HTMLElement | null;
             requestAnimationFrame(() =>
               (
-                content?.querySelector<HTMLElement>('[data-jump-row][aria-current="true"]') ??
-                content?.querySelector<HTMLElement>('[data-jump-row]')
+                content?.querySelector<HTMLElement>('[data-focus-key][aria-current="true"]') ??
+                content?.querySelector<HTMLElement>('[data-focus-key]')
               )?.focus(),
             );
           }
@@ -528,8 +400,7 @@ export function JumpToFile({ files, currentFile, sheet, viewerWidth, onChoose }:
       >
         {files ? (
           <JumpList
-            model={files.model}
-            fileCount={fileCount}
+            files={files}
             current={current}
             query={query}
             sheet={false}

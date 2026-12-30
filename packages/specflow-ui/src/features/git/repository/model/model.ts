@@ -9,6 +9,7 @@ import type {
   SpecChangeRequests,
 } from '@nevo/specflow-contracts/specs';
 import type { ChangedFile } from '../../changes/api';
+import type { RowFile } from '../../changes/list/listModel';
 import type { BranchCommit, BranchCommitPage, BranchCommitRange } from '../../branch-update/api';
 import { conflictFiles } from '../../branch-update/branchUpdateView';
 import { sourceName, targetName } from '../../branch-update/source';
@@ -26,9 +27,8 @@ export interface Commits {
   readonly first: readonly BranchCommit[];
 }
 
-export interface PageFile {
-  readonly path: string;
-  readonly status: CheckoutFile['status'] | ChangedFile['status'];
+/** A changed file of any list; `status` as the checkout or a comparison says it. */
+export interface PageFile extends RowFile {
   readonly kind?: CheckoutFile['kind'] | ChangedFile['kind'];
 }
 

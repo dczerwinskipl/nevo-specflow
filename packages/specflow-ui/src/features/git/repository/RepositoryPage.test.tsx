@@ -3,8 +3,10 @@ import { focusManager } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ThemeProvider } from '@nevo/ui';
+import { NearIntersectionObserver } from '../../../../test-support/app/NearIntersectionObserver';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
-import { manyPaths, pageStates, type PageStateName } from './pageStates.stories-support';
+import { pageStates, type PageStateName } from './pageStates.stories-support';
 import type { PageRead } from './pageStates.stories-support';
 import type { BranchUpdateCall } from '../branch-update/BranchUpdate.stories-support';
 import { SPEC, shaOf } from './reads.stories-support';
@@ -20,14 +22,7 @@ const LATEST = 'feat(booking): wyłącz zajęte godziny na liście';
 let width = 1440;
 beforeEach(() => {
   stubLayoutApis();
-  vi.stubGlobal(
-    'IntersectionObserver',
-    class {
-      observe = vi.fn();
-      unobserve = vi.fn();
-      disconnect = vi.fn();
-    },
-  );
+  vi.stubGlobal('IntersectionObserver', NearIntersectionObserver);
   document.elementsFromPoint = () => [];
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
     font: '',
@@ -55,6 +50,7 @@ function open(
   const fails = new Set(pageStates[state]().fails);
   render(
     <RepositoryPageStory state={state} history={history} fails={fails} locale="en" {...more} />,
+    { wrapper: ThemeProvider },
   );
 
   return { history, fails, search: () => new URLSearchParams(history.location.search) };
@@ -117,21 +113,25 @@ const openFile = async (path: string) =>
       return row!;
     }),
   );
-/** The button beside the diff; it is held until the diff is on the screen. */
-const fileButton = () => document.querySelector<HTMLButtonElement>('[data-review-file]');
-const isHeld = () => fileButton()?.getAttribute('aria-disabled') === 'true';
-const pressFile = async (name = 'Mark as reviewed') => {
-  await waitFor(() => {
-    expect(fileButton()?.textContent).toBe(name);
-    expect(isHeld()).toBe(false);
+/** The button under the diff of a file; it is held until that diff is on the screen. */
+const fileButton = (path: string) =>
+  document.querySelector<HTMLButtonElement>(`[data-merge-file="${path}"] [data-review-file]`);
+const isHeld = (path: string) => fileButton(path)?.getAttribute('aria-disabled') === 'true';
+const canPress = (path: string) =>
+  waitFor(() => {
+    expect(fileButton(path)).toBeTruthy();
+    expect(isHeld(path)).toBe(false);
   });
-  fireEvent.click(fileButton()!);
+const pressFile = async (path: string, name = 'Mark as reviewed') => {
+  await waitFor(() => expect(fileButton(path)?.textContent).toBe(name));
+  await canPress(path);
+  fireEvent.click(fileButton(path)!);
 };
 
 const review = async (...paths: readonly string[]) => {
   for (const path of paths) {
     await openFile(path);
-    await pressFile();
+    await pressFile(path);
   }
 };
 
@@ -147,7 +147,9 @@ describe('a link to the former Changes page', () => {
   ])('opens %s at the same changes', async (link, show, { title, times }) => {
     const address = `/specs/${SPEC}${link}${link.includes('?') ? '&' : '?'}collection=archive`;
     const history = createMemoryHistory({ initialEntries: ['/settings', address] });
-    render(<RepositoryPageStory state="everything" history={history} locale="en" />);
+    render(<RepositoryPageStory state="everything" history={history} locale="en" />, {
+      wrapper: ThemeProvider,
+    });
 
     await waitFor(() =>
       expect(screen.getAllByRole('heading', { level: 2, name: title })).toHaveLength(times),
@@ -377,18 +379,22 @@ describe('beside the changes', () => {
 
   it.each([
     ['a commit', 'show=commit&item=abc', 'This commit is no longer in the list'],
-    ['a file', 'show=uncommitted&item=src%2Fnot-there.ts', 'This file is no longer in the list'],
     ['a pull request', 'show=pull&item=7', 'This pull request is not here'],
-    [
-      'a file of a conflict',
-      'show=conflict&item=a.ts',
-      'It is no longer in conflict. Choose another file.',
-    ],
+    ['a conflict', 'show=conflict&item=a.ts', 'No files in conflict'],
   ])('says that %s is not there any more, and the page stays', async (_what, search, text) => {
     open('everything', search);
 
     expect(await screen.findByText(text)).toBeTruthy();
     await section('uncommitted');
+  });
+
+  it('shows the other files when the one of an address is not there any more', async () => {
+    open('everything', 'show=uncommitted&item=src%2Fnot-there.ts');
+
+    expect(await heading('Uncommitted files')).toBeTruthy();
+    await waitFor(() =>
+      expect(document.querySelector('[data-changes-file-toggle$="SlotPicker.tsx"]')).toBeTruthy(),
+    );
   });
 
   it('opens as without an address for a value it does not know', async () => {
@@ -455,30 +461,45 @@ describe('beside the changes', () => {
     );
   });
 
-  it('goes back to the row that opened the list when what was chosen in it has no other', async () => {
-    const page = open('scale-all');
-    fireEvent.click(await (await opened('uncommitted')).findByRole('button', { name: /^Show/ }));
-    const field = await screen.findByRole('searchbox', { name: 'Find a file' });
-    const deep = manyPaths(1200)[900]!;
-    fireEvent.change(field, { target: { value: deep } });
-    const list = () => document.querySelector<HTMLElement>('[data-full-list="uncommitted"]')!;
-    const name = deep.slice(deep.lastIndexOf('/') + 1);
-    await waitFor(() => expect(within(list()).getAllByTitle(new RegExp(name))).toHaveLength(1));
-    fireEvent.click(within(list()).getByTitle(new RegExp(name)).closest('button')!);
-    await waitFor(() => expect(page.search().get('item')).toBe(deep));
+  it('shows all files of a merge together, at the chosen one', async () => {
+    const page = open('scale-conflict');
+    fireEvent.click(await (await section('conflict')).findByRole('button', { name: /^Show/ }));
+    await waitFor(() => expect(page.search().get('show')).toBe('conflict'));
+    expect(document.querySelector('[data-full-list]')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Branch' }));
-    await section('uncommitted');
-    expect(document.activeElement?.textContent).toMatch(/^Show/);
+    const row = (await section('conflict')).getAllByRole('button', { name: /To resolve/ }).at(-1)!;
+    const path = row.dataset.focusKey!;
+    fireEvent.click(row);
+    await waitFor(() =>
+      expect(document.querySelector(`[data-changes-card="${path}"] [data-jumped]`)).toBeTruthy(),
+    );
+    expect(document.querySelectorAll('[data-changes-card]').length).toBeGreaterThan(1);
   });
 
-  it('opens a long list at the file an address names', async () => {
-    const deep = manyPaths(1200)[900]!;
-    open('scale-all', `show=uncommitted&list=uncommitted&item=${encodeURIComponent(deep)}`);
+  it('shows all files of a list beside the page, at the chosen one', async () => {
+    const page = open('scale-all');
+    const files = await opened('uncommitted');
+    fireEvent.click(await files.findByRole('button', { name: 'Show all (1200)' }));
+    const pill = () => screen.findByRole('button', { name: /1200 files|1,200 files/ });
+    expect(await pill()).toBeTruthy();
+    expect(document.querySelector('[data-full-list]')).toBeNull();
+    expect(page.search().get('show')).toBe('uncommitted');
 
-    await waitFor(() =>
-      expect(marked()).toEqual([expect.stringContaining(deep.slice(deep.lastIndexOf('/') + 1))]),
-    );
+    // Two after each other: the pane is there already for the second.
+    const rows = [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-repository-section="uncommitted"] [data-focus-key]',
+      ),
+    ];
+    for (const row of [rows[1]!, rows[3]!]) {
+      const path = row.dataset.focusKey!;
+      fireEvent.click(row);
+      await waitFor(() =>
+        expect(document.querySelector(`[data-changes-card="${path}"] [data-jumped]`)).toBeTruthy(),
+      );
+    }
+
+    expect(await pill()).toBeTruthy();
   });
 
   it('has one place in the history, which keeps what is chosen for Back', async () => {
@@ -492,13 +513,6 @@ describe('beside the changes', () => {
     await waitFor(() => expect(marked()[0]).toMatch(PULL));
     expect(page.search().get('show')).toBe('pull');
     expect(page.history.canGoBack()).toBe(false);
-  });
-
-  it('opens a comparison of many files with the list of them', async () => {
-    open('scale-all', 'show=pull&item=80');
-
-    await waitFor(() => expect(document.querySelector('[data-full-list="pull"]')).toBeTruthy());
-    expect(screen.getByRole('searchbox', { name: 'Find a file' })).toBeTruthy();
   });
 });
 
@@ -684,6 +698,40 @@ describe('on a phone', () => {
     open('everything', 'show=pull&item=7', 'phone');
 
     expect(await screen.findByText('This pull request is not here')).toBeTruthy();
+  });
+
+  it('opens all changes of the pull request at once, however many files it has', async () => {
+    open('scale-all', '', 'phone');
+    fireEvent.click(await screen.findByRole('button', { name: PULL }));
+
+    await waitFor(() => expect(named()).toContain('Changes in #80'));
+    expect(document.querySelector('[data-full-list]')).toBeNull();
+  });
+
+  it('opens a file among all the others, at its place', async () => {
+    open('uncommitted', '', 'phone');
+    const files = await opened('uncommitted');
+    fireEvent.click(files.getByRole('button', { name: /SlotPicker\.tsx/ }));
+
+    await waitFor(() =>
+      expect(
+        document.querySelector('[data-changes-card$="SlotPicker.tsx"] [data-jumped]'),
+      ).toBeTruthy(),
+    );
+    expect(document.querySelectorAll('[data-changes-card]').length).toBeGreaterThan(1);
+  });
+
+  it.each([
+    ['list=uncommitted', 'Uncommitted files'],
+    ['show=uncommitted&list=uncommitted&item=src%2Fbooking%2FSlotPicker.tsx', 'Uncommitted files'],
+    ['list=pull', 'Changes in #80'],
+    ['show=pull&item=80&list=pull', 'Changes in #80'],
+    ['list=branch', 'Changes against main'],
+  ])('leads from an address with a list of files to the changes: %s', async (search, title) => {
+    open('everything', search, 'phone');
+
+    await waitFor(() => expect(named()).toContain(title));
+    expect(document.querySelector('[data-full-list]')).toBeNull();
   });
 
   it('opens a list from an address, and an entry of it over the list', async () => {
@@ -872,13 +920,17 @@ describe('a merge that waits', () => {
     expect(merge.queryByRole('button', { name: 'Finish merge' })).toBeNull();
     fireEvent.click(merge.getByRole('button', { name: 'Review files' }));
     await waitFor(() => expect(marked()[0]).toContain('api.ts'));
-    await pressFile();
+    await pressFile(API);
 
-    // The next one opens by itself, and only its own diff lets it be marked.
+    // The next one is scrolled to by itself, among the same files.
     await waitFor(() => expect(page.search().get('item')).toBe(ROUTES));
+    await waitFor(() =>
+      expect((document.activeElement as HTMLElement).dataset.changesFileToggle).toBe(ROUTES),
+    );
+    expect(fileButton(API)?.textContent).toBe('Undo');
     expect(screen.getByText('api.ts reviewed. routes.tsx, 2 of 2.')).toBeTruthy();
     expect(merge.getByText('Reviewed: 1 of 2. Then you finish the merge.')).toBeTruthy();
-    await pressFile();
+    await pressFile(ROUTES);
 
     await waitFor(() => expect(finish().disabled).toBe(false));
     await waitFor(() => expect(document.activeElement).toBe(finish()));
@@ -893,7 +945,7 @@ describe('a merge that waits', () => {
     await waitFor(() => expect(finish().disabled).toBe(false));
 
     await openFile(API);
-    await pressFile('Undo');
+    await pressFile(API, 'Undo');
 
     const merge = await section('conflict');
     expect(await merge.findByText('Reviewed: 1 of 2. Then you finish the merge.')).toBeTruthy();
@@ -903,18 +955,17 @@ describe('a merge that waits', () => {
   it('marks one file for one press of a key, however long it is held', async () => {
     const page = open('conflict-resolved');
     await openFile(API);
-    await waitFor(() => expect(isHeld()).toBe(false));
-    fireEvent.keyDown(fileButton()!, { key: 'Enter' });
-    await pressFile();
+    await canPress(API);
+    fireEvent.keyDown(fileButton(API)!, { key: 'Enter' });
+    await pressFile(API);
     await waitFor(() => expect(page.search().get('item')).toBe(ROUTES));
-    await waitFor(() => expect(isHeld()).toBe(false));
 
-    fireEvent.keyDown(fileButton()!, { key: 'Enter', repeat: true });
-    fireEvent.click(fileButton()!);
+    fireEvent.keyDown(fileButton(API)!, { key: 'Enter', repeat: true });
+    fireEvent.click(fileButton(API)!);
     expect(screen.getByText('Reviewed: 1 of 2. Then you finish the merge.')).toBeTruthy();
 
-    fireEvent.keyUp(fileButton()!, { key: 'Enter' });
-    await pressFile();
+    fireEvent.keyUp(fileButton(API)!, { key: 'Enter' });
+    await pressFile(ROUTES);
     await waitFor(() => expect(finish().disabled).toBe(false));
   });
 
@@ -928,8 +979,8 @@ describe('a merge that waits', () => {
     ];
     for (const path of paths) {
       await openFile(path);
-      await waitFor(() => expect(isHeld()).toBe(false));
-      await pressFile(fileButton()!.textContent);
+      await canPress(path);
+      await pressFile(path, fileButton(path)!.textContent);
     }
 
     await waitFor(() => expect(finish().disabled).toBe(false));
@@ -944,22 +995,17 @@ describe('a merge that waits', () => {
   });
 
   it('says why there is a choice, also of a picture that is the same as in the last commit', async () => {
+    const picture = 'docs/images/kalendarz.png';
+    const why = () => document.querySelector(`[data-merge-file="${picture}"]`)?.textContent ?? '';
     open('conflict-binary');
-    expect(
-      await screen.findByText(
-        'Each side has its own version of this file. If you keep this version, the merge commit does not change the file.',
-      ),
-    ).toBeTruthy();
-    await pressFile('Keep the version that is in the worktree now');
+    expect(await screen.findByText('This file is the same as in the last commit.')).toBeTruthy();
+    expect(why()).toContain('Each side has its own version of this file.');
+    await pressFile(picture, 'Keep the version that is in the worktree now');
     cleanup();
 
-    // On a phone the screen of the file has no row beside it that says it.
     open('conflict-choice', '', 'phone');
-    await openFile('docs/images/kalendarz.png');
-    await waitFor(() => {
-      const why = screen.getAllByText('Each side has its own version of this file.');
-      expect(why.some((line) => line.closest('[data-changes-viewer]'))).toBe(true);
-    });
+    await openFile(picture);
+    await waitFor(() => expect(why()).toContain('Each side has its own version of this file.'));
   });
 
   it.each([
@@ -974,7 +1020,7 @@ describe('a merge that waits', () => {
       open(state, '', 'desktop', { disk });
       const choice = await screen.findByRole('checkbox', { name: new RegExp(`: ${path}$`) });
       await openFile(path);
-      await waitFor(() => expect(isHeld()).toBe(false));
+      await canPress(path);
 
       // Written while the page keeps the focus: only the read for the choice notices it.
       disk.files.set(path, how === 'written' ? 'b'.repeat(64) : undefined);
@@ -982,13 +1028,13 @@ describe('a merge that waits', () => {
       disk.listAfter = list.promise;
       fireEvent.click(choice);
 
-      await waitFor(() => expect(isHeld()).toBe(true));
+      await waitFor(() => expect(isHeld(path)).toBe(true));
       await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-      expect(isHeld()).toBe(true);
+      expect(isHeld(path)).toBe(true);
 
       act(() => list.resolve());
-      await waitFor(() => expect(isHeld()).toBe(false));
-      expect(fileButton()!.textContent).toBe('Mark as reviewed');
+      await canPress(path);
+      expect(fileButton(path)!.textContent).toBe('Mark as reviewed');
     },
   );
 
@@ -1007,7 +1053,7 @@ describe('a merge that waits', () => {
     });
     await review(API, ROUTES);
     await openFile(WEEK);
-    await pressFile('Include in the merge commit');
+    await pressFile(WEEK, 'Include in the merge commit');
     await waitFor(() => expect(finish().disabled).toBe(false));
     fireEvent.click(finish());
 
@@ -1019,6 +1065,26 @@ describe('a merge that waits', () => {
         { path: ROUTES, shown: 'absent' },
         { path: WEEK, shown },
       ],
+    });
+  });
+
+  it('takes in a file outside the conflict that is again as in the last commit', async () => {
+    const calls: BranchUpdateCall[] = [];
+    open('conflict-outside', '', 'desktop', {
+      calls,
+      disk: { files: new Map(), unchanged: new Set([WEEK]) },
+    });
+    await review(API, ROUTES);
+    await openFile(WEEK);
+    expect(await screen.findByText('This file is the same as in the last commit.')).toBeTruthy();
+    await pressFile(WEEK, 'Include in the merge commit');
+    await waitFor(() => expect(finish().disabled).toBe(false));
+    fireEvent.click(finish());
+
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]!.input).toMatchObject({
+      include: [WEEK],
+      reviewed: expect.arrayContaining([{ path: WEEK, shown: 'unchanged' }]) as unknown,
     });
   });
 
@@ -1045,7 +1111,7 @@ describe('a merge that waits', () => {
     const merge = await section('conflict');
     fireEvent.click(merge.getByRole('button', { name: 'Review files' }));
     await waitFor(() => expect(marked()[0]).toContain('api.ts'));
-    await pressFile();
+    await pressFile(API);
     await waitFor(() => expect(finish().disabled).toBe(false));
   });
 
@@ -1067,48 +1133,51 @@ describe('a merge that waits', () => {
     await waitFor(() => expect(finish().disabled).toBe(false));
   });
 
+  it('marks no file whose diff is not on the screen, also beside the ones that are', async () => {
+    const diffs = Promise.withResolvers<void>();
+    open('conflict-resolved', '', 'desktop', {
+      disk: { files: new Map(), diffsAfter: diffs.promise },
+    });
+    await openFile(API);
+    await waitFor(() => expect(fileButton(ROUTES)).toBeTruthy());
+    expect([isHeld(API), isHeld(ROUTES)]).toEqual([true, true]);
+    fireEvent.click(fileButton(API)!);
+    expect(await screen.findByText('Reviewed: 0 of 2. Then you finish the merge.')).toBeTruthy();
+
+    act(() => diffs.resolve());
+    await canPress(API);
+    // Closed, a file has no diff, and nothing to answer it with.
+    fireEvent.click(document.querySelector(`[data-changes-file-toggle="${ROUTES}"]`)!);
+    await waitFor(() => expect(fileButton(ROUTES)).toBeNull());
+    expect(isHeld(API)).toBe(false);
+  });
+
   it('reads the merge again when an open diff finds that its file changed', async () => {
     const diffs = Promise.withResolvers<void>();
     const disk: MergeDisk = { files: new Map([[API, 'a'.repeat(64)]]), diffsAfter: diffs.promise };
     open('conflict-resolved', '', 'desktop', { disk });
     await openFile(API);
-    await waitFor(() => expect(fileButton()).toBeTruthy());
+    await waitFor(() => expect(fileButton(API)).toBeTruthy());
 
     // Before the diff was read, and with nothing else that tells the page about it.
     disk.files.set(API, 'b'.repeat(64));
-    expect(isHeld()).toBe(true);
+    expect(isHeld(API)).toBe(true);
     act(() => diffs.resolve());
-    await waitFor(() => expect(isHeld()).toBe(false));
+    await canPress(API);
     expect(screen.queryByText('This file changed after the list was read.')).toBeNull();
   });
 
-  it('takes a double click for one answer on the last file', async () => {
+  it('takes a double click for one answer', async () => {
     open('conflict-resolved');
     await review(API);
     await openFile(ROUTES);
-    await waitFor(() => expect(isHeld()).toBe(false));
-    fireEvent.click(fileButton()!, { detail: 1 });
-    await waitFor(() => expect(fileButton()?.textContent).toBe('Undo'));
-    fireEvent.click(fileButton()!, { detail: 2 });
+    await canPress(ROUTES);
+    fireEvent.click(fileButton(ROUTES)!, { detail: 1 });
+    await waitFor(() => expect(fileButton(ROUTES)?.textContent).toBe('Undo'));
+    fireEvent.click(fileButton(ROUTES)!, { detail: 2 });
 
-    expect(fileButton()?.textContent).toBe('Undo');
+    expect(fileButton(ROUTES)?.textContent).toBe('Undo');
     await waitFor(() => expect(finish().disabled).toBe(false));
-  });
-
-  it('does not answer for the next file with a double click, however soon its diff is there', async () => {
-    const page = open('conflict-resolved');
-    await openFile(ROUTES);
-    await waitFor(() => expect(isHeld()).toBe(false));
-    await openFile(API);
-    await waitFor(() => expect(marked()[0]).toContain('api.ts'));
-    await waitFor(() => expect(isHeld()).toBe(false));
-    fireEvent.click(fileButton()!, { detail: 1 });
-    await waitFor(() => expect(page.search().get('item')).toBe(ROUTES));
-    await waitFor(() => expect(isHeld()).toBe(false));
-    fireEvent.click(fileButton()!, { detail: 2 });
-
-    expect(fileButton()?.textContent).toBe('Mark as reviewed');
-    expect(screen.getByText('Reviewed: 1 of 2. Then you finish the merge.')).toBeTruthy();
   });
 
   it('asks for one word about a merge without conflicts whose result was not recorded', async () => {
@@ -1140,6 +1209,66 @@ describe('a merge that waits', () => {
     expect(calls[0]!.input).toMatchObject({ reviewed: [] });
   });
 
+  it.each(['desktop', 'phone'] as const)(
+    'says in Jump to file where each file stands: %s',
+    async (on) => {
+      open('conflict-resolved', '', on);
+      if (on === 'phone') {
+        await openFile(API);
+        await pressFile(API);
+      } else {
+        await review(API);
+      }
+
+      const [pill] = document.querySelectorAll<HTMLElement>('[data-changes-files-pill]');
+      fireEvent.click(pill!);
+      const picker = within(await screen.findByRole('dialog', { name: /Changed files|Jump to/ }));
+      expect(picker.getByText('Reviewed: 1 of 2')).toBeTruthy();
+      expect(picker.getByRole('button', { name: /api\.ts.*Reviewed$/ })).toBeTruthy();
+      expect(picker.getByRole('button', { name: /routes\.tsx.*Resolved$/ })).toBeTruthy();
+    },
+  );
+
+  it('says under a file that has conflict markers what it waits for', async () => {
+    open('conflict');
+    const under = () => document.querySelector<HTMLElement>(`[data-merge-file="${API}"]`);
+
+    await waitFor(() => expect(under()?.textContent).toBe('To resolve'));
+    expect(within(under()!).queryByRole('button')).toBeNull();
+  });
+
+  it('names the file in the answer, and counts the files beside it only over the page', async () => {
+    const name = `Mark as reviewed: ${API}`;
+    const count = () => document.querySelector(`[data-merge-file="${API}"] [data-review-count]`);
+    open('conflict-resolved');
+    await openFile(API);
+    expect(await screen.findByRole('button', { name })).toBeTruthy();
+    expect(count()).toBeNull();
+    cleanup();
+
+    open('conflict-resolved', '', 'phone');
+    await openFile(API);
+    expect(await screen.findByRole('button', { name })).toBeTruthy();
+    expect(count()?.firstElementChild?.textContent).toBe('0 of 2');
+  });
+
+  it('counts beside the answer only the files on the screen', async () => {
+    open('conflict-outside', '', 'phone');
+    const row = (await section('outside')).getAllByRole('button')[0]!;
+    if (row.getAttribute('aria-expanded') !== 'true') {
+      fireEvent.click(row);
+    }
+
+    await openFile(WEEK);
+    const count = () => document.querySelector(`[data-merge-file="${WEEK}"] [data-review-count]`);
+    await waitFor(() => expect(count()?.firstElementChild?.textContent).toBe('0 of 1'));
+    const [pill] = document.querySelectorAll<HTMLElement>('[data-changes-files-pill]');
+    fireEvent.click(pill!);
+    const picker = within(await screen.findByRole('dialog', { name: 'Changed files' }));
+    expect(picker.getByText('1 file')).toBeTruthy();
+    expect(picker.getByText('Reviewed: 0 of 1')).toBeTruthy();
+  });
+
   it('leads to the files of a merge without conflicts, on a phone', async () => {
     open('merge-unconfirmed', '', 'phone');
     fireEvent.click(await screen.findByRole('button', { name: 'View merged files' }));
@@ -1169,16 +1298,30 @@ describe('a merge that waits', () => {
     expect(screen.queryByRole('button', { name: 'Finish merge' })).toBeNull();
   });
 
-  it('keeps an answer given in the list in full, also on the page', async () => {
-    open('scale-conflict', 'list=outside');
-    const path = 'src/features/booking/part-01/0List.tsx';
-    const name = `Include in the merge commit: ${path}`;
-    fireEvent.click(await box(name));
-    await waitFor(async () => expect((await box(name)).getAttribute('aria-checked')).toBe('true'));
+  it('has one answer about a file, among the changes and on the page', async () => {
+    open('conflict-outside');
+    await openFile(WEEK);
+    await pressFile(WEEK, 'Include in the merge commit');
+    await waitFor(async () =>
+      expect((await box(INCLUDE)).getAttribute('aria-checked')).toBe('true'),
+    );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Branch' }));
-    await opened('outside');
-    expect((await box(name)).getAttribute('aria-checked')).toBe('true');
+    // The next file to read is in conflict, among the other files.
+    await openFile(WEEK);
+    await pressFile(WEEK, 'Undo');
+    await waitFor(async () =>
+      expect((await box(INCLUDE)).getAttribute('aria-checked')).toBe('false'),
+    );
+    expect(fileButton(WEEK)?.textContent).toBe('Include in the merge commit');
+  });
+
+  it('leads from an address with a list of its files to all of them', async () => {
+    const page = open('scale-conflict', 'list=outside');
+    await waitFor(() =>
+      expect(document.querySelectorAll('[data-merge-file]').length).toBeGreaterThan(1),
+    );
+    expect(document.querySelector('[data-full-list]')).toBeNull();
+    expect(page.search().get('show')).toBeNull();
   });
 
   it('asks nothing of somebody who may only look', async () => {

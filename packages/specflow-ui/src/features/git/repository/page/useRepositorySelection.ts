@@ -1,15 +1,14 @@
 import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { useSecondaryNavigation, useWorkspaceCapabilities } from '@nevo/ui';
 import { commitHistoryStack } from '../../branch-update/CommitHistoryPanel';
-import type { ListName, Selection } from '../address';
+import { isSameSelection, type ListName, type Selection } from '../address';
 import { listKey, listStack, notShownStack, openAboveThePage } from '../detail/stacks';
 import { isNotThere } from '../detail/ShownState';
 import { useShown } from '../detail/useShown';
-import { isCompared, isFolded } from '../model/lists';
-import { canOpen, openPullOf, type RepositoryModel } from '../model/model';
+import { isCommitList } from '../model/lists';
+import { canOpen, type RepositoryModel } from '../model/model';
 import type { MergeFile } from '../model/review';
-import { firstOfList, longListOf, selectionOf } from '../model/selection';
-import { useSourceFiles } from '../reads/sourceFiles';
+import { firstOfList, longListOf, selectionOf, withoutFileList } from '../model/selection';
 import type { PageReads } from '../reads/useRepositoryReads';
 import { useListPlaces } from '../state/listPlace';
 import { columnsFor } from './columns';
@@ -19,15 +18,15 @@ const keyOf = ({ show, item, file, list }: Selection) => JSON.stringify([show, i
 
 const NOTHING: Selection = {};
 
-const comparisonOf = (selection: Selection | 'loading' | undefined) => {
-  if (selection === undefined || selection === 'loading') {
-    return undefined;
-  }
+const isOfFiles = ({ show, list }: Selection) =>
+  show === 'conflict' || show === 'outside' || (!show && !!list && !isCommitList(list));
 
-  const { show, item } = selection;
+/** Over the page of a phone: what an address shows, also one that names the list it was chosen in. */
+function overThePage(asked: Selection, model: RepositoryModel): Selection {
+  const { list, ...shown } = withoutFileList(asked, model);
 
-  return show === 'pull' || show === 'branch' ? { show, item } : undefined;
-};
+  return shown.show ? shown : { list };
+}
 
 /**
  * What the page opens with, once: reads that come later (the comparison of a large branch) or new
@@ -47,7 +46,7 @@ function useFirstChoice(
   const first = of === episode ? last : undefined;
   const isAsked = (asked.show ?? asked.list) !== undefined;
   const next = selectionOf(isAsked ? asked : {}, model, unread, ofMerge);
-  const kept = useShown(model, unread, first ?? 'loading', false);
+  const kept = useShown(model, unread, first ?? 'loading');
   const isKept = first !== undefined && kept.kind !== 'gone' && kept.kind !== 'nothing';
   if (!isAsked && !isKept && next !== 'loading' && (!first || keyOf(first) !== keyOf(next))) {
     setLast({ first: next, of: episode });
@@ -100,6 +99,7 @@ export function useRepositorySelection(
 
   const { episode, isLeft } = useAnswerOfUpdate(updated, keyOf(inAddress));
   const asked = isLeft ? NOTHING : inAddress;
+  const opened = withoutFileList(asked, model);
 
   // On a phone: what waits to be opened over the page, a pressed row or an address not opened yet.
   const [pressed, setPressed] = useState<Selection | undefined>(undefined);
@@ -108,86 +108,59 @@ export function useRepositorySelection(
   const places = useListPlaces();
   const addressKey = keyOf(asked);
   const isAddress = (asked.show ?? asked.list) !== undefined && answered !== addressKey;
-  const chosen = useFirstChoice(model, unread, asked, firstOfMerge, episode);
-  const wanted = pressed ?? (isAddress ? chosen : undefined);
-  const selection = isSplit ? chosen : (wanted ?? 'loading');
+  const chosen = useFirstChoice(model, unread, opened, firstOfMerge, episode);
+  const wanted = pressed ?? (isAddress ? asked : undefined);
+  const above = !isSplit && wanted ? overThePage(wanted, model) : undefined;
+  const selection = isSplit ? chosen : above?.show ? selectionOf(above, model, unread) : 'loading';
 
-  // How many files a comparison has decides whether it opens with the list of them. On a phone those
-  // of the pull request are read ahead, so that a press opens the right screen at once.
-  const comparison = comparisonOf(selection);
-  const pull = openPullOf(model);
-  const whole = useShown(
-    model,
-    unread,
-    comparison ?? (!isSplit && pull ? { show: 'pull', item: String(pull.number) } : 'loading'),
-    false,
-  );
-  const { files, isFailed } = useSourceFiles(
-    model.specId,
-    whole.kind === 'changes' ? whole.params.source : undefined,
-  );
-  const isLong = comparison !== undefined && isFolded(files?.length ?? 0);
-
-  // Closed by hand, the list of a comparison stays closed until something else is chosen.
-  const [closed, setClosed] = useState<string | undefined>(undefined);
   const [returnedFrom, setReturnedFrom] = useState<ListName | undefined>(undefined);
-  const comparisonKey = comparison && keyOf(comparison);
-  // What the page chose itself does not take the place of the page: there it needs room beside it.
-  const isListWanted = asked.show !== undefined || hasRoomForList;
-  const asList =
-    asked.list ??
-    (isLong && isListWanted && closed !== comparisonKey ? comparison?.show : undefined);
   const beside =
     isSplit && hasRoomForList
-      ? (asList ?? (selection === 'loading' ? undefined : longListOf(model, selection)))
+      ? (opened.list ?? (selection === 'loading' ? undefined : longListOf(model, selection)))
       : undefined;
-  const list = isSplit ? (beside ?? asList) : undefined;
-  const shown = useShown(model, unread, selection, list !== undefined);
+  const list = isSplit ? (beside ?? opened.list) : undefined;
+  const shown = useShown(model, unread, selection);
 
   const { show, item, file }: Selection = selection === 'loading' ? {} : selection;
+  // The row of what is chosen, pressed again, leads to its beginning again.
+  const [again, setAgain] = useState(0);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- one choice is one object
-  const openKey = useMemo(() => ({}), [show, item, file]);
+  const openKey = useMemo(() => ({}), [show, item, file, again]);
 
   /** Opens what is wanted over the page, once it is known which screen that is. */
   const openAbove = useEffectEvent(() => {
-    if (wanted === undefined || wanted === 'loading') {
+    if (!above) {
       return;
     }
 
     const { specId } = model;
-    // Of a comparison it is the number of its files that decides, once there is one.
-    const isWhole =
-      comparison !== undefined && wanted.file === undefined && shown.kind === 'changes';
-    if (!wanted.list && (shown.kind === 'loading' || (isWhole && !files && !isFailed))) {
-      return;
-    }
-
     setPressed(undefined);
     setAnswered(addressKey);
     setAbove(true);
-    const name = wanted.list ?? (isLong && isWhole ? comparison.show : undefined);
-    if (name) {
-      const of = isCompared(name) ? wanted.item : undefined;
-      const params = { specId, list: name, item: of };
+    if (above.list) {
+      const params = { specId, list: above.list };
       // From the page a list opens anew; it keeps its place only for what is opened over it.
       places.remove(listKey(params));
       void stack.open(listStack, params);
     } else if (shown.kind === 'changes') {
-      openAboveThePage((above, params) => stack.open(above, params), model, wanted, shown.params);
+      openAboveThePage((screen, params) => stack.open(screen, params), model, above, shown.params);
     } else if (shown.kind === 'history') {
       void stack.open(commitHistoryStack, { specId });
     } else if (isNotThere(shown)) {
       void stack.open(notShownStack, { specId, shown });
     }
   });
-  const isWanted = measured && !isSplit && wanted !== undefined;
-  const isShownKnown = shown.kind !== 'loading';
-  const areFilesRead = files !== undefined || isFailed;
+  // Which screen a list or a file of a merge opens is known with the files on the disk.
+  const isScreenKnown =
+    wanted !== undefined &&
+    !(unread.has('files') && isOfFiles(wanted)) &&
+    (above?.list !== undefined || shown.kind !== 'loading');
+  const isWanted = measured && !isSplit && isScreenKnown;
   useEffect(() => {
     if (isWanted) {
       openAbove();
     }
-  }, [isWanted, isShownKnown, areFilesRead, pressed, addressKey]);
+  }, [isWanted, pressed, addressKey]);
 
   // The workspace became wide enough for both: the page has its own pane, which shows the choice.
   const closeAbove = useEffectEvent(() => {
@@ -204,7 +177,6 @@ export function useRepositorySelection(
       void stack.close();
     }
 
-    setClosed(undefined);
     setReturnedFrom(undefined);
     if (keyOf(inAddress) !== keyOf(NOTHING)) {
       onSelect(NOTHING);
@@ -222,8 +194,11 @@ export function useRepositorySelection(
       void stack.close();
     }
 
-    setClosed(undefined);
     setReturnedFrom(undefined);
+    if (selection !== 'loading' && isSameSelection(selection, next)) {
+      setAgain(again + 1);
+    }
+
     onSelect(next);
   };
 
@@ -234,7 +209,8 @@ export function useRepositorySelection(
       beside,
       from: list ?? returnedFrom,
       canOpen: (to) => canOpen(model, to),
-      onShow: (next) => {
+      onShow: (to) => {
+        const next = withoutFileList(to, model);
         if (!isSplit) {
           setPressed(next);
         } else {
@@ -252,11 +228,8 @@ export function useRepositorySelection(
     list: list && {
       name: list,
       isBeside: beside !== undefined,
-      item: isCompared(list) ? item : undefined,
-      compared: files,
       onShow: select,
       onBack: () => {
-        setClosed(comparisonKey);
         setReturnedFrom(list);
         onSelect({ show, item, file });
       },

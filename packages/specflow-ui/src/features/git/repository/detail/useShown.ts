@@ -29,7 +29,6 @@ export function useShown(
   model: RepositoryModel,
   unread: SelectionReads['unread'],
   selection: Selection | 'loading',
-  isListed: boolean,
 ): Shown {
   const { show, item }: Selection = selection === 'loading' ? {} : selection;
   const isKnown = knownCommit(model, item) !== undefined;
@@ -49,10 +48,5 @@ export function useShown(
     isCut ? together.first[0]?.sha : undefined,
   );
 
-  return shownFor(
-    selection,
-    model,
-    { unread, commit, base, texts: useSelectionTexts(model) },
-    isListed,
-  );
+  return shownFor(selection, model, { unread, commit, base, texts: useSelectionTexts(model) });
 }

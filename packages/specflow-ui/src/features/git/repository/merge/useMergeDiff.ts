@@ -8,6 +8,7 @@ import { UNCOMMITTED } from '../../read-model';
 import { commitChangesKeys, retryOnceOnServerFailure } from '../../changes/queries';
 import { StaleFileError } from '../../changes/loading/patchReader';
 import type { ShownDiff } from '../model/merge';
+import type { KindOf } from '../model/review';
 
 /** The part of the readiness that says what the files hold. */
 export type MergeFiles = Pick<ContinueReadiness, 'conflicts' | 'outsideChanges' | 'included'>;
@@ -16,6 +17,8 @@ export interface MergeDiff {
   readonly shown: ShownDiff;
   /** What the page shows of a file, while that is what the merge has. */
   readonly shownOf: (path: string) => ReviewedFile['shown'] | undefined;
+  /** As the changes list it; `undefined` for a file that they show without a change. */
+  readonly kindOf: KindOf;
   readonly readAgain: () => void;
 }
 
@@ -173,6 +176,7 @@ export function useMergeDiff(
 
   return {
     shown,
+    kindOf: (path) => data?.files.find((file) => file.path === path)?.kind,
     shownOf: (path) => {
       const [now, ...others] = merge
         ? [merge.confirmed, merge.ofStatus].map((read) => filesOfReadiness(read).get(path))

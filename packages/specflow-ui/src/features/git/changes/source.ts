@@ -48,7 +48,19 @@ export interface RangeChangesSource extends FilteredSource {
 export interface WorktreeChangesSource extends FilteredSource {
   readonly kind: 'worktree';
   readonly specId: string;
+  /**
+   * Names `paths` where they are the host's own list, which changes while it is read (the files of a
+   * merge): the source stays the same one, and the reader's place with it. All of them are shown,
+   * also the ones that are the same as in the last commit: the host asks about each.
+   */
+  readonly pathsOf?: string;
 }
+
+/** The files of a merge that waits: each is shown and answered for, changed or not. */
+export const isOfMerge = (
+  source: ChangesSource,
+): source is WorktreeChangesSource & Required<Pick<WorktreeChangesSource, 'paths' | 'pathsOf'>> =>
+  source.kind === 'worktree' && source.pathsOf !== undefined && source.paths !== undefined;
 
 /**
  * The conflict that merging `tip` into `head` would leave, before anything is merged: each file of
@@ -105,6 +117,10 @@ export function sourceKey(source: ChangesSource): string {
   const { paths } = source;
   if (!paths) {
     return key;
+  }
+
+  if (source.kind === 'worktree' && source.pathsOf) {
+    return `${key}:${source.pathsOf}`;
   }
 
   return `${key}:${paths.length === 1 ? paths[0] : `${String(paths.length)}-${digest(paths)}`}`;

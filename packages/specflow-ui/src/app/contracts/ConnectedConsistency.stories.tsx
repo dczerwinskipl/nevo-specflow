@@ -1299,6 +1299,12 @@ export const LongDocumentPosition: Story = {
         throw new Error('Mobile source editor did not mount after handoff');
       }
 
+      // While the surface slides in, CodeMirror has only estimated line heights: a position read
+      // from them proves nothing.
+      if (!next.inView) {
+        throw new Error('Mobile source editor is not measured yet');
+      }
+
       if (Math.abs(topLine(next) - scroll) > 1 || next.state.selection.main.anchor !== 1200) {
         throw new Error(
           `Caret or scroll changed on handoff: line ${topLine(next)} vs ${scroll}, caret ${next.state.selection.main.anchor}`,
